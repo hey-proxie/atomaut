@@ -9,7 +9,7 @@ import { readoptNote } from "../board-view/readopt-note.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { type Entry,replace } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { lostBeforeThisStart } from "../queue/queue-readopt.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";

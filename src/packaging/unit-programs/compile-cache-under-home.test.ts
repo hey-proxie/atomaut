@@ -11,10 +11,10 @@ import { test } from "node:test";
 
 import { driftReport } from "../../host-units.ts";
 import { compileCacheDrift, compileCacheNotes, declaredCompileCache } from "../../host-units/host-drift-findings-and-notes.ts";
-import { HOST_OPTIONAL_UNITS,OPTIONAL_UNITS, PROJECT_UNITS_DIR, SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, PROJECT_UNITS_DIR, SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { shippedText,WITHOUT_MESSAGING } from "../host-units/host-units-fixture.ts";
+import { shippedText, WITHOUT_MESSAGING } from "../host-units/host-units-fixture.ts";
 
 /**
  * A shipped-directory stub whose `read` answers from the table, so no real unit file is involved.

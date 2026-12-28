@@ -1,6 +1,6 @@
 /** HEY-15: a run without the board key reads what a ticket's card shows, `atomaut ticket:card <KEY>`, so an After-merge check about a card can be verified. */
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync, statSync,writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -10,7 +10,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { cardOf, main, runCommand } from "./card-command.ts";
-import type { Card, InstanceFiles,ReviewedHead } from "./card-command.types.ts";
+import type { Card, InstanceFiles, ReviewedHead } from "./card-command.types.ts";
 import type { Entry, PublishRun, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
 import { listEntry } from "./queue-view/queue-view.ts";

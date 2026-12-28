@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { readingsPosted } from "./reading-schedule.ts";
-import { AFTER_R1, body, R1, recorder,row, SCRIPT } from "./scheduled-reading.test.support.ts";
+import { AFTER_R1, body, R1, recorder, row, SCRIPT } from "./scheduled-reading.test.support.ts";
 import { ALLOWED_COMMANDS, judgeExpectation, takeDueReading } from "./scheduled-reading.ts";
 import type { ReasonedResult, RunCommand, SpawnedCall } from "./scheduled-reading.types.ts";
 

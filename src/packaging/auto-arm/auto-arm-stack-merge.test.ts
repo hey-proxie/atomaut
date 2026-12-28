@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { jobs,WORKFLOW } from "./auto-arm-stack-merge.test.support.ts";
+import { jobs, WORKFLOW } from "./auto-arm-stack-merge.test.support.ts";
 
 test("the stack merge is the arm bot's alone: arm-approved mints, and `relay` never calls merge-async", () => {
   const text = readFileSync(WORKFLOW, "utf8");

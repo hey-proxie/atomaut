@@ -2,7 +2,7 @@
  * TEST SUPPORT for the contract of `WorktreeGit`: the steps that arrange a repository, taken in a real one (`gitScene`) as the in-memory one takes them
  * (`memoryRepository`), and the run of one list of cases against both, so the stand-in cannot drift from git.
  */
-import { mkdirSync,realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 

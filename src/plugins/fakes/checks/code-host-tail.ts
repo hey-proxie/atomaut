@@ -2,11 +2,11 @@
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import { closingOperations, emptyClosing } from "../pulls/code-host-closing.ts";
-import { emptyPullwork,pullworkOperations } from "../pulls/code-host-pullwork.ts";
-import { emptyQueue,queueOperations } from "../pulls/code-host-queue.ts";
+import { emptyPullwork, pullworkOperations } from "../pulls/code-host-pullwork.ts";
+import { emptyQueue, queueOperations } from "../pulls/code-host-queue.ts";
 import { classesOperations, emptyClasses } from "../reports/code-host-classes.ts";
-import { emptyReadouts,readoutsOperations } from "../reports/code-host-readouts.ts";
-import { emptyPlumbing,plumbingOperations } from "../repository/code-host-plumbing.ts";
+import { emptyReadouts, readoutsOperations } from "../reports/code-host-readouts.ts";
+import { emptyPlumbing, plumbingOperations } from "../repository/code-host-plumbing.ts";
 import { auditOperations, emptyAudit } from "./code-host-audit.ts";
 import type { FakeTail } from "./code-host-tail.types.ts";
 

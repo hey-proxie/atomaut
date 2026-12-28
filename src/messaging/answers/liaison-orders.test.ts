@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { actionData } from "../inbound.ts";
 import { FORME_STEP, verifyApproval } from "../session-queue-program.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
-import { ASK_REF, fixtureOrders, harness, openRow, press,REMINDER_REF } from "./answers-fixture.test.support.ts";
+import { ASK_REF, fixtureOrders, harness, openRow, press, REMINDER_REF } from "./answers-fixture.test.support.ts";
 import type { FixtureOrder } from "./answers-fixture.types.ts";
 
 /** What the chairman must never read: the queue's vocabulary, a handoff, a path, an error class. */

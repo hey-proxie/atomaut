@@ -22,7 +22,7 @@ import { canMoveBase } from "../pool-base-merge/pool-stack-base.ts";
 import { queueSteps } from "../pool-base-merge/pool-step-stack.ts";
 import { joinRunning } from "../pool-settle/pool-reads.ts";
 import { restoreStranded } from "../pool-settle/pool-settle.ts";
-import { isHeadsToRead,readHeads, undoEarlyCompletion } from "../pool-start/pool-start.ts";
+import { isHeadsToRead, readHeads, undoEarlyCompletion } from "../pool-start/pool-start.ts";
 import { readBlockersRecorded } from "../pool-start/pool-start-reads.ts";
 import { readPlanSteps } from "../pool-ticket-text/pool-plan-steps.ts";
 import { followTicketTexts, learnFromBlockers } from "../pool-ticket-text/pool-ticket-text.ts";

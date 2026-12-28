@@ -19,7 +19,7 @@ import { loadLanes } from "./ownership/lane-ownership.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { fetchLabels as fetchIssueLabels } from "./row-claim-program.ts";
 import type { BoardRowDependencies } from "./row-file.types.ts";
-import { ALLOW_SAME_TITLE_FLAG, bodyFromArgv, defaultRun, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, titleFromArgv,TRACKER_FLAG } from "./row-file/issue-body-and-region-checks.ts";
+import { ALLOW_SAME_TITLE_FLAG, bodyFromArgv, defaultRun, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, titleFromArgv, TRACKER_FLAG } from "./row-file/issue-body-and-region-checks.ts";
 import { BOARD_FLAG, boardArgvRefusal, boardExisting, chooseTracker, createIssue, ensureLabelsOn, moveTrackerStatus, PROMOTE_FLAG, promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks.ts";
 import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals.ts";
 

@@ -128,20 +128,13 @@ function actionOf(string_: string | undefined, key: Key | undefined): KeyAction 
  */
 function navKeyOf(name: string | undefined): KeyAction | undefined {
   switch (name) {
-    case "escape": { return "cancel";
-    }
-    case "return": case "enter": { return "submit";
- }
-    case "up": { return "up";
-    }
-    case "down": { return "down";
-    }
-    case "space": case "tab": { return "toggle";
- }
-    case "backspace": { return "erase";
-    }
-    default: { return undefined;
-    }
+    case "escape": { return "cancel"; }
+    case "return": case "enter": { return "submit"; }
+    case "up": { return "up"; }
+    case "down": { return "down"; }
+    case "space": case "tab": { return "toggle"; }
+    case "backspace": { return "erase"; }
+    default: { return undefined; }
   }
 }
 

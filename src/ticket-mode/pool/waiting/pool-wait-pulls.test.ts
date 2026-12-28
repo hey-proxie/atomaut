@@ -337,7 +337,7 @@ async function afterAReviewOfTheBlocker(source: "listed" | "its run", until: "me
   const url = fakePullUrl(TOOLCHAIN, 60);
   const run = await waitingRun({ waits: [{ pullRequest: url, until }] });
   const blockerRun = { ticket: { key: "NBF-9" }, repos: ["toolchain"], phase: "running", opened: [{ repo: "toolchain", url }] } as unknown as Entry;
-  const blocker = { key: "NBF-9", state: "started", status: "In Progress", ...((source === "listed") && { pulls: { [url]: "open" as const } }) } as unknown as NonNullable<Entry["blockers"]>[number];
+  const blocker = { key: "NBF-9", state: "started", status: "In Progress", ...(source === "listed" && { pulls: { [url]: "open" as const } }) } as unknown as NonNullable<Entry["blockers"]>[number];
   const entries: Entry[] = run.store.get().entries.map((entry) => ({ ...entry, blockers: [blocker] }));
   run.store.set({ ...run.store.get(), entries: source === "its run" ? [...entries, blockerRun] : entries });
   run.pull.feedback = { ...CHANGES, failing: until === "reviewed" ? ["gate"] : [] };

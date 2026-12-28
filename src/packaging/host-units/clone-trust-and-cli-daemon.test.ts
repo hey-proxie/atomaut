@@ -14,7 +14,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { CodexConfigReader } from "./clone-trust-and-cli-daemon.types.ts";
-import { hostWithOneUnit, matchedCodex,trustingEvery } from "./host-units-fixture.ts";
+import { hostWithOneUnit, matchedCodex, trustingEvery } from "./host-units-fixture.ts";
 
 after(standInForFile(hostProbes));
 

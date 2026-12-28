@@ -8,7 +8,7 @@
  * `export ... from`) fails here and not by passing on the real tree.
  */
 import assert from "node:assert/strict";
-import { readdirSync,readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";

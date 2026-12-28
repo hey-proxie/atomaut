@@ -26,7 +26,7 @@ import { runLines } from "./read-tools/run-lines.ts";
 import { statusText } from "./read-tools/status-text.ts";
 import { isForMany, KEYS_SCHEMA, manyTickets } from "./tickets/ticket-keys.ts";
 import { conciseTicketText, detailTicketText, noRunLines, readTicketText } from "./tickets/ticket-text.ts";
-import { DETAIL_SCHEMA, isDetailWanted,KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalPositive, optionalText, textArgument, timeArgument, timeSchema } from "./tool-arguments.ts";
+import { DETAIL_SCHEMA, isDetailWanted, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalPositive, optionalText, textArgument, timeArgument, timeSchema } from "./tool-arguments.ts";
 import type { Arguments } from "./tool-arguments.types.ts";
 
 export const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;

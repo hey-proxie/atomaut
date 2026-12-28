@@ -1,4 +1,4 @@
-import { type RefObject,useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 
 import type { Client } from "../api/client.ts";
 import type { ConfigView } from "../api/types.ts";

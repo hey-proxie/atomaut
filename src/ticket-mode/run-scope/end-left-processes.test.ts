@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { endLeftProcesses, KILL_AFTER_MS, strays } from "./end-left-processes.ts";
-import type { LaterRun, ProcessBoardSetup, ProcessSeams,ProcInfo } from "./end-left-processes.types.ts";
+import type { LaterRun, ProcessBoardSetup, ProcessSeams, ProcInfo } from "./end-left-processes.types.ts";
 import type { OpenPanes } from "./end-left-scopes.types.ts";
 import type { ScopeSeams } from "./scope.types.ts";
 import { fakeHost } from "./scope-fixture.ts";

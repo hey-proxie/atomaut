@@ -1,7 +1,7 @@
 // @ts-check
 
 import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText, REVIEWER_OFF_LINE } from "../board-view/pull-review-state.ts";
-import { isSamePull as samePull,repositorySlugOf } from "../board-view/pull-url.ts";
+import { isSamePull as samePull, repositorySlugOf } from "../board-view/pull-url.ts";
 import { hasDecisionsSection } from "../decisions/ticket-decisions.ts";
 import { didSettleClosedReviewHold, endReviewHolds, reconcileHolds, retryReviewHolds, withBoardHolds } from "../merge-holds/review.ts";
 import { reviewHeldPulls } from "../merge-holds/review-told.ts";
@@ -16,21 +16,21 @@ import { recordVerdictNotPosted } from "../queue/queue-transitions.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { acceptanceAsk } from "../review-blocks/ask-worker.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { isReviewPostedAt,reviewedRepositoriesOf, reviewerLogin, reviewVerdict, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { isReviewPostedAt, reviewedRepositoriesOf, reviewerLogin, reviewVerdict, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { isGreenHeadDue } from "./green-head-due.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
-import type { ClosingLook, OffPulls, OpenPullsNote, OpenUrlsReview, PullLook, PullReading, RepositoryReview, RetireLook, ReviewerLookNote,ReviewerWord, SaidAndRetry, UnpostedLine, UrlsTake, WordLook } from "./pool-reviewers.types.ts";
-import { forgetMendedClaimProblems,forgetUnlistedReads } from "./pool-reviewers-forget.ts";
-import { bodyChangeSince, decisionsLookOf, leaveIfTaken,oneLookAtATime } from "./rereview-starts.ts";
+import type { ClosingLook, OffPulls, OpenPullsNote, OpenUrlsReview, PullLook, PullReading, RepositoryReview, RetireLook, ReviewerLookNote, ReviewerWord, SaidAndRetry, UnpostedLine, UrlsTake, WordLook } from "./pool-reviewers.types.ts";
+import { forgetMendedClaimProblems, forgetUnlistedReads } from "./pool-reviewers-forget.ts";
+import { bodyChangeSince, decisionsLookOf, leaveIfTaken, oneLookAtATime } from "./rereview-starts.ts";
 import { lookAt } from "./reviewer-look.ts";
 import { adoptRememberedReviewers, decisionsChangeSince, isReviewBlocked, rememberReviewers, rereviewKey } from "./reviewer-start-attempts.ts";
 import type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
 import { hasWrittenVerdictSinceStart, shouldKeepBlock } from "./unposted-verdicts.ts";
-export { isBodyChangedSinceReview,namedCommitOf, oneLookAtATime, sayOnce } from "./rereview-starts.ts";
-export { recordReview, reviewsRecorded,showStartRefusals, startFor } from "./reviewer-look.ts";
-export { adoptRememberedReviewers, briefOf, isReviewBlocked, isStillBlockedAt,rememberReviewers, REVIEW_START_LIMIT_MS, reviewLabel } from "./reviewer-start-attempts.ts";
+export { isBodyChangedSinceReview, namedCommitOf, oneLookAtATime, sayOnce } from "./rereview-starts.ts";
+export { recordReview, reviewsRecorded, showStartRefusals, startFor } from "./reviewer-look.ts";
+export { adoptRememberedReviewers, briefOf, isReviewBlocked, isStillBlockedAt, rememberReviewers, REVIEW_START_LIMIT_MS, reviewLabel } from "./reviewer-start-attempts.ts";
 export type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
-export { isRefusedOverEarlier, MAX_REPOST_ATTEMPTS, rereviewAgain,rereviewOnAsk, VERDICT_RETRY_MS } from "./unposted-verdicts.ts";
+export { isRefusedOverEarlier, MAX_REPOST_ATTEMPTS, rereviewAgain, rereviewOnAsk, VERDICT_RETRY_MS } from "./unposted-verdicts.ts";
 
 /**
  * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): a `not-convinced` verdict on a head asks the worker to
@@ -396,12 +396,9 @@ const queueLines = (context: PoolContext, text: string): [string, string][] => b
  */
 export function pullReviewsOf(context: PoolContext): Record<string, string> {
   switch (context.reviewerState) {
-    case "on": { return Object.fromEntries(withBoardHolds(context, [...queueLines(context, NOT_READ_LINE), ...[...context.pullReads].map(([url, read]): [string, string] => [url, pullReviewText(read)])]));
-    }
-    case "off-required": { return Object.fromEntries([...[...context.offPulls].map((url): [string, string] => [url, REVIEWER_OFF_LINE]), ...queueLines(context, REVIEWER_OFF_LINE)]);
-    }
-    case "none": { return Object.fromEntries(queueLines(context, AWAITING_PERSON_LINE));
-    }
+    case "on": { return Object.fromEntries(withBoardHolds(context, [...queueLines(context, NOT_READ_LINE), ...[...context.pullReads].map(([url, read]): [string, string] => [url, pullReviewText(read)])])); }
+    case "off-required": { return Object.fromEntries([...[...context.offPulls].map((url): [string, string] => [url, REVIEWER_OFF_LINE]), ...queueLines(context, REVIEWER_OFF_LINE)]); }
+    case "none": { return Object.fromEntries(queueLines(context, AWAITING_PERSON_LINE)); }
   }
 }
 

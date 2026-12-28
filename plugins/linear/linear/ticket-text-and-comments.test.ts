@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { byText } from "../../../src/lib/text/by-text.ts";
 import { linearSource } from "../linear.ts";
-import { claimComment, claimed, commented, commentPage,finishable, linear, linearComment, moved, withoutId } from "./linear-fixture.ts";
+import { claimComment, claimed, commented, commentPage, finishable, linear, linearComment, moved, withoutId } from "./linear-fixture.ts";
 import type { TicketMissingError } from "./ticket-text-and-comments.types.ts";
 
 test("A11-173: comment() posts the body through commentCreate on the ticket's id, in whatever state the ticket is in, and moves nothing", async () => {

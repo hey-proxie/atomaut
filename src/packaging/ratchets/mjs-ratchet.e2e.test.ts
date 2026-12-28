@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { type Baseline,BASELINE_FILE, checkMjsRatchet, findBaselineRoot, isScriptSource } from "@hey-proxie/toolchain/mjs-ratchet";
+import { type Baseline, BASELINE_FILE, checkMjsRatchet, findBaselineRoot, isScriptSource } from "@hey-proxie/toolchain/mjs-ratchet";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";

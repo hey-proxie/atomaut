@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { attachment, bookkeeping, home,message, MINUTE, NOW, readingAfter, setMtime, turn, writeStore } from "./freshness/freshness-fixture.ts";
+import { attachment, bookkeeping, home, message, MINUTE, NOW, readingAfter, setMtime, turn, writeStore } from "./freshness/freshness-fixture.ts";
 import { areSessionsWorking, freshnessLine, newestMessageAt, STALE_AFTER_MS, storeFreshness, transcriptRoots } from "./freshness/freshness-program.ts";
 
 afterEach(() => forgetActivation());

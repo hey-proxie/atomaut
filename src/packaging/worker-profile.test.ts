@@ -13,10 +13,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import { agentArguments,   AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, AUTOCOMPACT_WINDOW_TOKENS,
-EFFORTS, MEASURED_FRESH_WORKER_BASE_TOKENS, MODELS, PER_ROW_DISALLOWED_TOOLS,
-profileFor, PROFILES,   WORKER_SETTINGS_PATH }
-  from "../worker-profile.ts";
+import {
+  agentArguments, AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, AUTOCOMPACT_WINDOW_TOKENS, EFFORTS, MEASURED_FRESH_WORKER_BASE_TOKENS, MODELS, PER_ROW_DISALLOWED_TOOLS, profileFor,
+  PROFILES, WORKER_SETTINGS_PATH,
+} from "../worker-profile.ts";
 import { readLoadedRules } from "./documentation/rules-files.ts";
 import type { Profile, Refusal, SpawnInvocation } from "./worker-profile.types.ts";
 

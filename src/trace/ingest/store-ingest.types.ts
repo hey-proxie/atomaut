@@ -5,10 +5,10 @@ import type { Stats } from "node:fs";
 
 import type { LedgerEntry } from "../../readings/wakes-per-row.ts";
 import type { GhCallsReport } from "../shell-commands/gh-calls.types.ts";
-import type { eventsOfTranscript,TraceEvent } from "../store.ts";
+import type { eventsOfTranscript, TraceEvent } from "../store.ts";
 import type { TraceIndex } from "../store/trace-index.types.ts";
 import type { planRead } from "./ingest-state.ts";
-import type { Carry, FileState,IngestState } from "./ingest-state.types.ts";
+import type { Carry, FileState, IngestState } from "./ingest-state.types.ts";
 import type { ByteMeter } from "./store-ingest.ts";
 import type { OutcomesReport } from "./wake-outcome-settling.types.ts";
 

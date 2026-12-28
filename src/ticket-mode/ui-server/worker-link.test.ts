@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { endedPage, isEnded, sameTerminal } from "../ui-server.ts";
 import type { CallCount } from "./index.types.ts";
-import { pairedCookie, type Served,ui, WORK } from "./ui-server-fixture.ts";
+import { pairedCookie, type Served, ui, WORK } from "./ui-server-fixture.ts";
 
 const PLAIN = "http://127.0.0.1:7318/?ws=w1";
 

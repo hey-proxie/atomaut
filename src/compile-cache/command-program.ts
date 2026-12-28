@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 
 import { cacheRootOf } from "./cache-root.ts";
 import type { CommandDependencies, Run } from "./command.types.ts";
-import { doesRecordReads,readMountInfo, resolved } from "./mounts.ts";
+import { doesRecordReads, readMountInfo, resolved } from "./mounts.ts";
 import { nodesInUse } from "./nodes-in-use.ts";
 import { Pace } from "./pace.ts";
 import type { SetAsideFolder, SweepOptions } from "./pass.types.ts";

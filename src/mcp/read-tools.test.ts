@@ -18,7 +18,7 @@ import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
 import type { CallOptions } from "./read-tools.test.types.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
-import type { HeldGroupSpec,LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted } from "./read-tools.types.ts";
+import type { HeldGroupSpec, LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted } from "./read-tools.types.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0", max: 2 };
 /** The host on 2026-12-04 (A11-478): loaded past its 16 cores, every service running, a release behind, auto-update 7 minutes ago. */
@@ -128,7 +128,7 @@ test("HEY-143: board_status says the host's pressure, what waits to fit it and w
 
 test("A11-478: a host within its cores says only its load, and a service that is not running is listed first, in capitals", async () => {
   const states = { terminal: "stopped", watchdog: "not-registered", "auto-update": "unknown" } as const;
-  const services = SERVICES.map((name) => ({ name, state: states[name as keyof typeof states] ?? "running", ...((name === "auto-update") && { why: "systemctl: Failed to connect to bus" }) }));
+  const services = SERVICES.map((name) => ({ name, state: states[name as keyof typeof states] ?? "running", ...(name === "auto-update" && { why: "systemctl: Failed to connect to bus" }) }));
   const lines = await hostLinesOf({ ...HOST, load: [3.12, 2, 1], services });
   assert.deepEqual(lines.slice(0, 2), [
     "Host: load 3.1 (1 min) of 16 cores",

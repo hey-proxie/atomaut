@@ -11,7 +11,7 @@ import type { TrimmableList } from "../cap.types.ts";
 import { isPending, isRed } from "../check-state.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, isDetailWanted,KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument } from "../tool-arguments.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, isDetailWanted, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { BoardPullRecord, ClosedPull, PullToolDependencies, ReviewAnswer } from "./pull-tools.types.ts";
 

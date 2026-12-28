@@ -13,7 +13,7 @@ import { ABSENT_FIXTURE_SYMBOLS } from "@hey-proxie/toolchain/lib/fixture-symbol
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { refsCarryingSymbol,subjectAndRegionFacts, symbolOnMain } from "../../row-reachability-program.ts";
+import { refsCarryingSymbol, subjectAndRegionFacts, symbolOnMain } from "../../row-reachability-program.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { ExitStatusError } from "./index.types.ts";
 import { refFloorSkipped, refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";

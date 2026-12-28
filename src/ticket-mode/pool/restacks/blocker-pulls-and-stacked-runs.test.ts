@@ -20,10 +20,10 @@ import { rebaseNote, runStatus, waitNote } from "../../board-view/pull-status-an
 import { type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullState, TicketSource } from "../../ticket-source/source.ts";
 import { PLAN_BODY, PLAN_NAME } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { FINISHED_WATCHED, PULL,stackedRunOverStandIn } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { closes, PLANNER,settled, setup, source } from "../fixtures/run-setup-fixture.test.support.ts";
+import { FINISHED_WATCHED, PULL, stackedRunOverStandIn } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { closes, PLANNER, settled, setup, source } from "../fixtures/run-setup-fixture.test.support.ts";
 import { stackedRepositoryStandIn } from "../fixtures/stacked-repository-stand-in.test.support.ts";
-import { endWith,planTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { endWith, planTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 
 test("HEY-529: a run whose blocker has an open pull request in its planned repository starts at the next pass, told to build on its branch; one with no planned repository waits for the merge", async () => {

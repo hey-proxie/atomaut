@@ -6,7 +6,7 @@
  */
 import type { ChecksFile } from "../after-merge/checks.ts";
 import type { ClosedTicket } from "../ticket-source/source.ts";
-import type { ArchiveFacts, ArchiveWaits,TrackerUpkeep } from "./index.types.ts";
+import type { ArchiveFacts, ArchiveWaits, TrackerUpkeep } from "./index.types.ts";
 
 /** How many days after it closed a ticket is archived: the longest window an After-merge check is given (`7d`), and what the chairman's archive of 2026-12-05 kept. */
 export const ARCHIVE_AFTER_DAYS = 7;

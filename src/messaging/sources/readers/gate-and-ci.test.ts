@@ -7,7 +7,7 @@ import { COMPLETION_FILE, writeCompletion } from "../../../lib/state-files/tick-
 import { ciPermissionEvents, observeIncidents } from "../incidents.ts";
 import { readCiRuns, readGateUnit, readLastTick, SYSTEMD_PROPERTIES } from "../readers.ts";
 import type { AskOptions, CiNote } from "./gate-and-ci.types.ts";
-import { annotationsPath, CI_RUNS, DOWN, failingGithub, fakeGithub, freshDirectory, healthy, iso, jobsPath, MINUTE, NOW, observeHost, readersFor,REPO, seconds, systemdShow, trunkRun } from "./readers-fixture.test.support.ts";
+import { annotationsPath, CI_RUNS, DOWN, failingGithub, fakeGithub, freshDirectory, healthy, iso, jobsPath, MINUTE, NOW, observeHost, readersFor, REPO, seconds, systemdShow, trunkRun } from "./readers-fixture.test.support.ts";
 
 /** A failed `deploy` run, numbered `id`, last updated the given number of minutes before now. */
 const failedRun = (id: number) => ({ ...trunkRun({ id, name: "deploy", conclusion: "failure", updated_at: iso(NOW - id * MINUTE) }) });

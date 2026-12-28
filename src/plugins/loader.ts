@@ -11,8 +11,8 @@ import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.t
 import type { Concern, ProviderBlock } from "./concerns.ts";
 import { PROVIDER_BLOCKS } from "./concerns.ts";
 import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";
-import type { Building, DefaultLoaded, DefaultLoaderOptions, Enabled, ImportedEnabled, ImportModule,LoaderOptions, Loading, LoadResult, ModuleOfPlugin, Refusal } from "./loader.types.ts";
-import type { Catalog,CatalogPlugin, LoadedPlugin, PluginDependencies, PluginModule, PluginSettings } from "./manifest.types.ts";
+import type { Building, DefaultLoaded, DefaultLoaderOptions, Enabled, ImportedEnabled, ImportModule, LoaderOptions, Loading, LoadResult, ModuleOfPlugin, Refusal } from "./loader.types.ts";
+import type { Catalog, CatalogPlugin, LoadedPlugin, PluginDependencies, PluginModule, PluginSettings } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 export type { LoadResult } from "./loader.types.ts";

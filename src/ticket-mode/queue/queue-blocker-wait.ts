@@ -51,7 +51,7 @@ function withoutWaits(entry: Entry, release: Release): Entry | undefined {
   const kept = { ...stopped, keys: stopped.keys.filter((waited) => !freed.includes(waited)), released: [...(stopped.released ?? []), ...freed.map((freedKey): ReleasedWait => ({ key: freedKey, by, at: now }))] };
   const broken = by === "decision" ? freed.filter((freedKey) => doesIncludeKey(stopped.recorded, freedKey)) : [];
   const brokenBlockers = [...(entry.brokenBlockers ?? []).filter(({ key }) => !broken.includes(key)), ...broken.map((brokenKey) => ({ key: brokenKey, reason: "a person's decision ended the wait", since: now, by: "decision" as const }))];
-  return { ...withoutKeys(entry, "blockers"), stoppedForBlocker: kept, ...((brokenBlockers.length > 0) && { brokenBlockers }) };
+  return { ...withoutKeys(entry, "blockers"), stoppedForBlocker: kept, ...(brokenBlockers.length > 0 && { brokenBlockers }) };
 }
 
 /**

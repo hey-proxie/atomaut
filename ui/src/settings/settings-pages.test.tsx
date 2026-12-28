@@ -1,6 +1,6 @@
 import { render, waitFor } from "@testing-library/react";
 
-import { BOARD_FILES,settingsFetch, standOf as settingsOf, viewOf } from "../../test/settings/settings-stand.ts";
+import { BOARD_FILES, settingsFetch, standOf as settingsOf, viewOf } from "../../test/settings/settings-stand.ts";
 import { instanceOf, keysShown, pageOn, PERSONAL, rowOf, screen, section, standOf, within } from "./settings-harness.tsx";
 import { SettingsApp } from "./SettingsApp.tsx";
 

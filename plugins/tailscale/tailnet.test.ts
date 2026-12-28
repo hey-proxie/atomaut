@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cachedTailnetName, parseServeStatus, parseStatus, pathState, portState, readTailnetName, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, tailnetHosts, tailnetOrigins, tailnetTerminal,TAILSCALE_MISSING } from "./tailnet.ts";
+import { cachedTailnetName, parseServeStatus, parseStatus, pathState, portState, readTailnetName, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, tailnetHosts, tailnetOrigins, tailnetTerminal, TAILSCALE_MISSING } from "./tailnet.ts";
 import type { TailscaleResult } from "./tailnet.types.ts";
 
 const status = () => JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7", "fd7a::7"] } });

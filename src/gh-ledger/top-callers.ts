@@ -5,7 +5,7 @@
 
 import type { LedgerEntry } from "./index.types.ts";
 import type { LedgerScope } from "./index.types.ts";
-import { points, readCost,settle } from "./settle-points.ts";
+import { points, readCost, settle } from "./settle-points.ts";
 import type { CallerRow } from "./top-callers.types.ts";
 import type { CallerReportScope, CallTally } from "./top-callers.types.ts";
 

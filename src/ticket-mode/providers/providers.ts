@@ -33,7 +33,7 @@ import { knownHostFile } from "../settings/unknown-settings.ts";
 import { isObject, providerOf } from "./provider-naming.ts";
 import type { Named } from "./provider-naming.types.ts";
 import type { CodeHostInputs, ExposureNamingInputs, NoPublisherInputs, OwnReader, OwnSettingsInputs, Providers, PublishAliasInputs, ReadInputs, ReportsInputs, TailnetInputs, TrackerKeyInputs, UnnamedPublishInputs, UnnamedReviewerInputs } from "./providers.types.ts";
-import { choose, defaultNamed, found, isSameList, isSameValue,ownOf, plain, reportOf, sourceOf } from "./setting-reads.ts";
+import { choose, defaultNamed, found, isSameList, isSameValue, ownOf, plain, reportOf, sourceOf } from "./setting-reads.ts";
 import type { AliasRead, BlockReport, Found, Setting } from "./setting-reads.types.ts";
 export type { ProviderBlock } from "../../plugins/concerns.ts";
 export { PROVIDER_BLOCKS } from "../../plugins/concerns.ts";

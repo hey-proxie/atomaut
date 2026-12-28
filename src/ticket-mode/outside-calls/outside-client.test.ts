@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { isTransient as attachIsTransient } from "./attach-retry.ts";
 import { createCallLedger, isNetworkUpSince } from "./call-outcomes.ts";
 import { crashRetryAfter } from "./crash-retry.ts";
-import { BREAKER_FAILURES, BREAKER_OPEN_MS, countProgram, createOutsideClient, failureKindOf, isTransient, OUTAGE_COUNTED_ONCE_MS, programKindOf,RETRY_WAITS_MS, ServiceUnavailable } from "./outside-client.ts";
+import { BREAKER_FAILURES, BREAKER_OPEN_MS, countProgram, createOutsideClient, failureKindOf, isTransient, OUTAGE_COUNTED_ONCE_MS, programKindOf, RETRY_WAITS_MS, ServiceUnavailable } from "./outside-client.ts";
 import type { ClassifiedCase } from "./outside-client.types.ts";
 import { isRetryableWrite } from "./result-write-retry.ts";
 

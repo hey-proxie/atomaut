@@ -7,7 +7,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { dirname, isAbsolute } from "node:path";
 
-import type { Delivery, Drain, HeartbeatStep, IdLogInput,ListenTarget, LogLine, Ports, QueueLine, ReceiverArguments, ReceiverHandle, Reply, Seen, ServeOptions, StopHeartbeat, StoredDeliveryInput, Subject, Verdict } from "./event-receiver.types.ts";
+import type { Delivery, Drain, HeartbeatStep, IdLogInput, ListenTarget, LogLine, Ports, QueueLine, ReceiverArguments, ReceiverHandle, Reply, Seen, ServeOptions, StopHeartbeat, StoredDeliveryInput, Subject, Verdict } from "./event-receiver.types.ts";
 export type { QueueLine } from "./event-receiver.types.ts";
 
 /** The receiver listens on loopback only, with no flag to change it: the tunnel is what reaches it. */
@@ -284,16 +284,10 @@ function refuse(status: number, error: string): Reply {
 function subjectOf(event: string, payload: any): Subject {
   switch (event) {
     case "pull_request":
-    case "pull_request_review": {
-      return pullRequestSubject(payload);
-    }
+    case "pull_request_review": { return pullRequestSubject(payload); }
     case "issues":
-    case "issue_comment": {
-      return issueSubject(payload);
-    }
-    default: {
-      return checkOrMergeSubject(event, payload);
-    }
+    case "issue_comment": { return issueSubject(payload); }
+    default: { return checkOrMergeSubject(event, payload); }
   }
 }
 
@@ -311,12 +305,8 @@ function checkOrMergeSubject(event: string, payload: Payload): Subject {
   switch (event) {
     case "check_suite":
     case "check_run":
-    case "workflow_run": {
-      return checkSubject(payload[event]);
-    }
-    default: {
-      return { number: null, sha: textOrNull(payload.merge_group?.head_sha) };
-    }
+    case "workflow_run": { return checkSubject(payload[event]); }
+    default: { return { number: null, sha: textOrNull(payload.merge_group?.head_sha) }; }
   }
 }
 

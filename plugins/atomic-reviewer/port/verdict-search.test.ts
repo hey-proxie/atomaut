@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { atomicReviewerPort, claiming, ghFor, H1, H2, herdr, PR_URL, startingPort,verdictLine } from "./port-fixture.ts";
+import { atomicReviewerPort, claiming, ghFor, H1, H2, herdr, PR_URL, startingPort, verdictLine } from "./port-fixture.ts";
 import type { SearchingGiven } from "./verdict-search.types.ts";
 
 /** When the checkout was made ready, in seconds: tracked files are older than it and a reviewer's are newer. */

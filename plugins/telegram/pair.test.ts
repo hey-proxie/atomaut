@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { EXIT, main,USAGE } from "../../src/messaging/providers/pair-program.ts";
+import { EXIT, main, USAGE } from "../../src/messaging/providers/pair-program.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import type { FakeFetchInit } from "./index.types.ts";
 import { createPairingSession, generateCode, PAIRING_TTL_MS, REFUSAL, runPairing as run, writeChairmanFile } from "./pair.ts";

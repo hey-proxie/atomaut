@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { handInstallCommand, TOOL_HERDR_VERSION } from "./herdr-install.ts";
-import { hostMachine, lines, onHost, readRows, refusedDownload,scratchHerdr, serving } from "./herdr-scratch.test.support.ts";
+import { hostMachine, lines, onHost, readRows, refusedDownload, scratchHerdr, serving } from "./herdr-scratch.test.support.ts";
 import { main } from "./herdr-scratch.ts";
 
 test("HEY-19: herdrRows is the herdr row and the version row, and a herdr that is not there is the failing herdr row alone", () => {

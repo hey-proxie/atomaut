@@ -85,14 +85,10 @@ function files(kind: Fixture): Record<string, string> {
   const dependsOnCli = JSON.stringify({ name: "fixture", version: "1.0.0", private: true, devDependencies: { "@changesets/cli": "link:./stub-cli" } });
   const bare = JSON.stringify({ name: "fixture", version: "1.0.0", private: true });
   switch (kind) {
-    case "with-cli": { return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITH_CLI, ...STUB_CLI };
-    }
-    case "without-cli": { return { "package.json": bare, "pnpm-lock.yaml": LOCK_WITHOUT_CLI };
-    }
-    case "no-lockfile": { return { "package.json": bare };
-    }
-    case "lockfile-disagrees": { return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITHOUT_CLI, ...STUB_CLI };
-    }
+    case "with-cli": { return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITH_CLI, ...STUB_CLI }; }
+    case "without-cli": { return { "package.json": bare, "pnpm-lock.yaml": LOCK_WITHOUT_CLI }; }
+    case "no-lockfile": { return { "package.json": bare }; }
+    case "lockfile-disagrees": { return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITHOUT_CLI, ...STUB_CLI }; }
   }
 }
 

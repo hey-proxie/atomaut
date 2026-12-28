@@ -6,7 +6,7 @@
  *
  * AN ASK THAT HAS WAITED LONG MAY START ON FEWER JOBS, AND CORES ARE KEPT FOR ONE THAT STILL DOES NOT FIT (HEY-306, `reservation.ts`), so smaller asks that come later do not hold it off for ever.
  *
- * A LEASE WHOSE RUN WAITS FOR A SUITE SLOT IS PARKED (HEY-506, `parking.ts`): it books nothing until `resume`, which asks for exactly what it had and goes first.
+ * A LEASE WHOSE RUN WAITS FOR A SUITE SLOT IS PARKED (HEY-506, `parking.ts`): it books nothing until `resume`, which goes first and asks for what it had: a wide one that named a least takes the cores that are free (HEY-546).
  *
  * A LEASE TAKEN AS ELASTIC (HEY-291) is resized when its holder asks for its share (`elastic.ts`), and a restarted board, which holds no lease, takes it back on at that ask.
  *
@@ -24,7 +24,7 @@ import { budgetFor, gigabytes, neverFits, shortOfMemory, tokensFor, waitReason }
 import { calledBy, givingBackOf, NONE_CALLED } from "./called-back.ts";
 import type { CalledBack, GivingBack } from "./called-back.types.ts";
 import type { Bounds, DeskSeams, LeaseFigure, LeaseTest } from "./desk.types.ts";
-import type { Pending, Reply, Reservation,Waiter } from "./desk.types.ts";
+import type { Pending, Reply, Reservation, Waiter } from "./desk.types.ts";
 import { isLapsed } from "./desk-lapsed.ts";
 import { heldLease, leaseOf, madeAgain } from "./desk-leases.ts";
 import type { Maker } from "./desk-leases.types.ts";
@@ -38,12 +38,11 @@ import type { Asks } from "./gives-way.types.ts";
 import { heldBackLeases } from "./held-back.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import { watchedUse } from "./idle-cores.ts";
-import type { Budget, Look, Wanted } from "./index.types.ts";
-import type { SmallLease } from "./index.types.ts";
+import type { Budget, Look, SmallLease, Wanted } from "./index.types.ts";
 import type { Lease, Ledger } from "./index.types.ts";
 import type { QueueWords } from "./index.types.ts";
 import type { WaitingAsk } from "./index.types.ts";
-import type { Ask, Held, HoldAnswer, HoldAsk, ShareAnswer, ShareAsk, StoppedAnswer,StoppedAsk } from "./index.types.ts";
+import type { Ask, Held, HoldAnswer, HoldAsk, ShareAnswer, ShareAsk, StoppedAnswer, StoppedAsk } from "./index.types.ts";
 import { holderOf, isWide, loansReturned } from "./ledger.ts";
 import { capFigure, givingBack, restartedWhenGrown, returnedMemory, returnKept, unusedWhenShort } from "./memory-return.ts";
 import { answeredAsSettled, bookResumed, parkedShare, Parking, resumingWaiter } from "./parking.ts";
@@ -350,8 +349,9 @@ export class Desk {
     return queueWords(asker, { ...ask, elastic: isElasticAsk(ask), ...memory }, look);
   }
 
-  /** The fewest jobs a waiter may start with now, by its `ask` and `since` when it has waited, or null when it names no count to cut. */
-  #leastOf({ ask, since }: Waiter): number | null {
+  /** The fewest jobs a waiter may start with now, by its `ask` and `since` when it has waited, or the least it `resumes` with; null when it names no count to cut. */
+  #leastOf({ ask, since, resumes }: Waiter): number | null {
+    if (resumes !== undefined) return resumes.least ?? null;
     return leastOf({ ...ask, elastic: isElasticAsk(ask) }, this.#seams.now() - since);
   }
 
@@ -363,6 +363,7 @@ export class Desk {
     const { sample } = look;
     if (least === null || "unavailable" in sample) return sized;
     const free = tokensFor(waiter.asker, { ...look, sample });
+    if (free < least && waiter.resumes !== undefined) return { ...sized, jobs: least };
     if (sized.jobs <= free || free < least) return sized;
     return { ...cutAsk(this.#seams.peaks(), waiter.ask, { sized, jobs: free }), coreCut: true };
   }
@@ -398,7 +399,7 @@ export class Desk {
 
   /** The fewest jobs `waiter` needs, and the cores it could take once leases end. */
   #boundsOf(waiter: Waiter): Bounds {
-    const least = waiter.resumes?.wanted.jobs ?? this.#leastOf(waiter) ?? waiter.ask.minJobs ?? 1;
+    const least = this.#leastOf(waiter) ?? waiter.resumes?.wanted.jobs ?? waiter.ask.minJobs ?? 1;
     return { least, capacity: capacityOf(waiter.asker, this.#look(), this.#waiters.map((each) => each.asker)) };
   }
 
@@ -442,7 +443,7 @@ export class Desk {
 
   /** Put the lease of `waiter`, for what is `wanted`, on the ledger with its `mark`, and tell it. */
   #grant(waiter: Waiter, wanted: Wanted, mark: Pick<Lease, "passed">): void {
-    if (waiter.resumes !== undefined) return this.#put(bookResumed(waiter, this.#ledger));
+    if (waiter.resumes !== undefined) return this.#put(bookResumed(waiter, this.#ledger, wanted));
     const made = { ...leaseOf(this.#maker(), waiter, wanted), ...mark, ...givingBack(waiter.ask) };
     const lease = isElasticAsk(waiter.ask) ? { ...made, elastic: elasticOf(this.#seams.peaks(), waiter.ask, wanted) } : made;
     this.#add(lease);
@@ -496,5 +497,4 @@ export class Desk {
     if ("unavailable" in sample) return false;
     return shortOfMemory(this.#wantedBy(waiter), { ...look, sample }) !== null || underLeast(waiter, look, this.#seams.peaks()) !== null;
   }
-
 }

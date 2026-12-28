@@ -1,5 +1,5 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { type CheckRecord, type ChecksFile,closeCheck, EVIDENCE_CHARS } from "./checks.ts";
+import { type CheckRecord, type ChecksFile, closeCheck, EVIDENCE_CHARS } from "./checks.ts";
 import type { Postponement, ReadAgain } from "./read-again.types.ts";
 import { waitKey } from "./wait-event.ts";
 

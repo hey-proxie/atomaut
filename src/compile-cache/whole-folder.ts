@@ -11,7 +11,7 @@ import { SizeSample } from "./figures.ts";
 import type { Act } from "./index.types.ts";
 import { didEmptyInInodeOrder, removedOf, UnlistableFolder } from "./inode-order.ts";
 import { LOOKS_PER_PAUSE, SET_ASIDE_PACE } from "./pace.ts";
-import { didRemoveEntry,doesGoOn, eachEntry, noteDirectory } from "./pass.ts";
+import { didRemoveEntry, doesGoOn, eachEntry, noteDirectory } from "./pass.ts";
 import type { Entry, Pass } from "./pass.types.ts";
 import type { Fate } from "./tally.types.ts";
 import type { RenameOutcome, Walk, Whole } from "./whole-folder.types.ts";

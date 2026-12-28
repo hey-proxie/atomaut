@@ -8,7 +8,7 @@ import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { waitNote } from "../../board-view/pull-status-and-notes.ts";
-import { createKnownPool,poolWorkSettled, until } from "../../pool-settle/pool-settled-fixture.ts";
+import { createKnownPool, poolWorkSettled, until } from "../../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";

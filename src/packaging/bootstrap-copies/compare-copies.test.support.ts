@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Attempt, LayOut, NamedProbe, Outcome, Probe, Probes, RangeProbe, ReplacementCheck, Sides, TextEdit } from "./compare-copies.test.support.types.ts";
-import { call, closureOf, fixtures, LIB, put, scratch,TOOLCHAIN } from "./copy-check-fixture.ts";
+import { call, closureOf, fixtures, LIB, put, scratch, TOOLCHAIN } from "./copy-check-fixture.ts";
 import type { Module } from "./copy-check-fixture.types.ts";
 
 export function assertReplacementReported({ stem, name, reference, probes }: ReplacementCheck): void {

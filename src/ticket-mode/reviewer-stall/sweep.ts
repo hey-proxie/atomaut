@@ -12,7 +12,7 @@ import { log } from "../pool/pool-state.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { earlierBlock, isReviewPostedAt, isReviewPostedSince,splitHeadKey } from "../reviewer-port/reviewer-port.ts";
+import { earlierBlock, isReviewPostedAt, isReviewPostedSince, splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { decide, MAX_CONTINUES } from "./decide.ts";
 import type { Decision } from "./decide.types.ts";
 import { attemptFirstVerdict } from "./first-attempt.ts";

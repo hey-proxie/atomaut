@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BOARD_LINES_2026_10_25 } from "./board-lines-fixture.ts";
-import { auditChecks, type CheckRecord, type ChecksFile,closeCheck, emptyChecks, isUnmigrated, seedChecks } from "./checks.ts";
+import { auditChecks, type CheckRecord, type ChecksFile, closeCheck, emptyChecks, isUnmigrated, seedChecks } from "./checks.ts";
 import { applyMigration, giveToAgent, isCheckRun, migrationBriefSections, migrationOf, unmigratedChecks, verifierBriefSections, verifierRequest, verifyOutcomeOf } from "./verify.ts";
 import type { MigrationEntry, ReadAgainOutcome } from "./verify.types.ts";
 

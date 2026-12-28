@@ -1,7 +1,7 @@
 import type { ConfigView } from "../../src/api/types.ts";
 import { ticketsBoardStand } from "../fixtures.ts";
 import type { InstanceAnswers } from "../fixtures.types.ts";
-import type { Run, WithWriterServing, WriterRequest,Writing, WritingStand, WritingView } from "./new-ticket-stand.types.ts";
+import type { Run, WithWriterServing, WriterRequest, Writing, WritingStand, WritingView } from "./new-ticket-stand.types.ts";
 
 /** The request the boards quote. */
 export const REQUEST = "Add a retry button to the unreachable banner, and have it re-check every 10 seconds while the page is open.";

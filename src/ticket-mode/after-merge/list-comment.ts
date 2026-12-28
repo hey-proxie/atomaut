@@ -11,7 +11,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "../queue/queue-after-merge.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type ChecksFile,namedOwner, recordsOfListed, runnerPhrase } from "./checks.ts";
+import { type ChecksFile, namedOwner, recordsOfListed, runnerPhrase } from "./checks.ts";
 import { seedListedChecks } from "./sweep.ts";
 
 /**

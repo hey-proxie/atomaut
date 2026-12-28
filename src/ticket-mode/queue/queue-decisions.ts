@@ -7,7 +7,7 @@ import { heldDecisionsOf } from "./held-decisions.ts";
 import { isCapPlanner } from "./queue-cap.ts";
 import type { DecisionsAddedAt, HeldAddedDecisions } from "./queue-decisions.types.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
-import { type Entry, find, type Queue,replace, reviewRound } from "./queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import { isQueuedRound } from "./queue-round-pulls.ts";
 import { logEvent, logOf, shortReason } from "./run-log.ts";
@@ -76,7 +76,7 @@ export function decisionsRound(queue: Queue, key: string, { added, now }: Decisi
  */
 export function holdSessionDecision(queue: Queue, key: string, { added, now }: Readonly<DecisionsAddedAt>): Queue {
   const reason = sessionHoldReason(find(queue, key));
-  return holdDecision(queue, key, { added, why: reason ?? "its run was at work", now, ...((reason === null) && { atWork: true as const }) });
+  return holdDecision(queue, key, { added, why: reason ?? "its run was at work", now, ...(reason === null && { atWork: true as const }) });
 }
 
 /** Why a session that is told of no change holds one, or null when the run `entry` is a worker's at work. PURE. */

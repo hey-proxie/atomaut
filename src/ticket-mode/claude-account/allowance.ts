@@ -1,7 +1,7 @@
 // @ts-check
 import { open, stat } from "node:fs/promises";
 
-import { lastSaidInTail, LIMIT_UNREADABLE_HOLD_MS, spentIn, spentOnPane,TRANSCRIPT_TAIL_BYTES } from "../../accounts/account-limit-message.ts";
+import { lastSaidInTail, LIMIT_UNREADABLE_HOLD_MS, spentIn, spentOnPane, TRANSCRIPT_TAIL_BYTES } from "../../accounts/account-limit-message.ts";
 import type { SpentAllowance } from "../../accounts/account-limit-message.types.ts";
 import { atRefusalLevel, isWaitingRefusal } from "../../herdr-agents/prompt-refusals.ts";
 import { levelLine } from "../../lib/text/level-line.ts";

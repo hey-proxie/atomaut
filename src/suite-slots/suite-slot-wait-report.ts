@@ -9,7 +9,7 @@ import { IDLE_MS } from "./idle-holder.ts";
 import { isSameRun } from "./run-of-process.ts";
 import type { RunIdentity } from "./run-of-process.types.ts";
 import { clearWaiting, lockFileOf, recordWaiting, runUnitOfProcess } from "./suite-slot-record.ts";
-import type { HeldByInput,WaitingMessageInput, WaitReport, WaitReportOptions } from "./suite-slot-wait-report.types.ts";
+import type { HeldByInput, WaitingMessageInput, WaitReport, WaitReportOptions } from "./suite-slot-wait-report.types.ts";
 
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;

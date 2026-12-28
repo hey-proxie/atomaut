@@ -4,7 +4,7 @@
 import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { describeGraphqlErrors, graphqlErrorFromFailedRun,graphqlErrors } from "./graphql-error-reading.ts";
+import { describeGraphqlErrors, graphqlErrorFromFailedRun, graphqlErrors } from "./graphql-error-reading.ts";
 import type { BoardItem, GhRequest, ProjectItemNode, ProjectItemsPage, TouchedItemsDependencies, TouchedItemsReading } from "./touched-item-reading.types.ts";
 
 /**

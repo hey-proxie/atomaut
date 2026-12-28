@@ -15,7 +15,7 @@ import { log } from "../pool/pool-state.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 import { sweepLegacyTemporary } from "./legacy-temporary.ts";
-import type { DirectorySweep, Fate,HeldDirectory, RunDirectoryOptions, RunEndedOptions, UnownedRunsOptions } from "./run-isolation.types.ts";
+import type { DirectorySweep, Fate, HeldDirectory, RunDirectoryOptions, RunEndedOptions, UnownedRunsOptions } from "./run-isolation.types.ts";
 import { emptierState, isSetAside, MACHINE_SEAMS, noteRemovalFailure, REMOVING_PREFIX, startEmptier } from "./set-aside-emptier.ts";
 import type { EmptierSeams } from "./set-aside-emptier.types.ts";
 export { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryDirectory, runTemporaryName } from "../../test-host/session-temporary.ts";

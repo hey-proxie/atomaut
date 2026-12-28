@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { FAILURE_LEDGER_FILE, recordFailure,UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND } from "../failures/failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailure, UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND } from "../failures/failure-ledger.ts";
 import type { DirectAppend, DirectDeliveryOrder, RecordedOrder } from "./order-records.types.ts";
 
 /** The record of what was DELIVERED, beside {@link queueHandoff}'s record of what is WAITING (#2500). */

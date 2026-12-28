@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 import { checkRefusal, gitOutput, readStamp, stampRefusal } from "../../lib/test-runs/check-stamp.ts";
 import { pushesOf } from "../shell-reading/git-commands.ts";
-import type { CheckGate, CheckGit,CheckGitHolder, Manifest, PushCheck, RefusalIn } from "./check-gate.types.ts";
+import type { CheckGate, CheckGit, CheckGitHolder, Manifest, PushCheck, RefusalIn } from "./check-gate.types.ts";
 
 export const cliCheckGit: CheckGit = {
   rootOf: (directory) => gitOutput(directory, ["rev-parse", "--show-toplevel"]),

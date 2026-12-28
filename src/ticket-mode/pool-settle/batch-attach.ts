@@ -12,7 +12,7 @@ import { cloneRefusal, mergeWaits, parseOrder, unknownRepos } from "../plan-clai
 import type { Order } from "../plan-claims/batch-order.types.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { forgetRun, isSameRun,log, messageOf, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
+import { forgetRun, isSameRun, log, messageOf, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { cloneOnDemand, organisationOf } from "../pool-prepare/pool-org-repos.ts";
 import { sendBack, toSendBack } from "../pool-ticket-text/pool-plan-send-back.ts";
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
@@ -22,13 +22,13 @@ import { batchPlanDone, finish, park } from "../queue/queue-transitions.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ORDER_FILE, PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { namedIn } from "../worktree-ready/org-repos.ts";
-import type { AttachMembersRequest, BatchFailure, BatchGivenUp, BlockingAdder,FreshChoice, GivenUpMember, GivenUpSettling, MemberEndedRequest, MemberHandBack, PlaceNamedRequest, Placing, PlanOneRequest, SendBackIfAskedRequest, Settling } from "./batch-attach.types.ts";
-import { attachFailed, attachFiles, canSendBack, entryOf, isEndingWhenUnsent,isWaitingToRetry, replanThen } from "./plan-attach.ts";
+import type { AttachMembersRequest, BatchFailure, BatchGivenUp, BlockingAdder, FreshChoice, GivenUpMember, GivenUpSettling, MemberEndedRequest, MemberHandBack, PlaceNamedRequest, Placing, PlanOneRequest, SendBackIfAskedRequest, Settling } from "./batch-attach.types.ts";
+import { attachFailed, attachFiles, canSendBack, entryOf, isEndingWhenUnsent, isWaitingToRetry, replanThen } from "./plan-attach.ts";
 import type { GivenUp, HandBack, HandedBackOutcome } from "./plan-attach.types.ts";
-import { checksFor, planFiles,sentBackRefusal } from "./plan-file-checks.ts";
+import { checksFor, planFiles, sentBackRefusal } from "./plan-file-checks.ts";
 import { QUESTION_CHARS } from "./pool-outcome.ts";
-import { copyRefusedPlan, isFreshPlannerLeft,requeueFreshPlanner } from "./pool-replan-once.ts";
-import { appendOutcomes,recordedRound, reportedUnread, roundEndsAt } from "./round-records.ts";
+import { copyRefusedPlan, isFreshPlannerLeft, requeueFreshPlanner } from "./pool-replan-once.ts";
+import { appendOutcomes, recordedRound, reportedUnread, roundEndsAt } from "./round-records.ts";
 import { end } from "./run-end.ts";
 
 /**

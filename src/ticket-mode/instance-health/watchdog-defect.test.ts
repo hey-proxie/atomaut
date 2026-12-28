@@ -14,7 +14,7 @@ import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { Callback } from "./index.types.ts";
 import { defectKey, defectRequest, defectRequests, WATCHDOG_BUCKET } from "./watchdog-defect.ts";
-import { emptyRecord,HOUR_MS, withRestart } from "./watchdog-record.ts";
+import { emptyRecord, HOUR_MS, withRestart } from "./watchdog-record.ts";
 import type { WatchdogRecord, WatchdogRestart } from "./watchdog-record.types.ts";
 
 const MINUTE = 60_000;

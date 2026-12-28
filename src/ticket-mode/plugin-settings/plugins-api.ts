@@ -17,7 +17,7 @@ import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
 import { CHECK_MS, checkEnabled, checkPlugins, healthOf, loadPlugins, toolVersionOf } from "../../plugins/health-read.ts";
 import type { Checked, HealthSources, OutOfProcess } from "../../plugins/health-read.types.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
-import type { Catalog,PluginCheck } from "../../plugins/manifest.types.ts";
+import type { Catalog, PluginCheck } from "../../plugins/manifest.types.ts";
 import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { actionRequestOf, runAction } from "../../plugins/page-actions.ts";
 import type { ActionDone } from "../../plugins/page-actions.types.ts";
@@ -69,7 +69,7 @@ const runSecurity: SecretDependencies["security"] = (input) => new Promise((done
  * @param given.repair the repair the row names, which is dropped
  * @param scrub takes the value out of a sentence
  */
-const scrubbedRow = ({ repair: _repair, ...row }: PluginCheck, scrub: ScrubText): PluginCheck => ({ ...row, detail: scrub(row.detail), ...((typeof row.fix === "string") && { fix: scrub(row.fix) }) });
+const scrubbedRow = ({ repair: _repair, ...row }: PluginCheck, scrub: ScrubText): PluginCheck => ({ ...row, detail: scrub(row.detail), ...(typeof row.fix === "string" && { fix: scrub(row.fix) }) });
 
 /** How long the last checks are answered before a read starts them again. A page left open does not run them more than once a minute. */
 export const FRESH_MS = 60_000;

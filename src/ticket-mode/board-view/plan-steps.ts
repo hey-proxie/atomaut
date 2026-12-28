@@ -3,7 +3,7 @@
 
 import { blockerClearedHead } from "./blocker-cleared.ts";
 import { isParked } from "./crashed-blockers.ts";
-import type { AfterMerge, MergedDeclaration, MergedStep, PlanStep, RecordedStep, RemainingRange, RepeatingStep, RunPass,StepFields, StepOnCard } from "./plan-steps.types.ts";
+import type { AfterMerge, MergedDeclaration, MergedStep, PlanStep, RecordedStep, RemainingRange, RepeatingStep, RunPass, StepFields, StepOnCard } from "./plan-steps.types.ts";
 import type { BeyondPlanFacts, FinishedStepFacts } from "./plan-steps.types.ts";
 import { pullLabel } from "./pull-label.ts";
 import { settledByPulls } from "./pull-settled.ts";

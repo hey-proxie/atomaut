@@ -2,10 +2,10 @@
  * #2401 and #2827: a reviewer instance's review checkout, prepared before its pane opens, re-pointed on a push, removed with
  * the instance, and recorded in the removal log.
  */
-import { fakeCheckout,headOf, REVIEW_ROOT } from "./reviewer-instance-fixture.ts";
+import { fakeCheckout, headOf, REVIEW_ROOT } from "./reviewer-instance-fixture.ts";
 
 import assert from "node:assert/strict";
-import { existsSync,readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { prepareReviewCheckout, removeReviewCheckout } from "../reviewer/reviewer-gate-sync.ts";

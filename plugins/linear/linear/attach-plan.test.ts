@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
 import type { ErrorWithStatus } from "./attach-plan.types.ts";
-import { done, linear, notDone,planning, signed } from "./linear-fixture.ts";
+import { done, linear, notDone, planning, signed } from "./linear-fixture.ts";
 
 /**
  * One upload Linear lists for a ticket: its id, its address and its title.

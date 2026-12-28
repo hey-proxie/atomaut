@@ -9,7 +9,7 @@ import { after, afterEach, describe, test } from "node:test";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { type FakeRow,fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { type FakeRow, fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { buttonData, createAnswers } from "../answers.ts";
 import { createConverse } from "../converse.ts";

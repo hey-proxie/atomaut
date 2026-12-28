@@ -12,7 +12,7 @@ import type { Decided, PlannerDecision } from "../../queue/queue-standoff.types.
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { isReviewerAuthor, replyAuthorsOf } from "../../reviewer-port/reviewer-port.ts";
 import { overrideRefusal } from "../../round-limits/standoff-override.ts";
-import { isRereviewComment,standoffDecisionText } from "../../round-limits/standoff-words.ts";
+import { isRereviewComment, standoffDecisionText } from "../../round-limits/standoff-words.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { dateOf } from "../pool-answer.ts";
 import type { PoolContext } from "../pool-context.types.ts";

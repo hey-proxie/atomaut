@@ -2,7 +2,7 @@ import { TRUNK_WORKFLOW } from "../trunk/trunk-red.ts";
 import { reads } from "./code-host-reads.ts";
 import type { Run } from "./code-host-reads.types.ts";
 import type { FrontReading, PullSeatInput, QueueEntry, QueueEntryPosition, QueueSeat, RedStreakInput, RedStreakPage, RedStreakPagesInput, RedStreakRuns, SeatReading, StreakPageReading } from "./trunk-fix-jump.types.ts";
-import { RED_STREAK_MAX_PAGES, RED_STREAK_PAGE_SIZE,redStreak, redStreakReading, streakNames } from "./trunk-fix-policy.ts";
+import { RED_STREAK_MAX_PAGES, RED_STREAK_PAGE_SIZE, redStreak, redStreakReading, streakNames } from "./trunk-fix-policy.ts";
 import type { JumpResult } from "./trunk-fix-policy.types.ts";
 
 /**

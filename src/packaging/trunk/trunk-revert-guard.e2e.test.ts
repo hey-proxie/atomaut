@@ -26,7 +26,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after,test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { buildSandbox } from "@hey-proxie/toolchain/lib/sandbox-exhaustion";
@@ -34,9 +34,7 @@ import { buildSandbox } from "@hey-proxie/toolchain/lib/sandbox-exhaustion";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { thrownBy } from "../../lib/processes/thrown-by.ts";
-import {
-deletedPaths, EXIT,
-  mergeParents, } from "../../trunk/trunk-revert-guard.ts";
+import { deletedPaths, EXIT, mergeParents } from "../../trunk/trunk-revert-guard.ts";
 import type { ScriptFailure, ScriptOutput, ScriptRun, ScriptRunner } from "./trunk-revert-guard.e2e.types.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../commands/trunk/trunk-revert-guard-cli.ts", import.meta.url));

@@ -23,7 +23,7 @@ import { rows } from "../plugins/rows.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { asListJson, readRowsSince, sincePageSize } from "../ticket-port/rows-since.ts";
 export { realPageCaptureAge } from "../board-data/capture-age-reading.ts";
-export { achievementsWhoseWorldMoved, HOURS_MS, reported,REPORTED_KINDS } from "../board-data/recorded-entries.ts";
+export { achievementsWhoseWorldMoved, HOURS_MS, reported, REPORTED_KINDS } from "../board-data/recorded-entries.ts";
 export { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "./board-gates.ts";
 
 

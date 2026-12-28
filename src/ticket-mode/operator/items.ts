@@ -116,16 +116,11 @@ export function allowedFor(item: OperatorItem, context: Context): readonly Actio
 function ownActions(item: OperatorItem, context: Context): readonly Action[] {
   const bot: readonly Action[] = context.botPull && BOT_PULL_KINDS.has(item.kind) ? ["rebase", "rerun"] : [];
   switch (item.kind) {
-    case "crashed": { return ["retry"];
-    }
-    case "pull-red": { return context.redPulls > 0 ? ["respond", "rerun"] : ["respond"];
-    }
-    case "pull-conflict": { return ["respond"];
-    }
-    case "filed-unqueued": { return ["queue"];
-    }
-    default: { return [...(ACT_NAMED.has(item.kind) ? verbOf(item.act) : []), ...bot];
-    }
+    case "crashed": { return ["retry"]; }
+    case "pull-red": { return context.redPulls > 0 ? ["respond", "rerun"] : ["respond"]; }
+    case "pull-conflict": { return ["respond"]; }
+    case "filed-unqueued": { return ["queue"]; }
+    default: { return [...(ACT_NAMED.has(item.kind) ? verbOf(item.act) : []), ...bot]; }
   }
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { baseKindOf, type Gh,isBranchLookupNeeded, isComparisonNeeded, sweepRetargets, sweepRetargetsAsync } from "./stack-retarget.ts";
+import { baseKindOf, type Gh, isBranchLookupNeeded, isComparisonNeeded, sweepRetargets, sweepRetargetsAsync } from "./stack-retarget.ts";
 import type { ComparedBaseCase, HeadOnDefaultCheck, HeadPull, PullBaseAndState, RetargetSweepOptions, RetargetWorld } from "./stack-retarget.types.ts";
 
 const STACKED = "https://github.com/a11ign/agent-org/pull/1749";

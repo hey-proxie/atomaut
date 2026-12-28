@@ -1,4 +1,4 @@
-import { areWritersEmpty,isQueueEmpty, isTicketsPageEmpty } from "./emptiness.ts";
+import { areWritersEmpty, isQueueEmpty, isTicketsPageEmpty } from "./emptiness.ts";
 import type { QueueView, TicketsPageView, WritersView } from "./types.ts";
 
 /**

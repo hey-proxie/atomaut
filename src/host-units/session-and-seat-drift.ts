@@ -49,14 +49,10 @@ function modelDriftDetail(model: string, expected: ExpectedModels): string {
   const ids = expected.ids.map((i) => `\`${i}\``).join(", ");
   const found = `its last answer came from \`${model}\``;
   switch (expected.source) {
-    case "roster": { return rosterDriftDetail(found, ids, expected);
-    }
-    case "tier": { return tierDriftDetail(found, ids, expected.row);
-    }
-    case "worker": { return workerDriftDetail(found, expected.ids);
-    }
-    default: { return `${found}; the org declares ${ids}. A resumed session keeps its saved model, not settings.json's. Run \`/model <alias>\` in that session: this check reads and cannot switch it.`;
-    }
+    case "roster": { return rosterDriftDetail(found, ids, expected); }
+    case "tier": { return tierDriftDetail(found, ids, expected.row); }
+    case "worker": { return workerDriftDetail(found, expected.ids); }
+    default: { return `${found}; the org declares ${ids}. A resumed session keeps its saved model, not settings.json's. Run \`/model <alias>\` in that session: this check reads and cannot switch it.`; }
   }
 }
 

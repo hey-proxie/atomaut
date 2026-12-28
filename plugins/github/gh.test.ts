@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { dependenciesFor } from "../../src/plugins/loader.ts";
-import type { ExecOptions,ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.types.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
-import { BREAKER_FAILURES, createOutsideClient, isTransient,RETRY_WAITS_MS, ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client.ts";
+import { BREAKER_FAILURES, createOutsideClient, isTransient, RETRY_WAITS_MS, ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import { accountRunner, asyncAccountRunner, asyncGhRunner, GH_TIMEOUT_MS, GhFailure, ghRunner, isRead } from "./gh.ts";
 import type { AttemptOptions, AttemptRun, EnvironmentOption, RecordedExec, RecordingAnswer, WithoutEnvironmentOption } from "./gh.types.ts";
 

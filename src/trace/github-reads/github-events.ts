@@ -146,18 +146,12 @@ function fromTimeline(raw: any, { mergedAt }: MergeContext): MadeRecord | null {
  */
 function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor?: string): MadeRecord | null {
   switch (raw.event) {
-    case "reviewed": { return reviewedRecord(raw);
-    }
-    case "committed": { return committedRecord(raw);
-    }
-    case "head_ref_force_pushed": { return forcePushRecord(raw, actor);
-    }
-    case "labeled": case "unlabeled": { return waitLabelRecord(raw, actor);
- }
-    case "commented": { return fromComment(raw);
-    }
-    default: { return null;
-    }
+    case "reviewed": { return reviewedRecord(raw); }
+    case "committed": { return committedRecord(raw); }
+    case "head_ref_force_pushed": { return forcePushRecord(raw, actor); }
+    case "labeled": case "unlabeled": { return waitLabelRecord(raw, actor); }
+    case "commented": { return fromComment(raw); }
+    default: { return null; }
   }
 }
 
@@ -169,12 +163,9 @@ function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor?: string)
  */
 function fromMergeEvent(raw: Readonly<Record<string, unknown>>, actor: string | undefined, mergedAt: number | null): MadeRecord | null {
   switch (raw.event) {
-    case "merged": { return mergedRecord(raw, actor);
-    }
-    case "removed_from_merge_queue": { return removedRecord(raw, mergedAt, actor);
-    }
-    default: { return null;
-    }
+    case "merged": { return mergedRecord(raw, actor); }
+    case "removed_from_merge_queue": { return removedRecord(raw, mergedAt, actor); }
+    default: { return null; }
   }
 }
 

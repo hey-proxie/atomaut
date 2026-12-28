@@ -3,11 +3,11 @@
 import { spawn } from "node:child_process";
 
 import { herdrAgentName, herdrAnswer, herdrRun } from "../../agents/herdr-agents.ts";
-import type { ServiceDependencies,Unit } from "../../install/service.ts";
+import type { ServiceDependencies, Unit } from "../../install/service.ts";
 import { hasOldUnit, oldUnitNames, serviceState, unitFor } from "../../install/service.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { outsideClient } from "../outside-calls/outside-client.ts";
-import type { Herdr, HerdrAsync, HerdrExecResult, HerdrServerCommand, HerdrService,HerdrThroughClientOptions } from "./pool-herdr.types.ts";
+import type { Herdr, HerdrAsync, HerdrExecResult, HerdrServerCommand, HerdrService, HerdrThroughClientOptions } from "./pool-herdr.types.ts";
 export { herdrRefusal } from "../../agents/herdr-agents.ts";
 
 

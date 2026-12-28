@@ -10,7 +10,7 @@ import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { heldRepositoryOf, holdRepository, holdWords, releaseRepos, releaseRepository, releaseSettledPushHolds, repositoryHoldReason,reposOfEntry } from "./holds.ts";
+import { heldRepositoryOf, holdRepository, holdWords, releaseRepos, releaseRepository, releaseSettledPushHolds, repositoryHoldReason, reposOfEntry } from "./holds.ts";
 
 const PUSH: RepositoryHold = { kind: "push", reason: "remote: denied", since: 10, by: "NBF-1" };
 const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 20, configured: "a/x", movedTo: "b/y" };

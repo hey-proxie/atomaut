@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { resetFailedUnits } from "../../crash-recover-program.ts";
-import { realRun,REBOOT_ARGV } from "../../host-kernel-program.ts";
+import { realRun, REBOOT_ARGV } from "../../host-kernel-program.ts";
 import { defaultSystemctl } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { defaultRun, runWithin } from "../../install/service/command-runs.ts";
 import { runShown } from "../../monitoring/install-program.ts";

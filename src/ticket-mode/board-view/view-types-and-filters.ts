@@ -1,5 +1,5 @@
 import type { ViewEntry } from "./view-entry-types.types.ts";
-import type { MissingPlanNote, OpenPullsOwner, ParentTickState, PickFilter, PlanChoice, PlanCounts, PullsOwner, Storage, TicketNode, TicketPredicate, UrlHolder,ViewTicket } from "./view-types-and-filters.types.ts";
+import type { MissingPlanNote, OpenPullsOwner, ParentTickState, PickFilter, PlanChoice, PlanCounts, PullsOwner, Storage, TicketNode, TicketPredicate, UrlHolder, ViewTicket } from "./view-types-and-filters.types.ts";
 export type { WaitOn } from "./view-entry-types.types.ts";
 export type { ViewEntry } from "./view-entry-types.types.ts";
 export type { ViewEdit } from "./view-entry-types.types.ts";

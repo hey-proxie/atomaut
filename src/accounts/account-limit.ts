@@ -25,11 +25,11 @@ import { dirname, join } from "node:path";
 
 import { REVIEWER_STATE_DIR } from "../ticket-mode/seat-prompt/reenqueue-state.ts";
 import type { AccountLimitTick, AccountLimitWrite, LimitEvent, LimitStep, LineSay, NextLimitOptions } from "./account-limit.types.ts";
-import { ACCOUNT_LIMIT_FILE, readAccountLimits,UNREADABLE_PAUSE } from "./account-limit-record.ts";
+import { ACCOUNT_LIMIT_FILE, readAccountLimits, UNREADABLE_PAUSE } from "./account-limit-record.ts";
 import type { AccountLimit, AccountLimits } from "./account-limit-record.types.ts";
 
 export { accountLimitFlag, pausedNow, pauseRefusal } from "../ticket-mode/seat-prompt/seat-allowance.ts";
-export { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, type AccountLimits,pausedAt, readAccountLimits, UNREADABLE_RECORD } from "./account-limit-record.ts";
+export { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, type AccountLimits, pausedAt, readAccountLimits, UNREADABLE_RECORD } from "./account-limit-record.ts";
 
 /** One line per entering or leaving: the record the chairman's line is written from. */
 export const ACCOUNT_LIMIT_LOG = "account-limit.ndjson";

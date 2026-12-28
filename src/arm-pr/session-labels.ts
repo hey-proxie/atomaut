@@ -4,7 +4,7 @@ import { closedRowReferences } from "./closed-rows.ts";
 import { reads } from "./code-host-reads.ts";
 import type { Run } from "./code-host-reads.types.ts";
 import type { ClosedRowRef, LabelArmInput, LabelOutcome, LabelsWantedInput, UnknownSessionLabel, WantedLabels } from "./session-labels.types.ts";
-import { isLiveSession, LIVE_SESSIONS, RETIRED_SESSIONS,SPARE_FAMILIES } from "./session-roster.ts";
+import { isLiveSession, LIVE_SESSIONS, RETIRED_SESSIONS, SPARE_FAMILIES } from "./session-roster.ts";
 
 /**
  * IMPURE: reads the label set of every row this PR closes and, in the SAME act as arming, puts each

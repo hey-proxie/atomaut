@@ -6,9 +6,9 @@ import { test } from "node:test";
 
 import type { PullState, TicketSource } from "../../ticket-source/source.ts";
 import { defaultGit } from "../../worktree-ready/worktree.ts";
-import { ghFor,originAndClone } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { ghFor, originAndClone } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { gitIn } from "../fixtures/real-git.test.support.ts";
-import { identity,setup, source } from "../fixtures/run-setup-fixture.test.support.ts";
+import { identity, setup, source } from "../fixtures/run-setup-fixture.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 
 test("HEY-184: two tickets of one project run in order over real repositories: the second starts on the first's branch once it is pushed, is told to open no pull request until the first merges, and is retargeted by nothing", async () => {

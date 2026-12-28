@@ -15,7 +15,7 @@ import { atomicReviewerPort } from "../port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 import type { EngineLook, EngineStartPortOptions, HerdrRunAsync, Order, StartBrief } from "./engine-start.types.ts";
 import type { ReviewerSettings } from "./port-context.types.ts";
-import { at, ghFor, H1,herdr, PR_URL, refusalOf, verdictLine, verdictTree } from "./port-fixture.ts";
+import { at, ghFor, H1, herdr, PR_URL, refusalOf, verdictLine, verdictTree } from "./port-fixture.ts";
 import type { Status } from "./port-fixture.types.ts";
 
 const WEEK_RESET = 1_798_322_557_000;

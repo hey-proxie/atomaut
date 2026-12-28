@@ -7,7 +7,7 @@ import { posix } from "node:path";
 
 import ts from "typescript";
 
-import type { ParentCheck, References } from "./unit-references.types.ts";
+import type { FileUrl, ParentCheck, References } from "./unit-references.types.ts";
 
 const RELATIVE_PATH = /^\.{1,2}\/[^'"`\s${}]+$/;
 
@@ -30,6 +30,7 @@ export function collect(node: ts.Node, into: References): void {
 /** Add the path `node` spells, as one literal or assembled from parts, to `into`. */
 function notePaths(node: ts.Node, into: References): void {
   if (ts.isStringLiteralLike(node)) noteLiteral(node.text, into);
+  if (isFileUrl(node) && !RELATIVE_PATH.test(node.arguments[0].text)) into.paths.push(`./${node.arguments[0].text}`);
   const built = ts.isCallExpression(node) ? builtPath(node) : undefined;
   if (built !== undefined) into.built.push(built);
 }
@@ -38,6 +39,13 @@ function notePaths(node: ts.Node, into: References): void {
 function noteLiteral(text: string, into: References): void {
   into.words.push(text);
   if (RELATIVE_PATH.test(text)) into.paths.push(text);
+}
+
+/** Whether `node` is the URL of a file beside its own (`new URL("x.ts", import.meta.url)`), where the path needs no `./` before it. An address with a scheme is no path. */
+function isFileUrl(node: ts.Node): node is FileUrl {
+  if (!ts.isNewExpression(node) || node.expression.getText() !== "URL") return false;
+  const [path, base] = node.arguments ?? [];
+  return base?.getText() === "import.meta.url" && ts.isStringLiteralLike(path) && !path.text.includes(":");
 }
 
 /** The module path the last literal `parts` given to a `join`-like `expression` spell, whatever stands before them. */

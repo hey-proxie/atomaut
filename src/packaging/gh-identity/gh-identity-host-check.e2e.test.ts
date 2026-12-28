@@ -16,7 +16,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { gitConfigStandIn } from "../host-units/git-config.test.support.ts";
-import { helperFile, inTemporaryDirectory,PERMISSION_BITS, RWX_R_X_R_X } from "../host-units/host-units-fixture.ts";
+import { helperFile, inTemporaryDirectory, PERMISSION_BITS, RWX_R_X_R_X } from "../host-units/host-units-fixture.ts";
 import type { ProblemEntry, UnitEntry, UnitProblemEntry } from "../host-units/index.types.ts";
 
 /**

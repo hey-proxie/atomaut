@@ -10,17 +10,17 @@ import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { BACKLOG_LABEL, BLOCKED_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { DECLINED_FROM_READY_LABEL,READY_LABEL } from "../queue/ready-label-audit.ts";
+import { DECLINED_FROM_READY_LABEL, READY_LABEL } from "../queue/ready-label-audit.ts";
 import { runBatch } from "../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { moveProjectStatus } from "./claim-project-status.ts";
-import { claimedObjects, claimStatus,fetchClaimComments, ghSaid } from "./claim-record-reading.ts";
+import { claimedObjects, claimStatus, fetchClaimComments, ghSaid } from "./claim-record-reading.ts";
 import type { ClaimedObjects, GhFailure } from "./claim-record-reading.types.ts";
 import type { AddLabels, AddLabelsInput, ClaimRecordCommentInput, DeclineOptions, DeclineResult, DeclineVerdictInput, LabelEdit, LabelEnsure, LabelsWhere, LabelWrite, LandedAct, MissingRowCause, OnRow, OwnershipStatus, RecordedObjectsInput, ReleaseInputs, ReleaseRecordInput, RowWhere, UnlandedEdit, WasReady } from "./claim-release-and-decline.types.ts";
-import { ANSWER_LABEL_PREFIX, BRANCH_LABEL_PREFIX, CLAIM_RECORD_BRANCH, CLAIM_RECORD_NOTHING, CLAIM_RECORD_WORKTREE, claimGh,CODE_HOST_COMMAND, defaultRun, WORKTREE_LABEL_PREFIX } from "./claim-runners-and-vocabulary.ts";
+import { ANSWER_LABEL_PREFIX, BRANCH_LABEL_PREFIX, CLAIM_RECORD_BRANCH, CLAIM_RECORD_NOTHING, CLAIM_RECORD_WORKTREE, claimGh, CODE_HOST_COMMAND, defaultRun, WORKTREE_LABEL_PREFIX } from "./claim-runners-and-vocabulary.ts";
 import type { IssueClaim, Tracker } from "./claim-runners-and-vocabulary.types.ts";
-import { recordPredecessorGone,removeClaimedWorktree, removeOrKeepWorktree } from "./claim-worktree-removal.ts";
+import { recordPredecessorGone, removeClaimedWorktree, removeOrKeepWorktree } from "./claim-worktree-removal.ts";
 import type { TrackerDeclaration } from "./index.types.ts";
-export { predecessorGonePath,recordPredecessorGone, removeClaimedWorktree, removeOrKeepWorktree } from "./claim-worktree-removal.ts";
+export { predecessorGonePath, recordPredecessorGone, removeClaimedWorktree, removeOrKeepWorktree } from "./claim-worktree-removal.ts";
 
 /**
  * Gives a row back. A row dispatched or claimed and then declined returns to genuinely unclaimed and says so, rather than sitting `in-progress` with nobody obligated to un-label it.

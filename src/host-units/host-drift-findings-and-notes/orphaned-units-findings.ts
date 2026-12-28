@@ -3,7 +3,7 @@
  */
 import { readdirSync } from "node:fs";
 
-import { INSTALLED_DIR, isUnit,SHIPPED_DIR, shippedUnitNames, unitPrefix } from "../shipped-unit-texts-and-declarations.ts";
+import { INSTALLED_DIR, isUnit, SHIPPED_DIR, shippedUnitNames, unitPrefix } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding, OrphanOrigin } from "./index.types.ts";
 import { defaultGit, orphanOrigin } from "./orphan-origin-git.ts";
 import type { OrphanedUnitsDependencies, UnknownOriginInput } from "./orphaned-units-findings.types.ts";

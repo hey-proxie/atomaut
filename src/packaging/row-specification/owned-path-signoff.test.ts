@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { isOwned, loadFacts,signoffVerdict } from "../../ownership/owned-path-signoff.ts";
+import { isOwned, loadFacts, signoffVerdict } from "../../ownership/owned-path-signoff.ts";
 import type { FactEntry } from "../../ownership/owned-path-signoff.types.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";

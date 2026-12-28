@@ -8,7 +8,7 @@ import { blockOf, CONCERN_LABEL, CONCERNS, REQUIRED_CONCERNS } from "./concerns.
 import type { ConcernEntry, ControlName, Controls, Drawn, Empty, Failure, FieldOfInput, Flags, HealthInput, HealthState, InstallSetting, InstallSetup, PluginEntry, PluginHealth, PluginStateFlags, SecretCommand, SecretField, SecretHost } from "./health.types.ts";
 import { installCommandOf, messagingReport, planDisable, planEnable, planInstallOrSwitch, planUninstall, PluginCommandRefusal, replacementOf } from "./manage.ts";
 import type { PlanContext, PlanMaker } from "./manage.types.ts";
-import type { CatalogPlugin,PluginCheck } from "./manifest.types.ts";
+import type { CatalogPlugin, PluginCheck } from "./manifest.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
 import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";

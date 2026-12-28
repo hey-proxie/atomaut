@@ -9,7 +9,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { dismiss as dismissRun } from "../queue/queue-entries-and-outcomes.ts";
 import { claimantOf } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { board, inProgress,queueFinished, ticket, trackerClaimedBy } from "./board-fixture.ts";
+import { board, inProgress, queueFinished, ticket, trackerClaimedBy } from "./board-fixture.ts";
 
 /** Queues NBF-1 on board `served`: the answer's status, and its refusal's sentence, when it has one. */
 async function queueNbf1(served: ReturnType<typeof board>): Promise<[number, string | undefined]> {

@@ -7,7 +7,7 @@ import { holderMove } from "../../board-view/long-waits.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../../queue/run-log.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
-import { idleBlockerSweep,isDismissedLast } from "../../ticket-picking/idle-blockers.ts";
+import { idleBlockerSweep, isDismissedLast } from "../../ticket-picking/idle-blockers.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { PullBody } from "./pool-idle-blockers.types.ts";

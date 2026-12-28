@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isReadContract,READ_CONTRACT_MAJORS } from "../ticket-mode/plugin-settings/plugin-contract.ts";
+import { isReadContract, READ_CONTRACT_MAJORS } from "../ticket-mode/plugin-settings/plugin-contract.ts";
 import { CONCERNS } from "./concerns.ts";
 import { CONTRACT_VERSION, doesReadConcernContract, doesReadMajor, majorOf, READ_MAJORS, unreadMajorRefusal } from "./version.ts";
 

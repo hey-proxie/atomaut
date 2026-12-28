@@ -11,7 +11,7 @@ import { noStartForMs } from "./instance-health/no-start.ts";
 import { readRecord, watchdogPath } from "./instance-health/watchdog-record.ts";
 import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
 import { ACTIVE_GRACE_MS, decide, main, NO_ANSWER_MS, NO_FILL_MS, NO_START_MS, probeHealth, runWatchdog, STARTING_GRACE_MS } from "./watchdog.ts";
-import type { ActRun, FigureOverrides, HealthAnswer, NotedVerdict,Observation, Probe, WatchdogDependencies, WatchdogOverOptions } from "./watchdog.types.ts";
+import type { ActRun, FigureOverrides, HealthAnswer, NotedVerdict, Observation, Probe, WatchdogDependencies, WatchdogOverOptions } from "./watchdog.types.ts";
 
 const MINUTE = 60_000;
 const NOON = Date.parse("2026-10-27T12:00:00Z");
@@ -196,7 +196,7 @@ function figures(over: FigureOverrides = {}): HealthFigures {
  */
 function runsOf(over: FigureOverrides): HealthFigures["runs"] {
   return { sinceLastStartMs: over.noStart === true ? null : (over.sinceStart ?? 2 * MINUTE), startable: over.startable ?? 0, freeSlots: over.freeSlots ?? 2, starting: over.starting ?? 0, oldestStartingMs: over.oldestStarting ?? null, holding: over.holding ?? null,
-    ...((over.noStartableFor === true) && { startableForMs: undefined }), ...(over.startableFor !== undefined && { startableForMs: over.startableFor }), ...(over.queued !== undefined && { queued: over.queued }) };
+    ...(over.noStartableFor === true && { startableForMs: undefined }), ...(over.startableFor !== undefined && { startableForMs: over.startableFor }), ...(over.queued !== undefined && { queued: over.queued }) };
 }
 
 /**

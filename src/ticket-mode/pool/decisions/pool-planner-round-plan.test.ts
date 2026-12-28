@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { DECISIONS_CHANGED } from "../../decisions/decisions-change.ts";
 import { capPlannerRound } from "../../queue/queue-cap.ts";
 import { isPlannersRound, planReadOf } from "../../queue/queue-decisions.ts";
-import { type Entry,talkRound } from "../../queue/queue-entries-and-outcomes.ts";
+import { type Entry, talkRound } from "../../queue/queue-entries-and-outcomes.ts";
 import { standoffRound } from "../../queue/queue-standoff.ts";
 import { CAP_DECISION_FILE } from "../../round-limits/cap-files.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";

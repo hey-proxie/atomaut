@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { Random, Restore } from "./index.types.ts";
-import { cancelledStep, type CancelledTries, type CheckStep, checkStep, MAX_CANCELLED_RERUNS, type ReadCheck,RED_RERUNS_PER_HEAD, takenRerun } from "./pr-state-machine.ts";
+import { cancelledStep, type CancelledTries, type CheckStep, checkStep, MAX_CANCELLED_RERUNS, type ReadCheck, RED_RERUNS_PER_HEAD, takenRerun } from "./pr-state-machine.ts";
 import type { Check } from "./pr-state-machine.types.ts";
 
 const MINUTE = 60_000;

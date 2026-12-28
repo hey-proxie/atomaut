@@ -8,7 +8,7 @@
  * which is all `instanceNow` can see of one. The same command as a child process is in `row-claim-command.e2e.test.ts`.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync,mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, test } from "node:test";
 

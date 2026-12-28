@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync,writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { temporaryDirectory,temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { parseLedger } from "./parse-ledger.ts";
 import { WRAPPER_TEXT } from "./wrapper-host-fixture.ts";
 

@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { emptyWorld, giveDependencies, refuseInstall, SESSION, stateOf, STORE, write } from "./own-packages.test.support.ts";
 import { hasOwnPackages, isOwnPackagesNeeded } from "./own-packages.ts";
 import type { FailingWorldOptions, LockfileOptions, World } from "./own-packages.types.ts";
-import type { InstallNote,TreeInstallAsync } from "./review-install.types.ts";
+import type { InstallNote, TreeInstallAsync } from "./review-install.types.ts";
 import { reviewerEnvironment } from "./reviewer-environment.ts";
 
 const DECISIONS: [string, Parameters<typeof lockfiles>[0], boolean][] = [

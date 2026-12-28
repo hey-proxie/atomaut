@@ -12,7 +12,7 @@ import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.t
 import { EXIT } from "../ledger/record-program.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import type { CommandRunOptions, GateLoad, Invocation, TestBody, WaitCondition } from "./ask-ceo.types.ts";
-import { isWhatClearsItNamed, main, orderText,RECIPIENT } from "./ask-ceo-program.ts";
+import { isWhatClearsItNamed, main, orderText, RECIPIENT } from "./ask-ceo-program.ts";
 
 const NOW = Date.parse("2026-10-04T15:00:00Z");
 const REPO = "a11ign/a11ign";

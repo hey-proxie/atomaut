@@ -9,7 +9,7 @@ import type { BoardClient } from "../board/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
-import { CHECK_ID_SCHEMA,checkArgument } from "./check-now-tool.ts";
+import { CHECK_ID_SCHEMA, checkArgument } from "./check-now-tool.ts";
 import type { PersonResult, RecordCheckBody } from "./record-check-tool.types.ts";
 
 const RESULTS: readonly PersonResult[] = ["passed", "failed", "later"];

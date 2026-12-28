@@ -4,7 +4,7 @@
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { closeCheck, EVIDENCE_CHARS,lineKey } from "./checks.ts";
+import { closeCheck, EVIDENCE_CHARS, lineKey } from "./checks.ts";
 import type { BoardClose, CheckWork, SendToWork, SettledAt, TicketStates, WaitingCheck } from "./work.types.ts";
 
 /** The longest a work title may be. */

@@ -7,13 +7,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { createFakeCodeHost, type FakePull,fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import { createFakeCodeHost, type FakePull, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
-import { type Outcome,replace } from "../queue/queue-entries-and-outcomes.ts";
+import { type Outcome, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { cancelledGateRuns, MAX_CANCELLED_RUNS, MAX_REFUSALS } from "./pool-cancelled-gate.ts";
 import type { AsyncStep, CancelledWorldOptions, RerunRunsOverride, RunsInProgressOverride } from "./pool-cancelled-gate.types.ts";

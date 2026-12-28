@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { onboard } from "../onboard.ts";
 import type { KeySource } from "./linear-key-and-mcp.types.ts";
-import { hostOf, KEY, onboardWorld,options, trimmed } from "./onboard-world-fixture.ts";
+import { hostOf, KEY, onboardWorld, options, trimmed } from "./onboard-world-fixture.ts";
 
 test("a Linear key flag replaces the key the host file holds, as it always has; without a flag the host file's key is kept", async () => {
   const { deps: onboardDependencies, home, repo, stored } = onboardWorld();

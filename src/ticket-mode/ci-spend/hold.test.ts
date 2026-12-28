@@ -5,7 +5,7 @@ import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue, find, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
-import { markRunning, markStarting, MAX_FEEDBACK_ROUNDS,resumeQueue } from "../queue/queue-transitions.ts";
+import { markRunning, markStarting, MAX_FEEDBACK_ROUNDS, resumeQueue } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";

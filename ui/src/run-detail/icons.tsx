@@ -1,7 +1,7 @@
 /**
  * The Run detail boards' icons, drawn inline as SVG: the page's policy allows no image file.
  */
-import type { Drawn, PullMarkProps,RunIconProps, SpinnerProps, StepMarkIconProps } from "./icons.types.ts";
+import type { Drawn, PullMarkProps, RunIconProps, SpinnerProps, StepMarkIconProps } from "./icons.types.ts";
 import type { RunBoard } from "./run-detail-model.types.ts";
 const MARK_SIZE = 24;
 const STEP_SIZE = 16;

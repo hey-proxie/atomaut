@@ -4,7 +4,7 @@
 import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { ReviewBodyLine, ReviewBrief,StartHow } from "../../plugins/contracts/reviewer.types.ts";
+import type { ReviewBodyLine, ReviewBrief, StartHow } from "../../plugins/contracts/reviewer.types.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import { withoutAutomaticAnswers } from "../auto-answers/entry.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
@@ -26,13 +26,13 @@ import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Look, ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { isReviewPostedAt,readReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { isReviewPostedAt, readReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { recordStart } from "../reviewer-port/reviewer-restarts.ts";
 import { isStartingOnFallback } from "../reviewer-stall/record.ts";
 import { isAskingNothingOfReviewer } from "../round-limits/standoff-words.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { bodyOf, briefOf } from "./review-brief.ts";
-import type { Answers, CleanStartRequest, FreshLook, GreenGapRequest,KeptStart, NextTry, NoRestart, NoRestartQuery, RecordedStart, RecordStartRequest, RefusedStartRequest, ReviewedHead, StartAction, StartAgainRequest, StartAnswer, StartAnswerRequest, StartKind, StartWithRequest, UnclaimedPart } from "./reviewer-start-attempts.types.ts";
+import type { Answers, CleanStartRequest, FreshLook, GreenGapRequest, KeptStart, NextTry, NoRestart, NoRestartQuery, RecordedStart, RecordStartRequest, RefusedStartRequest, ReviewedHead, StartAction, StartAgainRequest, StartAnswer, StartAnswerRequest, StartKind, StartWithRequest, UnclaimedPart } from "./reviewer-start-attempts.types.ts";
 export { bodyOf, briefOf } from "./review-brief.ts";
 
 

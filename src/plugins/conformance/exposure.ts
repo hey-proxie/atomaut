@@ -3,7 +3,7 @@ import type { Address, Exposure } from "../contracts/exposure.types.ts";
 import type { ExposureOptions } from "./exposure.types.ts";
 import type { Subject } from "./exposure.types.ts";
 import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
-import type { ConformanceResult, DeferredCall,Run } from "./suite.types.ts";
+import type { ConformanceResult, DeferredCall, Run } from "./suite.types.ts";
 import type { Conditional } from "./suite.types.ts";
 
 

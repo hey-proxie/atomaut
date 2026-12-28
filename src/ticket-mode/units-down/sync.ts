@@ -140,5 +140,5 @@ async function remoteItem(down: DownUnit, sweep: Sweep, heard: HeardLine): Promi
   const { host, at, logs } = heard;
   const { unit, since } = down;
   const last = await rememberedLine(sweep.memory, `${host} ${unit} ${since}`, () => storedLine(logs, { host, unit, since: since ?? at }));
-  return downItem({ host, down, last, ...((sweep.ctx.now() - at > SILENT_MS) && { saidAt: at }) });
+  return downItem({ host, down, last, ...(sweep.ctx.now() - at > SILENT_MS && { saidAt: at }) });
 }

@@ -14,7 +14,7 @@
  * The Node-resolution test uses `createRequire`, not `import.meta.resolve`, because rstest replaces the latter with an object that has no `resolve`.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync,mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";

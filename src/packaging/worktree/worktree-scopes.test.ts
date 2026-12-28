@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync,rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach,test } from "node:test";
+import { afterEach, test } from "node:test";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";

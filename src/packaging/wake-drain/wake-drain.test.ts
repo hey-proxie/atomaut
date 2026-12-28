@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, afterEach,test } from "node:test";
+import { after, afterEach, test } from "node:test";
 
 import { committedProject } from "../../lib/git/project-git.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";

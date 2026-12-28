@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, afterEach,test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { CheckoutNote, CloneAnswer, HostFileReader, InstallRequest, InstallStep, KeyedLinkRequest, RefusalAnswer } from "./keyed-repository-review.test.types.ts";

@@ -1,5 +1,5 @@
 /** Region lookups of the claim: a row's Region section, the `no-code-left` label that clears it, and the failed reads that must read as null (#710, #727, #732). */
-import { fakeRow, fakeWorld,fileOverlapReason, lookupIssueBody, lookupMyRegionFiles, pr, unreached } from "./row-claim-file-overlap-fixture.ts";
+import { fakeRow, fakeWorld, fileOverlapReason, lookupIssueBody, lookupMyRegionFiles, pr, unreached } from "./row-claim-file-overlap-fixture.ts";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

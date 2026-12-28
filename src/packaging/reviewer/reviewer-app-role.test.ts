@@ -10,7 +10,7 @@ import { wrapperRoles } from "../../../plugins/github/wrapper.ts";
 import { tokenPath } from "../../gh/app-token-cache.ts";
 import { GITHUB_ROLES, HostConfigRefusal, roleIdentity } from "../../host/host-config.ts";
 import { APP_ROLE_LANE_OWNER } from "../../ownership/lane-ownership.ts";
-import { parse, renderedFor,REVIEWER_APP, REVIEWER_ROLE } from "./reviewer-app-role.test.support.ts";
+import { parse, renderedFor, REVIEWER_APP, REVIEWER_ROLE } from "./reviewer-app-role.test.support.ts";
 import type { CaughtParseError } from "./reviewer-app-role.types.ts";
 
 /** The error the host reader throws for `extra`, or null when it accepts the host. */

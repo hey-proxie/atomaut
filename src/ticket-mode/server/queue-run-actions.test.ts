@@ -10,7 +10,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { flakesPath, recordFlakes } from "../pull-reading/flakes.ts";
 import { logEvent } from "../queue/run-log.ts";
-import { board,queueFinished, ticket } from "./board-fixture.ts";
+import { board, queueFinished, ticket } from "./board-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
 import type { CiBudgetView, CiQueueView, CiStateView, DayDate, DayTotal, FlakeCount, IdleView, PhaseView, RecordsView, RecordView, StartedAnswer, TalkView } from "./queue-run-actions.types.ts";
 

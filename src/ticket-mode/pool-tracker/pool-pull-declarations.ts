@@ -16,7 +16,7 @@ import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
 import { descriptionReadOf } from "./merged-description.ts";
 import type { DescriptionRead } from "./merged-description.types.ts";
-import type { BodyRequest,MergedBody, MergedDeclared } from "./pool-pull-declarations.types.ts";
+import type { BodyRequest, MergedBody, MergedDeclared } from "./pool-pull-declarations.types.ts";
 import type { BodyReads } from "./pool-pull-declarations.types.ts";
 
 /**

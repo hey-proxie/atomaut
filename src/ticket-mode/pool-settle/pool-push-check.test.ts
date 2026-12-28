@@ -15,7 +15,7 @@ import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts"
 import { briefText } from "../worker-files/worker-files.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
-import { gitErrorText, isAccessRefusal, isLostPushClaim,isPullQueuedRefusal, pullSettledPrompt, PUSH_ERROR_CHARS, PUSH_TRIES } from "./pool-push-check.ts";
+import { gitErrorText, isAccessRefusal, isLostPushClaim, isPullQueuedRefusal, pullSettledPrompt, PUSH_ERROR_CHARS, PUSH_TRIES } from "./pool-push-check.ts";
 import type { FakeHead, GitCall, HandBackOptions, PushScript } from "./pool-push-check.types.ts";
 import { poolWorkSettled } from "./pool-settled-fixture.ts";
 

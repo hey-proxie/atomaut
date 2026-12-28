@@ -11,7 +11,7 @@ import type { Asked } from "../instance-routes.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
-import type { Board,Opened } from "./new-ticket.page.types.ts";
+import type { Board, Opened } from "./new-ticket.page.types.ts";
 import type { OpenOptions } from "./new-ticket.page.types.ts";
 import { REQUEST, RUNS, writingStand } from "./new-ticket-stand.ts";
 import type { Run, Writing } from "./new-ticket-stand.types.ts";

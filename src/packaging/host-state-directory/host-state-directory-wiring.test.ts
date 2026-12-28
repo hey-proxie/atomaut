@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { stateEntryPath } from "../../host/host-config.ts";
-import { FIXTURE_HOME, FIXTURE_STATE_DIR, fixtureHost,SRC } from "./host-state-directory-wiring.test.support.ts";
+import { FIXTURE_HOME, FIXTURE_STATE_DIR, fixtureHost, SRC } from "./host-state-directory-wiring.test.support.ts";
 
 /** Spelled here and not in the support file: the guard against spelling the state directory (HEY-127) reads a support file as product source. */
 const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;

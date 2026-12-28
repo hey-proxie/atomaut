@@ -11,11 +11,11 @@ import type { TicketSettings } from "../../../ticket-mode/settings/index.types.t
 import { parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import { hasTicketOnlyShape } from "../../../ticket-mode/settings/ticket-only-shape.ts";
 import { knownHostFile } from "../../../ticket-mode/settings/unknown-settings.ts";
-import { describeMoves, planHostFix,writeHostFix } from "../../migration/migrate-host.ts";
+import { describeMoves, planHostFix, writeHostFix } from "../../migration/migrate-host.ts";
 import type { HostFix } from "../../migration/migrate-host.types.ts";
 import { hostFilePath, readOrNull } from "../../paths.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { failed, ok,withRepair } from "./check-row.ts";
+import { failed, ok, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { AliasMoveRun, HostFixOptions, HostFixReport, HostReading, UnplannedHostFix } from "./host-file-rows.types.ts";
 

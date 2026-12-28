@@ -6,7 +6,7 @@
 import { messageOf } from "../pool/pool-state.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
-import type { Covering, SayLine,Sought, Tracker } from "./covering.types.ts";
+import type { Covering, SayLine, Sought, Tracker } from "./covering.types.ts";
 import { doesNameTarget } from "./detectors.ts";
 import { WINDOW_MS } from "./ledger.ts";
 

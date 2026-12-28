@@ -8,7 +8,7 @@ import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.s
 import { answeringPrograms } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { doesValueMatch,parseConsumerDeclarations, valueAtKey } from "./consumer-declaration.ts";
+import { doesValueMatch, parseConsumerDeclarations, valueAtKey } from "./consumer-declaration.ts";
 import type { ConsumerReading } from "./consumer-declaration.types.ts";
 
 const LABEL = "Consumer-declaration:";

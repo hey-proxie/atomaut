@@ -5,7 +5,7 @@ import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.types.ts";
 import { settledByPulls } from "../board-view/pull-settled.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { declarationOf, doesSayCompletesOnMerge, doesSayNothingRemain, doesSayStepFinishesOnMerge,pullsNamedIn } from "../ticket-source/ticket-references.ts";
+import { declarationOf, doesSayCompletesOnMerge, doesSayNothingRemain, doesSayStepFinishesOnMerge, pullsNamedIn } from "../ticket-source/ticket-references.ts";
 import type { Declaration } from "../ticket-source/ticket-references.types.ts";
 import type { BlockerDeclarationRead, Part, PartialDeclaration, ReadDeclaration, RecordedDeclaration } from "./queue-declarations.types.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
@@ -240,14 +240,11 @@ function followed(entry: Entry, declared: PullDeclared, pull: string): Entry {
   const { partial: outcome, ...whole } = entry;
   const overruled = (words: string | null): PartialOverruled => ({ outcome: words, pull, urls: declared.urls });
   switch (declared.kind) {
-    case "none": { return entry;
-    }
-    case "closes": { return outcome === undefined || doesAgreeWithClose(outcome, declared.urls) ? whole : { ...whole, partialOverruled: overruled(outcome) };
-    }
+    case "none": { return entry; }
+    case "closes": { return outcome === undefined || doesAgreeWithClose(outcome, declared.urls) ? whole : { ...whole, partialOverruled: overruled(outcome) }; }
     case "partial": {
       const isAgrees = outcome !== undefined && doesAgreeWithPartial(outcome, declared.remains, declared.urls);
-      return { ...whole, partial: declared.remains, ...(!isAgrees && { partialOverruled: overruled(outcome ?? null) }) };
-    }
+      return { ...whole, partial: declared.remains, ...(!isAgrees && { partialOverruled: overruled(outcome ?? null) }) }; }
   }
 }
 

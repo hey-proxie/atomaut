@@ -7,7 +7,7 @@ import { newTeam } from "../../../plugins/linear/stub.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { onboard } from "../onboard.ts";
-import { newTrackerTeam, projectWithoutABoard,seedNewMachine, TRACKER_ROWS } from "./onboard-doctor-fixture.ts";
+import { newTrackerTeam, projectWithoutABoard, seedNewMachine, TRACKER_ROWS } from "./onboard-doctor-fixture.ts";
 import { hostOf, options, seedProfile } from "./onboard-world-fixture.ts";
 
 after(standInForFile(gitWhileOnboarding));

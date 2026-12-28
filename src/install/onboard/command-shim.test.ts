@@ -10,7 +10,7 @@ import { shimTextFor } from "../shell-command/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";
 import type { CommandWorldOptions } from "./command-shim.types.ts";
-import { KEY, NO_PROMPTS,onboardWorld, options } from "./onboard-world-fixture.ts";
+import { KEY, NO_PROMPTS, onboardWorld, options } from "./onboard-world-fixture.ts";
 
 /**
  * An installed tool at v0.304.1 in the fake home, and a shell that answers `type atomaut` from what the home holds: the alias in `.zshrc` while it is live, else the file in `~/.local/bin`.

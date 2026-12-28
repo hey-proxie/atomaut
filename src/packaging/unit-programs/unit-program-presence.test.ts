@@ -11,7 +11,7 @@ import { after, test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { driftReport, hostUnitDrift, missingUnitPrograms, workingDirectoryOf } from "../../host-units.ts";
 import { commandModules } from "../../host-units/command-modules.ts";
-import { entriesFromCommand, programCandidates,shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { entriesFromCommand, programCandidates, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { hostWithOneUnit, NO_SYSTEMD, shippedText } from "../host-units/host-units-fixture.ts";

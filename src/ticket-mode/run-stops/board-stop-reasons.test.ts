@@ -14,7 +14,7 @@ import { parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
 import { enqueue, type Entry, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { countedFindings,MAX_ROUNDS_PER_FINDING } from "../queue/queue-finding-rounds.ts";
+import { countedFindings, MAX_ROUNDS_PER_FINDING } from "../queue/queue-finding-rounds.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { rereviewAtCap } from "../queue/queue-rereview.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";

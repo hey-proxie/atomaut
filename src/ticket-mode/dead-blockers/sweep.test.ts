@@ -11,7 +11,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { READ_EVERY_MS } from "../unblocked/detect.ts";
 import { syncUnblocked } from "../unblocked/sweep.ts";
 import { blocker, finishedAs, LABEL, queueOf, runOf, T0, ticketOf, waiting } from "./fixtures.test.support.ts";
-import { DEAD_AFTER_MS,READS_PER_PASS } from "./sweep.ts";
+import { DEAD_AFTER_MS, READS_PER_PASS } from "./sweep.ts";
 import type { BoardGiven } from "./sweep.types.ts";
 
 type Board = ReturnType<typeof board>;

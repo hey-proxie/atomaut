@@ -12,7 +12,7 @@ import { ticketPullsOf } from "../pull-reading/opened-pulls.ts";
 import { mergedPullUrls } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
-import { hasLogEvent,logEvent } from "../queue/run-log.ts";
+import { hasLogEvent, logEvent } from "../queue/run-log.ts";
 import type { NamingRead, ReviewPull } from "./pool-blocker-cleared.types.ts";
 
 /**

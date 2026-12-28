@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { closureRequirementMessage, createClosureMemo,deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { CORPUS_FN,spell, startFixtureProject, temporaryFixture } from "./acceptance-commands-fixture.ts";
+import { closureRequirementMessage, createClosureMemo, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { CORPUS_FN, spell, startFixtureProject, temporaryFixture } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

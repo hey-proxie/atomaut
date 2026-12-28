@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { OTHER, queueingConfig, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { MY_TICKETS_LABEL } from "../shell/shell-model.ts";
-import { answers, bar,keysShown, openPage, posts, standOf, textOf, tick } from "./tickets-harness.tsx";
+import { answers, bar, keysShown, openPage, posts, standOf, textOf, tick } from "./tickets-harness.tsx";
 import type { QueuedKeysBody } from "./tickets-projects.types.ts";
 
 const MINE = [ticket({ key: "A11-1", project: "web" }), ticket({ key: "A11-2", project: "api" })];

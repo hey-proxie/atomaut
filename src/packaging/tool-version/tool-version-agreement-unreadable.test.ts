@@ -5,9 +5,9 @@
  * A memo file written before this change holds the bare tag: still read, as the pinned runner it was.
  */
 import assert from "node:assert/strict";
-import { cpSync, readFileSync,rmSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, afterEach,test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

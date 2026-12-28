@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
-import { briefRoleSentence,engineerBriefSentence, SPAWN_BRIEF_ROLES } from "./spawn-role-brief.ts";
+import { briefRoleSentence, engineerBriefSentence, SPAWN_BRIEF_ROLES } from "./spawn-role-brief.ts";
 import type { SpawnOverrides } from "./spawn-role-brief.types.ts";
 
 const ORDER = { session: "engineers", prompt: "claim row 1 as `<you>`", cause: "ready-row-unclaimed" };

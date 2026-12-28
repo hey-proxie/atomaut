@@ -10,7 +10,7 @@ import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
 import type { Opened } from "./publish.page.types.ts";
-import { type Board,detailAddress, detailOf, MESSAGE, PUBLISHER_REASON, REFUSAL, selectOf, TICKABLE } from "./publish-stand.ts";
+import { type Board, detailAddress, detailOf, MESSAGE, PUBLISHER_REASON, REFUSAL, selectOf, TICKABLE } from "./publish-stand.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

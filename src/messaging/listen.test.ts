@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Answered } from "./answers.types.ts";
 import type { AnswerStub, FlagRun, Read } from "./listen.types.ts";
-import { CHAIRMAN, checkMessage, clearKeyboardOf, core, createConverse, createFakeProvider, createForwarder, createInbound, createIntentHandler, directoryWithoutProject, environment,EXIT, github, main, messageUpdate, mint, nextDirectory, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, requiredReaders, scratch, tellingWhenUndelivered, TICKET_ONLY_CHECKOUT, USAGE, verifyApproval, verifyingReaders } from "./listen/listen-fixture.test.support.ts";
+import { CHAIRMAN, checkMessage, clearKeyboardOf, core, createConverse, createFakeProvider, createForwarder, createInbound, createIntentHandler, directoryWithoutProject, environment, EXIT, github, main, messageUpdate, mint, nextDirectory, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, requiredReaders, scratch, tellingWhenUndelivered, TICKET_ONLY_CHECKOUT, USAGE, verifyApproval, verifyingReaders } from "./listen/listen-fixture.test.support.ts";
 
 const SOURCE = readFileSync(fileURLToPath(new URL("listen-program.ts", import.meta.url)), "utf8");
 const UNIT = readFileSync(fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url)), "utf8");

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { enqueue, type Entry, type Outcome, type Queue,retry } from "./queue-entries-and-outcomes.ts";
+import { enqueue, type Entry, type Outcome, type Queue, retry } from "./queue-entries-and-outcomes.ts";
 import { reroute } from "./queue-reroute.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { finish, markRunning, markStarting, park, resumeQueue } from "./queue-transitions.ts";

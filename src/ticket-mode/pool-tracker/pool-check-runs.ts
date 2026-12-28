@@ -9,7 +9,7 @@ import { isFollowUpDecided } from "../after-merge/follow-up.ts";
 import { readAgain } from "../after-merge/read-again.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
-import { applyMigration, giveToAgent, isCheckRun, isWaitingOnCapability, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, MIGRATION_BATCH, migrationBriefSections, migrationRequest, unmigratedChecks, VERIFIER_EFFORT, VERIFIER_MODEL,verifierBriefSections, verifierRequest } from "../after-merge/verify.ts";
+import { applyMigration, giveToAgent, isCheckRun, isWaitingOnCapability, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, MIGRATION_BATCH, migrationBriefSections, migrationRequest, unmigratedChecks, VERIFIER_EFFORT, VERIFIER_MODEL, verifierBriefSections, verifierRequest } from "../after-merge/verify.ts";
 import type { MigrationEntry, VerifyOutcome } from "../after-merge/verify.types.ts";
 import { isAwaitingWindow, reopenClosedTooSoon, scheduleWindows } from "../after-merge/window.ts";
 import { openWorkTitles, sendToWork } from "../after-merge/work.ts";

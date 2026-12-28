@@ -4,10 +4,10 @@
  * ONE copy of the tool's own closure is built for the file, because the copy is its own project and repository; the `gh` is a small stateful stub.
  */
 import assert from "node:assert/strict";
-import { execFileSync,spawn, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync,existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname,join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 

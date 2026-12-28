@@ -9,7 +9,7 @@ import type { SeatLabelHead } from "../index.types.ts";
 import { engineLineOf } from "./engines.ts";
 import { checkoutPathOf, doorOf, gateOf, mintOf } from "./port-context.ts";
 import type { Context, Seat } from "./port-context.types.ts";
-import { pullOf, reviewerEnvironmentOf,seatOf } from "./seats.ts";
+import { pullOf, reviewerEnvironmentOf, seatOf } from "./seats.ts";
 import { verdictWordOf } from "./verdict-files.ts";
 import type { DoorFailure, DoorPost } from "./verdict-posting.types.ts";
 

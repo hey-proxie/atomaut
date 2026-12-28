@@ -1,5 +1,5 @@
 import type { BatchAnswer, GateRunOptions } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { ExecResult,PluginDependencies } from "../../../../src/plugins/manifest.types.ts";
+import type { ExecResult, PluginDependencies } from "../../../../src/plugins/manifest.types.ts";
 import { GhFailure } from "../../gh.ts";
 import type { BatchWorkerResult, GateRunner, GhTogetherOptions } from "./gate-runner.types.ts";
 

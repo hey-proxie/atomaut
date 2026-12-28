@@ -12,7 +12,7 @@ import { followUpWritten, isFollowUpDecided } from "./follow-up.ts";
 import { parkCheck } from "./park.ts";
 import type { ParkRequest } from "./park.types.ts";
 import { personCloseRefusal } from "./person-close.ts";
-import type { ActRequest, AfterMergeQueueView, AfterMergeTicketView, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition,PostponedCheck, PostponedRecord } from "./route.types.ts";
+import type { ActRequest, AfterMergeQueueView, AfterMergeTicketView, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition, PostponedCheck, PostponedRecord } from "./route.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 
 /** `GET /api/after-merge/audit` (A11-302): whether any open check is still on the retired runner or is an org check past three days outside its window: the runnable form of the ticket's After-merge line. */

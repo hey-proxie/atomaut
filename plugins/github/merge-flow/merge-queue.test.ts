@@ -5,7 +5,7 @@ import { corePolicy } from "../../../src/plugins/policy.ts";
 import { GhFailure } from "../gh.ts";
 import { readPullFeedback } from "../pulls/pull-feedback.ts";
 import { snapshotsHolding } from "../pulls/pull-snapshot-fixture.ts";
-import { HOLD_DESCRIPTION, HOLD_LABEL, isPullRequestHeld, isPullRequestReleased,LABEL_DESCRIPTION_MAX, readQueueFailure } from "./merge-queue.ts";
+import { HOLD_DESCRIPTION, HOLD_LABEL, isPullRequestHeld, isPullRequestReleased, LABEL_DESCRIPTION_MAX, readQueueFailure } from "./merge-queue.ts";
 import type { GhAnswers, HoldStubOptions } from "./merge-queue.types.ts";
 
 const REPO = "a11ign/announcement-emulator";

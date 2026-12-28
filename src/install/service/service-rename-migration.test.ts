@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
-import { migrateRenamedUnits, type ServiceDependencies,startService } from "../service.ts";
+import { migrateRenamedUnits, type ServiceDependencies, startService } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { updatesOffPath } from "../update/update-safety.ts";
 import type { Answer } from "./service-rename-migration.types.ts";

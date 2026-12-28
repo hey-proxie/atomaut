@@ -3,7 +3,7 @@ import type { PageAddress } from "../../ticket-mode/board-routes/page-address-ro
 import { actionTool, CHANGES } from "../action-tools.ts";
 import { detailText } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import { DETAIL_SCHEMA, isDetailWanted,objectSchema } from "../tool-arguments.ts";
+import { DETAIL_SCHEMA, isDetailWanted, objectSchema } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { PairCode, PairDependencies } from "./pair-tool.types.ts";
 

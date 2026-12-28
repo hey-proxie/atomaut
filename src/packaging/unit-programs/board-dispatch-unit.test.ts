@@ -5,17 +5,17 @@
 import { PROJECT_ROOT } from "../host-units-project.ts";
 
 import assert from "node:assert/strict";
-import { existsSync,readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { driftReport, hostUnitDrift, missingUnitPrograms } from "../../host-units.ts";
-import { ghSpawnReachedFrom, supersededHostScripts,unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
-import { entriesFromCommand, opaqueCommands, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, programCandidates,shellCommandWords, shellSpawnsGh, SHIPPED_DIR, shippedHostScripts, unitEntryPoints } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { ghSpawnReachedFrom, supersededHostScripts, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
+import { entriesFromCommand, opaqueCommands, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, programCandidates, shellCommandWords, shellSpawnsGh, SHIPPED_DIR, shippedHostScripts, unitEntryPoints } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import { NO_SYSTEMD,shippedText, SYSTEMD_OK } from "../host-units/host-units-fixture.ts";
+import { NO_SYSTEMD, shippedText, SYSTEMD_OK } from "../host-units/host-units-fixture.ts";
 
 after(standInForFile(hostProbes));
 

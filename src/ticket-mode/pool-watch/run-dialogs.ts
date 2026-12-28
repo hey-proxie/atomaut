@@ -4,7 +4,7 @@
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
-import { runPlace,wasJustLooked } from "../pool/pool-state.ts";
+import { runPlace, wasJustLooked } from "../pool/pool-state.ts";
 import { declineSafetyPrompt, readPane } from "../pool-resume/pool-decline.ts";
 import type { PaneRead } from "../pool-resume/pool-decline.types.ts";
 import { dialogGone, isHeldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";

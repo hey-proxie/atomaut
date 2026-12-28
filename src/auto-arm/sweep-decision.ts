@@ -4,7 +4,7 @@
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { authorshipVerdict, loadLanes } from "../ownership/lane-ownership.ts";
 import { runOrOwn } from "../plugins/rows.ts";
-import { BLOCKED_LABEL,SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { BLOCKED_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { announceBlocked, blockerVerdict } from "../pulls/arm-pr-program.ts";
 import { crossRepositoryRedVerdict } from "../pulls/cross-repository-red.ts";
 import { ejectionVerdict } from "../pulls/pr-armed-state.ts";

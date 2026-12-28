@@ -7,7 +7,7 @@
  * loader and a distro `node` in fixture lines.
  */
 import assert from "node:assert/strict";
-import { readdirSync,readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";

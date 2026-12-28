@@ -10,7 +10,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
-import { branchFacts, reconcile,renderInventory, rowNumberFromBranch, sessionFromLabels }
+import { branchFacts, reconcile, renderInventory, rowNumberFromBranch, sessionFromLabels }
   from "./branch-inventory.ts";
 
 /** The stdout buffer for a long listing: a paginated listing is megabytes, and the 1 MB default fails with ENOBUFS. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isBackgroundShown,lastAssistantText, liveBackgroundWork, liveCount, paneBackgroundWork } from "./background-work.ts";
+import { isBackgroundShown, lastAssistantText, liveBackgroundWork, liveCount, paneBackgroundWork } from "./background-work.ts";
 
 /** A transcript line for an assistant's call `id` of the tool `name` with `input`, as Claude Code writes it. */
 const call = (id: string, name: string, input: Record<string, unknown>) =>

@@ -9,7 +9,7 @@ import { update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
 import { afterConflictCleared, isMergeable, isMergedIn, readStackBase, releaseStack, stackBaseFile, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
-import type { ClearHandMergedInput,ReleaseStackInput } from "./pool-stack-base.types.ts";
+import type { ClearHandMergedInput, ReleaseStackInput } from "./pool-stack-base.types.ts";
 
 /**
  * The branch the run `entry` was branched from, as the pool `context` keeps it: the one it recorded, or the one `ticket:worktree --from` wrote, matched to its blocker or, for a plan step stacked on the open pull request of the step before it (A11-557),

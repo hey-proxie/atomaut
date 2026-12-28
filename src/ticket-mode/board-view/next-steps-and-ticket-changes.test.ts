@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runActions, runStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
 import { diffLines, learnsFrom, learnsLine, REPLANNING_LINE, STALE_PLAN_LINE, ticketChangeOf } from "./ticket-change.ts";
-import { PLUGIN_PR,READ, run, STEP_PR } from "./view-entries-fixture.ts";
+import { PLUGIN_PR, READ, run, STEP_PR } from "./view-entries-fixture.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 
 const queuedStep = (fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A11-160" }, phase: "queued", steps: [{ step: 1, of: 9, prs: [STEP_PR] }], ...fields });

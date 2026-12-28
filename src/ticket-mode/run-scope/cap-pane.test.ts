@@ -5,10 +5,10 @@ import { test } from "node:test";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
-import type { HerdrRun,PendingWork, RestoreStream, ScheduledRun } from "./cap-pane.types.ts";
+import type { HerdrRun, PendingWork, RestoreStream, ScheduledRun } from "./cap-pane.types.ts";
 import { liftCapsArguments } from "./scope.ts";
 import type { IsLoaded } from "./scope.types.ts";
-import { fakeHost, HERDR_CGROUP,inHerdr } from "./scope-fixture.ts";
+import { fakeHost, HERDR_CGROUP, inHerdr } from "./scope-fixture.ts";
 
 const SHELL = 4000;
 const REVIEWER_SHELL = 5000;

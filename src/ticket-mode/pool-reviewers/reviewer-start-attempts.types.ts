@@ -1,4 +1,4 @@
-import type { ReviewBodyLine, ReviewBrief, ReviewerRef,ReviewerReply } from "../../plugins/contracts/reviewer.types.ts";
+import type { ReviewBodyLine, ReviewBrief, ReviewerRef, ReviewerReply } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";

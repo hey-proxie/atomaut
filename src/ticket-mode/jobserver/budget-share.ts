@@ -144,7 +144,7 @@ function heldAsEstimated(ask: Ask, share: Share, why: string): HoldAsk {
   const { pid, name, command, scope, jobs: asked, single, elastic, memoryBytes: named } = ask;
   const { jobs, memoryBytes } = share;
   const kept = elastic === true ? { elastic: { startedJobs: jobs, perJobBytes: memoryBytes / jobs, ...(asked !== undefined && { most: asked }), ...(ask.minJobs !== undefined && { least: ask.minJobs }) } } : {};
-  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, at: Date.now(), ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...kept, ...((named === undefined) && { givesBack: true }), estimated: why.slice(0, REASON_LIMIT) };
+  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, at: Date.now(), ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...kept, ...(named === undefined && { givesBack: true }), estimated: why.slice(0, REASON_LIMIT) };
 }
 
 /** Do `act` with a connection to the jobserver of `seams`, and close it. REJECTS when the jobserver does not answer. */

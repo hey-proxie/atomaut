@@ -12,7 +12,7 @@ import { dirname, join, sep } from "node:path";
 
 import { firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import type { LinkResult, TreeAndClone } from "./index.types.ts";
-import type { InstallFailure,PackageSteps } from "./own-packages.types.ts";
+import type { InstallFailure, PackageSteps } from "./own-packages.types.ts";
 import { installArguments, startWithoutThem, unpublishedDeclared } from "./review-install.ts";
 import { declaredPackages, linkCloneVenv, moduleDirectories, REAL_LINK_FS, unlinkIfLink, withOwnSources } from "./review-links.ts";
 

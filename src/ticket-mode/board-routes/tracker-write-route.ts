@@ -7,13 +7,13 @@ import type { Found } from "../board-filing/same-defect.types.ts";
 import { WHO_CHARS, withDecision, wordsOf } from "../decisions/answer-decision.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
-import { dateOf, isBadName,nameOf } from "../pool/pool-answer.ts";
+import { dateOf, isBadName, nameOf } from "../pool/pool-answer.ts";
 import { ownerWanted } from "../repo-holds/owning-board.ts";
 import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import type { LinkKind, Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
 import { LINK_KINDS, PRIORITIES } from "../ticket-source/source.ts";
 import type { Answer, Body } from "./index.types.ts";
-import type { ActedWrite, DecidedWrite, MovedClone, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, RepeatedComment, RepeatedFiling, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest,WhoField } from "./tracker-write-route.types.ts";
+import type { ActedWrite, DecidedWrite, MovedClone, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, RepeatedComment, RepeatedFiling, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest, WhoField } from "./tracker-write-route.types.ts";
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
 export const LIMIT_REFUSAL = /usage limit exceeded/i;

@@ -10,7 +10,7 @@ import { isBoardMcpTool } from "../mcp/tool-names.ts";
 import { trackerRenamedTools } from "../plugins/registry.ts";
 import { judgedName, standsFor } from "../plugins/renamed-tools.ts";
 import type { CreatedRecord, FolderSettings, PullNowReply, RecordCreatedCall, RecordOpenedCall, StopFields, StopPayload, ToolPayload } from "./hook.types.ts";
-import { BASH_REFUSALS, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_KEY_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, boardFileWriteRefusal, HOST_INSTALL_REFUSAL, isKeyFile,KEY_READERS, protectedWriteRefusal } from "./hook/bash-refusals.ts";
+import { BASH_REFUSALS, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_KEY_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, boardFileWriteRefusal, HOST_INSTALL_REFUSAL, isKeyFile, KEY_READERS, protectedWriteRefusal } from "./hook/bash-refusals.ts";
 import { checkGate } from "./hook/check-gate.ts";
 import { ciWaitRefusal } from "./hook/ci-wait.ts";
 import { appendCreated, trackerWritings, unreadCreation, writerGrants } from "./hook/created-tickets.ts";
@@ -29,16 +29,16 @@ import { PAPERWORK_COMMAND, paperworkAnswerOf, unreadOf } from "./paperwork/comm
 import type { PaperworkAnswer } from "./paperwork/command-read.types.ts";
 import type { PullNow } from "./pull-now-command.types.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";
-import { createdPullOf, doesCreatePull,readOpenedRecord, recordOpenedPull } from "./pull-reading/opened-record.ts";
+import { createdPullOf, doesCreatePull, readOpenedRecord, recordOpenedPull } from "./pull-reading/opened-record.ts";
 import type { OpenedPull } from "./pull-reading/opened-record.types.ts";
-import { createdTicketOf,readCreated } from "./run-filing/writer.ts";
+import { createdTicketOf, readCreated } from "./run-filing/writer.ts";
 import { canRun, readCommand } from "./shell-reading/unread-commands.ts";
 import { zshSyntaxRefusal } from "./shell-reading/zsh-syntax.ts";
 import { searchRootsIn } from "./wide-search/search-roots.ts";
 import { wideSearchRefusal } from "./wide-search/wide-search.ts";
 import { OPENED_FILE, OUTCOME_FILE, READY_FILE, STOP_ACTIVE_FILE, STOP_COUNT_FILE, WRITER_FILE } from "./worker-files/worker-files.ts";
 export { trackerWritings, writerGrants } from "./hook/created-tickets.ts";
-export { isHeldCommand,prReviewEvent, prReviewRefusal, prReviewSetting } from "./hook/pre-pr-review.ts";
+export { isHeldCommand, prReviewEvent, prReviewRefusal, prReviewSetting } from "./hook/pre-pr-review.ts";
 export type { HookResult } from "./hook/refusal.types.ts";
 export { readOutcomeFile } from "./hook/stop-run.ts";
 export { MAX_STOP_REFUSALS } from "./hook/stop-types.ts";
@@ -215,7 +215,7 @@ function stopFields(payload: StopPayload | null): StopFields {
   const message = payload?.last_assistant_message;
   return {
     ...(typeof path === "string" && path !== "" && { transcriptPath: path }),
-    ...((typeof message === "string") && { lastMessage: message }),
+    ...(typeof message === "string" && { lastMessage: message }),
   };
 }
 

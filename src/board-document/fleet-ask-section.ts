@@ -1,7 +1,7 @@
 /**
  * The fleet section of the edition: the scaling measurement behind the ask, the machine time it used, and where the product lives.
  */
-import { PRODUCT_HOME_SOURCE,productHome } from "@hey-proxie/toolchain/lib/product-home";
+import { PRODUCT_HOME_SOURCE, productHome } from "@hey-proxie/toolchain/lib/product-home";
 
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { numberWord, STAGES } from "./edition-body-sections.ts";

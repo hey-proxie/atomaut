@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 
-import type { Passed,Wire } from "./wire-fixture.types.ts";
+import type { Passed, Wire } from "./wire-fixture.types.ts";
 
 /** A request line, as `httpForward` starts each request it writes. */
 const REQUEST_LINE = /^(?:GET|POST) \S+ HTTP\/1\.1\r$/gm;

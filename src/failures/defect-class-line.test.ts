@@ -2,7 +2,7 @@
  * Every code host call here is a fake, so no test reaches GitHub.
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { CI_BODY_REPORTS, rowLabelsFromEnvironment, runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { connectionOf, readsRowsByLabel } from "../packaging/row-state/rows-by-label-fixtures.ts";
@@ -10,7 +10,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
-import { EXIT_NOTHING_SENT,main as prOpen } from "../pulls/pr-open.ts";
+import { EXIT_NOTHING_SENT, main as prOpen } from "../pulls/pr-open.ts";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { kindRefusal, withKindLabel } from "../row-file/title-kind-and-label-refusals.ts";
 import { classLinesIn, DEFECT_LABEL, defectClassReport } from "./defect-class-line.ts";

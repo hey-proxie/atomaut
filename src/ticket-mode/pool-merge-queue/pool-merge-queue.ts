@@ -252,22 +252,14 @@ const heldRecord = ({ read }: Pull, note: string, before: QueueHead | undefined)
  */
 async function perform(context: PoolContext, entry: Entry, { url, step }: QueueStepInput): Promise<QueueEvent> {
   switch (step.do) {
-    case "release": { return { on: "released", record: step.record, why: await releaseUnlessHeld(context, url) };
-    }
-    case "read-runs": { return { on: "runs", known: step.known, runs: await readRuns(context, url, step.known.retry.runs), now: context.now() };
-    }
-    case "read-failure": { return { on: "failure", seen: await readFailed(context, url, step) };
-    }
-    case "read-jobs": { return await readJobsEvent(context, url, step);
-    }
-    case "rerun-jobs": { return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: await context.codeHost.rerunFailedChecks(step.addresses), now: context.now() };
-    }
-    case "record-flakes": { return flakesWritten(context, entry, { url, step });
-    }
-    case "ask-arm-bot": { return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(context, url), now: context.now() };
-    }
-    case "hold": { return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: await holdRefusal(context, url) };
-    }
+    case "release": { return { on: "released", record: step.record, why: await releaseUnlessHeld(context, url) }; }
+    case "read-runs": { return { on: "runs", known: step.known, runs: await readRuns(context, url, step.known.retry.runs), now: context.now() }; }
+    case "read-failure": { return { on: "failure", seen: await readFailed(context, url, step) }; }
+    case "read-jobs": { return await readJobsEvent(context, url, step); }
+    case "rerun-jobs": { return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: await context.codeHost.rerunFailedChecks(step.addresses), now: context.now() }; }
+    case "record-flakes": { return flakesWritten(context, entry, { url, step }); }
+    case "ask-arm-bot": { return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(context, url), now: context.now() }; }
+    case "hold": { return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: await holdRefusal(context, url) }; }
   }
 }
 

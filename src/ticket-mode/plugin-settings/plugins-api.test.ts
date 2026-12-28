@@ -8,7 +8,7 @@ import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { claudePluginsOf, FRESH_MS, pluginsApi } from "./plugins-api.ts";
-import type { ApiParts, ClaudeFacts, Clock, Gate, GatedSeam,Script } from "./plugins-api.types.ts";
+import type { ApiParts, ClaudeFacts, Clock, Gate, GatedSeam, Script } from "./plugins-api.types.ts";
 
 const RECORD = "/record.json";
 const CACHE = "/cache/a11ign/1.0.0";

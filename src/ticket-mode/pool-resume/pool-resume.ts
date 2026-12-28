@@ -21,7 +21,7 @@
  * AN IDLE RUN IS NEVER SHOWN AS RUNNING. A running run whose agent has sat idle for {@link IDLE_RESUME_MS} with no outcome but a `working` note is resumed once, and its card says since when. Still idle as long
  * again after that, it ends `needs-human` with its pane kept, so the chairman's session can answer it there. A run on a declared wait still inside its `until`, or with background work running ({@link hasBackgroundWork}), is waiting, not idle; one the board already woke for its wait keeps A11-245's one wake and its stall.
  */
-import { existsSync,statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
@@ -42,19 +42,19 @@ import { isAwaitingOutcome } from "./awaits-outcome.ts";
 import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
 import { outsideWaitAnswer } from "./outside-wait.ts";
 import { lookAtReviewers } from "./owed-look.ts";
-import { hasRefusedSince, hasResumedSince, isRestartable, isStillOwed,isTriedAgain, judgedBy } from "./owed-runs.ts";
-import type { OwedRun,RestartRead } from "./owed-runs.types.ts";
+import { hasRefusedSince, hasResumedSince, isRestartable, isStillOwed, isTriedAgain, judgedBy } from "./owed-runs.ts";
+import type { OwedRun, RestartRead } from "./owed-runs.types.ts";
 import { isUntoldDecline } from "./pool-decline.ts";
 import { freshAgentOnce } from "./pool-fresh-agent.ts";
-import type { AtPrompt, IdleTailPr, JudgedRun, PromptAtPr, PromptOnePr, ReseatPr, ResumeOrReseatPr, ResumeOverPr, ResumeRunGiven, RunFolderAndOwed, ScreenRead,WatchedRun } from "./pool-resume.types.ts";
+import type { AtPrompt, IdleTailPr, JudgedRun, PromptAtPr, PromptOnePr, ReseatPr, ResumeOrReseatPr, ResumeOverPr, ResumeRunGiven, RunFolderAndOwed, ScreenRead, WatchedRun } from "./pool-resume.types.ts";
 import { readRestartOwed, settleOwed, settleResumed, settleRun } from "./restart-reading.ts";
-import { isOwed, isOwedAfterBoot,noteWorkingOnce, recordWake, staysOwed, wakeOf, wakeStillOwed } from "./restart-wake.ts";
-import { answeredResumeMenu, MENU_WATCH_MS,onResumeMenu, watchBoardRunMenus, watchForResumeMenu } from "./resume-menu.ts";
+import { isOwed, isOwedAfterBoot, noteWorkingOnce, recordWake, staysOwed, wakeOf, wakeStillOwed } from "./restart-wake.ts";
+import { answeredResumeMenu, MENU_WATCH_MS, onResumeMenu, watchBoardRunMenus, watchForResumeMenu } from "./resume-menu.ts";
 import { resumePrompt, utcClock } from "./resume-prompt.ts";
 export { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
 export { agentTargetAsync, offerToAgentAsync, readScreen, sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
 export { reseatMoved } from "./moved-workspaces.ts";
-export { LIVE_RESTART_READS, readRestart,RESTARTS_FILE } from "./restart-reading.ts";
+export { LIVE_RESTART_READS, readRestart, RESTARTS_FILE } from "./restart-reading.ts";
 
 
 

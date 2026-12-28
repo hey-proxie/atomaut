@@ -2,18 +2,19 @@
  * The direct record is a separate file from the queue: a line shaped like a queue entry would be read back by `readHandoffs` as an order still waiting and delivered again.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync,rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { DIRECT_RECORD_FILE, directRecordPath, EXIT,
-  PROMPT_REFUSED_PREFIX,promptOrQueue as settlingPromptOrQueue, recordDirectDelivery, STANCE } from "../../sessions/prompt-session-program.ts";
+import {
+  DIRECT_RECORD_FILE, directRecordPath, EXIT, PROMPT_REFUSED_PREFIX, promptOrQueue as settlingPromptOrQueue, recordDirectDelivery, STANCE,
+} from "../../sessions/prompt-session-program.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
-import { HANDOFF_QUEUE_FILE,handoffQueuePath, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
-import type { QuietRun,RunBody } from "../index.types.ts";
-import type { LedgerDirectoryBody,StreamMute, WritableStreams } from "./prompt-session-direct-record.types.ts";
+import { HANDOFF_QUEUE_FILE, handoffQueuePath, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import type { QuietRun, RunBody } from "../index.types.ts";
+import type { LedgerDirectoryBody, StreamMute, WritableStreams } from "./prompt-session-direct-record.types.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 /** #2771: a delivery to a `reviewer-<n>` re-points that reviewer's tree first, and the default seams are REAL git on the host's

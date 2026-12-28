@@ -5,7 +5,7 @@ import { claimRow, FIXTURE_DIR, forgetActivation, STANDING } from "./drain-roste
 
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { after, afterEach,test } from "node:test";
+import { after, afterEach, test } from "node:test";
 
 import type { ClaimAsOptions, RefusedClaim } from "./drain-claim.types.ts";
 import { noGh, readyRow } from "./drain-claim-row.test.support.ts";

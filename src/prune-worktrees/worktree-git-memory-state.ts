@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { MemoryCommit, MemoryState,MemoryTree } from "./index.types.ts";
+import type { MemoryCommit, MemoryState, MemoryTree } from "./index.types.ts";
 
 export const MAIN = "refs/remotes/origin/main";
 

@@ -1,5 +1,5 @@
 import { delegates, rows } from "../plugins/rows.ts";
-export type { Page,SinceRead } from "../plugins/contracts/code-host-rows.ts";
+export type { Page, SinceRead } from "../plugins/contracts/code-host-rows.ts";
 
 /** The code host's operations, delegated here so that a caller's import does not change. */
 export const { sincePageArguments, isSinceRead, parsePage, foldPage, readRowsSince, asListJson, readMergedPullRequests } = delegates("sincePageArguments", "isSinceRead", "parsePage", "foldPage", "readRowsSince", "asListJson", "readMergedPullRequests");

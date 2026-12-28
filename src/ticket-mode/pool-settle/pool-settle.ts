@@ -20,7 +20,7 @@ import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry, Outcome, WorkingOutcome, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import { recordCurrentStep } from "../queue/queue-run-detail.ts";
 import { noteWorking } from "../queue/queue-transitions.ts";
-import { hasLogEvent,logEvent } from "../queue/run-log.ts";
+import { hasLogEvent, logEvent } from "../queue/run-log.ts";
 import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
 import { recordPushCheck } from "../repo-holds/push-hold.ts";
 import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
@@ -29,20 +29,20 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import { unmovedOutcome } from "../worktree-ready/clone-organisation.ts";
 import { attachBatch } from "./batch-attach.ts";
-import { attachAmendedPlanFiles,attachPlan } from "./plan-attach.ts";
+import { attachAmendedPlanFiles, attachPlan } from "./plan-attach.ts";
 import { answerBeforeParking } from "./pool-auto-answer.ts";
 import { isOutcomeWritten } from "./pool-outcome.ts";
-import { checkoutsOf, checkPush, didWakeWith, didWakeWorker,isLostPushClaim, isPullQueuedRefusal, isWorkersOwnRun, pullSettledPrompt, reasonWithGitError } from "./pool-push-check.ts";
+import { checkoutsOf, checkPush, didWakeWith, didWakeWorker, isLostPushClaim, isPullQueuedRefusal, isWorkersOwnRun, pullSettledPrompt, reasonWithGitError } from "./pool-push-check.ts";
 import type { CheckedPushEnd, HeldLostPush, LostPushHandBack, PlannerSettling, ProposedEditOutcome, PullSettling, Say, SettledEdit, TicketOnce, UndecidedRound, WrongRepositoryOutcome } from "./pool-settle.types.ts";
-import { completeDone, handBackOfEdit, isWaitingToRetryWrite,resultWriteFailed } from "./result-completion.ts";
-import { appendOutcomes,roundEndsAt } from "./round-records.ts";
-import { end, finishRun,refuseOnce, settleFailed, whileHolding } from "./run-end.ts";
+import { completeDone, handBackOfEdit, isWaitingToRetryWrite, resultWriteFailed } from "./result-completion.ts";
+import { appendOutcomes, roundEndsAt } from "./round-records.ts";
+import { end, finishRun, refuseOnce, settleFailed, whileHolding } from "./run-end.ts";
 export { reviewAtHead } from "../pr-state-machine/pr-state-machine.ts";
 export { resettleRefusedPlans } from "./parked-plans.ts";
-export { blockedPullsOf, headCommitsOf, pullFilesOf,pullHeadsOf } from "./pull-reads.ts";
+export { blockedPullsOf, headCommitsOf, pullFilesOf, pullHeadsOf } from "./pull-reads.ts";
 export { NOT_COMPLETED_NOTE } from "./result-completion.ts";
 export { recordReplacedRound } from "./round-records.ts";
-export { close,end, restoreStranded, restoreWorkingState } from "./run-end.ts";
+export { close, end, restoreStranded, restoreWorkingState } from "./run-end.ts";
 
 /**
  * A run wrote its outcome: `working` is recorded as its note and the run carries on, a planning run's plan is attached, a `done` completes its ticket,

@@ -10,7 +10,7 @@ import { isPlanning, log, messageOf, update } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordMove } from "../queue/queue-entries-and-outcomes.ts";
-import { earlyCompletionComment, recordCompletedByPerson, recordReopened,recordReopenFailure } from "../queue/queue-next-step.ts";
+import { earlyCompletionComment, recordCompletedByPerson, recordReopened, recordReopenFailure } from "../queue/queue-next-step.ts";
 import { claimantOf } from "../settings/settings.ts";
 import type { AutomaticCompletionUndo } from "../ticket-source/source.ts";
 import type { StartMove, UndoAutomaticCompletion, WriteAttempt } from "./tracker-start-writes.types.ts";

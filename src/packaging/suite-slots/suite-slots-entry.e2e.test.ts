@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { findOnPath, IONICE_CLASS, isInsideSlot,NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
+import { findOnPath, IONICE_CLASS, isInsideSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";

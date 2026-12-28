@@ -11,7 +11,7 @@ import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { reviewBody, verdictAtHead } from "./detect.ts";
-import type { Facts,HandOffTicket } from "./hand-off.types.ts";
+import type { Facts, HandOffTicket } from "./hand-off.types.ts";
 import type { HandOffCase, HandOffKind, HandOffRead } from "./index.types.ts";
 
 /** How much of the head's commit a ticket names. */

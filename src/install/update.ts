@@ -11,7 +11,7 @@ import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import type { ServiceName } from "./service.ts";
 import { TOOL_SERVICES } from "./service.ts";
 import { mainVersionName, mirrorTags, withUpdateLock } from "./tool-copy/tool-install.ts";
-import { toolDirectory,toolVersionAt } from "./tool-copy/tool-versions.ts";
+import { toolDirectory, toolVersionAt } from "./tool-copy/tool-versions.ts";
 import type { ApplyFacts, BreakingFacts, Choice, DrainCheck, DrainFacts, DrainStart, DrainWrite, LandedFacts, MoveFacts, MoveStep, NewestRelease, StatusFacts, StayFacts, Target, UpdateRequest } from "./update.types.ts";
 import { breakingLines } from "./update/breaking-release.ts";
 import { UpdateRefusal } from "./update/dependencies.ts";

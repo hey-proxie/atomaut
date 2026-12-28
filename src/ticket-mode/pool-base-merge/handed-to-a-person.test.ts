@@ -12,7 +12,7 @@ import { test } from "node:test";
 
 import { conflictNote } from "../board-view/pull-conflict.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { handedAndWatched,heldConflict, reviewedHandedToAPerson, until, URL, world } from "../fixtures/pool-base-merge-fixture.ts";
+import { handedAndWatched, heldConflict, reviewedHandedToAPerson, until, URL, world } from "../fixtures/pool-base-merge-fixture.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { respond } from "../queue/queue-transitions.ts";

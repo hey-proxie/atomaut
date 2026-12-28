@@ -1,5 +1,5 @@
 import type { ChecksFile } from "../after-merge/checks.ts";
-import type { ClosedAt,Refusal } from "./state.types.ts";
+import type { ClosedAt, Refusal } from "./state.types.ts";
 /**
  * What the board knows of the closed tickets: the keys with an open pull request, the keys the board still needs for its own reasons (a run on the board that is not settled, a board-reliability watch that may still reopen
  * the ticket), the After-merge checks, and the waits in force.

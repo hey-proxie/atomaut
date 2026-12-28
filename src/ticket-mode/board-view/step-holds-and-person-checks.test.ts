@@ -5,7 +5,7 @@ import { runnerPhrase } from "../after-merge/checks.ts";
 import { type ChecksFile } from "../after-merge/checks.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { footprintOf, overlapWait } from "./overlap-hold.ts";
-import { releasedNote,runStatus, waitNote, waitsOn } from "./pull-status-and-notes.ts";
+import { releasedNote, runStatus, waitNote, waitsOn } from "./pull-status-and-notes.ts";
 import { holderOf, pulled, waitingOn } from "./view-entries-fixture.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 

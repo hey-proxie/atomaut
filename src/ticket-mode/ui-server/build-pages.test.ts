@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Connection } from "../remote-access/connections.types.ts";
 import { missingBuildPage, noBuildOf, updatingPage } from "../ui-server.ts";
-import type { Closable, ConnectionList, MissingBuildCase,RawRequestOptions, RawResponse } from "./build-pages.types.ts";
+import type { Closable, ConnectionList, MissingBuildCase, RawRequestOptions, RawResponse } from "./build-pages.types.ts";
 import type { Served } from "./ui-server-fixture.ts";
 import { builtUi, pairedCookie, PERSONAL, REMOTE_KEY, ui, WORK } from "./ui-server-fixture.ts";
 

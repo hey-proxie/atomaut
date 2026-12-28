@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { CONNECTORS as LINEAR_CONNECTORS } from "../../plugins/linear/connectors.ts";
 import { onboard } from "./onboard.ts";
 import type { WrittenHostFile } from "./onboard.types.ts";
-import { KEY, onboardWorld as dependencies,options, TERMINAL } from "./onboard/onboard-world-fixture.ts";
+import { KEY, onboardWorld as dependencies, options, TERMINAL } from "./onboard/onboard-world-fixture.ts";
 
 test("onboard writes clones and the key source from flags, keeps the host file's other keys in their blocks, and starts the instance service", async () => {
   const { deps: onboardDependencies, home, repo, stored, printed, started } = dependencies();

@@ -39,7 +39,7 @@ import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
-import { isSameSecret,readJson, refusal, sendJson } from "./board-routes/local-http.ts";
+import { isSameSecret, readJson, refusal, sendJson } from "./board-routes/local-http.ts";
 import type { Json, Served } from "./board-routes/local-http.types.ts";
 import { reportRoutes } from "./board-routes/ui-server-reports.ts";
 import { startLoopMonitor } from "./instance-health/loop-delay.ts";

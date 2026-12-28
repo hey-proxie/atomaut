@@ -3,7 +3,7 @@
  */
 import type { DeferralsReport, IngestReport } from "../ingest/store-ingest.types.ts";
 import { ghCallLines, ghIngestLines } from "../shell-commands/gh-calls.ts";
-import { DEFINITIONS, eventsForRow, repriceEvents,type Tokens, type TraceEvent } from "../store.ts";
+import { DEFINITIONS, eventsForRow, repriceEvents, type Tokens, type TraceEvent } from "../store.ts";
 import { clock, isoSeconds } from "../trace-time.ts";
 import { DEFINITIONS as WATERFALL_DEFINITIONS, renderWaterfall, waterfall } from "../waterfall/waterfall.ts";
 import type { ActorTotal, FooterInput, GithubDetailOf, NumberedRows, NumberSubjects, RowReportInput, WaterfallSubjects } from "./trace-row-report.types.ts";

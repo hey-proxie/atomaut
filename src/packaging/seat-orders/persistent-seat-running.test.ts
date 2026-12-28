@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { absentSeats } from "../../agents/herdr-agents.ts";
-import { driftReport,persistentSeatDrift } from "../../host-units.ts";
+import { driftReport, persistentSeatDrift } from "../../host-units.ts";
 import { persistentSeatNotes } from "../../host-units/gh-wrapper-and-notes.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { RECIPIENT } from "../../messaging/converse.ts";

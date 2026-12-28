@@ -1,8 +1,8 @@
 /** HEY-397: the sandbox each shell command of a Claude reviewer runs in (ADR 0031). Skipped where `bwrap` cannot make a sandbox, as on a runner whose kernel refuses user namespaces. */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync,writeFileSync } from "node:fs";
-import { basename,join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { after, test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

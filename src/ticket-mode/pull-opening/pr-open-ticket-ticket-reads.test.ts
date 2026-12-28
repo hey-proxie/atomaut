@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -12,7 +12,7 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import { type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import { READY_FILE } from "../worker-files/worker-files.ts";
 import { readTicketContext, ticketPaperworkOf } from "./pr-open-ticket.ts";
-import { BODY, BRANCH, gitFor, KEY, open,REGION, ticket, TREE } from "./pr-open-ticket-fixture.ts";
+import { BODY, BRANCH, gitFor, KEY, open, REGION, ticket, TREE } from "./pr-open-ticket-fixture.ts";
 import type { ScratchBody, SettingsReader } from "./pr-open-ticket-ticket-reads.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

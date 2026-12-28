@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
@@ -9,10 +9,10 @@ import { REPO } from "../project/project-identity.ts";
 import { BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 import type { CommandRun } from "./carry-branch.types.ts";
 import type {
-  AgeLimit, AheadCountRecord, AuditReport, CloseCall, CloseCheckoutCall, ClosingPR, ClosingRun, DecidedPR,
-  DecisionReport, DecisionSet, ExitCodedError, GhDependencies, HeadPageRequest, HeadRefs, HeadWalk, KeepReasonInput,   LineSink, ListingDependencies, MainDependencies, MaybeExitCodedError,
-OpenPRDecisionInput, PRDecision, PullRequestDecisionInput, PullRequestsSweepOptions,
-  PushedAndPRs, RunDependencies, StrandedCandidate, StrandedDependencies, SweepCommandDependencies, SweepFailure, SweepOptions, SweepOutcome,
+  AgeLimit, AheadCountRecord, AuditReport, CloseCall, CloseCheckoutCall, ClosingPR, ClosingRun, DecidedPR, DecisionReport, DecisionSet, ExitCodedError, GhDependencies,
+  HeadPageRequest, HeadRefs, HeadWalk, KeepReasonInput, LineSink, ListingDependencies, MainDependencies, MaybeExitCodedError, OpenPRDecisionInput, PRDecision,
+  PullRequestDecisionInput, PullRequestsSweepOptions, PushedAndPRs, RunDependencies, StrandedCandidate, StrandedDependencies, SweepCommandDependencies, SweepFailure, SweepOptions,
+  SweepOutcome,
 } from "./stranded-branches.types.ts";
 
 /**

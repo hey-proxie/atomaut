@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
 import type { RunResult, ServiceDependencies } from "../../install/service.ts";
-import { unitFor, UPDATER,UPDATER_NAMES } from "../../install/service.ts";
+import { unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
 import type { OldHost } from "../../install/update/update-cut-short-fixture.ts";
 import { cutShortHost } from "../../install/update/update-cut-short-fixture.ts";
 import { readUpdateStatus, updatesOffPath, updateStatusPath } from "../../install/update/update-safety.ts";

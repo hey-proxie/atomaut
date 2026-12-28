@@ -2,7 +2,7 @@
  * Every session the board starts gets a private TMPDIR, so its runs do not fill the host's /tmp.
  */
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, symlinkSync,writeFileSync } from "node:fs";
+import { existsSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -24,7 +24,7 @@ import { queueWriter } from "../ticket-mode/queue-store/queue.ts";
 import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
 import { loadReviewerGate } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { BASE_ENV } from "./private-temporary.ts";
-import { makeMemoryFolder,privateTemporaryEnvironment, runTemporaryDirectory } from "./session-temporary.ts";
+import { makeMemoryFolder, privateTemporaryEnvironment, runTemporaryDirectory } from "./session-temporary.ts";
 import type { ReviewerOpensCase, SpawnRecord } from "./session-temporary.types.ts";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */

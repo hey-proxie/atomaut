@@ -1,5 +1,5 @@
 /** HEY-364: a registered worktree whose folder is gone is taken off git's register, and only a folder that stands and cannot be read is inconclusive. */
-import { committedIn, LONG_AFTER,newRepository, pruneWorktrees, repositoryAt, withRemoved } from "./prune-worktrees-fixture.ts";
+import { committedIn, LONG_AFTER, newRepository, pruneWorktrees, repositoryAt, withRemoved } from "./prune-worktrees-fixture.ts";
 
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
@@ -10,7 +10,7 @@ import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import type { WorktreeGit } from "../../prune-worktrees/worktree-git.ts";
 import type { MemoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
-import { formatAppliedReport, formatDryRunReport, formatStranded, SALVAGE_REF_PREFIX,strandedWork } from "../../prune-worktrees-program.ts";
+import { formatAppliedReport, formatDryRunReport, formatStranded, SALVAGE_REF_PREFIX, strandedWork } from "../../prune-worktrees-program.ts";
 import type { RunBody } from "../index.types.ts";
 import type { RegisteredTree } from "./gone-folders.types.ts";
 

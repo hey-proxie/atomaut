@@ -1,6 +1,6 @@
 /** PURE, and a leaf: the dialog reader it builds on imports nothing. */
 import { HINT_LINES, isFrame, OUTPUT_MARK, paneLines, readDialogLines } from "../../sessions/pane-dialog-read.ts";
-import type { Block, BlockState, PanePrompt, TakeLine, TakenNotice,ToolBox, ToolWarning, ToolWarningText } from "./safety-prompt.types.ts";
+import type { Block, BlockState, PanePrompt, TakeLine, TakenNotice, ToolBox, ToolWarning, ToolWarningText } from "./safety-prompt.types.ts";
 
 /** The longest command quoted: a pasted script is cut. */
 const COMMAND_CHARS = 200;

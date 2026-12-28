@@ -12,7 +12,7 @@ import { shortReason } from "./floor.ts";
 import type { ReadLook, Wanted } from "./index.types.ts";
 import type { Lease } from "./index.types.ts";
 import type { SmallLease } from "./index.types.ts";
-import { holderOf, isWide,lentBy, tokensLeft } from "./ledger.ts";
+import { holderOf, isWide, lentBy, tokensLeft } from "./ledger.ts";
 
 export const CALM_BEFORE_GROWTH_MS = 60_000;
 

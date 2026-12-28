@@ -122,20 +122,14 @@ const boardQueuedWords = (reason = ""): string => BOARD_QUEUED_WORDS[reason] ?? 
  */
 function queuedRow(event: TimelineEvent, ago: string, note: string | null): TimelineRow | null {
   switch (event.kind) {
-    case "queued": { return { text: event.by === "board" ? boardQueuedWords(event.reason) : "Queued", when: joined(ago, choiceOf(event.model, event.effort, event.planFirst ? "plan first" : null), note), tone: "grey" };
-    }
-    case "planned": { return { text: "Plan written", when: joined(ago, note), tone: "grey" };
-    }
-    case "round": { return { text: ROUND_WORDS[event.cause], when: joined(ago, event.reason, note), tone: "amber" };
-    }
+    case "queued": { return { text: event.by === "board" ? boardQueuedWords(event.reason) : "Queued", when: joined(ago, choiceOf(event.model, event.effort, event.planFirst ? "plan first" : null), note), tone: "grey" }; }
+    case "planned": { return { text: "Plan written", when: joined(ago, note), tone: "grey" }; }
+    case "round": { return { text: ROUND_WORDS[event.cause], when: joined(ago, event.reason, note), tone: "amber" }; }
     case "round-dropped": { return event.approved === undefined ? (event.cause === "decisions"
       ? { text: "Decisions round dropped before it started: the change to the ticket's Decisions went unanswered", when: joined(ROUND_WORDS.decisions, event.reason, ago, note), tone: "amber" }
-      : { text: "Queued round dropped before it started: its pull requests merged or closed", when: joined(event.cause === null ? null : ROUND_WORDS[event.cause], event.reason, ago, note), tone: "grey" }) : settledRow(event.cause, event.approved, joined(event.reason, ago, note));
-    }
-    case "push-check": { return { text: PUSH_CHECK_WORDS[event.step] ?? PUSH_CHECK_WORDS.failed, when: joined(ago, event.detail, note), tone: PUSH_CHECK_TONES[event.step] ?? "red" };
-    }
-    default: { return null;
-    }
+      : { text: "Queued round dropped before it started: its pull requests merged or closed", when: joined(event.cause === null ? null : ROUND_WORDS[event.cause], event.reason, ago, note), tone: "grey" }) : settledRow(event.cause, event.approved, joined(event.reason, ago, note)); }
+    case "push-check": { return { text: PUSH_CHECK_WORDS[event.step] ?? PUSH_CHECK_WORDS.failed, when: joined(ago, event.detail, note), tone: PUSH_CHECK_TONES[event.step] ?? "red" }; }
+    default: { return null; }
   }
 }
 
@@ -165,18 +159,12 @@ function verdictRow(event: TimelineEvent, ago: string, note: string | null): Tim
   switch (event.kind) {
     case "verdict": { return event.review === "approved"
       ? { text: `Approved at ${event.head.slice(0, SHORT_HEAD)}`, when: joined(pullLabel(event.url), ago), tone: "green" }
-      : { text: `Changes requested at ${event.head.slice(0, SHORT_HEAD)}`, when: joined(pullLabel(event.url), ago), tone: "amber" };
-    }
-    case "pr-opened": { return { text: "Pull request opened", when: joined(pullLabel(event.url), ago, note), tone: "violet" };
-    }
-    case "merged": { return { text: "Pull request merged", when: joined(pullLabel(event.url), ago, note), tone: "violet" };
-    }
-    case "rereview": { return { text: REREVIEW_TEXT[event.verdict], when: joined(pullLabel(event.url), `at ${event.head.slice(0, SHORT_HEAD)}`, ago), tone: "amber" };
-    }
-    case "cancelled-rerun": { return { text: cancelledRerunWords(event), when: joined(ago, note), tone: event.refused === undefined && event.stopped === undefined ? "violet" : "amber" };
-    }
-    default: { return null;
-    }
+      : { text: `Changes requested at ${event.head.slice(0, SHORT_HEAD)}`, when: joined(pullLabel(event.url), ago), tone: "amber" }; }
+    case "pr-opened": { return { text: "Pull request opened", when: joined(pullLabel(event.url), ago, note), tone: "violet" }; }
+    case "merged": { return { text: "Pull request merged", when: joined(pullLabel(event.url), ago, note), tone: "violet" }; }
+    case "rereview": { return { text: REREVIEW_TEXT[event.verdict], when: joined(pullLabel(event.url), `at ${event.head.slice(0, SHORT_HEAD)}`, ago), tone: "amber" }; }
+    case "cancelled-rerun": { return { text: cancelledRerunWords(event), when: joined(ago, note), tone: event.refused === undefined && event.stopped === undefined ? "violet" : "amber" }; }
+    default: { return null; }
   }
 }
 
@@ -188,18 +176,12 @@ function verdictRow(event: TimelineEvent, ago: string, note: string | null): Tim
  */
 function personRow(event: TimelineEvent, ago: string): TimelineRow | null {
   switch (event.kind) {
-    case "needs-you": { return { text: "Waiting on a person", when: ago, tone: "amber" };
-    }
-    case "wake": { return wakeRow(event, ago);
-    }
-    case "answered": { return { text: "Answered", when: joined(ago, ANSWER_WORDS[event.by]), tone: "grey" };
-    }
-    case "auto-answered": { return { text: `Answered automatically: ${event.answer}`, when: joined(ago, `${Math.round(event.confidence * 100)}% sure`, event.sources.length === 0 ? null : `from ${event.sources.join(", ")}`), tone: "green" };
-    }
-    case "pane-input": { return { text: "Typed into its terminal", when: joined(ago, event.sent), tone: "grey" };
-    }
-    default: { return null;
-    }
+    case "needs-you": { return { text: "Waiting on a person", when: ago, tone: "amber" }; }
+    case "wake": { return wakeRow(event, ago); }
+    case "answered": { return { text: "Answered", when: joined(ago, ANSWER_WORDS[event.by]), tone: "grey" }; }
+    case "auto-answered": { return { text: `Answered automatically: ${event.answer}`, when: joined(ago, `${Math.round(event.confidence * 100)}% sure`, event.sources.length === 0 ? null : `from ${event.sources.join(", ")}`), tone: "green" }; }
+    case "pane-input": { return { text: "Typed into its terminal", when: joined(ago, event.sent), tone: "grey" }; }
+    default: { return null; }
   }
 }
 
@@ -212,22 +194,14 @@ function personRow(event: TimelineEvent, ago: string): TimelineRow | null {
  */
 function stateRow(event: TimelineEvent, ago: string, note: string | null): TimelineRow | null {
   switch (event.kind) {
-    case "standoff": { return { text: STANDOFF_WORDS[event.step], when: joined(pullLabel(event.url), event.detail, ago), tone: event.step === "settled" ? "green" : "amber" };
-    }
-    case "cap": { return { text: CAP_WORDS[event.step], when: joined(ago, event.detail), tone: event.step === "resumed" ? "green" : "amber" };
-    }
-    case "published": { return { text: "Published", when: joined(ago, note), tone: "violet" };
-    }
-    case "base-merge": { return { text: baseMergeWords(event.url, event.base, event.step), when: joined(ago, note), tone: BASE_MERGE_TONES[event.step] };
-    }
-    case "tracker-write": { return { text: TRACKER_WRITE_WORDS[event.step], when: joined(ago, event.error, note), tone: TRACKER_WRITE_TONES[event.step] };
-    }
-    case "outcome-unread": { return { text: "Its tokens could not be read: no outcome record for this round", when: joined(ago, event.reason, note), tone: "red" };
-    }
-    case "command-stopped": { return commandStoppedRow(event, ago, note);
-    }
-    default: { return null;
-    }
+    case "standoff": { return { text: STANDOFF_WORDS[event.step], when: joined(pullLabel(event.url), event.detail, ago), tone: event.step === "settled" ? "green" : "amber" }; }
+    case "cap": { return { text: CAP_WORDS[event.step], when: joined(ago, event.detail), tone: event.step === "resumed" ? "green" : "amber" }; }
+    case "published": { return { text: "Published", when: joined(ago, note), tone: "violet" }; }
+    case "base-merge": { return { text: baseMergeWords(event.url, event.base, event.step), when: joined(ago, note), tone: BASE_MERGE_TONES[event.step] }; }
+    case "tracker-write": { return { text: TRACKER_WRITE_WORDS[event.step], when: joined(ago, event.error, note), tone: TRACKER_WRITE_TONES[event.step] }; }
+    case "outcome-unread": { return { text: "Its tokens could not be read: no outcome record for this round", when: joined(ago, event.reason, note), tone: "red" }; }
+    case "command-stopped": { return commandStoppedRow(event, ago, note); }
+    default: { return null; }
   }
 }
 
@@ -263,16 +237,12 @@ function processRow(event: TimelineEvent, ago: string): TimelineRow | null {
  */
 function endedRow(event: TimelineEvent, ago: string): TimelineRow | null {
   switch (event.kind) {
-    case "dismissed": { return { text: "Dismissed", when: ago, tone: "grey" };
-    }
-    case "removed": { return { text: "Removed", when: ago, tone: "grey" };
-    }
+    case "dismissed": { return { text: "Dismissed", when: ago, tone: "grey" }; }
+    case "removed": { return { text: "Removed", when: ago, tone: "grey" }; }
     case "talk-dropped": { return event.step === "removed"
       ? { text: "Talk session removed before it started", when: ago, tone: "grey" }
-      : { text: "Talk session could not start", when: joined(ago, event.reason ?? null), tone: "red" };
-    }
-    default: { return null;
-    }
+      : { text: "Talk session could not start", when: joined(ago, event.reason ?? null), tone: "red" }; }
+    default: { return null; }
   }
 }
 
@@ -285,16 +255,11 @@ function endedRow(event: TimelineEvent, ago: string): TimelineRow | null {
 function scopedRow(event: TimelineEvent, rowContext: Context): TimelineRow {
   const ago = agoOf(event.at, rowContext.now);
   switch (event.kind) {
-    case "started": { return startedRow(event, rowContext);
-    }
-    case "resumed": { return { text: "Working again", when: ago, tone: rowContext.newest && rowContext.going ? "amber" : "grey" };
-    }
-    case "finished": { return finishedRow(event, rowContext);
-    }
-    case "requeued": { return requeuedRow(event, ago);
-    }
-    default: { throw new Error(`no timeline row is worded for an event of kind ${event.kind}`);
-    }
+    case "started": { return startedRow(event, rowContext); }
+    case "resumed": { return { text: "Working again", when: ago, tone: rowContext.newest && rowContext.going ? "amber" : "grey" }; }
+    case "finished": { return finishedRow(event, rowContext); }
+    case "requeued": { return requeuedRow(event, ago); }
+    default: { throw new Error(`no timeline row is worded for an event of kind ${event.kind}`); }
   }
 }
 

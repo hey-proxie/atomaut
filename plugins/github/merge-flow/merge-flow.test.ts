@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { GhFailure } from "../gh.ts";
-import { ARM_WORKFLOW_PATH, hasHeadMergeBot, isMergeBotFlow,MERGE_BOT_WORKFLOW_PATH, readMergeFlow, readMergeFlows, readOrganisationFlows, readRepositoryFlows } from "./merge-flow.ts";
+import { ARM_WORKFLOW_PATH, hasHeadMergeBot, isMergeBotFlow, MERGE_BOT_WORKFLOW_PATH, readMergeFlow, readMergeFlows, readOrganisationFlows, readRepositoryFlows } from "./merge-flow.ts";
 import type { AnsweringOptions, ListedOptions } from "./merge-flow.types.ts";
 
 /**

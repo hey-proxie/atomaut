@@ -26,7 +26,7 @@ import { waitingRunAsks } from "../session-asks/session-asks.ts";
 import { isHandedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
 import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
-import { isExplainedBy,pullLastEvent, pullStall, runStall } from "./detect.ts";
+import { isExplainedBy, pullLastEvent, pullStall, runStall } from "./detect.ts";
 import type { PullEvents } from "./detect.types.ts";
 import type { CoverTest, Reads, Sweep, Watch } from "./sweep.types.ts";
 

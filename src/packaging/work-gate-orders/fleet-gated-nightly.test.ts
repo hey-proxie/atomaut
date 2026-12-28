@@ -8,7 +8,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { examinedComment, fleetGatedRows, performFiring as settlingPerformFiring, SESSION,STANDING_ROW, wakeText }
+import { examinedComment, fleetGatedRows, performFiring as settlingPerformFiring, SESSION, STANDING_ROW, wakeText }
   from "../../readings/fleet-gated-nightly.ts";
 import { PROMPT_REFUSED_PREFIX } from "../../sessions/prompt-session-program.ts";
 import { limitedHome, PAUSE, withHome, writePause } from "../../wake/allowance-fixture.ts";

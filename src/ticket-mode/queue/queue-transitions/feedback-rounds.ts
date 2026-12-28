@@ -2,7 +2,7 @@
  * The rounds a finished run goes back on the queue for: feedback on a watched run's pull requests, a red check, a conflict with its base, and the hand-back to a person
  * once the board's own rounds are spent. It holds the record of the checks the board answered too, so a head is not answered twice.
  */
-import { doesResumeOnConflict,isWatched } from "../../board-view/pull-status-and-notes.ts";
+import { doesResumeOnConflict, isWatched } from "../../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import { capPlannerRound } from "../queue-cap.ts";
 import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue-conflict-rounds.ts";

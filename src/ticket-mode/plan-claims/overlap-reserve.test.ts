@@ -7,7 +7,7 @@ import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { runActions, waitNote } from "../board-view/pull-status-and-notes.ts";
 import { holdersOf } from "../idle-fill/detect.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { enqueue, type Entry, type Queue,retry } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, type Entry, type Queue, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordWaits } from "../queue/queue-long-waits.ts";
 import { recordReservations } from "../queue/queue-reserve.ts";
 import { finish, markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "../queue/queue-transitions.ts";

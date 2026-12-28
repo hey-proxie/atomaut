@@ -1,15 +1,15 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ESCALATION_IDS } from "../decisions/escalation.ts";
-import { CAPABILITY_CHARS,capabilityOf } from "./capability.ts";
-import { type CheckRecord, type ChecksFile,closeCheck, evidenceRefusal, isUnmigrated } from "./checks.ts";
+import { CAPABILITY_CHARS, capabilityOf } from "./capability.ts";
+import { type CheckRecord, type ChecksFile, closeCheck, evidenceRefusal, isUnmigrated } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";
 import { OBSERVE_FORMS } from "./observe.ts";
 import { PLANNED_EVIDENCE_CHARS, plannedFrom, VERIFIER_RECORD_RULE } from "./plan-section.ts";
 import { MAX_READS_AGAIN } from "./read-again.ts";
 import type { MigrationEntry, VerifyOutcome } from "./verify.types.ts";
-import { WAITS_FOR_SHAPE,waitsForOf } from "./wait-event.ts";
-import { WORK_TITLE_CHARS,workTitleOf } from "./work.ts";
+import { WAITS_FOR_SHAPE, waitsForOf } from "./wait-event.ts";
+import { WORK_TITLE_CHARS, workTitleOf } from "./work.ts";
 
 /** The model and effort a verifier run, and the migration pass, run on: a short, bounded job. */
 export const VERIFIER_MODEL = "sonnet";

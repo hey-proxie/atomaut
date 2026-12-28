@@ -5,7 +5,7 @@
 import type { BrowserContext, Page } from "playwright-core";
 
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
-import { type PageDraw,pageDrawOf } from "../../../src/ticket-mode/page-reports/page-draws.ts";
+import { type PageDraw, pageDrawOf } from "../../../src/ticket-mode/page-reports/page-draws.ts";
 import { PAGE_NAMES, type PageName } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { cacheKey } from "../../src/api/session-cache.ts";
 import { NOW, outcomesFiles } from "../outcomes/outcomes-stand.ts";

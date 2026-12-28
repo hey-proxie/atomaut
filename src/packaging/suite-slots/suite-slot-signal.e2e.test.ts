@@ -3,7 +3,7 @@
  * every process its command had started running under `systemd --user`, outside the slot limit. Each case uses a private slot directory, never the host's.
  */
 import assert from "node:assert/strict";
-import { type ChildProcess,spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";

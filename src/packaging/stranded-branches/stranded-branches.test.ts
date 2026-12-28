@@ -8,7 +8,8 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import {
-aheadCount, branchesWithNoPR, fetchAllPRHeadRefs, fetchOpenPRs,   fetchPushedBranches, MAX_PR_PAGES,  PR_LIST_LIMIT, PR_PAGE_SIZE, strandedCandidates } from "../../worktree/stranded-branches.ts";
+  aheadCount, branchesWithNoPR, fetchAllPRHeadRefs, fetchOpenPRs, fetchPushedBranches, MAX_PR_PAGES, PR_LIST_LIMIT, PR_PAGE_SIZE, strandedCandidates,
+} from "../../worktree/stranded-branches.ts";
 import { BRANCHES, currentHost, recordedRun, resetHost, runCli, seedPulls, world } from "./stranded-branches-fixture.ts";
 
 beforeEach(resetHost);

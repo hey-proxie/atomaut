@@ -10,12 +10,12 @@ import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
 import type { CancelledRerun } from "../board-view/cancelled-rerun-words.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { log,messageOf } from "../pool/pool-state.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { cancelledGateRuns, checksOf, isHeadBusy } from "../pool-checks/pool-cancelled-gate.ts";
 import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 import { cancelledStep } from "../pr-state-machine/pr-state-machine.ts";
-import type { Case,OpenPull, RerunRuns } from "./cancelled-gate.types.ts";
-import type { GateAnswer,GateStop, PullTries, RerunTries } from "./index.types.ts";
+import type { Case, OpenPull, RerunRuns } from "./cancelled-gate.types.ts";
+import type { GateAnswer, GateStop, PullTries, RerunTries } from "./index.types.ts";
 import { entryAt, NO_TRIES } from "./rerun-tries.ts";
 /**
  * What the board does about the cancelled runs that block `pull`, given the `kept` tries: it reruns the first one, on a head where no run of the workflow is in progress, and logs it, on the board `context`. At most `MAX_CANCELLED_RERUNS` reruns

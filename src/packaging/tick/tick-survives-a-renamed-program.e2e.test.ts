@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
-import { type GitSandbox,sandboxGitEnvironment, withGitSandbox } from "../../lib/git/git-sandbox.ts";
+import { type GitSandbox, sandboxGitEnvironment, withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { programsLostByMove, updateTool } from "../../update-tool-program.ts";
 import { memoryToolGit } from "../titles-git-memory/update-tool-git-memory.test.support.ts";
 import type { ToolGit } from "../titles-git-memory/update-tool-git-memory.test.support.types.ts";

@@ -11,7 +11,7 @@ import type { RunFiling } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { fileRunTickets } from "./file.ts";
-import type { FiledTicket, FileRunOptions,TrackerOptions } from "./file.types.ts";
+import type { FiledTicket, FileRunOptions, TrackerOptions } from "./file.types.ts";
 import { writtenTicketsOf } from "./tickets.ts";
 import type { WrittenTicket } from "./tickets.types.ts";
 import { readCreatedKeys } from "./writer.ts";

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { cardNoteLines } from "../board-view/card-note.ts";
 import { parseStamp, stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { FIT, followed, PLAN_NAME, T09 } from "../pool/fixtures/plan-and-ci-fixture.test.support.ts";
-import { PLANNER, settled,setup } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import { PLANNER, settled, setup } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { ticket } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { endWith } from "../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool/pool.ts";

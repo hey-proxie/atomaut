@@ -13,7 +13,8 @@ import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
 import type { Open, Scene } from "./parity.page.types.ts";
 import {
-  DELIVERY_KEY, DELIVERY_NOTES, detailOn, DONE_KEY, EVIDENCE, LONG_LINE, machineStand, machineView, notesStand, proposing, PROPOSING_KEY, QUEUED_KEY, queuedChanged, runsNoticesStand, TALKING_KEY, ticketsStand, WAITING_KEY,
+  DELIVERY_KEY, DELIVERY_NOTES, detailOn, DONE_KEY, EVIDENCE, LONG_LINE, machineStand, machineView, notesStand, proposing, PROPOSING_KEY, QUEUED_KEY, queuedChanged,
+  runsNoticesStand, TALKING_KEY, ticketsStand, WAITING_KEY,
 } from "./parity-stand.ts";
 
 const shared = {} as SharedSite;

@@ -3,7 +3,7 @@
 import { AUTOMATIC_WHO } from "../auto-answers/entry.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { RELAY_DECISION } from "../brief-text/brief-decisions.ts";
-import { isBadName,UNNAMED, WHO_CHARS, withAnswer } from "../decisions/answer-decision.ts";
+import { isBadName, UNNAMED, WHO_CHARS, withAnswer } from "../decisions/answer-decision.ts";
 import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
@@ -11,7 +11,7 @@ import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { logAnswered, moveBriefing, movePlannerRead, recordAnswer, recordPersonAfterAuto } from "../queue/queue-answer.ts";
 import { isPlannersRound, planReadOf } from "../queue/queue-decisions.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { find,SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { Answer, Answered, AnsweredEntry, AskedAnswer, AutomaticEntry, OverrulableEntry, SentAnswer, Told, WrittenAnswer } from "./pool-answer.types.ts";

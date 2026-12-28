@@ -12,7 +12,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { testEach } from "../../lib/test-each.ts";
-import { ruleDirectoryOf, ruleFiles,rulePathspec, staleRuleReason as guardReason }
+import { ruleDirectoryOf, ruleFiles, rulePathspec, staleRuleReason as guardReason }
   from "../../row-claim/stale-rule-guard.ts";
 import type { StaleRuleQuery } from "./row-claim-stale-rule.types.ts";
 import type { SyntheticRepository, TestSteps } from "./row-claim-stale-rule-fixture.types.ts";

@@ -14,7 +14,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { herdrRefusal } from "../pool/pool-herdr.ts";
 import { forgetRun, log, runPlace, update } from "../pool/pool-state.ts";
 import { recordReplacedRound } from "../pool-settle/pool-settle.ts";
-import { type Entry,find } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, find } from "../queue/queue-entries-and-outcomes.ts";
 import type { Replacement } from "./pool-fresh-agent.types.ts";
 
 /**

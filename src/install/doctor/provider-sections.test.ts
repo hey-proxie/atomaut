@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import type { Catalog,CatalogPlugin } from "../../plugins/manifest.ts";
+import type { Catalog, CatalogPlugin } from "../../plugins/manifest.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { assertRow, byName, dependencies, execOf, hostWithProviders, linesOf } from "./fake-machine-fixture.ts";

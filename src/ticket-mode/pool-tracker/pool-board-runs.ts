@@ -10,12 +10,12 @@ import { recordWorkTickets } from "../after-merge/work.ts";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { withoutBoardRecords } from "../decisions/board-records.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
-import { isPublishRetryable, isWriterRetryable,retryIdOf, retryPublish, retryWriter } from "../outside-calls/failed-retry.ts";
+import { isPublishRetryable, isWriterRetryable, retryIdOf, retryPublish, retryWriter } from "../outside-calls/failed-retry.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import { forgetRun, isWriterAgentRunning,log, messageOf, publishPlace, update, writerPlace } from "../pool/pool-state.ts";
+import { forgetRun, isWriterAgentRunning, log, messageOf, publishPlace, update, writerPlace } from "../pool/pool-state.ts";
 import { underWayStillReported } from "../pool/work-under-way.ts";
 import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
 import { notQueued } from "../queue/queue-after-writing.ts";
@@ -31,6 +31,7 @@ import type { Ticket } from "../ticket-source/source.ts";
 import { noteFiled } from "../tracker-upkeep/sweep.ts";
 import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "../worker-files/worker-files.ts";
 import type { AddTicketsRequest, AskPerson, EndWithTickets, FiledOf, FiledTickets, FoundTicket, GrillAnswers, GrillSettle, Made, MadeTicket, PublishResult, QueueAfterWritingRequest, QueueKeysRequest, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";
+import { readBack } from "./ticket-read-back.ts";
 
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
@@ -222,9 +223,6 @@ async function ticketsMade(context: PoolContext, place: Pick<RunPlace, "dir">, n
   return { tickets: checked.map(({ ticket }) => ticket), problems: [...unrecorded, ...checked.flatMap(({ problem }) => (problem === null ? [] : [problem]))] };
 }
 
-/** How long the read-back waits before each new try when the tracker cannot be read (A11-361): four reads in all, the last 20 seconds after the first. */
-export const READ_BACK_BACKOFF_MS: readonly number[] = [1000, 4000, 15_000];
-
 /**
  * One ticket the run made, read back from the tracker, and the problem with it, if it has one. A ticket the run filed is filed whether or not it can be read back (A11-359, A11-361): when every try of the read-back fails the ticket is shown by
  * its key alone and is no problem, so its card reads Done naming the key the writer reported. A tracker that answers it holds no such ticket, or one with no plan, is a problem.
@@ -255,25 +253,6 @@ async function readBackLogged(context: PoolContext, key: string): Promise<FoundT
     log(`${key}: the writer reported it filed, and it could not be read back from the tracker, so its card shows the key alone: ${messageOf(error).split("\n", 1)[0]}`);
     return null;
   }
-}
-
-/**
- * The ticket `key` read from the tracker, tried again after each of {@link READ_BACK_BACKOFF_MS} when the read throws (a fetch that failed says nothing about the ticket). Null when the tracker does not hold it. THROWS the last
- * error when every try failed.
- * @param given the pool's source and its wait
- * @param given.source the tracker the ticket is read from
- * @param given.wait a function that waits the given number of milliseconds
- * @param key the ticket's key
- */
-async function readBack({ source, wait }: PoolContext, key: string): Promise<Ticket | null> {
-  for (const delay of READ_BACK_BACKOFF_MS) {
-    try {
-      return await source.read(key);
-    } catch {
-      await wait(delay);
-    }
-  }
-  return source.read(key);
 }
 
 /**

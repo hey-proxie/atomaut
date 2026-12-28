@@ -27,7 +27,7 @@ import { readProjectDeclaration } from "../../project/project-config.ts";
 import { homeRolesDirectory } from "../../project/project-roles.ts";
 import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { readPrimaryDrift, updatePrimary } from "../../update-primary-program.ts";
-import { freshDirectory,inProjectDirectory } from "./ticket-only-host-readers.test.support.ts";
+import { freshDirectory, inProjectDirectory } from "./ticket-only-host-readers.test.support.ts";
 import type { Run } from "./ticket-only-host-readers.types.ts";
 
 function assertRefused(run: Run<unknown>, what: string | RegExp): void {

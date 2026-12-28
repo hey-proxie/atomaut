@@ -13,7 +13,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { handOffLine } from "./hand-off.ts";
 import { HAND_OFF_FILE, loadHandOffs } from "./hand-off-ledger.ts";
-import type { OwnLoginHost,SignalCard, TestBoard, TrackerSearchHit, World } from "./hand-off-sweep.types.ts";
+import type { OwnLoginHost, SignalCard, TestBoard, TrackerSearchHit, World } from "./hand-off-sweep.types.ts";
 import { syncTicketlessPulls } from "./sweep.ts";
 
 const MIN = 60_000;

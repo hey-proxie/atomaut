@@ -14,7 +14,7 @@ import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { figuresOf, snapshotOf } from "./board-thread.ts";
-import { HEALTH_SITES, healthView, isHoldWatcherOn,memoOver, requestHealthView, startRequestHealth } from "./health-route.ts";
+import { HEALTH_SITES, healthView, isHoldWatcherOn, memoOver, requestHealthView, startRequestHealth } from "./health-route.ts";
 import type { HealthSource, HealthView } from "./health-route.types.ts";
 import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";

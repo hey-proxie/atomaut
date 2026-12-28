@@ -2,7 +2,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { createClosureMemo,deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { createClosureMemo, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import type { ClosureHit } from "../../acceptance-commands/command-classes-and-declarations.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";

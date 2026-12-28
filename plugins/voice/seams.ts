@@ -4,7 +4,7 @@
  *
  * Every program is started without waiting on it, and its pid is held: an interrupt has to kill the player another process started.
  */
-import { spawn,type SpawnOptions } from "node:child_process";
+import { spawn, type SpawnOptions } from "node:child_process";
 
 import type { Child, Processes, Release, Sleep } from "./seams.types.ts";
 

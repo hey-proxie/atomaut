@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { aggregate, dearestPhase, DEFINITIONS, phaseShares, renderAggregate } from "../aggregate.ts";
 import { waterfall } from "../waterfall/waterfall.ts";
-import { assertNear, github, HELD_FROM, NOW, present,pull, ROW_REPO, turn, WEEK_B, weekOf } from "./aggregate-fixture.ts";
+import { assertNear, github, HELD_FROM, NOW, present, pull, ROW_REPO, turn, WEEK_B, weekOf } from "./aggregate-fixture.ts";
 import type { DearestRow, DollarShareOf, NamedPhase, PhasedTimeline, WallShareOf } from "./phase-share.types.ts";
 
 const MIN = 60 * 1000;

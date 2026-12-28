@@ -2,7 +2,7 @@
  * The public claim the packaging tests read: the claim blocks of the README and the docs, the verbatim output of the recorded gates, and the measurement records a figure may cite.
  */
 import assert from "node:assert/strict";
-import { existsSync,readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { HOME_CHECKOUT } from "../../project/project-config.ts";

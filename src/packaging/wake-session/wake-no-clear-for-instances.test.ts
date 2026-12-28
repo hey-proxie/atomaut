@@ -11,7 +11,7 @@
  * A clear costs five seconds (`CLEAR_SETTLE_MS`), so the control tests hold the file's runtime.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, utimesSync,writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -20,7 +20,7 @@ import { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/promp
 import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
 import { compactContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
-import { instanceCacheRead,isPerRowInstance } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { instanceCacheRead, isPerRowInstance } from "../../ticket-mode/seat-prompt/context-window.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};

@@ -15,14 +15,14 @@ import { declaredRegionFiles, declaresNoCommit, regionPathTokens, splitRegionEnt
 import { readUnlessRefused } from "../ticket-port/rows-by-label.ts";
 import type { AbsentRegionTopDirectoryDependencies, BareKeyedRegionDependencies, BodyFlag, FileRefusalOptions, RowNumber, TopDirectoryEntry } from "./issue-body-and-region-checks.types.ts";
 import { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
-import { isSpecBlockFlagSet,specBlockRefusal } from "./issue-body-and-region-checks/spec-block-reading.ts";
+import { isSpecBlockFlagSet, specBlockRefusal } from "./issue-body-and-region-checks/spec-block-reading.ts";
 import { unreadableWaitReason } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
-export { directoryRegionWarning,filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "./issue-body-and-region-checks/filing-warnings.ts";
+export { directoryRegionWarning, filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "./issue-body-and-region-checks/filing-warnings.ts";
 export { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
 export { specBlockFlagOf, specBlockRefusal } from "./issue-body-and-region-checks/spec-block-reading.ts";
 export { SpecUnreadable } from "./issue-body-and-region-checks/spec-unreadable.ts";
 export { parseSpecYaml } from "./issue-body-and-region-checks/spec-yaml-reading.ts";
-export { blockedByNumbers, blockedByRefusal, readBlocker,unreadableWaitReason } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
+export { blockedByNumbers, blockedByRefusal, readBlocker, unreadableWaitReason } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
 
 
 export const defaultRun = (command: string, arguments_: string[]): string => execFileSync(command, arguments_, { encoding: "utf8" });

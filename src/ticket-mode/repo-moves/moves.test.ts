@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { currentSlug, forgetMove, isMoved, isSamePullMoved,movedPull, recordMove } from "./moves.ts";
+import { currentSlug, forgetMove, isMoved, isSamePullMoved, movedPull, recordMove } from "./moves.ts";
 
 const OLD = "https://github.com/a11ign/agent-org/pull/7";
 const NEW = "https://github.com/hey-proxie/atomaut/pull/7";

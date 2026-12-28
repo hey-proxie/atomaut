@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, test as skippableTest,test } from "node:test";
+import { describe, test as skippableTest, test } from "node:test";
 
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../../accounts/account-limit.ts";
 import { CANARY_STATE_FILE, emptyCanaryState } from "../../ticket-mode/seat-prompt/canary-state.ts";

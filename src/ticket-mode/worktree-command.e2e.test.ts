@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import { main,TICKET_ENV } from "./worktree-command.ts";
+import { main, TICKET_ENV } from "./worktree-command.ts";
 
 const scratch = realpathSync(temporaryDirectoryForFile("ticket-worktree-command-e2e-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

@@ -9,7 +9,7 @@ import { NewTicketDialog } from "../new-ticket/NewTicketDialog.tsx";
 import { useNewTicketRequest } from "../new-ticket/use-new-ticket-request.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { CLOSES, EVIDENCE_CHARS, isParkable, isParkDay, isSendable, needsYouOf, openMeta, useAfterMergeActions } from "./after-merge-actions.ts";
-import type { AfterMergeListProps, AfterMergeRowsProps, AskedFieldProps, CheckNowProps, CloseActionsProps, CloseButtonsProps, CloseFieldProps, CloseInputProps, CloseSend, FailedActionsProps, FailedNotesProps, FollowUpDialogProps, Post,RowProps, TitleProps, UntilInputProps } from "./AfterMergeList.types.ts";
+import type { AfterMergeListProps, AfterMergeRowsProps, AskedFieldProps, CheckNowProps, CloseActionsProps, CloseButtonsProps, CloseFieldProps, CloseInputProps, CloseSend, FailedActionsProps, FailedNotesProps, FollowUpDialogProps, Post, RowProps, TitleProps, UntilInputProps } from "./AfterMergeList.types.ts";
 import { ExtraGroup, GroupHeading } from "./ExtraGroup.tsx";
 /**
  * The open After-merge checks, oldest first, as `GET /api/queue` lists them: "Needs you" over the checks that wait on the person for an escalation item, then "Failed: follow-up?" over the failed checks

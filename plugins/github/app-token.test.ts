@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
-import { HOUR,textFor } from "./app-token.test.support.ts";
+import { HOUR, textFor } from "./app-token.test.support.ts";
 import type { AnswerRun, AppIdentity, FakeGithubOptions, Fetch, InstallationFakeOptions, RecordedCall } from "./app-token.types.ts";
 import { appJwt, appToken, AppTokenFailure, formatTokenFile, installationGrant, mintInstallationToken, parseTokenFile, permissionsMain, rateLimitedUntilIn, REFRESH_MARGIN_SECONDS, tokenPath } from "./app-token-program.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";

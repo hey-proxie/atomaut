@@ -5,8 +5,8 @@ import { rows } from "../plugins/rows.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { readMergedPullRequests, sincePageSize } from "../ticket-port/rows-since.ts";
 import type { ClosingReference, CommitRead, FixByReferenceOptions, FixedBy, FixOutcome, MergeReader, NpmReleasesFromOptions, NpmRepository, PromotionRecordsOptions, ResolveCommitOptions, TagReleasesFromOptions } from "./github-readers.types.ts";
-import type { PromotionRecords,Readers, Regression, Release, ReleaseWindow, Repository } from "./index.types.ts";
-import { attempt,ghText, READ_TIMEOUT_SECONDS, run } from "./read-budget.ts";
+import type { PromotionRecords, Readers, Regression, Release, ReleaseWindow, Repository } from "./index.types.ts";
+import { attempt, ghText, READ_TIMEOUT_SECONDS, run } from "./read-budget.ts";
 import { NEVER_PUBLISHED } from "./reading-rules.ts";
 
 const SHA_LENGTH = 40;

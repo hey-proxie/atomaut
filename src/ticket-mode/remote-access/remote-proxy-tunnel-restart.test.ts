@@ -12,7 +12,7 @@ import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
 import { Unreachable } from "./remote.ts";
 import { proxy } from "./remote-proxy.ts";
 import type { Forward, TerminalConfig } from "./remote-proxy.types.ts";
-import { CANNOT_REACH_INSTANCE, fixed, flaky, overSsh,PERSONAL, TERMINAL } from "./remote-proxy-fixture.ts";
+import { CANNOT_REACH_INSTANCE, fixed, flaky, overSsh, PERSONAL, TERMINAL } from "./remote-proxy-fixture.ts";
 import type { SentRequest, SocketTarget } from "./remote-proxy-tunnel-restart.types.ts";
 
 /** Connections whose one ssh connection's tunnel is `before` until it is restarted, then `after`, or fails to open again with `reopenFails`. */

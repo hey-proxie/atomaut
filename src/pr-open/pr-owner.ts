@@ -5,8 +5,8 @@ import { closesReferences, extractClosesDeclaration } from "../acceptance-comman
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { worktreeOwner } from "../worktree/worktree-owner-program.ts";
-import { flagAfter,messageOf } from "./invocation-arguments.ts";
-import type { OwnerCall, OwnerRead,OwnerSeams, RowLabelsReader, RowOwnerDependencies, RowRef } from "./pr-owner.types.ts";
+import { flagAfter, messageOf } from "./invocation-arguments.ts";
+import type { OwnerCall, OwnerRead, OwnerSeams, RowLabelsReader, RowOwnerDependencies, RowRef } from "./pr-owner.types.ts";
 
 /**
  * The owner `sendToGitHub` labels with: the tree's stamp when there is one (unchanged), else the named row's. Reading the

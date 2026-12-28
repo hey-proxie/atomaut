@@ -27,7 +27,7 @@ import { leftToAPersonBy, markQueuedBy } from "../queue/run-log.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { claimantOf } from "../settings/settings.ts";
-import { isInWork,takenState } from "../ticket-picking/pick-taken.ts";
+import { isInWork, takenState } from "../ticket-picking/pick-taken.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { idleTooLong, observe, queued, READ_EVERY_MS } from "./detect.ts";
 import type { IdleTicket, Listed, Reading } from "./detect.types.ts";

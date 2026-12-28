@@ -23,7 +23,7 @@ import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.types.ts
 import type { SearchHookFor } from "../reviewer-gate/search-hook.types.ts";
 import type { Clock, ClonedRepository, Clones, GateHolder, GateState, HeadWord, KeptOrigin, LaunchedReviewer, OriginAnswer, OriginReader, OriginReads, OriginRun, ReviewerAccount, ReviewerGate, ReviewKeep, ReviewWordEntry, WorkersAccount } from "./reviewer-port.types.ts";
 export type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-export type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer,ReviewerPort, ReviewerRef, ReviewerSettled } from "../../plugins/contracts/reviewer.types.ts";
+export type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewerPort, ReviewerRef, ReviewerSettled } from "../../plugins/contracts/reviewer.types.ts";
 export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";
 
 /**

@@ -1,7 +1,7 @@
 /**
  * The appendix: every figure the body states, with its source, the evidence for each achievement, and the gate's own result.
  */
-import { MILESTONE, outOfRelease, realPageCaptureAge, unclassified,worstVerdict } from "../board/board-data.ts";
+import { MILESTONE, outOfRelease, realPageCaptureAge, unclassified, worstVerdict } from "../board/board-data.ts";
 import { foundByChairmanLine } from "../decisions/found-by-chairman.ts";
 import { throughputBackground } from "./appendix-background.ts";
 import type { GateHeadlineOptions } from "./appendix-sections.types.ts";

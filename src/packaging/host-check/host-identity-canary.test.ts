@@ -9,9 +9,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { HostConfigRefusal,parseHostConfig } from "../../host/host-config.ts";
+import { HostConfigRefusal, parseHostConfig } from "../../host/host-config.ts";
 import type { IdentityProofReading } from "../../host-units/gh-wrapper-and-notes.ts";
-import { identityProofFile, identityProofs, isProof,recordIdentityProof, widenIdentity } from "../../host-units/gh-wrapper-and-notes.ts";
+import { identityProofFile, identityProofs, isProof, recordIdentityProof, widenIdentity } from "../../host-units/gh-wrapper-and-notes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { MalformedRefusalInput } from "./host-identity-canary.types.ts";
 

@@ -2,7 +2,7 @@
  * a11ign/a11ign#3849 (A11-348): THE AGED FAMILY: the agent user's own entries that nothing has written for over a day are removed, whatever
  * they are called, unless a process holds them or another user owns them.
  */
-import { agedFamilyOf, agedPaths, classifyEntry, cliFamilies, DOOMED_PREFIX, emptyProc, formatAppliedReport,fresh, HOUR_MS, leftover, newestMtimeMs, NOW, processStrings, procHolding, procWithProcess, run, UNIX_TABLE_HEADER } from "./janitor-fixture.ts";
+import { agedFamilyOf, agedPaths, classifyEntry, cliFamilies, DOOMED_PREFIX, emptyProc, formatAppliedReport, fresh, HOUR_MS, leftover, newestMtimeMs, NOW, processStrings, procHolding, procWithProcess, run, UNIX_TABLE_HEADER } from "./janitor-fixture.ts";
 
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, lutimesSync, mkdirSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";

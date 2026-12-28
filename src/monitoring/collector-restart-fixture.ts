@@ -2,7 +2,7 @@
  * What `collector-restart.host.test.ts` starts: runs of the Vector binary `ATOMAUT_VECTOR_BIN` names, each in a process group of its own, and `logger`.
  * @module
  */
-import { type ChildProcess,execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 
 export const binary = process.env.ATOMAUT_VECTOR_BIN;
 

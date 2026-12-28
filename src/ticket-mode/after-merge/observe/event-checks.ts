@@ -6,7 +6,7 @@ import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../../queue/run-log.types.ts";
 import type { Wait } from "../../wait-on/index.types.ts";
 import { subjectOf, WAIT_ITEM_SEPARATOR } from "../../wait-on/wait-types.ts";
-import { type CheckRecord, type ChecksFile,closeCheck, EVIDENCE_CHARS } from "../checks.ts";
+import { type CheckRecord, type ChecksFile, closeCheck, EVIDENCE_CHARS } from "../checks.ts";
 import { earliestByRepository } from "../stack-merge.ts";
 import type { StackWatch } from "../stack-merge.types.ts";
 import type { CheckInstalled, CiHistorySpec, ObservedCheck, QueueMergeSpec, ReviewSpec, SweepTicketSpec, WakeLogged, WakeSpec } from "./event-checks.types.ts";
@@ -137,16 +137,11 @@ export function observed(check: CheckRecord, facts: ObserveFacts): string | null
 function seen(watch: Watch, facts: ObserveFacts): string | null {
   const { spec } = watch;
   switch (spec.kind) {
-    case "sweep-ticket": { return sweepTicket(spec, watch, facts);
-    }
-    case "review": { return review(spec, facts);
-    }
-    case "queue-merge": { return queueMerge(spec, watch, facts);
-    }
-    case "wake": { return wakeNoted(spec, watch, facts) ?? wakeLogged(spec, watch, facts);
-    }
-    default: { return null;
-    }
+    case "sweep-ticket": { return sweepTicket(spec, watch, facts); }
+    case "review": { return review(spec, facts); }
+    case "queue-merge": { return queueMerge(spec, watch, facts); }
+    case "wake": { return wakeNoted(spec, watch, facts) ?? wakeLogged(spec, watch, facts); }
+    default: { return null; }
   }
 }
 

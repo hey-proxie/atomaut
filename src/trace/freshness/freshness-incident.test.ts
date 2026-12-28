@@ -7,7 +7,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import type { Effects } from "../freshness.types.ts";
-import { home,message, MINUTE, NOW, setMtime, turn, writeStore } from "./freshness-fixture.ts";
+import { home, message, MINUTE, NOW, setMtime, turn, writeStore } from "./freshness-fixture.ts";
 import type { RefusedEffects, SentEffects } from "./freshness-incident.types.ts";
 import { advance, checkAndRaise, episodeFileFor, hostEffects, INCIDENT_CLASS, INCIDENT_ROW, incidentComment, incidentOrder, ingestThenCheck, NO_EPISODE, OWED_AFTER_MS, transcriptRoots } from "./freshness-program.ts";
 import { freshnessRun, PUT_OFF_GRACE_MS, putOffFileFor } from "./freshness-run.ts";

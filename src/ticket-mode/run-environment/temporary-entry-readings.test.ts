@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { hasStayedUnder, readingLine, TemporaryHistory, temporaryHistoryByDay,TMP_READINGS_FILE, TMP_READINGS_KEEP_MS } from "./temporary-entry-readings.ts";
+import { hasStayedUnder, readingLine, TemporaryHistory, temporaryHistoryByDay, TMP_READINGS_FILE, TMP_READINGS_KEEP_MS } from "./temporary-entry-readings.ts";
 import type { ErrorLine, SilencedRun } from "./temporary-entry-readings.types.ts";
 
 const NOW = Date.UTC(2026, 10, 4, 10, 0, 0);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { ciPermissionEvents, DEFAULT_INCIDENT_CONFIG, fleetDownEvents, fleetDriftEvents, gateCrashEvents, observeIncidents, trunkRedEvents } from "./incidents.ts";
-import { driftReading,HOUR, iso, messenger, MINUTE, NOW, trunkRun } from "./incidents-fixture.ts";
+import { driftReading, HOUR, iso, messenger, MINUTE, NOW, trunkRun } from "./incidents-fixture.ts";
 import { TICK_INTERVAL_MS } from "./stall.ts";
 
 /**

@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 
 import { composeAnnouncementDigest } from "./answers/digest-text.ts";
 import { composeDigest, composeText, planNotification, resolveConfig } from "./core.ts";
-import { DAY, harness, HOUR, incident, request,START } from "./core-fixture.ts";
+import { DAY, harness, HOUR, incident, request, START } from "./core-fixture.ts";
 
 describe("the planner and the composers", () => {
   const config = resolveConfig();

@@ -5,13 +5,13 @@
 import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
 
 import assert from "node:assert/strict";
-import { existsSync,readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { HostConfigRefusal, readUnitsDeclaration, renderedName, renderTemplate, templateValues } from "../../host/host-config.ts";
 import { execCommands, SHIPPED_DIR, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { hasLine,hostWith, plainHost3443 } from "./host-units-fixture.ts";
+import { hasLine, hostWith, plainHost3443 } from "./host-units-fixture.ts";
 import type { ThrownError } from "./tool-form-hosts.types.ts";
 
 const TOOL_3443 = "/srv/tools/agent-org";

@@ -10,7 +10,7 @@ import { log, update } from "../pool/pool-state.ts";
 import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
 import type { PushCheck } from "../pool-settle/pool-push-check.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { holdRepository, holdWords, releaseRepository,releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
+import { holdRepository, holdWords, releaseRepository, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
 import type { FailedCheck } from "./push-hold.types.ts";
 
 /**

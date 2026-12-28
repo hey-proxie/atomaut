@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { aggregate } from "../aggregate.ts";
 import type { Carry } from "../ingest/ingest-state.types.ts";
 import { eventsOfTranscript, type ToolRead, type TraceEvent } from "../store.ts";
-import { assertNear, HELD_FROM, NOW, present,pull, ROW_REPO, turn, WEEK_A } from "./aggregate-fixture.ts";
+import { assertNear, HELD_FROM, NOW, present, pull, ROW_REPO, turn, WEEK_A } from "./aggregate-fixture.ts";
 import type { MessageInput } from "./tool-reads.types.ts";
 
 const read = (tool: ToolRead["tool"], tokens: number | null): ToolRead => ({ tool, tokens });

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { closureRequirementMessage,deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { closureRequirementMessage, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, writeSyntheticMixedModule } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();

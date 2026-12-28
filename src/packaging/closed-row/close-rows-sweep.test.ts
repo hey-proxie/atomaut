@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { closurePlan } from "../../close-rows-for-merged-pr.ts";
-import { closeOnePr, DEFAULT_WINDOW_MINUTES, EXIT, main,mergedPrsInWindow, sweepExit } from "../../close-rows-sweep.ts";
+import { closeOnePr, DEFAULT_WINDOW_MINUTES, EXIT, main, mergedPrsInWindow, sweepExit } from "../../close-rows-sweep.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";

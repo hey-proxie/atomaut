@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { briefWith, clones, PR_REVIEW, review, reviewed, REVIEWED_PR,ticket } from "./brief-fixture.ts";
+import { briefWith, clones, PR_REVIEW, review, reviewed, REVIEWED_PR, ticket } from "./brief-fixture.ts";
 import type { PrReviewText } from "./review-round-briefs.types.ts";
 import { briefText, CONFLICT_LINE, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "./worker-files.ts";
 

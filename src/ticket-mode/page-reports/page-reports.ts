@@ -1,4 +1,4 @@
-import type { PageReport, PageReportsFile,ReportedUpdate } from "./page-reports.types.ts";
+import type { PageReport, PageReportsFile, ReportedUpdate } from "./page-reports.types.ts";
 // @ts-check
 /** The pages of the board as a person reads them: the title of each route without its `Atomaut: ` prefix (`ui/src/shell/routes.ts`, whose test holds the two together). */
 export const PAGE_NAMES = ["Tickets", "Runs", "Run detail", "Outcomes", "Lessons", "Settings, Models", "Settings, Workers", "Settings, Machine", "Plugins"] as const;

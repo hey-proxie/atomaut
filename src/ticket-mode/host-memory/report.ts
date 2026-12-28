@@ -10,7 +10,7 @@ import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { runUsage } from "../host-pressure/sample.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import { pressureState } from "../host-pressure/state.ts";
-import type { LogLine, MarkWrite,PressedCall, PressureReport } from "./report.types.ts";
+import type { LogLine, MarkWrite, PressedCall, PressureReport } from "./report.types.ts";
 import { amountWords, gbWords, runLabel } from "./words.ts";
 
 /** The marker that the host was under pressure, beside the record at `recordPath`. PURE. */

@@ -4,7 +4,7 @@
  *
  * EVERY SUITE LOADS THIS, so it imports only the light modules of the jobserver.
  */
-import { type ChildProcess,spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";

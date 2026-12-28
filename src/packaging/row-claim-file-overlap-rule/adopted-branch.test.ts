@@ -1,5 +1,5 @@
 /** A split pull request on the branch being adopted is that row's own work, and no other is excluded (#2769). */
-import { fakeWorld, fileOverlapReason, lookupOpenPrFiles, oneRepository, openPull, prClosing,REGION_FILE, unreached } from "./row-claim-file-overlap-fixture.ts";
+import { fakeWorld, fileOverlapReason, lookupOpenPrFiles, oneRepository, openPull, prClosing, REGION_FILE, unreached } from "./row-claim-file-overlap-fixture.ts";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

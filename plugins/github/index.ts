@@ -1,7 +1,7 @@
 // @ts-check
 import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck,PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { stackChecks } from "./checks/checks.ts";
 import { doctorGhDependencies, rateLimitsAsWarnings } from "./checks/doctor-gh.ts";
 import { wrapperChecks } from "./checks/identity-checks.ts";
@@ -9,7 +9,7 @@ import { preflightChecks } from "./checks/preflight-checks.ts";
 import { createCodeHost } from "./code-host/code-host.ts";
 import { mergeFlowChecks } from "./merge-flow/merge-flow-checks.ts";
 import { workerAccount } from "./stack/stack-extension.ts";
-export { keep,ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
+export { keep, ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
 
 /**
  * The GitHub code host: it reads nothing until asked, so a host with no `gh` still starts, and doctor says what is missing.

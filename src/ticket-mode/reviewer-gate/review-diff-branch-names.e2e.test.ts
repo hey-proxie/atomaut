@@ -12,7 +12,7 @@ import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { reviewRef } from "./review-checkout.ts";
 import { defaultGitAsync, reviewDiffAsync } from "./reviewer-start-async.ts";
-import { baseNameRefusal,REVIEW_GIT } from "./reviewer-start-steps.ts";
+import { baseNameRefusal, REVIEW_GIT } from "./reviewer-start-steps.ts";
 
 const PR = 7;
 

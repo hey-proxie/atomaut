@@ -8,14 +8,14 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync,writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { main } from "../gh-ledger-program.ts";
 import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { NO_CALLER, parseRollup, perHour,perHourCallers, rollupPathOf } from "./hourly-callers.ts";
+import { NO_CALLER, parseRollup, perHour, perHourCallers, rollupPathOf } from "./hourly-callers.ts";
 import { parseLedger } from "./parse-ledger.ts";
 import { callerScript } from "./top-callers.ts";
 import { ACCOUNT, host, WRAPPER } from "./wrapper-host-fixture.ts";

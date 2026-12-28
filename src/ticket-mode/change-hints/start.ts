@@ -16,7 +16,7 @@ import type { ListenSource } from "./listen-source.types.ts";
 import type { PoolReads } from "./pool-reads.types.ts";
 import { readRequests } from "./read-requests.ts";
 import type { SourceBook } from "./source-book.types.ts";
-import type { HostFile,SourceDependencies, Stop, WithReads } from "./start.types.ts";
+import type { HostFile, SourceDependencies, Stop, WithReads } from "./start.types.ts";
 import { webhookSource } from "./webhook-source.ts";
 
 /** What ticket mode's cursor in the receiver's queue is called, under the board's state directory. */

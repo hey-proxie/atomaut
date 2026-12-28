@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { queueFileOf } from "../src/install/instance-queue.ts";
 import { realExecAsync } from "../src/plugins/real-seams.ts";
 import { tokensOfResult } from "../src/run-eval/worker.ts";
-import { outcomesPath,readOutcomes } from "../src/ticket-mode/outcomes/outcome-record.ts";
+import { outcomesPath, readOutcomes } from "../src/ticket-mode/outcomes/outcome-record.ts";
 import { readQueueAt } from "../src/ticket-mode/queue-store/read.ts";
 import { askHeadless } from "../src/ticket-mode/readiness/headless-claude.ts";
 import { answerOf, READINESS_BOUNDS, readinessPrompt } from "../src/ticket-mode/readiness/readiness.ts";

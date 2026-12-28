@@ -1,4 +1,4 @@
-import { type SubmitEvent,useEffect, useRef } from "react";
+import { type SubmitEvent, useEffect, useRef } from "react";
 
 import { MAX_CREATED, WRITER_REQUEST_CHARS } from "../../../src/ticket-mode/run-filing/writer-limits.ts";
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";

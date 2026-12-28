@@ -5,7 +5,7 @@ import { realExecAsync } from "../../plugins/active.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { byName, dependencies, execOf, HOST_WITH_PROJECT,KEY } from "./fake-machine-fixture.ts";
+import { byName, dependencies, execOf, HOST_WITH_PROJECT, KEY } from "./fake-machine-fixture.ts";
 import { defaultDoctorDependencies } from "./machine-dependencies.ts";
 import { report } from "./report.ts";
 
@@ -81,7 +81,10 @@ test("HEY-74: doctor's report carries a warning, right after the host file row, 
 
 test("doctor's report has the `host file tool` row for a host that names a `tool`, after the host file's (HEY-400)", async () => {
   const fake = dependencies();
-  const readFile = (path: string) => (path.endsWith("/host.json") ? JSON.stringify({ ...JSON.parse(fake.readFile(path, 'utf8')), tool: "/home/me/repos/agent-org" }) : fake.readFile(path));
+  const readFile = (path: string) => {
+    const text = fake.readFile(path);
+    return path.endsWith("/host.json") ? JSON.stringify({ ...JSON.parse(text), tool: "/home/me/repos/agent-org" }) : text;
+  };
   const checks = await diagnose({ ...fake, readFile });
   const names = checks.map(({ name }) => name);
   assert.equal(names[names.indexOf("host file") + 1], "host file tool");

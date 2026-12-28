@@ -30,8 +30,8 @@ import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { parityOwner } from "../../review/review-attribution.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { reviewCheckoutPath,reviewerEnvironment } from "../../ticket-mode/reviewer-gate/reviewer-environment.ts";
-import { isReviewerOrder,REVIEWER_CAUSES, spawnableReviewer } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { reviewCheckoutPath, reviewerEnvironment } from "../../ticket-mode/reviewer-gate/reviewer-environment.ts";
+import { isReviewerOrder, REVIEWER_CAUSES, spawnableReviewer } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";
 
 test("#2401 (1b): the reviewer's own account is `/home/agent/reviewer/gh`, never the workers' -- and an "

@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { type QueuePull, type QueueStep,queueStep } from "./pr-state-machine.ts";
+import { type QueuePull, type QueueStep, queueStep } from "./pr-state-machine.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/2146";
 const HEAD = "c3f2b457e09fb02e0e46763028d538694c498674";

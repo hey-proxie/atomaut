@@ -16,8 +16,8 @@ import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
 import { parseReadingText } from "../ticket-mode/readings/reading.ts";
 import * as everyTracker from "./ci-health-liveness.ts";
 import {
-ciHealthLiveness, ciHealthOrders, declarationFrom,   GRACE_HOURS, headingForRun, latestSlot, readCiHealth, readingLine, slotFromWorkflow,
-VERDICT, } from "./ci-health-liveness.ts";
+  ciHealthLiveness, ciHealthOrders, declarationFrom, GRACE_HOURS, headingForRun, latestSlot, readCiHealth, readingLine, slotFromWorkflow, VERDICT,
+} from "./ci-health-liveness.ts";
 import type { PipelineReport } from "./ci-health-liveness.types.ts";
 
 const MONDAY_SLOT = { minute: 43, hour: 6, weekday: 1 };

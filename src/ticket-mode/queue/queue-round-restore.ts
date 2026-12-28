@@ -1,7 +1,7 @@
 // @ts-check
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { type Entry, find, type Queue,replace, SETTLED } from "./queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace, SETTLED } from "./queue-entries-and-outcomes.ts";
 import { isRoundBelow } from "./queue-stacked-step.ts";
 import { logEvent } from "./run-log.ts";
 

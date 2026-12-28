@@ -53,7 +53,7 @@ import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { searchRootsOf } from "../wide-search/search-roots.ts";
 import type { BatchTicket, ParentTicket } from "../worker-files/worker-files.ts";
 import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OPENED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, SEARCH_ROOTS_FILE, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
-import { emptyPlanDirectory,writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";
+import { emptyPlanDirectory, writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";
 import { unclonedNames } from "./pool-org-repos.ts";
 import { pluginCopiesOf } from "./pool-pin.ts";
 import type { BatchBriefGiven, BoardRunFilesGiven, DescriptionChange, GatheredRun, PlannerRoundGiven, PreparedRun, RunFolders } from "./pool-prepare.types.ts";

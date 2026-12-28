@@ -5,7 +5,7 @@
  */
 import type { Reviewer } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck,PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { atomicChecks } from "./checks.ts";
 import { codexTrustSeam } from "./codex-trust.ts";
 import { namesClaude } from "./engine/engine-choice.ts";

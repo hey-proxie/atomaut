@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { disputeAtHead, escalateDisputeToCeo,inBuildReason, unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
-import { dependenciesOf, dispute,DISPUTED_HEAD, fakeWorld, heldRow, proposedRow } from "./own-pr-health-fixture.ts";
+import { disputeAtHead, escalateDisputeToCeo, inBuildReason, unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
+import { dependenciesOf, dispute, DISPUTED_HEAD, fakeWorld, heldRow, proposedRow } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 

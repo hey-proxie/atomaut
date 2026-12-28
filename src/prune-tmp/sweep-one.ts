@@ -7,7 +7,7 @@ import { isSetAsideByBoard, openOwnDirectory } from "../lib/state-files/set-asid
 import type { BeforeListing } from "../lib/state-files/set-aside.types.ts";
 import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 import { DOOMED_PREFIX } from "./family-names.ts";
-import type { Pause, PruneDependencies, PruneReport,Verdict } from "./index.types.ts";
+import type { Pause, PruneDependencies, PruneReport, Verdict } from "./index.types.ts";
 import type { SweepGiven } from "./sweep-one.types.ts";
 import { claimOnTrees, isRemovedByWalk, removeRecorded } from "./tree-removal.ts";
 import type { RemovalOutcome } from "./tree-removal.types.ts";

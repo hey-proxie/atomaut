@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { SshConnection } from "./connections.types.ts";
-import type { Action, Awaiting, DownState, Link, OpenedTunnel, OpenOptions, Options, Runner, Shared, State, TerminalForward, Tunnel,TunnelArgvOptions, TunnelEnd } from "./remote.types.ts";
+import type { Action, Awaiting, DownState, Link, OpenedTunnel, OpenOptions, Options, Runner, Shared, State, TerminalForward, Tunnel, TunnelArgvOptions, TunnelEnd } from "./remote.types.ts";
 import { parseRemoteInfo, Unreachable } from "./remote-info-parsing.ts";
 import type { RemoteInfo } from "./remote-info-parsing.types.ts";
 import { runToEnd, startDetached } from "./remote-process-runs.ts";

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync,writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after,test } from "node:test";
+import { after, test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
-import { CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, STATE_FILE_MAX_BYTES,stateFileVerdict } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, STATE_FILE_MAX_BYTES, stateFileVerdict } from "../../ticket-mode/seat-prompt/context-window.ts";
 import { orderClockIn } from "../../ticket-mode/seat-prompt/order-clock.ts";
 import type { DecideOptions } from "./wake-clear-instead-of-compact.types.ts";
 

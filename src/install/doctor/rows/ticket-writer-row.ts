@@ -5,7 +5,7 @@
 
 import type { Repair } from "../../../plugins/manifest.types.ts";
 import { trackerWritingOf } from "../../../plugins/registry.ts";
-import { hostFactsOf, isSkillProvided,notProvidedWhy, skillRefs } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
+import { hostFactsOf, isSkillProvided, notProvidedWhy, skillRefs } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { Edit } from "../../../ticket-mode/settings-view/json-edit.types.ts";

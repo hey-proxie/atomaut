@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { type ServiceDependencies,unitFor } from "../service.ts";
+import { type ServiceDependencies, unitFor } from "../service.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import { migrateToolHome } from "./tool-home-migration.ts";
 import { migrateInstall } from "./tool-migrate.ts";

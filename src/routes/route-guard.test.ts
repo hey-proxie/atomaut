@@ -17,9 +17,9 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import type { EpicComment, OutcomeOptions, RowResult, TierRowsOptions, TrackerDelivery } from "./route-guard.types.ts";
 import {
-firstPassByRoute, formatRouteGuard, guardEvents, guardVerdicts, postRouteGuard, providerRoutedRows,
-  renderRouteGuardPost, type Route,
-  ROUTE_FIRST_PASS_GAP, ROUTE_FIRST_PASS_GAP_POINTS, routeShares, routeStartsIn, } from "./route-guard-program.ts";
+  firstPassByRoute, formatRouteGuard, guardEvents, guardVerdicts, postRouteGuard, providerRoutedRows, renderRouteGuardPost, type Route, ROUTE_FIRST_PASS_GAP,
+  ROUTE_FIRST_PASS_GAP_POINTS, routeShares, routeStartsIn,
+} from "./route-guard-program.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

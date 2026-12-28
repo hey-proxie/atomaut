@@ -13,7 +13,7 @@ import { emptyReports, reportOperations } from "./reports/code-host-reports.ts";
 import { emptyFiling, filingOperations } from "./repository/code-host-filing.ts";
 import { emptyMisc, miscOperations } from "./repository/code-host-misc.ts";
 import { emptyWake, wakeOperations } from "./repository/code-host-wake.ts";
-import { claimOperations,emptyClaim } from "./rows/code-host-claim.ts";
+import { claimOperations, emptyClaim } from "./rows/code-host-claim.ts";
 import { adapterOver, iso, rowOf } from "./rows/code-host-rows-port.ts";
 import { asListJsonOf, claimedRowsOf, nodeOf, projected, sinceRows, withSelectedCommentsPage } from "./rows/code-host-rows-windows.ts";
 export type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";

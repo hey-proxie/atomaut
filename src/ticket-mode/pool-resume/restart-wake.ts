@@ -5,7 +5,7 @@
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { runMembers, updateEach } from "../pool/pool-state.ts";
-import { BACKGROUND_GONE, type Entry, type Queue,replace } from "../queue/queue-entries-and-outcomes.ts";
+import { BACKGROUND_GONE, type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { noteLostEnvironment } from "./lost-environment.ts";
 import { isStillOwed as stillOwed } from "./owed-runs.ts";

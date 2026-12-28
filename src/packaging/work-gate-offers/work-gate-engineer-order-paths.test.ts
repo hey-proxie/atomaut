@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { SPARE_FAMILIES } from "../../pulls/arm-pr-program.ts";
-import { addressed, engineerRoles,launchAdvice } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { addressed, engineerRoles, launchAdvice } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { LAUNCH_PLACEHOLDER } from "../../work-gate/vocabulary.ts";
 
 /** An order for one Ready row as it is handed to `addressed`: whoever writes it cannot know who takes it, so it carries the placeholder. */

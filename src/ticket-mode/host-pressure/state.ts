@@ -22,7 +22,7 @@ import type { OwnResource } from "../board-load/share.types.ts";
 import { FULL_SHARE, percentOf, PROCESSOR_WINDOW_MS } from "./processor-use.ts";
 import { heldUnits } from "./runnable.ts";
 import type { HostSample, Resource } from "./sample.types.ts";
-import type { LastLook,LoadReading, Mark, PressureState, SetAside } from "./state.types.ts";
+import type { LastLook, LoadReading, Mark, PressureState, SetAside } from "./state.types.ts";
 
 
 

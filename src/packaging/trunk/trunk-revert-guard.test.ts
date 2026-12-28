@@ -4,9 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-branchTouchedPaths, deletedPaths, EXIT, type GuardGit,
-main, mergeParents,   unexplainedDeletions, } from "../../trunk/trunk-revert-guard.ts";
+import { branchTouchedPaths, deletedPaths, EXIT, type GuardGit, main, mergeParents, unexplainedDeletions } from "../../trunk/trunk-revert-guard.ts";
 import type { ConsoleRestore, ExitAndConsoleStub, JudgedRun, Merge } from "./trunk-revert-guard.types.ts";
 
 test("unexplainedDeletions: a path no branch commit touched is unexplained", () => {

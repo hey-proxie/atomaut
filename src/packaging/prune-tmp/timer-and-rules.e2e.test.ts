@@ -1,7 +1,7 @@
 /**
  * a11ign/a11ign#3849: the janitor's `--timer` run as a program, and the shipped tmpfiles rule run by `systemd-tmpfiles`.
  */
-import { CLI, cliFamilies,fixture, fresh, HOST, HOUR_MS, leftover } from "./janitor-fixture.ts";
+import { CLI, cliFamilies, fixture, fresh, HOST, HOUR_MS, leftover } from "./janitor-fixture.ts";
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { directives,shipped } from "./timer-and-rules.test.support.ts";
+import { directives, shipped } from "./timer-and-rules.test.support.ts";
 
 test("A11-348: --timer is the fixtures, the unfinished trees and the aged entries, and no other family", () => {
   assert.deepEqual(cliFamilies(["--apply", "--timer"]), ["fixture", "doomed", "aged"]);

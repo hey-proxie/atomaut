@@ -5,7 +5,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { paneFixture, PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { type Entry,replace } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { paneInputRoute } from "./pane-input-route.ts";
 import type { PaneType } from "./pane-input-route.types.ts";

@@ -9,7 +9,7 @@
  * A REPORT HOLDS VIEWS, NOT DATA. `pageDrawOf` refuses any key outside the shape, so a page name, the kind of view, a time and a flag are all it can carry.
  */
 import type { DrawKind, PageDraw, StoredDraw } from "./page-draws.types.ts";
-import { isPageName, isRecord, otherKeyRefusal,PAGE_NAMES } from "./page-reports.ts";
+import { isPageName, isRecord, otherKeyRefusal, PAGE_NAMES } from "./page-reports.ts";
 
 /** The longest draw a report states: a page still loading this long after its navigation began reports this. */
 export const DRAW_CAP_MS = 30_000;

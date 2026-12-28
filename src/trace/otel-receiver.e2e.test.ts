@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { ProbeAddress } from "./otel-receiver.e2e.types.ts";
-import { lines,REQUEST, temporaryDirectory } from "./otel-receiver.test.support.ts";
+import { lines, REQUEST, temporaryDirectory } from "./otel-receiver.test.support.ts";
 import { LOOPBACK } from "./otel-receiver-program.ts";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "otel-receiver.ts");

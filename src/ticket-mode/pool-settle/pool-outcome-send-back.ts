@@ -22,7 +22,7 @@ import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
 import type { OutcomeKind } from "../ticket-source/outcome.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
-import type { HeldWork,ParkedUnlessSentBack, RefusedOutcome, SendBack } from "./pool-outcome-send-back.types.ts";
+import type { HeldWork, ParkedUnlessSentBack, RefusedOutcome, SendBack } from "./pool-outcome-send-back.types.ts";
 
 /** The file in a run's folder that says the board has sent a refused outcome back to the run's worker: the refusal's words and when. */
 export const OUTCOME_SENT_BACK_FILE = "outcome-sent-back.json";

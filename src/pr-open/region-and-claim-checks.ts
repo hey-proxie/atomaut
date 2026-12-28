@@ -15,7 +15,7 @@ import { declaredRegionFiles, splitRegionEntry } from "../specs/region-paths.ts"
 import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
 import { defaultGit } from "./git-and-row-reads.ts";
 import type { CommandRead } from "./index.types.ts";
-import { flagAfter,messageOf } from "./invocation-arguments.ts";
+import { flagAfter, messageOf } from "./invocation-arguments.ts";
 import { referencesInReason } from "./reason-references.ts";
 import type { BareClosesDependencies, BareClosesRefusal, ChangedFiles, ClaimedRowStepDependencies, ClosedRowsDependencies, DiffRegionDependencies, FlagHintReads, OpenPull, OtherHalfReads, OtherHalfRow, OtherRepositoryRead, OutsideFacts, RegionAccumulator, RegionDependencies, RegionFailure, RegionPathReads, RegionRead, RegionReads, RegionRow, RegionStepDependencies, RegionVerdict, ReportLines, RepositoryReads, RowBodyReader, RowRead, RowReads, RowText } from "./region-and-claim-checks.types.ts";
 

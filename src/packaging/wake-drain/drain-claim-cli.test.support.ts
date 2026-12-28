@@ -1,13 +1,13 @@
 /**
  * The programs `drain-claim.e2e.test.ts` starts: a copy of the `row-claim` CLI as a one-commit repository, one run of it, and the writer the teardown control races.
  */
-import { copyToolAndProject, DRAINED_SESSIONS_TEXT,importClosure, SESSIONS_JSON, sparePathsFrom, toolFile } from "./drain-roster-fixture.ts";
+import { copyToolAndProject, DRAINED_SESSIONS_TEXT, importClosure, SESSIONS_JSON, sparePathsFrom, toolFile } from "./drain-roster-fixture.ts";
 
 import assert from "node:assert/strict";
-import { execFileSync,spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync,rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname,join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { stateEntryPath } from "../../host/host-config.ts";

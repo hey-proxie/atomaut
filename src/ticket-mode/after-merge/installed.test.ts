@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { hasAcceptanceFile, heldBySweep, isInstalled, mergesIn, OTHER_REPOSITORY_GRACE_MS,ownRepositoryOf } from "./installed.ts";
+import { hasAcceptanceFile, heldBySweep, isInstalled, mergesIn, OTHER_REPOSITORY_GRACE_MS, ownRepositoryOf } from "./installed.ts";
 import type { MergeAt } from "./installed.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 

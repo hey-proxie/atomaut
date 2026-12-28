@@ -2,7 +2,7 @@
 import type { ClosingReference, ListedIssue, ListedIssueField, ListedPull, ListedPullField } from "../../contracts/code-host-rows-audit.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
-import type { AskedOperation, ClosingReferencesAnswer, Facts, FakeAudit, Heartbeat,HeldFields, Listings, Operations } from "./code-host-audit.types.ts";
+import type { AskedOperation, ClosingReferencesAnswer, Facts, FakeAudit, Heartbeat, HeldFields, Listings, Operations } from "./code-host-audit.types.ts";
 
 export const emptyAudit = (): FakeAudit => ({ reportedOpen: new Map(), reopenedAt: new Map(), milestones: new Map(), blockedByAdded: new Map(), variables: new Map() });
 

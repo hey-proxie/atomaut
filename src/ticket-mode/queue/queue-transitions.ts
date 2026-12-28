@@ -8,15 +8,15 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
 import { conflictLine, conflictsIn } from "../worker-files/worker-files.ts";
 import type { Entry, Queue, WorkingNote } from "./queue-entries-and-outcomes.ts";
-import { BACKGROUND_GONE, BACKGROUND_GONE_MS, find, isLive, isReviewable, isWriterLive,LIVE, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
+import { BACKGROUND_GONE, BACKGROUND_GONE_MS, find, isLive, isReviewable, isWriterLive, LIVE, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
 import type { Background } from "./queue-entries-and-outcomes.types.ts";
 import { loggedPersonRound } from "./queue-person-round.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import type { BatchPlanOptions, BoardRecordsHolder, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartingOptions, WatchedNow, WatchOptions, WatchTiming, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
 import { logEvent, shortReason } from "./run-log.ts";
-import { isSlotFree, restartSlotClock, withoutSlotMark,withSlotMark } from "./slot-free-wait.ts";
-export { hasRoundsLeft,MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
+import { isSlotFree, restartSlotClock, withoutSlotMark, withSlotMark } from "./slot-free-wait.ts";
+export { hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 export { checkRound, conflictRound, feedbackRound, keepCheckHeads, recordCheckHeads } from "./queue-transitions/feedback-rounds.ts";
 export { markPublishRunning, markPublishStarting, observePublish, publishDone, publishFailed, queuePublish } from "./queue-transitions/publish-runs.ts";
 export { completableRuns, recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos, recordPullFiles, recordPullStates, recordRetargets, recordStackBase, recordTrackerStates, recordVerdictNotPosted, unreadBlockerKeys, unreadPaths, unsettledKeys, withoutForgotten } from "./queue-transitions/recorded-reads.ts";
@@ -244,7 +244,7 @@ function workingNoteOf(entry: Entry, { reason, at, now, wait }: WorkingNoteWait)
   return {
     reason, at, idleSince: now,
     ...(waitingOn !== undefined && { waitingOn }), ...(waits !== undefined && { waits }), ...(until !== undefined && { until }),
-    ...((entry.working?.resumed === true) && { resumed: true }),
+    ...(entry.working?.resumed === true && { resumed: true }),
     ...(entry.working?.fed !== undefined && { fed: entry.working.fed }),
     ...(entry.working?.stuckTold !== undefined && { stuckTold: entry.working.stuckTold }),
     ...(entry.working?.boxesGiven !== undefined && { boxesGiven: entry.working.boxesGiven }),
@@ -293,7 +293,7 @@ function idleWatchedEntry(entry: Entry, note: WorkingNote, { now, stallMs, backg
   if (background === "over" && marked.stallReason === BACKGROUND_GONE) return { ...entry, working: withoutKeys(marked, "waiting") };
   if (background === "live" || note.waitingOn !== undefined) return { ...entry, working: undeclaredMark(marked, now, stallMs) };
   const plain = withoutKeys(marked, "waiting");
-  return { ...entry, working: { ...plain, ...((now - idleSince >= stallMs) && { stalled: true }) } };
+  return { ...entry, working: { ...plain, ...(now - idleSince >= stallMs && { stalled: true }) } };
 }
 
 /**
@@ -325,7 +325,7 @@ function backgroundMark(note: WorkingNote, background: Background, now: number):
  * @param options.now the time of the plan
  */
 export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = [], now }: BatchPlanOptions): Queue {
-  return replace(planDone(queue, key, { now }), key, ({ blockers: _stale, ...entry }) => ({ ...entry, plannedRepo: repo ?? undefined, ...((waitMerged.length > 0) && { waitMerged }) }));
+  return replace(planDone(queue, key, { now }), key, ({ blockers: _stale, ...entry }) => ({ ...entry, plannedRepo: repo ?? undefined, ...(waitMerged.length > 0 && { waitMerged }) }));
 }
 
 /**

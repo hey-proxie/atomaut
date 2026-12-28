@@ -28,8 +28,8 @@ import { log } from "../pool/pool-state.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, isRefusedOverEarlier, keepUnseenBlock, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import type { ReviewerRef, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { answerableReview, earlierBlock, isReviewPostedAt,splitHeadKey, startOfLook } from "../reviewer-port/reviewer-port.ts";
-import type { Lost,Pass, RestartRead, RestartSeams } from "./restart-reviewers.types.ts";
+import { answerableReview, earlierBlock, isReviewPostedAt, splitHeadKey, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import type { Lost, Pass, RestartRead, RestartSeams } from "./restart-reviewers.types.ts";
 
 /** How long the board waits for herdr's listing, in ms, as the resume of the runs does. */
 const LISTING_MS = 30_000;

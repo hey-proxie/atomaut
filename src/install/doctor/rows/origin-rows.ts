@@ -6,7 +6,7 @@ import type { CurrentName } from "../../../plugins/contracts/code-host.types.ts"
 import { repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { rateLimitedRow,warned } from "./check-row.ts";
+import { rateLimitedRow, warned } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { CloneOrigin } from "./origin-rows.types.ts";
 

@@ -10,7 +10,7 @@ import { judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
 import type { CiJudged } from "./ci-run-judge.types.ts";
 import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./index.types.ts";
 import { isFleetJobId } from "./wait-parse.ts";
-import type { Attempt, FleetJobStatusRead, FleetRun, KilledError, LeaseFacts, ListingRead, ReadOf,WaitSeams } from "./wait-read.types.ts";
+import type { Attempt, FleetJobStatusRead, FleetRun, KilledError, LeaseFacts, ListingRead, ReadOf, WaitSeams } from "./wait-read.types.ts";
 import { waitKey } from "./wait-types.ts";
 
 const MS_PER_SECOND = 1000;
@@ -107,18 +107,12 @@ export async function readWait(wait: Wait, seams: WaitSeams): Promise<Reading> {
 
 async function readByKind(wait: Wait, seams: WaitSeams): Promise<Reading> {
   switch (wait.kind) {
-    case "fleetJob": { return await readFleetJob(wait, seams);
-    }
-    case "ciRun": { return await readCiRun(wait, seams);
-    }
-    case "pullRequest": { return await readPullRequest(wait, seams);
-    }
-    case "ticket": { return await readTicket(wait, seams);
-    }
-    case "session": { return readSession(wait, seams);
-    }
-    case "fleetLease": case "fleetFree": { return await readLeases(wait, seams);
- }
+    case "fleetJob": { return await readFleetJob(wait, seams); }
+    case "ciRun": { return await readCiRun(wait, seams); }
+    case "pullRequest": { return await readPullRequest(wait, seams); }
+    case "ticket": { return await readTicket(wait, seams); }
+    case "session": { return readSession(wait, seams); }
+    case "fleetLease": case "fleetFree": { return await readLeases(wait, seams); }
   }
 }
 
@@ -132,17 +126,13 @@ async function readFleetJob(wait: FleetJobWait, seams: WaitSeams): Promise<Readi
 
 function jobReading(wait: FleetJobWait, job: JobFacts): Reading {
   switch (job.state) {
-    case "done": { return { wait, status: "finished", job };
-    }
+    case "done": { return { wait, status: "finished", job }; }
     case "failed":
     case "cancelled":
-    case "canceled": { return { wait, status: "failed", job: { ...job, reason: job.reason ?? `the job was ${job.state}` } };
-    }
+    case "canceled": { return { wait, status: "failed", job: { ...job, reason: job.reason ?? `the job was ${job.state}` } }; }
     case "queued":
-    case "running": { return { wait, status: "pending", job };
-    }
-    default: { return unreadable(wait, `the job service gave a state this board does not know: ${job.state}`);
-    }
+    case "running": { return { wait, status: "pending", job }; }
+    default: { return unreadable(wait, `the job service gave a state this board does not know: ${job.state}`); }
   }
 }
 

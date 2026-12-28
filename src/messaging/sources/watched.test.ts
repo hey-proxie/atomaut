@@ -10,7 +10,7 @@ import { createLedger } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { normalizeEvent } from "../watch/event.ts";
 import { activeWatches, createWatchList } from "../watch/watch-list-program.ts";
-import { runWatch,WATCHED } from "../watch-program.ts";
+import { runWatch, WATCHED } from "../watch-program.ts";
 import { observeWatched } from "./watched.ts";
 import type { Clock, LedgerOptions, NextNumber } from "./watched.types.ts";
 

@@ -6,7 +6,7 @@ import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { inputValues } from "../../plugins/renamed-tools.ts";
 import { CREATED_FILE, MAX_CREATED } from "../run-filing/writer.ts";
 import { trackerWritings } from "./created-tickets.ts";
-import type { AttachmentFilingCall, CreationFilingCall, IdHolder,McpToolCall, WriterFilingCall } from "./mcp-tool-verdicts.types.ts";
+import type { AttachmentFilingCall, CreationFilingCall, IdHolder, McpToolCall, WriterFilingCall } from "./mcp-tool-verdicts.types.ts";
 import { ALLOW, refuse } from "./refusal.ts";
 import type { HookResult } from "./refusal.types.ts";
 import type { ToolVerdictOptions } from "./tool-verdicts.types.ts";

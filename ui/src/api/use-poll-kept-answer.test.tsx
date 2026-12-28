@@ -6,7 +6,7 @@ import { readCached, writeCached } from "./session-cache.ts";
 import { type ViewConnection } from "./types.ts";
 import { usePoll } from "./use-poll.ts";
 import type { PollRead } from "./use-poll.types.ts";
-import { advance, failUnreachable, LOCAL, ok, scripted,setVisibility } from "./use-poll-fixture.ts";
+import { advance, failUnreachable, LOCAL, ok, scripted, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();

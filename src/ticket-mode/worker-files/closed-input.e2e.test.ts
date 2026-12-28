@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { ClosingSettings,HeldRun, HeldRunOptions } from "./closed-input.e2e.types.ts";
+import type { ClosingSettings, HeldRun, HeldRunOptions } from "./closed-input.e2e.types.ts";
 import { workerSettings } from "./worker-files.ts";
 
 /** Long enough that a loaded runner does not end a command that would have ended. */

@@ -5,7 +5,7 @@ import type { Failure, InstanceAnswers } from "../../test/fixtures.types.ts";
 import { addressOf, detailStand, queueOf, RUNS_OF } from "../../test/run-detail/run-detail-stand.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { pageFor, screen, textOf } from "./run-detail-harness.tsx";
-import type { ClockCheck,FailedRead, FakeQueueState, PathAnswer } from "./run-detail-lifecycle.types.ts";
+import type { ClockCheck, FailedRead, FakeQueueState, PathAnswer } from "./run-detail-lifecycle.types.ts";
 /** Advances the fake clock by `ms`, and lets the page draw what that time brings. */
 const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
 

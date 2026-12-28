@@ -3,7 +3,7 @@ import { attemptAsync } from "../../../lib/attempt.ts";
 import { waitCycles } from "../../board-view/wait-cycles.ts";
 import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
-import { isSameKey,recordStoppedStates, requeueBehindBlocker, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
+import { isSameKey, recordStoppedStates, requeueBehindBlocker, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
 import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { Entry, WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
@@ -14,7 +14,7 @@ import { judgedWait } from "../../wait-on/wait-watch.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
 import type { BehindBlocker, BlockerRelease, UnlistedRead, WaitSettlePlan } from "./pool-ticket-wait.types.ts";
-import { isWaitCyclesDue,tellWaitCycles } from "./pool-wait-cycles.ts";
+import { isWaitCyclesDue, tellWaitCycles } from "./pool-wait-cycles.ts";
 
 const isTicketWait = (wait: Wait): wait is TicketWait => wait.kind === "ticket";
 

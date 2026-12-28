@@ -4,7 +4,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
-import { isGroupStopped,signalGroup } from "../src/lib/processes/stop-child.ts";
+import { isGroupStopped, signalGroup } from "../src/lib/processes/stop-child.ts";
 import type { RequestHealthView } from "../src/ticket-mode/health-route.types.ts";
 import { HOLD_MS } from "../src/ticket-mode/instance-health/health-figures.ts";
 import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.types.ts";

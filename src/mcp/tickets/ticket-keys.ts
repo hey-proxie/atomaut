@@ -13,7 +13,7 @@ import type { EntryRead } from "../board/board-reads.types.ts";
 import { detailText, oneLine } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
 import type { ToolAnswer } from "../protocol.types.ts";
-import { isDetailWanted,keysArgument, optionalFlag } from "../tool-arguments.ts";
+import { isDetailWanted, keysArgument, optionalFlag } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { KeyRead } from "./ticket-keys.types.ts";
 import { readTicketText } from "./ticket-text.ts";

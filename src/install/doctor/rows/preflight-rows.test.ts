@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { diagnose } from "../diagnose.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { byName, dependencies,HOST } from "../fake-machine-fixture.ts";
+import { byName, dependencies, HOST } from "../fake-machine-fixture.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 

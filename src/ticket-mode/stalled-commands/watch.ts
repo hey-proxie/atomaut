@@ -13,7 +13,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { RunProcess } from "../host-pressure/run-processes.types.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
-import { commandsOf, isWaitingOnPurpose,messageFor, ticksOf } from "./commands.ts";
+import { commandsOf, isWaitingOnPurpose, messageFor, ticksOf } from "./commands.ts";
 import type { Command, Linked, Purposes } from "./commands.types.ts";
 import type { Baseline, GuardOptions, GuardSeams, Seen, UnitCommand } from "./watch.types.ts";
 

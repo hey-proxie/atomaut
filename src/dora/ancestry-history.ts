@@ -3,7 +3,7 @@
  */
 import type { AncestryAnswers, AncestryOptions, AskedBeforeOptions, CommitRange, ContainingAnswer, ContainsOptions, FirstContainingOptions, FirstFoundOptions, FixingOptions, FixingResult, FixRow, FixRowRequest, HistoryMemo, HistoryOptions, HistoryRead, IndexBounds, IndexProbe, InHistoryOptions, PlacementOptions, PlaceOf, PlacerOptions, RangeOf, RangeReaderOptions, RangeReadOptions } from "./ancestry-history.types.ts";
 import type { Release } from "./index.types.ts";
-import { attempt,startable } from "./read-budget.ts";
+import { attempt, startable } from "./read-budget.ts";
 
 /**
  * ANCESTRY, ASKED ONCE PER RELEASE AND NOT ONCE PER CHANGE (measured 2026-10-03: a call per merged pull request took 3m49s for one repository with 623 changes,

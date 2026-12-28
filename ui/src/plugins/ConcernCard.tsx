@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 
-import { CONTROL_LABEL,SECRET_WORDS } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
+import { CONTROL_LABEL, SECRET_WORDS } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
 import type { ActionButtonProps, ActionListProps, ActionLocksProps, ActionsProps, ActivePluginProps, BodyProps, CheckProps, ConcernCardProps, HeadProps, HeadStatusProps, OptionWordsProps, PluginOptionProps, PluginPartProps, PluginRadioProps, RefusedHeadProps, RefusedPackageProps, SecretFieldProps, SecretFormProps, SecretRowProps, SecretsProps, SettingsPartProps, WhichPluginProps } from "./ConcernCard.types.ts";
 import { ConcernSettings } from "./ConcernSettings.tsx";
 import { CommandLine } from "./CopyButton.tsx";

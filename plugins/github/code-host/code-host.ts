@@ -20,7 +20,7 @@ import type { ArmMergeSeams } from "../rows/pulls/arming.types.ts";
 import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "../rows/runners.ts";
 import { createWrapper } from "../wrapper.ts";
 import type { ArmTarget, CodeHostSettle, PullAddress } from "./code-host.types.ts";
-import { checkReadsOf, mergedReadsOf,nameReadsOf, pullReadsOf, repositoryReadsOf, runReadsOf, workReadsOf } from "./code-host-reads.ts";
+import { checkReadsOf, mergedReadsOf, nameReadsOf, pullReadsOf, repositoryReadsOf, runReadsOf, workReadsOf } from "./code-host-reads.ts";
 import type { HostSeams } from "./code-host-seams.ts";
 import { hostSeamsOf } from "./code-host-seams.ts";
 import type { Clock } from "./code-host-seams.types.ts";

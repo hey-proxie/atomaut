@@ -17,7 +17,7 @@ import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { moveOf } from "./find.ts";
 import type { Clone, DiffRow, Found } from "./find.types.ts";
-import type { Claims, DatedPath,KeptMoves, PathsOf, RepositoryRead, RunRepository } from "./read.types.ts";
+import type { Claims, DatedPath, KeptMoves, PathsOf, RepositoryRead, RunRepository } from "./read.types.ts";
 
 /** How often a repository is read at most. */
 export const MOVED_TTL_MS = 60_000;

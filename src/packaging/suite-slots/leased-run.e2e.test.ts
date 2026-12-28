@@ -3,7 +3,7 @@
  * again, with its flags, its output, its exit status, and the signals sent to the process that was started.
  */
 import assert from "node:assert/strict";
-import { type ChildProcess,spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";

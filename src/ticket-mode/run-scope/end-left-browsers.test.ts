@@ -9,7 +9,7 @@ import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { endLeftBrowsers } from "./end-left-browsers.ts";
 import type { BrowserBoardSetup } from "./end-left-browsers.types.ts";
 import { endLeftProcesses } from "./end-left-processes.ts";
-import type { ProcessSeams,ProcInfo } from "./end-left-processes.types.ts";
+import type { ProcessSeams, ProcInfo } from "./end-left-processes.types.ts";
 import type { ScopeSeams } from "./scope.types.ts";
 import { fakeHost } from "./scope-fixture.ts";
 

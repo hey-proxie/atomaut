@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { parseFailureLedger } from "../failures/failure-ledger.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ClassKeyed, SendOptions } from "./prompt-session-caller-class.types.ts";
-import { EXIT,failureLedgerPath, orderClass, promptOrQueue, STANCE } from "./prompt-session-program.ts";
+import { EXIT, failureLedgerPath, orderClass, promptOrQueue, STANCE } from "./prompt-session-program.ts";
 
 const NOW = Date.UTC(2026, 9, 9, 12);
 const agents = (status: string) => [{ label: "liaison", status }];

@@ -28,7 +28,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach,beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
@@ -36,7 +36,7 @@ import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { NOT_A11IGN,SKIP_FIXTURE } from "./work-gate-readers-fixture.ts";
+import { NOT_A11IGN, SKIP_FIXTURE } from "./work-gate-readers-fixture.ts";
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());
 

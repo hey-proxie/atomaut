@@ -4,7 +4,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { type Lesson,lessonsDirectory, lessonsPath, writeLessons } from "../ticket-mode/retro/lessons-store.ts";
+import { type Lesson, lessonsDirectory, lessonsPath, writeLessons } from "../ticket-mode/retro/lessons-store.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
 import { briefText, workerFlags } from "../ticket-mode/worker-files/worker-files.ts";

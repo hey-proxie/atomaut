@@ -80,7 +80,7 @@ async function reattachWorktree({ repo, clone, path, branch, base }: ReattachSpe
   await git(clone, ["worktree", "add", "--quiet", path, branch]);
   const reattached = await countCommits(clone, `origin/${base}..refs/heads/${branch}`, git);
   const behind = await countCommits(clone, `refs/heads/${branch}..origin/${base}`, git);
-  return { repo, path, base, reattached, ...((behind > 0) && { behind }), ...(pinned !== undefined && { pinned }) };
+  return { repo, path, base, reattached, ...(behind > 0 && { behind }), ...(pinned !== undefined && { pinned }) };
 }
 
 /**

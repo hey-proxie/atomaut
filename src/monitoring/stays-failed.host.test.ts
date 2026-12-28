@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { failed, finished } from "./replay-fixture.ts";
 import type { Line } from "./replay-fixture.types.ts";
-import { firesExactly, firing, load, skip, startStore,WAIT_MS } from "./store-fixture.ts";
+import { firesExactly, firing, load, skip, startStore, WAIT_MS } from "./store-fixture.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

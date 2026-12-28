@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, afterEach,test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { forgetActivation } from "../../plugins/active.ts";
 import { holdYieldWorld } from "../../plugins/fakes/rows/yield-world.test.support.ts";
 import { type WatchedCall } from "../../plugins/fakes/watched-rows.test.support.ts";
-import type { ClaimAnswer,ClaimedOnly } from "../../row-claim.types.ts";
+import type { ClaimAnswer, ClaimedOnly } from "../../row-claim.types.ts";
 import type { World } from "./row-claim-chairman-yield.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-chairman-yield-"));

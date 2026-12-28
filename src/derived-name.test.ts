@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { HERDR_AGENT_NAME, herdrAgentName } from "./agents/herdr-agents.ts";
-import { cloneKeys, derivedName, HERDR_AGENT_RULE, isReviewerKey,REVIEWER_KEY_RULE } from "./derived-name.ts";
+import { cloneKeys, derivedName, HERDR_AGENT_RULE, isReviewerKey, REVIEWER_KEY_RULE } from "./derived-name.ts";
 import { reviewerInstance, reviewerSeat } from "./review/review-attribution.ts";
 
 const keyOf = (name: string) => derivedName(name, REVIEWER_KEY_RULE);

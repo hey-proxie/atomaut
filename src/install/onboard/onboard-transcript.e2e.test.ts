@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { hostMachine, MACHINE_WIDE,transcripts } from "./onboard-transcript.test.support.ts";
+import { hostMachine, MACHINE_WIDE, transcripts } from "./onboard-transcript.test.support.ts";
 import { main } from "./onboard-transcript.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));

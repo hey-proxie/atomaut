@@ -80,14 +80,10 @@ export function chosenRuns(view: OutcomesView, choice: Choice | null): readonly 
  */
 export function figureOf(group: OutcomeGroup, column: Column, pricedAt: string): Figure {
   switch (column) {
-    case "runs": { return { text: String(group.runs.length), full: plural(group.runs.length, "run"), runs: group.runs };
-    }
-    case "cost": case "reviewerCost": { return { text: dollarsText(group[column]), full: dollarsFull(group[column], pricedAt), runs: group.runs };
- }
-    case "roundsPerPr": { return roundsFigure(group);
-    }
-    case "firstPass": case "needsYou": { return shareFigure(group, column);
- }
+    case "runs": { return { text: String(group.runs.length), full: plural(group.runs.length, "run"), runs: group.runs }; }
+    case "cost": case "reviewerCost": { return { text: dollarsText(group[column]), full: dollarsFull(group[column], pricedAt), runs: group.runs }; }
+    case "roundsPerPr": { return roundsFigure(group); }
+    case "firstPass": case "needsYou": { return shareFigure(group, column); }
   }
 }
 

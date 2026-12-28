@@ -15,7 +15,7 @@ import { readRemovalFailure } from "./asks.ts";
 import { ARMED_EVENTS, CAUSE, ejection, logOf, REAL, recordedFailure, RUN_URL, WORDS } from "./fixture.ts";
 import type { Looked } from "./fixture.types.ts";
 import type { QueueReturn, ReturnAsk, ReturnOutcome } from "./queue-returns.types.ts";
-import { judgeRemoval, keptReturn, RETURN_RETRY_MS,returnToQueue } from "./returns.ts";
+import { judgeRemoval, keptReturn, RETURN_RETRY_MS, returnToQueue } from "./returns.ts";
 import { changeQueueReturn, KEEP_MS, loadQueueReturns, queueReturnsPath } from "./store.ts";
 import { ownEjection, returnBlockedBy, toldOfReturn, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
 

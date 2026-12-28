@@ -165,8 +165,8 @@ for (const { work, name, held, outcome } of HELD_AT_A_RUNS_END) {
       herdrAsync: (arguments_) => (arguments_.includes(held) ? gate.through(() => made.herdr.run(arguments_)) : Promise.resolve(made.herdr.run(arguments_))),
       source: {
         ...source,
-        ...((held === "complete") && { complete: (...given: Parameters<NonNullable<TicketSource["complete"]>>) => gate.through(() => source.complete!(...given)) }),
-        ...((held === "restoreState") && { restoreState: (...given: Parameters<NonNullable<TicketSource["restoreState"]>>) => gate.through(() => source.restoreState!(...given)) }),
+        ...(held === "complete" && { complete: (...given: Parameters<NonNullable<TicketSource["complete"]>>) => gate.through(() => source.complete!(...given)) }),
+        ...(held === "restoreState" && { restoreState: (...given: Parameters<NonNullable<TicketSource["restoreState"]>>) => gate.through(() => source.restoreState!(...given)) }),
       },
     }));
     Object.assign(gate.state, { isShut: true });

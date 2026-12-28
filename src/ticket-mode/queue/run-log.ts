@@ -38,7 +38,7 @@ export function markQueuedBy(queue: Queue, keys: readonly string[], mark: Queued
   const { findings, ...origin } = mark;
   const marked = (key: string, events: readonly RunEvent[]): readonly RunEvent[] => {
     const at = events.findLastIndex((event) => event.kind === "queued");
-    const added = { ...origin, ...((findings?.has(key) === true) && { finding: true as const }) };
+    const added = { ...origin, ...(findings?.has(key) === true && { finding: true as const }) };
     return at === -1 ? events : events.map((event, index) => (index === at && event.kind === "queued" ? { ...event, ...added } : event));
   };
   const logs = Object.fromEntries(Object.entries(queue.runLog ?? {}).map(([key, events]) => [key, keys.includes(key) ? marked(key, events) : events]));

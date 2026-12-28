@@ -12,7 +12,7 @@ import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
 import type { BoardReadyCheck, CaptureTarget, HerdrCase, TicketTitle } from "./run-detail.page.types.ts";
-import { addressOf, detailStand, queueOf, RUNS_OF, type State,STATES, TERMINAL } from "./run-detail-stand.ts";
+import { addressOf, detailStand, queueOf, RUNS_OF, type State, STATES, TERMINAL } from "./run-detail-stand.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

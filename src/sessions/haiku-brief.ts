@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { hostConfigPath } from "../host/host-config.ts";
 import { isHaiku } from "../routes/engineer-escalation.ts";
 import type { HostWorkersSection } from "./haiku-brief.types.ts";
-import type { DeclarationReader, HaikuBriefFileSeams, HaikuBriefTailOptions, HostHaikuBriefSection,LogLine } from "./haiku-brief.types.ts";
+import type { DeclarationReader, HaikuBriefFileSeams, HaikuBriefTailOptions, HostHaikuBriefSection, LogLine } from "./haiku-brief.types.ts";
 
 /** The flag's key in the host declaration, as `workers.haikuBrief`. */
 export const HAIKU_BRIEF_FLAG = "workers.haikuBrief";

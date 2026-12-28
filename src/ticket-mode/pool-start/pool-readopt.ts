@@ -1,6 +1,6 @@
 // @ts-check
 
-import { type ListedAgent,readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
+import { type ListedAgent, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
 import { publishBoardFigures } from "../board-figures/publish.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
@@ -11,7 +11,7 @@ import type { KeyedQueueChange } from "../pool/pool-state.types.ts";
 import { underWay } from "../pool/work-under-way.ts";
 import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
 import { type Entry, isLive, type Phase, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { adoptCrashed, adoptStarting, isAgentNotOpened,loseInRestart, requeueStarting } from "../queue/queue-readopt.ts";
+import { adoptCrashed, adoptStarting, isAgentNotOpened, loseInRestart, requeueStarting } from "../queue/queue-readopt.ts";
 import type { AdoptedPane } from "../queue/queue-readopt.types.ts";
 import { markPublishRunning, unpark } from "../queue/queue-transitions.ts";
 import { joined, markWriterRunning, writerEnded } from "../queue-store/queue.ts";

@@ -55,7 +55,7 @@ function entryOf(run: FinishedRun): Entry {
   const prs: PullRequest[] = run.pulls.map((number) => ({ repo: "r", url: pullUrl(number) }));
   const outcome = run.kind === "needs-human" ? { kind: "needs-human" as const, reason: "asks" } : { kind: "ready-pr" as const, prs, reason: "Opened the pull request" };
   const pullStates = Object.fromEntries(run.pulls.map((number) => [pullUrl(number), run.states?.[number] ?? "open"]));
-  return { ticket: ticketOf(run.key), repos: [], model: "sonnet", effort: "high", phase: "finished", startedAt: T0 - 3 * 60 * MINUTE, finishedAt: run.finishedAt ?? T0 - 30 * MINUTE, outcome, pullStates, ...((run.kind === "needs-human") && { review: prs }) } as unknown as Entry;
+  return { ticket: ticketOf(run.key), repos: [], model: "sonnet", effort: "high", phase: "finished", startedAt: T0 - 3 * 60 * MINUTE, finishedAt: run.finishedAt ?? T0 - 30 * MINUTE, outcome, pullStates, ...(run.kind === "needs-human" && { review: prs }) } as unknown as Entry;
 }
 
 /**

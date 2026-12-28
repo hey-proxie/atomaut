@@ -12,8 +12,8 @@ import { hostUnitDrift, modelEffortDrift, permissionModeDrift, sessionModelDrift
 import { lastModelIn } from "../../host-units/gh-wrapper-and-notes.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import { CLAUDE_EFFORTS, DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL,PROFILES } from "../../worker-profile.ts";
-import { answered, hostWithOneUnit, inTemporaryDirectory,keys, rosterSeats, sessionsDirectory, settings, tierRows, withEffort } from "./host-units-fixture.ts";
+import { CLAUDE_EFFORTS, DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL, PROFILES } from "../../worker-profile.ts";
+import { answered, hostWithOneUnit, inTemporaryDirectory, keys, rosterSeats, sessionsDirectory, settings, tierRows, withEffort } from "./host-units-fixture.ts";
 import type { EffortSetting } from "./index.types.ts";
 import type { SessionProfile } from "./session-model-drift.types.ts";
 

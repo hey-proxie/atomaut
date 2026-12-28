@@ -18,7 +18,7 @@ import { runOf } from "../queue/queue-transitions.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { admit } from "./admission.ts";
 import type { Candidate } from "./admission.types.ts";
-import type { FitGate, FitState, RunWait, Start,Wait, WaitOf, WithFitWait } from "./pool-fit.types.ts";
+import type { FitGate, FitState, RunWait, Start, Wait, WaitOf, WithFitWait } from "./pool-fit.types.ts";
 import { roleOf, ticketRunKeys } from "./run-keys.ts";
 
 

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { homeHostConfig,installTool, renderedIn, shippedScriptText } from "./launcher-render.test.support.ts";
+import { homeHostConfig, installTool, renderedIn, shippedScriptText } from "./launcher-render.test.support.ts";
 
 const { launcherText } = await import("../install/shell-command/launcher.ts");
 

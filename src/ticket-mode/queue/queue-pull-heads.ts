@@ -2,7 +2,7 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes.ts";
 import { isStaleBlockNote } from "../board-view/stale-block.ts";
-import { type Entry, find, type Queue,replace } from "./queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import type { HandedBackNoteAt, NoteAt, NoteWrite, OutcomeHeadsMove, PullHeadsAt, VerdictEvent } from "./queue-pull-heads.types.ts";
 import { settleStandoff } from "./queue-standoff.ts";
 import { logEvent, logOf, shortReason } from "./run-log.ts";

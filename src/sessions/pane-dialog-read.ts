@@ -1,5 +1,5 @@
 import { stripAnsi } from "../lib/text/strip-ansi.ts";
-import type { Dialog, DialogLines, GapSeams,Line, MenuTail, OptionRun, OptionRunContext, QuestionParagraph } from "./pane-dialog-read.types.ts";
+import type { Dialog, DialogLines, GapSeams, Line, MenuTail, OptionRun, OptionRunContext, QuestionParagraph } from "./pane-dialog-read.types.ts";
 
 /** Imports only a leaf text module at run time, on purpose, so ticket mode can read a pane without loading `worker-state.ts` and the GitHub ticket adapter behind it. */
 

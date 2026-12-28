@@ -3,12 +3,12 @@
  * Imports are relative, never the package specifier, because this job runs with actions/checkout and nothing else.
  * Running it twice against the same window closes nothing twice: the common outcome is ALREADY CLOSED, closurePlan's own already bucket.
  */
-import { closeRowsExit, closurePlan, fileVerifyRowsFor, isLivePullRequest, LIVE_SETTLE_DEPS, liveVerifyEffects, logRateLimit, planClosesNone, pullRequestNotRowLine,stripClaimLabels }
+import { closeRowsExit, closurePlan, fileVerifyRowsFor, isLivePullRequest, LIVE_SETTLE_DEPS, liveVerifyEffects, logRateLimit, planClosesNone, pullRequestNotRowLine, stripClaimLabels }
   from "./close-rows-for-merged-pr.ts";
 import type { ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.types.ts";
 import type { ClosedRowCommentInput, CloseOnePrDependencies, CloseReadArguments, CloseRowsArguments, ClosesNoneSweepFacts, CloseSweptRowInput, ClosingRead, ClosingRowBuild, FailedAttempt, MergedPr, OwnRowPlan, Pause, PlannedPr, ReadAttempt, StripAndSettleDependencies, StripAndSettleInput, SweepExitInput, SweepExitReport, SweepOutcome, VerifyRowsOfPrOptions } from "./close-rows-sweep.types.ts";
 import type { LabelledRow } from "./index.types.ts";
-import { flagValue,refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { rows } from "./plugins/rows.ts";
 import { settleClosedStatus } from "./settle-closed-status.ts";
 import type { Refusal } from "./settle-closed-status.types.ts";
@@ -149,7 +149,7 @@ function closeReadPr({ number, repo: repository, read, strip, settle, verify }: 
   const failed = closeRowsOfPr({ number, repo: repository, sha: read.sha, planned, strip, settle, unsettled });
   const lost = fileVerifyRows([...planned.plan.close.map((row) => row.number).filter((n) => !failed.includes(n)), ...planned.plan.already.map((row) => row.number)],
     { pr: String(number), mergedAt: read.prMergedAt, builds: read.builds, effects: verify ?? liveVerifyEffects(repository), leftover: planned.leftover });
-  return { failed, unsettled, skipped, ...((lost.length > 0) && { lost }) };
+  return { failed, unsettled, skipped, ...(lost.length > 0 && { lost }) };
 }
 
 function planOfMergedPr(number: number, repository: string, read: ClosingRead): PlannedPr | null {

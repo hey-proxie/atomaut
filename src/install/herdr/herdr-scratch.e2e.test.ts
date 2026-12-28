@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { runProgram } from "../programs/plugin-install.ts";
 import { HERDR_MANIFEST_URL, TOOL_HERDR_VERSION } from "./herdr-install.ts";
-import { ASSET, hostMachine, lines,onHost, PINNED_URL, printing, scratchHerdr, serving, sha, snapshot } from "./herdr-scratch.test.support.ts";
+import { ASSET, hostMachine, lines, onHost, PINNED_URL, printing, scratchHerdr, serving, sha, snapshot } from "./herdr-scratch.test.support.ts";
 import { main } from "./herdr-scratch.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));

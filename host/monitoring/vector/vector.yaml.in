@@ -1,4 +1,4 @@
-# Vector on one host: the journal to VictoriaLogs, and load, processor, memory, pressure, drives, temperature and the boot time to VictoriaMetrics, both on 127.0.0.1 (on a shipping host, through the SSH tunnel the store opens).
+# Vector on one host: the journal to VictoriaLogs, and load, processor, memory, pressure, drives, temperature, the boot time and the collector's own memory to VictoriaMetrics, both on 127.0.0.1 (on a shipping host, through the SSH tunnel the store opens).
 # Rendered by `src/monitoring/install.ts`, which fills in the checkpoint folder, the condition built from secret-patterns.json and the two ports.
 # A sink acknowledges, so the journal checkpoint moves only past lines the store took: while the store is away the lines wait in the journal, not in a buffer on disk.
 data_dir: "@DATA_DIR@"
@@ -38,6 +38,14 @@ sources:
     scheduled:
       exec_interval_secs: 30
     include_stderr: false
+  # The collector's own cgroup, on one line: at `memory.max` the kernel stops it, and no line of this host arrives until it is back (HEY-542). Vector reads a dollar sign as its own, so the path comes from backticks.
+  collector_memory:
+    type: exec
+    command: ["sh", "-c", "cd /sys/fs/cgroup`cut -d: -f3- /proc/self/cgroup` && { grep -H '' memory.current memory.max memory.swap.current; grep -HE '^(active|inactive)_file ' memory.stat; } | paste -s -d ' ' -"]
+    mode: scheduled
+    scheduled:
+      exec_interval_secs: 30
+    include_stderr: false
   internal:
     type: internal_metrics
     scrape_interval_secs: 60
@@ -73,6 +81,35 @@ transforms:
           host: "{{ host }}"
           resource: "{{ resource }}"
           kind: "{{ kind }}"
+  # One event for each figure that can be read, so a limit of `max` sends none and Vector reports no missing field. File cache is left out of the use: the kernel gives it back before it stops the collector.
+  collector_memory_figures:
+    type: remap
+    inputs: [collector_memory]
+    source: |-
+      line = string!(.message)
+      host = get_hostname!()
+      figures = []
+      current, current_error = parse_regex(line, r'\bmemory\.current:(?P<bytes>\d+)')
+      active, active_error = parse_regex(line, r'\bmemory\.stat:active_file (?P<bytes>\d+)')
+      inactive, inactive_error = parse_regex(line, r'\bmemory\.stat:inactive_file (?P<bytes>\d+)')
+      if current_error == null && active_error == null && inactive_error == null {
+        figures = push(figures, { "name": "collector_memory_bytes", "bytes": to_int!(current.bytes) - to_int!(active.bytes) - to_int!(inactive.bytes), "host": host, "timestamp": now() })
+      }
+      limit, limit_error = parse_regex(line, r'\bmemory\.max:(?P<bytes>\d+)')
+      if limit_error == null { figures = push(figures, { "name": "collector_memory_limit_bytes", "bytes": to_int!(limit.bytes), "host": host, "timestamp": now() }) }
+      swap, swap_error = parse_regex(line, r'\bmemory\.swap\.current:(?P<bytes>\d+)')
+      if swap_error == null { figures = push(figures, { "name": "collector_memory_swap_bytes", "bytes": to_int!(swap.bytes), "host": host, "timestamp": now() }) }
+      . = figures
+  collector_memory_metrics:
+    type: log_to_metric
+    inputs: [collector_memory_figures]
+    metrics:
+      - type: gauge
+        field: bytes
+        namespace: host
+        name: "{{ name }}"
+        tags:
+          host: "{{ host }}"
   # A line that holds a secret is dropped whole, before anything else reads it. Vector counts what a filter discards, under this component's id.
   drop_secrets:
     type: filter
@@ -108,7 +145,7 @@ transforms:
       if name == "kernel" && contains(line, "apparmor=\"DENIED\"") && contains(line, "profile=\"who\"") { level = "info" }
       # A prune job's report of what it kept. A line that says a path "could NOT be removed" is not one of these.
       if match(line, r'^refused \d+ (path\(s\), each with its reason|(HELD |DIRTY )?worktree\(s\))') { level = "info" }
-      if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^  (/|\.\.\.and \d)') { level = "info" }
+      if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^ {2}(/|\.\.\.and \d)') { level = "info" }
       # A level the line states itself is believed over its words (HEY-364, HEY-372): at its end, in docker's own field, or after Vector's timestamp. A known line has a level of its own, and quoted text is only quoted, whatever it says or states. A failure of a unit and a priority of error stay errors.
       stated = ""
       if match(line, r' level=info$') { stated = "info" }
@@ -151,7 +188,7 @@ transforms:
       # Ansible's recap of a host with nothing unreachable and nothing failed (HEY-426).
       if stated == "" && match(line, r'^\S+ +: ok=\d+ +changed=\d+ +unreachable=0 +failed=0( |$)') { stated = "info" }
       # A diff the updater printed, what the board typed into a terminal, and Ansible's record of a command it starts, whole text and all.
-      if match(name, r'-auto-update\.service$') && match(line, r'^atomaut update:   /\S+: [+-]( |$)') { stated = "info" }
+      if match(name, r'-auto-update\.service$') && match(line, r'^atomaut update: {3}/\S+: [+-]( |$)') { stated = "info" }
       if match(name, r'-instance\.service$') && match(line, r'^ticket:serve: (board|operator): \S+ pane \S+: typed (text|keys|choice) ') { stated = "info" }
       if match(line, r'^ansible-.*Invoked with') { stated = "info" }
       # systemd's lines that a unit is starting, has started or finished, is stopping, or has stopped quote the unit's description, which may say "failed".
@@ -271,7 +308,7 @@ sinks:
       enabled: true
   metrics:
     type: prometheus_remote_write
-    inputs: [processor_sensor, root_drive, pressure_metrics, name_dropped_secrets]
+    inputs: [processor_sensor, root_drive, pressure_metrics, collector_memory_metrics, name_dropped_secrets]
     endpoint: "http://127.0.0.1:@METRICS_PORT@/api/v1/write"
     healthcheck:
       enabled: false

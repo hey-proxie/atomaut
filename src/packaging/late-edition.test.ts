@@ -5,10 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-document,
-LATE_EDITION_CUTOFF,
-  LATE_EDITION_EARLIEST,   lateEditionRefusal, minutesOfDay, } from "../board/board-document.ts";
+import { document, LATE_EDITION_CUTOFF, LATE_EDITION_EARLIEST, lateEditionRefusal, minutesOfDay } from "../board/board-document.ts";
 import { foundByChairman } from "../decisions/found-by-chairman.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 

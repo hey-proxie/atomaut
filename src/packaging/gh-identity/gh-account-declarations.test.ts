@@ -11,12 +11,12 @@ import { after, test } from "node:test";
 
 import { homeHostConfig } from "../../host/host-config.ts";
 import { hostUnitDrift } from "../../host-units.ts";
-import { HUMAN_ACCOUNT_ALLOWED,HUMAN_LOGIN_ON_HOST, humanLoginOnHost, identityDrift, unitDrift, unitsSpendingGh, unitState } from "../../host-units/host-drift-findings-and-notes.ts";
-import { SHIPPED_DIR,shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { HUMAN_ACCOUNT_ALLOWED, HUMAN_LOGIN_ON_HOST, humanLoginOnHost, identityDrift, unitDrift, unitsSpendingGh, unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+import { SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { identityStandIn } from "../host-units/git-config.test.support.ts";
-import { hostWithOneUnit, shippedText, staleWithIdentity,UNIT_BODY } from "../host-units/host-units-fixture.ts";
+import { hostWithOneUnit, shippedText, staleWithIdentity, UNIT_BODY } from "../host-units/host-units-fixture.ts";
 import type { GhHostFiles } from "./gh-account-declarations.types.ts";
 
 after(standInForFile(identityStandIn));

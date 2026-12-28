@@ -46,14 +46,10 @@ export function HostNote({ note }: HostNoteProps) {
 export function NoticeBanner({ notice, busy, onReadAgain }: NoticeBannerProps) {
   if (notice === null) return null;
   switch (notice.kind) {
-    case "applied": { return <AppliedNotice notice={notice} />;
-    }
-    case "refused": { return <RefusedNotice notice={notice} />;
-    }
-    case "conflict": { return <ConflictNotice busy={busy} onReadAgain={onReadAgain} />;
-    }
-    case "failed": { return <FailedNotice notice={notice} />;
-    }
+    case "applied": { return <AppliedNotice notice={notice} />; }
+    case "refused": { return <RefusedNotice notice={notice} />; }
+    case "conflict": { return <ConflictNotice busy={busy} onReadAgain={onReadAgain} />; }
+    case "failed": { return <FailedNotice notice={notice} />; }
   }
 }
 

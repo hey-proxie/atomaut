@@ -3,13 +3,13 @@
  * It generates no summary text, and must not: a sentence of summary written here would be the machine-written summary the board forbade, arriving through the warning instead of the document.
  * The evening run is retired on purpose: do not restore it without taking that back to the board. `board-summary-check-schedule.test.ts` pins the morning hours.
  */
-import { existsSync, readdirSync,readFileSync} from "node:fs";
+import { existsSync, readdirSync, readFileSync} from "node:fs";
 import path from "node:path";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { rows } from "../plugins/rows.ts";
-import { gh, REPO, REPORTED_KINDS,ROOT } from "./board-data.ts";
+import { gh, REPO, REPORTED_KINDS, ROOT } from "./board-data.ts";
 import { editionDay } from "./board-discussion.ts";
 import { directoryOnOriginMain, summaryOnOriginMain } from "./board-origin-main-reads.ts";
 import type { AbsenceFinish, AbsenceNotice, AbsencePosting, InstantDriftInput, LondonWallClock, RecordReader, ReportedRecordInput, StatedWritingTime, SummaryOnMainInput, SummaryVerdictInput, Verdict } from "./board-summary-check.types.ts";

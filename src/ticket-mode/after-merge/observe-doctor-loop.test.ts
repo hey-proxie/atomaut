@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { doctorLineOf } from "./host-doctor.ts";
-import { type ObserveFacts,parseObserve, watchWindows } from "./observe.ts";
+import { type ObserveFacts, parseObserve, watchWindows } from "./observe.ts";
 import type { Minutes, RowPair, TimedRow } from "./observe-doctor-loop.types.ts";
 
 const MINUTE = 60_000;

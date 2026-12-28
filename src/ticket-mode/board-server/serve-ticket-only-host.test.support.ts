@@ -1,5 +1,5 @@
 /** Test support: the ticket-only hosts of the `serve-ticket-only-*` test files, and `ticket:serve` or a module run on one of them as a child. */
-import { type ChildProcess,spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";

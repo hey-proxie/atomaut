@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { closesDeclarationReport, closesReferences, extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -8,12 +8,8 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { checkBody, checkRegion, main } from "../../pulls/pr-open.ts";
-import {
-  declaredClosedRows, fileOverlapReason, lookupMyRegionFiles, lookupOpenPrFiles,
-} from "../../row-claim/file-overlap-rule.ts";
-import {
-  b4Lines, claimNames, claimWithWorktree, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor,
-} from "../../row-claim-program.ts";
+import { declaredClosedRows, fileOverlapReason, lookupMyRegionFiles, lookupOpenPrFiles } from "../../row-claim/file-overlap-rule.ts";
+import { b4Lines, claimNames, claimWithWorktree, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor } from "../../row-claim-program.ts";
 import { declaredRegionFiles, regionCoversIn, splitRegionEntry } from "../../specs/region-paths.ts";
 import type { FakeWorldSpec, RefusedClaim, TaggedPull } from "./multi-board-claim.types.ts";
 

@@ -1,7 +1,7 @@
 /**
  * The entries the board reads from docs/board/reported: the gate results, the fleet-hours total and the authored achievements, each with its freshness, and the check that an achievement's cited issue has not closed under it.
  */
-import { existsSync, readdirSync,readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { latestVerdictGate } from "../board/board-gates.ts";

@@ -71,7 +71,7 @@ function jobOf(job: ListedCiJob | null): CiJob {
  * @param job the listed job
  */
 const listedOf = (job: ListedJobSteps | null): Pick<CiJob, "failedSteps" | "detailsUrl"> =>
-  ({ ...failedStepsOf(job?.steps), ...((typeof job?.url === "string") && { detailsUrl: job.url }) });
+  ({ ...failedStepsOf(job?.steps), ...(typeof job?.url === "string" && { detailsUrl: job.url }) });
 
 /**
  * The names of a job's steps that failed, or nothing for a job that lists no steps.

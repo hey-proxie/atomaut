@@ -6,9 +6,9 @@ import { clockOf } from "../board-view/update-banner.ts";
 import { lostText } from "../brief-text/brief-ticket-text.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { enqueue, find, type Queue,replace } from "./queue-entries-and-outcomes.ts";
+import { enqueue, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "./queue-pins.ts";
-import { loseInRestart,lostBeforeThisStart } from "./queue-readopt.ts";
+import { loseInRestart, lostBeforeThisStart } from "./queue-readopt.ts";
 import { finish, markRunning, markStarting, resumeQueue } from "./queue-transitions.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);

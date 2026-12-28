@@ -8,7 +8,7 @@ import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { jobFailureOf } from "../check-failures/job-failure.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { failedTestOf, hasSaidUnrelated,isCallingUnrelated } from "../pr-state-machine/failure-words.ts";
+import { failedTestOf, hasSaidUnrelated, isCallingUnrelated } from "../pr-state-machine/failure-words.ts";
 import { flakesView } from "../pull-reading/flakes.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

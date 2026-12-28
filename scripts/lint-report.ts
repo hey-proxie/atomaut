@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { dirname,join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { main } from "./lint-report-program.ts";

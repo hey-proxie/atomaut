@@ -8,7 +8,7 @@ import { DEFAULT_RECONCILE_MINUTES } from "../../lib/values/reconcile-minutes.ts
 import type { ChangedTicket, TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import type { Held, KeepInput,PassStart, Reading, TicketMemoryState, TrackerPass } from "./changed-tickets.types.ts";
+import type { Held, KeepInput, PassStart, Reading, TicketMemoryState, TrackerPass } from "./changed-tickets.types.ts";
 
 /** How far before the last good refresh's start the changes are asked from: it covers a host clock that differs from the tracker's, and one missed refresh. */
 const CHANGE_OVERLAP_MS = 5 * 60_000;

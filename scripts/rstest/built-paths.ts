@@ -11,7 +11,7 @@ import { posix } from "node:path";
 
 import type { Builder, Index, UnitsOf, UnitUse } from "./built-paths.types.ts";
 import { commandModules } from "./command-table.ts";
-import type { ImporterMap, SourceText,Unit } from "./index.types.ts";
+import type { ImporterMap, SourceText, Unit } from "./index.types.ts";
 
 const ENTRY = "src/bin.ts";
 const SPAWNS = /^(spawn|exec|execFile|fork)(Sync|Async)?$/;

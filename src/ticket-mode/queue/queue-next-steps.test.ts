@@ -8,11 +8,11 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "./queue-after-merge.ts";
-import { enqueue, type Outcome, type Queue,recordMove, retry, talkRound } from "./queue-entries-and-outcomes.ts";
+import { enqueue, type Outcome, type Queue, recordMove, retry, talkRound } from "./queue-entries-and-outcomes.ts";
 import { choice, queuedA, ticket } from "./queue-fixture.ts";
 import { clearPartial, nextStepRuns, planStepsUnread, queueNextStep, recordPlanSteps } from "./queue-next-step.ts";
 import { replan } from "./queue-ticket-text.ts";
-import { approve, finish, markRunning, markStarting, planDone, recordPaths,recordPullStates, resumeQueue } from "./queue-transitions.ts";
+import { approve, finish, markRunning, markStarting, planDone, recordPaths, recordPullStates, resumeQueue } from "./queue-transitions.ts";
 import { talk } from "./talk.ts";
 
 const FIRST_STEP_PR = "https://github.com/a11ign/agent-org/pull/1811";

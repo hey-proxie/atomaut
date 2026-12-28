@@ -8,7 +8,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { HIT, type Host,host, storedThenAged, verdictOf, writeGeneration } from "./gh-read-cache.test.support.ts";
+import { HIT, type Host, host, storedThenAged, verdictOf, writeGeneration } from "./gh-read-cache.test.support.ts";
 
 /** the verdict's `:`-separated parts: `<verdict>:<argument digest>:<key digest>:<repository slug>` */
 const DIGEST_ARGV = 1;

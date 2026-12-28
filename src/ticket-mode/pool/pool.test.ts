@@ -23,7 +23,7 @@ import { finish, respond } from "../queue/queue-transitions.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { spendSendBack } from "./fixtures/plan-and-ci-fixture.test.support.ts";
 import { approvedRun } from "./fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, PLANNER,setup, source, startedRun, ticket, turnLine, writeTranscript } from "./fixtures/run-setup-fixture.test.support.ts";
+import { approvedPr, PLANNER, setup, source, startedRun, ticket, turnLine, writeTranscript } from "./fixtures/run-setup-fixture.test.support.ts";
 import { planTracker } from "./fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, ticketDirectory, ticketFolder, worktreesIn } from "./pool.ts";
 

@@ -17,7 +17,7 @@ import { attempt, messageOf } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { nameStamp } from "../write-atomic.ts";
 import type { FolderPaths } from "./folder-move.types.ts";
-import type { MovableFolder,Warn } from "./index.types.ts";
+import type { MovableFolder, Warn } from "./index.types.ts";
 import type { StandingFacts } from "./standing-facts.types.ts";
 
 /**

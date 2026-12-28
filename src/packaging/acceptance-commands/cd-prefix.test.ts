@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 
 import { classifyCommand, testFileArgumentsResolve, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { deriveClosureRequirements, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { ASKS_HISTORY, BOARD_STYLE_FIXTURE, NO_CAPABILITIES,SKIP_FIXTURE, startFixtureProject } from "./acceptance-commands-fixture.ts";
+import { ASKS_HISTORY, BOARD_STYLE_FIXTURE, NO_CAPABILITIES, SKIP_FIXTURE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

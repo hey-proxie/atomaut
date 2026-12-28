@@ -16,7 +16,7 @@ import { parsePull } from "./pull-url.ts";
 import { isSmallReviewOverlap } from "./small-review-overlap.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import { openPulls } from "./view-types-and-filters.ts";
-import { repositoryOf,sequencedBlockers, waitersOn } from "./waits-on.ts";
+import { repositoryOf, sequencedBlockers, waitersOn } from "./waits-on.ts";
 
 /**
  * Split a repository-prefixed path, `<repo>:<path>`, into its repository and its path within it. PURE.

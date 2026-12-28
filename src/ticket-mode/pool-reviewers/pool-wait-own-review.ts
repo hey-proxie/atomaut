@@ -16,7 +16,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { HandReviewRefusal, reviewByHand } from "./pool-review-by-hand.ts";
-import type { Ask,OwedReview } from "./pool-wait-own-review.types.ts";
+import type { Ask, OwedReview } from "./pool-wait-own-review.types.ts";
 
 
 

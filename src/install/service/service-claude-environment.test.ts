@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { CLAUDE_ENV_LINE, SERVICE_NAMES, type ServiceDependencies, type ServiceName,unitFor } from "../service.ts";
+import { CLAUDE_ENV_LINE, SERVICE_NAMES, type ServiceDependencies, type ServiceName, unitFor } from "../service.ts";
 
 function assertOneLineInService(name: "herdr" | "instance"): void {
   const text = textOf(name, machine("linux"))!;

@@ -4,8 +4,9 @@
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { refreshAlertRules } from "../monitoring/alert-rules/refresh-alert-rules.ts";
 import { refreshDashboards } from "../monitoring/project-dashboards/refresh-dashboards.ts";
-import { refreshReleaseScript,refreshRules } from "../monitoring/refresh.ts";
+import { refreshReleaseScript, refreshRules } from "../monitoring/refresh.ts";
 import { refreshStoreSettings } from "../monitoring/store-settings/store-settings.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
 import { projectUnitsLine } from "./host-check-report.ts";
@@ -15,8 +16,8 @@ import { textIfThere } from "./keep-previous.ts";
 import { restartStaleLongRunning } from "./long-running-restart.ts";
 import type { RestartDependencies } from "./long-running-restart.types.ts";
 import { rowReviewSkillInstall } from "./row-review-skill.ts";
-import { INSTALLED_DIR, removalRank,SHIPPED_DIR, shippedContext, startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
-import type { InstallStepsOptions, InstallWithNodeOptions, InstallWithNodeResult, OrphanPlace,RestartPassSeams } from "./unit-install-passes.types.ts";
+import { INSTALLED_DIR, removalRank, SHIPPED_DIR, shippedContext, startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import type { InstallStepsOptions, InstallWithNodeOptions, InstallWithNodeResult, OrphanPlace, RestartPassSeams } from "./unit-install-passes.types.ts";
 import type { UnitsInstallDependencies, UnitWrites, UpkeepStep } from "./unit-install-types.types.ts";
 import { installUnitNode } from "./unit-node.ts";
 import type { LineSink } from "./unit-node.types.ts";
@@ -102,10 +103,11 @@ export function upkeepSteps(dependencies: UnitsInstallDependencies = {}): Upkeep
  * @param dependencies the seams the collector and the store are placed with
  */
 function monitoringSteps(dependencies: UnitsInstallDependencies): UpkeepStep[] {
-  const { place, seams, store, dashboards } = dependencies.monitoring ?? {};
+  const { place, seams, store, alerts, dashboards } = dependencies.monitoring ?? {};
   return [
     { name: "the monitoring rules", run: () => refreshRules({ place, seams }) },
     { name: "the store's settings", run: () => refreshStoreSettings({ place, seams: store }) },
+    { name: "the alert rules", run: () => refreshAlertRules({ place, seams: alerts }) },
     { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(place, seams) },
     { name: "the dashboards", run: () => refreshDashboards({ place, seams: dashboards }) },
   ];

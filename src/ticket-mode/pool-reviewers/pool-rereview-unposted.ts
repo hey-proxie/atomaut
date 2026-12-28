@@ -18,11 +18,11 @@ import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import { reviewVerdict as readVerdict } from "../../review/review-verdict.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { heldBy, isRereviewRecorded,wasRefusedSince } from "../pool/standoff/pool-standoff.ts";
+import { heldBy, isRereviewRecorded, wasRefusedSince } from "../pool/standoff/pool-standoff.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { canBeAnswered, decisionVerdict, isReviewPostedSince,reviewVerdict } from "../reviewer-port/reviewer-port.ts";
-import type { Began,PullAtHead, UnpostedRereview } from "./pool-rereview-unposted.types.ts";
+import { canBeAnswered, decisionVerdict, isReviewPostedSince, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import type { Began, PullAtHead, UnpostedRereview } from "./pool-rereview-unposted.types.ts";
 
 
 

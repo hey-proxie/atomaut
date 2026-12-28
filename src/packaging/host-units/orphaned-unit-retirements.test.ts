@@ -9,10 +9,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { driftReport, hostUnitsInstall } from "../../host-units.ts";
-import { addedOnSomeRef, type Finding, orphanedUnits, orphanOrigin,retiredHere } from "../../host-units/host-drift-findings-and-notes.ts";
+import { addedOnSomeRef, type Finding, orphanedUnits, orphanOrigin, retiredHere } from "../../host-units/host-drift-findings-and-notes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { directories, NEVER_SHIPPED_HERE,RETIRED_HERE } from "./host-units-fixture.ts";
+import { directories, NEVER_SHIPPED_HERE, RETIRED_HERE } from "./host-units-fixture.ts";
 import { memoryUnitHistory } from "./unit-history-memory.test.support.ts";
 
 testEach("#1951: a unit the repository RETIRED is ORPHANED, and the message says why it matters", [

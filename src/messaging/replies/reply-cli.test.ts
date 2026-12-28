@@ -7,12 +7,12 @@ import { fileURLToPath } from "node:url";
 
 import { completionPath, writeCompletion } from "../../lib/state-files/tick-completion.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { type FakeRowsWorld,forgetActivation } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
+import { type FakeRowsWorld, forgetActivation } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import type { CliRun, HostFileOptions } from "./reply-cli.types.ts";
-import { closedRowWorld,NOW, project, REPO, run, scratch, seedWorld, STAMP } from "./reply-cli-fixture.ts";
-import { assertReadOnlyGh, assertReadOnlySystemctl,EXIT } from "./reply-cli-program.ts";
+import { closedRowWorld, NOW, project, REPO, run, scratch, seedWorld, STAMP } from "./reply-cli-fixture.ts";
+import { assertReadOnlyGh, assertReadOnlySystemctl, EXIT } from "./reply-cli-program.ts";
 const SOURCE = fileURLToPath(new URL("reply-cli-program.ts", import.meta.url));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());

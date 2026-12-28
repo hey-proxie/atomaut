@@ -7,9 +7,9 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { limitFault, restarts } from "../../packaging/restart-limits/restart-limit-fixture.ts";
-import { reloadService, restartService, SERVICE_NAMES, type ServiceDependencies,servicePath, serviceState, startService, stopService, unitFor } from "../service.ts";
+import { reloadService, restartService, SERVICE_NAMES, type ServiceDependencies, servicePath, serviceState, startService, stopService, unitFor } from "../service.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
-import { absent, addSourceBuild, dependencies,done, ROOT, withTerminal } from "./service-rig-fixture.ts";
+import { absent, addSourceBuild, dependencies, done, ROOT, withTerminal } from "./service-rig-fixture.ts";
 import type { Answer } from "./service-rig-fixture.types.ts";
 
 /** `withTerminal` on `platform` with `answers`, with the plugin in a temporary folder that holds a release and no `node_modules` or `dist`, on the machine's real files for it. */

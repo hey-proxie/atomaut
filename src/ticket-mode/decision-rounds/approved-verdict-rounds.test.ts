@@ -6,7 +6,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { blockedAt50, EDITED, holdSlots, KEY, queuedBoard, rules, watch } from "../pool/standoff/body-change-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { FreshReadOptions, RoundOver,Run } from "./approved-verdict-rounds.types.ts";
+import type { FreshReadOptions, RoundOver, Run } from "./approved-verdict-rounds.types.ts";
 
 const dropsOf = (run: Run) => run.events().filter((event) => event.kind === "round-dropped");
 

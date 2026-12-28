@@ -8,7 +8,7 @@
  * THE LOCK IS HELD BY A SHELL THAT WATCHES ITS CALLER, because Node has no `flock`. The kernel releases it when the shell exits, and the shell exits when the caller does, whatever
  * ends the caller. A caller still running at `MAX_HOLD_MS` is ended by that shell (HEY-147).
  */
-import { type ChildProcess,spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
@@ -19,7 +19,7 @@ import { bookBeforeTry, slotLease } from "./parked-lease.ts";
 import type { SlotLease } from "./parked-lease.types.ts";
 import type { FreeSlot, Hold, HoldRequest, LeaseSteps, LowRun, SlotRelease, SlotReportOptions, StopWaiting, TakenSlot, WaitSteps } from "./suite-slot-hold.types.ts";
 import { SlotLooks } from "./suite-slot-looks.ts";
-import { HOLDER_NAME, IDLE_ENDS_LOG,labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
+import { HOLDER_NAME, IDLE_ENDS_LOG, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
 import { CONFLICT_EXIT, END_GRACE_MS, IDLE_MS, IONICE_CLASS, isInsideSlot, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments } from "./suite-slots-program.ts";
 
 const MAX_NICE = 19;

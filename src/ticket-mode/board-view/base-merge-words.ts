@@ -13,18 +13,12 @@ export function baseMergeWords(url: string, base: string | null, step: BaseMerge
   const into = base ?? "its base";
   const pull = pullLabel(url);
   switch (step) {
-    case "merging": { return `${pull} conflicts with ${into}: merging ${into} in`;
-    }
-    case "behind": { return `${pull} is behind ${into}: merging ${into} in`;
-    }
-    case "round": { return `${pull} conflicts with ${into}: conflict round started`;
-    }
-    case "waiting": { return `${pull} conflicts with ${into}: waits for the running worker`;
-    }
-    case "held": { return `${pull} conflicts with ${into}: the run waits on a person, so no round is started`;
-    }
-    case "capped": { return `${pull} conflicts with ${into}: the board's rounds are used up; Respond to review starts another`;
-    }
+    case "merging": { return `${pull} conflicts with ${into}: merging ${into} in`; }
+    case "behind": { return `${pull} is behind ${into}: merging ${into} in`; }
+    case "round": { return `${pull} conflicts with ${into}: conflict round started`; }
+    case "waiting": { return `${pull} conflicts with ${into}: waits for the running worker`; }
+    case "held": { return `${pull} conflicts with ${into}: the run waits on a person, so no round is started`; }
+    case "capped": { return `${pull} conflicts with ${into}: the board's rounds are used up; Respond to review starts another`; }
   }
 }
 

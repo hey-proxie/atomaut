@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { adoptChecks,ADOPTED_CHECKS } from "./adopted.ts";
+import { adoptChecks, ADOPTED_CHECKS } from "./adopted.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 
 const NOW = Date.parse("2026-12-16T09:00:00Z");

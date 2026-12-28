@@ -25,7 +25,7 @@ export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
 export function runEnvironmentOf({ hostFile, runTmpBase, memory, nodeOptions = process.env[NODE_OPTIONS_ENV] }: RunEnvironmentOptions, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
   const runId = entry.batch ?? entry.ticket.key;
   return {
-    ...((entry.batch === undefined) && { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch }),
+    ...(entry.batch === undefined && { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch }),
     ...(hostFile && { [TICKET_ENV.host]: hostFile }),
     ...(runTmpBase !== undefined && sessionEnvironment(runTemporaryDirectory(runTmpBase, runId), runId, memory === undefined ? undefined : { place: memory, nodeOptions })),
   };

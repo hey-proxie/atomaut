@@ -6,7 +6,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
-import type { Host,RunGiven } from "./feedback-fixture.types.ts";
+import type { Host, RunGiven } from "./feedback-fixture.types.ts";
 import { T0 } from "./fixture.ts";
 
 export { T0 } from "./fixture.ts";

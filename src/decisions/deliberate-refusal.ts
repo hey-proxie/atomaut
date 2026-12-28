@@ -3,12 +3,10 @@
  */
 import { acceptanceSourceOf } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import type { ClosesFacts } from "../closes-mismatch-check.types.ts";
-import {
-  closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor,
-} from "../closes-mismatch-check-program.ts";
+import { closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor } from "../closes-mismatch-check-program.ts";
 import { factOf } from "../lib/unreadable.ts";
 import { APPROVALS_UNREAD, lookup, lookupClosingIssues, lookupRecentClosesPrs } from "../merge-guard/lookups.ts";
-import { lookupTestsFirstFacts,mergeSafetyVerdict } from "../merge-guard/safety-verdict.ts";
+import { lookupTestsFirstFacts, mergeSafetyVerdict } from "../merge-guard/safety-verdict.ts";
 import { ORG_LOGINS } from "../messaging/sources/readers.ts";
 import { sourceLine } from "../specs/acceptance-file.ts";
 import { approvalFactsOf } from "../ticket-port/approval-reads.ts";

@@ -13,7 +13,7 @@ import type { Question } from "../../decisions/answered-question.types.ts";
 import { planDecisions } from "../../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "../../queue/queue-standoff.ts";
-import type { Decided,PlannerDecision } from "../../queue/queue-standoff.types.ts";
+import type { Decided, PlannerDecision } from "../../queue/queue-standoff.types.ts";
 import { hasLogEvent } from "../../queue/run-log.ts";
 import { isSamePullMoved } from "../../repo-moves/moves.ts";
 import { startOfLook } from "../../reviewer-port/reviewer-memory-file.ts";
@@ -174,7 +174,7 @@ async function refusedBlockOf({ context, reviewer }: RefusedBlockGiven, url: str
   if (look === undefined || block === null) return null;
   const owed = posted === null ? look.refusedOver === undefined : context.reviewerRereviewed.has(key);
   if (!owed || await reviewer.settled({ pr: url, head }) === "working") return null;
-  return { at: block.at, ...((posted === null) && { over: block.commit }) };
+  return { at: block.at, ...(posted === null && { over: block.commit }) };
 }
 
 /**

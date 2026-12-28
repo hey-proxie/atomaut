@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
-import { type Entry, find, type Queue,replace } from "./queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import { rereviewAtCap } from "./queue-rereview.ts";
 import { checkRound, feedbackRound, MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";
 import { logOf } from "./run-log.ts";

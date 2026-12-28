@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { productRegionsOf,rowKind } from "../../work-gate/causes/rows-offer.ts";
+import { productRegionsOf, rowKind } from "../../work-gate/causes/rows-offer.ts";
 import { adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";
 import type { ToolingSettings } from "./product-share-adopter-facing.types.ts";
 

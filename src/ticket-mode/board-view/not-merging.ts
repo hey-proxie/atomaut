@@ -5,7 +5,7 @@ import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import type { HeadMark, MarkWatchFlow } from "./not-merging.types.ts";
 import { pullLabel } from "./pull-label.ts";
-import { isSpeakingOfMerge,notMergingPulls } from "./pull-readiness.ts";
+import { isSpeakingOfMerge, notMergingPulls } from "./pull-readiness.ts";
 import { isParked } from "./pull-status-and-notes.ts";
 import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 

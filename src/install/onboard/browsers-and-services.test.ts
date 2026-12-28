@@ -5,7 +5,7 @@ import { onboard, onboardServices, startServices } from "../onboard.ts";
 import { PLAYWRIGHT_CLI } from "../programs/chromium.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import { ServiceRefusal } from "../service.ts";
-import { BROWSERS_READY, hostOf, KEY, onboardWorld,options } from "./onboard-world-fixture.ts";
+import { BROWSERS_READY, hostOf, KEY, onboardWorld, options } from "./onboard-world-fixture.ts";
 
 const LACKING: ChromiumReport = {
   builds: [BROWSERS_READY.builds[0], { build: "chromium-headless-shell", binary: "/cache/shell", missing: ["libatk-1.0.so.0"] }],

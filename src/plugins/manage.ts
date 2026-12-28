@@ -9,7 +9,7 @@ import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts
 import type { Concern, ProviderBlock } from "./concerns.ts";
 import { blockOf, CONCERN_LABEL } from "./concerns.ts";
 import type { ConfigOptions, GivenSettings, InstallOptions, Place, Plan, PlanContext, ReplacementOf, Target, UninstalledSaid } from "./manage.types.ts";
-import type { Catalog,CatalogPlugin } from "./manifest.types.ts";
+import type { Catalog, CatalogPlugin } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { enableRefusal, fakeRefusal, onlyOneSentence } from "./rules.ts";
 import { messagingPlaceOf } from "./view.ts";

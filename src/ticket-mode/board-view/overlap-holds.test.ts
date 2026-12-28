@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { CHANGESET_SCAFFOLD, SCAFFOLD_DIRS } from "../../host/scaffold-directories.ts";
 import { REGION_EXEMPT } from "../../pulls/pr-open-region.ts";
 import { ACCEPTANCE_DIR } from "../../specs/acceptance-file.ts";
-import { cutListNote, doesPathsOverlap,footprintOf, overlapWait } from "./overlap-hold.ts";
+import { cutListNote, doesPathsOverlap, footprintOf, overlapWait } from "./overlap-hold.ts";
 import * as pullStatusAndNotes from "./pull-status-and-notes.ts";
 import { runStatus, waitNote } from "./pull-status-and-notes.ts";
 import { holderOf, pulled, waitingOn } from "./view-entries-fixture.ts";

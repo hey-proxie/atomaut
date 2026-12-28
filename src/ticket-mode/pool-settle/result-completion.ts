@@ -19,7 +19,7 @@ import type { PullState } from "../ticket-source/source.ts";
 import type { EditOutcome } from "./index.types.ts";
 import { doneComment, resultComment } from "./pool-outcome.ts";
 import type { DoneOutcome, HeldDone, ResultWriteFailure, WriteAttempt } from "./result-completion.types.ts";
-import { end,refuseOnce } from "./run-end.ts";
+import { end, refuseOnce } from "./run-end.ts";
 
 /**
  * The board's completion of a worker's `done` (A11-91): the ticket moves to its team's completed state and the reason and evidence are posted on it,

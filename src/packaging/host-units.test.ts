@@ -9,13 +9,13 @@ import { after, test } from "node:test";
 
 import { LONG_RUNNING_TEMPLATES } from "../host/host-config.ts";
 import { driftReport, hostUnitDrift, hostUnitsInstall, hostUnitsNotChecked, permissionModeDrift } from "../host-units.ts";
-import { systemdUserAvailable,unitDrift, unitState } from "../host-units/host-drift-findings-and-notes.ts";
-import { SHIPPED_DIR,shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
+import { systemdUserAvailable, unitDrift, unitState } from "../host-units/host-drift-findings-and-notes.ts";
+import { SHIPPED_DIR, shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { NO_SYSTEMD, settings,systemctlStub, SYSTEMD_OK, WITHOUT_MESSAGING } from "./host-units/host-units-fixture.ts";
+import { NO_SYSTEMD, settings, systemctlStub, SYSTEMD_OK, WITHOUT_MESSAGING } from "./host-units/host-units-fixture.ts";
 
 /** No case is about a repository: where the program `file` is `git`, it says this is none. */
 const standIn: StandIn = ({ file }) => (file === "git" ? ({ status: 128, stderr: "fatal: not a git repository\n" }) : undefined);

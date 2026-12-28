@@ -31,7 +31,7 @@ import { PRIORITIES } from "../ticket-source/source.ts";
 import { dropMoveRecord, moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import type { Refiled } from "./move-record.types.ts";
 import type { Asked, Copy, Move, MoveAction, MoveRequest, MoveRouteDependencies, OwnerSend, Ran, Refused, Step, Told } from "./move-route.types.ts";
-import { fileOnOwningBoard, hasMaybeFiled, movedRepositoryOf,ownerWanted, owningConnection, startedWorkOf } from "./owning-board.ts";
+import { fileOnOwningBoard, hasMaybeFiled, movedRepositoryOf, ownerWanted, owningConnection, startedWorkOf } from "./owning-board.ts";
 import type { OwnerAnswer } from "./owning-board.types.ts";
 import { hasMoved, namedRepositories, repositoryOwner } from "./repository-owner.ts";
 import type { Elsewhere } from "./repository-owner.types.ts";
@@ -283,7 +283,7 @@ async function sendCopy(asked: Asked, copy: Copy): Promise<Refiled | Refused> {
   const answer = await fileNoted(deps, key, { movedTo, filing });
   if ("refused" in answer) return { status: 502, error: `${answer.refused}; nothing was changed on ${key}` };
   if ("covered" in answer) return { status: 502, error: `${answer.covered.board} answered that ${answer.covered.key} already covers it, so nothing was filed; nothing was changed on ${key}` };
-  const refiled: Refiled = { ...answer.filed, repo, movedTo, ...((body.who === BOARD) && { byBoard: true as const }) };
+  const refiled: Refiled = { ...answer.filed, repo, movedTo, ...(body.who === BOARD && { byBoard: true as const }) };
   keepRecord(deps, key, refiled);
   return refiled;
 }

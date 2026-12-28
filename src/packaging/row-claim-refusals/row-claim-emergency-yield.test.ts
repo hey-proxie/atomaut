@@ -12,14 +12,14 @@ import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, afterEach,test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { type WatchedCall,watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import type { ClaimAnswer,ClaimedOnly } from "../../row-claim.types.ts";
+import { type WatchedCall, watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import type { ClaimAnswer, ClaimedOnly } from "../../row-claim.types.ts";
 import type { ClaimedRow, EmergencyWorld } from "./row-claim-emergency-yield.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-emergency-yield-"));

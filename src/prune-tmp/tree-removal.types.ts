@@ -1,6 +1,6 @@
 import type { BeforeListing } from "../lib/state-files/set-aside.types.ts";
 import type { recordRemoval } from "../worktree/worktree-removal.ts";
-import type { Family, Pause,TreeRemover } from "./index.types.ts";
+import type { Family, Pause, TreeRemover } from "./index.types.ts";
 import type { RemovalBudget } from "./run-options.ts";
 /** The removal call, the removal log's writer and the family of one recorded removal. */
 export type RemoveRecordedOptions = { remove: TreeRemover; record: typeof recordRemoval; family: Family["family"]; };

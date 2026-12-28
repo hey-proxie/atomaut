@@ -5,14 +5,14 @@
 import "../host-units-project.ts";
 
 import assert from "node:assert/strict";
-import { existsSync,mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { homeHostConfig } from "../../host/host-config.ts";
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { hostIdentityDrift, ownedIdentityFiles, seatWrapperNotes } from "../../host-units/host-drift-findings-and-notes.ts";
-import { autoMemorySeatLabels,SHIPPED_DIR, shippedScriptText, TOOL_ENTRIES } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { autoMemorySeatLabels, SHIPPED_DIR, shippedScriptText, TOOL_ENTRIES } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

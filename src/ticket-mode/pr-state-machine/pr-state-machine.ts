@@ -2,7 +2,7 @@
 /**
  * The transitions of a pull request's checks, cancelled runs and merge-queue removals, and the settle of a run: each one is in its module under ./pr-state-machine/, and this file re-exports them.
  */
-export { cancelledStep,MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "./cancelled-run-transitions.ts";
+export { cancelledStep, MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "./cancelled-run-transitions.ts";
 export type { CancelledStep, CancelledTries } from "./cancelled-run-transitions.types.ts";
 export { removedNote } from "./merge-queue-removals.ts";
 export { runIdOf } from "./merge-queue-reruns.ts";

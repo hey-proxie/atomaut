@@ -16,7 +16,7 @@ import type { RepositoryPathEntry, RepositoryPathRead } from "../../plugins/cont
 import { actionTool } from "../action-tools.ts";
 import { CONCISE_BYTES, DETAIL_BYTES, detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import { DETAIL_SCHEMA, isDetailWanted,objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
+import { DETAIL_SCHEMA, isDetailWanted, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { AnswerAsk, DirectoryRead, FileRead, LineRange, Picked, RepositoryFileToolDependencies, Where } from "./repository-file-tool.types.ts";
 
@@ -84,16 +84,11 @@ const isOrdered = ({ first, last }: LineRange): boolean => first >= 1 && (last =
 /** The answer to one `read`, as `ask` asks it. PURE. */
 export function answerOf(read: RepositoryPathRead, ask: AnswerAsk): ToolAnswer {
   switch (read.kind) {
-    case "file": { return fileAnswer(read, ask.range);
-    }
-    case "directory": { return directoryAnswer(read, ask);
-    }
-    case "binary": { return { text: `${whereOf(read)} (${short(read.sha)}) is ${read.size} bytes that are not text: repo_file answers only a text file's lines` };
-    }
-    case "too-large": { return { text: `${whereOf(read)} (${short(read.sha)}) is ${read.size} bytes, over the ${REPO_FILE_MAX_BYTES} bytes repo_file reads: it cannot be read through repo_file` };
-    }
-    case "missing": { return { text: `the code host has no ${whereOf(read)}`, isError: true };
-    }
+    case "file": { return fileAnswer(read, ask.range); }
+    case "directory": { return directoryAnswer(read, ask); }
+    case "binary": { return { text: `${whereOf(read)} (${short(read.sha)}) is ${read.size} bytes that are not text: repo_file answers only a text file's lines` }; }
+    case "too-large": { return { text: `${whereOf(read)} (${short(read.sha)}) is ${read.size} bytes, over the ${REPO_FILE_MAX_BYTES} bytes repo_file reads: it cannot be read through repo_file` }; }
+    case "missing": { return { text: `the code host has no ${whereOf(read)}`, isError: true }; }
   }
 }
 
@@ -107,14 +102,10 @@ function directoryAnswer(read: DirectoryRead, ask: AnswerAsk): ToolAnswer {
 /** The listing's line for `entry`: `dir  name/`, `file name (size)`, `link name` or `sub  name`. PURE. */
 function entryLine(entry: RepositoryPathEntry): string {
   switch (entry.type) {
-    case "dir": { return `dir  ${entry.name}/`;
-    }
-    case "file": { return `file ${entry.name} (${entry.size} bytes)`;
-    }
-    case "symlink": { return `link ${entry.name}`;
-    }
-    case "submodule": { return `sub  ${entry.name}`;
-    }
+    case "dir": { return `dir  ${entry.name}/`; }
+    case "file": { return `file ${entry.name} (${entry.size} bytes)`; }
+    case "symlink": { return `link ${entry.name}`; }
+    case "submodule": { return `sub  ${entry.name}`; }
   }
 }
 

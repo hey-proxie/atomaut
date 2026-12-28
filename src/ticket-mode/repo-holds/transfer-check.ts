@@ -21,7 +21,7 @@ import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import { applyMoves } from "../repo-moves/apply.ts";
 import { forgetMove, recordMove } from "../repo-moves/moves.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
-import { holdRepository, holdWords, releaseRepository,transferHold } from "./holds.ts";
+import { holdRepository, holdWords, releaseRepository, transferHold } from "./holds.ts";
 import { checkPushAccess, noteRepositoryName } from "./push-access.ts";
 import type { Answer } from "./transfer-check.types.ts";
 

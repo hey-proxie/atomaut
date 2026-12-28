@@ -26,7 +26,7 @@ import { archiveWaits, oldEnough, PRESSED_SHARE, shortestWait, toArchive } from 
 import type { ArchiveWaits, MarkPass, Split, TrackerUpkeep } from "./index.types.ts";
 import { limitSignals, warnAt } from "./limit.ts";
 import { changeUpkeep, loadUpkeep } from "./state.ts";
-import type { Chosen, ClosedTicketChecks, Count, OldEnough, PassReport, RecordWrite,Say, SinceCount } from "./sweep.types.ts";
+import type { Chosen, ClosedTicketChecks, Count, OldEnough, PassReport, RecordWrite, Say, SinceCount } from "./sweep.types.ts";
 
 /** How often the tracker's tickets are counted: a count costs one or two calls. */
 export const COUNT_EVERY_MS = 15 * 60 * 1000;
@@ -167,7 +167,7 @@ async function archivePass(context: PoolContext, say: Say): Promise<void> {
 }
 
 /** `record` once a pass has read the closed tickets at `at`: it ran, has archived nothing yet, and the mark's ask is answered. PURE. */
-const passBegun = (record: TrackerUpkeep, at: number): TrackerUpkeep => ({ ...record, archivedAt: at, lastArchived: 0, ...((record.markPass === "due") && { markPass: "done" as const }) });
+const passBegun = (record: TrackerUpkeep, at: number): TrackerUpkeep => ({ ...record, archivedAt: at, lastArchived: 0, ...(record.markPass === "due" && { markPass: "done" as const }) });
 
 /** Up to when a pass at `at` asks for closed tickets under `waits`: all of them of a pressed tracker, else those old enough. PURE. */
 const closedBefore = (at: number, waits: ArchiveWaits): number => (waits.pressed ? at : at - shortestWait(waits));

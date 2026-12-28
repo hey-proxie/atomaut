@@ -4,8 +4,8 @@ import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.typ
 import { rows } from "../plugins/rows.ts";
 import { describeError } from "./ledger/ledger.ts";
 import type {
-  FleetFiles, GhReadersOptions, GithubApi, NoteSite, Parsed, Placeholder, PlaceholderFailure, PlaceholderReads, PollStamp, QuoteSource,   Readers, ReadSite, ReadTally,
-RunStatus, ThingOutcome, VocabularyEntry,
+  FleetFiles, GhReadersOptions, GithubApi, NoteSite, Parsed, Placeholder, PlaceholderFailure, PlaceholderReads, PollStamp, QuoteSource, Readers, ReadSite, ReadTally, RunStatus,
+  ThingOutcome, VocabularyEntry,
 } from "./placeholders.types.ts";
 import { readFleetRoster, readLastMerge, readLastTick, readWaitingRows } from "./sources/readers.ts";
 

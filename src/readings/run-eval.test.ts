@@ -13,7 +13,7 @@ import { runPath } from "../run-eval/store.ts";
 import type { StoredRun } from "../run-eval/store.types.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
-import { compareMain, evaluateTicket, failureOf, main, report, setFile, type StoreOptions, type TicketResult,ticketReviewPrompt, WORKER_FAILED_FILE } from "./run-eval.ts";
+import { compareMain, evaluateTicket, failureOf, main, report, setFile, type StoreOptions, type TicketResult, ticketReviewPrompt, WORKER_FAILED_FILE } from "./run-eval.ts";
 import type { RunEvalDependencies } from "./run-eval.types.ts";
 import type { WorldCalls, WorldOverrides } from "./run-eval.types.ts";
 

@@ -2,7 +2,7 @@
  * The open pull requests of each declared code repository, read the way the row-claim overlap rule compares them: their changed files, the rows
  * they declare they close, and whether a hold keeps them from merging. One call per repository, with a short file list paged and a held one's blocker read lazily.
  */
-import { closesReferences,extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { attempt } from "../lib/attempt.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import type { OpenPullFiles } from "../plugins/contracts/code-host-rows-facts.types.ts";

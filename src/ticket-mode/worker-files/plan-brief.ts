@@ -22,7 +22,7 @@ import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { filesText, parentText, replacedText, reposText, ticketCommentsText } from "./brief-sections.ts";
-import type { BatchBriefInputs, BatchTicket,PlanBriefInputs } from "./plan-brief.types.ts";
+import type { BatchBriefInputs, BatchTicket, PlanBriefInputs } from "./plan-brief.types.ts";
 import { PARENT_ONLY_PLAN, PATHS_RULE, PLANNER_DECISIONS } from "./planner-brief-rules.ts";
 import { ORDER_FILE, QUESTION_FILE } from "./run-file-names.ts";
 

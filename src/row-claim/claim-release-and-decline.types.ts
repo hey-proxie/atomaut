@@ -4,7 +4,7 @@ import type { fetchClaimComments } from "./claim-record-reading.ts";
 import type { ClaimStatus } from "./claim-record-reading.types.ts";
 import type { defaultRun } from "./claim-runners-and-vocabulary.ts";
 import type { IssueClaim, Tracker } from "./claim-runners-and-vocabulary.types.ts";
-import type { recordPredecessorGone,removeClaimedWorktree } from "./claim-worktree-removal.ts";
+import type { recordPredecessorGone, removeClaimedWorktree } from "./claim-worktree-removal.ts";
 import type { TrackerDeclaration } from "./index.types.ts";
 
 /** What a decline did, or the reason it did not: whether the row was restored to ready, blocked, closed, and whether its Status moved. */

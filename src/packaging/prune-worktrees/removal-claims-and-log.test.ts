@@ -1,7 +1,7 @@
-import { buildHeldFixture, logLines, LONG_AFTER, pruneWorktrees, repositoryAt,scratchDirectory, seededRows, withRemoved } from "./prune-worktrees-fixture.ts";
+import { buildHeldFixture, logLines, LONG_AFTER, pruneWorktrees, repositoryAt, scratchDirectory, seededRows, withRemoved } from "./prune-worktrees-fixture.ts";
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync,writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 

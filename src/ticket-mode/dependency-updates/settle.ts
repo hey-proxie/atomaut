@@ -81,7 +81,7 @@ function recordMadeTickets(context: SweepContext, ended: RequestEnd): void {
   const { state } = context;
   const ticket = run.tickets[0]!.key;
   if (run.tickets.length === 1 && run.failure === undefined) {
-    state.tickets[key] = { state: "filed", ticket, queue: true, queued: false, ...((entry.reasked === true) && { reasked: true }) };
+    state.tickets[key] = { state: "filed", ticket, queue: true, queued: false, ...(entry.reasked === true && { reasked: true }) };
   } else if (run.failure?.startsWith(STOPPED_ON_THE_BOARD) === true) {
     recordStoppedRun(context, ended, ticket);
   } else {
@@ -92,7 +92,7 @@ function recordMadeTickets(context: SweepContext, ended: RequestEnd): void {
 function recordStoppedRun(context: SweepContext, ended: RequestEnd, ticket: string): void {
   const { key, entry, run } = ended;
   const { state } = context;
-  state.tickets[key] = { state: "filed", ticket, queue: false, queued: false, ...((entry.reasked === true) && { reasked: true }) };
+  state.tickets[key] = { state: "filed", ticket, queue: false, queued: false, ...(entry.reasked === true && { reasked: true }) };
   context.deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} was ${run.failure}, so ${ticket} is left unqueued as the person left it`);
 }
 

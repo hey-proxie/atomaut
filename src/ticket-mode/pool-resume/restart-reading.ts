@@ -1,7 +1,7 @@
 /**
  * The restart the board reads: this boot's id and herdr's service start, against the record `restarts.json` in the state folder, which also keeps the runs a restart still owes a resume until each is settled, and the reviewer look it owes until that look ends.
  */
-import { mkdirSync,readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { writeFileAtomic } from "../../crash-recover-program.ts";

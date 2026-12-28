@@ -8,7 +8,7 @@ import type { Forward } from "../../../src/ticket-mode/remote-access/remote-prox
 import { createClient } from "./client.ts";
 import { type ViewConnection } from "./types.ts";
 import { usePoll } from "./use-poll.ts";
-import { advance, answerWith, ok, polling, restart,scripted, scriptedPoll, seen, setVisibility } from "./use-poll-fixture.ts";
+import { advance, answerWith, ok, polling, restart, scripted, scriptedPoll, seen, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();

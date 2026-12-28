@@ -4,7 +4,7 @@ import { isActive } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { ActivationMemo, ActivationOptions, Active, ExposureDefaultInput, ImplementationInput, LoadedForBlocks, OptionalImplementationInput, RealPluginDependenciesOptions } from "./active.types.ts";
 import { receivingCodeHost } from "./code-host-answers.ts";
-import { activatedHost, forgetSlot, lightPluginDependencies, PluginActivationRefusal, setActivated, substitutedHost,substituteHost } from "./code-host-slot.ts";
+import { activatedHost, forgetSlot, lightPluginDependencies, PluginActivationRefusal, setActivated, substitutedHost, substituteHost } from "./code-host-slot.ts";
 import { PROVIDER_BLOCKS } from "./concerns.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { Exposure } from "./contracts/exposure.types.ts";
@@ -13,10 +13,10 @@ import type { Reviewer } from "./contracts/reviewer.types.ts";
 import type { TicketSource } from "./contracts/tracker.types.ts";
 import type { RefusalOptions } from "./index.types.ts";
 import { loadDefault, loadEnabled } from "./loader.ts";
-import type { Catalog,LoadedPlugin, PluginDependencies } from "./manifest.types.ts";
+import type { Catalog, LoadedPlugin, PluginDependencies } from "./manifest.types.ts";
 import { publishingHelpers } from "./publishing-helpers.ts";
 import { trackerAnswersRead } from "./tracker-answers.ts";
-export { coreRowsHelpers, loadedCodeHost,PluginActivationRefusal } from "./code-host-slot.ts";
+export { coreRowsHelpers, loadedCodeHost, PluginActivationRefusal } from "./code-host-slot.ts";
 export { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
 
 

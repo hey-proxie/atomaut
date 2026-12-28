@@ -4,7 +4,7 @@
 import { batchChoice, isDefaultBatch, unplannedCount } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { flatten, groupByStatus, isSelectable, parentKeys, planCounts, PRIORITY_NAMES, priorityCounts, visibleTickets } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
-import { isInScope,scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { isInScope, scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { ScopeChip } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
 import { clearedRow, labelRows, withLabels } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import type { LabelRow } from "../../../src/ticket-mode/ticket-picking/label-filters.types.ts";

@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 
 import { writeCached } from "./session-cache.ts";
 import { usePoll } from "./use-poll.ts";
-import { advance, fail, LOCAL, ok, scripted,scriptedPoll, seen, setVisibility } from "./use-poll-fixture.ts";
+import { advance, fail, LOCAL, ok, scripted, scriptedPoll, seen, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();

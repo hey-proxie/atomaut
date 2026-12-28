@@ -4,7 +4,7 @@ import { hostFileTextForRows, loadedCodeHost, PluginActivationRefusal, registerR
 import type { RowsRun } from "./contracts/code-host-rows.ts";
 import type { CodeHostRows } from "./contracts/code-host-rows.types.ts";
 import { defaultCatalog } from "./registry.ts";
-import type { OperationCall,RowOperation } from "./rows.types.ts";
+import type { OperationCall, RowOperation } from "./rows.types.ts";
 import { rowsReadHelpers } from "./rows-light-helpers.ts";
 
 registerRowsReadHelpers(rowsReadHelpers);

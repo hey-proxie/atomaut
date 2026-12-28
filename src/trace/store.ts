@@ -11,7 +11,7 @@ import type { Tokens } from "./pricing/tokens.ts";
 import type { Boundary, BoundaryInput, CompactionsInput, CostBy, CostReport, CostRow, KeepInput, MeasureState, PlacedWakeInput, PricedTurn, RowsAndPrs, Subject, SubjectNumbers, SummaryRequest, TranscriptInput, TranscriptRead } from "./store.types.ts";
 import type { TraceEvent } from "./store/event-types.ts";
 import { NO_USAGE_RECORD } from "./store/event-types.ts";
-import { callsBeforeOf, doesHoldToolResult,listedBy, turnsOf } from "./store/turn-reading.ts";
+import { callsBeforeOf, doesHoldToolResult, listedBy, turnsOf } from "./store/turn-reading.ts";
 import type { MessageGroup } from "./store/turn-reading.types.ts";
 export { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 export type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
@@ -25,11 +25,11 @@ export { NO_USAGE_RECORD } from "./store/event-types.ts";
 export type { ToolCall, ToolRead } from "./store/index.types.ts";
 export { duplicateIds, openStore, readStore, readStoreLight } from "./store/store-reading.ts";
 export type { Duplicates } from "./store/store-reading.types.ts";
-export { appendEvents, appendThroughIndex,appendToStore, compactStore, rewriteStore } from "./store/store-writes.ts";
+export { appendEvents, appendThroughIndex, appendToStore, compactStore, rewriteStore } from "./store/store-writes.ts";
 export type { RewriteStage } from "./store/store-writes.types.ts";
 export { openTraceIndex } from "./store/trace-index.ts";
 export { ghCommandsOf, repositoryWriteOf, touchesOf } from "./store/turn-reading.ts";
-export { countedHours, hourOf, hoursNotShort,OUTCOME_QUIET_MS, outcomeSplit, sendsOfLogs, wakeOutcomes } from "./store/wake-outcomes.ts";
+export { countedHours, hourOf, hoursNotShort, OUTCOME_QUIET_MS, outcomeSplit, sendsOfLogs, wakeOutcomes } from "./store/wake-outcomes.ts";
 export type { OutcomeRow } from "./store/wake-outcomes.types.ts";
 
 export const DEFINITIONS = [

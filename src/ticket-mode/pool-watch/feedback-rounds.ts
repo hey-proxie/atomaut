@@ -1,7 +1,7 @@
 /** The rounds a feedback watch queues for a finished run: which lines a round answers, its conflict and cap options, and the runs it resumes unwatched. */
 // @ts-check
 
-import { doesMergeBase,isWatched } from "../board-view/pull-status-and-notes.ts";
+import { doesMergeBase, isWatched } from "../board-view/pull-status-and-notes.ts";
 import { blocksToAnswer } from "../board-view/stale-block.ts";
 import type { StaleBlock } from "../board-view/stale-block.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
@@ -18,7 +18,7 @@ import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordBlockAsked } from "../queue/queue-pull-heads.ts";
-import { checkRound, conflictRound, feedbackRound, hasRoundsLeft,recordStackBase } from "../queue/queue-transitions.ts";
+import { checkRound, conflictRound, feedbackRound, hasRoundsLeft, recordStackBase } from "../queue/queue-transitions.ts";
 import { markBlocks } from "../queue/run-log.ts";
 import { recordAsks } from "../review-blocks/ask-worker.ts";
 import { afterConflictCleared, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";

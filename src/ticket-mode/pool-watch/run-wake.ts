@@ -16,7 +16,7 @@ import type { Woke } from "../wait-on/index.types.ts";
 import { deadlineOf, MAX_WAKE_TRIES, wakeRefused } from "../wait-on/wait-note.ts";
 import { wakePrompt, wordedAsks } from "../wait-on/wait-prompt.ts";
 import { askCut, WAIT_ITEM_SEPARATOR, waitLabel } from "../wait-on/wait-types.ts";
-import type { SaidWake, SentWake,WakeWorkerInput } from "./run-wake.types.ts";
+import type { SaidWake, SentWake, WakeWorkerInput } from "./run-wake.types.ts";
 
 /** What the board tells a worker whose run is idle with no background work to wake it, once (A11-85). */
 const BACKGROUND_GONE_PROMPT = "your background work is gone; check it and carry on";

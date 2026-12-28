@@ -16,7 +16,7 @@ import { REPO_ROOT, SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-un
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { handoffQueuePath, ledgerPathFrom } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
-import type { ProjectDirectories, ProjectsBody,RefusableCall } from "./host-tool-install.types.ts";
+import type { ProjectDirectories, ProjectsBody, RefusableCall } from "./host-tool-install.types.ts";
 
 /**
  * A host that is nothing like a11ign's: a different account, prefix, home, state directory and project set.

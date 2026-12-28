@@ -18,7 +18,7 @@
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { choiceOf } from "./command-choice.ts";
 import { CAUSE_SHARE, keyOf } from "./command-keys.ts";
-import type { AmountOf, Cause, Choice, Counting, Ended, Family,HoldResource, Look, Owed, Passed, ProcessIdentity, Tally } from "./hold.types.ts";
+import type { AmountOf, Cause, Choice, Counting, Ended, Family, HoldResource, Look, Owed, Passed, ProcessIdentity, Tally } from "./hold.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import { hasStat, isUnknown, unreadAtWork, withKnownStarts } from "./unread-processes.ts";
 

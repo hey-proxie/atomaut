@@ -4,7 +4,7 @@
  */
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import type { CollidingWith,CollisionAt, CollisionCount, ConflictFeedback, ConflictOn } from "./queue-conflict-rounds.types.ts";
+import type { CollidingWith, CollisionAt, CollisionCount, ConflictFeedback, ConflictOn } from "./queue-conflict-rounds.types.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { hasRoundsLeft } from "./queue-round-cap.ts";
 

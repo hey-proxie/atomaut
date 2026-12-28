@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 import { assertReadOnlyGh } from "../../watch-program.ts";
 import { readEpisodeStart, readFixRow } from "../readers.ts";
 import type { LedgerLineInput } from "./fix-rows.types.ts";
-import { commentsPath, DOWN, fakeGithub, freshDirectory, INCIDENTS, readersFor,REPO } from "./readers-fixture.test.support.ts";
+import { commentsPath, DOWN, fakeGithub, freshDirectory, INCIDENTS, readersFor, REPO } from "./readers-fixture.test.support.ts";
 
 const fixRowIssue = (number: number, key: string | null, more: Record<string, unknown> = {}) =>
   ({ number, labels: [{ name: "incident" }], body: key === null ? "no marker here" : `## What\n\nIncident: ${key}\n\nmore`, comments: 0, ...more });

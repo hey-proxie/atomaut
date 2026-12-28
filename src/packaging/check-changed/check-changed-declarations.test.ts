@@ -119,6 +119,7 @@ testEach("a use of the whole file is reached by anything that changes in it", [
   { name: "`import * as`", user: 'import * as lib from "./lib.ts";\nlib.two;\n' },
   { name: "`import()`", user: 'const lib = await import("./lib.ts");\nlib.two;\n' },
   { name: "a relative path in a string", user: 'const at = new URL("./lib.ts", import.meta.url);\nat;\n' },
+  { name: "a file URL with no `./` before the path", user: 'const at = new URL("lib.ts", import.meta.url);\nat;\n' },
   { name: "the file's path in a string", user: 'const at = "src/lib.ts";\nat;\n' },
 ], ({ user }) => {
   assert.deepEqual(selected({ "src/lib.ts": CHANGED, "src/whole.test.ts": user }, { "src/lib.ts": LIB }), ["src/whole.test.ts"]);

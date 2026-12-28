@@ -36,7 +36,7 @@ import { answerKeyed, doesPlan, readChoice, trackerReads } from "../read-routes.
 import type { Api } from "../read-routes.types.ts";
 import { instanceReadiness } from "../readiness/readiness.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import { claimantOf, hasPlansInBatches,hostFilePath } from "../settings/settings.ts";
+import { claimantOf, hasPlansInBatches, hostFilePath } from "../settings/settings.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { nextVersion, toolFolderReads } from "../ui-server/update-next.ts";
 import { sayCloningStopped } from "../worktree-ready/clone-organisation.ts";

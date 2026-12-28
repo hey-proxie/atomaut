@@ -52,7 +52,7 @@ export const logAnswered = (queue: Queue, key: string, now: number): Queue => lo
  */
 export function recordAutoAnswer(queue: Queue, key: string, answered: AutoAnswer): Queue {
   if (queue.entries.every((entry) => entry.ticket.key !== key)) return queue;
-  const recorded = replace(queue, key, (entry) => ({ ...entry, autoAnswer: answered, ...((answered.pull === undefined) && { seenWorking: false }) }));
+  const recorded = replace(queue, key, (entry) => ({ ...entry, autoAnswer: answered, ...(answered.pull === undefined && { seenWorking: false }) }));
   return logEvent(recorded, key, { at: answered.at, body: { kind: "auto-answered", answer: shortReason(answered.answer) ?? answered.answer, confidence: answered.confidence, sources: answered.sources.map(({ label }) => label) } });
 }
 

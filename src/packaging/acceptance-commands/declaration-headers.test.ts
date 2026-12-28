@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { closureRequirementMessage, deriveClosureRequirements, SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { BOARD_DOCUMENT, BOARD_STYLE_FIXTURE, reader,spawnLineOf, spell, startFixtureProject, syntheticBoardDocument, temporaryFixture } from "./acceptance-commands-fixture.ts";
+import { BOARD_DOCUMENT, BOARD_STYLE_FIXTURE, reader, spawnLineOf, spell, startFixtureProject, syntheticBoardDocument, temporaryFixture } from "./acceptance-commands-fixture.ts";
 import type { BoardEntryBody } from "./declaration-headers.types.ts";
 
 const fixtureProject = startFixtureProject();

@@ -1,7 +1,7 @@
 // @ts-check
 
 import type { HealthFigures } from "../../../ticket-mode/instance-health/health-figures.types.ts";
-import { CALL_FAILURES_WARN_PER_100,healthFlags } from "../../../ticket-mode/instance-health/health-flags.ts";
+import { CALL_FAILURES_WARN_PER_100, healthFlags } from "../../../ticket-mode/instance-health/health-flags.ts";
 import type { HealthFlag } from "../../../ticket-mode/instance-health/health-flags.types.ts";
 import { loopMinutesPath } from "../../../ticket-mode/instance-health/loop-minutes.ts";
 import { pageDrawsPath } from "../../../ticket-mode/page-reports/page-draws-file.ts";
@@ -16,7 +16,7 @@ import { hostHistoryRows } from "../doctor-host-history.ts";
 import { loopRows } from "../doctor-loop.ts";
 import { guardedRepair } from "../doctor-repair.ts";
 import type { RepairSeams } from "../doctor-repair.types.ts";
-import { failed,ok, warned, withRepair } from "./check-row.ts";
+import { failed, ok, warned, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { textOrNull } from "./host-file-rows.ts";
 

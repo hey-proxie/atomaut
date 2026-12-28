@@ -8,16 +8,16 @@ import type { BodyReport, BodyReportInput, ClosedRow, CommandResult, CommandRunn
 import { ciClosesReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
 import { classifyCommand, testFileArgumentsResolve } from "./acceptance-report-and-closure/command-line-checks.ts";
 import type { FileArgumentRefusal } from "./acceptance-report-and-closure/command-line-checks.types.ts";
-import { firstMergeFlowReport,measuredSectionReport, mutationRecordReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
+import { firstMergeFlowReport, measuredSectionReport, mutationRecordReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
 import type { RecordVerdict } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
 import { changedFilesOfThisPullRequest } from "./acceptance-report-and-closure/pull-request-changed-files.ts";
 import type { Classification, ClosesListDeclaration, ClosesReference, Section } from "./command-classes-and-declarations.ts";
-import { deriveClosureRequirements, doesNeedToken,handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities } from "./command-classes-and-declarations.ts";
+import { deriveClosureRequirements, doesNeedToken, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities } from "./command-classes-and-declarations.ts";
 import { extractAcceptanceSection, extractSection, namedTestFiles, primaryCheckoutCdReason, runAcceptanceCommand, runsTheWholeSuite, stripTrailingCommentary, testFilesRunBy, tsxAcceptanceReason } from "./suite-and-checkout-commands.ts";
 export type { BodyReport, BodyReportInput } from "./acceptance-report-and-closure.types.ts";
 export { ciClosesReport, closesDeclarationReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
 export { classifyCommand, testFileArgumentsResolve, unmetCommandClosureRequirements } from "./acceptance-report-and-closure/command-line-checks.ts";
-export { extractMutationSection, FIRST_FLOW_FILE, FIRST_FLOW_FILES, firstMergeFlowReport,measuredSectionReport, mutationRecordReport, testFilesAmong } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
+export { extractMutationSection, FIRST_FLOW_FILE, FIRST_FLOW_FILES, firstMergeFlowReport, measuredSectionReport, mutationRecordReport, testFilesAmong } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
 export type { DiffReading } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
 export { changedFilesOfThisPullRequest } from "./acceptance-report-and-closure/pull-request-changed-files.ts";
 

@@ -4,7 +4,7 @@
  */
 import { dirname, join } from "node:path";
 
-import { describe, hostSeams,SMOKES, TOOLS } from "../agent-tool-update/host-seams.ts";
+import { describe, hostSeams, SMOKES, TOOLS } from "../agent-tool-update/host-seams.ts";
 import type { SmokeKind, SmokeRaw, Tool, Versions } from "../agent-tool-update/index.types.ts";
 import { awaitIdleSeats } from "../agent-tool-update/seat-holds.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";

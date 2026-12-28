@@ -11,7 +11,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { accountNameOf, isReviewerAuthor, isReviewPostedAt,reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import { accountNameOf, isReviewerAuthor, isReviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { askHoldLine } from "./ask.ts";
 import { reviewHoldLine } from "./decide.ts";
 import type { Hold, ReviewHold } from "./decide.types.ts";
@@ -19,7 +19,7 @@ import { noteOf } from "./person.ts";
 import type { ReviewEnding, ReviewRecording, ReviewStanding } from "./review.types.ts";
 import { didTellIfMergedSentBack, reviewHeldPulls, sentBackBy, trustedVerdictsAt, writeReviewHoldSignals } from "./review-told.ts";
 import { amendHolds, recordedHolds } from "./store.ts";
-import { reconcileAskHold,sweepAfterRunning } from "./sweep.ts";
+import { reconcileAskHold, sweepAfterRunning } from "./sweep.ts";
 
 /** Bring what holds the open pull request at `url`, read as `state`, up to date on `context`: its review's reason ({@link reconcileReviewHold}) and a parked run's ask (`reconcileAskHold`). */
 export async function reconcileHolds(context: PoolContext, url: string, state: ReviewState): Promise<void> {

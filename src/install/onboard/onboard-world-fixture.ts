@@ -6,7 +6,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import type { ExecOptions } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import type { Program,ProgramRunner } from "../gh-account.types.ts";
+import type { Program, ProgramRunner } from "../gh-account.types.ts";
 import type { OnboardDependencies, OnboardOptions } from "../onboard.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { Prompts } from "../prompts.types.ts";

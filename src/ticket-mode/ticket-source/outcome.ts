@@ -226,22 +226,14 @@ function kindOutcome(value: unknown): Checked {
  */
 function kindOfOutcome(kind: OutcomeKind, value: Record<string, unknown>, edit: ProposedEdit | undefined): Checked {
   switch (kind) {
-    case "ready-pr": case "draft-pr": { return pullRequests(kind, value);
- }
-    case "done": { return doneOutcome(value, edit);
-    }
-    case "checked": { return checkedOutcome(value, edit);
-    }
-    case "needs-human": { return needsHumanOutcome(kind, value, edit);
-    }
-    case "working": { return workingOutcome(value);
-    }
-    case "wrong-repo": { return isNonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`);
-    }
-    case "reviewed": { return accept({ kind, prs: [] });
-    }
-    case "planned": case "published": case "drafted": { return accept({ kind });
- }
+    case "ready-pr": case "draft-pr": { return pullRequests(kind, value); }
+    case "done": { return doneOutcome(value, edit); }
+    case "checked": { return checkedOutcome(value, edit); }
+    case "needs-human": { return needsHumanOutcome(kind, value, edit); }
+    case "working": { return workingOutcome(value); }
+    case "wrong-repo": { return isNonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`); }
+    case "reviewed": { return accept({ kind, prs: [] }); }
+    case "planned": case "published": case "drafted": { return accept({ kind }); }
   }
 }
 
@@ -285,7 +277,7 @@ function needsHumanOutcome(kind: "needs-human", value: Record<string, unknown>, 
   if (typeof escalation === "string") return refuse(escalation);
   const { holdsMerge } = value;
   if (holdsMerge !== undefined && typeof holdsMerge !== "boolean") return refuse(`${kind} holdsMerge needs true or false, you wrote ${wrote(holdsMerge)}`);
-  return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit), ...escalation, ...((holdsMerge === false) && { holdsMerge }) }));
+  return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit), ...escalation, ...(holdsMerge === false && { holdsMerge }) }));
 }
 
 /**

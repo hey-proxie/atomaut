@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { hasKey } from "../server.ts";
-import { board, KEY, keyed,overHttp } from "./board-fixture.ts";
+import { board, KEY, keyed, overHttp } from "./board-fixture.ts";
 import type { ErrorBody, InterventionsSummary } from "./http-access.types.ts";
 
 /** A character that takes two bytes in UTF-8, so a header of the key's length can be more bytes than the key. */

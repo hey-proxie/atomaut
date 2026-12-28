@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { type Declaration,judgePin } from "../../lib/test-runs/pin-ratchet.ts";
+import { type Declaration, judgePin } from "../../lib/test-runs/pin-ratchet.ts";
 import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
 import { carriedFromLiveTree, declaredNameOf, historyChargedTests, scanLiveTree } from "./host-drift-and-history-population.test.support.ts";
 

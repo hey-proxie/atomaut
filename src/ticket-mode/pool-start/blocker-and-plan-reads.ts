@@ -11,7 +11,7 @@ import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
-import { planFiles,plannedAgainstIn } from "../pool-ticket-text/pool-ticket-text.ts";
+import { planFiles, plannedAgainstIn } from "../pool-ticket-text/pool-ticket-text.ts";
 import { isProjectRepositoryRead } from "../queue/project-repository-read.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";

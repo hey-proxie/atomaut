@@ -1,14 +1,14 @@
 /**
  * Writing the shipped units and tmpfiles rules into the host: the refusals an install makes before it writes, the classification of the entries the directories hold, and the project's own units directory.
  */
-import { lstatSync,mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readUnitsDeclaration,TEMPLATE_SUFFIX } from "../host/host-config.ts";
+import { readUnitsDeclaration, TEMPLATE_SUFFIX } from "../host/host-config.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
 import type { KeepDependencies } from "./keep-previous.types.ts";
-import { HOST_DATA_ENTRIES, INSTALLED_DIR, namesIn, PROJECT_UNITS_DIR, SHIPPED_DIR, shippedContext, type ShippedDependencies,shippedUnitNames, shippedUnitText, TOOL_ENTRIES, TOOL_FOLDERS } from "./shipped-unit-texts-and-declarations.ts";
+import { HOST_DATA_ENTRIES, INSTALLED_DIR, namesIn, PROJECT_UNITS_DIR, SHIPPED_DIR, shippedContext, type ShippedDependencies, shippedUnitNames, shippedUnitText, TOOL_ENTRIES, TOOL_FOLDERS } from "./shipped-unit-texts-and-declarations.ts";
 import { shippedUnitsWithoutHostVariable } from "./unit-host-variable.ts";
 import type { UnitsInstallDependencies } from "./unit-install-types.types.ts";
 import type { UnitWrites } from "./unit-install-types.types.ts";

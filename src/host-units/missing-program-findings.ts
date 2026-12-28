@@ -1,7 +1,7 @@
 /**
  * The findings for an installed unit whose program, or the node it starts, is not there: each state of the installed copy has its own wording, because the remedy for each is not the same.
  */
-import { existsSync,readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { board, CHANGELOG, JOB_URL,MAJOR_BRANCH, MAJOR_TITLE, REPO } from "./sweep/board-fixture.ts";
+import { board, CHANGELOG, JOB_URL, MAJOR_BRANCH, MAJOR_TITLE, REPO } from "./sweep/board-fixture.ts";
 
 test("A11-255: a major creates one ticket: one writer run, whose request names the package, from, to, the repository, the pull request and the changelog", async () => {
   const rig = board();

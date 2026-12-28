@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { programEnvironment } from "../bin-program.ts";
 import { COMMANDS } from "../commands.ts";
 import { hostFilePath, hostGhConfigDirectory, unitHostFile } from "./paths.ts";
-import { type ServiceDependencies,unitFor } from "./service.ts";
+import { type ServiceDependencies, unitFor } from "./service.ts";
 
 const HOME = "/home/me";
 const files = (entries: Record<string, string>) => (path: string) => entries[path] ?? null;

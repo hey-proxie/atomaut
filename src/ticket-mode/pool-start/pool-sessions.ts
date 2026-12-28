@@ -5,7 +5,7 @@ import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
-import { sessionToResume,talkSession } from "../pool-prepare/pool-prepare.ts";
+import { sessionToResume, talkSession } from "../pool-prepare/pool-prepare.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { holdForSession, runOf } from "../queue/queue-transitions.ts";
 import type { LeftoverClosing, Occupant, Refusal, SessionHold, SessionHolding, SessionRun } from "./pool-sessions.types.ts";

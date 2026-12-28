@@ -7,7 +7,7 @@ import { checkReleaseAge, excludeListOf, exemptingPattern, lockEntriesOf, newEnt
 import type { CliRun, FakeRegistry, PublishedAt, WorkspaceAt } from "./release-age.types.ts";
 import { runCli } from "./release-age-cli-program.ts";
 
-const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+const fixture = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
 const BASE = fixture("base-lock.yaml");
 const HEAD = fixture("head-lock.yaml");
 const NOW = Date.parse("2026-12-18T06:00:00Z");

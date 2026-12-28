@@ -21,7 +21,7 @@ import { parsePsi } from "./psi.ts";
 import type { Psi } from "./psi.types.ts";
 import { liveProcSeams } from "./run-processes.ts";
 import { isHeldToShare, quotaCores, readRunnable } from "./runnable.ts";
-import type { HostSample, Resource, Sample, SampleSeams,ScopeSample, ServiceSample } from "./sample.types.ts";
+import type { HostSample, Resource, Sample, SampleSeams, ScopeSample, ServiceSample } from "./sample.types.ts";
 import type { ServiceWalk, UnitUsage } from "./sample.types.ts";
 import type { Judged } from "./sample.types.ts";
 

@@ -4,7 +4,7 @@
 
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { AloneOrRefusedOptions, AttemptAction, AttemptResult,Claim, ClaimAnswer, ClaimDescription, ClaimEntriesRead, ClaimEntry, ClaimHeadOptions, ClaimOverFreeHeadOptions, ClaimStep, ClaimWinner, EndedByAnswer, ErrorWithStderr, FinishedDescriptionOptions, HeadEntriesAtTime, HeadEntriesOfInstance, InstanceAndTime, Listing, ListingAndReads, Looking } from "./review-claim.types.ts";
+import type { AloneOrRefusedOptions, AttemptAction, AttemptResult, Claim, ClaimAnswer, ClaimDescription, ClaimEntriesRead, ClaimEntry, ClaimHeadOptions, ClaimOverFreeHeadOptions, ClaimStep, ClaimWinner, EndedByAnswer, ErrorWithStderr, FinishedDescriptionOptions, HeadEntriesAtTime, HeadEntriesOfInstance, InstanceAndTime, Listing, ListingAndReads, Looking } from "./review-claim.types.ts";
 
 /** The commit status context a claim is written under, and the one the door writes the verdict to. ONE SPELLING WITH `pr-review-verdict.sh`. */
 export const REVIEW_CLAIM_CONTEXT = "agent-org/review";

@@ -9,7 +9,7 @@ import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-a
 import { isSlotFree } from "../../../src/ticket-mode/queue/slot-free-wait.ts";
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { QueueView } from "../api/types.ts";
-import type { AutoAnswerLine, CiLine, NoteContext, Paged, PhaseOf, PoolOf, Rail, RailSection, RunEntry, RunGroup, Slot, TimingLines, Workers,WorkerWords } from "./index.types.ts";
+import type { AutoAnswerLine, CiLine, NoteContext, Paged, PhaseOf, PoolOf, Rail, RailSection, RunEntry, RunGroup, Slot, TimingLines, Workers, WorkerWords } from "./index.types.ts";
 export { NOTE_JOIN } from "../../../src/ticket-mode/board-view/card-note.ts";
 
 /** How many runs the page draws, and how many more each Load more draws. */

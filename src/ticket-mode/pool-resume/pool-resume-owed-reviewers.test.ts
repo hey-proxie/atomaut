@@ -15,7 +15,7 @@ import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewerRestartsOf } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { resumeAfterRestart } from "./pool-resume.ts";
-import type { OnPullUrl,Release, RestartsFileContent, StopPoint } from "./pool-resume-owed-reviewers.types.ts";
+import type { OnPullUrl, Release, RestartsFileContent, StopPoint } from "./pool-resume-owed-reviewers.types.ts";
 import { restartsPath, settleOwed } from "./restart-reading.ts";
 import type { RestartReads } from "./restart-reading.types.ts";
 

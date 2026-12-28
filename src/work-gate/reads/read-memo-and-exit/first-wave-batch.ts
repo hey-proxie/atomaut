@@ -4,18 +4,7 @@ import { rows } from "../../../plugins/rows.ts";
 import { isRowsByLabelRead } from "../../../ticket-port/rows-by-label.ts";
 import type { GhRunInRepository, LineSink } from "../../index.types.ts";
 import type {
-  AskTogetherInput,
-  BatchAnswer,
-  BatchRunner,
-  DerivedCalls,
-  FailedBatchAnswer,
-  FirstWaveOptions,
-  FoldedCalls,
-  OpenRowsList,
-  ReadCall,
-  RunReader,
-  TopLevelWords,
-  WholeOpenList,
+  AskTogetherInput, BatchAnswer, BatchRunner, DerivedCalls, FailedBatchAnswer, FirstWaveOptions, FoldedCalls, OpenRowsList, ReadCall, RunReader, TopLevelWords, WholeOpenList,
 } from "./first-wave-batch.types.ts";
 import { defaultRun } from "./gh-runs.ts";
 import { GH_READ_TIMEOUT_MS } from "./gh-spawn.ts";

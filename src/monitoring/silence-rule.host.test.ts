@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { firesExactly, firingAlerts, skip, startStore,WAIT_MS } from "./store-fixture.ts";
+import { firesExactly, firingAlerts, skip, startStore, WAIT_MS } from "./store-fixture.ts";
 import type { Store } from "./store-fixture.types.ts";
 
 const MINUTE_MS = 60_000;

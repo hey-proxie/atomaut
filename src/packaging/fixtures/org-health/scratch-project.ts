@@ -3,7 +3,7 @@
  * working directory, so this copy of the fixture becomes the working directory of the importing process and of the gates it starts. With no `ATOMAUT_HOST`
  * the layout answers a11ign's live checkout, and a change there would change a test's verdict.
  */
-import { cpSync,mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";

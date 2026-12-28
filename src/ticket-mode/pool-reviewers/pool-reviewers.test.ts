@@ -15,7 +15,7 @@ import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { adoptRememberedReviewers, briefOf, rememberReviewers, reviewNewHeads } from "./pool-reviewers.ts";
-import type { AsyncAct, NoSettings,Undo } from "./pool-reviewers.types.ts";
+import type { AsyncAct, NoSettings, Undo } from "./pool-reviewers.types.ts";
 
 /** Run `act` with stderr captured, and return the lines it wrote. */
 async function captureStderr(act: AsyncAct): Promise<string[]> {

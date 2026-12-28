@@ -5,7 +5,7 @@ import type { ContractRow } from "../../../ticket-mode/plugin-settings/plugin-co
 import type { PluginState } from "../../../ticket-mode/plugin-settings/plugins.ts";
 import { diagnose } from "../diagnose.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { byName, dependencies, HOST, loaded,pluginsAs } from "../fake-machine-fixture.ts";
+import { byName, dependencies, HOST, loaded, pluginsAs } from "../fake-machine-fixture.ts";
 import { report } from "../report.ts";
 import type { PluginsAsked } from "./claude-plugin-rows.types.ts";
 

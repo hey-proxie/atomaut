@@ -1,6 +1,6 @@
 // @ts-check
 import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
-import { ANSWER_CHARS, dateOf, isBadName,nameOf } from "../pool/pool-answer.ts";
+import { ANSWER_CHARS, dateOf, isBadName, nameOf } from "../pool/pool-answer.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { hasDecision, lastHeading, WHO_CHARS, withDecision } from "./answer-decision.ts";
 import type { DecisionDependencies, DecisionEntry, DecisionWritten, DescriptionChange, FreshRead, GivenDecision, RecordingInput } from "./decision-route.types.ts";
@@ -28,7 +28,7 @@ export const firstLine = (error: unknown): string => String((error as Error)?.me
 export async function decisionRoute(dependencies: DecisionDependencies, key: string, body: Readonly<Record<string, unknown>>): Promise<[number, unknown]> {
   const refusal = requestRefusal(body);
   if (refusal !== null) return [400, { error: refusal }];
-  return recordDecision(dependencies, key, { text: body.text as string, ...((typeof body.who === "string") && { who: body.who }) });
+  return recordDecision(dependencies, key, { text: body.text as string, ...(typeof body.who === "string" && { who: body.who }) });
 }
 
 /**

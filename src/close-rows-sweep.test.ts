@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { closeOnePr, EXIT,sweepExit } from "./close-rows-sweep.ts";
+import { closeOnePr, EXIT, sweepExit } from "./close-rows-sweep.ts";
 import type { LogRun, WorldRow, WorldRowOverride } from "./close-rows-sweep.types.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";

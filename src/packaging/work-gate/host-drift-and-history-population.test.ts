@@ -1,9 +1,9 @@
 /** Host drift orders, the packaging scan of which test files join the history population, and the gate loading with no node_modules. */
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, rmSync,writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { afterEach,beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

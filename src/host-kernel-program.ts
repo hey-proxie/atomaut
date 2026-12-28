@@ -3,13 +3,13 @@
  * Every read and every act is a dependency, so no test reboots anything: `run` is the one way a process is started, and the privileged command is a constant that `runPrivileged` compares by value before it spawns. The sudoers grant is `/usr/bin/systemctl reboot` and nothing else, and this file must not ask for more. The run has no root, so the chairman applies the hang settings with `HANG_APPLY`. Nothing here writes under `/etc`, so no check can put `softlockup_panic=1` back.
  */
 import { execFileSync } from "node:child_process";
-import { readdirSync,readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inspect } from "node:util";
 
 import { readAgents } from "./agents/herdr-agents.ts";
-import { asRoot, codeOf, describe, HANG_CONF, hangConfigFindings,pathOf, realHostReads, standing } from "./host/hang-settings.ts";
-import type { Finding,HostReads } from "./host/hang-settings.types.ts";
+import { asRoot, codeOf, describe, HANG_CONF, hangConfigFindings, pathOf, realHostReads, standing } from "./host/hang-settings.ts";
+import type { Finding, HostReads } from "./host/hang-settings.types.ts";
 import { stateEntryPath } from "./host/host-config.ts";
 import type { BootTimeRead, Clock, CommandRunner, CommandSpawner, HostFactsRead, KernelFindingsOptions, KernelNotesOptions, LastRecordRead, PendingReboot, PstoreWalk, RebootDependencies, RebootLine, RebootResult, RecordStoreSource, TextRead, TraceWriter, UnreadCrashRecord, WalkDeeperArguments } from "./host-kernel.types.ts";
 import { followStreak, rebootExitCode } from "./host-kernel/deferral-streak.ts";
@@ -29,8 +29,8 @@ import { rows } from "./plugins/rows.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { persistentRoles } from "./project/project-roles.ts";
-export { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings as hangConfigFindings,realHostReads } from "./host/hang-settings.ts";
-export type { Finding,HostReads } from "./host/hang-settings.types.ts";
+export { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings as hangConfigFindings, realHostReads } from "./host/hang-settings.ts";
+export type { Finding, HostReads } from "./host/hang-settings.types.ts";
 export { kernelReading, parseRelease } from "./host-kernel/kernel-release-reading.ts";
 export type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
 export { recordStore } from "./host-kernel/reboot-record.ts";
@@ -319,20 +319,13 @@ export function rebootReport(result: RebootResult, streak: Streak = {}): string 
 
 function outcomeWords(result: RebootResult, streak: Streak): string {
   switch (result.outcome) {
-    case "not-needed": { return `kernel: ${result.reading?.running} is the newest installed; no reboot.`;
-    }
-    case "not-read": { return `kernel: NOT READ -- ${result.reading?.why ?? result.error}; no reboot.`;
-    }
-    case "refused-loop": { return `kernel: reboot REFUSED. ${result.finding?.detail}`;
-    }
-    case "starts-not-held": { return `kernel: no reboot; the board's starts could not be held (${result.error}), so nothing was drained.${notPutBack(result)}`;
-    }
-    case "deferred": { return deferredReport(result, streak);
-    }
-    case "reboot-failed": { return `kernel: \`${REBOOT_ARGV.join(" ")}\` failed (${result.error}); the record is put back${putBackWords(result)}.${notPutBack(result)}`;
-    }
-    default: { return `kernel: rebooting from ${result.reading?.running} to ${result.reading?.installed}${untilBoot(result.host)}.`;
-    }
+    case "not-needed": { return `kernel: ${result.reading?.running} is the newest installed; no reboot.`; }
+    case "not-read": { return `kernel: NOT READ -- ${result.reading?.why ?? result.error}; no reboot.`; }
+    case "refused-loop": { return `kernel: reboot REFUSED. ${result.finding?.detail}`; }
+    case "starts-not-held": { return `kernel: no reboot; the board's starts could not be held (${result.error}), so nothing was drained.${notPutBack(result)}`; }
+    case "deferred": { return deferredReport(result, streak); }
+    case "reboot-failed": { return `kernel: \`${REBOOT_ARGV.join(" ")}\` failed (${result.error}); the record is put back${putBackWords(result)}.${notPutBack(result)}`; }
+    default: { return `kernel: rebooting from ${result.reading?.running} to ${result.reading?.installed}${untilBoot(result.host)}.`; }
   }
 }
 

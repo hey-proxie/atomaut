@@ -13,9 +13,9 @@ import { execFile } from "node:child_process";
 import { homedir, hostname } from "node:os";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { type Queue,replace } from "../queue/queue-entries-and-outcomes.ts";
+import { type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
-import type { ClaudeLoginReads,LoginHold, LoginRead, LoginResume, PaneLoginState, Status } from "./claude-login.types.ts";
+import type { ClaudeLoginReads, LoginHold, LoginRead, LoginResume, PaneLoginState, Status } from "./claude-login.types.ts";
 import type { ClaudeRun, ExecErrorFields, LoggedInShape } from "./claude-login.types.ts";
 
 /** How long a read of the login is reused: the board reads the status at most this often, whether it holds or not. */
@@ -49,7 +49,7 @@ export function loginFromStatus(stdout: string, now: number): LoginRead {
   if (!status.loggedIn) return { state: "expired", why: "claude auth status says it is not logged in" };
   const expiresAt = timeOf(status.loginExpiresAt);
   if (expiresAt !== undefined && expiresAt <= now) return { state: "expired", why: `the login's time limit passed at ${new Date(expiresAt).toISOString()}` };
-  return { state: "ok", ...((typeof status.authMethod === "string") && { authMethod: status.authMethod }), ...(expiresAt !== undefined && { expiresAt }) };
+  return { state: "ok", ...(typeof status.authMethod === "string" && { authMethod: status.authMethod }), ...(expiresAt !== undefined && { expiresAt }) };
 }
 
 /** The status the text `stdout` holds, or null when it is not JSON or does not say whether it is logged in. PURE. */

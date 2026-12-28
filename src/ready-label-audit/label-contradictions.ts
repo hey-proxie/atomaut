@@ -2,7 +2,7 @@
  * The checks that compare the `ready` label with the labels that contradict it: the mutex, hand claims, half-promoted rows, stranded declines and state labels.
  */
 import { CLAIM_LABEL, DECLINED_FROM_READY_LABEL, READY_LABEL, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
-import { BACKLOG_LABEL, BLOCKED_LABEL,SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { BACKLOG_LABEL, BLOCKED_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { LabelledIssue } from "./index.types.ts";
 import type { BothBoardLabelsRow, HandClaim, MutexViolation, StateLabelReport } from "./label-contradictions.types.ts";
 import { fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";

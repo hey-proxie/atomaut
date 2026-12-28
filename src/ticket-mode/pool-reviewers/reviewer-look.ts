@@ -18,17 +18,17 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { canBeAnswered, earlierBlock, earlierReviewWord, isReviewPostedAt,newestReviewOn, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
+import { canBeAnswered, earlierBlock, earlierReviewWord, isReviewPostedAt, newestReviewOn, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { judgeQuestion, owedPartOf } from "./pool-answered-question.ts";
-import { isWaitingOnlyForReview,rerunCoveredRefusal, startedUnsettledWords } from "./pool-approval-coverage.ts";
+import { isWaitingOnlyForReview, rerunCoveredRefusal, startedUnsettledWords } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { unpostedRereviewOf } from "./pool-rereview-unposted.ts";
-import { repliesAfter, sayOnce,startedOf } from "./rereview-starts.ts";
+import { repliesAfter, sayOnce, startedOf } from "./rereview-starts.ts";
 import { recordReviewBeside } from "./review-token-record.ts";
-import type { CarriedAndPosted, DecisionPart, EarlyGiven, FreshReviewerRequest, LookRequest, LookResult, LookStarts, PostedAndStartable, PostedPart, PullFound, ReadForLookRequest,ReviewingAndPosted, ReviewingAt, StartableAndEarly, StartForRequest, StuckDialog, UnreadDialogRequest } from "./reviewer-look.types.ts";
-import { firstReviewKind, isStillBlockedAt,paperworkHoldOf, rememberReviewers, restartRefusalsOf, reviewerWait, reviewLabel, startAgain, startWith } from "./reviewer-start-attempts.ts";
+import type { CarriedAndPosted, DecisionPart, EarlyGiven, FreshReviewerRequest, LookRequest, LookResult, LookStarts, PostedAndStartable, PostedPart, PullFound, ReadForLookRequest, ReviewingAndPosted, ReviewingAt, StartableAndEarly, StartForRequest, StuckDialog, UnreadDialogRequest } from "./reviewer-look.types.ts";
+import { firstReviewKind, isStillBlockedAt, paperworkHoldOf, rememberReviewers, restartRefusalsOf, reviewerWait, reviewLabel, startAgain, startWith } from "./reviewer-start-attempts.ts";
 import type { ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
-import { closeEndedReviewer, isAwaitingAnswer,keepRefusedAsk, unpostedOf } from "./unposted-verdicts.ts";
+import { closeEndedReviewer, isAwaitingAnswer, keepRefusedAsk, unpostedOf } from "./unposted-verdicts.ts";
 export { recordReview, reviewsRecorded } from "./review-token-record.ts";
 
 

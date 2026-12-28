@@ -33,7 +33,7 @@ function rollupRowOfLine(line: string): HourRow | null {
   const [calls, read, floor, moved] = [Number(fields[3]), Number(fields[4]), Number(fields[5]), fields.length === 8 ? Number(fields[7]) : 0];
   const isHourRow = fields.length >= 6 && fields.length <= 8 && /^\d{4}-\d\d-\d\dT\d\d$/.test(fields[0]) && [calls, read, floor, moved].every(Number.isFinite);
   if (!isHourRow) return null;
-  return { hour: fields[0], account: fields[1], resource: fields[2], calls, read, floor, ...(fields[6] && { caller: fields[6] }), ...((moved > 0) && { moved }) };
+  return { hour: fields[0], account: fields[1], resource: fields[2], calls, read, floor, ...(fields[6] && { caller: fields[6] }), ...(moved > 0 && { moved }) };
 }
 
 /**

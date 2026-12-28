@@ -29,7 +29,7 @@ import { afterEach, test } from "node:test";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
-import { lookupArmedPrStatus,racesAnArmedMerge } from "../../pulls/merge-guard.ts";
+import { lookupArmedPrStatus, racesAnArmedMerge } from "../../pulls/merge-guard.ts";
 
 afterEach(() => forgetActivation());
 

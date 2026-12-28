@@ -8,7 +8,7 @@ import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfTranscript, 
 import { storedFormOf } from "./store/stored-form.ts";
 import { NOT_HELD, render, waterfallsOf } from "./trace.ts";
 import type { GithubExtra, IdentifiedEvent, LeadTurn, WakeTurn } from "./trace.types.ts";
-import { at, block, LEDGER, orchestrator, read, readPm, ROW_REPO, turns, usage, wake,WORKER } from "./trace-fixture.ts";
+import { at, block, LEDGER, orchestrator, read, readPm, ROW_REPO, turns, usage, wake, WORKER } from "./trace-fixture.ts";
 
 const worker = () => read(WORKER, "w.jsonl");
 

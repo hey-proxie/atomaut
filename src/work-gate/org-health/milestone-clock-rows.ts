@@ -3,7 +3,7 @@
  */
 import { toolRepositoryIn } from "../../project/project-config.ts";
 import { regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
-import { productRegionsOf,rowKind } from "../causes/rows-offer.ts";
+import { productRegionsOf, rowKind } from "../causes/rows-offer.ts";
 import type { AdopterFacingDeclaration, AdopterRowDeclaration, AdopterRowKind, OrgEntryDeclaration } from "./milestone-clock-rows.types.ts";
 
 /**

@@ -3,7 +3,7 @@ import { readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
-import type { ExecResult,Repair, RepairResult, RepairRuns } from "../../plugins/manifest.types.ts";
+import type { ExecResult, Repair, RepairResult, RepairRuns } from "../../plugins/manifest.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { spliceJson } from "../../ticket-mode/settings-view/json-edit.ts";
@@ -17,7 +17,7 @@ import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { defaultServiceDependencies } from "../service.ts";
 import { fetchMissingUiBuild } from "../tool-copy/tool-install.ts";
 import { writeAtomic } from "../write-atomic.ts";
-import type { HostFileEdits, HostFileLocation, RepairableRow, RepairAttempt, RepairMachine, RepairOptions, RepairProgram, RepairSeams, RepairWork,Runnable } from "./doctor-repair.types.ts";
+import type { HostFileEdits, HostFileLocation, RepairableRow, RepairAttempt, RepairMachine, RepairOptions, RepairProgram, RepairSeams, RepairWork, Runnable } from "./doctor-repair.types.ts";
 
 /**
  * A row that the runner looks at: one that failed, or one that warns.

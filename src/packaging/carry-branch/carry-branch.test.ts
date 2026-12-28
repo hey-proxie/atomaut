@@ -15,13 +15,13 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach,beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { branchCheckedOutLocally,carryBranch } from "../../worktree/carry-branch.ts";
+import { branchCheckedOutLocally, carryBranch } from "../../worktree/carry-branch.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import type { CarriedDiffstat, CarryRefusal, CommitSpec, GitCall, GitOptions, RemovalLineWithDisk, StampCall } from "./carry-branch.types.ts";
 

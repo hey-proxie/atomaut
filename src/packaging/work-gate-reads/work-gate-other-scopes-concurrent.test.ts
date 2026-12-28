@@ -22,7 +22,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";
 import { readWithFirstWaveTogether } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
-import { giveOtherWorkflowsNoRuns,OTHER_CODE, SHADOW_BEFORE, STATE } from "./work-gate-other-scopes-concurrent.test.support.ts";
+import { giveOtherWorkflowsNoRuns, OTHER_CODE, SHADOW_BEFORE, STATE } from "./work-gate-other-scopes-concurrent.test.support.ts";
 import type { Answer, Call, RefusalOf, RunFunction, ThrownGhError } from "./work-gate-other-scopes-concurrent.types.ts";
 
 /** The fake code host the reads are served by: `beforeEach` gives each test a new one. */

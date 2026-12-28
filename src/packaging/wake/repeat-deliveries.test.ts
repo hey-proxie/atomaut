@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { CLEAR_SETTLE_MS,CLEAR_TIMEOUT_MS, clearContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
+import { CLEAR_SETTLE_MS, CLEAR_TIMEOUT_MS, clearContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { noSettle } from "./stand-ins-fixture.ts";
 
 test("clearContext reports a refusal rather than throwing, and null on success", () => {

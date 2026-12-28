@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-import { HOME_PROJECT, oneFolder,ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
+import { HOME_PROJECT, oneFolder, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import type { HomeProject } from "../project/project-config.types.ts";
 import { causesOf, declareCause, declaredCauses, GROUPS, profilesOf } from "./cause-shape.ts";
 export { CauseDeclarationRefusal, causesOf, declareCause, declaredCauses, GROUPS, profilesOf } from "./cause-shape.ts";

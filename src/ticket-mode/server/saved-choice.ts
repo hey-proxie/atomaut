@@ -1,7 +1,7 @@
 /**
  * The saved model and effort choice: the rule each part is held to, the route that changes it, and the file it is written to.
  */
-import { mkdirSync,renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { Json } from "../board-routes/local-http.types.ts";

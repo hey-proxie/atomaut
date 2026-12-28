@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync,rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import type { LabelRow, SampleLike, ScoreLike } from "./triage-sample.types.ts";
-import { allocate, BAR, COST, drawTriageSample, loadLabels, main,MANAGERS, NO_CAUSE, parseArguments, renderPrompt, renderProvenance, renderScore, renderSheet, scoreTriage, SHOWN, WEEK2_BAR } from "./triage-sample-program.ts";
+import { allocate, BAR, COST, drawTriageSample, loadLabels, main, MANAGERS, NO_CAUSE, parseArguments, renderPrompt, renderProvenance, renderScore, renderSheet, scoreTriage, SHOWN, WEEK2_BAR } from "./triage-sample-program.ts";
 
 /**
  * The marker count alone would pass on an empty sheet, so the facts on the rows are pinned too. The CLI reads the last seven days from now when given no `--from` or `--to`, which holds none of the fixture's events once the clock has moved past them.

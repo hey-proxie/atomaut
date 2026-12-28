@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
-import { createTelegramProvider as create, MAX_PARTS, REQUEST_TIMEOUT_MS, splitText,TELEGRAM_MAX_MESSAGE, TelegramSendError } from "./send.ts";
+import { createTelegramProvider as create, MAX_PARTS, REQUEST_TIMEOUT_MS, splitText, TELEGRAM_MAX_MESSAGE, TelegramSendError } from "./send.ts";
 import type { AsyncAction, DeadlineCall, HarnessOptions, SendFetchInit, SendReply, ThrownBy } from "./send.types.ts";
 
 /**

@@ -23,7 +23,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withFieldAt } from "../fixtures/document-edits.ts";
 import type { Job, Step, StepPredicate, StepsEdit, Workflow, WorkflowEdit, WorkflowMutant } from "./ui-asset.types.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";
-import { type History,memoryHistory, releaseOnTopOf, tagsThatAreNoRelease } from "./ui-asset-releases.test.support.ts";
+import { type History, memoryHistory, releaseOnTopOf, tagsThatAreNoRelease } from "./ui-asset-releases.test.support.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (path: string): string => readFileSync(`${REPO}${path}`, "utf8");

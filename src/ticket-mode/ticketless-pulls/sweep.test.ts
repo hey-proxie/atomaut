@@ -17,7 +17,7 @@ import { MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "../pr-state-machine/pr-state
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
 import { syncTicketlessPulls } from "./sweep.ts";
-import type { AsyncRun, BlockedOptions,LineTake, OpenPullUrlsStub, RerunRunsStub, Restore, TestBoard, World } from "./sweep.types.ts";
+import type { AsyncRun, BlockedOptions, LineTake, OpenPullUrlsStub, RerunRunsStub, Restore, TestBoard, World } from "./sweep.types.ts";
 
 const MIN = 60_000;
 const NOW = 1_764_950_000_000;

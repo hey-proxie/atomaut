@@ -9,7 +9,7 @@ import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
-import { movedRepositoryNamed, movedRepositoryOfRepository,owningConnection } from "./owning-board.ts";
+import { movedRepositoryNamed, movedRepositoryOfRepository, owningConnection } from "./owning-board.ts";
 import type { Elsewhere, Ownership, RepositoryOwner } from "./repository-owner.types.ts";
 
 /**

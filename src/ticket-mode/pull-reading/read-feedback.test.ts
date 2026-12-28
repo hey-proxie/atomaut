@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createFakeCodeHost, type FakePull,fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import { createFakeCodeHost, type FakePull, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
 import type { FilteredRead } from "./read-feedback.types.ts";

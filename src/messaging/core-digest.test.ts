@@ -5,7 +5,7 @@ import { appendFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import type { FullHour } from "./core-digest.types.ts";
-import { harness, HOUR, incident, MINUTE, request,START } from "./core-fixture.ts";
+import { harness, HOUR, incident, MINUTE, request, START } from "./core-fixture.ts";
 
 async function tickThenWait(run: ReturnType<typeof harness>, events: unknown[]) {
   await run.tick(events);

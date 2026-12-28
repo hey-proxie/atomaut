@@ -11,7 +11,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
-import { readReviewerMemory, realOriginRun,reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { readReviewerMemory, realOriginRun, reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { STALL_LOOK_MS } from "../server/feedback-sweeps.ts";
 import type { BoardSetup, EndedTurn, Pane, Rereviewed } from "./first-attempt.types.ts";
 

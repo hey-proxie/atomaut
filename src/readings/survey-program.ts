@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { rows } from "../plugins/rows.ts";
 import type { ExitStatusCause, GhTask, GrepTask, MessageCause, ReadTask, Result, RunCommand, RunGhOptions, RunGrepOptions, RunReadOptions, SurveyOptions, Task } from "./survey.types.ts";

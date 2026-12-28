@@ -13,7 +13,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { testEach } from "../lib/test-each.ts";
 import {
-closedRowOf, evaluateOne, idOf, installSkill, main, parseRequire, RECORDED_DIR, REVIEWER_EFFORT, REVIEWER_MODEL, score,   SETS, SKILL_SOURCE, verdictOf,
+  closedRowOf, evaluateOne, idOf, installSkill, main, parseRequire, RECORDED_DIR, REVIEWER_EFFORT, REVIEWER_MODEL, score, SETS, SKILL_SOURCE, verdictOf,
 } from "./review-eval.ts";
 import type { EvalDependencies, EvalPr, Label, RecordingDependencies, Result, ReviewerFunction, ReviewerWordsRequest, ReviewRequest, SeenReview } from "./review-eval.types.ts";
 

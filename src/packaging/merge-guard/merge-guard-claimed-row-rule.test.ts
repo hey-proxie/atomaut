@@ -6,9 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-applyAllowClaimedClose,
-claimedCloseCoveredBy,   closingClaimReasons, } from "../../merge-guard/claimed-row-rule.ts";
+import { applyAllowClaimedClose, claimedCloseCoveredBy, closingClaimReasons } from "../../merge-guard/claimed-row-rule.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 
 const CLOSES_CLAIMED = [{ number: 237, title: "example row", labels: ["in-progress", "session:worker-judge", "started"] }];

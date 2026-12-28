@@ -7,7 +7,7 @@ import { factOf } from "../lib/unreadable.ts";
 import type { Unreadable } from "../lib/unreadable.types.ts";
 import { delegates, rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
-import { type ApprovalFacts,approvalFactsOf } from "../ticket-port/approval-reads.ts";
+import { type ApprovalFacts, approvalFactsOf } from "../ticket-port/approval-reads.ts";
 import type { GhRunner, LookedUpCheckRun } from "./index.types.ts";
 import type { ClosingIssue, LookupRead, RecentClosesPr } from "./lookups.types.ts";
 

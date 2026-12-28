@@ -13,7 +13,7 @@ import { retroEvidence } from "./evidence.ts";
 import { LESSON_TTL_MS, LESSONS_MAX, lessonsDirectory, lessonsPath, mergeLessons, readLessons, writeLessons } from "./lessons-store.ts";
 import type { Lesson } from "./lessons-store.types.ts";
 import type { Board, BoardOptions, LessonSpec, PromptReply } from "./retro.types.ts";
-import { askClaude, claudeArguments,RETRO_ENV, retroStatePath, retroSweep } from "./retro-job.ts";
+import { askClaude, claudeArguments, RETRO_ENV, retroStatePath, retroSweep } from "./retro-job.ts";
 import type { RetroDependencies } from "./retro-job.types.ts";
 import { PERSONS_STEPS, proposalsOf, retroPrompt } from "./retro-prompt.ts";
 

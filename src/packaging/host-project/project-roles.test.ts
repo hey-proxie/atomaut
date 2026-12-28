@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { CAUSES, parseProjectCauseModule,PROFILES, TOOL_CAUSE_DECLARATIONS } from "../../failures/cause-declaration.ts";
+import { CAUSES, parseProjectCauseModule, PROFILES, TOOL_CAUSE_DECLARATIONS } from "../../failures/cause-declaration.ts";
 import { CauseDeclarationRefusal, causesOf, declareCause, declaredCauses, GROUPS, profilesOf } from "../../failures/cause-shape.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { testEach } from "../../lib/test-each.ts";

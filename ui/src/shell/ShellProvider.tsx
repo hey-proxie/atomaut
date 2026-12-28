@@ -4,7 +4,7 @@ import { chosenProject, projectCounts } from "../../../src/ticket-mode/board-vie
 import { chosenConnection } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { ANYONE, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { Answer } from "../api/answer.types.ts";
-import { type Client,createClient } from "../api/client.ts";
+import { type Client, createClient } from "../api/client.ts";
 import { isQueueEmpty } from "../api/emptiness.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
 import type { Fetch } from "../api/request.types.ts";
@@ -17,7 +17,8 @@ import { NO_WRITERS, useWriterRuns } from "../new-ticket/use-writer-runs.ts";
 import { NO_UPDATE } from "../updating/update-model.ts";
 import { useUpdate } from "../updating/use-update.ts";
 import {
-  ALL_GOALS_ID, contextParentsOf, goalEntries, goalShown, isLive, mergedTickets, MY_TICKETS, ofPicked, pickedProject, pickerEntries, projectRead, runningCount, scopeOf, ticketsInScope, ticketsView, unreachableOf,
+  ALL_GOALS_ID, contextParentsOf, goalEntries, goalShown, isLive, mergedTickets, MY_TICKETS, ofPicked, pickedProject, pickerEntries, projectRead, runningCount, scopeOf,
+  ticketsInScope, ticketsView, unreachableOf,
 } from "./shell-model.ts";
 import type { CheckNow, ChoicesInputs, ChooseProject, ChooseScope, ConnectionPollsInputs, ConnectionReadsProps, ConnectionSwitcher, DerivedInputs, Listing, ListingRead, ListingSetter, PicksInputs, RetryRead, SetConnectionName, ShellProviderProps, ShellValue, TicketsOfInputs } from "./ShellProvider.types.ts";
 import { browserStorage, CONNECTION_MEMORY, PROJECT_MEMORY, recalled, remembered } from "./storage.ts";

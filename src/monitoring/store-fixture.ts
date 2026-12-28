@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { after } from "node:test";
@@ -12,7 +12,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { writeStoreFiles } from "./install-program.ts";
+import { refreshAlertRules } from "./alert-rules/refresh-alert-rules.ts";
+import { defaultPlace, PROJECT, writeStoreFiles } from "./install-program.ts";
 import { expectedRuns, missedRunRules } from "./render.ts";
 import type { Line } from "./replay-fixture.types.ts";
 import type { Alert, AlertsAnswer, Holds, ListeningPort, Store } from "./store-fixture.types.ts";
@@ -45,8 +46,11 @@ export async function startStore(): Promise<Store> {
   return store;
 }
 
-/** Whether `url` answers with a success status. */
-async function isAnswering(url: string): Promise<boolean> {
+/**
+ * Whether `url` answers with a success status.
+ * @param url the address that is asked
+ */
+export async function isAnswering(url: string): Promise<boolean> {
   const response = await fetch(url);
   return response.ok;
 }
@@ -124,4 +128,21 @@ export async function firingAlerts(store: Store): Promise<Alert[]> {
   const response = await fetch(`${store.grafana}/api/prometheus/grafana/api/v1/alerts`, { headers: { authorization: store.authorization } });
   const { data } = (await response.json()) as AlertsAnswer;
   return data.alerts.filter((alert) => !/^(normal|pending)/i.test(alert.state));
+}
+
+/**
+ * Delivers the alerting files of `release` to `store` as an update's upkeep step does, with `docker` told the test's own project and not the installed one.
+ * @param store the running store
+ * @param release the folder that stands for the release's alerting files
+ */
+export function updateAlertRules(store: Store, release: string): void {
+  const place = { ...defaultPlace(temporaryDirectory("alert-rules-home-")), dir: store.dir };
+  mkdirSync(place.unitDir, { recursive: true });
+  writeFileSync(join(place.unitDir, "monitoring-vector.service"), "unit");
+  refreshAlertRules({ place, seams: { release, docker: dockerOfTheTest, say: () => {} } });
+}
+
+function dockerOfTheTest(words: readonly string[]): string {
+  const arguments_ = words.map((word) => (word === PROJECT ? project : word));
+  return execFileSync("docker", arguments_, { encoding: "utf8", stdio: "pipe" });
 }

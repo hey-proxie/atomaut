@@ -6,7 +6,7 @@
  */
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { ANSWER_TIMEOUT_MS, askClaude, percent } from "../decisions/auto-answer.ts";
-import type { Decided,Source } from "../decisions/auto-answer.types.ts";
+import type { Decided, Source } from "../decisions/auto-answer.types.ts";
 import { recordDecision } from "../decisions/decision-route.ts";
 import { decisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
@@ -15,10 +15,10 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { sourcesOf } from "../pool-settle/pool-auto-answer.ts";
-import { isPlanUnreadable,planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
+import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { recordAnswer, recordAutoAnswer } from "../queue/queue-answer.ts";
-import { type Entry,find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { decisionVerdict } from "../reviewer-port/reviewer-port.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";

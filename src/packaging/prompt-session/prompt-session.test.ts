@@ -11,21 +11,21 @@
  * Both sides of the refusal threshold are pinned, because an off-by-one would refuse the ninth report anybody sends.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync,readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { attributed,
-clearThenPrompt as settlingClearThenPrompt, DEEP_QUEUE,   deepQueueRefusal,   deliveredText,EXIT, NEEDS_DECISION_FLAG, promptable, queueable, queueDepth,
-queueDepthNote, queueOrLose, resolveSender, senderName }
-  from "../../sessions/prompt-session-program.ts";
+import {
+  attributed, clearThenPrompt as settlingClearThenPrompt, DEEP_QUEUE, deepQueueRefusal, deliveredText, EXIT, NEEDS_DECISION_FLAG, promptable, queueable, queueDepth,
+  queueDepthNote, queueOrLose, resolveSender, senderName,
+} from "../../sessions/prompt-session-program.ts";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { handoffOrder } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
 import { readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { readLoadedRules } from "../documentation/rules-files.ts";
 import type { QuietRun, RunBody, StderrCapture } from "../index.types.ts";
-import type { AgedOrderQueue,ClearThenPromptCall, StderrStream, TemporaryDirectoryBody } from "./prompt-session.types.ts";
+import type { AgedOrderQueue, ClearThenPromptCall, StderrStream, TemporaryDirectoryBody } from "./prompt-session.types.ts";
 /**
  * A test that is not about the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay.
  */

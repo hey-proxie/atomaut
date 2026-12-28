@@ -46,7 +46,7 @@ import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
 import { whichOn } from "../onboard.ts";
 import { directoryOf, replaceFile } from "../shell-command/directory-command.ts";
 import type { AgentRow, CollectedWork, Expected, JudgedRun, Judgement, Observation, RunState, ScratchCheck, ServeReport, StandInWorkspace } from "./herdr-restart-check.types.ts";
-import { asked, awaitAnswer, CheckFailed, isReadyWithin, LOOK_MS, poolHerdr, prepare, reasonOf,refusalFrom, restartUnit, runProgram, scratchIn, STARTED, startUnit, stopUnit, unitStart } from "./herdr-restart-scratch.ts";
+import { asked, awaitAnswer, CheckFailed, isReadyWithin, LOOK_MS, poolHerdr, prepare, reasonOf, refusalFrom, restartUnit, runProgram, scratchIn, STARTED, startUnit, stopUnit, unitStart } from "./herdr-restart-scratch.ts";
 import type { RestartCheckSeams, Scratch } from "./herdr-restart-scratch.types.ts";
 import type { ScratchResult } from "./herdr-scratch.types.ts";
 

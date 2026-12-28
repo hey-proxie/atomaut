@@ -9,7 +9,7 @@ import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import { countFix, interventionsView } from "../queue/interventions.ts";
 import type { InterventionsView } from "../queue/interventions.types.ts";
-import { pauseQueue, queuePublish, resumeQueue,setMax } from "../queue/queue-transitions.ts";
+import { pauseQueue, queuePublish, resumeQueue, setMax } from "../queue/queue-transitions.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { mintTerminalCode } from "../remote-access/terminal-pair.ts";
 import type { Board } from "./board-types.types.ts";

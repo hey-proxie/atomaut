@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { createTailscale, freshState } from "../../../plugins/tailscale/stub-program.ts";
 import { onboard, type OnboardDependencies } from "../onboard.ts";
-import { hostOf, onboardWorld, options, seedExposure,STACK_LISTED, stackDependencies, trimmed } from "./onboard-world-fixture.ts";
+import { hostOf, onboardWorld, options, seedExposure, STACK_LISTED, stackDependencies, trimmed } from "./onboard-world-fixture.ts";
 
 test("A11-160: onboard runs the code host plugin's step, which installs the stacking extension for the workers' account when it is missing, and says so", async () => {
   const { deps: onboardDependencies, repo, printed, calls, workers } = stackDependencies({ status: 0, stdout: "", stderr: "" });

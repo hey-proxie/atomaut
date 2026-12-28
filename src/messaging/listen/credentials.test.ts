@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 
 import type { Answered } from "../answers.types.ts";
 import type { NoticeMessage } from "./index.types.ts";
-import { CHAIRMAN, core, createConverse, createFakeProvider, createForwarder,messageUpdate, recordingQueue } from "./listen-fixture.test.support.ts";
+import { CHAIRMAN, core, createConverse, createFakeProvider, createForwarder, messageUpdate, recordingQueue } from "./listen-fixture.test.support.ts";
 
 const FAKE_VALUE = "zq-fake-value-0";
 const MIXED = "Aq9Zx7Lm2Kp4Vb8Nc3Jd5Hs6";

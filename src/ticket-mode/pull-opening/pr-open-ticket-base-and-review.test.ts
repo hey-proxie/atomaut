@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { EXIT_NOTHING_SENT,main } from "../../pulls/pr-open.ts";
+import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { type TicketSource } from "../ticket-source/source.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "./local-review-record.ts";
 import type { TextReader } from "./local-review-record.types.ts";
 import { readTicketContext } from "./pr-open-ticket.ts";
 import type { ContextMarks } from "./pr-open-ticket-base-and-review.types.ts";
-import { BODY, BRANCH, gitFor, KEY, open,ticket, TREE } from "./pr-open-ticket-fixture.ts";
+import { BODY, BRANCH, gitFor, KEY, open, ticket, TREE } from "./pr-open-ticket-fixture.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());

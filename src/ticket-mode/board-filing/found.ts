@@ -21,7 +21,7 @@ import { TEXT_CHARS, TITLE_CHARS } from "../board-routes/tracker-write-route.ts"
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { escalationItem } from "../decisions/escalation.ts";
 import { isSeverity, SEVERITIES } from "./drain-order.ts";
-import type { CodedError, EntryRead, FoundRead, Mark, MarksRead,RunFileRead, Single, Step, Unreadable } from "./found.types.ts";
+import type { CodedError, EntryRead, FoundRead, Mark, MarksRead, RunFileRead, Single, Step, Unreadable } from "./found.types.ts";
 
 /** The file's name in a ticket's folder. */
 export const FOUND_FILE = "found-on-path.json";

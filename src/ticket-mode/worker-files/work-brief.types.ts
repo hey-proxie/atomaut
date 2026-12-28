@@ -6,7 +6,7 @@ import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts"
 import type { ReleasedWait } from "../queue/queue-blocker-wait.types.ts";
 import { type Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
-import { type Blocker, type Keywords,type Ticket } from "../ticket-source/source.ts";
+import { type Blocker, type Keywords, type Ticket } from "../ticket-source/source.ts";
 import type { CommentsRead } from "../ticket-source/ticket-comments.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { ParentTicket } from "./brief-sections.types.ts";

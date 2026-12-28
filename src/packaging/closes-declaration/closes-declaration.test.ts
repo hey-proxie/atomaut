@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { closesDeclarationReport,extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { closesDeclarationReport, extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 
 test('extractClosesDeclaration: THE ISSUE\'S OWN FIXTURE -- "Closes #451" -> closes [451]', () => {
   assert.deepEqual(extractClosesDeclaration("Closes #451"), { kind: "closes", numbers: [451] });

@@ -147,7 +147,7 @@ test("#790: THE LEDGER REF NAMES THE EPISODE: stable while the role stays silent
 
 const baseHost = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
 const APPS = (roles: string[]) => ({ identity: Object.fromEntries(roles.map((role) => [role, {
-  mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...((role === "workers") && { installationId: "777" }),
+  mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...(role === "workers" && { installationId: "777" }),
 }])) });
 /**
  * A scratch `host.json` (never the live one) with the declared app roles, its account directories under `root`.

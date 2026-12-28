@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { parityOwner, reviewerInstance, reviewerInstanceNumber, reviewerSeat, seatName, subjectMention,subjectRef }
+import { parityOwner, reviewerInstance, reviewerInstanceNumber, reviewerSeat, seatName, subjectMention, subjectRef }
   from "../../review/review-attribution.ts";
 import { codeRepositoryOf } from "../../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { isReviewerOrder } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";

@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { inBuildReason, lookupHeldRows, lookupOpenPrReviewHealth, OPEN_PR_LIMIT,unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
-import { dependenciesOf, fakeWorld, HELD_BODY, heldRow, proposedRow,pullOf, REFUSED_HEAD, refusedPr } from "./own-pr-health-fixture.ts";
+import { inBuildReason, lookupHeldRows, lookupOpenPrReviewHealth, OPEN_PR_LIMIT, unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
+import { dependenciesOf, fakeWorld, HELD_BODY, heldRow, proposedRow, pullOf, REFUSED_HEAD, refusedPr } from "./own-pr-health-fixture.ts";
 import type { ReviewedPull } from "./review-refusal.types.ts";
 
 afterEach(() => forgetActivation());
@@ -110,7 +110,7 @@ function reviewWorld(state: "OPEN" | "MERGED" | "CLOSED" = "OPEN") {
 
 test("#2126/#2316: with no pull request CHANGES_REQUESTED the review-health read is exactly ONE call", () => {
   const world = fakeWorld();
-  for (const number of [2107, 2108, 2109]) pullOf(world, number, { headRefOid: REFUSED_HEAD, ...((number === 2109) && { reviewDecision: "APPROVED" }) });
+  for (const number of [2107, 2108, 2109]) pullOf(world, number, { headRefOid: REFUSED_HEAD, ...(number === 2109 && { reviewDecision: "APPROVED" }) });
   const health = lookupOpenPrReviewHealth(dependenciesOf(world));
   assert.deepEqual(world.calls.map((call) => call.split(" ", 1)[0]), ["openPullReviewsOf"], "one read of the queue and no read of any commits");
   assert.equal(health?.length, 3);

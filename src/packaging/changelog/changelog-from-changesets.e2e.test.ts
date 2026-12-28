@@ -11,7 +11,7 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { importHistory } from "../fixtures/git-history.ts";
 import type { HistoryCommit } from "../fixtures/git-history.types.ts";
 import type { PackageVersionManifest } from "./changelog-from-changesets.e2e.types.ts";
-import { changelogProblems, CHANGESET_BIN, changesetSummaries,CONFIG, LAST_TAG_SECTION, LAST_TAG_VERSION, NEXT_VERSION, PACKAGE_NAME, REPO } from "./changelog-reading-fixture.ts";
+import { changelogProblems, CHANGESET_BIN, changesetSummaries, CONFIG, LAST_TAG_SECTION, LAST_TAG_VERSION, NEXT_VERSION, PACKAGE_NAME, REPO } from "./changelog-reading-fixture.ts";
 
 const SCRATCH = temporaryDirectoryForFile("changelog-from-changesets-");
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };

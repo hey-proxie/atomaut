@@ -4,7 +4,7 @@
  */
 import { expect } from "@rstest/core";
 
-import { makeFileDirectory,RUN_ROOT_ENV } from "./private-temporary.ts";
+import { makeFileDirectory, RUN_ROOT_ENV } from "./private-temporary.ts";
 
 const { testPath } = expect.getState();
 if (!testPath) throw new Error("private-tmp-setup: rstest gave this setup file no test path, so the file cannot be given its own TMPDIR");

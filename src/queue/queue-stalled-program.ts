@@ -5,17 +5,16 @@
 import { execFileSync } from "node:child_process";
 
 import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "../ci/newest-check-run.ts";
-import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { outsideArmOn } from "../pulls/arm-pr-program.ts";
 import type { GitRunner } from "./index.types.ts";
 import type {
-  AgeAgainstThreshold, ArmedPr, ArmedPrCheckInput,
-ConflictFinding, ExamineResult, FailedGateInput, FailedGateVerdict, FailedGitCall,
-  FindingSinks, GateRunsInput, HeadDateRunner, MergeTreeConflict, NeverScheduledInput, PrCheckInput, PrFinding, QueuedPr,
-StalledInput,   StallVerdict, SupersedingGateVerdict, SupersessionInput, SupersessionVerdict, } from "./queue-stalled.types.ts";
+  AgeAgainstThreshold, ArmedPr, ArmedPrCheckInput, ConflictFinding, ExamineResult, FailedGateInput, FailedGateVerdict, FailedGitCall, FindingSinks, GateRunsInput, HeadDateRunner,
+  MergeTreeConflict, NeverScheduledInput, PrCheckInput, PrFinding, QueuedPr, StalledInput, StallVerdict, SupersedingGateVerdict, SupersessionInput, SupersessionVerdict,
+} from "./queue-stalled.types.ts";
 /**
  * A lookup that failed exits CANNOT_ASK, which is inconclusive and never read as fine.
  */

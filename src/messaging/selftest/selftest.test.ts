@@ -13,7 +13,7 @@ import { defaultLedgerPath } from "../ledger/state.ts";
 import { measure } from "./measure-program.ts";
 import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, scratch, START, take, WORKING } from "./selftest.test.support.ts";
 import { createRecorder, isMessagingChange, judge, judgeWaiting, main, readState, RETRY_AFTER_MS, selftestDue, selftestPaths, sendSelftest, TAKEN_WITHIN_MS, tickSelftest, worthAChild } from "./selftest.ts";
-import type { FakePortOptions, QueueLoad,SeatLabel, TypedLine } from "./selftest.types.ts";
+import type { FakePortOptions, QueueLoad, SeatLabel, TypedLine } from "./selftest.types.ts";
 
 after(() => rmSync(scratch, { recursive: true, force: true }));
 

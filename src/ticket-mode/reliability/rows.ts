@@ -1,6 +1,6 @@
 // @ts-check
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
-import { doesBreach,FIGURE_NAMES, readFigure, sayReading, saySpec } from "./figures.ts";
+import { doesBreach, FIGURE_NAMES, readFigure, sayReading, saySpec } from "./figures.ts";
 import type { ReliabilityRow } from "./rows.types.ts";
 import { doesOweReopen } from "./watch.ts";
 import type { Watch } from "./watch.types.ts";
@@ -43,16 +43,11 @@ function rowOf(watch: Watch, figures: HealthFigures | null): ReliabilityRow {
 function standing(watch: Watch): string {
   const end = watch.spec === null || watch.began === undefined ? "" : `, the window ends ${iso(watch.began + watch.spec.windowMs)}`;
   switch (watch.state) {
-    case "open": { return openStanding(watch);
-    }
-    case "watching": { return watch.began === undefined ? "closed, waiting for its fix to be installed on this host" : `watched since ${iso(watch.began)}${end}`;
-    }
-    case "breached": { return `breached at ${iso(watch.breach?.reading.at ?? 0)}, to be reopened by the board`;
-    }
-    case "reopened": { return `reopened by the board at ${iso(watch.reopenedAt ?? 0)}, ${watch.commented === true && watch.queued === true ? "readings posted and queued" : "its comment or its place on the queue is still to do"}`;
-    }
-    case "held": { return "held";
-    }
+    case "open": { return openStanding(watch); }
+    case "watching": { return watch.began === undefined ? "closed, waiting for its fix to be installed on this host" : `watched since ${iso(watch.began)}${end}`; }
+    case "breached": { return `breached at ${iso(watch.breach?.reading.at ?? 0)}, to be reopened by the board`; }
+    case "reopened": { return `reopened by the board at ${iso(watch.reopenedAt ?? 0)}, ${watch.commented === true && watch.queued === true ? "readings posted and queued" : "its comment or its place on the queue is still to do"}`; }
+    case "held": { return "held"; }
   }
 }
 

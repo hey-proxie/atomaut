@@ -3,14 +3,14 @@
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { checkRegion, EXIT_NOTHING_SENT,main, outsideRegionDeclarations, REGION_EXEMPT, standingAgainstRegion }
+import { checkRegion, EXIT_NOTHING_SENT, main, outsideRegionDeclarations, REGION_EXEMPT, standingAgainstRegion }
   from "../../pulls/pr-open.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { Drive, RegionDriveOptions, ReplayCase } from "./pr-open-region.types.ts";

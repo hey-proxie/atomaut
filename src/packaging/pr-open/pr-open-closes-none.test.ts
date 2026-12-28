@@ -3,14 +3,14 @@
  * Claim records come from the real writer, `claimRecordComment`, so a change to the record's format reaches this test rather than a hand-copied string.
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
-import { type ClaimedRow, type ClaimedRows,lookupClaimedRowsOfTrackers } from "../../closes-mismatch-check-program.ts";
+import { type ClaimedRow, type ClaimedRows, lookupClaimedRowsOfTrackers } from "../../closes-mismatch-check-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { EXIT_NOTHING_SENT,main } from "../../pulls/pr-open.ts";
+import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
 import { claimRecordComment } from "../../row-claim-program.ts";
 import type { Drive, DriveOptions } from "./pr-open-closes-none.types.ts";
 

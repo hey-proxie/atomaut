@@ -13,7 +13,7 @@ import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { PLAN_DIR } from "../../worker-files/worker-files.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf, runPlace, update } from "../pool-state.ts";
-import type { AttachAmended, CapSettled, EndedRead,TicketWaitRead } from "./pool-cap.types.ts";
+import type { AttachAmended, CapSettled, EndedRead, TicketWaitRead } from "./pool-cap.types.ts";
 
 
 /**

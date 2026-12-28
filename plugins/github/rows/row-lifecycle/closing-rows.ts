@@ -4,7 +4,7 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import type { ClaimedRowsPage, PullHeadRead, WorkerStateRow } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
 import type { LabelName, RepositoryRowArguments, RowsHelpersOf, RowsRunners, RunCarrying } from "../index.types.ts";
-import { buildRowOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber,mergedPullClosingOf } from "../pulls/closing-pull-reads.ts";
+import { buildRowOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber, mergedPullClosingOf } from "../pulls/closing-pull-reads.ts";
 import { withOwnRun } from "../with-own-run.ts";
 import { closedRowPageOf } from "./closed-row-page.ts";
 import type { AddBlockedByEdgeArguments, AddSubIssueToArguments, ClaimedRowsWithCommentsArguments, CloseCompletedRowArguments, ClosingRows, ConsumerFileTextOfArguments, FileRowInMilestoneArguments, IssueViewRead, RowComment, RowNumberStateAndLabelsOfResult, RowStateAndLabelsOfResult, RowWithCommentsRead } from "./closing-rows.types.ts";

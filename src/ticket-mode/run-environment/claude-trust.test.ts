@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { trustSentence } from "../pane-screen/safety-prompt.ts";
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
-import { claudeConfigPath, defaultTrustDirectories, ensureTrusted, isTrustDirectories,isTrusted, isUnder, recordsFor, trustRoots, withTrusted } from "./claude-trust.ts";
+import { claudeConfigPath, defaultTrustDirectories, ensureTrusted, isTrustDirectories, isTrusted, isUnder, recordsFor, trustRoots, withTrusted } from "./claude-trust.ts";
 import type { TestConfig } from "./claude-trust.types.ts";
 import { defectSentence, isDefectSentence, pretrustDefect } from "./trust-defect.ts";
 

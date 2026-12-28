@@ -3,7 +3,7 @@
  * `Needs a person to merge: <why>`, and `pr:open` refuses the body that does not, with CI's own line: the board's card says the same the day the pull request is approved (`not-merging.ts`).
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { CI_BODY_REPORTS, FIRST_FLOW_FILE, FIRST_FLOW_FILES, firstMergeFlowReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";

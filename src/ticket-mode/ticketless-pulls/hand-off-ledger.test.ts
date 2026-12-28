@@ -7,7 +7,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { filedOnDayOf, HAND_OFF_FILE, handOffId, isHandedOffTo,isQuiet, kept, loadHandOffs, saveHandOffs, seen, withKey, withQueued, withRefusal } from "./hand-off-ledger.ts";
+import { filedOnDayOf, HAND_OFF_FILE, handOffId, isHandedOffTo, isQuiet, kept, loadHandOffs, saveHandOffs, seen, withKey, withQueued, withRefusal } from "./hand-off-ledger.ts";
 
 const NOW = 1_764_950_000_000;
 const URL = "https://github.com/a11ign/a11ign/pull/5782";

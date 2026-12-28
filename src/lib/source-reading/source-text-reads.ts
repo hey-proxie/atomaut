@@ -5,7 +5,7 @@
  * non-test file under its directory, sorted so the order is the same on every machine and every run. A pin on the module is then a pin on the
  * module's set of files, as `work-gate-source.ts` does for the gate, and a declaration, a slice or an occurrence count is found wherever it now lives.
  */
-import { existsSync, readdirSync,readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 

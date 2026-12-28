@@ -19,7 +19,7 @@ import { isLoaded, isOwnUpdaterJob, LABEL_NOT_LOADED } from "./service/launchd-c
 import { ServiceRefusal } from "./service/service-refusal.ts";
 import { areUpdatesMarkedOff, hasOldUnit, ioWeightWarning, isOldScheduleActive, oldUnitNames, serviceName, serviceState, unitProblem } from "./service/service-state.ts";
 import { oldUnitEnvironment } from "./service/service-state.ts";
-import { SERVICE_NAMES, type ServiceName,UPDATER } from "./service/service-types.ts";
+import { SERVICE_NAMES, type ServiceName, UPDATER } from "./service/service-types.ts";
 import type { UnitEnvironment } from "./service/unit-environment.types.ts";
 import { unitFor } from "./service/unit-files.ts";
 import { installUnit, startService, stopService } from "./service/unit-install.ts";
@@ -39,8 +39,8 @@ export type { ServiceName } from "./service/service-types.ts";
 export { SERVICE_NAMES, TOOL_SERVICES, UPDATER } from "./service/service-types.ts";
 export { keepRunsSlice, resetFailed } from "./service/systemd-control.ts";
 export { CLAUDE_ENV_LINE, CLAUDE_ENV_UNITS, unitFor } from "./service/unit-files.ts";
-export { didUnloadLaunchdService,prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService } from "./service/unit-install.ts";
-export { SERVICE_COMMANDS, servicePath, updateChannel, updateChannelPath,WATCHDOG_INTERVAL_SECONDS } from "./service/unit-programs.ts";
+export { didUnloadLaunchdService, prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService } from "./service/unit-install.ts";
+export { SERVICE_COMMANDS, servicePath, updateChannel, updateChannelPath, WATCHDOG_INTERVAL_SECONDS } from "./service/unit-programs.ts";
 export { UPDATE_INTERVAL_SECONDS } from "./tool-copy/tool-versions.ts";
 
 /**

@@ -23,7 +23,7 @@ import { logOf } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { isRestackedNote, memberNamedBy } from "../stacked-pulls/stack-restack.ts";
-import type { Below, FoundStacks, LogBaseQuery, MemberBelowQuery,PlacedPullInput, PlacedPulls, StackMember, UnplacedPull } from "./pool-found-stack.types.ts";
+import type { Below, FoundStacks, LogBaseQuery, MemberBelowQuery, PlacedPullInput, PlacedPulls, StackMember, UnplacedPull } from "./pool-found-stack.types.ts";
 
 /** A read for a pull request's base or files, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";

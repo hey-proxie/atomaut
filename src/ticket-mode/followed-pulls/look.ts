@@ -17,7 +17,7 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { BoardSignalKind } from "../board-signals/store.ts";
-import { loadSignals,setSignals } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
@@ -35,7 +35,7 @@ import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-b
 import { isBodyChangedSinceReview, isStillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import { isReviewPostedAt,reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import { isReviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { recordsOfPull, withoutUnacquired } from "../unacquired-jobs/pull.ts";
 import { waitSentences } from "../unacquired-jobs/words.ts";
 import type { Asked, AskedBody, FoundOf, HeldBody, RefusalInput, ReviewAsk, SayingAsk, SinceKey, SpentInput, StandingResult } from "./look.types.ts";
@@ -43,7 +43,7 @@ import { bodyActOf, problemWords, stateLine } from "./problem.ts";
 import type { FollowedRead } from "./problem.types.ts";
 import { watchQueue } from "./queue-requeue.ts";
 import { dropFollowed, keepLook, loadFollowed } from "./store.ts";
-import type { FollowedProblem,FollowedPull } from "./store.types.ts";
+import type { FollowedProblem, FollowedPull } from "./store.types.ts";
 
 /** How long after a refused start the same head is asked for again: 15 minutes. */
 export const RETRY_MS = 15 * 60_000;
@@ -154,7 +154,7 @@ function problemOf(context: PoolContext, pull: FollowedPull, { read, told, held 
   const causes = problemWords(read, told?.words ?? null);
   if (causes === null) return null;
   const words = held === null ? causes : `${causes}; ${held}`;
-  const act = told !== undefined && told.words === causes ? { act: told.act, ...((told.isWaiting === true) && { isWaiting: told.isWaiting }) } : bodyActOf(read, causes, pull.url);
+  const act = told !== undefined && told.words === causes ? { act: told.act, ...(told.isWaiting === true && { isWaiting: told.isWaiting }) } : bodyActOf(read, causes, pull.url);
   return { words, since: sinceOf(pull, { head: read.state.head, words }) ?? context.now(), ...act };
 }
 

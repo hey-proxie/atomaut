@@ -11,8 +11,8 @@ import { join } from "node:path";
 
 import type { ResolvedRunTicket, RunFiling } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
-import type { Filed, FiledKeysByRef, Filing, FilingPlan,IdsByRef, ReadyTicket } from "./file.types.ts";
-import type { KeyAndName,RelationsOf } from "./file.types.ts";
+import type { Filed, FiledKeysByRef, Filing, FilingPlan, IdsByRef, ReadyTicket } from "./file.types.ts";
+import type { KeyAndName, RelationsOf } from "./file.types.ts";
 import type { WithIds } from "./file.types.ts";
 import { ATTACH_DIR, attachmentProblem, isExistingKey } from "./tickets.ts";
 import type { WrittenTicket } from "./tickets.types.ts";

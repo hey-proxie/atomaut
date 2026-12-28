@@ -224,16 +224,11 @@ export function leakReport(leaks: Leak[]): string[] {
 
 function describeDetail(detail: EntryDetail): string {
   switch (detail.kind) {
-    case "vanished": { return `${detail.name}: vanished before it could be read`;
-    }
-    case "unreadable": { return `${detail.name}: unreadable (${detail.reason})`;
-    }
-    case "file": { return `${detail.name}: file, modified ${ago(detail.ageMs)} before the teardown`;
-    }
-    case "other": { return `${detail.name}: not a file or directory, modified ${ago(detail.ageMs)} before the teardown`;
-    }
-    case "directory": { return describeDirectory(detail);
-    }
+    case "vanished": { return `${detail.name}: vanished before it could be read`; }
+    case "unreadable": { return `${detail.name}: unreadable (${detail.reason})`; }
+    case "file": { return `${detail.name}: file, modified ${ago(detail.ageMs)} before the teardown`; }
+    case "other": { return `${detail.name}: not a file or directory, modified ${ago(detail.ageMs)} before the teardown`; }
+    case "directory": { return describeDirectory(detail); }
   }
 }
 

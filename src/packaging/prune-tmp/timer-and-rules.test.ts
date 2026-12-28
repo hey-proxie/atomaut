@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { directives,shipped } from "./timer-and-rules.test.support.ts";
+import { directives, shipped } from "./timer-and-rules.test.support.ts";
 
 test("A11-348: the report tallies thousands of young aged entries by reason instead of printing each", () => {
   const root = fresh("aged-tally");

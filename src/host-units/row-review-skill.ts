@@ -1,7 +1,7 @@
 /**
  * The row-review skill that `host:install` copies onto the agent host: where Codex reads it from, whether the installed copy is the shipped one, how it is installed, and the drift it reports.
  */
-import { chmodSync,mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { homeHostConfig } from "../host/host-config.ts";

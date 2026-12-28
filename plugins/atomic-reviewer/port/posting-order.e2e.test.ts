@@ -10,7 +10,7 @@ import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
-import { atomicReviewerPort,claiming, ghFor, H1, herdr, PR_URL } from "./port-fixture.ts";
+import { atomicReviewerPort, claiming, ghFor, H1, herdr, PR_URL } from "./port-fixture.ts";
 
 const INSTALLER = fileURLToPath(new URL("../../github/reviewer/install-reviewer-bin.sh", import.meta.url));
 const SHORT = H1.slice(0, 8);

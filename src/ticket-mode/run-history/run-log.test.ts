@@ -12,13 +12,13 @@ import { BATCH, endedOn } from "../pool/fixtures/run-setup-fixture.test.support.
 import { draftOfNbf1 } from "../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { dismiss, enqueue, type Outcome, type Queue,remove, retry } from "../queue/queue-entries-and-outcomes.ts";
+import { dismiss, enqueue, type Outcome, type Queue, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { recordPullHeads, recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { adoptCrashed } from "../queue/queue-readopt.ts";
 import { replan } from "../queue/queue-ticket-text.ts";
-import { batchPlanDone, checkRound, feedbackRound, finish, markResumed, markRunning, markStarting, MAX_FEEDBACK_ROUNDS,observe, park, planDone, publishDone, recordPullStates, respond } from "../queue/queue-transitions.ts";
+import { batchPlanDone, checkRound, feedbackRound, finish, markResumed, markRunning, markStarting, MAX_FEEDBACK_ROUNDS, observe, park, planDone, publishDone, recordPullStates, respond } from "../queue/queue-transitions.ts";
 import { GONE_LOGS_MAX, leftToAPersonBy, logEvent, logOf, markQueuedBy, RUN_LOG_MAX, shortReason } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { talk, talkFailed } from "../queue/talk.ts";

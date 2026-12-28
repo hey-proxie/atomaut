@@ -16,7 +16,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { EXIT, looksPoolRefused, refusalScope,runArmPr } from "../../pulls/arm-pr-program.ts";
+import { EXIT, looksPoolRefused, refusalScope, runArmPr } from "../../pulls/arm-pr-program.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { WorkflowFile, WorkflowGrants } from "./auto-arm-token.types.ts";
 

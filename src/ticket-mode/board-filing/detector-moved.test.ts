@@ -14,7 +14,7 @@ import type { Connection } from "../remote-access/connections.ts";
 import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
-import type { FiledBody,Options } from "./detector-moved.types.ts";
+import type { FiledBody, Options } from "./detector-moved.types.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";

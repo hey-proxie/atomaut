@@ -16,7 +16,7 @@ import type { Connection } from "../remote-access/connections.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { findingHash,FOUND_FILE } from "./found.ts";
+import { findingHash, FOUND_FILE } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
 import type { Options } from "./moved-repository.types.ts";

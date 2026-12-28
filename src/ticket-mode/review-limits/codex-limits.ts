@@ -3,7 +3,7 @@
  * The newest record by its own `timestamp` is the reading. Only the end of each file is read, and a half-written line is skipped. A file last written before the newest record found, and before the oldest
  * reading asked for, is not read: it can hold neither. Asynchronous, so it never holds the board's loop.
  */
-import { type FileHandle,open, readdir, stat } from "node:fs/promises";
+import { type FileHandle, open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 

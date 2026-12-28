@@ -9,7 +9,7 @@ import { appRolesOf, appsOfSettings, createWrapper, inputsOfSettings, wrapperIde
 import type { CalledCommand, Exec, RefusalExtras, WrapperWithOptions } from "./wrapper.types.ts";
 
 const PLACE: WrapperInputs["place"] = { binDir: "/opt/host/bin", tool: "/opt/agent-org", checkout: "/opt/project", stateEntry: (name: string) => `/opt/state/${name}` };
-const app = (role: string) => ({ mode: "github-apps" as const, appId: `id-${role}`, keyPath: `/opt/keys/${role}.pem`, ...((role === "workers") && { installationId: "777", slug: "acme-workers" }) });
+const app = (role: string) => ({ mode: "github-apps" as const, appId: `id-${role}`, keyPath: `/opt/keys/${role}.pem`, ...(role === "workers" && { installationId: "777", slug: "acme-workers" }) });
 const users = { mode: "user-accounts" as const };
 /**
  * Inputs whose declared Apps are `roles`, every other role on the person's account.

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseWaits,WAIT_STATES } from "../../holds/wait-condition.ts";
+import { parseWaits, WAIT_STATES } from "../../holds/wait-condition.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { promoteRefusalReason } from "../../row-file/roadmap-and-milestone-checks.ts";
 

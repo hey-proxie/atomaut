@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync,mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { OWNER_FILE,stampWorktree, whoseWorktree, worktreeOwner } from "../../worktree/worktree-owner-program.ts";
+import { OWNER_FILE, stampWorktree, whoseWorktree, worktreeOwner } from "../../worktree/worktree-owner-program.ts";
 
 /**
  * The project's checkout, whose worktrees the tests make.

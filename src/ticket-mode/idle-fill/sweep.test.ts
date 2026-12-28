@@ -10,7 +10,7 @@ import { logOf, markQueuedBy } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { IdleFillLedger } from "./ledger.types.ts";
-import { IDLE_FILL_ORIGIN,idleFillSweep } from "./sweep.ts";
+import { IDLE_FILL_ORIGIN, idleFillSweep } from "./sweep.ts";
 import type { IdleFillDependencies, TrackerListing, WorldOptions } from "./sweep.types.ts";
 
 const MINUTE = 60_000;

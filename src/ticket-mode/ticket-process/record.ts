@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import type { AllRecords, AsyncReading,BoardNote, LiveStatus, ProcessRecord, ProcessSpec, ProcessState, ProcessStatus, Reading } from "./record.types.ts";
+import type { AllRecords, AsyncReading, BoardNote, LiveStatus, ProcessRecord, ProcessSpec, ProcessState, ProcessStatus, Reading } from "./record.types.ts";
 
 /** A ticket's processes are on the disk and cannot be read. The message names the path and says why. */
 export class UnreadableRecord extends Error {

@@ -28,13 +28,11 @@ import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { forgetActivation } from "./plugins/active.ts";
 import type { Act, ClaimAttempt, ClaimTreeDependencies, LogWriter, MoveRecord, NotOnBoardRecord, ReasonRecord, RefusalRecord, SeenRecord, StatusMovedRecord, StatusReasonRecord } from "./row-claim.types.ts";
 import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
+import { BODY, CLAIM_DEPS, fakeGithub, FIRST_REPO, heldKeyedRow, noGh, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS } from "./row-claim/two-tracker-fake.ts";
 import {
-  BODY, CLAIM_DEPS, fakeGithub, FIRST_REPO, heldKeyedRow, noGh,
-ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS, } from "./row-claim/two-tracker-fake.ts";
-import {
-claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, labelSetForClaim, latestCheckFor,
-  moveProjectStatus,   NO_BOARD_DECLARED, recordCheck, recordConflict, type Tracker,
-trackerClaimRefusal, } from "./row-claim-program.ts";
+  claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, labelSetForClaim, latestCheckFor, moveProjectStatus, NO_BOARD_DECLARED,
+  recordCheck, recordConflict, type Tracker, trackerClaimRefusal,
+} from "./row-claim-program.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 
 test("POSITIVE: a claim and a decline in a declared keyed tracker, named as ADR 0040 decision 2 names them, are not refused", () => {
@@ -216,12 +214,12 @@ test("THE WIRING: `--tracker=` reaches the write through `claimOrDispatch` and `
   const source = ["row-claim-program.ts", "row-claim/claim-cli-commands.ts"].map((file) => readFileSync(resolve(here, file), "utf8")).join("\n");
   const between = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
   const claim = between("function claimOrDispatch(", "\n/**");
-  assert.match(claim, /\.\.\.\(tracker \? \{ tracker \} : \{\}\)/, "the claim's deps carry the tracker only when there is one");
+  assert.match(claim, /\.\.\.\(tracker && \{ tracker \}\)/, "the claim's deps carry the tracker only when there is one");
   assert.match(between("function runDispatchOrClaim(", "\n/**"), /tracker: trackerOfKey\(key\)/);
-  assert.match(between("function runDecline(", "\n/**"), /declineRow\(issueNumber, mySession, \{[^}]*\.\.\.\(tracker \? \{ tracker \} : \{\}\)/);
+  assert.match(between("function runDecline(", "\n/**"), /declineRow\(issueNumber, mySession, \{[^}]*\.\.\.\(tracker && \{ tracker \}\)/);
   assert.match(between("function trackerOfKey(", "\n}\n"), /if \(key === ""\) return undefined/, "the empty key is no tracker, so a first-tracker call is unchanged");
   assert.match(between("function runDispatchOrClaim(", "\n/**"), /claimCloneFor\(key, \{ branch, worktree \}\)[\s\S]*clone: cloned\.clone/);
-  assert.match(claim, /claimWithWorktree\(issueNumber, mySession, \{[^}]*claimDeps[^}]*\.\.\.\(clone === undefined \? \{\} : \{ clone \}\)/);
+  assert.match(claim, /claimWithWorktree\(issueNumber, mySession, \{[^}]*claimDeps[^}]*\.\.\.\(clone !== undefined && \{ clone \}\)/);
   assert.match(between("function runDeclineOrConflict(", "\n/**"), /runConflict\(issueNumber, rest, trackerKeyOf\(rest\)\)/);
 });
 

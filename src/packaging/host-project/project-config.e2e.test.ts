@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { type Declaration,judgePin } from "../../lib/test-runs/pin-ratchet.ts";
+import { type Declaration, judgePin } from "../../lib/test-runs/pin-ratchet.ts";
 import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
 import { filesCarryingTheLiteral } from "./project-config.test.support.ts";
 

@@ -5,7 +5,7 @@ import { checkedWords, isOldCheck, lastCheckOf } from "../../install/update/upda
 import type { StatusFile, UpdateStatus } from "../../install/update/update-safety.types.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { shareWords } from "../../ticket-mode/board-load/words.ts";
-import type { HostRead, PressureRead, ProcessorRead,ServiceRow } from "../../ticket-mode/board-routes/host-route.types.ts";
+import type { HostRead, PressureRead, ProcessorRead, ServiceRow } from "../../ticket-mode/board-routes/host-route.types.ts";
 import { amountWords, gbWords } from "../../ticket-mode/host-memory/words.ts";
 import { percentOf } from "../../ticket-mode/host-pressure/processor-use.ts";
 import { claudeSaid, limitsSaid } from "../../ticket-mode/review-limits/limit-words.ts";

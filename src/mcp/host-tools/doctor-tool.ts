@@ -6,7 +6,7 @@ import { actionTool } from "../action-tools.ts";
 import { detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { READ_ONLY } from "../read-tools.ts";
-import { DETAIL_SCHEMA, isDetailWanted,objectSchema } from "../tool-arguments.ts";
+import { DETAIL_SCHEMA, isDetailWanted, objectSchema } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { DoctorDependencies } from "./doctor-tool.types.ts";
 

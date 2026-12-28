@@ -1,7 +1,7 @@
 /**
  * Reads what a row's comment thread and labels say about its claim: the branch and worktree a claim recorded, and the session holding it.
  */
-import { CLAIM_LABEL, CLAIM_RECORD_MARKER,STARTED_LABEL } from "../claims/claim-labels.ts";
+import { CLAIM_LABEL, CLAIM_RECORD_MARKER, STARTED_LABEL } from "../claims/claim-labels.ts";
 import { claimedScopeOf } from "../claims/claim-scope.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
 import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
@@ -9,7 +9,7 @@ import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { ClaimCommentsWhere, ClaimedObjects, ClaimReadInputs, ClaimRecord, ClaimStatus, GhFailure } from "./claim-record-reading.types.ts";
-import { BRANCH_LABEL_PREFIX, CLAIM_RECORD_BRANCH, CLAIM_RECORD_NOTHING, CLAIM_RECORD_WORKTREE, claimGh,WORKTREE_LABEL_PREFIX } from "./claim-runners-and-vocabulary.ts";
+import { BRANCH_LABEL_PREFIX, CLAIM_RECORD_BRANCH, CLAIM_RECORD_NOTHING, CLAIM_RECORD_WORKTREE, claimGh, WORKTREE_LABEL_PREFIX } from "./claim-runners-and-vocabulary.ts";
 
 /**
  * Pure: the branch and worktree a row records, preferring the claim comment and falling back to a `branch:` or `worktree:` label written before the comment existed.

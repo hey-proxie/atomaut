@@ -1,6 +1,6 @@
 // @ts-check
 
-import { type FileHandle,open, readdir, readFile } from "node:fs/promises";
+import { type FileHandle, open, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 

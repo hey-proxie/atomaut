@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { type Baseline,BASELINE_FILE, checkMjsRatchet } from "@hey-proxie/toolchain/mjs-ratchet";
+import { type Baseline, BASELINE_FILE, checkMjsRatchet } from "@hey-proxie/toolchain/mjs-ratchet";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ScratchTreeInputs } from "./mjs-ratchet.types.ts";

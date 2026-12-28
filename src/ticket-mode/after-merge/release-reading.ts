@@ -5,7 +5,7 @@
 import { messageOf } from "../pool/pool-state.ts";
 import { isPastGrace, otherRepositoryOf } from "./installed.ts";
 import type { Merge } from "./installed.types.ts";
-import type { AskedAgain, AskedReleases, DueMerges, Released,ReleaseMemory, ReleaseReads } from "./release-reading.types.ts";
+import type { AskedAgain, AskedReleases, DueMerges, Released, ReleaseMemory, ReleaseReads } from "./release-reading.types.ts";
 
 /** A repository's releases, and a pull request's merge commit, are asked for at most this often. */
 export const RELEASES_EVERY_MS = 60_000;

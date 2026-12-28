@@ -2,14 +2,12 @@
  * An oracle that already passes is no oracle: it specifies no behaviour change, so a worker handed it can claim "done" having changed nothing, which is why the writer proves the tests fail on main before it promotes the row.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync,writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after,test } from "node:test";
+import { after, test } from "node:test";
 
-import {
-isSpecWriterFlagOn, proveTestsFail, readSpecWriterPrompt,   SPEC_WRITER_PROMPT_PATH, writeSpec,
-} from "./spec-writer.ts";
+import { isSpecWriterFlagOn, proveTestsFail, readSpecWriterPrompt, SPEC_WRITER_PROMPT_PATH, writeSpec } from "./spec-writer.ts";
 import type { HarnessOptions, PromotedSpec, PromptRefusal, ProofFailing, ProofRefused, SpecDraft } from "./spec-writer.types.ts";
 
 const RED = { exitCode: 1, output: "not ok 1 - a refused claim names the row\n  AssertionError: expected a reason, got null" };

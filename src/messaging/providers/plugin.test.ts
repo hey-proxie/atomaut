@@ -6,8 +6,8 @@ import { after, test } from "node:test";
 
 import { buildCatalog } from "../../plugins/registry.ts";
 import type { MessagingOn } from "../config.types.ts";
-import type { ManifestOptions, SpokenCapabilities,WireInit } from "./plugin.test.types.ts";
-import { isSpokenProvider, loadMessagingModule, messagingListener, messagingPluginDependencies,MessagingPluginRefusal, messagingProvider, pluginProviders, pluginSettingsOf } from "./plugin.ts";
+import type { ManifestOptions, SpokenCapabilities, WireInit } from "./plugin.test.types.ts";
+import { isSpokenProvider, loadMessagingModule, messagingListener, messagingPluginDependencies, MessagingPluginRefusal, messagingProvider, pluginProviders, pluginSettingsOf } from "./plugin.ts";
 import { SecretFileRefusal } from "./secret.ts";
 
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
