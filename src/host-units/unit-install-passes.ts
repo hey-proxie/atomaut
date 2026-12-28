@@ -103,10 +103,10 @@ export function upkeepSteps(dependencies: UnitsInstallDependencies = {}): Upkeep
 function monitoringSteps(dependencies: UnitsInstallDependencies): UpkeepStep[] {
   const { place, seams, store, dashboards } = dependencies.monitoring ?? {};
   return [
-    { name: "the monitoring rules", run: () => refreshRules({ place: place, seams: seams }) },
-    { name: "the store's settings", run: () => refreshStoreSettings({ place: place, seams: store }) },
+    { name: "the monitoring rules", run: () => refreshRules({ place, seams }) },
+    { name: "the store's settings", run: () => refreshStoreSettings({ place, seams: store }) },
     { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(place, seams) },
-    { name: "the dashboards", run: () => refreshDashboards({ place: place, seams: dashboards }) },
+    { name: "the dashboards", run: () => refreshDashboards({ place, seams: dashboards }) },
   ];
 }
 

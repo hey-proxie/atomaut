@@ -18,7 +18,7 @@ export type RefreshStoreSettingsOptions = Readonly<{ place?: Place; seams?: Part
 export type StoreFiles = Readonly<{ installed: string; beside: string; previous: string; owed: string; refused: string }>;
 
 /** One store whose settings are applied: where it is, its files and what they are applied through. */
-export type AppliedFile = Readonly<{ place: Place; files: StoreFiles; seams: StoreSettingsSeams }>;
+export type TargetStore = Readonly<{ place: Place; files: StoreFiles; seams: StoreSettingsSeams }>;
 
 /** A container of the store as Docker reports it. */
 export type ContainerState = Readonly<{ id: string; service: string; status: string; restarts: number }>;

@@ -12,7 +12,7 @@ import { composeArguments, defaultPlace } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { isStore } from "../project-dashboards/refresh-dashboards.ts";
 import type { ProcessFailure } from "../refresh.types.ts";
-import type { AppliedFile, ContainerState, RefreshStoreSettingsOptions, StoreFiles, StoreSettingsSeams } from "./store-settings.types.ts";
+import type { TargetStore, ContainerState, RefreshStoreSettingsOptions, StoreFiles, StoreSettingsSeams } from "./store-settings.types.ts";
 
 /** How long a recreated container is given to stop again before it is believed: `up` succeeds as soon as the process is started. */
 const SETTLE_MS = 10_000;
@@ -43,7 +43,7 @@ export function refreshStoreSettings({ place = defaultPlace(), seams = {} }: Ref
 }
 
 /** Applies the release's file to `store` when it differs from the installed one or an apply is owed. */
-function applyChanged(store: AppliedFile): void {
+function applyChanged(store: TargetStore): void {
   const { place, files, seams } = store;
   const release = readFileSync(seams.release, "utf8");
   const owed = existsSync(files.owed);
@@ -70,12 +70,12 @@ function storeFiles(directory: string): StoreFiles {
 }
 
 /** Whether Compose knows a container of `store`, stopped or not. An uninstall removes them and leaves the file, on a host that may ship to another store by now. */
-function hasContainers(store: AppliedFile): boolean {
+function hasContainers(store: TargetStore): boolean {
   return linesOf(store.seams.docker([...composeArguments(store.place), "ps", "--all", "--quiet"])).length > 0;
 }
 
 /** Throws what was said of `release` when `store` did not stay up on it before. A way back that did not finish is finished first. */
-function refuseAgain(release: string, store: AppliedFile): void {
+function refuseAgain(release: string, store: TargetStore): void {
   const { files } = store;
   if (!existsSync(files.refused)) return;
   const [hash, sentence] = readFileSync(files.refused, "utf8").split("\n", 2);
@@ -85,14 +85,14 @@ function refuseAgain(release: string, store: AppliedFile): void {
 }
 
 /** Puts `release` beside the installed file of `store`, has Compose check it and fetches its missing images, all while the old containers run. */
-function stage(release: string, store: AppliedFile): void {
+function stage(release: string, store: TargetStore): void {
   const { beside } = store.files;
   writeFileSync(beside, release);
   checkAndFetch(composeArguments(store.place, beside), store);
 }
 
 /** Has Compose, told the staged file by `compose`, check it and fetch its images through `seams`. A failure removes the staged file of `files`. */
-function checkAndFetch(compose: readonly string[], { files, seams }: AppliedFile): void {
+function checkAndFetch(compose: readonly string[], { files, seams }: TargetStore): void {
   try {
     seams.docker([...compose, "config", "--quiet"]);
     seams.docker([...compose, "pull", "--quiet", "--policy", "missing"]);
@@ -103,7 +103,7 @@ function checkAndFetch(compose: readonly string[], { files, seams }: AppliedFile
 }
 
 /** Puts the staged `release` in the place of the installed file of `store` and starts the store on it, or puts the file before it back. */
-function apply(release: string, store: AppliedFile): void {
+function apply(release: string, store: TargetStore): void {
   moveIntoPlace(store.files);
   startOrPutBack(release, store);
   for (const file of [store.files.owed, store.files.refused]) rmSync(file, { force: true });
@@ -117,7 +117,7 @@ function moveIntoPlace(files: StoreFiles): void {
 }
 
 /** Starts `store` on the new file; when it does not stay up, puts the old one back and throws what happened to `release`. */
-function startOrPutBack(release: string, store: AppliedFile): void {
+function startOrPutBack(release: string, store: TargetStore): void {
   try {
     startAndCheck(store);
   } catch (error) {
@@ -127,7 +127,7 @@ function startOrPutBack(release: string, store: AppliedFile): void {
 }
 
 /** Records `release` as refused, then starts `store` on the file before it, and says how that went. */
-function putBack(release: string, store: AppliedFile): string {
+function putBack(release: string, store: TargetStore): string {
   const { files } = store;
   copyFileSync(files.previous, files.installed);
   writeFileSync(files.refused, `${hashOf(release)}\n${REFUSAL}`);
@@ -135,7 +135,7 @@ function putBack(release: string, store: AppliedFile): string {
 }
 
 /** Starts `store` on the file put back, and says whether that worked rather than throwing over the reason the new one was refused. */
-function startedBack(store: AppliedFile): string {
+function startedBack(store: TargetStore): string {
   try {
     startOwed(store);
     return "the settings before it are back";
@@ -145,13 +145,13 @@ function startedBack(store: AppliedFile): string {
 }
 
 /** Starts `store` on the installed file, and notes that nothing is owed. */
-function startOwed(store: AppliedFile): void {
+function startOwed(store: TargetStore): void {
   store.seams.docker([...composeArguments(store.place), "up", "--detach"]);
   rmSync(store.files.owed, { force: true });
 }
 
 /** Starts `store` on the installed file and throws unless, after a wait, every service of it runs and none has restarted since. */
-function startAndCheck(store: AppliedFile): void {
+function startAndCheck(store: TargetStore): void {
   const { seams } = store;
   const compose = composeArguments(store.place);
   seams.docker([...compose, "up", "--detach"]);

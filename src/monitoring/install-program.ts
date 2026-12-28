@@ -228,6 +228,7 @@ function writeAdminPassword(path: string): void {
   chmodSync(path, 0o600);
 }
 
+/** What every `docker compose` call on the store in `place` starts with, reading `file`: the installed one, or one staged beside it. */
 export function composeArguments(place: Place, file: string = join(place.dir, "compose.yaml")): string[] {
   return ["compose", "--project-name", PROJECT, "--project-directory", place.dir, "--file", file];
 }
