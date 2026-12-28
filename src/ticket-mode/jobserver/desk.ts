@@ -31,10 +31,9 @@ import { elasticOf, isElasticAsk } from "./booking.ts";
 import { calledBy, givingBackOf, NONE_CALLED } from "./called-back.ts";
 import type { CalledBack, GivingBack } from "./called-back.types.ts";
 import { budgetFor, gigabytes, neverFits, shortOfMemory, tokensFor, waitReason } from "./budget.ts";
-import type { Budget, Look, Wanted } from "./index.types.ts";
+import type { Budget, Look, SmallLease, Wanted } from "./index.types.ts";
 import type { ElasticLease, ShareNow } from "./elastic.types.ts";
 import { CALM_BEFORE_GROWTH_MS, isElastic, resizedTo, shareNow, smallLeases, withMost } from "./elastic.ts";
-import type { SmallLease } from "./index.types.ts";
 import { shortReason } from "./floor.ts";
 import { heldBackLeases } from "./held-back.ts";
 import { watchedUse } from "./idle-cores.ts";
@@ -364,7 +363,8 @@ export class Desk {
     const { sample } = look;
     if (least === null || "unavailable" in sample) return sized;
     const free = tokensFor(waiter.asker, { ...look, sample });
-    if (sized.jobs <= free || free < least) return waiter.resumes === undefined || sized.jobs <= free ? sized : { ...sized, jobs: least };
+    if (free < least && waiter.resumes !== undefined) return { ...sized, jobs: least };
+    if (sized.jobs <= free || free < least) return sized;
     return { ...cutAsk(this.#seams.peaks(), waiter.ask, { sized, jobs: free }), coreCut: true };
   }
 
