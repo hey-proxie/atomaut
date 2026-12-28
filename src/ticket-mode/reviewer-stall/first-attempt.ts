@@ -96,5 +96,3 @@ async function isStillOver(head: Head, output: string): Promise<boolean> {
   const now = await quietOutputOf(head, await head.reviewer.progress?.(head.ref) ?? null);
   return now === GONE || now === output;
 }
-
-

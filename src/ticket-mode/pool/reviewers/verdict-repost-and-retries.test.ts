@@ -17,11 +17,12 @@ import { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS } from "../../pool-reviewers/pool
 import { recordVerdictNotPosted } from "../../queue/queue-transitions.ts";
 import type { Repost } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
+import { logged } from "../../stacked-pulls/stack-sweep-fixture.ts";
 import { firingWaits, unroutedWaits } from "../../unrouted-waits/detect.ts";
 import { feedbackPull, ghFor, readyRun, reviewedRun, REVIEWING, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture.test.support.ts";
 import { reviewOn, unpostedReviewer, watched } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import type { AtTime, LoggedWork } from "./verdict-repost-and-retries.types.ts";
+import type { AtTime } from "./verdict-repost-and-retries.types.ts";
 
 /** The pool's view of the verdict NBF-1's pull request is missing, which is what each test below starts from: no review by the reviewer at `h1`. */
 const NOT_POSTED = "verdict not posted";
@@ -98,7 +99,7 @@ test("a reviewer that ended with no verdict file is replaced by a fresh one once
   const context = await reviewedRun(made.port, { 1: feedbackPull() });
   const lines = await logged(() => watched(context));
   assert.equal(made.starts.length, 2, "the first look with no file starts one fresh reviewer for the head (HEY-550)");
-  assert.ok(lines.includes(`${approvedPr.url}: the reviewer for h1 ended its turn with no verdict file, so a fresh reviewer was started`), lines);
+  assert.ok(lines.join("").includes(`${approvedPr.url}: the reviewer for h1 ended its turn with no verdict file, so a fresh reviewer was started`), lines.join(""));
   assert.deepEqual(made.prompts, [], "and prompts none");
   assert.equal(context.entry("NBF-1").verdictNotPosted, undefined, "and says nothing while it works");
   await watched(context);
@@ -279,24 +280,4 @@ for (const [shape, old] of BEFORE_A11_485) {
     assert.deepEqual(made.starts.map((ref) => ref.head), ["h1", "h1", "h1"], "a later sweep starts a fresh reviewer for the head");
     assert.equal(context.entry("NBF-1").verdictNotPosted, undefined, "and nothing is said while it works");
   });
-}
-
-/** What the board writes to stderr while `work` runs. */
-async function logged(work: LoggedWork): Promise<string> {
-  const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
-  return restoring(write, async () => {
-    await work();
-    return written.join("");
-  });
-}
-
-/** Answers `work`, and then puts `write` back as stderr's. */
-async function restoring(write: typeof process.stderr.write, work: () => ReturnType<typeof logged>): ReturnType<typeof logged> {
-  try {
-    return await work();
-  } finally {
-    process.stderr.write = write;
-  }
 }

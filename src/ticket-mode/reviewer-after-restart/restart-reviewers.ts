@@ -1,10 +1,10 @@
 // @ts-check
 /**
- * The reviewers a restart left without a pane, started again on the pass that reads the restart (HEY-141)
+ * The reviewers a restart left without a pane or a turn, started again on the pass that reads the restart (HEY-141)
  *
  * A RESTART TAKES A REVIEWER'S PROCESS AND LEAVES THE BOARD'S RECORD OF IT. The pool starts a head once, so a head whose reviewer went with herdr or with the host waits for a sweep to notice, and one whose pane herdr restored
  * reads `working` although no turn runs in it (HEY-550): what such a pane shows is history. So a reviewer started before herdr is judged by that time, never by its screen. On 2026-12-16 herdr was OOM-killed, and the reviewer of a11ign/announcement-emulator#97 gave no verdict for 80 minutes, until a person asked `review{restart:true}`. So the pass
- * that reads a restart asks of every pull request with a started reviewer whether it is gone, and starts a gone one again by the board's own path behind that request. The question and the restart are one look at the pull
+ * that reads a restart asks of every pull request with a started reviewer whether it is lost, and starts a lost one again by the board's own path behind that request. The question and the restart are one look at the pull
  * request (`oneLookAtATime`), so no sweep starts a reviewer between them.
  *
  * A LOOK THE BOARD IS REPLACED DURING IS MADE AGAIN (HEY-382). `restarts.json` keeps it owed until it ends, and the next instance makes it as the restart that owes it. It is safe to make twice, because it judges each pull request by
@@ -26,10 +26,11 @@ import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
+import type { LostTurnOption } from "../pool-reviewers/pool-review-by-hand.types.ts";
 import { adoptRememberedReviewers, isRefusedOverEarlier, keepUnseenBlock, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import type { ReviewerRef, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { answerableReview, earlierBlock, isReviewPostedAt, splitHeadKey, startOfLook } from "../reviewer-port/reviewer-port.ts";
-import type { Lost, LostPane, Pass, RestartRead, RestartSeams } from "./restart-reviewers.types.ts";
+import type { Lost, Pass, RestartRead, RestartSeams } from "./restart-reviewers.types.ts";
 
 /** How long the board waits for herdr's listing, in ms, as the resume of the runs does. */
 const LISTING_MS = 30_000;
@@ -195,7 +196,7 @@ function isWrittenSince(file: string | null, since: number): boolean {
  * herdr's own restart (a boot starts herdr too) ended every process in its panes, so one the port still reads as working has lost its turn when it was started before herdr (HEY-550). An instance's restart left every pane as it was,
  * and the port is believed.
  */
-async function lostPaneOf(pass: Pass, ref: ReviewerRef): Promise<LostPane | null> {
+async function lostPaneOf(pass: Pass, ref: ReviewerRef): Promise<LostTurnOption | null> {
   if (await pass.reviewer.settled(ref) !== "working") return pass.ctx.reviewerReposts.get(`${ref.pr}@${ref.head}`)?.retryAt === undefined ? {} : null;
   return isTurnEndedByRestart(pass, ref) ? { turnLost: true } : null;
 }

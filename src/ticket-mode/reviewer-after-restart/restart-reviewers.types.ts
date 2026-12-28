@@ -23,11 +23,8 @@ export type RestartSeams = Readonly<{
 /** One pass over the started reviewers: the pool and its reviewer, the restart, when herdr started (epoch ms, null when unknown) and, for a look made again, when the restart it is owed for was read. */
 export type Pass = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; seams: RestartSeams; restart: Restart; herdrStartedMs: number | null; resumedAt: number | undefined }>;
 
-/** What a restart left of a reviewer: with `turnLost` it still reads as working, and was judged lost by when it was started (HEY-550); without, its pane is gone or ended. */
-export type LostPane = LostTurnOption;
-
-/** A reviewer the restart left without a pane or a turn: the head it was on, whether it was re-reviewing it, and whether a review is `posted` there, which is the one it was to answer. */
-export type Lost = LostPane & Readonly<{ head: string; rereview: boolean; posted: boolean }>;
+/** A reviewer the restart left without a pane or a turn: the head it was on, whether it was re-reviewing it, and whether a review is `posted` there, which is the one it was to answer. With `turnLost` it still reads as working, and was judged lost by when it was started (HEY-550). */
+export type Lost = LostTurnOption & Readonly<{ head: string; rereview: boolean; posted: boolean }>;
 
 export type Turn = "working" | "ended" | "gone";
 
