@@ -121,12 +121,14 @@ The files are in `<stateDir>/tickets/<KEY>/processes/<name>/`. It needs systemd'
 
 ## Node's compile cache
 
-Node never removes an entry of its compile cache (`~/.cache/node-compile-cache`), and every worktree and release adds some. The `<prefix>compile-cache-prune.timer` unit (in both host modes) runs `atomaut prune-compile-cache --timer` hourly at minute 35, niced and at idle I/O, and each run stops after 40 minutes:
+Node never removes an entry of its compile cache (`~/.cache/node-compile-cache`), and every worktree and release adds some. The `<prefix>compile-cache-prune.timer` unit (in both host modes) runs `atomaut prune-compile-cache --timer` hourly at minute 35, niced and at idle I/O. A run lasts at most 5 h 50 min, and the timer starts no second one while it is active:
 
 - a folder of a Node version that no installed or running program uses goes whole;
 - in a used version's folder, an entry neither written nor read for 7 days goes;
-- a used version's folder whose index (the folder's own size) is over 64 MB is set aside: renamed to `.prune-doomed-<name>` and emptied whole, at the same pace, and Node makes it again. Ageing cannot repair such a folder, because an ext4 index does not shrink. One made before the first run waits for the same permission as below, and none is set aside while an older set-aside folder of its name is still there; either way its old entries still go. `board_status` says when the last one was set aside;
-- it removes at most 100 entries a second, waits while the host's I/O is pressed, and rests 24 hours after a pass that was complete or removed nothing.
+- a used version's folder whose index (the folder's own size) is over 64 MB is set aside: renamed to `.prune-doomed-<name>` and emptied whole, and Node makes it again. Ageing cannot repair such a folder, because an ext4 index does not shrink. One made before the first run waits for the same permission as below, and none is set aside while an older set-aside folder of its name is still there; either way its old entries still go. `board_status` says when the last one was set aside;
+- entries that go by age: at most 100 a second, waiting while `io full avg10` is 10 or more;
+- a folder that goes whole is emptied in inode order, 500,000 names at a time (listed by `python3`, which reads no file to name it; where it cannot list so, in the order the directory gives, at the pace of entries that go by age, and the run says why). It stops while `io full avg10` is 2 or more, and removes at most 400 entries a second. Used folders that keep their names are aged before it, so that they are kept within the limit while it waits. Its progress is in the journal, at each 100,000 removals and when its turn ends: `compile-cache-progress folder=<name> removed=<n> left_estimate=<n|unknown>`;
+- it rests 24 hours after a pass that was complete or removed nothing, unless the pass's time ran out while it waited for the disk.
 
 **What was there before the first run on a host waits.** The timer lists it and removes none of it until you run `atomaut prune-compile-cache --allow-clearing` there; `--hold-clearing` takes that back. `atomaut prune-compile-cache` with no flag only lists, and prints the figures.
 
@@ -138,7 +140,7 @@ Each session and each test run has a folder of its own under `~/.cache/atomaut/t
 
 The `<prefix>tmp-ageout.timer` unit (in both host modes) runs that rule hourly at minute 22, niced and at idle I/O, naming that one file, so no other rule of yours is run. The user manager's own tmpfiles clean-up timer is not needed. `host:check` reports the timer when it is not installed or not enabled. An update enables it on a host that did not have it, and leaves one that somebody disabled off.
 
-The rule leaves a session's folder (`run-t-*`) alone whatever its age, so a run that lasts a week keeps its files. The board's own sweep removes those. A test run's folder is protected only by being written, and a suite is ended after 60 minutes. A file in it whose modification time was set more than a day back (by a test, or an unpack that keeps old times) can still be removed while the suite runs.
+The rule leaves a session's folder (`run-t-*`) alone whatever its age, so a run that lasts a week keeps its files. The board's own sweep removes those. Each pass sets aside at most five ended sessions' folders, by renaming them `run-t-removing-<time>-<folder>`, and the board empties them in the background, oldest first: 200 entries at a time. Between two batches it rests at least a second and four times as long as the batch took, and waits while the host's disk is pressed (`full avg10` of `/proc/pressure/io` at 10 or more); the first batch after a pass starts the work does not wait. While folders are left it says so in its log at most once an hour, with the entries removed since the last line. A test run's folder is protected only by being written, and a suite is ended after 60 minutes. A file in it whose modification time was set more than a day back (by a test, or an unpack that keeps old times) can still be removed while the suite runs.
 
 ## Kernel reboot
 

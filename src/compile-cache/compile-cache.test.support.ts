@@ -3,12 +3,13 @@
  * The temporary cache folder and atomaut home the compile-cache janitor's cases run over (HEY-320): none touches the real cache or the real home.
  * @module
  */
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { runCommand } from "./command-program.ts";
 import type { CommandDependencies } from "./command.types.ts";
 import type { FolderSpec, Host } from "./compile-cache.test.support.types.ts";
+import type { ListedEntry } from "./inode-order.types.ts";
 import type { NodesInUse } from "./nodes-in-use.types.ts";
 import { statusPath } from "./status.ts";
 
@@ -27,10 +28,16 @@ export function host(extra: Partial<CommandDependencies> = {}): Host {
   const pauses: number[] = [];
   const clock = { at: NOW };
   const dependencies: CommandDependencies = {
-    env: {}, home, uid: UID, nodes: () => NODES, now: () => clock.at, pause: (ms) => { pauses.push(ms); clock.at += ms; }, pressure: () => null, mountInfo: () => null,
+    env: {}, home, uid: UID, listBatch: listed, say: () => {}, nodes: () => NODES, now: () => clock.at, pause: (ms) => { pauses.push(ms); clock.at += ms; }, pressure: () => null, mountInfo: () => null,
     ...extra,
   };
   return { home, root, deps: dependencies, pauses };
+}
+
+/** The first `limit` entries of `directory` as the lister would name them: a unit test starts no program. */
+export function listed(directory: string, limit: number): ListedEntry[] {
+  return readdirSync(directory, { withFileTypes: true }).slice(0, limit)
+    .map((entry) => ({ name: entry.name, ino: lstatSync(join(directory, entry.name)).ino, isDirectory: entry.isDirectory() }));
 }
 
 export function folder(root: string, name: string, { entries, written = 30 }: FolderSpec): string {

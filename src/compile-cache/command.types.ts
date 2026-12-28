@@ -1,4 +1,5 @@
 import type { Environment } from "../install/paths.types.ts";
+import type { BatchLister } from "./inode-order.types.ts";
 import type { PaceSeams } from "./pace.types.ts";
 import type { NodesInUse } from "./nodes-in-use.types.ts";
 import type { EntryStream, SweepOptions } from "./pass.types.ts";
@@ -12,6 +13,8 @@ export type CommandDependencies = PaceSeams & Readonly<{
   mountInfo?: () => string | null;
   openDir?: (path: string) => EntryStream;
   indexBytes?: (path: string) => number;
+  listBatch?: BatchLister;
+  say?: (line: string) => void;
 }>;
 
 /** The run the command makes, with the time it started and what it allowed at its start */
