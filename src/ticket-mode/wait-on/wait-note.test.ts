@@ -16,7 +16,7 @@ const note = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "r", a
 const pending = (wait: Wait): Reading => ({ wait: wait as never, status: "pending", job: { state: "running", reason: null, results: null, progress: { done: 4, total: 6 }, estimatedFinish: null } }) as Reading;
 const finished = (wait: Wait): Reading => ({ wait: wait as never, status: "finished", job: { state: "done", reason: null, results: "/r", progress: null, estimatedFinish: null } }) as Reading;
 const failed = (): Reading => ({ wait: JOB as never, status: "failed", job: { state: "failed", reason: "box offline", results: null, progress: null, estimatedFinish: null } }) as Reading;
-const judged = (readings: Reading[], readAt = AT): Judged => ({ verdict: judgeWaits(readings), readAt, text: "Waiting on fleet job fj-1 (4 of 6 pages)" });
+const judged = (readings: Reading[], readAt = AT): Judged => ({ verdict: judgeWaits(readings), readings, readAt, text: "Waiting on fleet job fj-1 (4 of 6 pages)" });
 
 test("A11-245: the deadline is `until`, or three hours after the note", () => {
   assert.equal(deadlineOf({ at: AT }), AT + BACKGROUND_WAIT_MS);
@@ -116,12 +116,12 @@ test("A11-275: a run that declared an ask for the person's session is waiting, n
   const SESSION: Wait = { kind: "session", ask: "run `atomaut update` on the Mac" };
   const asked = { wait: SESSION, status: "pending", result: null } as Reading;
   const text = "Waiting on the person's session: run `atomaut update` on the Mac (asked, no answer yet)";
-  const waiting = declaredMark(note({ waits: [SESSION], until: AT + 120 * MIN }), AT + 100 * MIN, { stallMs: STALL, judged: { verdict: judgeWaits([asked]), readAt: AT + 100 * MIN, text } });
+  const waiting = declaredMark(note({ waits: [SESSION], until: AT + 120 * MIN }), AT + 100 * MIN, { stallMs: STALL, judged: { verdict: judgeWaits([asked]), readings: [], readAt: AT + 100 * MIN, text } });
   assert.deepEqual([waiting.waiting, waiting.stalled, waiting.woke, waiting.waitText], [true, undefined, undefined, text]);
   const unread = declaredMark(note({ waits: [SESSION] }), AT, { stallMs: STALL, judged: null });
   assert.equal(unread.waitText, "Waiting on the person's session: run `atomaut update` on the Mac", "before any reading, the card names the ask");
-  const answered = declaredMark(note({ waits: [SESSION] }), AT + MIN, { stallMs: STALL, judged: { verdict: judgeWaits([{ wait: SESSION, status: "finished", result: "ok" } as Reading]), readAt: AT + MIN, text } });
+  const answered = declaredMark(note({ waits: [SESSION] }), AT + MIN, { stallMs: STALL, judged: { verdict: judgeWaits([{ wait: SESSION, status: "finished", result: "ok" } as Reading]), readings: [], readAt: AT + MIN, text } });
   assert.deepEqual([answered.woke, answered.ended], [{ at: AT + MIN, why: "finished" }, [SESSION]], "the answer wakes the worker once");
-  const late = declaredMark(note({ waits: [SESSION], until: AT + 10 * MIN }), AT + 11 * MIN, { stallMs: STALL, judged: { verdict: judgeWaits([asked]), readAt: AT + 11 * MIN, text } });
+  const late = declaredMark(note({ waits: [SESSION], until: AT + 10 * MIN }), AT + 11 * MIN, { stallMs: STALL, judged: { verdict: judgeWaits([asked]), readings: [], readAt: AT + 11 * MIN, text } });
   assert.deepEqual(late.woke, { at: AT + 11 * MIN, why: "late", on: "the person's session: run `atomaut update` on the Mac" }, "an unanswered ask wakes the worker at its deadline to declare it again");
 });

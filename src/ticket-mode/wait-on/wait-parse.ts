@@ -8,7 +8,7 @@ import type { WaitParser } from "./wait-parse.types.ts";
 export const MAX_WAITS = 40;
 
 /** The item keys a declaration may carry, and the keys that go with each subject: a subject is exactly one of them, and `until` goes with `pullRequest` and `ticket` only. */
-const SUBJECTS = ["fleetJob", "ciRun", "pullRequest", "ticket", "session", "fleetLease", "fleet"] as const;
+const SUBJECTS = ["fleetJob", "ciRun", "pullRequest", "ticket", "session", "fleetLease", "fleet", "fleetBoxes"] as const;
 
 /** The longest ask a `session` item may write. */
 export const MAX_ASK_CHARS = 1000;
@@ -39,7 +39,7 @@ const QUOTED_CHARS = 80;
 
 /**
  * The items a `working` outcome's `waitingOn` declares, in the order written with a repeat dropped, or why the value is not a declared wait: it must be a list of 1 to {@link MAX_WAITS} items, each with exactly one of `fleetJob`,
- * `ciRun`, `pullRequest`, `ticket`, `session`, `fleetLease` and `fleet`, and `until` on `pullRequest` and `ticket` only. A string `waitingOn` is not a declared wait (it names background work the worker's own shell holds), so the caller never hands one here. PURE.
+ * `ciRun`, `pullRequest`, `ticket`, `session`, `fleetLease`, `fleet` and `fleetBoxes`, and `until` on `pullRequest` and `ticket` only. A string `waitingOn` is not a declared wait (it names background work the worker's own shell holds), so the caller never hands one here. PURE.
  * @param value the `waitingOn` value the outcome wrote
  */
 export function parseWaits(value: unknown): readonly Wait[] | string {
@@ -50,8 +50,11 @@ export function parseWaits(value: unknown): readonly Wait[] | string {
   const refusal = items.find((item): item is string => typeof item === "string");
   if (refusal !== undefined) return refusal;
   const waits = items.filter((item): item is Wait => typeof item !== "string");
-  return new Map(waits.map((wait): [string, Wait] => [waitKey(wait), wait])).values().toArray();
+  const once = new Map(waits.map((wait): [string, Wait] => [waitKey(wait), wait])).values().toArray();
+  return once.filter(isBoxWait).length > 1 ? "waitingOn takes one fleetBoxes item: ask for every box in it, or two items could be given the same box" : once;
 }
+
+const isBoxWait = (wait: Wait): boolean => wait.kind === "fleetFree" && wait.boxes !== undefined;
 
 /**
  * What a value is, as a refusal names it.
@@ -75,11 +78,25 @@ function itemOf(item: unknown, at: string): Wait | string {
   const subject = subjectKeyOf(item, at);
   if (!(SUBJECTS as readonly string[]).includes(subject)) return subject;
   const value = item[subject];
+  if (subject === "fleetBoxes") return boxWaitOf(value, at);
   if (typeof value !== "string") return `${at} ${subject} needs a string, you wrote ${wrote(value)}`;
   const until = item.until;
   if (Object.hasOwn(UNTIL_VALUES, subject) && !hasKnownUntil(until, UNTIL_VALUES[subject])) return `${at} ${subject} needs until: one of ${UNTIL_VALUES[subject].join(" or ")}, you wrote ${wrote(until)}`;
   const wait = waitOf({ subject, value, until, at });
   return typeof wait === "string" ? wait : withExtraKeys(wait, item, at);
+}
+
+/**
+ * The box wait a `fleetBoxes` value names: a whole number of boxes from 1, or a list of box names, or why it is neither.
+ * @param value the value written for `fleetBoxes`
+ * @param at where the item sits in the declaration, for a refusal
+ */
+function boxWaitOf(value: unknown, at: string): Wait | string {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 1) return { kind: "fleetFree", boxes: value };
+  if (!Array.isArray(value) || value.length === 0) return `${at} fleetBoxes needs a whole number of boxes from 1, or a list of box names, you wrote ${typeof value === "number" ? value : wrote(value)}`;
+  const names = value.map((name: unknown) => (typeof name === "string" ? name.trim() : ""));
+  if (names.some((name) => name === "" || name.length > MAX_LEASE_NAME_CHARS)) return `${at} fleetBoxes needs box names of 1 to ${MAX_LEASE_NAME_CHARS} characters`;
+  return new Set(names).size === names.length ? { kind: "fleetFree", boxes: names } : `${at} fleetBoxes names a box more than once`;
 }
 
 /**

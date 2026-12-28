@@ -76,4 +76,6 @@ export type WorkingNote = Readonly<{
   fed?: Readonly<Record<string, FedTrouble>>;
   /** The stuck CI runs the worker was told of, by run and attempt (HEY-264): kept through its newer notes, so each attempt is told once. */
   stuckTold?: readonly string[];
+  /** The boxes the run was given when it was woken from a box wait, and when (HEY-532): kept from the other runs for a while, and through its newer notes. */
+  boxesGiven?: Readonly<{ boxes: readonly string[]; at: number }>;
 }>;

@@ -1,3 +1,4 @@
+import { boxLine } from "./box-wait.ts";
 import { ciLine } from "./ci-run-judge.ts";
 import { askCut, failedWord, heldWords, oneLine, subjectOf } from "./wait-types.ts";
 import type { Reading } from "./index.types.ts";
@@ -39,6 +40,7 @@ export function lineOf(reading: Reading): string {
   if ("run" in reading) return ciLine(subject, reading);
   if ("pull" in reading) return pullLine(subject, reading);
   if ("held" in reading) return leaseLine(subject, reading);
+  if ("rows" in reading) return boxLine(subject, reading);
   if ("result" in reading) return resultLine(subject, reading);
   return stateLine(subject, reading);
 }

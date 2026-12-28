@@ -1,0 +1,128 @@
+/** module: HEY-532 -- a run that waits for free boxes is woken with boxes no other run is given */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { herdrName } from "../pool.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { workingNote } from "../../board-view/pull-status-and-notes.ts";
+import type { FleetShape, ReadFleet, WaitingOptions } from "./pool-wait-boxes.types.ts";
+
+const MIN = 60_000;
+const T0 = Date.UTC(2026, 11, 28, 5, 0, 0);
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const BOXES = Array.from({ length: 11 }, (_, index) => `a11y-worker-${index + 1}`);
+
+/** Eleven boxes; all but the ones `free` names are held by A11-1046. */
+const holding = (...free: string[]): Readonly<Record<string, string>> => Object.fromEntries(BOXES.filter((box) => !free.includes(box)).map((box) => [box, "A11-1046"]));
+
+const listing = ({ held = {}, trials = {}, out = {} }: FleetShape): string => JSON.stringify({
+  at: "2026-12-28T05:00:00Z", queue: [],
+  leases: Object.entries(held).map(([box, label]) => ({ holder: `fleet-jobs:${box}`, kind: "capture", label, boxes: [box] })),
+  boxes: BOXES.map((box) => ({ box, out: out[box] ?? null, trial: trials[box] ?? null })),
+});
+
+test("HEY-532: two of eleven boxes free wakes a run that waits for 1 and not one that waits for 3", async () => {
+  const fleet = { held: holding("a11y-worker-7", "a11y-worker-10") };
+  const one = await waiting({ "NBF-1": 1 }, () => fleet);
+  await one.passes(3);
+  assert.equal(one.prompts("NBF-1").length, 1);
+  assert.match(one.prompts("NBF-1")[0], /^What you waited on has finished: 1 free box: use a11y-worker-7, kept for you for 10 minutes\. Act on it.*unless a box named here was taken before you leased it: then declare the same fleetBoxes wait again\.$/);
+  const three = await waiting({ "NBF-1": 3 }, () => fleet);
+  await three.passes(3);
+  assert.deepEqual(three.prompts("NBF-1"), []);
+  assert.match(three.card("NBF-1"), /^Waiting on 3 free boxes \(2 free, 9 boxes held by A11-1046\), until /);
+});
+
+test("HEY-532: a box on another ticket's trial does not count as free, and one on the run's own trial does", async () => {
+  const held = holding("a11y-worker-7");
+  const other = await waiting({ "NBF-1": 1 }, () => ({ held, trials: { "a11y-worker-7": "A11-1060" } }));
+  await other.passes(3);
+  assert.deepEqual(other.prompts("NBF-1"), []);
+  assert.match(other.card("NBF-1"), /^Waiting on 1 free box \(0 free, 10 boxes held by A11-1046, 1 on another ticket's trial\)/);
+  const own = await waiting({ "NBF-1": 1 }, () => ({ held, trials: { "a11y-worker-7": "NBF-1" } }));
+  await own.passes(3);
+  assert.equal(own.prompts("NBF-1").length, 1);
+});
+
+test("HEY-532: two runs that wait for one box are not both woken for it: the second stays waiting until the 10 minutes pass", async () => {
+  const run = await waiting({ "NBF-1": 1, "NBF-2": 1 }, () => ({ held: holding("a11y-worker-7") }));
+  await run.passes(3);
+  assert.equal(run.prompts("NBF-1").length + run.prompts("NBF-2").length, 1, "one prompt for one box");
+  const [winner, loser] = run.prompts("NBF-1").length === 1 ? ["NBF-1", "NBF-2"] : ["NBF-2", "NBF-1"];
+  assert.match(run.card(loser), new RegExp(String.raw`^Waiting on 1 free box \(1 free, kept for ${winner}, 10 boxes held by A11-1046\)`));
+  assert.equal(run.entry(loser).working?.woke, undefined);
+  run.restartPool();
+  run.writeOutcome(winner, [{ fleetJob: "fj-1" }]);
+  await run.passes(3);
+  assert.deepEqual(run.entry(winner).working?.boxesGiven?.boxes, ["a11y-worker-7"], "kept through the woken worker's newer note");
+  assert.equal(run.prompts(loser).length, 0, "nor after a restart");
+  await run.passes(8);
+  assert.equal(run.prompts(loser).length, 1, "the box was not taken in 10 minutes");
+});
+
+test("HEY-532: a box wait and another item must both hold in the same reading", async () => {
+  let fleet: FleetShape = { held: holding("a11y-worker-7") };
+  let leaseState: "OPEN" | "MERGED" = "OPEN";
+  const url = "https://github.com/o/r/pull/1";
+  const run = await waiting({ "NBF-1": 1 }, () => fleet, { extra: [{ pullRequest: url, until: "merged" }], pullState: () => leaseState });
+  await run.passes(3);
+  assert.deepEqual(run.prompts("NBF-1"), []);
+  fleet = { held: holding() };
+  leaseState = "MERGED";
+  await run.passes(3);
+  assert.deepEqual(run.prompts("NBF-1"), [], "the box was taken before the pull request merged");
+  fleet = { held: holding("a11y-worker-3") };
+  await run.passes(3);
+  assert.equal(run.prompts("NBF-1").length, 1);
+});
+
+test("HEY-532: a prompt herdr refuses keeps no box", async () => {
+  const run = await waiting({ "NBF-1": 1 }, () => ({ held: holding("a11y-worker-7") }), { refuse: true });
+  await run.passes(1);
+  assert.equal(run.entry("NBF-1").working?.wakeTries, 1);
+  assert.equal(run.entry("NBF-1").working?.boxesGiven, undefined);
+});
+
+/**
+ * Each run of `waits` wrote `working` declaring a box wait, and went idle.
+ * @param waits how many boxes each run waits for, by key
+ * @param fleet the fleet at each read
+ * @param more further items, the state of a waited-on pull request, and whether herdr refuses prompts
+ * @param more.extra further items of the first run's wait
+ * @param more.pullState what the code host says of a pull request
+ * @param more.refuse whether herdr refuses every prompt
+ */
+async function waiting(waits: Readonly<Record<string, number>>, fleet: ReadFleet, { extra = [], pullState, refuse = false }: WaitingOptions = {}) {
+  let clock = T0;
+  const keys = Object.keys(waits);
+  const made = poolFixture({ keys, now: () => clock });
+  const codeHost = { ...createFakeCodeHost(), ...(pullState === undefined ? {} : { readPullState: async () => pullState() }) };
+  const restart = () => made.restart({ codeHost, ...(refuse ? { herdr: refusingPrompts } : {}), waitSeams: { fleetLeases: async () => listing(fleet()), fleetJobStatus: async () => JSON.stringify({ state: "running" }) } });
+  const refusingPrompts = (arguments_: string[]) => {
+    if (arguments_.includes("prompt")) throw new Error("the pane is busy");
+    return made.herdr.run(arguments_);
+  };
+  let pool = restart();
+  const writeOutcome = (key: string, waitingOn: object[]) => {
+    const file = join(ticketDirectory(made.settings, key), "outcome.json");
+    writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for boxes", waitingOn }));
+    utimesSync(file, new Date(clock), new Date(clock));
+  };
+  await pool.tick();
+  const setAll = (status: string) => {
+    for (const key of keys) made.status.set(herdrName(key), status);
+  };
+  setAll("working");
+  await pool.tick();
+  for (const key of keys) writeOutcome(key, [{ fleetBoxes: waits[key] }, ...extra]);
+  setAll("idle");
+  await pool.tick();
+  await flush();
+  const prompts = (key: string) => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(made.entry(key).pane ?? "")).map((arguments_) => String(arguments_.at(-1)));
+  const pass = async () => { clock += MIN; await pool.tick(); await flush(); };
+  const passes = async (count: number) => { for (let i = 0; i < count; i += 1) await pass(); };
+  return { ...made, prompts, passes, writeOutcome, restartPool: () => { pool = restart(); }, card: (key: string) => workingNote(made.entry(key))?.text ?? "" };
+}

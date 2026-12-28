@@ -38,7 +38,7 @@ test("A11-245: a list of 1 to 40 items is accepted, and nothing else is", () => 
 });
 
 test("A11-245: an item with no subject, two subjects or a stranger's key is refused by name", () => {
-  assert.match(parseWaits([{}]) as string, /waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, fleetLease, fleet, you wrote no keys/);
+  assert.match(parseWaits([{}]) as string, /waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, fleetLease, fleet, fleetBoxes, you wrote no keys/);
   assert.match(parseWaits([{ fleetJob: "a", ciRun: "o/r#1" }]) as string, /you wrote fleetJob and ciRun/);
   assert.match(parseWaits([{ job: "a" }]) as string, /you wrote job/);
   assert.match(parseWaits([{ fleetJob: "ok" }, "fj-1"]) as string, /waitingOn\[1\] needs an object.*you wrote "fj-1"/);
@@ -134,4 +134,16 @@ test("HEY-264: a ciRun item's job or artifact is refused when it is not one name
   assert.equal(refusal({ artifact: 3 }), "waitingOn[0] ciRun artifact needs a name, you wrote a number");
   assert.equal(refusal({ artifact: "a".repeat(301) }), "waitingOn[0] ciRun artifact takes a name of up to 300 characters, you wrote 301");
   assert.match(String(parseWaits([{ ticket: "A-1", until: "done", job: "a" }])), /has job, which it does not take/);
+});
+
+test("HEY-532: fleetBoxes is a number of boxes or their names, one item in a wait", () => {
+  assert.deepEqual(parseWaits([{ fleetBoxes: 1 }]), [{ kind: "fleetFree", boxes: 1 }]);
+  assert.deepEqual(parseWaits([{ fleetBoxes: [" a11y-worker-7 ", "a11y-worker-9"] }]), [{ kind: "fleetFree", boxes: ["a11y-worker-7", "a11y-worker-9"] }]);
+  assert.deepEqual(parseWaits([{ fleetBoxes: 2 }, { fleetBoxes: 2 }, { fleet: "free" }]), [{ kind: "fleetFree", boxes: 2 }, { kind: "fleetFree" }]);
+  for (const value of [0, 1.5, -1, "1", [], null]) assert.match(parseWaits([{ fleetBoxes: value }]) as string, /fleetBoxes needs a whole number of boxes from 1, or a list of box names/, JSON.stringify(value));
+  assert.match(parseWaits([{ fleetBoxes: 0 }]) as string, /you wrote 0$/);
+  for (const names of [[""], [1], ["x".repeat(201)]]) assert.match(parseWaits([{ fleetBoxes: names }]) as string, /needs box names of 1 to 200 characters/);
+  assert.match(parseWaits([{ fleetBoxes: ["a", "a "] }]) as string, /names a box more than once/);
+  assert.match(parseWaits([{ fleetBoxes: 1 }, { fleetBoxes: ["a"] }]) as string, /takes one fleetBoxes item/);
+  assert.match(parseWaits([{ fleetBoxes: 1, until: "done" }]) as string, /has until, which it does not take/);
 });

@@ -1,5 +1,6 @@
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { Judged } from "./wait-verdict.types.ts";
+import { givenBy } from "./box-wait.ts";
 import { pendingText } from "./wait-text.ts";
 import { subjectOf, waitKey } from "./wait-types.ts";
 import type { Wait, Woke } from "./index.types.ts";
@@ -109,8 +110,19 @@ export function declaredMark(note: WorkingNote, now: number, options: StallCheck
   if (rest.repeat === true) return repeatMark(rest, now, options);
   if (rest.woke !== undefined) return afterWake(rest, now, stallMs);
   const wake = firstWake(rest, now, judged);
-  if (wake !== null) return { ...rest, ...wake, idleSince: now };
+  if (wake !== null) return { ...rest, ...wake, ...boxesGivenBy(wake, now, judged), idleSince: now };
   return { ...rest, waiting: true, waitText: judged?.text ?? rest.waitText ?? pendingText(rest.waits ?? []) };
+}
+
+/**
+ * The boxes this wake gives the run, kept on the note so no other run is given them. A late prompt names only what is pending, so it gives none.
+ * @param wake the wake being written
+ * @param now the time of this pass
+ * @param judged the reading the wake is made from
+ */
+function boxesGivenBy(wake: Pick<WorkingNote, "woke">, now: number, judged: Judged | null): Pick<WorkingNote, "boxesGiven"> {
+  const boxes = wake.woke?.why === "late" ? [] : givenBy(judged?.readings ?? []);
+  return boxes.length === 0 ? {} : { boxesGiven: { boxes, at: now } };
 }
 
 /**
@@ -178,7 +190,7 @@ export function repeatOf(earlier: WorkingNote | undefined, waits: readonly Wait[
  */
 export function wakeRefused(note: WorkingNote, refusal: string, woke: Woke): WorkingNote {
   if (note.woke?.at !== woke.at) return note;
-  const rest = withoutKeys(note, "woke");
+  const rest = withoutKeys(note, "woke", "boxesGiven");
   const stuckTold = note.stuckTold?.filter((key) => woke.stuck?.includes(key) !== true);
   return { ...rest, ...(stuckTold === undefined ? {} : { stuckTold }), wakeTries: (note.wakeTries ?? 0) + 1, wakeRefusal: refusal };
 }

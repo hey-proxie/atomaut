@@ -7,6 +7,7 @@ import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { isFleetJobId } from "./wait-parse.ts";
 import { waitKey } from "./wait-types.ts";
 import { judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
+import { boxReading } from "./box-wait.ts";
 import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./index.types.ts";
 import type { CiJudged } from "./ci-run-judge.types.ts";
 import type { WaitSeams, FleetRun, Attempt, LeaseFacts, ListingRead, KilledError, FleetJobStatusRead, ReadOf } from "./wait-read.types.ts";
@@ -81,11 +82,12 @@ export function readWaits(waits: readonly Wait[], earlier: ReadonlyMap<string, R
 }
 
 /**
- * Whether an earlier reading is kept as it stands: its wait finished, or it failed and the wait it fails is over.
+ * Whether an earlier reading is kept as it stands: its wait finished, or it failed and the wait it fails is over. A box reading never is: a free box may be taken before the other items end.
  * @param kept the earlier reading of the item
  * @returns whether the reading is kept
  */
 function shouldKeepReading(kept: Reading): boolean {
+  if ("rows" in kept) return false;
   return kept.status === "finished" || kept.status === "failed";
 }
 
@@ -344,6 +346,7 @@ async function readLeases(wait: FleetLeaseWait | FleetFreeWait, seams: WaitSeams
   if (seams.fleetLeases === undefined) return unreadable(wait, "the board has no client to list fleet leases here");
   const text = await listingOf(seams.fleetLeases);
   if (Error.isError(text)) return unreadable(wait, whyOf(text));
+  if (wait.kind === "fleetFree" && wait.boxes !== undefined) return boxReading({ ...wait, boxes: wait.boxes }, parsedStatus(text), seams.ownKeys ?? []);
   const leases = leasesOf(text);
   if (leases === null) return unreadable(wait, "the lease list is not JSON with a list of leases that each name a holder, a kind and a label");
   const held = leases.filter((lease) => isHoldingWait(wait, lease));

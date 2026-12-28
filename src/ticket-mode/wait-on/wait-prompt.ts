@@ -24,6 +24,9 @@ export const wordedAsks = (verdict: Verdict | null): string[] =>
 /** What every wake ends with: act on it, and do not wait on the same thing again. */
 const ACT = "Act on it: write the outcome the run ended on, or a new working outcome for anything you still wait on, and do not declare the same wait again.";
 
+/** What the wake of a box wait ends with instead (HEY-532): something outside the board may take a box first. */
+const BOX_ACT = "Act on it: write the outcome the run ended on, or a new working outcome for anything you still wait on, and do not declare the same wait again, unless a box named here was taken before you leased it: then declare the same fleetBoxes wait again.";
+
 /** What the wake of a stuck run ends with instead (HEY-264): the run goes on, so the same wait may be declared again. */
 const STUCK_ACT = "Act on the failures, or write a new working outcome: you may declare the run again to wait for the rest, or wait on one job or artifact of it instead (add \"job\" or \"artifact\" to the ciRun item). You will not be told again that this attempt is stuck.";
 
@@ -57,7 +60,9 @@ export function wakePrompt(woke: Woke, verdict: Verdict | null, { deadline, answ
  */
 function declaredPrompt({ woke, verdict, deadline, also }: DeclaredWakeParts): string {
   const lines = verdict.lines.join("; ");
-  if (verdict.outcome === "failed") return `Your wait failed: ${verdict.reason}. All of it: ${lines}.${also} ${woke.stuck === undefined ? ACT : STUCK_ACT}`;
+  if (verdict.outcome === "failed") return `Your wait failed: ${verdict.reason}. All of it: ${lines}.${also} ${woke.stuck === undefined ? actOf(verdict) : STUCK_ACT}`;
   if (woke.why === "late") return `Your wait passed its deadline (${deadline}) with these still pending: ${lines}.${also} Check them, then carry on, or write a new working outcome with a new until if they are still worth waiting for.`;
-  return `What you waited on has finished: ${lines}.${also} ${ACT}`;
+  return `What you waited on has finished: ${lines}.${also} ${actOf(verdict)}`;
 }
+
+const actOf = ({ ended }: Verdict): string => (ended.some((wait) => wait.kind === "fleetFree" && wait.boxes !== undefined) ? BOX_ACT : ACT);
