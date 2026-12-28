@@ -320,11 +320,10 @@ export const CI_BODY_REPORTS: BodyReport[] = [
  * The same, for a caller that holds only the body: the public entry for the workflow's own reads of the sections (`hasFullHistoryDeclaration`), which must come from the same text the commands do. Reads the checkout at `cwd`.
  * @param body the pull request's body text
  * @param cwd the checkout the diff and the files are read from
- * @param given the pull request's author, when known, and any other field laid over the input built from the checkout
+ * @param author the pull request's author, when known: Dependabot's own pull requests need no acceptance file
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- package.json publishes this function as `./acceptance-commands`, and another project's call with these arguments in this order must keep working
-export function acceptanceSourceOfThisPullRequest(body: string, cwd: string = process.cwd(), given: Partial<BodyReportInput> = {}): AcceptanceSource {
-  return acceptanceSourceOf(thisPullRequestInput(body, cwd, given));
+export function acceptanceSourceOfThisPullRequest(body: string, cwd: string = process.cwd(), author?: string): AcceptanceSource {
+  return acceptanceSourceOf(thisPullRequestInput(body, cwd, { author }));
 }
 
 /**
