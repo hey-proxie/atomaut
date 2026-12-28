@@ -36,5 +36,5 @@ export function waitingLine(ask: WaitingAsk): string {
   return `waiting: ${name} (${holderWords(ask)}) asked for ${askedWords(ask)} ${minutesWords(waitedMs)} ago: ${why}${reserved === true ? "; cores are kept for it" : ""}${unused.map(unusedWords).join("")}`;
 }
 
-/** What an ask that waits is told of a lease that holds memory it does not use. PURE. */
+/** What an ask that waits is told of the lease `name`, which booked `bookedBytes` and used no more than `peakBytes`. PURE. */
 const unusedWords = ({ name, bookedBytes, peakBytes }: UnusedBooking): string => `; ${name} has booked ${gigabytes(bookedBytes)} and used at most ${gigabytes(peakBytes)}`;

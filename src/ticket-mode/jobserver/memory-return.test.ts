@@ -12,6 +12,5 @@ test("HEY-525: a lease that gave memory back is said to hold what fits by what i
   desk.sweep();
   world.now += 700_000;
   desk.sweep();
-  // 2 held, and 2 more at the 8 GB a job is allowed; at the 0.2 GB booked for one it would be every free core.
   assert.equal(desk.small()[0]!.couldHold, 4);
 });

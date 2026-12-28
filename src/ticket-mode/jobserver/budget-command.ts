@@ -149,7 +149,7 @@ async function namedWait<T>({ leaseWait }: CommandDependencies, ask: LeaseAsk<T>
 /** A share that no cap is said for, as one `acquire` takes. */
 const UNCAPPED: Capping = { isCapped: false };
 
-/** What a lease booked at less than it may use (`bookedBytes` under `memoryBytes`) is told: what it may use, that it is stopped past its cap when it `isCapped`, and, for one that named no memory and has a scope (`goesBack`), that what it does not use goes back; nothing for one booked at all of it (HEY-446, HEY-525). PURE. */
+/** What a lease booked at less than it may use (`bookedBytes` under `memoryBytes`), taken for `ask`, is told: what it may use, that it is stopped past its cap when it `isCapped`, and, for one that named no memory and has a scope (`goesBack`), that what it does not use goes back; nothing for one booked at all of it (HEY-446, HEY-525). PURE. */
 const bookedWords = ({ memoryBytes, bookedBytes }: Share, ask: Ask, { isCapped, goesBack }: Capping): string => {
   if (bookedBytes === undefined) return "";
   const stopped = isCapped ? `, stopped past ${gigabytes(capOf(memoryBytes))}` : "";

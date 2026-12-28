@@ -146,14 +146,19 @@ test("HEY-525: a restarted board is told that what a command did not name goes b
 });
 
 test("HEY-525: the same from a local estimate, and not for one that named memory", async () => {
-  for (const [named, expected] of [[[], true], [["--memory=2G"], undefined]] as const) {
-    const { deps, desk, world, path } = await command({ served: false });
-    const run: CommandDependencies["run"] = async () => {
-      await serveOn(path, { desk, world });
-      await until(() => desk.leases().length === 1);
-      assert.equal(desk.leases()[0]!.givesBack, expected);
-      return 0;
-    };
-    assert.equal(await main(["run", "--name=suite", ...named, "--", "make"], { ...deps, run, pause: shortPause }), 0);
-  }
+  assert.deepEqual([await markAfterEstimate([]), await markAfterEstimate(["--memory=2G"])], [true, undefined]);
 });
+
+/** The mark of the lease a board takes on from a local estimate, for a run with the flags `named`. */
+async function markAfterEstimate(named: readonly string[]): Promise<true | undefined> {
+  const { deps, desk, world, path } = await command({ served: false });
+  let marked: true | undefined;
+  const run: CommandDependencies["run"] = async () => {
+    await serveOn(path, { desk, world });
+    await until(() => desk.leases().length === 1);
+    marked = desk.leases()[0]!.givesBack;
+    return 0;
+  };
+  assert.equal(await main(["run", "--name=suite", ...named, "--", "make"], { ...deps, run, pause: shortPause }), 0);
+  return marked;
+}

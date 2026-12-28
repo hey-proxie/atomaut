@@ -191,9 +191,11 @@ test("HEY-467: only an ask naming no memory and no jobs, not elastic, of a comma
 });
 
 test("HEY-525: a command nothing is known of is booked at half a gigabyte a job, at least 1 GB in all, only where its client caps by what it is allowed", () => {
-  const cut = (jobs: number, capsApart: boolean, scope: string | undefined = "s.scope") => cutTo({}, { pid: 1, name: "x", jobs, capsApart, scope }, { jobs, basis: jobs });
-  assert.deepEqual(cut(1, true), { jobs: 1, memoryBytes: GB });
-  assert.deepEqual(cut(6, true), { jobs: 6, memoryBytes: 3 * GB, allowedBytes: 6 * GB });
-  assert.deepEqual(cut(6, false), { jobs: 6, memoryBytes: 6 * GB });
-  assert.deepEqual(cutTo({}, { pid: 1, name: "x", jobs: 6, capsApart: true }, { jobs: 6, basis: 6 }), { jobs: 6, memoryBytes: 6 * GB });
+  const ask = { pid: 1, name: "x", jobs: 6, scope: "s.scope", capsApart: true };
+  const six = { jobs: 6, basis: 6 };
+  assert.deepEqual(cutTo({}, { ...ask, jobs: 1 }, { jobs: 1, basis: 1 }), { jobs: 1, memoryBytes: GB });
+  assert.deepEqual(cutTo({}, ask, six), { jobs: 6, memoryBytes: 3 * GB, allowedBytes: 6 * GB });
+  const whole = { jobs: 6, memoryBytes: 6 * GB };
+  assert.deepEqual(cutTo({}, { ...ask, capsApart: false }, six), whole);
+  assert.deepEqual(cutTo({}, { ...ask, scope: undefined }, six), whole);
 });
