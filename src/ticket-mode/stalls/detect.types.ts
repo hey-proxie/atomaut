@@ -22,8 +22,8 @@ export type StallReads = Readonly<{ queue: Queue; pulls: PullEvents; now: number
 /** The time now and the timeout in hours that a last event is held against. */
 export type Limit = Readonly<{ now: number; hours: number }>;
 
-/** A pull request a stall is looked for on: its address, the ticket whose run holds it (null for none), and its last event. */
-export type PullTarget = Readonly<{ url: string; key: string | null; last: LastEvent }>;
+/** A pull request a stall is looked for on: its address, the run that holds it (null for none), and its last event. */
+export type PullTarget = Readonly<{ url: string; holder: Entry | null; last: LastEvent }>;
 
 /** What another item says of what it is about, which is enough to tell whether it explains a stall: a board signal and an item of `needs_attention` both have this shape. */
 export type Named = Readonly<{ kind: string; key: string | null; reason: string; target?: string }>;

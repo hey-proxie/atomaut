@@ -1,6 +1,6 @@
 # HEY-519: a stalled run's act names only calls the board takes
 
-A stalled queued, starting or running run's `act` no longer names `retry` or `respond`, which the board refuses for those runs. It names `remove` (with no pull request open), `pane` and `pane_input`, or `stop`.
+A stalled queued, starting or running run's `act` no longer names `retry` or `respond`, which the board refuses for those runs. It names `remove` (with no pull request open), `pane` and `pane_input`, or `stop`. A run between passes names `queue` and `dismiss`, not `talk`; a stalled pull request names `respond` only where the board takes it.
 
 Acceptance:
 

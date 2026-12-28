@@ -205,12 +205,14 @@ test("A11-552: a pull request's last event is the newest of its updatedAt and ea
 
 test("A11-552: a pull request no ticket holds, 5 h without an event, is listed with no board action; one held by a ticket names it and respond", () => {
   const last = { at: NOW - 5 * HOUR, what: "pull request updated" };
-  const free = pullStall({ url: URL5, key: null, last }, LIMIT);
+  const free = pullStall({ url: URL5, holder: null, last }, LIMIT);
   assert.deepEqual(free, { kind: "stalled", key: null, target: URL5, since: NOW - 5 * HOUR,
     reason: "a11ign/a11ign #5755 has had no new event for 5 h 0 min (stall timeout 3 h): last pull request updated at 07:00Z",
     act: `no board action: comment on it, close it with close_pr(pull: "${URL5}"), or file a ticket for it with file_ticket` });
-  assert.equal(pullStall({ url: URL5, key: "A11-9", last }, LIMIT)?.act, "respond(key: \"A11-9\") to start a round on it");
-  assert.equal(pullStall({ url: URL5, key: null, last: { at: NOW - 2 * HOUR, what: "x" } }, LIMIT), null);
+  const finished = run("A11-9", "finished");
+  assert.equal(pullStall({ url: URL5, holder: finished, last }, LIMIT)?.act, "respond(key: \"A11-9\") to start a round on it");
+  assert.equal(pullStall({ url: URL5, holder: run("A11-9", "finished", { outcome: { kind: "stopped" } }), last }, LIMIT)?.act, "no board action: A11-9 was stopped: there is nothing for a worker to answer");
+  assert.equal(pullStall({ url: URL5, holder: null, last: { at: NOW - 2 * HOUR, what: "x" } }, LIMIT), null);
 });
 
 /** A ticketless pull or other item that names `over` in its fields. */
@@ -235,7 +237,7 @@ const betweenPasses = (partial: string) => queueOf([run("A11-7", "finished", {
 test("HEY-140: a finished run between passes of a repeating step with no event for 4 h is listed, since no card asks for it and no pull request of it is open", () => {
   assert.deepEqual(signalOf(betweenPasses("pass 2 of step 3 (repeats)"), "A11-7"), {
     kind: "stalled", key: "A11-7", target: "A11-7", since: NOW - 4 * HOUR, reason: "A11-7 has had no new event for 4 h 0 min (stall timeout 3 h): last round (feedback) at 08:00Z",
-    act: "no worker is on its next pass: talk(key: \"A11-7\") opens a session on it, or dismiss it and queue the ticket again",
+    act: "no worker is on its next pass: queue(keys: [\"A11-7\"]) starts what remains, or dismiss(key: \"A11-7\", confirm: true) takes it off the board",
   });
   assert.equal(signalOf(betweenPasses("step 2 of 3"), "A11-7"), null, "any other finished run is left to its card");
 });

@@ -13,6 +13,8 @@ import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { queueToContinue } from "../queue/queue-next-step.ts";
+import { respondRefusal } from "../queue/queue-respond-refusal.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -48,7 +50,7 @@ export function isExplainedBy(target: string, others: readonly Named[]): boolean
  */
 export function pullStall(pull: PullTarget, limit: Limit): BoardSignal | null {
   if (!isPast(pull.last, limit)) return null;
-  return { kind: "stalled", key: pull.key, target: pull.url, reason: stalledReason(pullLabel(pull.url), pull.last, limit), since: pull.last.at, act: pullAct(pull) };
+  return { kind: "stalled", key: pull.holder?.ticket.key ?? null, target: pull.url, reason: stalledReason(pullLabel(pull.url), pull.last, limit), since: pull.last.at, act: pullAct(pull) };
 }
 
 /**
@@ -124,12 +126,16 @@ const stalledReason = (label: string, last: LastEvent, limit: Limit): string =>
   `${label} has had no new event for ${ageWords(limit.now - last.at)} (stall timeout ${limit.hours} h): last ${last.what} at ${new Date(last.at).toISOString().slice(11, 16)}Z`;
 
 /**
- * What acts on a stalled pull request: a round on its ticket when one holds it, else a person's comment, a close or a ticket for it. PURE.
+ * What acts on a stalled pull request: with no run holding it, a person's comment, a close or a ticket for it; else a round on the holder's ticket, or the board's own refusal of Respond where it would refuse one (HEY-519). PURE.
  * @param pull the pull request, its holder and its last event
  */
-const pullAct = (pull: PullTarget): string => (pull.key === null
-  ? `no board action: comment on it, close it with close_pr(pull: "${pull.url}"), or file a ticket for it with file_ticket`
-  : `respond(key: "${pull.key}") to start a round on it`);
+function pullAct(pull: PullTarget): string {
+  const { url, holder } = pull;
+  if (holder === null) return `no board action: comment on it, close it with close_pr(pull: "${url}"), or file a ticket for it with file_ticket`;
+  const { key } = holder.ticket;
+  const refusal = respondRefusal(key, { ...holder, workspace: undefined }, [{ repo: "", url }]);
+  return refusal === null ? `respond(key: "${key}") to start a round on it` : `no board action: ${refusal}`;
+}
 
 /**
  * The time the host printed, in ms, or null when it is no time: the host prints year 1 for a check that has not started or finished, which is no event. PURE.
@@ -192,15 +198,13 @@ function isHeldOnPurpose(queue: Queue): boolean {
 
 /**
  * What acts on a stalled run, naming only calls the board takes in its state (HEY-519): a queued one is read on the board and left to start, or removed while no pull request of it is open; a running one with a
- * terminal is looked at, sent on or stopped; one that is starting or has no terminal is stopped; and a finished one between passes, which has no pane and no open pull request, is talked to or dismissed. PURE.
+ * terminal is looked at, sent on or stopped; one that is starting or has no terminal is stopped; and a finished one between passes, which has no pane and no open pull request, is queued again or dismissed. PURE.
  * No words for a queued or a live run hold `retry(` or `respond(`: the operator offers whatever verb it reads there (`verbOf`, `operator/items.ts`).
  * @param entry the run
  */
 function runAct(entry: Entry): string {
   if (entry.phase === "queued") return queuedAct(entry);
-  const key = entry.ticket.key;
-  if (entry.phase === "finished") return `no worker is on its next pass: talk(key: "${key}") opens a session on it, or dismiss it and queue the ticket again`;
-  return liveAct(entry);
+  return entry.phase === "finished" ? betweenPassesAct(entry) : liveAct(entry);
 }
 
 /** What acts on `entry`, a stalled queued run: the board starts it by itself, and `remove` is refused while a pull request of it is open. PURE. */
@@ -208,6 +212,14 @@ function queuedAct(entry: Entry): string {
   const waits = "board_status(detail: true) names what holds it, and the board starts it once it is free";
   if (openPulls(entry).length > 0) return `${waits}; it stays on the queue while its pull request is open`;
   return `${waits}; or remove(key: "${entry.ticket.key}", confirm: true) takes it off the queue`;
+}
+
+/** What acts on `entry`, a finished run between passes: Queue where it has something left to start, else only Dismiss. PURE. */
+function betweenPassesAct(entry: Entry): string {
+  const key = entry.ticket.key;
+  const dismiss = `dismiss(key: "${key}", confirm: true) takes it off the board`;
+  if (queueToContinue(entry) === null) return `no worker is on its next pass: ${dismiss}`;
+  return `no worker is on its next pass: queue(keys: ["${key}"]) starts what remains, or ${dismiss}`;
 }
 
 /** What acts on `entry`, a stalled live run: `pane_input` is refused for a run that is starting or holds no workspace. PURE. */
