@@ -20,6 +20,7 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Facts, Watch } from "./watch.types.ts";
 import type { DoStepJob, ParsedPackage, Step, SweepRead } from "./sweep.types.ts";
 import type { WatchesFile } from "./store.types.ts";
+import { factOf, isUnreadable } from "../../lib/unreadable.ts";
 
 /** The state a reopened ticket is put in when the board's settings name no working state: the one a team starts its work in. */
 const REOPEN_STATE = "Todo";
@@ -245,7 +246,7 @@ function isFixInstalled(context: PoolContext, watch: Watch, held: ReadonlySet<st
   const merges = fixMerges(context, watch);
   if (watch.reopenedAt === undefined) return isInstalled({ toolRoot, now: context.now, merges: () => merges, held }, watch.key);
   if (watch.releaseAtFix === undefined) return false;
-  const isReleased = watch.releaseAtFix === null || releaseOf(toolRoot) !== watch.releaseAtFix;
+  const isReleased = isUnreadable(watch.releaseAtFix) || releaseOf(toolRoot) !== watch.releaseAtFix;
   return isReleased && isInstalled({ toolRoot, now: context.now, merges: () => merges, held }, watch.key);
 }
 
@@ -258,6 +259,9 @@ function fixMerges(context: PoolContext, watch: Watch): readonly Merge[] {
   const merges = mergesIn(context.store.get().runLog?.[watch.key]);
   return watch.reopenedAt === undefined ? merges : merges.filter(({ at }) => at > watch.reopenedAt!);
 }
+
+/** The release this host runs, by the tool folder of `context`, as a watch notes it: a read that failed when it cannot be read. */
+const releaseNoted = (context: PoolContext) => factOf(releaseOf(toolPinOf(context).toolRoot), "the release this host runs could not be read");
 
 /**
  * The release the tool folder holds: its `package.json` version, or null when there is no folder or it names none.
@@ -285,7 +289,7 @@ function releaseInFolder(toolRoot: string): string | null {
 function notingHandFix(context: PoolContext, watch: Watch): Watch {
   if (watch.reopenedAt === undefined || watch.releaseAtFix !== undefined) return watch;
   if (!isClosedLongEnough(context, watch) || fixMerges(context, watch).length > 0) return watch;
-  return { ...watch, releaseAtFix: releaseOf(toolPinOf(context).toolRoot), closeTakenForFix: true };
+  return { ...watch, releaseAtFix: releaseNoted(context), closeTakenForFix: true };
 }
 
 /**
@@ -298,7 +302,7 @@ function notingFixRelease(context: PoolContext, watch: Watch): Watch {
   if (watch.reopenedAt === undefined || fixMerges(context, watch).length === 0) return watch;
   if (watch.releaseAtFix !== undefined && watch.closeTakenForFix !== true) return watch;
   const rest = withoutKeys(watch, "closeTakenForFix");
-  return { ...rest, releaseAtFix: releaseOf(toolPinOf(context).toolRoot) };
+  return { ...rest, releaseAtFix: releaseNoted(context) };
 }
 
 /**

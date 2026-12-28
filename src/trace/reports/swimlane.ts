@@ -350,7 +350,7 @@ function ciBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] {
  * @returns whether the run replaces what is held
  */
 function doesReplaceHeld(held: TraceEvent | undefined, run: TraceEvent): boolean {
-  return held === undefined || (run.completedAt !== null && run.completedAt !== undefined);
+  return held === undefined || run.completedAt !== undefined;
 }
 
 /**
@@ -377,7 +377,7 @@ function queueBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] 
 function reviewBars(events: TraceEvent[], repeats: Repeat[]): Bar[] {
   return events.filter((event) => event.kind === "reviewed").map((review) => {
     const repeat = repeats.find((one) => one.kind === "second review at the same head" && one.at === review.at);
-    return { id: review.id, lane: `reviewer-${review.pr}`, kind: "review", from: review.at, to: review.at, text: `review ${review.state} by ${review.actor} at head ${short(review.headSha ?? null)}`, ...(repeat ? { repeat } : {}) };
+    return { id: review.id, lane: `reviewer-${review.pr}`, kind: "review", from: review.at, to: review.at, text: `review ${review.state} by ${review.actor ?? null} at head ${short(review.headSha ?? null)}`, ...(repeat ? { repeat } : {}) };
   });
 }
 
@@ -424,7 +424,7 @@ function labelWaits(events: TraceEvent[], now: number): WaitSegment[] {
   const on: Map<string, TraceEvent> = new Map();
   const labels: WaitSegment[] = [];
   const close: LabelCloser = (put, to) => {
-    labels.push({ lane: GATE, from: put.at, to, source: "label", inferred: false, evidence: [put.id], text: `label ${put.name} on (put on by ${put.actor})` });
+    labels.push({ lane: GATE, from: put.at, to, source: "label", inferred: false, evidence: [put.id], text: `label ${put.name} on (put on by ${put.actor ?? null})` });
   };
   const labelEvents = events.filter((one) => one.source === "github" && (one.kind === "labeled" || one.kind === "unlabeled") && one.name);
   for (const event of labelEvents) pairLabelEvent(event, on, close);

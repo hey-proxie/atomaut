@@ -3,6 +3,7 @@
  */
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import type { TraceEvent } from "./event-types.ts";
+import { eventOfStoredText } from "./stored-form.ts";
 import type { Duplicates, IdCountScan, LightLines, LightRead, LineAt, LineReading, LineTaker, OpenedStore, PlacedLineTaker, StoreReader } from "./store-reading.types.ts";
 
 /** Bytes read from the store at a time. The file is never held as ONE string: V8 refuses a string past 2^29-24 characters, and the store crossed that at 537,274,044 bytes. */
@@ -74,7 +75,7 @@ function eachPlacedLine(fd: number, take: PlacedLineTaker, chunkBytes: number): 
  */
 export function eventOfLine(line: Buffer, { fd, offset }: LineAt): TraceEvent | null {
   try {
-    return JSON.parse(line.toString("utf8")) as TraceEvent;
+    return eventOfStoredText(line.toString("utf8"));
   } catch (error) {
     return blankedSince(fd, offset, error);
   }

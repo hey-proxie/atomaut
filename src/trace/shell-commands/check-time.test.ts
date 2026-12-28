@@ -14,7 +14,7 @@ const turn = (session: string, fields: Partial<TraceEvent>): TraceEvent => ({
   id: `turn:${turnCount.value++}`, kind: "turn", source: "transcript", at: AT, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...fields,
 });
 const ran = (session: string, toolMs: number, ...commands: string[]) => turn(session, { toolMs, toolCall: { tools: commands.map(() => "Bash"), commands } });
-const noCall = (session: string) => turn(session, { toolMs: null, toolCall: null });
+const noCall = (session: string) => turn(session, { toolMs: "none", toolCall: "none" });
 
 /** Two measured runs and one stored before the field. */
 const STORE = [
@@ -49,7 +49,7 @@ test("a turn stored before tool time was measured leaves its run unmeasured, not
 });
 
 test("a run none of whose turns was stored with the field is unmeasured, though no turn has a tool time", () => {
-  assert.deepEqual(checkTime([turn("worker-9", { toolMs: null })]).unmeasuredRuns, ["worker-9"]);
+  assert.deepEqual(checkTime([turn("worker-9", { toolMs: "none" })]).unmeasuredRuns, ["worker-9"]);
 });
 
 test("a window keeps only its own turns", () => {

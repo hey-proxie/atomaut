@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { gzipSync } from "node:zlib";
 import type { Json, JsonAnswer, JsonReply, Served } from "./local-http.types.ts";
+import { writtenForm } from "../queue-store/written-form.ts";
 
 /** The most an API request may send. The largest is a queue of ticket keys. */
 export const API_BODY_BYTES = 64 * 1024;
@@ -41,7 +42,7 @@ const PACK_FROM_BYTES = 4096;
 
 export function sendJson(response: ServerResponse, status: number, { value, headers = {} }: JsonReply): void {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers });
-  response.end(JSON.stringify(value));
+  response.end(JSON.stringify(value, writtenForm));
 }
 
 /**
@@ -52,7 +53,7 @@ export function sendJson(response: ServerResponse, status: number, { value, head
  * @param answer the status and the value sent as JSON
  */
 export function sendJsonFor(request: Pick<IncomingMessage, "headers">, response: ServerResponse, answer: JsonAnswer): void {
-  const body = JSON.stringify(answer.value);
+  const body = JSON.stringify(answer.value, writtenForm);
   const isPacked = body.length >= PACK_FROM_BYTES && doesTakeGzip(request);
   response.writeHead(answer.status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...(isPacked ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}) });
   response.end(isPacked ? gzipSync(body, { level: 3 }) : body);

@@ -5,6 +5,7 @@ import { eventsOfCodexSession } from "./codex-turns.ts";
 import { costOf, PRICES } from "../store.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ModeledPriceRow, PrefixedPriceRow } from "./codex-price.types.ts";
+import { storedFormOf } from "../store/stored-form.ts";
 
 /**
  * Fixtures only; nothing here reads the home directory. The Codex reviewers are priced from a sourced OpenAI rate, or not at all.
@@ -79,7 +80,7 @@ const turnsOf = (model: string) => eventsOfCodexSession({ text: session(model), 
 
 test("INGEST: a Codex turn is priced from the entry for its model, and the same session under another Codex model is stored null", () => {
   assert.equal(turnsOf("gpt-5.6-luna")[0].costUsd, SESSION_DOLLARS);
-  assert.equal(turnsOf("gpt-5.6-terra")[0].costUsd, null);
+  assert.equal(storedFormOf(turnsOf("gpt-5.6-terra")[0]).costUsd, null);
 });
 
 test("REPORT: the priced Codex turns are a line of their own with their turn count and dollars, and the turns of a model with no entry still print as theirs", () => {

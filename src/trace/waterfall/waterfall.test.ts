@@ -144,7 +144,7 @@ test("TOOL (#3669): a long tool call is a WAITING source named from the turn's o
   const row = [rowEvent("filed", "09:50:00"), rowEvent("claimed", "10:00:00", { claimant: "worker-9001" }), ghRecord("opened", "10:07:00")];
   const build = (events: BuildEvents) => phaseOf(waterfall({ events: [...row, ...events], now: NOW }), "build");
   const named = build(fromTranscript);
-  assert.deepEqual(fromTranscript.filter((event) => event.kind === "turn").map((event) => event.toolMs), [null, 6 * MINUTE], "POSITIVE CONTROL: the fixture's second turn follows the 6-minute call");
+  assert.deepEqual(fromTranscript.filter((event) => event.kind === "turn").map((event) => event.toolMs), ["none", 6 * MINUTE], "POSITIVE CONTROL: the fixture's second turn follows the 6-minute call");
   assert.deepEqual(named.waits.map((wait) => [wait.source, wait.ms]), [["tool", 6 * MINUTE]]);
   assert.match(named.waits[0].label, /^tool running \(worker-9001, 1 call\)$/);
   assert.equal(named.workingMs, 10 * 1000, "the two turns' own seconds");
@@ -159,7 +159,7 @@ test("TOOL (#3669): a turn whose `toolMs` is null or 0 claims nothing, and a rec
   const row = [rowEvent("filed", "10:00:00"), rowEvent("claimed", "10:30:00", { claimant: "worker-9001" }), ghRecord("opened", "10:50:00")];
   const during = { id: "deferral:worker-9001:9", kind: "deferral", source: "deferral-log", at: at("10:44:00"), session: "worker-9001", row: REPO_ROW, pr: null, ...base, causeKey: "k",
     startedAt: at("10:36:00"), completedAt: at("10:44:00"), how: "delivered" };
-  const turns = [turn("worker-9001", "10:30:00", { end: "10:31:00", costUsd: 0.1, extra: { toolMs: null } }), turn("worker-9001", "10:45:00", { end: "10:46:00", costUsd: 0.1, extra: { toolMs: 10 * MINUTE } }), turn("worker-9001", "10:48:00", { end: "10:49:00", costUsd: 0.1, extra: { toolMs: 0 } })];
+  const turns = [turn("worker-9001", "10:30:00", { end: "10:31:00", costUsd: 0.1, extra: { toolMs: "none" } }), turn("worker-9001", "10:45:00", { end: "10:46:00", costUsd: 0.1, extra: { toolMs: 10 * MINUTE } }), turn("worker-9001", "10:48:00", { end: "10:49:00", costUsd: 0.1, extra: { toolMs: 0 } })];
   const waits = Object.fromEntries(phaseOf(waterfall({ events: [...row, during, ...turns], now: NOW }), "build").waits.map((wait) => [wait.source, wait.ms]));
   assert.equal(waits["deferral-log"], 8 * MINUTE, "the deferral keeps 10:36-10:44 although the tool's interval 10:35-10:45 covers it");
   assert.equal(waits.tool, 2 * MINUTE, "and the tool is named only for what the deferral did not claim: 10:35-10:36 and 10:44-10:45");

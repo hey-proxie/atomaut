@@ -38,12 +38,12 @@ test("GH LEDGER (#3516): the run reads the gh ledgers after the transcripts, key
   const shell = "/usr/bin/zsh -c source /home/agent/.claude/shell-snapshots/snapshot-zsh-1791154712872-8w57yj.sh 2>/dev/null || true";
   const call = ({ time, resource, cost, id = "worker-9001" }: GhCallOptions) => ["2026-10-04T" + time + "Z", "a11ign-ai-workers", resource, cost, 0, "issue view", "w1AX", shell, ...(id ? [id] : [])].join("\t");
   const ledgerFile = join(directory, "gh-calls.tsv");
-  writeFileSync(ledgerFile, `${[call({ time: "10:00:15", resource: "graphql", cost: 3 }), call({ time: "10:00:15", resource: "graphql?", cost: "" }), call({ time: "11:30:00", resource: "core", cost: "" }), call({ time: "10:00:15", resource: "graphql", cost: "", id: null })].join("\n")}\n`);
+  writeFileSync(ledgerFile, `${[call({ time: "10:00:15", resource: "graphql", cost: 3 }), call({ time: "10:00:15", resource: "graphql?", cost: "" }), call({ time: "11:30:00", resource: "core", cost: "" }), call({ time: "10:00:15", resource: "graphql", cost: "", id: "" })].join("\n")}\n`);
   const input = { codexRoot: null, root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), ghLedgers: [ledgerFile], now: at("2026-10-04T12:00:00Z") };
   const first = ingestTranscripts(input);
   assert.deepEqual([first.report.ghCalls?.added, first.report.ghCalls?.calls], [4, 4]);
   const calls = first.store.events.filter((event) => event.kind === "gh_call");
-  assert.deepEqual(calls.map((event) => [event.row, event.keyedBy, event.unkeyed]), [[9001, "session", undefined], [9001, "session", undefined], [null, null, "no-turn"], [null, null, "script"]], "keyed to the turn the transcript pass JUST read: the order of the two passes is the join");
+  assert.deepEqual(calls.map((event) => [event.row, event.keyedBy, event.unkeyed]), [[9001, "session", undefined], [9001, "session", undefined], [null, "none", "no-turn"], [null, "none", "script"]], "keyed to the turn the transcript pass JUST read: the order of the two passes is the join");
   const second = ingestTranscripts({ ...input, storePath: input.storePath });
   assert.deepEqual([second.report.ghCalls?.added, second.report.ghCalls?.read, second.report.ghCalls?.unchanged, second.report.read], [0, 0, 1, 0], "one state holds both: nothing is read twice");
   const text = render({ number: 9001, rows: [9001], prs: [], events: eventsForRow(second.store.events, { rows: [9001], prs: [] }), ingest: second.report, held: second.store.events });

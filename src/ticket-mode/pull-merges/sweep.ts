@@ -21,7 +21,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runPlace, update } from "../pool/pool-state.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logEvent, logOf, markMergedWith, hasLogEvent } from "../queue/run-log.ts";
+import { logEvent, logOf, markMergedWith, mergedFields, hasLogEvent } from "../queue/run-log.ts";
 import { settledPulls, didWriteSettled } from "./outcome-file.ts";
 import type { Ended, Memory, Pass, Pull } from "./sweep.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
@@ -202,7 +202,7 @@ function withEnded(queue: Queue, ended: Ended): Queue {
   const state = read.state === "merged" ? "merged" : "closed";
   const recorded = replace(queue, pull.key, (entry) => ({ ...entry, pullStates: { ...entry.pullStates, [pull.url]: state } }));
   if (state === "closed" || hasLogEvent(recorded, pull.key, (event) => event.kind === "merged" && event.url === pull.url)) return recorded;
-  return logEvent(recorded, pull.key, { at: ended.at, body: { kind: "merged", url: pull.url, commit: read.mergeCommit, mergedAt: read.mergedAt } });
+  return logEvent(recorded, pull.key, { at: ended.at, body: { kind: "merged", url: pull.url, ...mergedFields({ commit: read.mergeCommit, mergedAt: read.mergedAt }) } });
 }
 
 /**

@@ -367,7 +367,7 @@ test("an order.json that fails its checks records no blockers and is logged, and
     put(join(plan, "NBF-2", "NBF-2-0001-plan-b.md"), "# B\n");
     put(join(plan, "order.json"), JSON.stringify({ "NBF-1": { repo: "a", after: ["NBF-2"] }, "NBF-2": { repo: "b", after: ["NBF-1"] } }));
   });
-  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [entry(key).planned, entry(key).plannedRepo]), [[true, null], [true, null]]);
+  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [entry(key).planned, entry(key).plannedRepo]), [[true, undefined], [true, undefined]]);
   assert.deepEqual([attached, [...relations]], [["NBF-1", "NBF-2"], []]);
   assert.ok(written.some((line) => /order\.json was not used, so no order was recorded: its order goes round in a cycle: NBF-1 -> NBF-2 -> NBF-1/.test(line)), written.join(""));
 });

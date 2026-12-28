@@ -21,6 +21,7 @@ import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import type { BlockerAnswer, BlockerSettlement, BlockersAsk, BranchedBlocker, HeadNote, HeadReadArguments, HeadReads, HeadReadsArguments, HeadRead, PlanPaths, ProjectRepositoryArguments, ProjectSummaries } from "./blocker-and-plan-reads.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
+import { isProjectRepositoryRead } from "../queue/project-repository-read.ts";
 
 
 /**
@@ -140,7 +141,7 @@ async function readSummaries(context: PoolContext, keys: readonly string[], ask:
 function recordProjectRepositories(context: PoolContext, keys: readonly string[], summaries: ReadonlyMap<string, string | null> | undefined): void {
   const { settings, source, store } = context;
   const clones = Object.keys(settings.clones);
-  const repositoryKeys = summaries !== undefined || source.projectSummaries === undefined ? keys : keys.filter((key) => store.get().entries.find((each) => each.ticket.key === key)?.projectRepo === undefined);
+  const repositoryKeys = summaries !== undefined || source.projectSummaries === undefined ? keys : keys.filter((key) => !isProjectRepositoryRead(store.get().entries.find((each) => each.ticket.key === key)));
   update(context, (queue) => recordProjectRepos(queue, projectRepos({ entries: store.get().entries, keys: repositoryKeys, summaries, clones })));
 }
 

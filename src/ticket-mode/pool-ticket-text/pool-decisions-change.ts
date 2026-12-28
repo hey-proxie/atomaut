@@ -86,7 +86,7 @@ function noteOfPerson(context: PoolContext, entry: Entry, read: TicketRead): voi
 export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "description" | "updatedAt">, now: number): Queue {
   const known = queue.entries.find(({ ticket }) => ticket.key === written.key);
   const answered = known === undefined ? queue : personsDecisionLanded(queue, written.key, { before: (known.briefedAgainst ?? known.ticket).description, after: written.description, now });
-  const moved = ticketTextRead(answered, written.key, written);
+  const moved = ticketTextRead(answered, written.key, { description: written.description, updatedAt: written.updatedAt ?? null });
   const entry = moved.entries.find(({ ticket }) => ticket.key === written.key);
   if (entry?.briefedAgainst === undefined || !doesFollowDecisions(entry)) return moved;
   const change = changeApartFromRecords(entry.briefedAgainst.description, written.description, entry.boardRecords);

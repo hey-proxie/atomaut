@@ -46,7 +46,7 @@ function pullOf(number: number, events: TraceEvent[]): Pull {
  * @returns whether the run replaces what is held
  */
 function doesReplaceSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
-  return held === undefined || (run.completedAt !== null && run.completedAt !== undefined);
+  return held === undefined || run.completedAt !== undefined;
 }
 
 /**

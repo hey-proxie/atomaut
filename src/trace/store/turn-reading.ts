@@ -65,8 +65,8 @@ function turnOf(group: MessageGroup, read: TurnRead): TraceEvent {
   const { endedAt, own, tokens, blocks, wallClockMs, toolMs, toolRead, toolCall } = turnParts(group, read);
   return {
     id: `turn:${messageId}`, kind: "turn", source: "transcript", at: endedAt, session: read.session, transcript: read.transcript, row: own.row, pr: own.pr, repo: own.repo, ...listedBy(own), cause: own.cause,
-    causeKey: own.causeKey, wakeId: own.id, model: record.message.model, tokens, costUsd: costOf(record.message.model, tokens), toolRead,
-    wallClockMs, toolMs, toolCall: toolMs === null ? null : toolCall,
+    causeKey: own.causeKey, wakeId: own.id, model: record.message.model, tokens, costUsd: costOf(record.message.model, tokens) ?? undefined, toolRead: toolRead ?? "none",
+    wallClockMs: wallClockMs ?? undefined, toolMs: toolMs ?? "none", toolCall: toolMs === null ? "none" : (toolCall ?? "none"),
     sidechain: record.isSidechain === true, ...effortOf(record),
     ...touchesOf(blocks, read.rowRepository), repoWrite: repositoryWriteOf(blocks), ghCommands: ghCommandsOf(blocks),
   };

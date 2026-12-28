@@ -34,9 +34,8 @@ export type IndexedRecord = { index: number; at: number; record: any };
 /** The inputs of the compaction events of a read. */
 export type CompactionsInput = { records: IndexedRecord[]; session: string; owner: Owner; transcript: string };
 
-/** What of an `otel-receiver.ts` `api_request` the join reads (the store holds it under `kind: "api_request"`). */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- api_request lines on disk hold querySource as null (the request names no source) and as an absent key (a line written before the field), and both are kept
-export type SummaryRequest = { kind?: string; id: string; at: number; sessionId: string | null; querySource?: string | null; model: string | null;
+/** What of an `otel-receiver.ts` `api_request` the join reads (the store holds it under `kind: "api_request"`; a line's `querySource: null` is left out once read). */
+export type SummaryRequest = { kind?: string; id: string; at: number; sessionId: string | null; querySource?: string; model: string | null;
   usage: { input: number | null; output: number | null; cacheRead: number | null; cacheCreation: number | null }; };
 
 /** The requests still to be matched to compactions, and the ids already used. */

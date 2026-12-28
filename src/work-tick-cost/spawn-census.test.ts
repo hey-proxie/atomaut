@@ -24,7 +24,7 @@ test("#3566: `hottest` keeps 5 by CPU and leaves out a spawn with no CPU reading
   const records = [
     { cmd: "gh", line: "gh a", ms: 900, cpuMs: 10 }, { cmd: "node", line: "node b", ms: 400, cpuMs: 800 }, { cmd: "git", line: "git c", ms: 70, cpuMs: 60 },
     { cmd: "herdr", line: "herdr d", ms: 300, cpuMs: 300 }, { cmd: "gh", line: "gh e", ms: 20, cpuMs: 20 }, { cmd: "gh", line: "gh f", ms: 600, cpuMs: 5 },
-    { cmd: "gh", line: "gh unread", ms: 50, cpuMs: null }, { cmd: "gh", line: "gh async", ms: null },
+    JSON.parse(`{"cmd":"gh","line":"gh unread","ms":50,"cpuMs":null}`), { cmd: "gh", line: "gh async", ms: null },
   ];
   assert.deepEqual(summariseCensus(records).hottest.map((entry) => entry.line), ["node b", "herdr d", "git c", "gh e", "gh a"]);
 });

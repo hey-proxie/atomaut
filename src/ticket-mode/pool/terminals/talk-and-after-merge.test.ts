@@ -108,7 +108,7 @@ test("a folder in the plan folder that is no ticket of the board is not part of 
   put(join(plan, "notes", "scratch.md"), "# scratch\n");
   await answerNbf3(made, { "NBF-3": { repo: "nbl-ui-netbox", after: ["notes"] }, notes: { repo: null, after: [] } });
   assert.deepEqual([...relations], [["NBF-2", ["NBF-1"]]], "the order named a ticket the board does not have, so none of it was recorded");
-  assert.deepEqual([entry("NBF-3").phase, entry("NBF-3").plannedRepo], ["running", null], "the plan itself still stands, and the ticket started with it");
+  assert.deepEqual([entry("NBF-3").phase, entry("NBF-3").plannedRepo], ["running", undefined], "the plan itself still stands, and the ticket started with it");
 });
 
 
