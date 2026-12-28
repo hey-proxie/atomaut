@@ -13,5 +13,8 @@ export type RefreshAlertRulesOptions = Readonly<{ place?: Place; seams?: Partial
 /** An alerting file of the store that is not this release's: what is there, `null` for none, and what the release has. */
 export type RuleFile = Readonly<{ path: string; installed: string | null; rendered: string }>;
 
-/** One store whose rules are delivered: what every `docker compose` call on it starts with, the note of an owed restart and what it all runs through. */
-export type AlertStore = Readonly<{ compose: readonly string[]; owed: string; seams: AlertRulesSeams }>;
+/** What an alerting file held before an update wrote it, `null` for no file. */
+export type PreviousFile = Pick<RuleFile, "path" | "installed">;
+
+/** One store whose rules are delivered: what every `docker compose` call on it starts with, the note of an owed restart, where replaced files are kept and what it all runs through. */
+export type AlertStore = Readonly<{ compose: readonly string[]; owed: string; backups: string; seams: AlertRulesSeams }>;

@@ -2,7 +2,7 @@
  * `node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--host-key=<key>] [--tunnel-key=<key>] [--dry-run] [--uninstall]`
  *
  * Installs the monitoring files of `host/monitoring/` on this host: Vector as a user service on both roles, and on the store the Compose stack and, with `--tunnel-to`, the SSH tunnel that
- * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules and its unit (`refresh.ts`), the store's `compose.yaml` (`store-settings/`) the alert rules (`alert-rules/`) and the dashboards (`project-dashboards/`) up to date, and only those.
+ * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules and its unit (`refresh.ts`), the store's `compose.yaml` (`store-settings/`), the alert rules (`alert-rules/`) and the dashboards (`project-dashboards/`) up to date, and only those.
  * @module
  */
 import { execFileSync } from "node:child_process";
@@ -17,6 +17,7 @@ import { PROJECT } from "./place.ts";
 import { INGEST_PORTS, collectorUnit, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
 import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { scanJournal } from "./scan-program.ts";
+import { clearAlertRulesRecord } from "./alert-rules/refresh-alert-rules.ts";
 import { clearStoreSettingsRecord } from "./store-settings/store-settings.ts";
 import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperLines, writeStoreTunnel } from "./tunnel.ts";
 import type { ReadyTunnel } from "./tunnel.types.ts";
@@ -193,6 +194,7 @@ function startStore(place: Place, seams: Seams): void {
   writeStoreFiles(place.dir, seams.uid);
   seams.run("docker", [...composeArguments(place), "up", "--detach", "--force-recreate"]);
   clearStoreSettingsRecord(place.dir);
+  clearAlertRulesRecord(place.dir);
 }
 
 /**

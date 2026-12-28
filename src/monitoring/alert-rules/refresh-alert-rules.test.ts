@@ -111,13 +111,20 @@ test("a way back that fails too stays owed, and the next update restarts Grafana
   assert.equal(existsSync(join(place.dir, "alerts.owed")), false);
 });
 
-test("an update cut off before the restart is finished by the next one, with the files already in place", () => {
-  const { refresh, folder, restarts, place, answers } = store();
+test("an update cut off before the restart is finished by the next one, which can still put the files before back", () => {
+  const { refresh, folder, files, read, restarts, place, answers } = store();
   cpSync(join(MONITORING_DIR, "grafana/provisioning/alerting"), folder, { recursive: true });
-  writeFileSync(join(place.dir, "alerts.owed"), "");
+  writeFileSync(join(folder, "should-have-run.yaml"), missedRunRules());
+  const noted = [{ path: join(folder, "rules.yaml"), installed: OLD }, { path: join(folder, NEW_RULE), installed: null }];
+  writeFileSync(join(place.dir, "alerts.owed"), JSON.stringify(noted));
   answers.status = (restart) => restart === 1 ? "exited" : "running";
-  assert.throws(refresh, /the next update tries again/);
-  assert.deepEqual([restarts(), existsSync(join(place.dir, "alerts.owed"))], [1, true]);
+  assert.throws(refresh, /the files before them are back/);
+  assert.deepEqual([read("rules.yaml"), files().includes(NEW_RULE), restarts(), existsSync(join(place.dir, "alerts.owed"))], [OLD, false, 2, false]);
+});
+
+test("a replaced file is kept outside the folder Grafana reads", () => {
+  const { refresh, place } = store();
   refresh();
-  assert.deepEqual([restarts(), existsSync(join(place.dir, "alerts.owed"))], [2, false]);
+  assert.equal(readFileSync(join(place.dir, "alerting.bak/rules.yaml"), "utf8"), OLD);
+  assert.deepEqual(readdirSync(join(place.dir, "alerting.bak")), ["rules.yaml"]);
 });

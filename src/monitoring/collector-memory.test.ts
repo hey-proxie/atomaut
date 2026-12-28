@@ -46,5 +46,5 @@ test("the panel is last, one full width for each host, with the limit dashed, sw
   assert.equal(dashboard.panels.at(-1)?.title, "Log collector memory: $host");
   assert.deepEqual([panel.repeat, panel.gridPos.w, panel.fieldConfig.defaults.unit, panel.fieldConfig.defaults.min, panel.fieldConfig.defaults.noValue], ["host", 24, "bytes", 0, undefined]);
   assert.deepEqual(panel.targets.map(({ expr, legendFormat }) => [expr.endsWith('{host=~"$host"}'), legendFormat]), [[true, "{{host}} in use"], [true, "{{host}} limit"], [true, "{{host}} swap"]]);
-  assert.deepEqual(panel.fieldConfig.overrides.map(({ matcher, properties }) => [matcher.options, properties.map(({ id }) => id)]), [[" limit$", ["custom.lineStyle"]], [" swap$", ["color", "custom.lineWidth"]]]);
+  assert.deepEqual(panel.fieldConfig.overrides.map(({ matcher, properties }) => [matcher.options, properties.map(({ id }) => id)]), [[".* limit", ["custom.lineStyle"]], [".* swap", ["color", "custom.lineWidth"]]]);
 });
