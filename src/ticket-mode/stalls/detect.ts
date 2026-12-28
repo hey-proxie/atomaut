@@ -133,6 +133,7 @@ function pullAct(pull: PullTarget): string {
   const { url, holder } = pull;
   if (holder === null) return `no board action: comment on it, close it with close_pr(pull: "${url}"), or file a ticket for it with file_ticket`;
   const { key } = holder.ticket;
+  // Asked as the pool asks it: a parked workspace is closed first, and this pull request, just read as open, counts even where the holder's record lost it (only its presence is read).
   const refusal = respondRefusal(key, { ...holder, workspace: undefined }, [{ repo: "", url }]);
   return refusal === null ? `respond(key: "${key}") to start a round on it` : `no board action: ${refusal}`;
 }
