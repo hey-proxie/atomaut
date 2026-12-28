@@ -45,3 +45,8 @@ test("the store's file is the installer's, in the user's home, and lines go to t
   assert.equal(liveSeams.composeFile, join(homedir(), ".local/share/atomaut-monitoring/compose.yaml"));
   assert.equal(liveSeams.say, log);
 });
+
+test("a program that fails saying nothing is thrown in the words of its failure", async (context) => {
+  programs(context, "exit 3");
+  await assert.rejects(liveSeams.docker(["ps"]), /Command failed: docker ps/);
+});

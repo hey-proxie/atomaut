@@ -214,6 +214,8 @@ test("the first look only takes the counts down, and a kill before it is never c
   board.kill();
   assert.deepEqual(await board.look(), []);
   assert.deepEqual(await board.look(), []);
+  assert.deepEqual(board.said, []);
+  assert.equal(existsSync(storeRecordPath(board.stateDirectory)), true);
 });
 
 test("a container an update replaced gives no line, and one unknown to the record counts from 0", async () => {
@@ -281,6 +283,8 @@ test("a failed read of Docker is said once until a read works, and what was list
   board.state.containers = [container({ restarts: 1 })];
   await board.look();
   board.state.dockerError = "Cannot connect to the Docker daemon";
+  await board.look();
+  assert.equal(board.said.length, 1);
   const first = await board.look();
   const second = await board.look();
   assert.deepEqual([first.length, second.length], [1, 1]);
@@ -403,4 +407,32 @@ test("a long reason for unread lines is cut at 160 characters", async () => {
   board.state.containers = [container({ restarts: 1 })];
   const line = await board.reason();
   assert.ok(line.endsWith(`(${"x".repeat(160)})`), line);
+});
+
+test("a Docker that cannot be read on the first look lists nothing and is said", async () => {
+  const board = host();
+  board.state.dockerError = "gone";
+  assert.deepEqual(await board.look(), []);
+  assert.equal(board.said.length, 1);
+});
+
+test("a rise is listed for 24 hours, and a limit of 512 MB is said as 512 MB", async () => {
+  assert.equal(LISTED_MS, 86_400_000);
+  const board = host([container({ limit: 512 * MB })]);
+  await board.look();
+  board.kill();
+  board.state.containers = [container({ restarts: 1, limit: 512 * MB })];
+  assert.match(await board.reason(), /at its limit of 512 MB$/);
+});
+
+test("a journal that only says why it shows nothing is not read as no line, although it exits well", () => {
+  assert.throws(() => journalAnswer(null, "", "Hint: not seeing messages"), /not seeing messages/);
+});
+
+test("the sweep's own entry runs the source, and a host with no store lists nothing", async () => {
+  const board = host();
+  const entry = SOURCES.find(({ name }) => name === "store restarts");
+  await entry?.sync({ settings: { stateDir: board.stateDirectory }, now: () => START } as never);
+  assert.equal(existsSync(boardSignalsPath(board.stateDirectory)), false);
+  assert.ok(entry);
 });

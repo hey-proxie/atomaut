@@ -378,7 +378,9 @@ testEach("HEY-511: a store's restart is counted in health, and has a line of its
 ], async ({ since, lines }) => {
   const reason = "atomaut-monitoring-victoriametrics-1 restarted 3 times in the last 24 hours";
   const signals = [{ kind: "store-restarted", key: null, reason, since, act: "compare", target: "atomaut-monitoring-victoriametrics-1" }];
-  const text = await textOf({ ...ROUTES, "GET /api/board-signals": { at: NOW, signals } });
+  const other = { kind: "stalled", key: null, reason: "another item inside the window", since: NOW, act: "look", target: "x" };
+  const text = await textOf({ ...ROUTES, "GET /api/board-signals": { at: NOW, signals: [...signals, other] } });
+  assert.doesNotMatch(text, /Store: another item/);
   assert.match(text, /health: 1 ·/);
   assert.equal(text.split("\n").filter((line) => line === `Store: ${reason}`).length, lines, text);
 });
