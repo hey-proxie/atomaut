@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { ESCAPE_CHARACTER as ESC, stripAnsi } from "./strip-ansi.ts";
 
 const BELL = "\u{7}";
+const BACKSLASH = "\\";
 
 test("a link that ends at a bell or at an escape and a backslash is stripped, and its words stay", () => {
   assert.equal(stripAnsi(`${ESC}]8;;https://example.com${BELL}here${ESC}]8;;${BELL}.`), "here.");
-  assert.equal(stripAnsi(`${ESC}]8;;https://example.com${ESC}\\here${ESC}]8;;${ESC}\\.`), "here.");
+  assert.equal(stripAnsi(`${ESC}]8;;https://example.com${ESC}${BACKSLASH}here${ESC}]8;;${ESC}${BACKSLASH}.`), "here.");
 });
 
 test("a title with no end loses only its start, so no text after it goes missing", () => {
