@@ -22,11 +22,11 @@ import type { UnpostedRereview } from "./pool-rereview-unposted.types.ts";
 import { bodyChangeSince, editedSince, forgetAttempts, isAnswered, keptAskSince, personAnsweredSince, repliesToQuote, sayOnce, sessionAnswersSince, startBriefedRereview, startRereview } from "./rereview-starts.ts";
 import { briefOf, decisionsChangeSince, rememberReviewers, startAgain, startOnLookingAgain } from "./reviewer-start-attempts.ts";
 import type { AnsweredBy, Answers, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
-import type { AfterPromptGivenUpRequest, FreshStart, NoFileGivenUpRequest, PostedCheck, PostedFileRequest, RepostedGivenUpRequest, RepostRecorder, RestoreRetryRequest, RetryAtPart, VerdictCycle, VerdictRetryRequest } from "./unposted-verdicts.types.ts";
+import type { FreshStart, LastCheck, NoFileGivenUpRequest, PostedCheck, PostedFileRequest, RepostedGivenUpRequest, RepostRecorder, RestoreRetryRequest, RetryAtPart, VerdictCycle, VerdictRetryRequest } from "./unposted-verdicts.types.ts";
 
 /**
- * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or the
- * one prompt to a reviewer that ended without a file. Past them the failure is said on the run, and nothing is posted again: a review cannot be taken back.
+ * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or a
+ * fresh reviewer for one that ended without a file (HEY-550). Past them the failure is said on the run, and nothing is posted again: a review cannot be taken back.
  */
 export const MAX_REPOST_ATTEMPTS = 3;
 
@@ -77,17 +77,17 @@ export async function isRefusedOverEarlier({ ctx: context, reviewer, url, state 
 }
 
 /**
- * THE FIRST ATTEMPT at the verdict of a reviewer whose turn is over (HEY-443), made without asking `settled`, whose minutes of confirmation decide when a reviewer is closed. The cycle is the one {@link unpostedOf} would choose, by `on`'s state as
+ * THE FIRST ATTEMPT at the verdict of a reviewer whose turn is over (HEY-443), made without asking `settled`, whose minutes of confirmation decide when a reviewer is closed: a fresh start asks `lastCheck` instead (HEY-550). The cycle is the one {@link unpostedOf} would choose, by `on`'s state as
  * just read. The record is read again once the checkout was, since the sweep may have made this attempt meanwhile. A head with a record of its cycle, a hold, a kept question or a refusal over an earlier block is left to the feedback sweep, which owns everything after the first attempt.
  */
-export async function attemptFirstPost(on: ReviewedHead): Promise<void> {
+export async function attemptFirstPost(on: ReviewedHead, lastCheck: LastCheck): Promise<void> {
   const { ctx: context, url, state } = on;
   const key = `${url}@${state.head}`;
   const cycle = isReviewPostedAt(state.reviews, state.head) ? rereviewCycle(on) : await startedCycle(on);
   const repostNow = (): Repost => context.reviewerReposts.get(key) ?? { attempts: 0 };
   if (cycle === null || isAwaitingAnswer(context, url, key) || !await isStillOwedFirst(repostNow(), cycle)) return;
   const repost = repostNow();
-  if (!isAlreadyTried(repost, cycle)) await attemptedVerdict(context, cycle, repost);
+  if (!isAlreadyTried(repost, cycle)) await attemptedVerdict(context, { ...cycle, startFresh: (how) => cycle.startFresh({ ...how, ...lastCheck }) }, repost);
 }
 
 /** Whether the first attempt of `cycle` is still to make: the verdict is not another's to post, and `repost` leaves this reviewer one. A posted verdict has no cycle. */
@@ -141,7 +141,6 @@ function firstReviewCycle(on: ReviewedHead): VerdictCycle {
     port, url, state, handedOver: async () => false,
     posted: (reviews) => isReviewPostedAt(reviews, state.head),
     fileOf: async () => (rereview === undefined ? port.verdictFileOf(ref) : fileWrittenSince(port, ref, at)),
-    brief: () => promptAgain(on, rereview),
     startFresh: (how) => startAgain({ ctx: context, port, url, state, ...how, answers: answersToKeptAsk(context, url, key), rereview }),
   };
 }
@@ -175,33 +174,23 @@ function rereviewCycle(on: ReviewedHead): VerdictCycle | null {
   const { reviewer: port, url, state } = on;
   return {
     port, url, state, ...owed,
-    brief: () => promptAgain(on, owed.answered),
     startFresh: (how) => startFreshRereview(on, owed, how),
   };
-}
-
-/**
- * What the re-reviewer of the head of `on` is prompted with: the ticket's brief, and what its start was told had `answered` the review.
- * @param on the reviewed head, in the pool
- * @param on.ctx the pool
- * @param on.url the pull request's address
- * @param on.state the pull request's review state at the head
- * @param answered what the start was told had answered the review, when something did
- */
-async function promptAgain({ ctx: context, url, state }: ReviewedHead, answered: ReviewBrief["rereview"]): Promise<ReviewBrief> {
-  return { ...(await briefOf(context, url, state)), ...(answered !== undefined && { rereview: answered }) };
 }
 
 /** What a fresh re-review answers while the run's worker is working: it waits (A11-274), so the reviewer never reads a description the worker is still editing. */
 const WORKER_AT_WORK: StartAnswer = { refusal: null, tookOver: null, skipped: "working" };
 
-/** Starts the fresh re-review of the head of `on` that stands in for `owed`, unless it is to wait; `how` is what the cycle asks of the start. */
+/** Starts the fresh re-review of the head of `on` that stands in for `owed`, unless it is to wait; `how` is what the cycle asks of the start. A first attempt (`isStillEnded` given) closes no pane: it comes after 25 s of quiet, and the feedback sweep closes one once `settled` confirms it ended. */
 async function startFreshRereview(on: ReviewedHead, owed: UnpostedRereview, how: FreshStart): Promise<StartAnswer> {
   const { ctx: context, reviewer, url, state } = on;
   const held = heldBy(context, url);
-  const started = held === undefined || canRereviewDecision(held) ? await startOnLookingAgain(on, { posted: owed.posted, stillOwed: how.stillOwed }, () => rereviewInPlace({ ...on, fresh: { counts: how.counts } }, owed.answered))
+  const { counts, ...look } = how;
+  const started = held === undefined || canRereviewDecision(held) ? await startOnLookingAgain(on, { posted: owed.posted, ...look }, () => rereviewInPlace({ ...on, fresh: { counts } }, owed.answered))
     : WORKER_AT_WORK;
-  if (isLeavingPaneIdle(started)) await closeEndedReviewer(reviewer, { pr: url, head: state.head });
+  const isForSweepToClose = how.isStillEnded !== undefined;
+  const isDoneWith = started === WORKER_AT_WORK || isLeavingPaneIdle(started);
+  if (isDoneWith && !isForSweepToClose) await closeEndedReviewer(reviewer, { pr: url, head: state.head });
   return started;
 }
 
@@ -209,12 +198,13 @@ async function startFreshRereview(on: ReviewedHead, owed: UnpostedRereview, how:
 const rereviewInPlace = (on: ReviewedHead, answered: ReviewBrief["rereview"]): Promise<StartAnswer> => (answered === undefined ? rereviewOnAsk(on) : rereviewAgain(on, answered));
 
 /**
- * Whether the answer of a fresh start leaves the ended reviewer's pane with nothing more asked of it: it would hold the host's room, and keep a re-review of a new answer from starting. PURE.
+ * Whether the answer of a fresh start leaves the ended reviewer's pane with nothing more asked of it: it would hold the host's room, and keep a re-review of a new answer from starting. A `working` one is the reviewer itself,
+ * heard again at the last look, which is left alone (HEY-550). PURE.
  * @param given the answer of the fresh start
  * @param given.refusal why the start was refused, null when it was not
  * @param given.skipped why no reviewer was started, when none was
  */
-const isLeavingPaneIdle = ({ refusal, skipped }: StartAnswer): boolean => refusal !== null || skipped === "working" || skipped === "fit" || skipped === "paperwork";
+const isLeavingPaneIdle = ({ refusal, skipped }: StartAnswer): boolean => refusal !== null || skipped === "fit" || skipped === "paperwork";
 
 /** Closes through `port` the reviewer for `ref` that has ended; one still working is left as it is, and a refusal is said. */
 export async function closeEndedReviewer(port: ReviewerPort, ref: ReviewerRef): Promise<void> {
@@ -226,8 +216,8 @@ export async function closeEndedReviewer(port: ReviewerPort, ref: ReviewerRef): 
 const ownerOf = ({ since }: VerdictCycle): Pick<Repost, "since"> => (since === undefined ? {} : { since });
 
 /**
- * A reviewer that ended without a review at its head on its pull request (A11-83): the verdict file it wrote is posted again through the door, and a
- * reviewer that ended with no file is prompted once. Every attempt is remembered per head (`reviewerReposts`), and `MAX_REPOST_ATTEMPTS` is the most
+ * A reviewer that ended without a review at its head on its pull request (A11-83): the verdict file it wrote is posted again through the door, and one
+ * that ended with no file is replaced by a fresh reviewer. Every attempt is remembered per head (`reviewerReposts`), and `MAX_REPOST_ATTEMPTS` is the most
  * there are: past them, and when the door refuses a repost for good, the pool `context` gives up on this `cycle` and schedules a fresh one ({@link VERDICT_RETRY_MS}, A11-485), and the run says both. Returns that line, or null while there is
  * nothing to say: the reviewer is still working, or an attempt is still to come. Nothing is attempted while the reviewer is working.
  */
@@ -275,7 +265,7 @@ function scheduleRetry(context: PoolContext, { url, key, reason, wait = VERDICT_
 }
 
 /**
- * A head the pool `context` gave up on in `cycle` (A11-485): before its retry time the line says when it is; from then, while the pull request is open, the cycle starts again with a fresh reviewer, its attempts counted from none, so it has its own prompt and its own
+ * A head the pool `context` gave up on in `cycle` (A11-485): before its retry time the line says when it is; from then, while the pull request is open, the cycle starts again with a fresh reviewer, its attempts counted from none, so it has its own fresh start and its own
  * reposts. Recorded BEFORE the start, as every start is. A refused start is scheduled again, and is not counted as herdr's refusal of the head (`counts: false`): two refused retries must not hand the head to a person.
  * A pull request GitHub shows merged or closed owes no verdict, and nothing is said; its memory is forgotten when it is retired. While the reviewer still works, or the pull request cannot be read, the line and its retry time stay,
  * so a retry that stays overdue is still seen by the `unrouted-human-wait` signal. A retry the pool finds it owes nothing after all, looking again right before the start (A11-519), starts nothing: a review posted meanwhile ends
@@ -333,7 +323,7 @@ async function attemptedVerdict(context: PoolContext, cycle: VerdictCycle, repos
   const before = context.reviewerReposts.get(key);
   const file = await cycle.fileOf();
   if (await isBlockKept(context, cycle) || context.reviewerReposts.get(key) !== before) return null;
-  if (file === null) return noFileGivenUp(context, { cycle, ref, repost, record: repostRecorderOf(context, cycle) });
+  if (file === null) return noFileGivenUp(context, { cycle, repost, record: repostRecorderOf(context, cycle) });
   return repostedGivenUp(context, { cycle, ref, file, repost, record: repostRecorderOf(context, cycle) });
 }
 
@@ -387,23 +377,13 @@ function usableBlockOf(on: ReviewedHead): ReviewBlock | null {
 }
 
 /**
- * What the pool `context` does when a head's verdict `cycle` has no file to post: a second look with no file ends the cycle, a first look prompts the reviewer
- * once, and a fresh reviewer ended with no file starts one more (A11-459). `ref` is the head the reviewer was for, `repost` the record of attempts so far,
- * and `record` writes the record's next. A second look with no file means the prompt failed or wrote none, as when a board restart took the pane.
+ * What the pool `context` does when a head's verdict `cycle` has no file to post: the first reviewer to end so is replaced by a fresh one (HEY-550), and a fresh one that ends with no file ends the cycle (A11-459), for the scheduled retry.
+ * `repost` is the record of attempts so far, and `record` writes the record's next. A record with attempts and another reason is a repost's, whose file has gone since, and ends the cycle too.
  */
-async function noFileGivenUp(context: PoolContext, { cycle, ref, repost, record }: NoFileGivenUpRequest): Promise<string | null> {
-  const { url } = cycle;
-  if (repost.fresh === true) return NO_VERDICT_FILE;
-  if (repost.attempts > 0) return afterPromptGivenUp(context, { cycle, repost, record });
-  record({ attempts: 1, reason: NO_VERDICT_FILE });
-  const prompted = await cycle.port.reprompt(ref, await cycle.brief());
-  if ("refusal" in prompted) log(`${url}: ${prompted.refusal}`);
-  return null;
-}
-
-async function afterPromptGivenUp(context: PoolContext, { cycle, repost, record }: AfterPromptGivenUpRequest): Promise<string | null> {
-  if (repost.reason !== NO_VERDICT_FILE) return NO_VERDICT_FILE;
-  await startFreshReviewer(context, cycle, record);
+async function noFileGivenUp(context: PoolContext, { cycle, repost, record }: NoFileGivenUpRequest): Promise<string | null> {
+  const isFileGone = repost.attempts > 0 && repost.reason !== NO_VERDICT_FILE;
+  if (isFileGone || repost.fresh === true) return NO_VERDICT_FILE;
+  await startFreshReviewer(context, cycle, { repost, record });
   return null;
 }
 
@@ -445,21 +425,19 @@ export function keepRefusedAsk(context: PoolContext, key: string, text: string):
 }
 
 /**
- * Starts the one fresh reviewer a head gets after its reviewer ended with no verdict file and its prompt came to nothing (A11-459). Recorded BEFORE the start, as every start is, so a stop in the middle never starts a second one;
- * a refusal of the start puts the mark back, so the next sweep tries again, and the cycle ends only once a fresh reviewer has itself ended with no file. Nothing is said while the new reviewer works. A start the pool finds it owes
- * nothing after all (A11-519) puts the mark back too, except for a review posted meanwhile, which has ended the head's record. A verdict file written since the prompt is what the prompt was for: the next sweep posts it, and no
- * fresh reviewer is started. `context` is the pool, `cycle` what the reviewer is for, and `record` writes the head's repost record.
+ * Starts the one fresh reviewer a head gets after its reviewer ended with no verdict file (A11-459, HEY-550). Recorded BEFORE the start, as every start is, so a stop in the middle never starts a second one;
+ * a refusal of the start puts the earlier record back, so the next sweep tries again, and the cycle ends only once a fresh reviewer has itself ended with no file. Nothing is said while the new reviewer works. A start the pool finds it owes
+ * nothing after all (A11-519) puts the record back too, except for a review posted meanwhile, which has ended the head's record. A verdict file written since this look began is posted by the next sweep, and no
+ * fresh reviewer is started. `context` is the pool, `cycle` what the reviewer is for, `repost` the record so far, and `record` writes the head's repost record.
  */
-async function startFreshReviewer(context: PoolContext, cycle: VerdictCycle, record: RepostRecorder): Promise<void> {
-
+async function startFreshReviewer(context: PoolContext, cycle: VerdictCycle, { repost, record }: Pick<NoFileGivenUpRequest, "record" | "repost">): Promise<void> {
   const { url, state } = cycle;
-  const before = context.reviewerReposts.get(`${url}@${state.head}`) ?? { attempts: 1 };
-  record({ ...before, fresh: true });
+  record({ ...repost, attempts: Math.max(repost.attempts, 1), reason: NO_VERDICT_FILE, fresh: true });
   const started = await cycle.startFresh({ counts: true, stillOwed: async () => await cycle.fileOf() === null });
   if (started.skipped === "posted") return;
-  if (started.skipped !== undefined) record(keepingHold(context.reviewerReposts.get(`${url}@${state.head}`), before));
-  else if (started.refusal === null) log(`${url}: the reviewer for ${state.head.slice(0, 8)} ended with no verdict file and its prompt did not bring one, so a fresh reviewer was started`);
-  else record(before);
+  if (started.skipped !== undefined) record(keepingHold(context.reviewerReposts.get(`${url}@${state.head}`), repost));
+  else if (started.refusal === null) log(`${url}: the reviewer for ${state.head.slice(0, 8)} ended its turn with no verdict file, so a fresh reviewer was started`);
+  else record(repost);
 }
 
 /**

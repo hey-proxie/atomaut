@@ -16,6 +16,7 @@
  * what tells what changed.
  *
  * A REVIEWER A RESTART TOOK IS STARTED AGAIN BY THE BOARD (HEY-141): {@link restartLostReviewer}, and for a re-review, of a block as of a request for a decision, {@link restartLostRereview}. A person's ask is as above: it leaves a blocked head alone.
+ * One whose restored pane still reads as working is retired all the same when the restart ended its turn (`turnLost`, HEY-550).
  *
  * A HEAD THE SWEEPS WOULD NOT START IS NOT ASKED FOR, one whose required checks have not settled green, unless they wait only for that review (`isWaitingOnlyForReview`): the reviewer refuses it, a refused head drops out of the early sweep until the board
  * restarts, and a restart would retire a reviewer with none to follow it.
@@ -30,7 +31,7 @@ import { answerableReview, earlierBlock, isReviewPostedAt, isReviewPostedSince, 
 import { isStalled, writeStall } from "../reviewer-stall/record.ts";
 import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import type { Ask, Asked, DecisionsSince, HandReview, RestartableOption, RestartOption } from "./pool-review-by-hand.types.ts";
+import type { Ask, Asked, DecisionsSince, HandReview, LostTurnOption, RestartableOption, RestartOption } from "./pool-review-by-hand.types.ts";
 import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isBodyChangedSinceReview, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
 import { paperworkHoldOf } from "./reviewer-start-attempts.ts";
 
@@ -70,9 +71,10 @@ export async function reviewByHand(context: PoolContext, url: string, how: Reado
  *
  * @param context the pool
  * @param url the pull request's address
+ * @param how `turnLost` retires a reviewer that reads as working, whose turn the restart ended
  */
-export async function restartLostReviewer(context: PoolContext, url: string): Promise<HandReview> {
-  return reviewNow({ ctx: context, reviewer: requireReviewer(context), url, byBoard: true }, { restart: true });
+export async function restartLostReviewer(context: PoolContext, url: string, how: LostTurnOption = {}): Promise<HandReview> {
+  return reviewNow({ ctx: context, reviewer: requireReviewer(context), url, byBoard: true, ...how }, { restart: true });
 }
 
 /**
@@ -81,9 +83,10 @@ export async function restartLostReviewer(context: PoolContext, url: string): Pr
  *
  * @param context the pool
  * @param url the pull request's address
+ * @param how `turnLost` retires a reviewer that reads as working, whose turn the restart ended
  */
-export async function restartLostRereview(context: PoolContext, url: string): Promise<HandReview> {
-  const ask = { ctx: context, reviewer: requireReviewer(context), url };
+export async function restartLostRereview(context: PoolContext, url: string, how: LostTurnOption = {}): Promise<HandReview> {
+  const ask = { ctx: context, reviewer: requireReviewer(context), url, ...how };
   const state = await openStateOf(ask);
   const summoned = context.reviewerMemory.looks.get(`${url}@${state.head}`)?.rereview;
   if (!doesOweRereview(summoned, state)) return { said: `${url} at ${shortOf(state.head)} has no review to answer, so nothing is started` };
@@ -330,7 +333,7 @@ function isStillBlocked(summoned: ReviewBrief["rereview"], before: ReviewState, 
 }
 
 /**
- * Retire the pull request's reviewer, a stalled one although herdr calls it working (HEY-260). A person's restart of a stalled one gives the reviewer started next its own continues and replacement, on the fallback model. THROWS {@link HandReviewRefusal} when the reviewer does not allow it.
+ * Retire the pull request's reviewer, a stalled one (HEY-260), or one whose turn a restart ended (`turnLost`, HEY-550), although herdr calls it working. A person's restart of a stalled one gives the reviewer started next its own continues and replacement, on the fallback model. THROWS {@link HandReviewRefusal} when the reviewer does not allow it.
  *
  * @param ask the pool, reviewer and pull request
  * @param head the pull request's head
@@ -340,7 +343,7 @@ async function retireReviewer(ask: Ask, head: string): Promise<void> {
   const key = `${ask.url}@${head}`;
   const read = attempt(() => isStalled(stateDirectory, key));
   const stalled = read.ok && read.value;
-  const retired = await ask.reviewer.retire(ask.url, ...(stalled ? [{ stalled: true as const }] : []));
+  const retired = await ask.reviewer.retire(ask.url, ...(stalled || ask.turnLost === true ? [{ stalled: true as const }] : []));
   const unread = read.ok ? "" : `; whether it is stalled cannot be read: ${messageOf(read.error)}`;
   if ("refusal" in retired) throw new HandReviewRefusal(409, `not restarted, and nothing was forgotten: ${retired.refusal}${unread}`);
   if (retired.report !== null) log(retired.report);

@@ -14,8 +14,14 @@ export type Clones = Readonly<Record<string, string>>;
  */
 export type Seat = { label: string; number: number; key: string; repository?: string; clone?: string };
 
-/** What the port reads of the board and the gate, as one record: `board` is the board's collaborators, and `gate` the gate's modules, each asked when it is used. `trustAnswers` counts the trust dialogs answered for each seat's head (`unblock`). `holding` is what each seat is busy with, by label, until the call that holds it settles (a start, a close or a retire). `checkouts` is the last git call made against each clone (by its path, "" for the primary's), which the next waits for. `idleSince` is when each seat's reviewer was first read between turns for its head (`label@head`, epoch ms), with no other read since (A11-519). `verdicts` reads the verdict files and remembers them (HEY-535). */
-export type Context = Readonly<{ helpers: ReviewerHelpers; seams: Seams; settings: ReviewerSettings; trustAnswers: Map<string, number>; holding: Map<string, SeatWork>; checkouts: Map<string, Promise<unknown>>; idleSince: Map<string, number>; verdicts: VerdictReader }>;
+/** What the port reads of the board and the gate, as one record: `board` is the board's collaborators, and `gate` the gate's modules, each asked when it is used. `trustAnswers` counts the trust dialogs answered for each seat's head (`unblock`). `holding` is what each seat is busy with, by label, until the call that holds it settles (a start, a close or a retire). `checkouts` is the last git call made against each clone (by its path, "" for the primary's), which the next waits for. `idleSince` is when each seat's reviewer was first read between turns for its head (`label@head`, epoch ms), with no other read since (A11-519). `frozenRows` is the text each seat's pane showed with a working row while herdr read it between turns, by its digest and since when (HEY-550). `verdicts` reads the verdict files and remembers them (HEY-535). */
+export type Context = Readonly<{ helpers: ReviewerHelpers; seams: Seams; settings: ReviewerSettings; trustAnswers: Map<string, number>; holding: Map<string, SeatWork>; checkouts: Map<string, Promise<unknown>>; idleSince: Map<string, number>; frozenRows: Map<string, FrozenRow>; verdicts: VerdictReader }>;
+
+/** A pane's text, by its digest, and since when it has read so (epoch ms). */
+export type FrozenRow = Readonly<{ digest: string; since: number }>;
+
+/** A reviewer's visible pane, under the `label@head` it is kept by. */
+export type SeatPane = Readonly<{ key: string; pane: string }>;
 
 /** What holds a seat: a call of the port that has not settled. */
 export type SeatWork = "starting" | "closing" | "retiring" | "continuing";
