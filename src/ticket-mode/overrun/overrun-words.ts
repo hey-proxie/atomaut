@@ -31,8 +31,8 @@ const ranClause = (subject: string, check: OverlongCheck): string => `${subject}
 
 /** What `check` was judged by beside how long it ran: its progress and its longest healthy run. A record written before HEY-548 has only what was usual. */
 function judgedBy(check: OverlongCheck): string {
-  const { usualMs, longestMs, quietMs, step } = check;
-  if (longestMs === undefined) return `usually ${minutes(usualMs ?? 0)}`;
+  const { usualMs = 0, longestMs, quietMs, step } = check;
+  if (longestMs === undefined) return `usually ${minutes(usualMs)}`;
   const longest = `its longest healthy run took ${minutes(longestMs)}`;
   if (quietMs === undefined) return `and ${longest} (its steps could not be read)`;
   const inStep = step ? ` (in "${step}")` : "";
