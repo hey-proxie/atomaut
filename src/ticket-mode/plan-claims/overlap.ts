@@ -23,7 +23,15 @@ export function parsePaths(markdown: string): string[] {
  */
 export function pathsAsRegion(markdown: string): string | null {
   const paths = bulletPaths(sectionLines(markdown.split(/\r?\n/), "Paths") ?? []);
-  return paths.length === 0 ? null : `## Region\n\n\`\`\`\n${paths.map(regionLine).join("\n")}\n\`\`\`\n\n## Plan paths, end of the Region\n`;
+  return paths.length === 0 ? null : regionOfPaths(paths);
+}
+
+/**
+ * `paths`, each `<repo>:<path>`, written as a `## Region` section.
+ * @param paths the repository-prefixed paths
+ */
+export function regionOfPaths(paths: readonly string[]): string {
+  return `## Region\n\n\`\`\`\n${paths.map(regionLine).join("\n")}\n\`\`\`\n\n## Plan paths, end of the Region\n`;
 }
 
 /**

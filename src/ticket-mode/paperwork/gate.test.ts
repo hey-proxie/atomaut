@@ -23,7 +23,12 @@ import { recordAsks } from "../review-blocks/ask-worker.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer } from "./command-read.types.ts";
-import type { PullRun, RecordedKind, StderrRestore, StderrWork } from "./gate.types.ts";
+import { pathsAsRegion } from "../plan-claims/overlap.ts";
+import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { paperworkOf } from "./misses.ts";
+import type { Miss } from "./misses.types.ts";
+import type { MissesOf, PullRun, RecordedKind, StderrRestore, StderrWork } from "./gate.types.ts";
 import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
 import { paperworkHoldsNow } from "./held-now.ts";
 import { readTold, setDigest } from "./told.ts";
@@ -43,6 +48,34 @@ test("a run's pull request with a miss gets no reviewer, and its worker one roun
   assert.deepEqual(await run.look(), [], "nor after a restart");
   assert.equal(run.reviewer.started.length, 0);
 });
+
+const STEPPED_PLAN = [1, 2, 3].map((step) => `### Step ${step} of 3: part\n\n- \`nbl-ui-netbox:src/step-${step}.ts\`\n`).join("\n")
+  + "\n## Paths\n\n- `nbl-ui-netbox:src/step-1.ts`\n- `nbl-ui-netbox:src/step-2.ts`\n- `nbl-ui-netbox:src/step-3.ts`\n";
+
+test("HEY-527: a second push of a step that adds another step's file starts no review and names the file, and the line in the description alone starts it", async () => {
+  const changed = ["src/step-2.ts"];
+  const run = await board({ missesOf: (body) => steppedMisses(body, changed) });
+  run.pull.body = "Partial: step 2 of 3\n\n## After merge\n\nNone — nothing runs";
+  assert.deepEqual(await run.look(), []);
+  assert.equal(run.reviewer.started.length, 1);
+  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: START, body: "Review\nSend-back: code" }];
+  run.pull.head = "b".repeat(40);
+  changed.push("src/step-1.ts");
+  run.clock.ms += 60_000;
+  const asked = (await run.look()).join("\n");
+  assert.equal(run.reviewer.started.length, 1);
+  assert.match(asked, /src\/step-1\.ts is outside the Region \(step 2's paths in the plan\)[\s\S]*Outside-Region: src\/step-1\.ts — <reason>/);
+  run.pull.body += "\nOutside-Region: src/step-1.ts — the step needs it";
+  await run.look();
+  assert.equal(run.reviewer.started.length, 2);
+});
+
+/** The real check's misses of a pull request of `body` that changes `changed`, on a ticket planned as {@link STEPPED_PLAN}. */
+function steppedMisses(body: string, changed: readonly string[]): readonly Miss[] {
+  const ticket = { regionText: pathsAsRegion(STEPPED_PLAN)!, stepPaths: stepPathsOf(STEPPED_PLAN), afterMerge: [], keywords: DEFAULT_KEYWORDS };
+  return paperworkOf({ body, ticket, changed, tree: "nbl-ui-netbox", branch: "b", author: "worker-bot", added: [], root: { rootFiles: new Set(), rootDirs: ["src"] },
+    headFiles: new Set(), titles: { base: [], head: [] }, owesAcceptance: false, read: () => "" }).misses;
+}
 
 test("an unchanged head and body are read once, and after an edit alone the same head is read again and its reviewer starts", async () => {
   const run = await board();
@@ -260,8 +293,8 @@ test("a record that is gone by the time of the marking is not written back (HEY-
   assert.equal(readTold(run.fixture.settings.stateDir)[run.url]?.sets.length, 1);
 });
 
-/** A board whose finished run NBF-1 holds pull request 1, or with `held` false a followed one no run holds; its paperwork is `miss` while the body lacks `Outside-Region:`, and unreadable while `broken`. */
-async function board({ held = true, miss = { kind: "region" as const, what: "src/a.ts is outside the Region and no line says why", add: LINE } } = {}) {
+/** A board whose finished run NBF-1 holds pull request 1, or with `held` false a followed one no run holds; its paperwork is `miss` while the body lacks `Outside-Region:`, and unreadable while `broken`. `missesOf` answers the misses of a body in place of `miss`. */
+async function board({ held = true, miss = { kind: "region" as const, what: "src/a.ts is outside the Region and no line says why", add: LINE }, missesOf = undefined as MissesOf | undefined } = {}) {
   await loadReviewerGate();
   const clock = { ms: START };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
@@ -279,7 +312,7 @@ async function board({ held = true, miss = { kind: "region" as const, what: "src
     asked.push(address);
     if (facts.broken) return { unread: "gh is down" };
     const body = String((await host.readReviewState(address))!.view.body ?? "");
-    const misses = body.includes("Outside-Region:") ? [] : [miss];
+    const misses = missesOf?.(body) ?? (body.includes("Outside-Region:") ? [] : [miss]);
     return { head: pull.head, misses, unchecked: [] };
   };
   const live = { ctx: undefined as unknown as PoolContext };

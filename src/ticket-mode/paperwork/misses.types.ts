@@ -1,4 +1,6 @@
 import type { AfterMergeRun } from "../after-merge/body-part.types.ts";
+import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
+import type { StepPaths } from "../plan-claims/step-region.types.ts";
 import type { TreeRoot } from "../../region-paths/tree-root.types.ts";
 import type { Title } from "../../test-titles/read-titles.types.ts";
 import type { Keywords } from "../ticket-source/source.ts";
@@ -34,8 +36,11 @@ export type PaperworkFacts = Readonly<{
   read: (path: string) => string;
 }>;
 
-/** The text the ticket and its plans state the Region in, its After-merge lines with who runs each, and the tracker's two words. */
-export type TicketFacts = Readonly<{ regionText: string; afterMerge: readonly AfterMergeRun[]; keywords: Keywords }>;
+/** The text the ticket and its plans state the Region in, the paths of each of the plans' steps, its After-merge lines with who runs each, and the tracker's two words. */
+export type TicketFacts = Readonly<{ regionText: string; stepPaths?: StepPaths; afterMerge: readonly AfterMergeRun[]; keywords: Keywords }>;
+
+/** What a miss of a file outside the Region says beside its name: which Region it is, the escape lines that were ignored, and the Region's items that were not read. */
+export type OutsideWords = Readonly<{ of: string; ignored: string; unread: readonly UnreadRegionItem[] }>;
 
 /** What the check found: every miss, and what it could not check. */
 export type Paperwork = Readonly<{ misses: readonly Miss[]; unchecked: readonly string[] }>;

@@ -72,6 +72,14 @@ test("acceptance: no file, two sources, no command, and a command that does not 
   assert.deepEqual(kindsOf({ added: [], author: "app/dependabot" }), []);
 });
 
+test("HEY-527: a step's paths cover their repository's tree alone, and the miss of another file names the step", () => {
+  const stepped = { ...ticket(), regionText: "## Region\n\n- `control:CLAUDE.md`\n- `control:src/`\n", stepPaths: { "1": ["control:CLAUDE.md"], "2": ["control:src/"] } };
+  const body = "Partial: step 2 of 3\n\n## After merge\n\nNone — nothing runs\n";
+  const outside = (tree: string, changed: string[]) => paperworkOf(facts({ ticket: stepped, body, tree, changed })).misses.map(({ what }) => what);
+  assert.deepEqual(outside("control", ["src/a.ts", "CLAUDE.md"]), ["CLAUDE.md is outside the Region (step 2's paths in the plan) and no line says why"]);
+  assert.deepEqual(outside("other", ["src/a.ts"]), ["src/a.ts is outside the Region (step 2's paths in the plan) and no line says why"]);
+});
+
 /** The command of atomaut #2883's acceptance file at 45cbb63f, as it was (HEY-433). */
 const COMMAND_2883 = "A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/lib/versions/tool-version.test.ts src/lib/versions/tool-version-in-version-folder.test.ts src/packaging/host-project/standalone-roots.test.ts src/packaging/row-claim/row-claim-stale-rule-installed.test.ts src/packaging/ratchets/test-spawns-ratchet.test.ts";
 const ABSENT_2883 = "src/lib/versions/tool-version.test.ts";
