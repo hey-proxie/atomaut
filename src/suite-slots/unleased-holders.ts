@@ -14,7 +14,7 @@ import { RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { holdersIn, SLOT_COUNT, startTimeOf } from "./suite-slot-record.ts";
 import type { Holder } from "./suite-slot-record.types.ts";
 import { span } from "./suite-slot-wait-report.ts";
-import type { HolderProc, UnleasedHolder } from "./unleased-holders.types.ts";
+import type { HolderProc, ProcessCheck, UnleasedHolder } from "./unleased-holders.types.ts";
 
 /**
  * How many times a live holder's empty `environ` is read, and how long between two reads: about a second in all. The empty spell of an `execve` is under a millisecond on a calm host; the rest is room for a holder at
@@ -42,17 +42,24 @@ export function unleasedHolder({ slot, pid, since, label }: Holder, now: number,
   return isInLiveBudgetRun(environ, proc.directory) ? [] : [found];
 }
 
-/** The `environ` of process `pid` under `proc`, read again while it is empty and the process is still the one first looked at; empty for one that cannot be read. */
-function environOf(pid: number, { directory, pause }: HolderProc): string {
-  const startTime = startTimeOf(pid, directory);
-  for (let reads = 1; ; reads += 1) {
-    const environ = readOrNull(join(directory, String(pid), "environ"));
-    if (environ === null) return "";
-    // A pid can be given to another process during a pause, so what is read after one counts only with the same start time.
-    if ((environ === "" || reads > 1) && startTimeOf(pid, directory) !== startTime) return "";
-    if (environ !== "" || reads === ENVIRON_READS || startTime === null) return environ;
-    pause(ENVIRON_PAUSE_MS);
-  }
+/**
+ * The `environ` of process `pid` under `proc`, read again while it is empty and the process is still the one first looked at; empty for one that cannot be read. A pid can be given to another process during a pause,
+ * so what is read after one counts only with the same start time.
+ */
+function environOf(pid: number, proc: HolderProc): string {
+  const file = join(proc.directory, String(pid), "environ");
+  const startTime = startTimeOf(pid, proc.directory);
+  const isSameProcess = (): boolean => startTime !== null && startTimeOf(pid, proc.directory) === startTime;
+  let environ = readOrNull(file);
+  for (let reads = 1; environ === "" && reads < ENVIRON_READS && isSameProcess(); reads += 1) environ = readAfterPause(file, proc.pause, isSameProcess);
+  return environ ?? "";
+}
+
+/** The text of `file` after a `pause`, or null when it cannot be read or `isSameProcess` says the process is no longer the one first looked at. */
+function readAfterPause(file: string, pause: HolderProc["pause"], isSameProcess: ProcessCheck): string | null {
+  pause(ENVIRON_PAUSE_MS);
+  const text = readOrNull(file);
+  return isSameProcess() ? text : null;
 }
 
 /** The text of `file`, or null for a read that is refused or fails: unlike `textOf`, which a file that reads empty looks the same to. */
