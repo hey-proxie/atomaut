@@ -62,7 +62,7 @@ async function step(shared: SharedTrials, job: number, waiting: Waiting): Promis
   if (unrunnable !== undefined) return settle(shared, at, { attempt, outcome: { kind: "not-run", why: unrunnable } });
   if (files === undefined) return settle(shared, at, { attempt, outcome: exhausted(attempt) });
   const verdict = await tryBatch(shared, { job, fault: attempt.fault }, files);
-  const further = onward(shared, attempt, { files, verdict, isLast: rest.length === 0 });
+  const further = onward(shared, attempt, { files, verdict });
   if ("kind" in further) return settle(shared, at, { attempt, outcome: further });
   if (rest.length === 0) return settle(shared, at, { attempt, outcome: exhausted(further) });
   shared.waiting.push({ at, attempt: further, batches: rest });
@@ -75,12 +75,11 @@ function settle(shared: SharedTrials, at: number, { attempt, outcome }: Settled)
   shared.onSettled?.(settled);
 }
 
-/** `attempt` as it goes on in `shared` after a run, or the outcome when its `verdict` settles the fault. A run of the change's own `files` that cannot be used settles nothing unless it `isLast`. */
-function onward(shared: SharedTrials, attempt: Attempt, { files, verdict, isLast }: BatchRun): Attempt | Outcome {
+/** `attempt` as it goes on in `shared` after a run, or the outcome when its `verdict` settles the fault. A run of the change's own `files` that cannot be used settles nothing. */
+function onward(shared: SharedTrials, attempt: Attempt, { files, verdict }: BatchRun): Attempt | Outcome {
   const isOfChanged = shared.changed?.has(files[0]!) === true;
   if (verdict.kind === "passed" || verdict.kind === "blind") return afterPassing(attempt, { files, isOfChanged }, verdict);
-  const isSetAside = verdict.kind === "unusable" && isOfChanged && !isLast && !isLate(shared);
-  return isSetAside ? { ...attempt, setAside: verdict.why } : settledBy(verdict, attempt);
+  return verdict.kind === "unusable" && isOfChanged ? { ...attempt, setAside: verdict.why } : settledBy(verdict, attempt);
 }
 
 /** `attempt` once the run of `files` has said nothing against its fault, as `verdict` has it; `isOfChanged` when they are the change's own. */

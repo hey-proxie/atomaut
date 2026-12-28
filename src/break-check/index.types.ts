@@ -139,8 +139,8 @@ export type Ordering = Readonly<{ file?: string; changed?: ReadonlySet<string> }
 /** A run of `files` that said nothing, `isOfChanged` when they are the change's own. */
 export type Passing = Readonly<{ files: readonly string[]; isOfChanged: boolean }>;
 
-/** The run of `files` that came to `verdict`, `isLast` when no other is left for its fault. */
-export type BatchRun = Readonly<{ files: readonly string[]; verdict: Verdict | Outcome | Unmade; isLast: boolean }>;
+/** The run of `files` that came to `verdict`. */
+export type BatchRun = Readonly<{ files: readonly string[]; verdict: Verdict | Outcome | Unmade }>;
 
 /** A run that could not be made, since its run without a fault cannot be compared with. */
 export type Unmade = Readonly<{ kind: "unusable"; why: string }>;

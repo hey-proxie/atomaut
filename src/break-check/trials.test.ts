@@ -249,3 +249,18 @@ test("HEY-515: after an unusable changed run, others that all cannot say anythin
   const { tried } = await runTrials({ faults: [FAULT], tests: { "src/a.ts": [NEAR, FAR] }, changed: new Set([FAR.test]), jobs: 1, deadline: 10, now: () => 0, run });
   assert.deepEqual(tried[0]!.outcome, { kind: "not-run", why: "the unbroken run of src/far.test.ts gave no test result" });
 });
+
+test("HEY-515: an unchanged test whose run without the fault cannot be used settles the fault at once", async () => {
+  const run: Run = async ({ fault, files }) => ended({ report: fault === null && files.includes(NEAR.test) ? { tests: [] } : report(files, "fail") });
+  assert.deepEqual(await outcomeOf({ run, tests: [NEAR, FAR] }), { kind: "not-run", why: "the unbroken run of src/a.test.ts gave no test result" });
+});
+
+test("HEY-515: the test beside the fault's file is in its first run, however far it is", async () => {
+  const firsts: Array<readonly string[]> = [];
+  const run: Run = async ({ fault, files }) => {
+    if (fault !== null) firsts.push(files);
+    return ended({ report: report(files, "fail") });
+  };
+  await outcomeOf({ run, tests: [{ test: "src/a.test.ts", distance: 4 }, { test: "src/between.test.ts", distance: 2 }] });
+  assert.deepEqual(firsts, [["src/a.test.ts"]]);
+});
