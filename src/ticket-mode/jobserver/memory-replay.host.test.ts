@@ -11,12 +11,11 @@ import { readFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { leaseTrace, recordPeak } from "../../trace/reports/memory-share.ts";
 import type { TraceShareDependencies } from "../../trace/reports/memory-share.types.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
-import { IO_FULL_MARK } from "../host-pressure/io-full-mark.ts";
-import { parsePsi } from "../host-pressure/psi.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { gigabytes, BYTES_PER_GB } from "./budget.ts";
@@ -36,6 +35,10 @@ const READER_BYTES = 3.2 * BYTES_PER_GB;
 const READERS = 8;
 const MAP_BYTES = 2.9 * BYTES_PER_GB;
 const WAIT_MS = 120_000;
+
+/** The kernel's reading of how busy the disk is, and how many looks a lease waits for it to be quiet: two minutes of them. The jobserver rightly lets nothing start while the disk is pressed. */
+const DISK_PRESSURE = "/proc/pressure/io";
+const QUIET_LOOKS = 24;
 
 /** 64 MB every 250 ms up to the bytes of its argument, each written so the kernel holds it. It ends by itself after five minutes, and asks the kernel to kill it before anything else. */
 const ALLOCATOR = `
@@ -117,12 +120,6 @@ async function until(what: string, isMet: Test): Promise<void> {
   for (const deadline = Date.now() + WAIT_MS; !isMet(); await sleep(500)) assert.ok(Date.now() < deadline, `${what}: not within ${WAIT_MS / 1000} s`);
 }
 
-/** Waits until the disk is quiet: the jobserver rightly lets nothing start while it is pressed, and here that is the machine's own doing, not the test's. */
-const diskQuiet = (): Promise<void> => until("the disk is quiet", () => {
-  const psi = parsePsi(readFileSync("/proc/pressure/io", "utf8"));
-  return psi !== null && psi.full.avg10 < IO_FULL_MARK / 2;
-});
-
 /** The estimate of a host whose board under test is silent. */
 const silentLocal = async () => ({ jobs: 0, memoryBytes: 0, state: null, reason: "the board under test is silent" });
 
@@ -154,7 +151,7 @@ test("HEY-249: a reading and a trace map leave the host above 3 GB with its boar
   });
   await jobserver.start();
   const client = await connectJobserver(jobserverSocket(stateDirectory));
-  await diskQuiet();
+  await waitForQuiet(DISK_PRESSURE, QUIET_LOOKS);
   const reading = await startReading(context, { client, slice, stamp });
   children.push(reading.child);
   await sleep(10_000);
@@ -168,7 +165,7 @@ test("HEY-249: a reading and a trace map leave the host above 3 GB with its boar
   await client.release(reading.lease);
   client.close();
   await sleep(10_000);
-  await diskQuiet();
+  await waitForQuiet(DISK_PRESSURE, QUIET_LOOKS);
   const late = await leaseTrace("trace-publish", dependencies);
   assert.ok("close" in late, "putOff" in late ? late.putOff : "");
   context.diagnostic(`map granted with ${gigabytes(available())} available`);

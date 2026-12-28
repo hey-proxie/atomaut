@@ -4,6 +4,6 @@ Acceptance:
 
 ```bash
 set -euo pipefail
-test "$(grep -c 'await diskQuiet();' src/ticket-mode/jobserver/memory-replay.host.test.ts)" = 2
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/host-pressure/psi.test.ts
+test "$(grep -c 'await waitForQuiet(' src/ticket-mode/jobserver/memory-replay.host.test.ts)" = 2
+npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/host-tests/wait-for-quiet.e2e.test.ts
 ```
