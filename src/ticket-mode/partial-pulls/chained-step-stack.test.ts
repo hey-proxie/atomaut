@@ -95,12 +95,12 @@ test("HEY-529: a run is not newly stacked on a blocker its worker stopped for, o
   }
 });
 
-test("HEY-529: a later part of a ticket waits for its blocker, since its worktree is its own earlier branch", () => {
+test("HEY-529: a later part of a ticket starts on its blocker's pushed branch too", () => {
   const read = [trackerBlocker({ pulls: { [CURRENT_STEP_PR]: "open" } })];
   const step = chained({ steps: [{ step: 1, of: 2, prs: [MERGED_STEP_PR] }] });
   const rest = chained({ continues: { prs: [MERGED_STEP_PR], remains: "the rest" } });
   const queues = [step, rest].map((later) => readBy(read, blockerRun(), later));
-  assert.deepEqual(queues.map(baseOf), [[], []]);
+  assert.deepEqual(queues.map((queue) => baseOf(queue).length), [1, 1]);
 });
 
 test("HEY-529: beside a blocker the planner broke a wait cycle at, the run is stacked on the one unfinished blocker and not the broken one", () => {
