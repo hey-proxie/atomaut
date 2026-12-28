@@ -330,7 +330,7 @@ test("HEY-514: a waiting grill run whose new pane shows the resume menu while he
 });
 
 test("HEY-514: a run given another workspace since it was read is read again", async () => {
-  const made = started({ kind: "quick", env: NO_BUS, status: "working" });
+  const made = started({ kind: "grill", env: NO_BUS, status: "working" });
   writeSession(made.root, made.folder, "its-session");
   await made.advance();
   const queue = made.store.get();
