@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { commandKey, withPeak } from "../host-pressure/peaks.ts";
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
@@ -49,9 +50,9 @@ test("HEY-528: a caller short of memory takes no core from a wide lease, and one
   const look = lookOf([leaseOf("wide"), elasticOf({ jobs: 12, memoryBytes: 12 * GB })], 20 * GB);
   const short = calledBack(look, [{ label: "reading", jobs: 1, memoryBytes: 8 * GB }]);
   assert.equal(short.most.get("wide"), 4);
-  assert.ok(short.most.get("elastic")! < 12);
+  assert.ok(present(short.most.get("elastic"), "the elastic lease's count in the short call") < 12);
   const cores = calledBack(look, [{ label: "round", jobs: 12, memoryBytes: 0 }]);
-  assert.ok(cores.most.get("wide")! < 4, JSON.stringify([...cores.most]));
+  assert.ok(present(cores.most.get("wide"), "the wide lease's count in the core call") < 4, JSON.stringify([...cores.most]));
 });
 
 test("HEY-528: a booking that follows its command is that of all the workers, whatever the wide lease holds", () => {
@@ -134,15 +135,15 @@ const sized = (ask: Partial<Ask>, peaks: Peaks = {}) => wideSized({ ask: { pid: 
 
 test("HEY-528: a named total with no --jobs keeps all of it, and starts no more workers than it holds", () => {
   const whole = sized({ memoryBytes: 3 * GB });
-  assert.deepEqual([whole.memoryBytes, whole.workers! >= whole.jobs], [3 * GB, true]);
+  assert.deepEqual([whole.memoryBytes, present(whole.workers, "the worker count of the whole named total") >= whole.jobs], [3 * GB, true]);
   const peaks = withPeak({}, commandKey("sw"), { memoryBytes: 2 * GB, cores: 4, at: 0 });
-  assert.ok(sized({ memoryBytes: 3 * GB }, peaks).workers! <= Math.max(3, sized({ memoryBytes: 3 * GB }, peaks).jobs));
+  assert.ok(present(sized({ memoryBytes: 3 * GB }, peaks).workers, "the worker count of the sized total with peaks") <= Math.max(3, sized({ memoryBytes: 3 * GB }, peaks).jobs));
 });
 
 test("HEY-528: a learnt total with no --memory and no --jobs is kept whole, with half the host's cores as workers at least", () => {
   const peaks = withPeak({}, commandKey("sw"), { memoryBytes: 5 * GB, cores: 4, at: 0 });
   const wanted = sized({}, peaks);
-  assert.ok(wanted.workers! >= 8 && wanted.memoryBytes >= 5 * GB && wanted.memoryBytes <= 7 * GB, JSON.stringify(wanted));
+  assert.ok(present(wanted.workers, "the worker count of the learnt total") >= 8 && wanted.memoryBytes >= 5 * GB && wanted.memoryBytes <= 7 * GB, JSON.stringify(wanted));
 });
 
 test("HEY-528: a wide lease keeps what one of its workers is booked, and is allowed", () => {
@@ -173,7 +174,7 @@ test("HEY-528: an elastic lease's next run is still worked out as an elastic ask
 test("HEY-528: a named total starts the workers it holds though few cores are free", () => {
   const waiter = { ask: { pid: 9, name: "sw", wide: true, memoryBytes: 8 * GB }, asker: { pid: 9, unit: null }, since: 0 };
   const wanted = wideSized(waiter as never, lookOf([leaseOf("other", { jobs: 12 })]), {});
-  assert.ok(wanted.jobs < 8 && wanted.workers! >= 8, JSON.stringify(wanted));
+  assert.ok(wanted.jobs < 8 && present(wanted.workers, "the worker count of the learnt total") >= 8, JSON.stringify(wanted));
 });
 
 test("HEY-541: a wide lease is not raised to what it started with past the most it can use, and one whose most is its workers is resized as before", () => {

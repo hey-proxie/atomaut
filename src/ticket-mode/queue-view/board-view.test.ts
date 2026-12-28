@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { planned, TICKETS, viewTicket } from "../board-view/view-entries-fixture.ts";
 import { childrenNote, chosenProject, flatten, groupByStatus, hasPlan, inProject, isParentTicket, isSelectable, missingPlan, NO_PROJECT, openChildCount, parentKeys, parentTick, planChoiceOf, planCounts, prioritiesOf, PRIORITY_NAMES, priorityCounts, projectCounts, recall, remember, ticketCount, toggled, type ViewEntry, visibleTickets, workItems } from "../board-view/view-types-and-filters.ts";
 import type { ViewTicket } from "../board-view/view-types-and-filters.types.ts";
@@ -172,7 +173,8 @@ test("a tree counts every ticket in it and names every parent, at any depth", ()
   ];
   const heads = groupByStatus(nested).flatMap(([, nodes]) => nodes);
   assert.equal(ticketCount(heads), 5);
-  assert.equal(ticketCount(heads.find((n) => n.ticket.key === "NBF-1917")!.children), 3, "the tickets under the epic, a grandchild among them");
+  const topLevelNode = present(heads.find((n) => n.ticket.key === "NBF-1917"), "the top-level node of NBF-1917");
+  assert.equal(ticketCount(topLevelNode.children), 3, "the tickets under the epic, a grandchild among them");
   assert.deepEqual(parentKeys(heads), ["NBF-1917", "NBF-1936"], "a ticket with nothing under it is no parent");
 });
 

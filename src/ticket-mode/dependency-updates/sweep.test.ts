@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { board, CHANGELOG, JOB_URL, MAJOR_BRANCH, MAJOR_TITLE, REPO } from "./sweep/board-fixture.ts";
 
 test("A11-255: a major creates one ticket: one writer run, whose request names the package, from, to, the repository, the pull request and the changelog", async () => {
@@ -69,7 +70,7 @@ test("A11-255: a group that turns green after the rerun asks for no ticket, and 
   const rig = board();
   const url = await rig.redGroup();
   await rig.sweep();
-  rig.host.pullAt(url)!.feedback = {};
+  present(rig.host.pullAt(url), "the pull request of the red group").feedback = {};
   await rig.sweep();
   assert.equal(rig.writers().length, 0);
   assert.deepEqual(rig.state().reruns, {});
@@ -89,7 +90,7 @@ test("A11-255: a rerun in progress is not a second red, and a push that turns th
   rig.red({ url });
   await rig.sweep();
   assert.equal(rig.writers().length, 1);
-  rig.host.pullAt(url)!.head = "head-8";
+  present(rig.host.pullAt(url), "the pull request of the red group").head = "head-8";
   await rig.sweep();
   assert.equal(rig.writers().length, 1, "a new head is rerun first");
   assert.equal(rig.host.checksAndClaims.reruns.length, 2);
@@ -117,7 +118,7 @@ test("A11-255: a pull request whose checks cannot be read, and a log that cannot
   assert.match(rig.writers()[0].request, /`test \(ubuntu\)`: no error lines could be read from its log/);
   const lost = board();
   lost.group();
-  lost.host.pullAt("https://github.com/o/r/pull/7")!.state = "merged";
+  present(lost.host.pullAt("https://github.com/o/r/pull/7"), "the pull request seven in the lost board").state = "merged";
   await lost.sweep();
   assert.equal(lost.writers().length, 0);
 });
@@ -203,7 +204,7 @@ test("A11-255: a host that cannot name its repositories is said once, never thro
 test("A11-255: a red group whose failed checks name no job cannot be rerun, says so, and is then read as red twice", async () => {
   const rig = board();
   const { url } = rig.group();
-  rig.host.pullAt(url)!.feedback = { failing: ["gate"], failures: [{ name: "gate", detailsUrl: null }] };
+  present(rig.host.pullAt(url), "the pull request of the red group").feedback = { failing: ["gate"], failures: [{ name: "gate", detailsUrl: null }] };
   await rig.sweep();
   assert.equal(rig.host.checksAndClaims.reruns.length, 0, "nothing to rerun is asked of the host");
   assert.ok(rig.logs.some((line) => /no failed check names a job to rerun/.test(line)));

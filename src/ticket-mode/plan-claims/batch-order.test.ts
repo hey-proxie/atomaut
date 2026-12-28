@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { mergeWaits, parseOrder, unknownRepos } from "./batch-order.ts";
 import type { Order } from "./batch-order.types.ts";
 
@@ -63,7 +64,7 @@ test("A11-70: a repository that is not one of the host file's clones keys is ref
   ]);
   const refused = unknownRepos(order, ["a11ign", "agent-org"]);
   assert.deepEqual(refused.keys().toArray(), ["NBF-2"], "only the ticket placed in a folder's name, not a clone's");
-  const reason = refused.get("NBF-2")!;
+  const reason = present(refused.get("NBF-2"), "the refusal reason for NBF-2");
   for (const part of ["NBF-2", "`a11y-witness`", "not one of this machine's clones (`a11ign`, `agent-org`)", "gave it none", "Retry", "its project's repository, or, where its project names none, the worker chooses one"]) assert.ok(reason.includes(part), part);
   assert.equal(unknownRepos(new Map([["NBF-1", { repo: "a11ign", after: [], wait: "stacked" }]]), ["a11ign"]).size, 0, "a known repository is accepted");
 });

@@ -13,6 +13,7 @@ import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { DISK_PRESSURE, QUIET_LOOKS, waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { leaseTrace, recordPeak } from "../../trace/reports/memory-share.ts";
 import type { TraceShareDependencies } from "../../trace/reports/memory-share.types.ts";
@@ -48,9 +49,21 @@ setInterval(() => { if (held.length * step < target) held.push(Buffer.alloc(Math
 setTimeout(() => process.exit(0), 300000);
 `;
 
-const meminfo = (name: string): number => Number(new RegExp(String.raw`^${name}:\s+(\d+)`, "m").exec(readFileSync("/proc/meminfo", "utf8"))![1]) * 1024;
 const available = (): number => meminfo("MemAvailable");
-const oomKills = (): number => Number(/^oom_kill (\d+)$/m.exec(readFileSync("/proc/vmstat", "utf8"))![1]);
+/**
+ * The bytes /proc/meminfo gives for one of its lines.
+ * @param name the line's name, such as MemAvailable
+ */
+function meminfo(name: string): number {
+  const line = new RegExp(String.raw`^${name}:\s+(\d+)`, "m");
+  const found = present(line.exec(readFileSync("/proc/meminfo", "utf8")), "the meminfo line with the given name");
+  return Number(found[1]) * 1024;
+}
+/** How many processes the kernel has killed for want of memory. */
+function oomKills(): number {
+  const vmstat = readFileSync("/proc/vmstat", "utf8");
+  return Number(present(/^oom_kill (\d+)$/m.exec(vmstat), "the oom kill count in vmstat")[1]);
+}
 const systemctl = (...commandArguments: string[]): void => void execFileSync("systemctl", ["--user", ...commandArguments]);
 
 /** Why this test cannot run here, or false. */
@@ -64,7 +77,7 @@ function watch(seen: Seen, end: Ending): Stopper {
   let second = 0;
   const timer = setInterval(() => {
     seen.available.push(available());
-    if (seen.available.at(-1)! < UNSAFE_AVAILABLE) end();
+    if (present(seen.available.at(-1), "the last available memory reading") < UNSAFE_AVAILABLE) end();
     if (second++ % BOARD_EVERY_S === 0) void askBoard(seen);
   }, 1000);
   return () => clearInterval(timer);
@@ -107,7 +120,7 @@ async function startReading(context: TestContext, { client, slice, stamp }: Read
 /** A stand-in of `bytes` in the scope `unit` of `slice`, once it is in it, with the cgroup directory of the slice. */
 async function standIn(slice: string, unit: string, bytes: number): Promise<Stand> {
   const child = spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, "-p", "MemorySwapMax=0", "--", process.execPath, "-e", ALLOCATOR, String(Math.round(bytes))], { stdio: "ignore" });
-  const cgroup = (): string => /^0::(.*)$/m.exec(readFileSync(`/proc/${child.pid}/cgroup`, "utf8"))![1];
+  const cgroup = (): string => present(/^0::(.*)$/m.exec(readFileSync(`/proc/${child.pid}/cgroup`, "utf8")), "the cgroup path of the stand-in process")[1];
   await until(`${unit} has its process`, () => cgroup().endsWith(`/${unit}`));
   return { child, directory: join("/sys/fs/cgroup", cgroup()) };
 }

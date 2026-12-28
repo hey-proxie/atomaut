@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
@@ -22,7 +23,7 @@ const NOW = Date.UTC(2026, 11, 23, 9);
 const PULL = "https://github.com/example/app/pull/";
 
 const signal = (kind: BoardSignalKind, target: string): BoardSignal => ({ kind, key: null, target, reason: `about ${target}`, since: NOW - 1000, act: "a person looks" });
-const idOf = ({ kind, target }: BoardSignal): string => detectorId(kind, target!);
+const idOf = ({ kind, target }: BoardSignal): string => detectorId(kind, present(target, "the target of the board signal"));
 
 const FOUR: readonly BoardSignal[] = [
   signal("round-not-done", `${PULL}2603 decisions 2026-12-22T23:40:04.383Z`),
@@ -103,7 +104,7 @@ testEach("HEY-327: a settled item that is still listed is refused by name, and n
   settle(board.stateDir);
   const [status, answer] = board.dismiss({ id: idOf(FIVE) });
   assert.equal(status, 404);
-  assert.match(answer.error!, words);
+  assert.match(present(answer.error, "the error the dismiss answered"), words);
   assert.ok(!Object.hasOwn(board.marks().dismissed, idOf(FIFTY)));
 });
 

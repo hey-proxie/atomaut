@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { admit } from "../host-pressure/admission.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A, UNIT_B } from "./desk.test.support.ts";
@@ -29,7 +30,7 @@ const holdOther = (desk: Desk, jobs: number): Lease => {
 /** The wide ask of process 1: 6 workers that may start on 1 core, with `over` in place of what it names. */
 const wideAsk = (over: Partial<Ask> = {}) => ({ pid: 1, name: "suite", jobs: 6, minJobs: 1, scope: SCOPE, wide: true, ...over });
 
-const leaseOf = (desk: Desk, pid = 1): Lease => desk.leases().find((lease) => lease.pid === pid)!;
+const leaseOf = (desk: Desk, pid = 1): Lease => present(desk.leases().find((lease) => lease.pid === pid), "the lease of the given process");
 
 /** Look at the host of `world` with `desk`, then again once it has been calm long enough to grow. */
 function calmLooks({ desk, world }: MadeDesk): void {
@@ -52,7 +53,7 @@ const pressured = (world: World): void => void Object.assign(world, { state: { s
 
 test("HEY-528: a wide lease starts on the free cores with the memory of all its workers", () => {
   const { lease } = started(1);
-  assert.deepEqual([lease.jobs, lease.mostJobs, lease.elastic!.workers, lease.elastic!.startedJobs], [1, 6, 6, 1]);
+  assert.deepEqual([lease.jobs, lease.mostJobs, present(lease.elastic, "the elastic part of the wide lease").workers, present(lease.elastic, "the elastic part of the wide lease").startedJobs], [1, 6, 6, 1]);
   assert.equal(lease.allowedBytes ?? lease.memoryBytes, 6 * GB);
 });
 
@@ -106,7 +107,7 @@ test("HEY-528: the workers are never more than the free memory held at the start
   const { desk, world } = madeUpDesk();
   world.sample = hostSample({ availableBytes: 9 * GB });
   const lease = granted(asked(desk, wideAsk({ jobs: 12 })));
-  assert.ok(lease.elastic!.workers! < 12 && lease.elastic!.workers! >= 1, String(lease.elastic!.workers));
+  assert.ok(present(present(lease.elastic, "the elastic part of the wide lease").workers, "the worker count of the elastic lease") < 12 && present(present(lease.elastic, "the elastic part of the wide lease").workers, "the worker count of the elastic lease") >= 1, String(present(lease.elastic, "the elastic part of the wide lease").workers));
   assert.ok(lease.memoryBytes <= 9 * GB);
 });
 
@@ -114,7 +115,7 @@ test("HEY-528: with no --jobs the workers are the larger of the cores free and h
   const { desk } = madeUpDesk();
   holdOther(desk, 9);
   const lease = granted(asked(desk, wideAsk({ jobs: undefined, minJobs: undefined })));
-  assert.deepEqual([lease.jobs, lease.elastic!.workers, lease.elastic!.most], [3, 8, 8]);
+  assert.deepEqual([lease.jobs, present(lease.elastic, "the elastic part of the wide lease").workers, present(lease.elastic, "the elastic part of the wide lease").most], [3, 8, 8]);
 });
 
 test("HEY-528: a wide lease that started at 6 with --min-jobs=1 goes down by what a waiting round needs at the next look", () => {
@@ -148,7 +149,7 @@ test("HEY-528: an ask takes back what a wide lease grew by, not below its start,
   assert.equal(leaseOf(desk).jobs, 8);
   holdOther(desk, 4);
   const ask = asked(desk, { pid: 3, name: "reading", jobs: 4, wait: true });
-  assert.equal(ask.answers.at(-1)!.ok, false);
+  assert.equal(present(ask.answers.at(-1), "the last answer to the reading ask").ok, false);
   world.now += 1;
   desk.sweep();
   assert.equal(leaseOf(desk).jobs, 4);
@@ -199,7 +200,7 @@ test("HEY-528: a parked wide lease is left alone, and resumes on what it started
 test("HEY-528: share for a wide lease is refused as fixed", () => {
   const { desk, lease } = started(1);
   const { pid, name, at, elastic } = lease;
-  const answer = desk.share({ pid, name, at, startedJobs: 1, perJobBytes: elastic!.perJobBytes, running: 1 });
+  const answer = desk.share({ pid, name, at, startedJobs: 1, perJobBytes: present(elastic, "the elastic part of the wide lease").perJobBytes, running: 1 });
   assert.deepEqual(answer, { ok: false, reason: "the lease of process 1 is fixed" });
 });
 

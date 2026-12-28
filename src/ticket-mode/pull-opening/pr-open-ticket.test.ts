@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
@@ -300,7 +301,7 @@ const names = (reports: readonly NamedReport[]): string[] => reports.map(({ name
 test("A11-86: the body reports are CI's own unless the machine names a pre-PR review skill, and then the review's record is one more, last", () => {
   assert.deepEqual(names(ticketBodyReports(KEY, { prReview: null, keywords: DEFAULT_KEYWORDS })), names(CI_BODY_REPORTS), "absent, the list is CI's, as before");
   assert.deepEqual(names(ticketBodyReports(KEY, { prReview: SKILL, keywords: DEFAULT_KEYWORDS })), [...names(CI_BODY_REPORTS), "pr-review"]);
-  const last = ticketBodyReports(KEY, { prReview: SKILL, keywords: DEFAULT_KEYWORDS }).at(-1)!;
+  const last = present(ticketBodyReports(KEY, { prReview: SKILL, keywords: DEFAULT_KEYWORDS }).at(-1), "the last body report of the ticket");
   assert.equal(last.report({ body: `Refs ${KEY}\n` } as never).ok, false, "the record is checked in the create's body");
 });
 

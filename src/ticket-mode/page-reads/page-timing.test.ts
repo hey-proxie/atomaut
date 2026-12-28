@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import type { PageName } from "../page-reports/page-reports.ts";
@@ -30,13 +31,13 @@ const CHECK_ROWS = Array.from({ length: 6 }, (_, n) => ({ name: `check ${n}`, ok
  * @param limitMs how long the page lets a check take
  */
 function pluginsChecking(ended: Promise<unknown>, limitMs: number) {
-  const plugin = (name: string) => ({ plugin: defaultCatalog().plugins.find((candidate) => candidate.name === name)!,
+  const plugin = (name: string) => ({ plugin: present(defaultCatalog().plugins.find((candidate) => candidate.name === name), "the catalog plugin of the given name"),
     module: { doctorChecks: async () => { await ended; return CHECK_ROWS; } } as unknown as PluginModule });
   return { load: async () => ({ loaded: [], unbuilt: [plugin("linear"), plugin("github")], refusals: [] }), limitMs, version: "v0.0.0" };
 }
 
 const queue = hostShapedQueue();
-const key = queue.entries.at(-1)!.ticket.key;
+const key = present(queue.entries.at(-1), "the last entry of the queue").ticket.key;
 const state = { tickets: gate(), listings: 0 };
 const beforeTickets = () => { state.listings += 1; return state.tickets.opened; };
 const checks = gate();

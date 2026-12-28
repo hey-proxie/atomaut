@@ -4,6 +4,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -42,7 +43,7 @@ async function board({ kind = "first review", repost }: BoardSetup = {}) {
   await reviewerPostsAs(REVIEWER_LOGIN);
   const clock = { now: START };
   const fixture = poolFixture({ keys: ["NBF-1"], now: () => clock.now, tickets: { reviewer: "atomic", drafts: false } });
-  const repository = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
+  const repository = present(reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox")), "the reviewed nbl-ui-netbox repository");
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(repository, 11, { head: HEAD, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
@@ -50,7 +51,7 @@ async function board({ kind = "first review", repost }: BoardSetup = {}) {
   const queue = fixture.store.get();
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome }] });
   const ref = { pr: url, head: HEAD };
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   if (kind === "re-review") underRereview({ pull, url, stateDirectory: fixture.settings.stateDir, repost });
   const pool = fixture.restart({ codeHost: host, reviewer });
   if (kind === "re-review") await reviewer.start(ref);
@@ -178,7 +179,7 @@ test("one ended turn makes one attempt and one fresh read of GitHub, and a head 
 test("a review already posted is owed nothing, and a pane that is gone is seen to at the first look", async () => {
   const posted = await board();
   await posted.work();
-  const host = posted.host.pullAt(posted.url)!;
+  const host = present(posted.host.pullAt(posted.url), "the pull request at the posted url");
   host.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: posted.clock.now }];
   for (let each = 0; each < 6; each += 1) await posted.look("done", IDLE);
   assert.deepEqual(posted.sent, []);
@@ -194,7 +195,7 @@ async function startedAfterLastRead(last: ReviewerProgress | null): Promise<numb
   await run.work();
   await run.look("done", IDLE);
   await run.look("done", IDLE);
-  const progress = run.reviewer.progress!;
+  const progress = run.reviewer.progress;
   let reads = 0;
   Object.assign(run.reviewer, { progress: async (ref: typeof run.ref) => { reads += 1; return reads > 1 ? last : progress(ref); } });
   await run.look("done", IDLE);
@@ -224,7 +225,7 @@ test("HEY-550: a re-reviewer heard again at the last read is left alone, not clo
   await run.work();
   await run.look("done", IDLE);
   await run.look("done", IDLE);
-  const progress = run.reviewer.progress!;
+  const progress = run.reviewer.progress;
   let reads = 0;
   Object.assign(run.reviewer, { progress: async (ref: typeof run.ref) => { reads += 1; return reads > 1 ? { output: "done", error: null } : progress(ref); } });
   run.reviewer.wrote(run.ref, null);

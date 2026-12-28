@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { cardNoteLines } from "../board-view/card-note.ts";
 import { parseStamp, stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { FIT, followed, PLAN_NAME, T09 } from "../pool/fixtures/plan-and-ci-fixture.test.support.ts";
@@ -27,7 +28,7 @@ async function queuedAfterTheMerge() {
   const world = followed(KEYS);
   for (const key of KEYS) {
     const files = [PLAN_NAME(key)];
-    world.files.get(key)!.set(PLAN_NAME(key), stampedPlan(planWith(PATHS[key]), { updatedAt: T09, hash: descriptionHash(FIT), files, description: FIT }));
+    present(world.files.get(key), "the files of each ticket in the world").set(PLAN_NAME(key), stampedPlan(planWith(PATHS[key]), { updatedAt: T09, hash: descriptionHash(FIT), files, description: FIT }));
   }
   const branch = branchWith(PREDICT, FROM_THE_TOP);
   land(branch, SPLIT);
@@ -66,7 +67,9 @@ function assertAtWorkOnTheNewPlan({ world, made }: Board, key: string) {
   assert.equal(replans(made, key), 1, `${key} is not planned a second time`);
   assert.deepEqual([plan, movedFor, movedPaths], [undefined, undefined, undefined], key);
   assert.ok(["starting", "running"].includes(phase), `${key} is at work`);
-  const stamp = parseStamp(world.files.get(key)!.get(PLAN_NAME(key))!)!;
+  const ticketFiles = present(world.files.get(key), "the files of each ticket in the world");
+  const planFile = present(ticketFiles.get(PLAN_NAME(key)), "the plan file of the ticket");
+  const stamp = present(parseStamp(planFile), "the parsed plan stamp of the ticket");
   assert.deepEqual([stamp.told, stamp.ticketRead], [[`${REPO}:${PREDICT}@${SPLIT.commit}`], new Date(100).toISOString()], key);
 }
 
@@ -91,7 +94,7 @@ test("HEY-444: a new plan that still names the old path means to create it: it i
 
 test("HEY-444: a start is planned again from the clone even when no pass had recorded the move", async () => {
   const world = followed(["A11-999"]);
-  world.files.get("A11-999")!.set(PLAN_NAME("A11-999"), stampedPlan(planWith(PREDICT), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("A11-999")], description: FIT }));
+  present(world.files.get("A11-999"), "the files of ticket A11-999").set(PLAN_NAME("A11-999"), stampedPlan(planWith(PREDICT), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("A11-999")], description: FIT }));
   const branch = branchWith();
   land(branch, SPLIT);
   const made = setup({ max: 1, keys: ["A11-999"], tickets: PLANNER, source: world.tracker, clones: { [REPO]: CLONE }, git: movedGit(branch) });
@@ -102,7 +105,7 @@ test("HEY-444: a start is planned again from the clone even when no pass had rec
 
 test("HEY-444: a next step, which keeps no stamp, is planned again from the one its plan holds", async () => {
   const world = followed(["A11-999"]);
-  world.files.get("A11-999")!.set(PLAN_NAME("A11-999"), stampedPlan(planWith(PREDICT), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("A11-999")], description: FIT }));
+  present(world.files.get("A11-999"), "the files of ticket A11-999").set(PLAN_NAME("A11-999"), stampedPlan(planWith(PREDICT), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("A11-999")], description: FIT }));
   const branch = branchWith();
   land(branch, SPLIT);
   const made = setup({ max: 1, keys: ["A11-999"], tickets: PLANNER, source: world.tracker, clones: { [REPO]: CLONE }, git: movedGit(branch) });
@@ -124,7 +127,7 @@ test("HEY-444: a re-plan the board refuses is planned again with the same moved 
 
 test("HEY-444: a pass reads the moves beside it and stamps them on a run that is still waiting", async () => {
   const world = followed(KEYS);
-  for (const key of KEYS) world.files.get(key)!.set(PLAN_NAME(key), stampedPlan(planWith(PREDICT), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME(key)], description: FIT }));
+  for (const key of KEYS) present(world.files.get(key), "the files of each ticket in the world").set(PLAN_NAME(key), stampedPlan(planWith(PREDICT), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME(key)], description: FIT }));
   const branch = branchWith(PREDICT);
   let now = 100;
   const made = setup({ max: 1, keys: KEYS, tickets: PLANNER, source: world.tracker, clones: { [REPO]: CLONE }, git: movedGit(branch), now: () => now });

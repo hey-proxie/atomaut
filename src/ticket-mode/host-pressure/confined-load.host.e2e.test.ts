@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { present } from "../../lib/present.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
@@ -95,7 +96,7 @@ test("HEY-451: 50 loops held to 2 CPUs take the load past the cores and do not s
   let directory: string | null = null;
   for (const deadline = Date.now() + 10_000; directory === null; await sleep(250)) {
     assert.ok(Date.now() < deadline, "the loops are not in their slice");
-    directory = sliceDirectoryOf(child.pid!, slice);
+    directory = sliceDirectoryOf(present(child.pid, "the process id of the loop child"), slice);
   }
   const jobserver = jobserverOver(directory);
   await jobserver.tick();
@@ -105,10 +106,10 @@ test("HEY-451: 50 loops held to 2 CPUs take the load past the cores and do not s
 
   const { state } = jobserver.hostView();
   const scope = sample.scopes[0];
-  context.diagnostic(`load ${sample.load.toFixed(1)} of ${sample.cores} cores, ${percentOf(sample.inUse!)}% in use, host cpu some ${sample.psi.cpu.some.avg10}%, judged ${cpuStall(sample)}%, the loops' ${scope.cpuSome}%, runnable ${scope.runnable} of ${sample.runnable}, state ${state!.state} (${state!.why})`);
-  assert.ok(sample.inUse! < FULL_SHARE, "the host filled up beside the loops: run it again when it is calmer");
+  context.diagnostic(`load ${sample.load.toFixed(1)} of ${sample.cores} cores, ${percentOf(present(sample.inUse, "the share in use in the sample"))}% in use, host cpu some ${sample.psi.cpu.some.avg10}%, judged ${cpuStall(sample)}%, the loops' ${scope.cpuSome}%, runnable ${scope.runnable} of ${sample.runnable}, state ${present(state, "the host state the jobserver reports").state} (${present(state, "the host state the jobserver reports").why})`);
+  assert.ok(present(sample.inUse, "the share in use in the sample") < FULL_SHARE, "the host filled up beside the loops: run it again when it is calmer");
   assert.equal(scope.isHeld, true);
-  assert.ok(cpuStall(sample) < CPU_SOME_MARK, state!.why);
+  assert.ok(cpuStall(sample) < CPU_SOME_MARK, present(state, "the host state the jobserver reports").why);
   const queue = resumeQueue(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }));
   assert.deepEqual(nextStarts(queue, heldLoad({ load: sample.load, cores: sample.cores }, state, sample.inUse)).map((entry) => entry.ticket.key), ["A"]);
 });

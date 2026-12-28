@@ -6,6 +6,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { recordPullStates } from "../queue/queue-transitions.ts";
 import type { LaterWindow } from "./change-hints.types.ts";
@@ -29,8 +30,8 @@ test("HEY-287: a delivery causes one read of its pull request, which starts the 
 
 test("HEY-287: a repeated and a reordered delivery change nothing and read nothing more", async () => {
   const board = await hintedBoard();
-  board.host.pullAt(board.url)!.state = "merged";
-  board.host.pullAt(board.url)!.ended = MERGED.ended;
+  present(board.host.pullAt(board.url), "the pull request at the board's url").state = "merged";
+  present(board.host.pullAt(board.url), "the pull request at the board's url").ended = MERGED.ended;
   await board.deliver({ action: "closed" });
   const recorded = board.fixture.store.get();
   const calls = board.host.calls.length;
@@ -78,7 +79,7 @@ test("HEY-287: a delivery that never arrives is caught by the next poll", async 
 
 test("HEY-287: a merge delivery records the merge with its commit, and a later tracker open does not undo it", async () => {
   const board = await hintedBoard();
-  Object.assign(board.host.pullAt(board.url)!, MERGED);
+  Object.assign(present(board.host.pullAt(board.url), "the pull request at the board's url"), MERGED);
   await board.deliver({ action: "closed" });
   assert.equal(board.entry().pullStates?.[board.url], "merged");
   const events = (queue = board.fixture.store.get()) => (queue.runLog?.["NBF-1"] ?? []).filter((event) => event.kind === "merged");
@@ -90,7 +91,7 @@ test("HEY-287: a merge delivery records the merge with its commit, and a later t
 
 test("HEY-287: a pull request recorded closed follows the tracker when it is reopened", async () => {
   const board = await hintedBoard();
-  board.host.pullAt(board.url)!.state = "closed";
+  present(board.host.pullAt(board.url), "the pull request at the board's url").state = "closed";
   await board.deliver({ action: "closed" });
   assert.equal(board.entry().pullStates?.[board.url], "closed");
   const reopened = recordPullStates(board.fixture.store.get(), new Map([["NBF-1", { [board.url]: "open" }]]), T0);
@@ -99,9 +100,9 @@ test("HEY-287: a pull request recorded closed follows the tracker when it is reo
 
 test("HEY-287: a pull request closed and opened again is read again and recorded open, though the board no longer counts it open", async () => {
   const board = await hintedBoard();
-  board.host.pullAt(board.url)!.state = "closed";
+  present(board.host.pullAt(board.url), "the pull request at the board's url").state = "closed";
   await board.deliver({ action: "closed" });
-  board.host.pullAt(board.url)!.state = "open";
+  present(board.host.pullAt(board.url), "the pull request at the board's url").state = "open";
   await board.deliver({ deliveryId: "d-2", action: "reopened" });
   assert.equal(board.entry().pullStates?.[board.url], "open");
 });
@@ -118,9 +119,9 @@ test("HEY-287: a reopen that arrives while the close is being read is read after
 
 test("HEY-287: a merge recorded while a reopened pull request is being read is not taken back", async () => {
   const board = await hintedBoard();
-  board.host.pullAt(board.url)!.state = "closed";
+  present(board.host.pullAt(board.url), "the pull request at the board's url").state = "closed";
   await board.deliver({ action: "closed" });
-  board.host.pullAt(board.url)!.state = "open";
+  present(board.host.pullAt(board.url), "the pull request at the board's url").state = "open";
   const read = board.host.readPullMerge.bind(board.host);
   board.host.readPullMerge = async (url: string) => {
     const stale = await read(url);
@@ -140,7 +141,7 @@ test("HEY-287: with an old heartbeat the source says so once, the stored deliver
   assert.equal(board.logged.filter((said) => said.includes("heartbeat is 120 s old")).length, 1);
   await board.deliver({});
   assert.equal(board.reads("refreshPull"), 1);
-  board.host.pullAt(board.url)!.settled = true;
+  present(board.host.pullAt(board.url), "the pull request at the board's url").settled = true;
   await board.pool.startGreenReviewers();
   assert.equal(board.reviewer.started.length, 1);
   board.beat(board.clock.now);

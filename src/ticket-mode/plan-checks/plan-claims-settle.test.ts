@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -53,7 +54,7 @@ async function planning({ spent = false, held: heldPlan = HELD_PLAN }: PlanningO
   await pool.tick();
   store.set(pauseQueue(store.get()));
   const directory = ticketDirectory(settings, "A11-212");
-  const entry = (key: string) => queue.entries.find((each) => each.ticket.key === key)!;
+  const entry = (key: string) => present(queue.entries.find((each) => each.ticket.key === key), "the queue entry of the ticket key");
   const end = async (plan: string) => {
     writeFileSync(join(directory, "plan", "A11-212-0001-plan-settings.md"), plan);
     writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));

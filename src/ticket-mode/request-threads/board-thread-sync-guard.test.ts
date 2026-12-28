@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
 import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
@@ -124,7 +125,7 @@ function boardCallCounts(): Record<string, number> {
 
 /** The entry modules the board's timers and requests run from. */
 function boardSeeds(): string[] {
-  const entries = defaultCatalog().plugins.filter((plugin) => plugin.dir !== null && plugin.entry !== null).map((plugin) => relative(CHECKOUT, join(plugin.dir!, plugin.entry!)));
+  const entries = defaultCatalog().plugins.filter((plugin) => plugin.dir !== null && plugin.entry !== null).map((plugin) => relative(CHECKOUT, join(present(plugin.dir, "the directory of a catalog plugin"), present(plugin.entry, "the entry module of a catalog plugin"))));
   return [...THREADS, ...entries];
 }
 

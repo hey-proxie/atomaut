@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
@@ -236,7 +237,7 @@ test("A11-302: both planner briefs carry the section's exact format and its work
 });
 
 test("A11-302: the brief's worked examples, written into a plan outside their fence, are a section the board takes, and each is a runner the board records", () => {
-  const example = AFTER_MERGE_CHECKS_FORMAT.split("```md\n").at(-1)!.split("\n```", 1)[0];
+  const example = present(AFTER_MERGE_CHECKS_FORMAT.split("```md\n").at(-1), "the last worked example of the brief").split("\n```", 1)[0];
   const lines = ["For a week after release, no run is lost in a restart.", "The next release's settings page shows the new field.", "Two recordings of the start page on the new release show no blank frame."];
   const ticket = ["Fix it.", "", "## Done-when", "", "### After merge", "", ...lines.map((line) => `* ${line}`), ""].join("\n");
   const plan = `# Plan\n\n${example}\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;

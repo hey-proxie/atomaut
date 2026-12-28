@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { lineWith, MADE_UP_SECRETS } from "../../monitoring/secrets.test.support.ts";
@@ -74,7 +75,7 @@ test("HEY-527: a second push of a step that adds another step's file starts no r
 
 /** The real check's misses of a pull request of `body` that changes `changed`, on a ticket planned as {@link STEPPED_PLAN}. */
 function steppedMisses(body: string, changed: readonly string[]): readonly Miss[] {
-  const ticket = { regionText: pathsAsRegion(STEPPED_PLAN)!, stepPaths: stepPathsOf(STEPPED_PLAN), afterMerge: [], keywords: DEFAULT_KEYWORDS };
+  const ticket = { regionText: present(pathsAsRegion(STEPPED_PLAN), "the region text of the stepped plan"), stepPaths: stepPathsOf(STEPPED_PLAN), afterMerge: [], keywords: DEFAULT_KEYWORDS };
   return paperworkOf({ body, ticket, changed, tree: "nbl-ui-netbox", branch: "b", author: "worker-bot", added: [], root: { rootFiles: new Set(), rootDirs: ["src"] },
     headFiles: new Set(), titles: { base: [], head: [] }, owesAcceptance: false, read: () => "" }).misses;
 }
@@ -108,7 +109,7 @@ test("a followed pull request with a miss gets no reviewer and is listed for a p
 test("HEY-393: a followed hold is no item just under 5 minutes, one item at 5 minutes counted from the hold's start, and none after the edit", async () => {
   const run = await board({ held: false });
   await run.look();
-  const listed = () => loadFollowed(run.fixture.settings.stateDir)[0].look!.state;
+  const listed = () => present(loadFollowed(run.fixture.settings.stateDir)[0].look, "the look of the first followed hold").state;
   assert.equal(listed(), "held for paperwork: 1 piece missing");
   run.clock.ms += FOLLOWED_HOLD_MS - 1;
   await run.look();
@@ -266,7 +267,7 @@ for (const settled of ["MERGED", "CLOSED"]) {
   test(`HEY-543: a hold stored while the pull request was open stands while it is, and is lifted once it is ${settled.toLowerCase()} without a read`, async () => {
     const run = await board();
     await run.look();
-    const open = (await run.host.readReviewState(run.url))!;
+    const open = present(await run.host.readReviewState(run.url), "the review state of the run's pull request");
     const answerFor = (state: string) => paperworkHold({ ctx: run.live.ctx, url: run.url, state: { ...open, view: { ...open.view, state } }, remember: () => {} });
     assert.match(String(await answerFor("OPEN")), /is missing 1 piece of paperwork/);
     assert.equal(await answerFor(settled), null);
@@ -277,7 +278,7 @@ for (const settled of ["MERGED", "CLOSED"]) {
 
 test("HEY-543: a read that found the pull request closed is not remembered, so the head is read again once it is open", async () => {
   const run = await board();
-  const open = (await run.host.readReviewState(run.url))!;
+  const open = present(await run.host.readReviewState(run.url), "the review state of the run's pull request");
   let reads = 0;
   const paperwork = async (): Promise<PaperworkAnswer> => ({ head: HEAD, misses: [], unchecked: [], isSettled: ++reads === 1 });
   const context = newPoolContext(run.fixture.store, run.fixture.deps({ codeHost: run.host, reviewer: run.reviewer, paperwork }));
@@ -307,7 +308,7 @@ test("a block lifted between the read and the marking keeps the time asked on it
   run.clock.ms += 1;
   recordAsks(run.live.ctx, word);
   assert.equal(run.live.ctx.reviewerReposts.get(key)?.asked, run.clock.ms);
-  assert.equal(readTold(run.fixture.settings.stateDir)[run.url]?.sets[0], setDigest(word.mends[0].misses!));
+  assert.equal(readTold(run.fixture.settings.stateDir)[run.url]?.sets[0], setDigest(present(word.mends[0].misses, "the misses of the first mend")));
 });
 
 test("a record that is gone by the time of the marking is not written back (HEY-417)", async () => {
@@ -328,7 +329,7 @@ async function board({ held = true, miss = { kind: "region" as const, what: "src
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull("a11ign/nbl-ui-netbox", 1, { head: HEAD, settled: true, trust: "inside" });
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the address");
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
@@ -339,7 +340,7 @@ async function board({ held = true, miss = { kind: "region" as const, what: "src
   const paperwork = async (address: string): Promise<PaperworkAnswer> => {
     asked.push(address);
     if (facts.broken) return { unread: "gh is down" };
-    const body = String((await host.readReviewState(address))!.view.body ?? "");
+    const body = String(present(await host.readReviewState(address), "the review state at the address").view.body ?? "");
     const misses = missesOf?.(body) ?? (body.includes("Outside-Region:") ? [] : [miss]);
     return { head: pull.head, misses, unchecked: [] };
   };

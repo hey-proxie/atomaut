@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { checkNote } from "../board-view/run-reason.ts";
@@ -59,7 +60,7 @@ function world({ known, standing = {}, usual = USUAL }: OverrunSetup = {}) {
     clock, host, checks, entry, change,
     watch: async (minutes: number, shows: Partial<PullFeedback>) => {
       clock.ms += minutes * MINUTE;
-      host.pullAt(URL)!.feedback = { ...standing, ...shows };
+      present(host.pullAt(URL), "the pull request at the address").feedback = { ...standing, ...shows };
       await board.pool.watchFeedback();
     },
     hint: () => board.pool.hintedReads().readPulls([URL]),
@@ -147,7 +148,7 @@ test("HEY-278: a reply that calls the failure unrelated gets no rerun at a head 
   assert.doesNotMatch(board.round() ?? "", /the board then reruns the failed jobs/, "and is not offered a rerun the board will not make");
   const failedAt = board.clock.ms;
   endRound(board);
-  board.host.pullAt(URL)!.replies = [{ author: "worker-bot", at: board.clock.ms - MINUTE, url: `${URL}#issuecomment-1`, text: "This failure is unrelated to my change." }];
+  present(board.host.pullAt(URL), "the pull request at the address").replies = [{ author: "worker-bot", at: board.clock.ms - MINUTE, url: `${URL}#issuecomment-1`, text: "This failure is unrelated to my change." }];
   await board.watch(1, failedUi(2, failedAt));
   assert.equal(board.reruns().length, 1);
 });
@@ -228,7 +229,7 @@ test("HEY-278: a board that stopped after the cancel, before it recorded the hos
   let written: CheckHead | undefined;
   board.host.cancelRuns = async (urls) => { written = board.record(); return cancelRuns(urls); };
   await board.watch(14, runningUi(1, START));
-  board.change({ checkHeads: { [URL]: written! } });
+  board.change({ checkHeads: { [URL]: present(written, "the board record saved before the cancel") } });
   board.restart();
   await board.watch(1, CANCELLED);
   assert.deepEqual(board.reruns(), [[jobAt(1)]]);
@@ -297,7 +298,7 @@ test("HEY-278: the failure of the attempt before, still shown while the rerun's 
 test("HEY-278: a new head starts afresh: its check is stopped and rerun once", async () => {
   const board = world();
   await overrunOnce(board);
-  board.host.pullAt(URL)!.head = "b".repeat(40);
+  present(board.host.pullAt(URL), "the pull request at the address").head = "b".repeat(40);
   const startedAt = board.clock.ms;
   await board.watch(13, runningUi(3, startedAt));
   await board.watch(1, CANCELLED);
@@ -342,7 +343,7 @@ test("HEY-278: of two overlong checks, one that ended is not asked for again, an
   board.checks.usualDurations.set(slow.detailsUrl, USUAL);
   const ui = runningUi(1, START);
   board.checks.cancelRefusal = "HTTP 502";
-  await board.watch(14, { ...ui, running: [...ui.running!, slow] });
+  await board.watch(14, { ...ui, running: [...present(ui.running, "the running checks in the view"), slow] });
   board.checks.cancelRefusal = null;
   await board.watch(3, { ...NOTHING_ON_HEAD, running: [slow] });
   assert.deepEqual(board.checks.cancels, [[slow.detailsUrl]]);

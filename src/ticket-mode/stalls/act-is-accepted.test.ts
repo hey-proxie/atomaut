@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { KEY, stoppedBoard } from "../plan-stops/stopped-board.test.support.ts";
 import type { Board, Holds, Named, State } from "./act-is-accepted.test.types.ts";
@@ -30,7 +31,7 @@ const STATES: readonly State[] = [
 /** The `act` of the `stalled` item of the run `board` holds, as the sweep reads it on a board that is not paused. */
 function actOf(board: Board): string {
   const queue = { ...board.store.get(), paused: false };
-  const reading = runStall(board.entry()!, { queue, pulls: new Map([[URL, { at: 0, what: "pull request updated" }]]), now: NOW, timeouts: { run: 3, pull: 3 } });
+  const reading = runStall(present(board.entry(), "the queue entry of the test board"), { queue, pulls: new Map([[URL, { at: 0, what: "pull request updated" }]]), now: NOW, timeouts: { run: 3, pull: 3 } });
   assert.ok(reading !== "unknown" && reading.signal !== null, "the run is stalled");
   return reading.signal.act;
 }
@@ -81,7 +82,8 @@ const HOLDERS: readonly State[] = [
 
 testEach("HEY-519: every call a stalled pull request's act names is taken", HOLDERS, async ({ over, calls }) => {
   const last = { at: 0, what: "pull request updated" };
-  const act = pullStall({ url: URL, holder: stoppedBoard({ over }).entry()!, last }, { now: NOW, hours: 3 })!.act;
+  const queueEntry = present(stoppedBoard({ over }).entry(), "the queue entry of the stopped board");
+  const act = present(pullStall({ url: URL, holder: queueEntry, last }, { now: NOW, hours: 3 }), "the pull request stall reading").act;
   const named = callsOf(act);
   assert.deepEqual(named.map(({ name }) => name), calls, act);
   for (const call of named) await assertTaken(over, call);

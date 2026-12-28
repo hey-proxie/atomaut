@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { readQueueFailureAsync } from "../../../plugins/github/merge-flow/merge-queue.ts";
+import { present } from "../../lib/present.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
@@ -18,7 +19,7 @@ export const WORDS = `GitHub could not start suite (3): ${CAUSE} (${RUN_URL})`;
 /** The run of #3070 as `readQueueFailure` answers it over the recorded `gh` answers. */
 export async function recordedFailure(): Promise<QueueFailure> {
   const read = await readQueueFailureAsync("https://github.com/hey-proxie/atomaut/pull/3070", RECORDED.run.head_sha, recordedGh);
-  return read!;
+  return present(read, "the queue failure read for pull request 3070");
 }
 
 /** A `gh` that answers the recorded run, its jobs and their annotations, by the `path` it is asked for. */

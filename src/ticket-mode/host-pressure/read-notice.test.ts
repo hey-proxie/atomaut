@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { DiskBytes } from "./host-disk.types.ts";
 import { ReadNotice } from "./read-notice.ts";
@@ -51,7 +52,7 @@ function rig() {
   put(...pane(FIRST, 10, "find /home/agent/repos -name '*.ts'"), ...pane(SECOND, 20, "pnpm test"));
   const loseDisk = (): void => { state.disk = null; };
   const readBy = (pid: number, bytes: number): void => {
-    const each = table.get(pid)!;
+    const each = present(table.get(pid), "the process with the given pid");
     table.set(pid, { ...each, readBytes: each.readBytes + bytes });
     if (state.disk !== null) state.disk = { ...state.disk, read: state.disk.read + bytes };
   };
@@ -154,7 +155,7 @@ test("HEY-326: a frozen run is not told", async () => {
 test("HEY-326: a frozen run that read more does not hide the live run that stalls the disk", async () => {
   const host = rig();
   await host.look();
-  host.table.set(13, { ...host.table.get(13)!, readBytes: 500 * MB });
+  host.table.set(13, { ...present(host.table.get(13), "the process with pid 13"), readBytes: 500 * MB });
   host.state.frozen = [FIRST];
   await host.looks(4, { grow: () => host.readBy(23, 100 * MB) });
   assert.deepEqual(host.told.map(({ unit }) => unit), [SECOND]);
@@ -164,9 +165,9 @@ test("HEY-326: what a command read before the stretch is not counted when it end
   const host = rig();
   host.readBy(13, 8 * GB);
   await host.look();
-  const ended = host.table.get(13)!;
+  const ended = present(host.table.get(13), "the process with pid 13");
   host.table.delete(13);
-  host.put({ ...host.table.get(12)!, readBytes: ended.readBytes });
+  host.put({ ...present(host.table.get(12), "the parent process with pid 12"), readBytes: ended.readBytes });
   await host.looks(10, { grow: () => host.readOutside(10 * MB) });
   assert.deepEqual(host.told, []);
 });
@@ -175,10 +176,10 @@ test("HEY-326: reads of commands that ended within the stretch are counted once,
   const host = rig();
   await host.look();
   await host.look({ grow: () => host.readBy(13, 100 * MB) });
-  const child = host.table.get(13)!;
+  const child = present(host.table.get(13), "the process with pid 13");
   host.table.delete(13);
   host.table.delete(12);
-  host.put({ ...host.table.get(11)!, readBytes: child.readBytes });
+  host.put({ ...present(host.table.get(11), "the child process with pid 11"), readBytes: child.readBytes });
   await host.looks(3, { grow: () => host.readOutside(5 * MB) });
   assert.match(host.told[0].text, /^The board sees your run's processes stalling the host's disk: read 0\.1 GB in 20 s, 87% /);
 });
@@ -192,7 +193,7 @@ test("HEY-326: a command that read little is not named for what the run's other 
 test("HEY-326: a command is named as it reads now, not as it was first seen before it ran another program", async () => {
   const host = rig();
   await host.look();
-  host.put({ ...host.table.get(13)!, command: "rg foresay" });
+  host.put({ ...present(host.table.get(13), "the process with pid 13"), command: "rg foresay" });
   await host.looks(4, { grow: () => host.readBy(13, 100 * MB) });
   assert.match(host.told[0].text, /your command `rg foresay` /);
 });
@@ -201,7 +202,7 @@ const ESCAPE = "\u{1B}";
 
 test("HEY-326: a command of several lines is told on one, with no control character", async () => {
   const host = rig();
-  host.put({ ...host.table.get(13)!, command: `bash -c 'grep -r x\n${ESCAPE} /home'` });
+  host.put({ ...present(host.table.get(13), "the process with pid 13"), command: `bash -c 'grep -r x\n${ESCAPE} /home'` });
   await host.looks(5, { grow: () => host.readBy(13, 100 * MB) });
   assert.ok(host.told[0].text.includes("`bash -c 'grep -r x /home'`"));
   assert.doesNotMatch(host.told[0].text, /\p{Cc}/u);
@@ -210,7 +211,7 @@ test("HEY-326: a command of several lines is told on one, with no control charac
 test("HEY-458: a tool shell that reads most is named by the command it was asked to run, not by its preamble", async () => {
   const host = rig();
   const preamble = `/bin/bash -c source /home/agent/.claude/shell-snapshots/snapshot-bash-1.sh 2>/dev/null || true && ${": # a line of a SessionStart hook\n".repeat(8)}`;
-  host.put({ ...host.table.get(12)!, command: `${preamble}shopt -u extglob && eval 'while read -r f; do\n  cat "$f"; echo '"'"'done'"'"'; done' < /dev/null && pwd -P >| /tmp/claude-cwd` });
+  host.put({ ...present(host.table.get(12), "the parent process with pid 12"), command: `${preamble}shopt -u extglob && eval 'while read -r f; do\n  cat "$f"; echo '"'"'done'"'"'; done' < /dev/null && pwd -P >| /tmp/claude-cwd` });
   host.table.delete(13);
   await host.looks(5, { grow: () => host.readBy(12, 100 * MB) });
   const asked = `\`while read -r f; do cat "$f"; echo 'done'; done\` (pid 12)`;
@@ -225,10 +226,10 @@ test("HEY-479: the notice blames no thawed run for what an ended child read befo
   host.readBy(13, 8 * GB);
   await host.look();
   host.state.frozen = [FIRST];
-  const ended = host.table.get(13)!;
+  const ended = present(host.table.get(13), "the process with pid 13");
   host.table.delete(13);
   await host.looks(6, { grow: () => host.readOutside(10 * MB) });
-  host.put({ ...host.table.get(12)!, readBytes: ended.readBytes });
+  host.put({ ...present(host.table.get(12), "the parent process with pid 12"), readBytes: ended.readBytes });
   await host.looks(2, { grow: () => host.readOutside(10 * MB) });
   host.state.frozen = [];
   await host.looks(6, { grow: () => host.readOutside(10 * MB) });
@@ -239,12 +240,12 @@ test("HEY-479: what is owed carries over the notice's 20-second baseline", async
   const host = rig();
   host.readBy(13, 8 * GB);
   await host.look();
-  const ended = host.table.get(13)!;
+  const ended = present(host.table.get(13), "the process with pid 13");
   host.zombies.set(13, ended);
   host.table.delete(13);
   await host.looks(10, { grow: () => host.readOutside(10 * MB) });
   host.zombies.delete(13);
-  host.put({ ...host.table.get(12)!, readBytes: ended.readBytes });
+  host.put({ ...present(host.table.get(12), "the parent process with pid 12"), readBytes: ended.readBytes });
   await host.looks(10, { grow: () => host.readOutside(10 * MB) });
   assert.deepEqual(host.told, []);
 });
@@ -252,7 +253,7 @@ test("HEY-479: what is owed carries over the notice's 20-second baseline", async
 test("HEY-479: what a process read while it could not be read is not counted after the next baseline", async () => {
   const host = rig();
   await host.look();
-  const set = (over: Partial<RunProcess>): void => void host.table.set(13, { ...host.table.get(13)!, ...over });
+  const set = (over: Partial<RunProcess>): void => void host.table.set(13, { ...present(host.table.get(13), "the process with pid 13"), ...over });
   set({ unread: true });
   await host.looks(6, { grow: () => host.readOutside(10 * MB) });
   set({ unread: undefined, readBytes: 50 * GB });

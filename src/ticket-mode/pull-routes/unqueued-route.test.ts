@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { UnqueuedPull } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
@@ -17,10 +18,10 @@ test("HEY-396: the route is served, and leaves the roll-up gate out only when an
   const codeHost = createFakeCodeHost();
   codeHost.unqueued.set("o/r", [pull(["lint", "gate"]), pull(["gate"]), pull(null)]);
   const dependencies = { codeHost, repositories: async () => ["o/r"], now: () => Date.parse("2026-12-25T07:00:00Z") } as unknown as Parameters<typeof mcpRoutes>[0];
-  const [status, answer] = (await mcpRoutes(dependencies, { method: "GET", path: "/api/pulls/unqueued", body: {} }))!;
+  const [status, answer] = present(await mcpRoutes(dependencies, { method: "GET", path: "/api/pulls/unqueued", body: {} }), "the answer of the unqueued route");
   assert.equal(status, 200);
   const { repositories } = answer as UnqueuedReadAnswer;
-  assert.deepEqual(repositories[0].pulls.map((each) => each.removal!.failedJobs), [["lint"], ["gate"], null]);
+  assert.deepEqual(repositories[0].pulls.map((each) => present(each.removal, "the removal of each unqueued pull").failedJobs), [["lint"], ["gate"], null]);
 });
 
 test("HEY-396: the route refuses a code host without the read (400), and says an unread list (503) for no repositories and a host that could not be asked", async () => {

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { afterMergeOf, afterPartialMerge, remainingStepOf } from "../board-view/plan-steps.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
@@ -41,7 +42,7 @@ const blocker = (): Entry => ({
 }) as unknown as Entry;
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries, max: 3, paused: false }) as unknown as Queue;
-const entryOf = (queue: Queue): Entry => queue.entries.find((entry) => entry.ticket.key === "A11-589")!;
+const entryOf = (queue: Queue): Entry => present(queue.entries.find((entry) => entry.ticket.key === "A11-589"), "the queue entry of A11-589");
 
 test("HEY-106: a held-back remainder whose blocker has merged is the next step the sweep selects, with step 1 recorded as merged", () => {
   const queue = queueOf(heldRemainder(), blocker());
@@ -111,6 +112,6 @@ test("HEY-106: nothing remains of the plan's last step, a plan with no steps, a 
 test("HEY-106: queuing the step past a stall records the step that finished once, with every pull request it merged on", () => {
   const behind = heldRemainder({ partial: "step 1 of 3", steps: [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR] }] });
   assert.deepEqual(remainingStepOf(behind), { step: 3, of: 3 });
-  const queued = queueNextStep(queueOf(behind), "A11-589", { step: remainingStepRun(behind)!, now: 200 });
+  const queued = queueNextStep(queueOf(behind), "A11-589", { step: present(remainingStepRun(behind), "the remaining step run of the stalled ticket"), now: 200 });
   assert.deepEqual(entryOf(queued).steps, [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR, STEP_ONE_PR] }], "step 2 stays one record");
 });
