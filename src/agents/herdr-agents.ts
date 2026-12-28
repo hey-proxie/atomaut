@@ -264,7 +264,7 @@ export function openPane(run: HerdrRun, label: string, options: OpenPaneOptions)
 }
 
 /**
- * {@link openPane} without holding the loop: the same call, the same answers, over an async runner.
+ * {@link openPane} without holding the loop: the same call, the same answers, over an async runner. It also makes the folders of a session started again young before the call (HEY-513).
  *
  * @param run the herdr call, over an async runner
  * @param label the label the new workspace is made for
