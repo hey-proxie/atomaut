@@ -21,9 +21,17 @@ const LOCAL_ROUTES = ROUTES.filter((route) => !BOARD_THREAD_ROUTES.includes(rout
 const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "bin.ts");
 /** The `gh` calls the log at `log` holds, one line of arguments each: none before its file is written. */
 const callsIn = (log: string): string[] => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
-/** What the held call of the board thread logs when it begins and when it ends (`scripts/loop-load-hold.ts`): the GitHub plugin's `gh`, the tick's herdr listings and its read of herdr's start are asynchronous and hold no thread, so this stand-in synchronous spawn is what holds it. If the tick stops making it, nothing holds the board thread and the snapshot assertion below fails, saying so. */
+/** A board that starts the same programs on a slow host as on a fast one (HEY-539): quiet, so its sweeps and checks do not come round again, and passing only when a test asks, so no timer starts more the longer it lives. */
+const STILL = { quiet: true, passes: "asked" } as const;
 /** How long the stand-in's held call lasts before it cuts itself, in ms (`HOLD_LIMIT_S` in `scripts/loop-load-hold.ts`): the test's reads are made inside it. */
 const HELD_CALL_LIMIT_MS = 5_000;
+
+/** The held board thread's answers, then, once that board's own programs have ended, the refusal of a second instance on `instance`'s port. */
+async function assertHeldThenSecondInstancesRefused(instance: Throwaway): Promise<void> {
+  await assertCleanStartAndHeldBoardThreadAnswers(instance);
+  await settled(instance, "started");
+  await assertSecondInstancesRefused(instance.env);
+}
 
 async function assertCleanStartAndHeldBoardThreadAnswers(instance: Throwaway): Promise<void> {
   await waitFor("the instance's output saying where it listens", () => instance.output().includes("ticket mode instance:"));
@@ -44,7 +52,7 @@ async function assertHeldBoardThreadAnswers(instance: Throwaway): Promise<void> 
 async function assertRoundsAnsweredWhileHeld(port: number, holdLog: string, healths: Health[]): Promise<void> {
   const heldAt = Date.now();
   for (let round = 0; round < ROUNDS; round += 1) await assertRoundAnswered({ port, holdLog, round, healths });
-  assert.ok(Date.now() - heldAt < HELD_CALL_LIMIT_MS, `the reads took ${Date.now() - heldAt} ms, longer than the tick lets the held call run`);
+  assert.ok(Date.now() - heldAt < HELD_CALL_LIMIT_MS, `the reads took ${Date.now() - heldAt} ms, longer than the held call may run`);
 }
 
 async function assertRoundAnswered({ port, holdLog, round, healths }: RoundAnswerOptions): Promise<void> {
@@ -80,10 +88,9 @@ async function assertSecondInstancesRefused(environment: NodeJS.ProcessEnv): Pro
 }
 
 test("while a synchronous call holds the board thread, every read the request thread answers is answered before that call returns, a write lands once it does, and the request thread spawns nothing synchronously", { timeout: 240_000 }, async () => {
-  const instance = await startThrowawayInstance(temporaryDirectory("request-thread-load-"), { gated: true, holdsBoardThread: true });
+  const instance = await startThrowawayInstance(temporaryDirectory("request-thread-load-"), { ...STILL, gated: true, holdsBoardThread: true });
   try {
-    await assertCleanStartAndHeldBoardThreadAnswers(instance);
-    await assertSecondInstancesRefused(instance.env);
+    await assertHeldThenSecondInstancesRefused(instance);
   } finally {
     await instance.stop();
   }
@@ -104,7 +111,15 @@ async function assertSecondInstanceRefused(environment: NodeJS.ProcessEnv, expec
   assert.doesNotMatch(stderr, /started again/, "it is not started again");
 }
 
+/**
+ * Waits for every program the board started to have ended: one stopped sooner has started fewer, by as many as the machine was slow (HEY-539).
+ * @param instance the board
+ * @param when before its pass, or after it
+ */
+const settled = (instance: Throwaway, when: "started" | "passed"): Promise<void> => waitFor(`the board having ${when} and settled`, () => instance.hasSettled(when));
+
 async function assertBoardThreadFreeWhileListingHeld(instance: Throwaway): Promise<void> {
+  instance.startPass();
   await waitFor("the tick's herdr agent list", () => callsIn(instance.herdrLog).some((call) => call.includes("agent list")));
   const snapshots = new Set<number>();
   await waitFor("the board thread posting its snapshot again while the listing is held", async () => {
@@ -114,10 +129,12 @@ async function assertBoardThreadFreeWhileListingHeld(instance: Throwaway): Promi
     return snapshots.size >= 3;
   });
   assert.deepEqual(callsIn(instance.ghDoneLog), [], "and the listing is still held: the board thread was free, not the listing done");
+  instance.releaseGh();
+  await settled(instance, "passed");
 }
 
 test("A11-282: while the tick's herdr listing is held, the board thread goes on: a synchronous listing would have held it, and its snapshot would not move", { timeout: 240_000 }, async () => {
-  const instance = await startThrowawayInstance(temporaryDirectory("request-thread-listing-"), { gated: true });
+  const instance = await startThrowawayInstance(temporaryDirectory("request-thread-listing-"), { ...STILL, gated: true });
   try {
     await assertBoardThreadFreeWhileListingHeld(instance);
   } finally {
@@ -135,9 +152,12 @@ async function stopAfterWriterStarts(instance: Throwaway): Promise<number> {
 
 async function writerStartedBy(instance: Throwaway): Promise<number> {
   const pidFile = placeLateWriter(instance.dir);
+  await settled(instance, "started");
+  instance.startPass();
   await waitFor("the instance starting the late writer", () => existsSync(pidFile));
   const writer = Number(readFileSync(pidFile, "utf8"));
   assert.ok(isRunning(writer), "the late writer runs while the instance does");
+  await settled(instance, "passed");
   return writer;
 }
 
@@ -161,7 +181,7 @@ function placeLateWriter(directory: string): string {
 
 
 test("A11-449: once stop() resolves, no process the instance started is left to write under its directory", { timeout: 240_000 }, async () => {
-  const instance = await startThrowawayInstance(temporaryDirectory("request-thread-stop-"));
+  const instance = await startThrowawayInstance(temporaryDirectory("request-thread-stop-"), STILL);
   const writer = await stopAfterWriterStarts(instance);
   writeFileSync(join(instance.dir, "stopped"), "");
   assert.equal(isRunning(writer), false, `the instance's process ${writer} outlived stop(), and writes to ${join(instance.dir, "state")} after it`);

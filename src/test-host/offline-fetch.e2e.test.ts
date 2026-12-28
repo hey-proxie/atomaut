@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import https from "node:https";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -25,3 +26,12 @@ test("LIVE: the config runs the offline setup after the private TMPDIR, this wor
     const child = spawnSync(process.execPath, ["-e", "fetch('https://example.com/').then(() => console.log('reached'), (e) => console.log(e.cause.message))"], { encoding: "utf8" });
     assert.equal(child.stdout.trim(), "the network is off in tests: https://example.com/", child.stderr);
   });
+
+/** What a `get` for `url` fails with. */
+const failureOf = (url: string): Promise<string> => new Promise((done) => {
+  https.get(url, () => done("answered")).on("error", (error) => done(error.message));
+});
+
+test("LIVE: this worker's node:https is offline too, which the board's Linear client sends its calls with (HEY-539)", { skip: liveSkip }, async () => {
+  assert.equal(await failureOf("https://example.com/"), "the network is off in tests: example.com");
+});

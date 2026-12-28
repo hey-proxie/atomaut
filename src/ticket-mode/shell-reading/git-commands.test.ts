@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMMIT_SUBCOMMANDS, commandsRun, gitSubcommands, pushesOf } from "./git-commands.ts";
+import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
 
 const commits = (command: string): string[] => gitSubcommands(command).filter((subcommand) => COMMIT_SUBCOMMANDS.has(subcommand));
 
@@ -107,10 +108,11 @@ test("HEY-299: each git of a find's two commands is read", () => {
 test("HEY-299: a long pipeline and deeply handed-on scripts are read in bounded time", () => {
   let nested = "true";
   for (let level = 0; level < 40; level += 1) nested = `eval "$(${nested})"`;
-  const started = Date.now();
-  commandsRun(`${"cat x | ".repeat(4000)}cat`);
-  commandsRun(nested);
-  assert.ok(Date.now() - started < 10_000);
+  const cpuMs = threadCpuMs(() => {
+    commandsRun(`${"cat x | ".repeat(4000)}cat`);
+    commandsRun(nested);
+  });
+  assert.ok(cpuMs < 10_000);
 });
 
 test("HEY-299: a heredoc left open inside a substitution does not send the reader back over the text", () => {
