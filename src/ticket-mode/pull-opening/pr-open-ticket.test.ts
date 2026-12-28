@@ -341,12 +341,12 @@ test("A11-74 control: a GitHub-row create with Closes #N still reads its row's R
   const row = "## Region\n\n```\nsrc/x.ts\n```\n\n## Acceptance\n\nx\n";
   const body = `Closes #4889\n\nMutation: none -- these tests drive the row path\n`;
   const sent: string[][] = [];
-  const code = main(["create", "--head", "agent/x", "--body", body, "--title", "t"], {
+  const code = main({ argv: ["create", "--head", "agent/x", "--body", body, "--title", "t"], dependencies: {
     git: agentBranchGit,
     run: (argv) => { sent.push(argv); }, runAcceptance: () => 0, readFile: () => ACCEPTANCE,
     rowBody: () => row, rootFiles: new Set<string>(), owner: () => "ceo", labelExists: () => true, lanes: { lanes: [] }, login: () => "a11ign-ai-workers",
     branchHead: () => "abc1234", out: () => {}, err: () => {},
-  });
+  } });
   assert.equal(code, 0);
   assert.ok(sent.some((argv) => argv[0] === "fake-arm" && argv.includes("agent/x")), "the ready row create is armed to merge");
   assert.ok(sent.some((argv) => argv[0] === "fake-label" && argv.includes("session:ceo")), "and labelled with its session");

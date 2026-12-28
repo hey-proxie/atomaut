@@ -41,7 +41,7 @@ test("HEY-184: a ticket run's pull request is based on the default branch: anoth
   const short = open(["--body", BODY, "-B", "admin/a11-1-lower"]);
   assert.equal(short.code, EXIT_NOTHING_SENT, "and `-B`");
   const editRefused: string[] = [];
-  const edit = main(["edit", "7", "--body", BODY, "--base", "admin/a11-1-lower"], { ticket: ticket(), git: gitFor(), prHead: () => ({ ref: BRANCH, oid: "abc1234" }), run: () => undefined, out: () => undefined, err: (line) => { editRefused.push(line); }, login: () => "a11ign-ai-workers" });
+  const edit = main({ argv: ["edit", "7", "--body", BODY, "--base", "admin/a11-1-lower"], dependencies: { ticket: ticket(), git: gitFor(), prHead: () => ({ ref: BRANCH, oid: "abc1234" }), run: () => undefined, out: () => undefined, err: (line) => { editRefused.push(line); }, login: () => "a11ign-ai-workers" } });
   assert.equal(edit, EXIT_NOTHING_SENT, "an edit that moves a pull request onto another branch is refused as well");
   assert.match(editRefused.join(""), /based on the default branch `main`/);
 });

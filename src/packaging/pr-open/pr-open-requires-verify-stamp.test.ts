@@ -115,7 +115,7 @@ function open(project: StampProject, { draft, acceptance = 0 }: StampOpenSetting
   const out: string[] = [];
   const error: string[] = [];
   const head = project.head();
-  const code = main(["create", ...(draft ? ["--draft"] : []), "--head", "agent/x", "--body-file", "body.md", "--body", draft ? `${body}\nDraft-because: a test of the wrapper, not a review\n` : body], {
+  const code = main({ argv: ["create", ...(draft ? ["--draft"] : []), "--head", "agent/x", "--body-file", "body.md", "--body", draft ? `${body}\nDraft-because: a test of the wrapper, not a review\n` : body], dependencies: {
     run: (arguments_) => { sent.push(arguments_); },
     git: (arguments_) => (arguments_[0] === "diff" ? (arguments_.includes("--diff-filter=A") ? ACCEPTANCE_FILE : `work.txt\0${ACCEPTANCE_FILE}`) : (arguments_.includes("--abbrev-ref") ? "agent/x" : head)),
     readFile: () => body,
@@ -126,7 +126,7 @@ function open(project: StampProject, { draft, acceptance = 0 }: StampOpenSetting
     verifyStamp: (text: string) => project.read({ dir: project.author, body: text }),
     out: (line) => { out.push(line); },
     err: (line) => { error.push(line); },
-  });
+  } });
   return { code, sent, out: out.join(""), err: error.join("") };
 }
 

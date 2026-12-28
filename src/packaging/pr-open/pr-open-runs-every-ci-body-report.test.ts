@@ -146,7 +146,7 @@ function assertMainSendsExactlyWhenBodyPasses(mode: "edit" | "create", text: str
 function runMain(argv: string[], text: string): MainRun {
   const sent: string[][] = [];
   const error: string[] = [];
-  const code = main(argv, {
+  const code = main({ argv, dependencies: {
     run: (arguments_) => { sent.push(arguments_); },
     git: (arguments_) => (arguments_[0] === "diff" ? (arguments_.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : [...withTest.files, ACCEPTANCE_FILE]).join("\0") : (arguments_.includes("--abbrev-ref") ? "agent/x" : "deadbeef")),
     readFile: () => text,
@@ -156,7 +156,7 @@ function runMain(argv: string[], text: string): MainRun {
     owner: () => null,
     out: () => {},
     err: (line) => { error.push(line); },
-  });
+  } });
   return { code, sent, error };
 }
 
