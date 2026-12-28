@@ -8,9 +8,10 @@ import type { BreakCheckDependencies } from "./index.types.ts";
 import { bareRepository } from "./own-forms.e2e.test.support.ts";
 
 const MB = 1024 ** 2;
+/** Booked for two copies at the least one is counted as holding, so one further copy is made however fast the host is: each costs programs of its own, which must not differ with its speed. */
+const BOOKED_BYTES = 512 * MB;
 const sizes = (functions: number): string => Array.from({ length: functions }, (_, at) => `export const isSmall${at} = (n: number): boolean => n < 5;\n`).join("");
 const CHECK = `import * as size from "./size.ts";\nawait new Promise((done) => setTimeout(done, 1000));\nif (!Object.values(size).every((isSmall) => isSmall(1) && !isSmall(9))) process.exit(1);\n`;
-
 
 /** Break-check of a few faults in a new repository on a fixed lease of 1 core, with `cgroup` as its own and `functions` to break: what it printed and what it said. */
 export async function checkedWaiting(cgroup: string | null, functions = 2) {
@@ -20,7 +21,7 @@ export async function checkedWaiting(cgroup: string | null, functions = 2) {
   const said = listening();
   let reads = 0;
   const shares = { lookEveryMs: 100, read: async () => (reads += 1, { cpuMicros: 0, cpuStallMicros: 0, ioStallMicros: 0, heldBytes: MB }) };
-  const environment = { ATOMAUT_BUDGET_JOBS: "1", ATOMAUT_BUDGET_MEMORY: String(4096 * MB) };
+  const environment = { ATOMAUT_BUDGET_JOBS: "1", ATOMAUT_BUDGET_MEMORY: String(BOOKED_BYTES) };
   const dependencies: BreakCheckDependencies = { cwd: root, environment, print: report.print, complain: said.print, canScope: async () => true, cgroup: () => cgroup, control: { systemctl: async () => "" }, canSandbox: async () => false, shares };
   const code = await breakCheck(["--base", "HEAD", "--fresh", "--", "node", "check.mjs"], dependencies);
   return { code, reads, report: report.lines.join("\n"), said: said.lines.join("\n") };
