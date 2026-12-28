@@ -73,6 +73,7 @@ test("HEY-519: the board refuses remove for a queued run with a pull request ope
 
 const HOLDERS: readonly State[] = [
   { name: "a finished run", over: { phase: "finished", finishedAt: 1, ...WITH_PULL }, calls: ["respond"] },
+  { name: "a parked run, whose workspace Respond closes first", over: { phase: "finished", finishedAt: 1, ...LIVE, ...WITH_PULL }, calls: ["respond"] },
   { name: "a stopped run", over: { phase: "finished", finishedAt: 1, outcome: { kind: "stopped" }, ...WITH_PULL }, calls: [] },
 ];
 
