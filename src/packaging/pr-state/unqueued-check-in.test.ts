@@ -14,6 +14,9 @@ import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
 import type { Routes } from "../../mcp/board/fake-board.test.support.types.ts";
 import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
+import { changeQueueReturn } from "../../ticket-mode/queue-returns/store.ts";
+import type { QueueReturn } from "../../ticket-mode/queue-returns/queue-returns.types.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { unqueuedRoute } from "../../ticket-mode/pull-routes/unqueued-route.ts";
 import type { LaterRecording, OlderBoardReading, PullRecord, UnqueuedReading } from "./unqueued-check-in.types.ts";
 
@@ -57,14 +60,15 @@ const ALL_READ = answered({ r0: listOf([EJECTED, ...NOT_NAMED]), r1: listOf([]),
  * @param options.args the arguments `check_in` is called with
  * @param options.older whether the board is an older one without the route
  * @param options.at the time the board reads
+ * @param options.stateDirectory the board's state directory
  */
-async function checkIn(answer: ExecResult, { repositories = REPOSITORIES, args: arguments_ = {} as Record<string, unknown>, older = false, at = NOW } = {}) {
+async function checkIn(answer: ExecResult, { repositories = REPOSITORIES, args: arguments_ = {} as Record<string, unknown>, older = false, at = NOW, stateDirectory = undefined as string | undefined } = {}) {
   const calls: string[][] = [];
   const codeHost = createCodeHost(fakePluginDependencies({ execAsync: (_file, given) => { calls.push([...given]); return Promise.resolve(answer); } }));
   const routes: Routes = {
     "GET /api/queue": queueOf([]), "GET /api/health": healthOf({}), "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/board-signals": { at: NOW, signals: [] },
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
-    ...(older ? {} : { "GET /api/pulls/unqueued": () => unqueuedRoute({ codeHost, repositories: async () => repositories, now: () => at }) }),
+    ...(older ? {} : { "GET /api/pulls/unqueued": () => unqueuedRoute({ codeHost, repositories: async () => repositories, now: () => at, stateDir: stateDirectory }) }),
   };
   const { text } = await checkInTools({ board: fakeBoard(routes), now: () => at })[0]!.call(arguments_);
   return { text, calls };
@@ -157,4 +161,24 @@ test("HEY-396 (a): check_in names #2777 whose head has no check run at all once 
   assert.ok(armed.text.includes(since), armed.text);
   const young = await checkIn(answered({ r0: listOf([{ ...UNCHECKED, autoMergeRequest: { enabledAt: "2026-12-25T06:32:28Z" } }]), r1: listOf([]), r2: listOf([]) }), { at: Date.parse("2026-12-25T06:29:00Z") });
   assert.doesNotMatch(young.text, /no check run|#2777/);
+});
+
+test("HEY-545: check_in says GitHub could not start the job, in place of failed_checks, for the removal the board judged at that head", async () => {
+  const removedAt = "2026-12-25T05:00:00Z";
+  const run = "https://github.com/hey-proxie/atomaut/actions/runs/52299569802";
+  const listed = answered({ r0: listOf([approved(11, { removals: { nodes: [{ createdAt: removedAt, actor: { login: "github-merge-queue" }, reason: "failed_checks", beforeCommit: null }] }, since: { nodes: [{ __typename: "RemovedFromMergeQueueEvent" }] } })]), r1: listOf([]), r2: listOf([]) });
+  const lineWith = async (over: Partial<QueueReturn>) => {
+    const stateDirectory = temporaryDirectory("unqueued-unstarted-");
+    const entry: QueueReturn = { head: HEAD, at: Date.parse(removedAt), unstarted: { jobs: ["suite (3)"], cause: "no action", runUrl: run }, ...over };
+    await changeQueueReturn(stateDirectory, "https://github.com/hey-proxie/atomaut/pull/11", { change: () => entry, now: entry.at });
+    const { text } = await checkIn(listed, { stateDirectory });
+    return text.split("\n").find((line) => line.startsWith("- hey-proxie"))!.replace(/^.*? by someone: /, "");
+  };
+  const words = `taken out of the merge queue 05:00Z: GitHub could not start suite (3): no action (${run})`;
+  assert.equal(await lineWith({ returned: { at: Date.parse("2026-12-25T05:02:00Z"), after: Date.parse(removedAt) } }), `${words}; put back once at this head at 05:02Z`);
+  assert.equal(await lineWith({ returned: { at: 1, after: 1 } }), `${words}; already put back once at this head, so it is left to you`);
+  const today = "taken out of the merge queue 05:00Z: failed_checks (failed jobs not read)";
+  assert.equal(await lineWith({ head: "b".repeat(40) }), today, "judged at another head");
+  assert.equal(await lineWith({ at: 1 }), today, "judged for another removal");
+  assert.equal(await lineWith({ unstarted: undefined, real: true }), today);
 });

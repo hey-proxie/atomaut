@@ -45,3 +45,6 @@ export type Restore = () => void;
 
 /** The options of a blocked pull request: whose author it is, and what GitHub says of it besides. */
 export type BlockedOptions = { trust?: ReviewState["trust"]; view?: ReviewState["view"] };
+
+/** An outside author's pull request as the sweep read it, its feedback perhaps unread. */
+export type OutsidersPull = Readonly<{ url: string; state: ReviewState; feedback: PullFeedback | "unknown" }>;

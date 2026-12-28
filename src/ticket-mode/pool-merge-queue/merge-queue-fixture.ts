@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { flakesView } from "../pull-reading/flakes.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -156,7 +157,7 @@ export function world(over: WorldOptions = {}) {
   for (const [n, run] of runs.entries()) setRun(host, n, run);
   const logs = over.logs ?? { [MIDDLEWARE]: DRIFT, [GATE]: stamped(["a job reported 'failure', not success"]) };
   for (const [url, text] of Object.entries(logs)) host.checksAndClaims.logs.set(url, text);
-  return { host, clock, recorded, ctx: { codeHost: over.readsRuns === true ? host : { ...host, readCiRun: undefined }, now: () => clock.at, flakes, settings: { stateDir: "/nonexistent-state" } } as unknown as PoolContext };
+  return { host, clock, recorded, ctx: { codeHost: over.readsRuns === true ? host : { ...host, readCiRun: undefined }, now: () => clock.at, flakes, ownLogin: { value: null }, settings: { stateDir: temporaryDirectory("merge-queue-world-") } } as unknown as PoolContext };
 }
 
 function setRun(host: FakeHost, n: number, run: QueueFailure | null): void {

@@ -17,6 +17,9 @@ import { holdNoteOf } from "../merge-holds/person.ts";
 import { accountNameOf } from "../reviewer-port/reviewer-port.ts";
 import { boardHoldOn } from "../merge-holds/store.ts";
 import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
+import { armBotRefusal, readRemovalFailure } from "../queue-returns/asks.ts";
+import { answerRunRemoval, withoutReturned } from "../queue-returns/run-pulls.ts";
+import type { RunAnswer } from "../queue-returns/queue-returns.types.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import { queueRegenerationWords } from "../generated-files/conflict-words.ts";
 import { generatedOf } from "../generated-files/read.ts";
@@ -27,9 +30,8 @@ import { timeOf } from "../../lib/values/time-of.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { Generated } from "../generated-files/declared.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep } from "./pool-merge-queue.types.ts";
+import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep, MachineInput, PendingStep, WithRunRead } from "./pool-merge-queue.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import { lostLine } from "../outside-calls/outage-lines.ts";
 export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/pr-state-machine.ts";
 
 
@@ -111,10 +113,10 @@ const isRoundOver = (entry: Entry): boolean => entry.handedBack === undefined &&
  * @param entry the run the pull request is in
  * @param pull the open pull request
  */
-const queuePullOf = (context: PoolContext, entry: Entry, pull: Pull): QueuePull => {
+const queuePullOf = async (context: PoolContext, entry: Entry, pull: Pull): Promise<QueuePull> => {
   const unarmedSince = unarmedSinceOf(context, entry, pull);
   const { url } = pull;
-  const read = withoutOwnDequeues(context, pull.read);
+  const read = await withoutReturned(context, url, withoutOwnDequeues(context, pull.read));
   return { url, read, now: context.now(), canRearm: canAskArmBot(context), canReadRuns: context.codeHost.readCiRun !== undefined, roundOver: isRoundOver(entry), ...(unarmedSince === undefined ? {} : { unarmedSince }) };
 };
 
@@ -201,13 +203,26 @@ function addPullAnswer(gathered: Gathered, url: string, answer: PullAnswer): Gat
 async function answerPull(context: PoolContext, entry: Entry, { pull, kept }: AnswerPullInput): Promise<PullAnswer> {
   const known = kept?.holding === undefined ? kept : kept.holding.before;
   const note = holdNoteOf(context.settings.stateDir, pull.url);
+  const unstarted = await answerRunRemoval(context, { entry, url: pull.url, read: pull.read, known, note });
   if (note !== null) return { record: heldRecord(pull, note, known) };
-  const seen = queuePullOf(context, entry, pull);
+  if (unstarted.record !== undefined) return { record: unstarted.record };
+  return machineAnswer(context, entry, { pull, known, read: unstarted.read });
+}
+
+/** The answer of the queue's machine for `pull` of the run `entry` on `context`, its steps made one after the other: `known` is the record the run holds for it, and `read` the run already read for its newest removal. */
+async function machineAnswer(context: PoolContext, entry: Entry, { pull, known, read }: MachineInput): Promise<PullAnswer> {
+  const seen = await queuePullOf(context, entry, pull);
   let step = nextQueueStep(entry, seen, { on: "watch", known });
   for (;;) {
     if (step.do === "answer") return { ...briefOf(pull, step.round, generatedOf(context, repositoryOfPull(entry, pull))), record: step.record };
-    step = nextQueueStep(entry, seen, await perform(context, entry, { url: pull.url, step }));
+    step = nextQueueStep(entry, seen, await perform(context, entry, { url: pull.url, step: withRead(step, read) }));
   }
+}
+
+/** `step`, with the run already `read` for its removal, so that one removal is read once. */
+function withRead(step: PendingStep, read: RunAnswer["read"]): QueueStepInput["step"] {
+  const isReading = step.do === "read-failure" || step.do === "read-jobs";
+  return isReading && read?.at === step.removal.at ? { ...step, read } : step;
 }
 
 function nextQueueStep(entry: Entry, seen: QueuePull, event: QueueEvent): QueueStep {
@@ -248,8 +263,8 @@ async function perform(context: PoolContext, entry: Entry, { url, step }: QueueS
   }
 }
 
-async function readJobsEvent(context: PoolContext, url: string, step: ReadJobsStep): Promise<QueueEvent> {
-  const failure = await readFailure(context, url, step.removal);
+async function readJobsEvent(context: PoolContext, url: string, step: ReadJobsStep & WithRunRead): Promise<QueueEvent> {
+  const failure = step.read === undefined ? await readRemovalFailure(context, url, step.removal) : step.read.failure;
   return { on: "jobs", known: step.known, count: step.count, names: failure === null ? null : jobsToAnswer(failure).map(({ name }) => name) };
 }
 
@@ -322,26 +337,6 @@ async function answeredRun(context: PoolContext, { repository, id }: RunAsked, k
 }
 
 /**
- * The failing `merge_group` run behind a removal, or null when the code host cannot say.
- * @param context the pool's context, with its code host
- * @param url the address of the pull request
- * @param removal the removal the run is behind
- */
-async function readFailure(context: PoolContext, url: string, removal: QueueRemoval): Promise<QueueFailure | null> {
-  if (removal.groupCommit === null || context.codeHost.readQueueFailure === undefined) return null;
-  return readFailureAt(context, url, removal.groupCommit);
-}
-
-async function readFailureAt(context: PoolContext, url: string, groupCommit: string): Promise<QueueFailure | null> {
-  try {
-    return (await context.codeHost.readQueueFailure?.(url, groupCommit)) ?? null;
-  } catch (error) {
-    log(lostLine(`the merge_group run behind the removal of ${url} could not be read: ${messageOf(error)}`));
-    return null;
-  }
-}
-
-/**
  * The jobs a round is about: a roll-up `gate` among them reports other jobs' results and names no cause, so the jobs behind it are named in its place. PURE.
  * @param failure the failing run and its jobs
  */
@@ -358,9 +353,10 @@ function jobsToAnswer(failure: QueueFailure): readonly QueueFailureJob[] {
  * @param step.removal the removal the run is behind
  * @param step.count the removals for failed checks at the head
  * @param step.prior the record of the round the board made before, if any
+ * @param step.read the run behind the removal, when it was read already
  */
-export async function readFailed(context: PoolContext, url: string, { removal, count, prior }: ReadFailureStep): Promise<FailedRead> {
-  const failure = await readFailure(context, url, removal);
+export async function readFailed(context: PoolContext, url: string, { removal, count, prior, read }: ReadFailureStep): Promise<FailedRead> {
+  const failure = read === undefined ? await readRemovalFailure(context, url, removal) : read.failure;
   const jobs: ReadJob[] = [];
   const failedJobs = failure === null ? [] : jobsToAnswer(failure);
   for (const job of failedJobs) jobs.push(await readJob(context, job));
@@ -368,33 +364,16 @@ export async function readFailed(context: PoolContext, url: string, { removal, c
 }
 
 /**
- * One failing job of the merge group with its log read, and its cause: a job that failed while the runner was set up never ran the code, whatever its log says. A code host that cannot ask the arm bot has nothing to do for such a removal that a round
+ * One failing job of the merge group with its log read, and its cause: a job GitHub could not start (contract 5.14) is answered by that mark, and no log of it is read; a job that failed while the runner was set up never ran the code, whatever its log says. A code host that cannot ask the arm bot has nothing to do for such a removal that a round
  * would not do better, so it keeps the causes it knew before A11-295 (a lost runner, a rate limit, a server error, a network error) and a registry error or a failed setup is the code's, as it was.
  * @param context the pool's context, with its code host
  * @param job the failing job of the merge group
  */
 async function readJob(context: PoolContext, job: QueueFailureJob): Promise<ReadJob> {
+  if (job.unstarted !== undefined) return { job, check: { name: job.name, detailsUrl: job.detailsUrl, lines: [], refusals: [], readable: true, infrastructure: "GitHub could not start it" } };
   const isWidened = canAskArmBot(context);
   const check = await readCheck(context, { name: job.name, detailsUrl: job.detailsUrl }, isWidened ? queueCause : infrastructureCause);
   return { job, check: isWidened && check.infrastructure === null && job.step === SET_UP_JOB ? { ...check, infrastructure: "the runner could not set the job up" } : check };
-}
-
-/**
- * Ask the arm bot to arm the pull request. Returns why it could not be asked, or null once it was: a refusal is the board's to say, never a throw. A removal the change did not cause would otherwise sit approved out of the queue, since nothing arms the pull request again.
- * @param context the pool's context, with its code host
- * @param url the address of the pull request
- */
-export async function armBotRefusal(context: PoolContext, url: string): Promise<string | null> {
-  const asked = await attemptAsync(() => requestArmBot(context, url));
-  if (!asked.ok) return messageOf(asked.error);
-  return asked.value;
-}
-
-async function requestArmBot(context: PoolContext, url: string): Promise<string | null> {
-  const request = stackMergeRequestOf(url);
-  if (request === null) return "it is not a GitHub pull request address";
-  await context.codeHost.requestStackMerge?.(request);
-  return null;
 }
 
 /**
