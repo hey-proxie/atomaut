@@ -190,3 +190,73 @@ test("HEY-526: a queued elastic ask is told it needs its --min-jobs", () => {
   const waiting = asked(made.desk, { pid: 1, name: "break-check", jobs: 8, minJobs: 4, elastic: true, wait: true });
   assert.match((waiting.answers[0] as Reasoned).reason, /^8 jobs \(4 at least\) need 4 of the /);
 });
+
+test("HEY-526: an ask from a shell or a service is named by that", () => {
+  const { desk, world } = withCheck(4);
+  asked(desk, { pid: 3, name: "suite", jobs: 3, wait: true });
+  world.now += 60_000;
+  assert.equal(desk.givingBack()[0]?.caller, "suite (a person's shell)");
+  world.services[4] = "x.service";
+  const second = withCheck(4);
+  second.world.services[4] = "x.service";
+  asked(second.desk, { pid: 4, name: "replay", jobs: 3, wait: true });
+  second.world.now += 60_000;
+  assert.equal(second.desk.givingBack()[0]?.caller, "replay (x.service)");
+});
+
+test("HEY-526: nothing is called back on a host that cannot be read, or one under its memory floor", () => {
+  const { desk, world } = withCheck(6);
+  world.starts = [{ key: "A11-1046", jobs: 1 }];
+  assert.equal(desk.givingBack().length, 1);
+  const read = world.sample;
+  world.sample = { at: 0, unavailable: "no", cores: 16, freeBytes: GB };
+  assert.deepEqual(desk.givingBack(), []);
+  world.sample = hostSample({ availableBytes: 0 });
+  assert.deepEqual(desk.givingBack(), []);
+  world.sample = read;
+});
+
+test("HEY-526: the answer says who the cores are kept for only when that cuts it, and a lease can be called down to 1", () => {
+  const { desk, world, check } = withCheck(4);
+  const uncut = desk.share(askOf(check, 8));
+  assert.ok(uncut.ok);
+  assert.equal(uncut.reason, "calm: your part of what is free");
+  world.starts = [{ key: "A11-1046", jobs: 1 }];
+  const exact = desk.share(askOf(check, 8));
+  assert.ok(exact.ok);
+  assert.deepEqual([exact.jobs, exact.reason], [7, "cores are called back: A11-1046 waits"]);
+  world.starts = [{ key: "A11-1046", jobs: 7 }];
+  assert.equal(share(desk, askOf(check, 8)), 1);
+});
+
+test("HEY-526: a lease that would be said to hold too little is not, when the cores are called back", () => {
+  const { desk, world } = madeUpDesk();
+  const check = granted(asked(desk, { pid: 1, name: "break-check", jobs: 12, minJobs: 1, elastic: true }));
+  share(desk, askOf(check, 2));
+  world.starts = [{ key: "A11-1046", jobs: 10 }];
+  share(desk, askOf(check, 2));
+  desk.sweep();
+  world.now += 600_000;
+  assert.equal(desk.small().length, 0);
+  world.starts = [];
+  assert.equal(desk.small().length, 1);
+});
+
+test("HEY-526: cores are not kept for an elastic ask whose --min-jobs the host could not give while the runs hold what they do", () => {
+  const made = madeUpDesk();
+  made.world.runs = 8;
+  asked(made.desk, { pid: 1, name: "break-check", jobs: 8, minJobs: 8, elastic: true, wait: true });
+  made.world.now += 200_000;
+  assert.equal(made.desk.waiting()[0]?.reserved, undefined);
+});
+
+test("HEY-526: a queued elastic ask is told it cannot start by its --min-jobs, without being told to use --elastic, and one with none needs 1", () => {
+  const made = madeUpDesk();
+  made.world.runs = 8;
+  const stuck = asked(made.desk, { pid: 1, name: "break-check", jobs: 8, minJobs: 8, elastic: true, wait: true });
+  assert.match((stuck.answers[0] as Reasoned).reason, /cannot start while the runs use what they use now: ask for 6 or fewer$/);
+  const full = madeUpDesk();
+  holdOther(full.desk, 16);
+  const one = asked(full.desk, { pid: 1, name: "replay", jobs: 8, elastic: true, wait: true });
+  assert.match((one.answers[0] as Reasoned).reason, /^8 jobs \(1 at least\) need 1 of the /);
+});

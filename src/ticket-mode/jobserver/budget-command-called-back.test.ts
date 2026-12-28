@@ -47,3 +47,21 @@ test("HEY-526: with no board, an elastic run does not start under its --min-jobs
   assert.equal(await main(["run", "--name=check", "--jobs=8", "--min-jobs=4", "--elastic", "--", "make"], local), 0);
   assert.equal(ran[0]!.env.ATOMAUT_BUDGET_JOBS, "4");
 });
+
+test("HEY-526: a break check asked as elastic by its caller has no low CPU weight, as other elastic runs", async () => {
+  const { started } = await runCheck(["--elastic", "--jobs=10", "--min-jobs=2"], BREAK_CHECK);
+  assert.ok(!started.argv.includes("CPUWeight=25"), started.argv.join(" "));
+});
+
+test("HEY-526: a command that runs one process is still given one core", async () => {
+  const { started, err } = await runCheck([], ["node", "--test", "--test-concurrency=1"]);
+  assert.equal(started.env.ATOMAUT_BUDGET_JOBS, "1");
+  assert.match(err[0]!, /runs one process at a time/);
+});
+
+test("HEY-526: with no board, an elastic run with no --min-jobs starts with the 1 job that is free", async () => {
+  const { deps, ran } = await command({ served: false });
+  const local = { ...deps, local: async () => ({ jobs: 1, memoryBytes: 30 * GB, state: "calm" as const, reason: "" }) };
+  assert.equal(await main(["run", "--name=check", "--jobs=8", "--elastic", "--", "make"], local), 0);
+  assert.equal(ran[0]!.env.ATOMAUT_BUDGET_JOBS, "1");
+});

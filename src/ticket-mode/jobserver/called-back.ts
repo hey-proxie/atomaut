@@ -72,9 +72,8 @@ function claimedWith(claimed: Claimed, caller: Caller, context: CallContext): Cl
   const short = Math.max(0, memoryBytes - spare);
   const freeing = short === 0 ? 0 : Math.max(0, free) + Math.ceil(short / Math.min(...givers.map((each) => each.elastic.perJobBytes)));
   const jobs = Math.max(claimed.jobs + caller.jobs, freeing);
-  const loose = givers.map((each) => ({ jobs: each.jobs - floors.get(each.id)!, bytes: (each.jobs - floors.get(each.id)!) * each.elastic.perJobBytes }));
-  const isMet = jobs - free <= loose.reduce((sum, each) => sum + each.jobs, 0) && short <= loose.reduce((sum, each) => sum + each.bytes, 0);
-  return isMet ? { waiting: [...claimed.waiting, caller.label], jobs, memoryBytes, floors } : claimed;
+  const loose = givers.reduce((sum, each) => sum + each.jobs - floors.get(each.id)!, 0);
+  return jobs - free <= loose ? { waiting: [...claimed.waiting, caller.label], jobs, memoryBytes, floors } : claimed;
 }
 
 /** The fewest jobs each of the `givers` keeps beside `callers` that wait, where `free` cores are free: its least, and for several callers an equal part of all the givers could hold. Never more than it holds. PURE. */

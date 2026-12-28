@@ -35,3 +35,10 @@ test("HEY-526: a batch is counted once, and nothing on a host that cannot be rea
   assert.equal(startsOf([round("A-1", { batch: "b" }), round("A-2", { batch: "b" })]).length, 1);
   assert.deepEqual(startsOf([round("A-1")], {}, { at: 0, unavailable: "no", cores: 1, freeBytes: 0 } as never), []);
 });
+
+test("HEY-526: two rounds are two, each by what its repository's rounds took", () => {
+  const ticket = { key: "A-1", description: "", projectSummary: "github.com/me/atomaut", labels: [] };
+  const peaks = { "run:round:atomaut": [1, 2, 3].map((at) => ({ memoryBytes: GB, cores: 2.5, at })) };
+  const source = { queue: { entries: [round("A-1", { ticket }), round("A-2")] } as unknown as Queue, clones: ["atomaut"], plans: false };
+  assert.deepEqual(waitingStarts(source, peaks, hostSample()), [{ key: "A-1", jobs: 3 }, { key: "A-2", jobs: 1 }]);
+});

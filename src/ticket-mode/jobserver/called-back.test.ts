@@ -73,3 +73,19 @@ test("HEY-526: a lease gives back only what its next ask would be cut by, one co
   assert.deepEqual(givingBackOf(ledger, called, () => 8), []);
   assert.deepEqual(givingBackOf(ledger, { most: new Map([["a", 8]]), waiting: ["A"] }, () => 6), []);
 });
+
+test("HEY-526: beside a lease that gives, one with no least and a parked one are left as they are", () => {
+  const parked = lease("c", 0, { over: { parked: { jobs: 4, memoryBytes: GB } } });
+  const read = look(lease("a", 8), lease("b", 4, { least: 0 }), parked, fixed(2));
+  assert.deepEqual(most(read, caller("A", 1)), [["A"], { a: 5 }]);
+});
+
+test("HEY-526: a core is never taken from a lease at its floor, however large it is", () => {
+  const read = look(lease("a", 8, { least: 8 }), lease("b", 4), fixed(2));
+  assert.deepEqual(most(read, caller("A", 1)), [["A"], { a: 8, b: 1 }]);
+});
+
+test("HEY-526: the line names a service's lease by its service", () => {
+  const words = givingBackWords({ name: "replay", unit: null, service: "x.service", cores: 2, caller: "A11-1046", more: 1 });
+  assert.equal(words, "replay (x.service) gives back 2 cores after its running items: A11-1046 and 1 more wait");
+});
