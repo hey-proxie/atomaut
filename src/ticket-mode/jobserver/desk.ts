@@ -22,9 +22,11 @@
 import { asOneProcess, narrowest, sizedByAsk, underLeast } from "./desk-whole.ts";
 import { noteStop } from "./desk-stop.ts";
 import { isLapsed } from "./desk-lapsed.ts";
+import { heldLease, leaseOf, madeAgain } from "./desk-leases.ts";
+import type { Maker } from "./desk-leases.types.ts";
 import { behindWords, claimantsOn, heldBehind, byWhoTheyGiveTo, inServingOrder, isKeptFromGrowing, withoutGrowth } from "./gives-way.ts";
 import type { Asks } from "./gives-way.types.ts";
-import { bookedAt, cutTo, elasticOf, isElasticAsk } from "./booking.ts";
+import { cutTo, elasticOf, isElasticAsk } from "./booking.ts";
 import { calledBy, givingBackOf, NONE_CALLED } from "./called-back.ts";
 import type { CalledBack, GivingBack } from "./called-back.types.ts";
 import { budgetFor, gigabytes, neverFits, shortOfMemory, tokensFor, waitReason } from "./budget.ts";
@@ -35,7 +37,7 @@ import type { SmallLease } from "./index.types.ts";
 import { shortReason } from "./floor.ts";
 import { heldBackLeases } from "./held-back.ts";
 import type { HeldBack } from "./held-back.types.ts";
-import { holderOf, loansReturned, usedNow } from "./ledger.ts";
+import { holderOf, loansReturned } from "./ledger.ts";
 import type { Lease, Ledger } from "./index.types.ts";
 import { isShortOfCpu, queueWords, waitingReason } from "./queue-words.ts";
 import type { QueueWords } from "./index.types.ts";
@@ -202,20 +204,11 @@ export class Desk {
     if (!this.#seams.isAlive(ask.pid)) return { ok: false, reason: `no process ${ask.pid}` };
     const found = this.#heldBy(ask.pid);
     if (found !== undefined) return { ok: true, lease: found };
-    const lease = this.#heldLease(ask);
+    const lease = heldLease(this.#maker(), ask);
     this.#add(lease);
     const since = ask.estimated === undefined ? "held before the board restarted" : `started on a local estimate: ${ask.estimated}`;
     this.#seams.log(`jobserver: took on ${lease.name} (${holderOf(lease)}): ${lease.jobs} jobs, ${gigabytes(lease.memoryBytes)} since ${new Date(lease.at).toISOString()}, ${since}`);
     return { ok: true, lease };
-  }
-
-  /** The lease for what `ask` says its process has. */
-  #heldLease(ask: HoldAsk): Lease {
-    const { pid, name, command, scope, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes } = ask;
-    const asker = { pid, unit: this.#seams.unitOf(pid) };
-    const has = { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), ...(asked === undefined ? {} : { jobs: asked }), ...(single === true ? { single } : {}) };
-    const made = this.#leaseOf({ asker, ask: has }, { jobs, memoryBytes, ...(allowedBytes === undefined ? {} : { allowedBytes }) });
-    return { ...made, at, ...(ask.givesBack === true ? { givesBack: true as const } : {}), ...(baselineBytes === undefined ? {} : { baselineBytes }), ...(elastic === undefined ? {} : { elastic, recalled: true as const }) };
   }
 
   /** The lease of the process `ask` names, corrected or made again when the board does not know it as it is; null when that process is gone. */
@@ -286,7 +279,7 @@ export class Desk {
   /** A lease made again for the elastic holder that `ask` names, which a restarted board holds none for, on the ledger; null when that process is gone. */
   #takenBackOn(ask: ShareAsk): Lease | null {
     if (!this.#seams.isAlive(ask.pid)) return null;
-    const lease = this.#madeAgain(ask);
+    const lease = madeAgain(this.#maker(), ask);
     this.#add(lease);
     return lease;
   }
@@ -295,19 +288,12 @@ export class Desk {
   #corrected(held: Lease, ask: ShareAsk): Lease {
     if (held.recalled !== true) return held;
     const { id, baselineBytes } = held;
-    return { ...this.#madeAgain(ask), id, baselineBytes, ...returnKept(held) };
+    return { ...madeAgain(this.#maker(), ask), id, baselineBytes, ...returnKept(held) };
   }
 
-  /** The elastic lease that `ask` names, made from what its holder says. */
-  #madeAgain(ask: ShareAsk): Lease {
-    const { pid, name, command, scope, most, least, startedJobs, perJobBytes, allowedPerJobBytes, running } = ask;
-    const isUnread = "unavailable" in this.#seams.look().sample;
-    const jobs = Math.max(1, running, isUnread ? startedJobs : 0);
-    const asker = { pid, unit: this.#seams.unitOf(pid) };
-    const again = { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), ...(most === undefined ? {} : { jobs: most }) };
-    const allowed = allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes };
-    const made = this.#leaseOf({ asker, ask: again }, { jobs, ...bookedAt(jobs * (allowedPerJobBytes ?? perJobBytes), jobs * perJobBytes) });
-    return { ...made, at: ask.at, elastic: { startedJobs, perJobBytes, ...allowed, ...(most === undefined ? {} : { most }), ...(least === undefined ? {} : { least }) } };
+  /** What a lease is made from now. */
+  #maker(): Maker {
+    return { seams: this.#seams, ledger: this.#ledger };
   }
 
   /** Put `lease` on the ledger. */
@@ -433,19 +419,10 @@ export class Desk {
   /** Put the lease of `waiter`, for what is `wanted`, on the ledger with its `mark`, and tell it. */
   #grant(waiter: Waiter, wanted: Wanted, mark: Pick<Lease, "passed">): void {
     if (waiter.resumes !== undefined) return this.#put(bookResumed(waiter, this.#ledger));
-    const made = { ...this.#leaseOf(waiter, wanted), ...mark, ...givingBack(waiter.ask) };
+    const made = { ...leaseOf(this.#maker(), waiter, wanted), ...mark, ...givingBack(waiter.ask) };
     const lease = isElasticAsk(waiter.ask) ? { ...made, elastic: elasticOf(this.#seams.peaks(), waiter.ask, wanted) } : made;
     this.#add(lease);
     waiter.reply({ ok: true, lease });
-  }
-
-  /** The lease that gives the `ask` of its `asker` what is `wanted`. */
-  #leaseOf({ ask, asker }: Pick<Waiter, "ask" | "asker">, wanted: Wanted): Lease {
-    const service = asker.unit === null ? this.#seams.serviceOf(ask.pid) : null;
-    const lease = { id: this.#seams.newId(), unit: asker.unit, name: ask.name, ...wanted, pid: ask.pid, at: this.#seams.now(), baselineBytes: usedNow(this.#ledger, this.#seams.look().sample, { unit: asker.unit, service }), ...(service === null ? {} : { service }) };
-    const named = { ...lease, ...(ask.command === undefined ? {} : { command: ask.command }), ...(ask.jobs === undefined ? {} : { asked: ask.jobs }), ...(ask.single === true ? { single: true as const } : {}) };
-    const scoped = ask.scope === undefined ? named : { ...named, scope: ask.scope };
-    return ask.detached === true ? { ...scoped, detached: true } : scoped;
   }
 
   /** Take back the leases `isGone` picks. Returns whether any was taken. */
