@@ -318,3 +318,15 @@ test("HEY-387: the unit is given the runtime directory by name", async () => {
   await made.run("start", "--name=web", "--limit=30m", "--", "node", "x.mjs");
   assert.ok(made.launched[0]!.includes("--setenv=XDG_RUNTIME_DIR"));
 });
+
+test("HEY-521: a command reaches the supervisor through spec.json alone, on a start and on a restart", async () => {
+  const made = runOf();
+  const script = "x=1; echo ${x}";
+  const command = ["sh", "-c", script];
+  assert.equal(await made.run("start", "--name=web", "--limit=1h", "--", ...command), 0, made.said.join("\n"));
+  assert.equal(await made.run("restart", "web"), 0, made.said.join("\n"));
+  const directory = made.directoryOf("web");
+  assert.deepEqual(readSpec(directory)!.command, command);
+  assert.deepEqual(made.launched.map((commandArguments) => commandArguments.at(-1)), [directory, directory]);
+  assert.deepEqual(made.launched.flat().filter((argument) => argument.includes(script)), []);
+});
