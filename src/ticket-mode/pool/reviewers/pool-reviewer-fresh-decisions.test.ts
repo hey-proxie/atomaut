@@ -30,7 +30,7 @@ async function holding() {
   const reads = { fail: false, during: () => {} };
   const source: TicketSource = { ...tracker, texts: async (keys) => {
     reads.during();
-    return reads.fail ? Promise.reject(new Error("Linear timed out")) : tracker.texts!(keys);
+    return reads.fail ? Promise.reject(new Error("Linear timed out")) : tracker.texts(keys);
   } };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms, source, descriptions: { "NBF-1": START } });
   const host = createFakeCodeHost("worker-bot");
@@ -57,7 +57,7 @@ async function holding() {
 
 /** A decision of `line` written into NBF-1 by hand in `tracker`, which no board route told the run of. */
 const editByHand = async (tracker: ReturnType<typeof createFakeTracker>, line: string) =>
-  tracker.updateTicketText!("NBF-1", { description: `${(await tracker.read("NBF-1"))!.description}\n## Decisions (Hand, 2026-12-22)\n\n* **Decision:** ${line}\n` });
+  tracker.updateTicketText("NBF-1", { description: `${(await tracker.read("NBF-1"))!.description}\n## Decisions (Hand, 2026-12-22)\n\n* **Decision:** ${line}\n` });
 
 /** Fails unless `decisions` holds a decision for each of `names`. */
 const holdsAll = (decisions: string | undefined, names: readonly string[]) => { for (const name of names) assert.ok(decisions?.includes(`* **Decision:** ${name}`), `${name} is in ${decisions}`) };
@@ -106,7 +106,7 @@ test("HEY-207: a run's copy of its ticket moves with what it is briefed with whe
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").ticket.description, START, "moved as the round started");
   const changed = `${START}\nAnd it is quick.\n`;
-  await tracker.updateTicketText!("NBF-1", { description: changed });
+  await tracker.updateTicketText("NBF-1", { description: changed });
   made.status.set(herdrName("NBF-1"), "working");
   await made.pool.refreshTracker();
   assert.equal(made.entry("NBF-1").ticketChanges?.length, 1, "the worker was told");

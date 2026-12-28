@@ -37,7 +37,7 @@ function world() {
   const source: TicketSource = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState,
     undoAutomaticCompletion: async (key, text) => {
       undone.push(key);
-      return tracker.undoAutomaticCompletion!(key, text);
+      return tracker.undoAutomaticCompletion(key, text);
     } };
   const made = poolFixture({ keys: ["NBF-1"] });
   const codeHost = createFakeCodeHost();
@@ -223,7 +223,7 @@ test("A11-181: a merged pull request the code host cannot read, under an outcome
 test("A11-181: a code host that throws on the read is asked again on the next sweep, as one that answers null is", async () => {
   const made = world();
   let isRefusing = true;
-  const flaky = { ...made.codeHost, readMergedDescription: async (url: string) => { if (isRefusing) throw new Error("gh exploded"); return made.codeHost.readMergedDescription!(url); } };
+  const flaky = { ...made.codeHost, readMergedDescription: async (url: string) => { if (isRefusing) throw new Error("gh exploded"); return made.codeHost.readMergedDescription(url); } };
   const pool = made.restart({ source: made.source, codeHost: flaky });
   seed(made.codeHost, PR, "Closes NBF-1\n");
   finishedOn(made, { partial: DONE_OUTCOME, by: "integration" });

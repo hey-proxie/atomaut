@@ -8,7 +8,7 @@ import type { FakeStackSettles } from "./code-host-stack-settles.types.ts";
  * @param state what the test seeded and the reads asked
  * @param calls the calls the fake records
  */
-export function stackSettlesOf(state: FakeStackSettles, calls: string[]): Pick<CodeHost, "readStackSettles"> {
+export function stackSettlesOf(state: FakeStackSettles, calls: string[]): Required<Pick<CodeHost, "readStackSettles">> {
   return {
     async readStackSettles(repository, since) {
       calls.push(`readStackSettles ${repository}`);

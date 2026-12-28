@@ -21,7 +21,7 @@ function seeded() {
   world.tail.closing.reopenedAt.set(1, "2026-10-02T00:00:00Z");
   world.tail.closing.parents.set(1, 99);
   world.tail.closing.mergeShas.set(10, "abc123");
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a close writes the row: its comment, its state and its time; a row the world does not hold is a refused read, and a close refused for a row throws its error", () => {

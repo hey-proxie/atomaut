@@ -56,8 +56,8 @@ async function planned(text: string, { batch = false, attempt = () => {}, judge 
   const stopper = { stop: () => {} };
   const source: TicketSource = { ...tracker,
     read: async (key) => { if (refusals-- > 0) throw Object.assign(new Error("Linear answered 429"), { status: 429 }); return tracker.read(key); },
-    attachPlan: async (key, files, state) => { order.push(`attach ${key}`); attempt(++attaches, key); return tracker.attachPlan!(key, files, state); },
-    updateTicketText: async (key: string, update: TicketTextUpdate) => { order.push(`write ${key}`); writes.push(update.description ?? ""); return tracker.updateTicketText!(key, update); } };
+    attachPlan: async (key, files, state) => { order.push(`attach ${key}`); attempt(++attaches, key); return tracker.attachPlan(key, files, state); },
+    updateTicketText: async (key: string, update: TicketTextUpdate) => { order.push(`write ${key}`); writes.push(update.description ?? ""); return tracker.updateTicketText(key, update); } };
   const narrowingJudge = async (prompt: string) => {
     prompts.push(prompt);
     whileJudging?.(stopper.stop);

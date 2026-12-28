@@ -53,7 +53,7 @@ const HEADING = "## Decisions (Fake Person, 2026-12-05)";
 
 test("A11-506 dispatch: the decision is in the ticket's Decisions BEFORE the arm bot is asked, and the answer names the heading, the head, the path and the approval", async () => {
   const { host, held, arm } = board();
-  const original = host.requestStackMerge!;
+  const original = host.requestStackMerge;
   let atAsk = "";
   host.requestStackMerge = async (request) => { atAsk = await held(); return original(request); };
   assert.deepEqual(await arm(), [200, { url: URL, key: "A11-1", heading: HEADING, head: HEAD, stacked: false, approval: "head" }]);
@@ -202,7 +202,7 @@ function board({ record = ready(), pull = {} }: ArmBoardOptions = {}) {
 
 test("HEY-368: arm lifts a hand hold, after the decision and before the arm bot is asked", async () => {
   const { host, held, arm, holds } = disarmedBoard();
-  const original = host.requestStackMerge!;
+  const original = host.requestStackMerge;
   let atAsk: unknown[] = [];
   host.requestStackMerge = async (request) => { atAsk = [[...host.queues.holds], holds()]; return original(request); };
   const [status] = await arm();
@@ -236,7 +236,7 @@ test("HEY-404: arm refuses a pull request a parked run's ask holds, one declared
 test("HEY-404: on a code host that cannot hold, a parked run's ask refuses nothing", async () => {
   const parked = runOf("running", null, { working: { reason: "r", at: 1, waits: [{ kind: "session", ask: "run the comparison" }] } } as Partial<Entry>);
   const { host, arm } = disarmedBoard({ hold: { key: "A11-2", since: NOW }, record: ready(), entries: [parked] });
-  host.holdFromQueue = undefined;
+  Reflect.deleteProperty(host, "holdFromQueue");
   const [armStatus] = await arm();
   assert.equal(armStatus, 200);
 });
@@ -287,7 +287,7 @@ testEach("HEY-368: a hold that changes while arm writes the decision is not lift
 test("HEY-368: a disarm made while arm lifts the label keeps its record, marked for the sweep to hold it again", async () => {
   const { host, arm, holds, stateDir } = disarmedBoard();
   const again: Hold = { ...DISARMED, byHand: { who: null, at: "2026-12-05T11:45:00.000Z" } };
-  const original = host.holdFromQueue!;
+  const original = host.holdFromQueue;
   host.holdFromQueue = async (url, on) => { writeHolds(stateDir, { [URL]: again }); return original(url, on); };
   await arm();
   assert.deepEqual(holds(), { [URL]: { ...again, refused: true } });
@@ -295,7 +295,7 @@ test("HEY-368: a disarm made while arm lifts the label keeps its record, marked 
 
 test("HEY-368: a record that goes while arm lifts the label is not written back", async () => {
   const { host, arm, holds, stateDir } = disarmedBoard();
-  const original = host.holdFromQueue!;
+  const original = host.holdFromQueue;
   host.holdFromQueue = async (url, on) => { writeHolds(stateDir, {}); return original(url, on); };
   await arm();
   assert.deepEqual(holds(), {});

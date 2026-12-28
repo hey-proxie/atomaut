@@ -92,7 +92,7 @@ test("HEY-303: a repository with no release workflow gives no item", async () =>
 
 test("HEY-303: a host without the read is asked nothing and gives no item", async () => {
   const board = boardOver();
-  board.host.readWorkflowStanding = undefined;
+  Reflect.deleteProperty(board.host, "readWorkflowStanding");
   const said = await captureStderr(() => board.sweep(FAILED));
   assert.deepEqual(loadSignals(board.dir), []);
   assert.deepEqual(said, []);

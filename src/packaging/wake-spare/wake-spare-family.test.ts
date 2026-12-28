@@ -116,7 +116,7 @@ test("#2403: `row-claim` creates `session:worker-<n>` before adding it, so the f
   host.rowsWorld.repo = REPO;
   host.rowsWorld.rows.set(2403, fakeRow(host.rowsWorld, 2403, { title: "A row", labels: [], body: "## Region\n\nNo file declared here.\n\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n", onBoard: true }));
   const asked: string[] = [];
-  const watched = Object.fromEntries(Object.entries(host.rows!).map(([name, member]) => [name, typeof member === "function" ? (...arguments_: unknown[]) => {
+  const watched = Object.fromEntries(Object.entries(host.rows).map(([name, member]) => [name, typeof member === "function" ? (...arguments_: unknown[]) => {
       const request = (arguments_[0] ?? {}) as RowsRequest;
       if (name === "ensureLabelIn" && request.name === "session:worker-12") asked.push("created");
       if (name === "setRowLabels" && request.labels?.includes("session:worker-12")) asked.push("added");

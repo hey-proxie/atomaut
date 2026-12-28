@@ -12,7 +12,7 @@ import type { FakeRepositoryPaths } from "./code-host-repository-path.types.ts";
 export const repositoryPathKey = (repository: string, path: string, ref = ""): string => `${repository}@${ref}:${path}`;
 
 /** The read of contract 4.5 over what a test seeded in `state`, each call recorded in `state.asked` and in the fake's `calls`. */
-export function repositoryPathsOf(state: FakeRepositoryPaths, calls: string[]): Pick<CodeHost, "readRepoPath"> {
+export function repositoryPathsOf(state: FakeRepositoryPaths, calls: string[]): Required<Pick<CodeHost, "readRepoPath">> {
   return {
     async readRepoPath(repository, path, ref) {
       const key = repositoryPathKey(repository, path, ref);

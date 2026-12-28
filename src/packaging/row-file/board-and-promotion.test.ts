@@ -35,8 +35,8 @@ const boardDependencies = ({ moved, addFails = false }: BoardStepGiven) => {
   if (addFails) world.failures.set("addRowToProject", new Error("HTTP 502"));
   substituteCodeHost(host);
   const edits: string[][] = [];
-  const addLabels = host.rows!.addLabelsToRowIn;
-  host.rows!.addLabelsToRowIn = (request) => { edits.push([...request.labels]); addLabels(request); };
+  const addLabels = host.rows.addLabelsToRowIn;
+  host.rows.addLabelsToRowIn = (request) => { edits.push([...request.labels]); addLabels(request); };
   const dependencies = {
     run: (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); },
     fetchBoardStatus: () => "Backlog",
@@ -115,8 +115,8 @@ function fakeRow(options: FakeRowOptions = {}) {
   substituteCodeHost(host);
   const row = { get labels() { return held.labels; }, set labels(labels: string[]) { held.labels = labels; }, status: options.status ?? "Backlog" };
   const writes: LabelWrite[] = [];
-  const setLabels = host.rows!.setRowLabels;
-  host.rows!.setRowLabels = (request) => {
+  const setLabels = host.rows.setRowLabels;
+  host.rows.setRowLabels = (request) => {
     options.onLabelWrite?.();
     writes.push({ repo: request.repo, number: request.number, labels: [...request.labels] });
     if (options.failLabelWrite) throw new Error("HTTP 502: Bad gateway (github.com)");

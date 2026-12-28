@@ -128,6 +128,6 @@ test("HEY-407: the seat a pull request is named is the one its reviewer starts i
   await namesTheSeatItStarts(made.port, `https://github.com/${REPO}/pull/7`);
   await namesTheSeatItStarts(made.port, `https://github.com/${declared.repo}/pull/7`);
   await namesTheSeatItStarts(made.port, PLUGIN_URL);
-  assert.equal(made.port.seatLabelOf!(`https://github.com/${OWNER}/not-cloned/pull/7`), null);
-  assert.equal(portWhereGateLoads(made.port, () => "the gate does not load").seatLabelOf!(PLUGIN_URL), null);
+  assert.equal(made.port.seatLabelOf(`https://github.com/${OWNER}/not-cloned/pull/7`), null);
+  assert.equal(portWhereGateLoads(made.port, () => "the gate does not load").seatLabelOf(PLUGIN_URL), null);
 });

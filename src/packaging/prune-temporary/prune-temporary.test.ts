@@ -36,7 +36,7 @@ function listingOf(open: number[]) {
   const host = createFakeCodeHost();
   substituteCodeHost(host);
   for (const number of open) fakePull(host.rowsWorld, number);
-  const run = (commandArguments: string[]): string => JSON.stringify((host.rows!.openPullFieldsOf({ repo: host.rowsWorld.repo, fields: commandArguments[2], run: () => "" }) as unknown[]).slice(0, Number(commandArguments[1])));
+  const run = (commandArguments: string[]): string => JSON.stringify((host.rows.openPullFieldsOf({ repo: host.rowsWorld.repo, fields: commandArguments[2], run: () => "" }) as unknown[]).slice(0, Number(commandArguments[1])));
   return { run, host };
 }
 

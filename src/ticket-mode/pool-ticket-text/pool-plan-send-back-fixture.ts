@@ -77,7 +77,7 @@ function planningPlace({ isBatch }: PlanningShape): PlanningPlace {
 function planningTracker(description: string) {
   const tracker = createFakeTracker([fakeTicket(KEY, { description }), fakeTicket(OTHER, { description })]);
   const attached: string[] = [];
-  const source: TicketSource = { ...tracker, attachPlan: async (key, files, state) => { attached.push(key); return tracker.attachPlan!(key, files, state); } };
+  const source: TicketSource = { ...tracker, attachPlan: async (key, files, state) => { attached.push(key); return tracker.attachPlan(key, files, state); } };
   return { tracker, source, attached };
 }
 

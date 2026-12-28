@@ -103,5 +103,5 @@ test("HEY-303: the GitHub code host serves the read through its own gh", async (
     const body = await ghOver([run(2, "success")])([...arguments_]);
     return { status: 0, stdout: `HTTP/2.0 200 OK\r\n\r\n${body}`, stderr: "" };
   } }));
-  assert.deepEqual(await host.readWorkflowStanding!(REPOSITORY, "release.yml"), { kind: "green", runId: 2 });
+  assert.deepEqual(await host.readWorkflowStanding(REPOSITORY, "release.yml"), { kind: "green", runId: 2 });
 });

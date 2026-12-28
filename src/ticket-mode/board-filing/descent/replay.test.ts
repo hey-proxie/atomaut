@@ -69,7 +69,7 @@ test("HEY-324: a parked ticket somebody queued leaves the chain's line, and stay
 
 test("HEY-324: a parked ticket that ended in the tracker leaves the line at the next hourly read", async () => {
   const { made, later } = await replay();
-  await made.tracker.setState!(later[0], "Canceled");
+  await made.tracker.setState(later[0], "Canceled");
   await made.run("HEY-999", []);
   assert.match(chainLines(made)[0].reason, /; 3 wait/, "asked a moment ago");
   for (let minute = 0; minute < 61; minute += 1) await made.run("HEY-999", []);

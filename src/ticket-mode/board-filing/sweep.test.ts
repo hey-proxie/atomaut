@@ -159,7 +159,7 @@ test("A11-554: an item that cleared and came back starts its hours again", async
 
 test("A11-554: a stalled item whose target an open ticket names is not filed, and the tracker is asked again only after the quiet time", async () => {
   const asked: string[] = [];
-  const over = boardOf({ over: (tracker) => ({ search: async (text, options) => { asked.push(text); return tracker.search!(text, options); } }) });
+  const over = boardOf({ over: (tracker) => ({ search: async (text, options) => { asked.push(text); return tracker.search(text, options); } }) });
   over.tracker.seed(fakeTicket("A11-20", { title: `Review ${PULL} by hand` }));
   over.signal(stalledSignal(PULL));
   await seenThenAfter(over, 7);
@@ -198,7 +198,7 @@ test("A11-554: a ticket closed in the last 7 days that names the target covers i
 });
 
 test("A11-554: a tracker that cannot date its closed tickets has none cover an item, however old: the item is filed", async () => {
-  const board = boardOf({ over: (tracker) => ({ closedTickets: undefined, search: async (text, options) => tracker.search!(text, options) }) });
+  const board = boardOf({ over: (tracker) => ({ closedTickets: undefined, search: async (text, options) => tracker.search(text, options) }) });
   board.tracker.seed(fakeTicket("A11-21", { title: `Pull ${PULL}`, status: "Done", statusType: "completed" }));
   board.tracker.closeAt("A11-21", "completed", T0 + 7 * HOUR - 400 * DAY);
   board.signal(stalledSignal(PULL));
@@ -208,7 +208,7 @@ test("A11-554: a tracker that cannot date its closed tickets has none cover an i
 
 test("A11-554: a search that fails files nothing for that item, and the next pass asks again", async () => {
   let isFails = true;
-  const board = boardOf({ over: (tracker) => ({ search: async (text, options) => { if (isFails) throw new Error("Linear answered 503"); return tracker.search!(text, options); } }) });
+  const board = boardOf({ over: (tracker) => ({ search: async (text, options) => { if (isFails) throw new Error("Linear answered 503"); return tracker.search(text, options); } }) });
   board.signal(workflowSignal());
   await seenThenAfter(board, 7);
   assert.deepEqual(board.filed(), []);

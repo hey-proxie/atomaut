@@ -8,7 +8,7 @@ import { fakePull } from "../pulls/code-host-pulls.ts";
 const NO_RUN = (): string => { throw new Error("the fake runs nothing"); };
 function world() {
   const host = createFakeCodeHost();
-  return { rows: host.rows!, world: host.rowsWorld };
+  return { rows: host.rows, world: host.rowsWorld };
 }
 const closedAt = (day: number) => `2026-10-0${day}T12:00:00Z`;
 

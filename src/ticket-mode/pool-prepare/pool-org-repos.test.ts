@@ -364,7 +364,7 @@ test("the clone sweep lists the organisation once in ORGANISATION_SWEEP_MS, not 
 
 test("A11-282: the clone sweep lists the organisation through the code host's asynchronous read, so a `gh repo list` holds the board thread's loop for none of its time", async () => {
   const workstation = machine();
-  const listing = workstation.codeHost.repositories!;
+  const listing = workstation.codeHost.repositories;
   const asked: string[] = [];
   const codeHost = { ...workstation.codeHost, repositories: { ...listing, readRepositories: () => { throw new Error("the synchronous read holds the process still"); },
     readRepositoriesAsync: async (owner: OwnerLogin) => { asked.push(owner.login); return listing.readRepositories({ login: owner.login, kind: "organisation" }); } } };
@@ -375,7 +375,7 @@ test("A11-282: the clone sweep lists the organisation through the code host's as
 
 const movedWhen = async ({ stopsIt }: StopTiming) => {
   const run = await working();
-  const repositories = run.codeHost.repositories!;
+  const repositories = run.codeHost.repositories;
   const listed = repositories.readRepositories.bind(repositories);
   repositories.readRepositories = (owner) => { if (stopsIt) run.pool.stop(KEY); return listed(owner); };
   await run.ends(wrongRepository("acme/corpus: the backups code lives there, not in this repository"));

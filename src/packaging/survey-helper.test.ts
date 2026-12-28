@@ -37,7 +37,7 @@ const runRefusedGhBatch = (): Result[] => survey([{ kind: "gh", args: ["issue", 
 
 function refusingGhBatch(): BatchRunner {
   const host = createFakeCodeHost();
-  substituteCodeHost({ ...host, rows: { ...host.rows!, runnerWith: refusingGhRunner } });
+  substituteCodeHost({ ...host, rows: { ...host.rows, runnerWith: refusingGhRunner } });
   return runRefusedGhBatch;
 }
 

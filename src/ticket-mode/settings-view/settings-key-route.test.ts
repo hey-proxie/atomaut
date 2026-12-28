@@ -120,7 +120,7 @@ test("set records, backs up, keeps the mode: the old and new value in the ticket
   const { set, hostPath, tracker } = setup();
   const before = readFileSync(hostPath, "utf8");
   let decisionsWhenWritten = "";
-  const recorded = tracker.updateTicketText!.bind(tracker);
+  const recorded = tracker.updateTicketText.bind(tracker);
   tracker.updateTicketText = async (key, text) => {
     assert.equal(readFileSync(hostPath, "utf8"), before, "host.json is not yet written when the decision is recorded");
     await recorded(key, text);

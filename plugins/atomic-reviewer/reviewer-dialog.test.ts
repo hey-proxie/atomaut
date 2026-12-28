@@ -111,7 +111,7 @@ const READ = ["--session", "tickets", "agent", "read", "reviewer-7", "--source",
 test("A11-221: a blocked reviewer on the trust dialog of a host repository is answered with enter, and the repository's entry is in Codex's config", async () => {
   const workstation = machine();
   const { port, sent } = await blockedPort(workstation);
-  const answer = await port.unblock!(REF);
+  const answer = await port.unblock(REF);
   assert.ok(answer !== null && "answered" in answer && answer.answered.startsWith("Trust this folder? Codex can read, edit, and run files here."), JSON.stringify(answer));
   assert.deepEqual(sent, [ENTER], "enter, which answers the selected `1. Trust and continue`, and no digit");
   assert.equal(readFileSync(workstation.file, "utf8"), `[projects."${workstation.clones.alpha}"]\ntrust_level = "trusted"\n`);
@@ -132,7 +132,7 @@ test("A11-221: a trust dialog for a root the host file does not name sends no ke
  * @param root the repository root the trust dialog names
  */
 async function assertStuckOnRoot({ port, sent }: BlockedPort, root: string): Promise<void> {
-  const answer = await port.unblock!(REF);
+  const answer = await port.unblock(REF);
   assert.ok(answer !== null && "stuck" in answer && answer.stuck.startsWith("Trust this folder?"), root);
   assert.equal(answer !== null && "stuck" in answer && answer.trust, true, "a trust dialog left stuck says so, so the board starts no fresh reviewer for it (A11-496)");
   assert.deepEqual(sent, [], root);
@@ -141,16 +141,16 @@ async function assertStuckOnRoot({ port, sent }: BlockedPort, root: string): Pro
 test("A11-221: a trust dialog whose root cannot be read, or whose first option is not the selected one, is left alone", async () => {
   const workstation = machine();
   const rootless = await blockedPort(workstation, { pane: trustPane(workstation.clones.alpha).replace(/Trusting will apply to the repository root: \S+/, "Trusting will apply to this folder") });
-  assert.ok("stuck" in (await rootless.port.unblock!(REF))!);
+  assert.ok("stuck" in (await rootless.port.unblock(REF))!);
   const declining = await blockedPort(workstation, { pane: trustPane(workstation.clones.alpha, "2") });
-  assert.ok("stuck" in (await declining.port.unblock!(REF))!);
+  assert.ok("stuck" in (await declining.port.unblock(REF))!);
   assert.deepEqual([rootless.sent, declining.sent], [[], []]);
 });
 
 test("A11-221, A11-496: any other dialog is stuck on its first line, with its text, and no key is sent", async () => {
   const workstation = machine();
   const { port, sent } = await blockedPort(workstation, { pane: UPDATE_PANE });
-  assert.deepEqual(await port.unblock!(REF), { stuck: "Update available! 0.41.0 -> 0.42.0", text: UPDATE_TEXT });
+  assert.deepEqual(await port.unblock(REF), { stuck: "Update available! 0.41.0 -> 0.42.0", text: UPDATE_TEXT });
   assert.deepEqual(sent, []);
 });
 
@@ -158,7 +158,7 @@ test("A11-221: a trust dialog is answered at most twice for a head, and then it 
   const workstation = machine();
   const { port, sent } = await blockedPort(workstation);
   const answers: Awaited<ReturnType<NonNullable<typeof port.unblock>>>[] = [];
-  for (let look = 0; look <= MAX_TRUST_ANSWERS; look += 1) answers.push(await port.unblock!(REF));
+  for (let look = 0; look <= MAX_TRUST_ANSWERS; look += 1) answers.push(await port.unblock(REF));
   assert.deepEqual(answers.map((answer) => (answer !== null && "answered" in answer ? "answered" : "stuck")), ["answered", "answered", "stuck"]);
   assert.equal(sent.length, MAX_TRUST_ANSWERS);
 });
@@ -166,12 +166,12 @@ test("A11-221: a trust dialog is answered at most twice for a head, and then it 
 test("HEY-5: a retired reviewer's answers are not counted against the one started after it", async () => {
   const workstation = machine();
   const { port, sent, state, heads } = await blockedPort(workstation);
-  for (let look = 0; look < MAX_TRUST_ANSWERS; look += 1) await port.unblock!(REF);
+  for (let look = 0; look < MAX_TRUST_ANSWERS; look += 1) await port.unblock(REF);
   state.status = "idle";
   assert.ok("retired" in await port.retire(REF.pr));
   state.status = "blocked";
   heads.set("reviewer-7", REF.head);
-  assert.ok("answered" in (await port.unblock!(REF))!);
+  assert.ok("answered" in (await port.unblock(REF))!);
   assert.equal(sent.length, MAX_TRUST_ANSWERS + 1);
 });
 
@@ -179,7 +179,7 @@ test("A11-221: a reviewer that is not blocked has its pane left unread, and so h
   const workstation = machine();
   for (const status of ["working", "idle", "done"]) await assertPaneUnread(await blockedPort(workstation, { status }), status);
   const { port, read } = await blockedPort(workstation);
-  assert.equal(await port.unblock!({ pr: PR_URL, head: "h2" }), null);
+  assert.equal(await port.unblock({ pr: PR_URL, head: "h2" }), null);
   assert.deepEqual(read, []);
 });
 
@@ -191,16 +191,16 @@ test("A11-221: a reviewer that is not blocked has its pane left unread, and so h
  * @param status the status the reviewer's agent has
  */
 async function assertPaneUnread({ port, read }: BlockedPort, status: string): Promise<void> {
-  assert.equal(await port.unblock!(REF), null, status);
+  assert.equal(await port.unblock(REF), null, status);
   assert.deepEqual(read, [], status);
 }
 
 test("A11-221: a look that cannot be made is unread, not a look that found no dialog: herdr not listing the session, and a pane that cannot be read", async () => {
   const workstation = machine();
   const down = await blockedPort(workstation, { herdrDown: true });
-  assert.deepEqual(await down.port.unblock!(REF), { unread: "herdr did not list the tickets session" });
+  assert.deepEqual(await down.port.unblock(REF), { unread: "herdr did not list the tickets session" });
   const unreadable = await blockedPort(workstation, { pane: UNREADABLE });
-  const answer = await unreadable.port.unblock!(REF);
+  const answer = await unreadable.port.unblock(REF);
   assert.ok(answer !== null && "unread" in answer && answer.unread.startsWith("reviewer-7's pane could not be read"), JSON.stringify(answer));
   assert.deepEqual([down.sent, unreadable.sent], [[], []]);
 });
@@ -208,7 +208,7 @@ test("A11-221: a look that cannot be made is unread, not a look that found no di
 test("A11-221: a blocked reviewer whose pane shows no dialog, or cannot be read, reports none", async () => {
   const workstation = machine();
   const idle = await blockedPort(workstation, { pane: "  › Ask Codex to do anything\n\n  ? for shortcuts\n" });
-  assert.equal(await idle.port.unblock!(REF), null);
+  assert.equal(await idle.port.unblock(REF), null);
   assert.deepEqual(idle.read, [READ]);
 });
 
@@ -217,11 +217,11 @@ test("A11-221: a trust dialog whose entry is a person's `untrusted`, or whose ke
   declined.write(`[projects."${declined.clones.alpha}"]\ntrust_level = "untrusted"\n`);
   const before = readFileSync(declined.file, "utf8");
   const made = await blockedPort(declined);
-  assert.ok("stuck" in (await made.port.unblock!(REF))!);
+  assert.ok("stuck" in (await made.port.unblock(REF))!);
   assert.deepEqual(made.sent, []);
   assert.equal(readFileSync(declined.file, "utf8"), before);
   const refused = await blockedPort(machine(), { pressRefused: true });
-  for (let look = 0; look < MAX_TRUST_ANSWERS + 3; look += 1) assert.ok("stuck" in (await refused.port.unblock!(REF))!);
+  for (let look = 0; look < MAX_TRUST_ANSWERS + 3; look += 1) assert.ok("stuck" in (await refused.port.unblock(REF))!);
   assert.equal(refused.tried.length, MAX_TRUST_ANSWERS, "a press herdr keeps refusing is tried no more than an answer is");
 });
 
@@ -229,7 +229,7 @@ test("A11-221: an option line left higher on the screen does not make the curren
   const workstation = machine();
   const old = "› 1. Trust and continue\n  2. Don't trust\n";
   const { port, sent } = await blockedPort(workstation, { pane: `${old}\n${trustPane(workstation.clones.alpha, "2")}` });
-  assert.ok("stuck" in (await port.unblock!(REF))!);
+  assert.ok("stuck" in (await port.unblock(REF))!);
   assert.deepEqual(sent, []);
 });
 

@@ -20,7 +20,7 @@ function seeded() {
   const world = host.rowsWorld;
   world.rows.set(7, fakeRow(world, 7, { body: "## Region\n- a.ts", labels: ["in-progress"], blockedBy: [8] }));
   world.rows.set(8, fakeRow(world, 8, { state: "CLOSED" }));
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a held row's shape: body, labels, the blocked-by edge with each blocker's state, and its sub-issues", () => {

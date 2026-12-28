@@ -85,7 +85,7 @@ test("MUTATION: the code host failing is a thrown error, never an empty Set -- t
 test("MUTATION: a page failing PART WAY THROUGH the walk is refused, never the pages already collected", () => {
   seedPulls(PR_PAGE_SIZE + 1);
   let asked = 0;
-  const base = currentHost().rows!;
+  const base = currentHost().rows;
   substituteCodeHost({ ...currentHost(), rows: { ...base, pullHeadRefsPageOf: (request) => {
     asked += 1;
     if (asked === 2) throw new Error("gh: HTTP 403 rate limit exceeded");

@@ -2,7 +2,7 @@
 /**
  * The in-memory tracker (A11-158): the reference that passes `runTrackerConformance`, and what core's tests use in place of Linear.
  * IT HOLDS TICKETS AND NOTHING ELSE. A test seeds them (`seed`), and reads what the board did to them (`ticketOf`, `comments`, `calls`) rather than what core believes it did.
- * It implements every optional operation, so a test of the board's planning, ordering or completion has a tracker that takes part; a test of a tracker that has none builds
+ * It implements every optional operation but `runFiling`, so a test of the board's planning, ordering or completion has a tracker that takes part; a test of a tracker that has none builds
  * its own object, which is a `TicketSource` too.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ import { projectReadsOf, readsOf } from "./tickets/tracker-reads.ts";
 import type { BoardComment } from "./tickets/tracker-reads.types.ts";
 import { upkeepControlsOf, upkeepOf } from "./tickets/tracker-upkeep.ts";
 import { FAKE_TRACKER_WRITING } from "./tickets/tracker-writing.ts";
-import type { EpicToHold, FakeCreated, FakeFiling, FakeRecords, FakeSetup, FakeStores, FilingDependencies, HoldTicket, HoldTicketInStores, KnownTeam, NamedState, OpenTicketKey, StateToAdd, TicketClaim, UndoRecord } from "./tracker.types.ts";
+import type { EpicToHold, FakeCreated, FakeFiling, FakeRecords, FakeSetup, FakeStores, FakeTicketSource, FilingDependencies, HoldTicket, HoldTicketInStores, KnownTeam, NamedState, OpenTicketKey, StateToAdd, TicketClaim, UndoRecord } from "./tracker.types.ts";
 
 export { FAKE_TRACKER_WRITING } from "./tickets/tracker-writing.ts";
 
@@ -36,7 +36,7 @@ const NOT_STARTED = new Set(["backlog", "unstarted"]);
 export function createFakeTracker(seed: readonly Ticket[] = []) {
   const fake = fakeStoresOf(seed);
   const { held, comments, calls, claimed, relations, filing, plan, created, hold } = fake;
-  const source: TicketSource = { ...readsOf(held, calls, comments), ...projectReadsOf(held), ...labelledReadOf(held, calls), ...writesOf(held, comments, claimed), ...filingOf({ held, filing, relations, hold, created }), ...upkeepOf(held, plan, relations), setup: setupOf({ held, filing, created, hold }), keywords: DEFAULT_KEYWORDS };
+  const source: FakeTicketSource = { ...readsOf(held, calls, comments), ...projectReadsOf(held), ...labelledReadOf(held, calls), ...writesOf(held, comments, claimed), ...filingOf({ held, filing, relations, hold, created }), ...upkeepOf(held, plan, relations), setup: setupOf({ held, filing, created, hold }), keywords: DEFAULT_KEYWORDS };
   const controls = { ...ticketControlsOf(held, hold), ...attachmentControlsOf(held), ...completionAndClaimControlsOf(held), ...recordControlsOf(fake) };
   return Object.assign(source, upkeepControlsOf(held, plan), priorityControlOf(held), controls);
 }
@@ -114,7 +114,7 @@ function recordControlsOf(records: FakeRecords) {
  * @param held the tickets the fake holds, each with its state's type
  * @param calls the list the call is recorded in
  */
-function labelledReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "labelled"> {
+function labelledReadOf(held: Tickets, calls: string[]): Required<Pick<TicketSource, "labelled">> {
   return {
     labelled: async (label) => {
       calls.push(`labelled ${label}`);
@@ -127,7 +127,7 @@ function labelledReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "lab
  * Contract 1.10's writes over `held`: file a ticket with what `filing` names, kept by `hold`, move one to any state by name, those `created` by setup included, and relate two, kept in `relations`; and 1.12's
  * removal of a relation. Each refuses as Linear's does and writes nothing when it refuses.
  */
-function filingOf({ held, filing, relations, hold, created }: FilingDependencies): Pick<TicketSource, "createTicket" | "setState" | "link" | "unlink"> {
+function filingOf({ held, filing, relations, hold, created }: FilingDependencies): Required<Pick<TicketSource, "createTicket" | "setState" | "link" | "unlink">> {
   return {
     ...ticketCreationOf(held, filing, hold),
     ...stateSetterOf(held, created),
@@ -137,7 +137,7 @@ function filingOf({ held, filing, relations, hold, created }: FilingDependencies
 }
 
 
-function ticketCreationOf(held: Tickets, filing: FakeFiling, hold: HoldTicket): Pick<TicketSource, "createTicket"> {
+function ticketCreationOf(held: Tickets, filing: FakeFiling, hold: HoldTicket): Required<Pick<TicketSource, "createTicket">> {
   return {
     async createTicket(input: NewTicket): Promise<FiledTicket> {
       const team = teamFor(held, filing, input.parent);
@@ -149,7 +149,7 @@ function ticketCreationOf(held: Tickets, filing: FakeFiling, hold: HoldTicket): 
   };
 }
 
-function stateSetterOf(held: Tickets, created: readonly FakeCreated[]): Pick<TicketSource, "setState"> {
+function stateSetterOf(held: Tickets, created: readonly FakeCreated[]): Required<Pick<TicketSource, "setState">> {
   return {
     async setState(key, state): Promise<StateMove> {
       const entry = heldOf(held, key);
@@ -173,7 +173,7 @@ function stateNamed(states: readonly NamedState[], key: string, state: string): 
   return target;
 }
 
-function linkOf(held: Tickets, relations: FakeRelation[]): Pick<TicketSource, "link"> {
+function linkOf(held: Tickets, relations: FakeRelation[]): Required<Pick<TicketSource, "link">> {
   return {
     async link(key, other, kind) {
       heldOf(held, key);
@@ -324,7 +324,7 @@ function labelFor(filing: FakeFiling, team: string): string {
  * @param comments the comments the board posted
  * @param claimed the claims the fake wrote
  */
-function writesOf(held: Tickets, comments: BoardComment[], claimed: TicketClaim[]): Pick<TicketSource, "attachPlan" | "detachPlan" | "moveToWorkingState" | "restoreState" | "undoAutomaticCompletion" | "addBlockers" | "complete" | "comment" | "updateTicketText" | "claim"> {
+function writesOf(held: Tickets, comments: BoardComment[], claimed: TicketClaim[]): Required<Pick<TicketSource, "attachPlan" | "detachPlan" | "moveToWorkingState" | "restoreState" | "undoAutomaticCompletion" | "addBlockers" | "complete" | "comment" | "updateTicketText" | "claim">> {
   return {
     ...attachPlanOf(held),
     ...detachPlanAndBlockersOf(held),
@@ -337,7 +337,7 @@ function writesOf(held: Tickets, comments: BoardComment[], claimed: TicketClaim[
   };
 }
 
-function attachPlanOf(held: Tickets): Pick<TicketSource, "attachPlan"> {
+function attachPlanOf(held: Tickets): Required<Pick<TicketSource, "attachPlan">> {
   return {
     async attachPlan(key, files, state) {
       const entry = heldOf(held, key);
@@ -349,7 +349,7 @@ function attachPlanOf(held: Tickets): Pick<TicketSource, "attachPlan"> {
   };
 }
 
-function detachPlanAndBlockersOf(held: Tickets): Pick<TicketSource, "detachPlan" | "addBlockers"> {
+function detachPlanAndBlockersOf(held: Tickets): Required<Pick<TicketSource, "detachPlan" | "addBlockers">> {
   return {
     async detachPlan(key, titles) {
       const entry = heldOf(held, key);
@@ -362,7 +362,7 @@ function detachPlanAndBlockersOf(held: Tickets): Pick<TicketSource, "detachPlan"
   };
 }
 
-function workingStateMoveOf(held: Tickets): Pick<TicketSource, "moveToWorkingState"> {
+function workingStateMoveOf(held: Tickets): Required<Pick<TicketSource, "moveToWorkingState">> {
   return {
     async moveToWorkingState(key, state) {
       const entry = heldOf(held, key);
@@ -374,7 +374,7 @@ function workingStateMoveOf(held: Tickets): Pick<TicketSource, "moveToWorkingSta
   };
 }
 
-function restoreStateOf(held: Tickets): Pick<TicketSource, "restoreState"> {
+function restoreStateOf(held: Tickets): Required<Pick<TicketSource, "restoreState">> {
   return {
     async restoreState(key, move) {
       const entry = heldOf(held, key);
@@ -385,7 +385,7 @@ function restoreStateOf(held: Tickets): Pick<TicketSource, "restoreState"> {
 }
 
 
-function completionUndoOf(held: Tickets, comments: BoardComment[]): Pick<TicketSource, "undoAutomaticCompletion"> {
+function completionUndoOf(held: Tickets, comments: BoardComment[]): Required<Pick<TicketSource, "undoAutomaticCompletion">> {
   return {
     async undoAutomaticCompletion(key, comment) {
       return undoCompletion(held, { key, comment, comments });
@@ -406,7 +406,7 @@ function undoCompletion(held: Tickets, { key, comment, comments }: UndoRecord): 
   return { reopened, by: "integration", note: null };
 }
 
-function completionOf(held: Tickets, comments: BoardComment[]): Pick<TicketSource, "complete"> {
+function completionOf(held: Tickets, comments: BoardComment[]): Required<Pick<TicketSource, "complete">> {
   return {
     async complete(key, comment) {
       const entry = heldOf(held, key);
@@ -418,7 +418,7 @@ function completionOf(held: Tickets, comments: BoardComment[]): Pick<TicketSourc
   };
 }
 
-function commentAndTextOf(held: Tickets, comments: BoardComment[]): Pick<TicketSource, "comment" | "updateTicketText"> {
+function commentAndTextOf(held: Tickets, comments: BoardComment[]): Required<Pick<TicketSource, "comment" | "updateTicketText">> {
   return {
     async comment(key, body) {
       heldOf(held, key);
@@ -431,7 +431,7 @@ function commentAndTextOf(held: Tickets, comments: BoardComment[]): Pick<TicketS
   };
 }
 
-function claimOf(held: Tickets, claimed: TicketClaim[]): Pick<TicketSource, "claim"> {
+function claimOf(held: Tickets, claimed: TicketClaim[]): Required<Pick<TicketSource, "claim">> {
   return {
     async claim(key, claimant) {
       const entry = heldOf(held, key);

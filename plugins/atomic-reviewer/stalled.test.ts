@@ -38,39 +38,39 @@ function portFor(seat: SeatStatus, { settings = {}, seams = {}, pane = CAPACITY 
 
 test("progress reads the pane's error, and marks an idle reviewer as one", async () => {
   await loadReviewerGate();
-  assert.match(JSON.stringify(await portFor({ status: "working" }).port.progress!(REF)), /"error":"Reconnecting\.\.\. 5\/5 \.\.\. Selected model is at capacity/);
-  const idle = await portFor({ status: "idle" }, { pane: "• Gave up\n\n› \n" }).port.progress!(REF);
+  assert.match(JSON.stringify(await portFor({ status: "working" }).port.progress(REF)), /"error":"Reconnecting\.\.\. 5\/5 \.\.\. Selected model is at capacity/);
+  const idle = await portFor({ status: "idle" }, { pane: "• Gave up\n\n› \n" }).port.progress(REF);
   assert.equal(idle !== null && "idle" in idle && idle.idle, true);
 });
 
 test("HEY-443: a pane that shows its working row is not idle, although herdr says so: it shows that between the steps of a turn", async () => {
   await loadReviewerGate();
   for (const pane of [CAPACITY, "• Ran npm test\n\n• Working (3m • esc to interrupt)\n\n› \n", "✻ Thinking…\n❯ \n  ⏵⏵ bypass permissions on · esc to interrupt\n", "❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ↓ to manage\n", "• Working (3m • esc to interrupt) · 1 background terminal running\n› \n"]) {
-    const read = await portFor({ status: "idle" }, { pane }).port.progress!(REF);
+    const read = await portFor({ status: "idle" }, { pane }).port.progress(REF);
     assert.equal(read !== null && "idle" in read, false, pane);
   }
-  const quoted = await portFor({ status: "idle" }, { pane: "The pane says `esc to interrupt` while it works.\n\n› \n" }).port.progress!(REF);
+  const quoted = await portFor({ status: "idle" }, { pane: "The pane says `esc to interrupt` while it works.\n\n› \n" }).port.progress(REF);
   assert.equal(quoted !== null && "idle" in quoted, true, "a sentence that names the keys is not the row");
 });
 
 test("progress is null for a blocked reviewer, which `unblock` owns, one that is not there, and another head", async () => {
   await loadReviewerGate();
-  assert.equal(await portFor({ status: "blocked" }).port.progress!(REF), null);
-  assert.equal(await portFor({ status: null }).port.progress!(REF), null);
-  assert.equal(await portFor({ status: "working" }).port.progress!({ pr: PR, head: "h2" }), null);
+  assert.equal(await portFor({ status: "blocked" }).port.progress(REF), null);
+  assert.equal(await portFor({ status: null }).port.progress(REF), null);
+  assert.equal(await portFor({ status: "working" }).port.progress({ pr: PR, head: "h2" }), null);
 });
 
 test("nudge sends one esc to a working reviewer, then the continue message", async () => {
   await loadReviewerGate();
   const { port, sent } = portFor({ status: "working" });
-  assert.deepEqual(await port.nudge!(REF), { prompted: true });
+  assert.deepEqual(await port.nudge(REF), { prompted: true });
   assert.deepEqual(sent(), ["esc", CONTINUE_WORDS]);
 });
 
 test("nudge sends no esc to a reviewer that is not working", async () => {
   await loadReviewerGate();
   const { port, sent } = portFor({ status: "idle" });
-  assert.deepEqual(await port.nudge!(REF), { prompted: true });
+  assert.deepEqual(await port.nudge(REF), { prompted: true });
   assert.deepEqual(sent(), [CONTINUE_WORDS]);
 });
 

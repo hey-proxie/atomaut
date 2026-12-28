@@ -75,7 +75,7 @@ function stackedHost(bottom: "open" | "merged") {
   host.seedPull(REPOSITORY, 2, { head: NEXT_HEAD, base: BOTTOM_BRANCH, files: ["src/the-next-member.ts"] });
   host.seedPull(REPOSITORY, 3, { head: TOP_HEAD, base: NEXT_BRANCH, files: ["src/the-top-member.ts"] });
   host.seedMergeFlow(REPOSITORY, { autoMerge: true, armWorkflow: true, defaultBranch: "main", private: false, mergeBot: false });
-  const ask = host.updateBranch!.bind(host);
+  const ask = host.updateBranch.bind(host);
   host.updateBranch = async (url, expectedHead) => {
     const answer = await ask(url, expectedHead);
     if (answer.kind === "updated") host.pullAt(url)!.head = MERGED_HEAD;
@@ -269,7 +269,7 @@ test("HEY-89: a member the code host reads as closed is not updated", async () =
 
 test("HEY-89: a run that took a workspace while the sweep was reading is not pushed to", async () => {
   const { host, sweep, run, askedOfTop } = world({ bottom: "open" });
-  const facts = host.stackMergeFactsOf!.bind(host);
+  const facts = host.stackMergeFactsOf.bind(host);
   host.stackMergeFactsOf = async (url) => {
     if (url === TOP) Object.assign(run(), { workspace: "w1" });
     return facts(url);

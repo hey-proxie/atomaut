@@ -21,7 +21,7 @@ function world() {
  * @param key the ticket's key
  */
 const linked = async (tracker: ReturnType<typeof createFakeTracker>, key: string) => {
-  const states = await tracker.pullStates!([key]);
+  const states = await tracker.pullStates([key]);
   return states.get(key);
 };
 
@@ -50,7 +50,7 @@ test("GitHub merges an approved, armed pull request once the board's rerun of it
   pulls.cancelCheck(always, "always");
   pulls.step();
   assert.deepEqual([host.pullAt(once)!.state, host.pullAt(always)!.state], ["open", "open"], "nothing moves until the board asks");
-  for (const url of [once, always]) await host.rerunRuns!([host.pullAt(url)!.feedback.cancelledRequired![0].detailsUrl!]);
+  for (const url of [once, always]) await host.rerunRuns([host.pullAt(url)!.feedback.cancelledRequired![0].detailsUrl!]);
   pulls.step();
   assert.deepEqual([host.pullAt(once)!.state, host.pullAt(always)!.state], ["merged", "open"]);
   assert.deepEqual(await linked(tracker, "FIX-1"), { [once]: "merged" });
@@ -64,7 +64,7 @@ test("a pull request removed from the merge queue is back in it, and merges, onl
   pulls.eject(url, { reason: "manual", actor: "fixture-maintainer" }, NOW);
   pulls.step();
   assert.equal(host.pullAt(url)!.state, "open");
-  await host.requestStackMerge!({ repo: FIXTURE_REPOSITORY, number: 1 });
+  await host.requestStackMerge({ repo: FIXTURE_REPOSITORY, number: 1 });
   pulls.step();
   assert.equal(host.pullAt(url)!.state, "merged");
   assert.ok(pulls.allMerged());

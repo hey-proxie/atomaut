@@ -25,7 +25,7 @@ const closedAs = (entry: Held, statusType: "completed" | "canceled", at: number)
  * Contract 1.11's upkeep over `held`: the count of the tickets not archived against `plan`'s limit, the closed tickets not archived that closed before a time, each with its open sub-issues read from the tickets' `parent`
  * and its open related tickets from `relations` and the blockers, and the archive of one. A ticket closed other than by `closeAt` closed at the fake's epoch.
  */
-export function upkeepOf(held: Tickets, plan: Readonly<UpkeepPlan>, relations: readonly FakeRelation[]): Pick<TicketSource, "activeTicketCount" | "closedTickets" | "archive"> {
+export function upkeepOf(held: Tickets, plan: Readonly<UpkeepPlan>, relations: readonly FakeRelation[]): Required<Pick<TicketSource, "activeTicketCount" | "closedTickets" | "archive">> {
   const kept = (): Held[] => held.values().filter(({ archived }) => archived !== true).toArray();
   return {
     activeTicketCount: async (): Promise<ActiveCount> => ({ active: kept().length, limit: plan.limit }),

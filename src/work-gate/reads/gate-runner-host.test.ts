@@ -9,7 +9,7 @@ afterEach(() => forgetActivation());
 
 function hostThatRuns(answer: string, asked: string[]) {
   const host = createFakeCodeHost();
-  host.rows!.gateRun = (options) => (commandArguments, repository = "-") => {
+  host.rows.gateRun = (options) => (commandArguments, repository = "-") => {
     asked.push(`${answer}:${options.timeoutMs}:${options.capture}:${commandArguments.join(" ")}:${repository}`);
     return answer;
   };

@@ -79,10 +79,10 @@ test("create reads the key where the block says, sends it only to Linear, and re
     return Response.json({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }, { status: 200 });
   }) as typeof globalThis.fetch;
   const source = create({}, { ...dependenciesWith(), fetch });
-  assert.equal(await source.viewer!(), "Dan Beck");
+  assert.equal(await source.viewer(), "Dan Beck");
   assert.deepEqual(sent, [{ url: "https://api.linear.app/graphql", authorization: KEY }]);
   const onFile = create({ key: { path: "/k/linear.key" } }, { ...dependenciesWith({ files: { "/k/linear.key": `${KEY}\n` } }), fetch });
-  assert.equal(await onFile.viewer!(), "Dan Beck");
+  assert.equal(await onFile.viewer(), "Dan Beck");
   assert.throws(() => create({}, dependenciesWith({ key: null })), /no Linear key in the Keychain under agent-org-linear\. Store one with: security add-generic-password -a "\$USER" -s agent-org-linear -w/);
   assert.throws(() => create({ key: { path: "relative" } }, dependenciesWith()), /tickets\.providers\.tracker\.key\.path must be an absolute path/);
   assert.throws(() => create({ key: "file" }, dependenciesWith()), /tickets\.providers\.tracker\.key must be \{ "keychain"/);
@@ -91,15 +91,15 @@ test("create reads the key where the block says, sends it only to Linear, and re
 test("A11-359: create sends every call through the deps' fresh-connection fetch when it has one, and through `fetch` when it has not", async () => {
   const seen: string[] = [];
   const answer = (name: string) => (async () => { seen.push(name); return Response.json({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }, { status: 200 }); }) as typeof globalThis.fetch;
-  await create({}, { ...dependenciesWith(), fetch: answer("pooled"), freshFetch: answer("fresh") }).viewer!();
-  await create({}, { ...dependenciesWith(), fetch: answer("pooled") }).viewer!();
+  await create({}, { ...dependenciesWith(), fetch: answer("pooled"), freshFetch: answer("fresh") }).viewer();
+  await create({}, { ...dependenciesWith(), fetch: answer("pooled") }).viewer();
   assert.deepEqual(seen, ["fresh", "pooled"]);
 });
 
 test("A11-359: only the board's process keeps the count of calls in the state folder: a short-lived one leaves the board's alone", async () => {
   const directory = temporaryDirectory("linear-record-");
   const answer = (async () => Response.json({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }, { status: 200 })) as typeof globalThis.fetch;
-  const callWith = async (extra: CallOptions) => { await create({}, { ...dependenciesWith(), stateDir: directory, fetch: answer, ...extra }).viewer!(); };
+  const callWith = async (extra: CallOptions) => { await create({}, { ...dependenciesWith(), stateDir: directory, fetch: answer, ...extra }).viewer(); };
   await callWith({});
   assert.equal(existsSync(join(directory, "linear-calls.json")), false, "a process that is not the board writes no count");
   await callWith({ recordCalls: true });
@@ -265,7 +265,7 @@ test("A11-500: a calls count that cannot be read is repaired by moving it aside,
 });
 
 /** The tracker the rows ask, over core's `fake`: its one team, FAKE, and what it holds. */
-const preflightOf = (fake: ReturnType<typeof createFakeTracker>): TrackerPreflight => ({ filingTeam: async () => "FAKE", setup: fake.setup!, readTicket: (key) => fake.read(key) });
+const preflightOf = (fake: ReturnType<typeof createFakeTracker>): TrackerPreflight => ({ filingTeam: async () => "FAKE", setup: fake.setup, readTicket: (key) => fake.read(key) });
 
 const SETTINGS = { plannedState: "Planned", workingState: "In Progress" };
 

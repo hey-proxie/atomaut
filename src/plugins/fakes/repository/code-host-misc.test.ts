@@ -25,7 +25,7 @@ function seeded() {
   world.gate.events.set(2, [{ event: "labeled", label: "session:a", actor: null, at: "2026-09-09T09:00:00Z" }, { event: "unlabeled", label: "session:a", actor: "x", at: "2026-09-09T10:00:00Z" }]);
   world.pulls.set(10, { number: 10, body: "Closes #2", headRefName: "agent/two", labels: [], isDraft: false, armed: false, merged: true, mergedAt: "2026-09-09T10:00:00Z", createdAt: "2026-09-09T09:30:00Z", comments: [], title: "two" });
   world.pulls.set(11, { number: 11, body: "", headRefName: "agent/one", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-09-09T09:30:00Z", comments: [] });
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a row's label events are the history the gate holds, and a refused history throws", () => {
