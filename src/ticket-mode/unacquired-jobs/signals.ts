@@ -3,7 +3,7 @@
  */
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { missesByWorkflow } from "./misses.ts";
+import { MISSES_KEPT, missesByWorkflow } from "./misses.ts";
 import type { IsFollowed } from "./signals.types.ts";
 import { recordKey } from "./store.ts";
 import type { UnacquiredRecord } from "./store.types.ts";
@@ -13,7 +13,7 @@ import { waitSentence } from "./words.ts";
 export const TARGET = "unacquired:";
 
 /** What acts on one miss. */
-export const WAIT_ACT = "nothing to do: the board waits for the next scheduled run";
+const WAIT_ACT = "nothing to do: the board waits for the next scheduled run";
 
 /** The items of `records`; `isFollowed` says whether a pull request is followed, and then its own item says it. */
 export function unacquiredSignals(records: readonly UnacquiredRecord[], isFollowed: IsFollowed): BoardSignal[] {
@@ -32,7 +32,7 @@ function pullSignals(pull: string, record: UnacquiredRecord): BoardSignal[] {
 const addressOf = ({ repository, runId }: UnacquiredRecord): string => `https://github.com/${repository}/actions/runs/${runId}`;
 
 /** The one item of a workflow's `misses`, oldest first. */
-const missSignal = (misses: readonly UnacquiredRecord[]): BoardSignal => (misses.length === 1 ? watchedSignal(misses[0]) : inRowSignal(misses.slice(-2)));
+const missSignal = (misses: readonly UnacquiredRecord[]): BoardSignal => (misses.length === 1 ? watchedSignal(misses[0]) : inRowSignal(misses.slice(-MISSES_KEPT)));
 
 /** The fields every item of the misses of a workflow has, by the `repository`, `workflow` and `view` of its newest miss. */
 const itemOf = ({ repository, workflow, view }: UnacquiredRecord): Pick<BoardSignal, "key" | "since" | "target"> =>

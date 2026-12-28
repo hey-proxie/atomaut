@@ -2,7 +2,7 @@
 /**
  * module: the scheduled-runs source of the board's signals (HEY-342): a scheduled workflow that failed on a default branch, which turns no pull request red
  *
- * A newest run that waits for a machine from GitHub (HEY-394, `unacquired.ts`) is left out until it no longer does. At most once every {@link READ_EVERY_MS} for each repository the board serves, it makes one listing of that repository's scheduled runs (`recentWorkflowRuns` with the event `schedule`, contract 4.19), judges it (`judge.ts`), and
+ * A newest run that waits for a machine from GitHub (HEY-394, `unacquired.ts`) is left out until it no longer does, as is one that used up the board's tries (HEY-556). At most once every {@link READ_EVERY_MS} for each repository the board serves, it makes one listing of that repository's scheduled runs (`recentWorkflowRuns` with the event `schedule`, contract 4.19), judges it (`judge.ts`), and
  * writes one `scheduled-run-failed` signal for each red workflow, which `needs_attention` lists. The fix ticket is asked for by the dependency sweep (`fix-request.ts`). Only for a workflow that is red are two further reads made:
  * its file (`readRepoPath`), to drop one that is gone or no longer scheduled, and its standing (`readWorkflowStanding`), since a push or a manual run that passed is not in the listing. A read that fails changes nothing.
  */

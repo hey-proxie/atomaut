@@ -8,7 +8,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isFollowedPull } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forget, lookAtRun, machinesGiven, recordsOf, writeUnacquiredSignals } from "../unacquired-jobs/look.ts";
-import { missesByWorkflow } from "../unacquired-jobs/misses.ts";
+import { MISSES_KEPT, missesByWorkflow } from "../unacquired-jobs/misses.ts";
 import { recordKey } from "../unacquired-jobs/store.ts";
 import type { UnacquiredRecord } from "../unacquired-jobs/store.types.ts";
 import type { HeldCheck, RunWaits, WorkflowMisses } from "./unacquired.types.ts";
@@ -16,8 +16,6 @@ import type { HeldCheck, RunWaits, WorkflowMisses } from "./unacquired.types.ts"
 const ENDED_RED: ReadonlySet<string> = new Set(["failure", "cancelled"]);
 /** The conclusions of a run that can have got its machine: a cancelled or skipped one says nothing. */
 const SETTLING: ReadonlySet<string> = new Set(["success", "failure", "timed_out"]);
-/** How many misses of a workflow are kept: an item names no more. */
-const MISSES_KEPT = 2;
 
 /**
  * Look again at each scheduled run of `context` that waits, and at each run out of tries, so that its item goes once its newest attempt is queued, running or passed (HEY-556). Forget what is kept of a pull request no run holds and nobody
@@ -61,6 +59,8 @@ export function forgetUnserved(context: PoolContext, served: readonly string[]):
 
 const scheduledRecords = (context: PoolContext): UnacquiredRecord[] => Object.values(recordsOf(context) ?? {}).filter(({ pull }) => pull === null);
 
+const recordsOfRepository = (context: PoolContext, repository: string): UnacquiredRecord[] => scheduledRecords(context).filter((record) => record.repository === repository);
+
 /**
  * The runs among the listed scheduled `runs` of `repository` that are not a red workflow's: each miss and those before it that did not pass, and for each workflow whose newest run the board of `context` holds for a machine, that run and those before it that did not pass.
  * A miss that a newer red run settles is left out of this listing too, or it would be read as the start of that red spell. Only that newest run is ever rerun. Beside it, what is kept of any run but the newest misses is forgotten, as is each miss that a newer run settles.
@@ -81,8 +81,7 @@ export async function waitingRuns(context: PoolContext, repository: string, runs
 
 /** The run id of the newest miss of each workflow of `repository` on `context`. */
 function newestMissOfEach(context: PoolContext, repository: string): ReadonlyMap<string, number> {
-  const ofRepository = scheduledRecords(context).filter((record) => record.repository === repository);
-  return new Map(missesByWorkflow(ofRepository).map((misses) => [misses[0].workflow, misses.at(-1)!.runId]));
+  return new Map(missesByWorkflow(recordsOfRepository(context, repository)).map((misses) => [misses[0].workflow, misses.at(-1)!.runId]));
 }
 
 /**
@@ -92,8 +91,7 @@ function newestMissOfEach(context: PoolContext, repository: string): ReadonlyMap
  * @param runs the listed scheduled runs of the repository
  */
 async function settleMisses(context: PoolContext, repository: string, runs: readonly WorkflowRunBrief[]): Promise<void> {
-  const ofRepository = scheduledRecords(context).filter((record) => record.repository === repository);
-  for (const misses of missesByWorkflow(ofRepository)) await settleWorkflow(context, { repository, misses, runs });
+  for (const misses of missesByWorkflow(recordsOfRepository(context, repository))) await settleWorkflow(context, { repository, misses, runs });
 }
 
 /**
@@ -177,7 +175,7 @@ async function addHeld(context: PoolContext, { repository, run, held }: HeldChec
  * @param newest the newest run of each workflow
  */
 function forgetOthers(context: PoolContext, repository: string, newest: ReadonlyMap<string, WorkflowRunBrief>): void {
-  const records = scheduledRecords(context).filter((record) => record.repository === repository);
+  const records = recordsOfRepository(context, repository);
   const misses = new Set(missesByWorkflow(records).flatMap((each) => each.slice(-MISSES_KEPT)));
   const others = records.filter((record) => !misses.has(record) && newest.get(record.workflow)?.runId !== record.runId);
   for (const { runId } of others) forget(context, recordKey(repository, runId));
@@ -190,7 +188,7 @@ function forgetOthers(context: PoolContext, repository: string, newest: Readonly
  * @param workflows the workflows whose runs are forgotten
  */
 export function forgetWorkflows(context: PoolContext, repository: string, workflows: ReadonlySet<string>): void {
-  const forgotten = scheduledRecords(context).filter((record) => record.repository === repository && workflows.has(record.workflow));
+  const forgotten = recordsOfRepository(context, repository).filter((record) => workflows.has(record.workflow));
   for (const { runId } of forgotten) forget(context, recordKey(repository, runId));
 }
 
@@ -199,4 +197,4 @@ export function forgetWorkflows(context: PoolContext, repository: string, workfl
  * @param context the board
  * @param repository the repository whose kept records are asked about
  */
-export const keptWorkflows = (context: PoolContext, repository: string): readonly string[] => scheduledRecords(context).filter((record) => record.repository === repository).map(({ workflow }) => workflow);
+export const keptWorkflows = (context: PoolContext, repository: string): readonly string[] => recordsOfRepository(context, repository).map(({ workflow }) => workflow);
