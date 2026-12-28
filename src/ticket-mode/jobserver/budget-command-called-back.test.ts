@@ -40,3 +40,10 @@ test("HEY-526: budget says which lease gives cores back, in words and in --json"
   assert.equal(out[0]!.split("\n").at(-1), `break-check (HEY-1) gives back 3 cores after its running copies: A11-1046 waits`);
   assert.deepEqual(JSON.parse(out[1]!).givingBack, [{ name: "break-check", unit: UNIT_A, cores: 3, caller: "A11-1046", more: 0 }]);
 });
+
+test("HEY-526: with no board, an elastic run does not start under its --min-jobs for want of free cores", async () => {
+  const { deps, ran } = await command({ served: false });
+  const local = { ...deps, local: async () => ({ jobs: 1, memoryBytes: 30 * GB, state: "calm" as const, reason: "" }) };
+  assert.equal(await main(["run", "--name=check", "--jobs=8", "--min-jobs=4", "--elastic", "--", "make"], local), 0);
+  assert.equal(ran[0]!.env.ATOMAUT_BUDGET_JOBS, "4");
+});

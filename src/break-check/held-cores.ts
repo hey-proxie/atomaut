@@ -94,9 +94,8 @@ class HeldCores {
       const isOver = this.#under > CORE * this.#held;
       this.#under -= quotaPercent;
       this.#freed?.();
-      if (!isOver) return;
-      this.#isOver = true;
-      this.#turn = this.#askAfter(this.#turn);
+      if (isOver) this.#isOver = true;
+      if (this.#under > 0) this.#turn = this.#askAfter(this.#turn);
     };
     return { ...shareOfQuota(this.#setup.environment, quotaPercent), release };
   }
@@ -111,11 +110,26 @@ class HeldCores {
     const since = now();
     if (!this.#isDue(since)) return;
     this.#isOver = false;
+    const told = this.#under;
     const jobs = Math.min(await this.#ask(Math.ceil(this.#under / CORE), this.#named), this.#most);
-    this.#isSlow = now() - since > SLOW_MS;
-    this.#nextAskAt = this.#isSlow ? now() + AFTER_SLOW_MS : since + everyMs;
+    this.#setNextAsk(since, everyMs);
     if (jobs !== this.#held) say(`break-check: holds ${jobs} core${jobs === 1 ? "" : "s"} now (${this.#held} before)`);
     this.#held = jobs;
+    await this.#askAgainWhenStale(told);
+  }
+
+  /** Note when the board is asked next, after an ask made at `since` that may have been slow: else `everyMs` later. */
+  #setNextAsk(since: number, everyMs: number): void {
+    const { now = Date.now } = this.#setup;
+    this.#isSlow = now() - since > SLOW_MS;
+    this.#nextAskAt = this.#isSlow ? now() + AFTER_SLOW_MS : since + everyMs;
+  }
+
+  /** A copy that ended while the board was asked, when it was told of copies with `told` percent of a core and they had more than the cores it answered, is told at once too. */
+  async #askAgainWhenStale(told: number): Promise<void> {
+    if (this.#under >= told || told <= CORE * this.#held) return;
+    this.#isOver = true;
+    await this.#askWhenDue();
   }
 
   /** Whether the board is asked at `since`: its time has come, or a copy ended over the cores held and the last answer was not slow. */

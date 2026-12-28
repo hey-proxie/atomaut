@@ -173,3 +173,20 @@ test("HEY-526: an elastic ask with --min-jobs=1 is given a lone job on an empty 
   made.world.sample = hostSample({ availableBytes: 6 * GB });
   assert.equal(granted(asked(made.desk, { pid: 1, name: "break-check", jobs: 8, minJobs: 1, memoryBytes: 80 * GB, elastic: true, wait: true })).jobs, 1);
 });
+
+test("HEY-526: an ask short of memory for its --min-jobs calls for that many, not for the fewer that fit now", () => {
+  const { desk, world, check } = withCheck(0);
+  world.sample = hostSample({ availableBytes: 18 * GB });
+  const waiting = asked(desk, { pid: 2, name: "suite", jobs: 4, minJobs: 4, memoryBytes: 8 * GB, wait: true });
+  world.now += 60_000;
+  assert.equal(share(desk, askOf(check, 8)), 3);
+  assert.equal(share(desk, askOf(check, 3)), 3);
+  assert.equal(granted(waiting).jobs, 4);
+});
+
+test("HEY-526: a queued elastic ask is told it needs its --min-jobs", () => {
+  const made = madeUpDesk();
+  holdOther(made.desk, 14);
+  const waiting = asked(made.desk, { pid: 1, name: "break-check", jobs: 8, minJobs: 4, elastic: true, wait: true });
+  assert.match((waiting.answers[0] as Reasoned).reason, /^8 jobs \(4 at least\) need 4 of the /);
+});

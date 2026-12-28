@@ -247,3 +247,51 @@ test("HEY-526: after a slow answer a copy that ends is not told before the 60 se
   const last = await waiting;
   last.release();
 });
+
+test("HEY-526: at the end of a check, with no copy left to start, a copy that ends after 5 seconds asks, and the next one tells at once", async () => {
+  const { board, take } = lease({ started: 4, copies: 4 });
+  const running = [await take(), await take(), await take(), await take()];
+  board.jobs = 1;
+  board.now += 5000;
+  const asked = board.asked.length;
+  running[0]!.release();
+  await settled();
+  running[1]!.release();
+  await settled();
+  assert.deepEqual(board.asked.slice(asked), [[3, 4], [2, 4]]);
+});
+
+/** A lease of 4 cores on 4 copies whose board, once `hold` is called, answers 2 and only when the test lets it. */
+function slowToAnswer() {
+  const board = { asked: [] as number[], now: 1000, isHeld: false, answer: (): void => {} };
+  const environment = { ATOMAUT_BUDGET_JOBS: "4", ATOMAUT_BUDGET_SHARE: JSON.stringify({ most: 4 }) };
+  const take = heldCoresOf({
+    environment, copies: 4, say: () => {}, now: () => board.now,
+    ask: async (running) => {
+      board.asked.push(running);
+      if (!board.isHeld) return 4;
+      await new Promise<void>((done) => void (board.answer = done));
+      return 2;
+    },
+  });
+  return { board, take };
+}
+
+test("HEY-526: a copy that ends while the board is asked is told as soon as the answer is in", async () => {
+  const { board, take } = slowToAnswer();
+  const running = [await take(), await take(), await take(), await take()];
+  board.isHeld = true;
+  board.now += 5000;
+  const waiting = take();
+  await settled();
+  running[0]!.release();
+  await settled();
+  running[1]!.release();
+  board.answer();
+  await settled();
+  assert.deepEqual(board.asked.slice(1), [4, 2]);
+  board.answer();
+  running[2]!.release();
+  const next = await waiting;
+  next.release();
+});

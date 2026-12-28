@@ -174,7 +174,7 @@ export class Desk {
     const look = this.#look();
     const { sample } = look;
     if ("unavailable" in sample || look.state?.state === "pressure" || shortReason(sample) !== null) return NONE_CALLED;
-    return calledBy({ ...look, sample }, { rounds: this.#seams.starts?.() ?? [], waiters: this.#waiters, now: this.#seams.now(), owedTo: (waiter) => this.#owedTo(waiter, look) });
+    return calledBy({ ...look, sample }, { rounds: this.#seams.starts?.() ?? [], waiters: this.#waiters, now: this.#seams.now(), owedTo: (waiter) => this.#owedTo(waiter, look), peaks: this.#seams.peaks() });
   }
 
   /** The leases that give cores back to those who wait. */

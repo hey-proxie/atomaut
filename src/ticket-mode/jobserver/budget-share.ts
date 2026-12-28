@@ -130,7 +130,7 @@ function localShare(seams: ShareSeams, ask: Ask, estimate: Estimate): Share {
 function estimatedFigures(ask: Ask, budget: Estimate["budget"]): JobsAndMemory {
   if (ask.single === true) return { jobs: 1, memoryBytes: ask.memoryBytes ?? singleBytes(budget.memoryBytes) };
   const free = Math.max(1, budget.jobs);
-  const declared = ask.elastic === true ? Math.min(ask.jobs ?? free, free) : (ask.jobs ?? free);
+  const declared = ask.elastic === true ? Math.max(ask.minJobs ?? 1, Math.min(ask.jobs ?? free, free)) : (ask.jobs ?? free);
   const perJob = ask.jobs === undefined || ask.memoryBytes === undefined ? BYTES_PER_GB : ask.memoryBytes / ask.jobs;
   const jobs = Math.max(1, Math.min(declared, Math.floor(budget.memoryBytes / perJob)));
   const named = ask.memoryBytes ?? Math.max(BYTES_PER_GB, budget.memoryBytes);

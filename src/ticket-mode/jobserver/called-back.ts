@@ -7,7 +7,9 @@
  *
  * NOTHING IS STOPPED: this only bounds what the holder is told at its next ask, so what runs finishes first. THE RESERVE outranks the least: what short work and runs take of it still shrinks a lease as before.
  */
+import { cutTo } from "./booking.ts";
 import { memoryRoom, reserveOf } from "./budget.ts";
+import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { CallContext, CalledBack, Caller, Callers, Claimed, GivingBack, NextShare } from "./called-back.types.ts";
 import type { Waiter } from "./desk.types.ts";
 import { holderWords, isElastic } from "./elastic.ts";
@@ -34,11 +36,19 @@ const callerOf = (waiter: Waiter, owed: Wanted): Caller => {
   return { label: `${ask.name} (${holder})`, jobs, memoryBytes };
 };
 
-/** What is called back from the leases of `look` by those of `from` who call: every one of its `rounds`, then each of its `waiters` that has waited long enough by `now`, sized by `owedTo`. PURE. */
+/** What is called back from the leases of `look` by those of `from` who call: every one of its `rounds`, then each of its `waiters` that has waited long enough by `now`, sized by its `--min-jobs` with the `peaks`, else by `owedTo`. PURE. */
 export function calledBy(look: ReadLook, from: Callers): CalledBack {
-  const { rounds, waiters, now, owedTo } = from;
+  const { rounds, waiters, now, owedTo, peaks } = from;
   const long = waiters.filter((waiter) => now - waiter.since >= ASK_CALLS_AFTER_MS);
-  return calledBack(look, [...rounds.map(({ key, jobs }) => ({ label: key, jobs, memoryBytes: 0 })), ...long.map((waiter) => callerOf(waiter, owedTo(waiter)))]);
+  return calledBack(look, [...rounds.map(({ key, jobs }) => ({ label: key, jobs, memoryBytes: 0 })), ...long.map((waiter) => callerOf(waiter, leastWanted(waiter, peaks) ?? owedTo(waiter)))]);
+}
+
+/** The `--min-jobs` that the ask of `waiter` named, with their memory by `peaks`: it starts with no fewer, so that is what it calls for. Null for one that named none. PURE. */
+function leastWanted(waiter: Waiter, peaks: Peaks): Wanted | null {
+  const { ask, resumes } = waiter;
+  const { minJobs, jobs } = ask;
+  if (resumes !== undefined || minJobs === undefined || jobs === undefined) return null;
+  return cutTo(peaks, ask, { jobs: Math.min(minJobs, jobs), basis: jobs });
 }
 
 /** What the `callers`, in their order, call back from the leases of `look`. PURE. */

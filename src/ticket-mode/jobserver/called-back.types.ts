@@ -1,3 +1,4 @@
+import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { Waiter } from "./desk.types.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import type { Lease, ReadLook, Wanted } from "./index.types.ts";
@@ -24,5 +25,5 @@ export type NextShare = (lease: ElasticLease) => number;
 /** What a test of a made-up lease changes: the fewest jobs it goes down to (`least`, 0 for none), and the lease itself (`over`). */
 export type LeaseShape = Readonly<{ least?: number; over?: Partial<Lease> }>;
 
-/** What the callers are read from: the rounds that wait, the asks that do, the time `now`, and what each ask is owed. */
-export type Callers = Readonly<{ rounds: readonly WaitingStart[]; waiters: readonly Waiter[]; now: number; owedTo: (waiter: Waiter) => Wanted }>;
+/** What the callers are read from: the rounds that wait, the asks that do, the time `now`, what each ask is owed, and the learnt `peaks`. */
+export type Callers = Readonly<{ rounds: readonly WaitingStart[]; waiters: readonly Waiter[]; now: number; owedTo: (waiter: Waiter) => Wanted; peaks: Peaks }>;

@@ -41,12 +41,12 @@ export function queueWords(asker: Asker, ask: QueuedAsk, look: Look): QueueWords
 
 /** The {@link Figures} of the `ask` of `asker` on `look`. PURE. */
 function figuresOf(asker: Asker, ask: QueuedAsk, look: ReadLook): Figures {
-  const fewest = leastOf(ask, 0) ?? 1;
+  const fewest = leastOf(ask, 0) ?? ask.minJobs ?? 1;
   const fits = ask.minJobs === undefined ? (ask.memoryJobs ?? fewest) : fewest;
   const sample = { ...look.sample, services: unleasedServices(look.ledger, look.sample.services) };
   return {
     need: Math.min(fewest, fits),
-    leastEver: Math.min(leastOf(ask, PASSED_OVER_MS) ?? 1, fits),
+    leastEver: Math.min(leastOf(ask, PASSED_OVER_MS) ?? ask.minJobs ?? 1, fits),
     free: tokensFor(asker, look),
     capacity: tokensFor(asker, { ...look, sample, ledger: [] }),
     byMemory: fits < fewest,
@@ -75,11 +75,11 @@ function subjectWords(jobs: number, { need, byMemory }: Figures): string {
   return `${jobs} jobs${need < jobs ? ` (${need} ${why})` : ""} need`;
 }
 
-/** That an ask whose `leastEver` is over the `capacity` cannot start while the runs use what they use now, and what would, or null when it can; a `detached` one is not told of `--elastic`. PURE. */
-function stuckClause({ detached }: QueuedAsk, { leastEver, capacity }: Figures): string | null {
+/** That an ask whose `leastEver` is over the `capacity` cannot start while the runs use what they use now, and what would, or null when it can; a `detached` one, and an `elastic` one, is not told of `--elastic`. PURE. */
+function stuckClause({ detached, elastic }: QueuedAsk, { leastEver, capacity }: Figures): string | null {
   if (leastEver <= capacity) return null;
   const fits = capacity === 1 ? "1" : `${capacity} or fewer`;
-  return `this cannot start while the runs use what they use now: ask for ${fits}${detached === true ? "" : ", or use --elastic"}`;
+  return `this cannot start while the runs use what they use now: ask for ${fits}${detached === true || elastic === true ? "" : ", or use --elastic"}`;
 }
 
 /** When an ask whose `need` is over the `capacity` may start on `leastEver` jobs, or null for one that need not. PURE. */
