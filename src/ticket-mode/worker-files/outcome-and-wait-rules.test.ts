@@ -35,6 +35,7 @@ test("A11-91: the worker's brief says when to write done and when checked, lists
     [/Write `checked` when you looked at what the ticket asks and nothing needs to change, but you cannot write `done`/, "checked: not done"],
     [/say whether the ticket is finished.*"finished": true.*"finished": false.*"left".*"who"/, "HEY-273: checked says whether the ticket is finished"],
     [/a Done-when item is not verifiable by you, or the ticket is only a parent whose work is all in its child tickets/, "checked: why it is not finished"],
+    [/only the ticket's After-merge lines are left, add `"onlyAfterMerge": true` beside `"finished": false`/, "checked: the one case the board closes (HEY-385)"],
     [/"edit": \{ "title": "<the title it should have>", "description": "<the whole description it should have>", "why": "<what is wrong, and what shows it>" \}/, "the edit field"],
     [/A ticket's own title or description may be what is wrong/, "when to propose an edit"],
   ] as const) assert.match(brief, pattern, why);
