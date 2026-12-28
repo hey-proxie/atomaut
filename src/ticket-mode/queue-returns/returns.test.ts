@@ -4,17 +4,18 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { writeHolds } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { readRemovalFailure } from "./asks.ts";
 import { judgeRemoval, keptReturn, returnToQueue, RETURN_RETRY_MS } from "./returns.ts";
 import { changeQueueReturn, KEEP_MS, loadQueueReturns, queueReturnsPath } from "./store.ts";
 import type { Looked } from "./fixture.types.ts";
 import type { QueueReturn, ReturnAsk, ReturnOutcome } from "./queue-returns.types.ts";
-import { returnBlockedBy, toldOfReturn, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
+import { ownEjection, returnBlockedBy, toldOfReturn, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
 import { ARMED_EVENTS, CAUSE, ejection, logOf, REAL, recordedFailure, RUN_URL, WORDS } from "./fixture.ts";
 
 const URL = "https://github.com/hey-proxie/atomaut/pull/3070";
@@ -265,3 +266,76 @@ test("HEY-545: a put-back claimed while another look reads the run, or decides n
   const barred = await kept(on);
   assert.deepEqual([judged?.returned?.at, barred?.returned?.at, on.state.asked], [NOW, NOW, 1]);
 });
+
+test("HEY-545: only the queue's own removal for failed checks is one this answers", () => {
+  const of = (over: Partial<QueueRemoval>) => ownEjection({ queued: false, removals: [{ ...ejection(0), ...over }] });
+  assert.equal(of({})?.at, ejection(0).at);
+  assert.equal(of({ actor: "a-person" }), null);
+  assert.equal(of({ reason: "manual" }), null);
+  assert.equal(ownEjection({ queued: false, removals: [] }), null);
+});
+
+test("HEY-545: two looks at once ask once, and a new head is asked for although the last one was put back", async () => {
+  const on = board();
+  const failure = await recordedFailure();
+  await judge(on, failure);
+  const [entry, other] = [await kept(on), await kept(on)];
+  const ask = (of: QueueReturn) => returnToQueue({ context: on.context, url: URL, read: approved(), entry: of, lead: "ticketless:" });
+  const both = await Promise.all([ask(entry!), ask(other!)]);
+  assert.deepEqual([both.map(({ kind }) => kind), on.state.asked], [["asked", "waiting"], 1]);
+  const moved = "c".repeat(40);
+  const next = await judgeAt(on, { failure, index: 2, head: moved });
+  const asked = await ask(next.entry!);
+  assert.deepEqual([asked.kind, on.state.asked], ["asked", 2]);
+});
+
+test("HEY-545: a standing rule stops the ask and is said once, and an unwritable record asks nothing", async () => {
+  const on = board();
+  await judge(on, await recordedFailure());
+  const conflicting = { read: approved({ conflicting: true }) };
+  const first = await logOf(() => answer(on, conflicting));
+  assert.match(first, /not queued again: it conflicts with its base/);
+  assert.equal(await logOf(() => answer(on, conflicting)), "");
+  mkdirSync(`${queueReturnsPath(on.stateDirectory)}.next`);
+  const outcomes: string[] = [];
+  const log = await logOf(async () => { outcomes.push(whyOf(await answer(on))); });
+  assert.deepEqual([outcomes, on.state.asked], [["what was put back cannot be kept, or another look is asking"], 0]);
+  assert.match(log, /cannot be written/);
+});
+
+test("HEY-545: a review's hold, and a person's hold that cannot be read, stop the ask", async () => {
+  const on = board();
+  await judge(on, await recordedFailure());
+  writeHolds(on.stateDirectory, { [URL]: { key: "HEY-1", since: 1, review: { head: HEAD, by: "a-reviewer" } } });
+  const reviewed = await answer(on);
+  assert.match(whyOf(reviewed), /a-reviewer/);
+  writeHolds(on.stateDirectory, {});
+  const unread = { ...on.context, codeHost: { ...on.context.codeHost, readPullRecord: async () => null } } as PoolContext;
+  const person = await answer(on, { context: unread });
+  assert.deepEqual([whyOf(person), on.state.asked], ["whether a person holds it could not be read", 0]);
+});
+
+test("HEY-545: a run is not asked for without a merge group or a host that reads it", async () => {
+  const read: string[] = [];
+  const hosting = { codeHost: { readQueueFailure: async (url: string) => { read.push(url); return REAL; } } } as unknown as PoolContext;
+  const none = { codeHost: {} } as unknown as PoolContext;
+  const without = await readRemovalFailure(hosting, URL, { ...ejection(0), groupCommit: null });
+  const unable = await readRemovalFailure(none, URL, ejection(0));
+  assert.deepEqual([without, unable, read], [null, null, []]);
+});
+
+test("HEY-545: a record with an entry that is not one is not read", async () => {
+  const stateDirectory = temporaryDirectory("queue-returns-");
+  for (const text of ['{"a":null}', '{"a":[]}', '{"a":{"at":1}}', '{"a":{"head":"h"}}', "null"]) await assertNoRecord(stateDirectory, text);
+});
+
+test("HEY-545: a timeline that never shows it entering the queue says nothing of arming", () => {
+  const [enabled] = ARMED_EVENTS;
+  assert.equal(wasArmedAtEntry([enabled!, enabled!]), false);
+});
+
+/** Write `text` as the record in `stateDirectory` and assert that it is refused. */
+async function assertNoRecord(stateDirectory: string, text: string): Promise<void> {
+  writeFileSync(queueReturnsPath(stateDirectory), text);
+  await assert.rejects(loadQueueReturns(stateDirectory), /is not a record/);
+}

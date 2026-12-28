@@ -115,15 +115,14 @@ async function alreadyReturned(ask: ReturnAsk, words: string): Promise<ReturnOut
   const { context, url, entry } = ask;
   if (entry.returned!.after === entry.at) return { kind: "asked", words, at: entry.returned!.at };
   if (entry.why !== undefined) return { kind: "again", words };
-  if (await keep(context, url, (current) => ({ ...(current ?? entry), why: againWords(words) })) !== undefined) say(ask, againWords(words));
+  if (await keep(context, url, (current = entry) => ({ ...current, why: againWords(words) })) !== undefined) say(ask, againWords(words));
   return { kind: "again", words };
 }
 
 /** Keep why the pull request of `ask` was not put back (`refused`), saying it, after `words`, when it changed. `claimedAt` is its own claim of the put-back, which is taken back; another path's stands. */
 async function notReturned(ask: ReturnAsk, words: string, { claimedAt, ...refused }: NotReturned): Promise<ReturnOutcome> {
   const { context, url, entry } = ask;
-  const change = (current: QueueReturn | undefined) => {
-    const base = current ?? entry;
+  const change = (base: QueueReturn = entry) => {
     const isOthers = base.returned !== undefined && base.returned.at !== claimedAt;
     return isOthers ? undefined : { ...withoutKeys(base, "returned", "why", "retryAt"), ...refused };
   };

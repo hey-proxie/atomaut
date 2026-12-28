@@ -389,3 +389,14 @@ test("HEY-545: a pull request the ticketless sweep put back is not put back agai
   assert.equal(asks(run), 0);
   assert.deepEqual(reasons(run), [`was thrown out of the merge queue: ${WORDS}; already put back once at this head, so it is left to you`]);
 });
+
+test("HEY-545: a real failure after a put-back is told as two removals at the head, left to a person", async () => {
+  const run = await unstarted();
+  removedBy(run, removal(1));
+  await run.sweep();
+  run.host.queues.failures.set(queueFailureKey(run.url, "group3"), { runId: 7, runUrl: RUN_URL, jobs: [{ name: "ui", step: "Test", detailsUrl: JOB }] });
+  removedBy(run, removal(1), removal(3));
+  await run.sweep();
+  assert.match(reasons(run).join("\n"), /was thrown out of the merge queue twice at this head: .*; it is left to you/);
+  assert.equal(asks(run), 1);
+});

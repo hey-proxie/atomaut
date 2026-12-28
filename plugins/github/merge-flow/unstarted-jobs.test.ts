@@ -106,3 +106,11 @@ test("HEY-545: when one run's job list is cut short, no job of any run is said t
   assert.deepEqual(await marks(answers), [["job 1", undefined], ["job 2", undefined]]);
   assert.deepEqual(readQueueFailure(PULL, GROUP, fakeGh(answers).sync)!.jobs.map(({ unstarted }) => unstarted), [undefined, undefined]);
 });
+
+test("HEY-545: GitHub's closing step is not one of ours, and only a cancelled job with no step is an unacquired one", async () => {
+  const closed = job(1, { steps: [step("Set up job", "failure"), step("Complete job", "success")] });
+  const passed = job(2, { conclusion: "success", steps: [] });
+  const started = job(3, { conclusion: "cancelled", steps: [step("Set up job", "cancelled")] });
+  const notTaken = failureLevel("The job was not acquired by Runner of type hosted");
+  assert.deepEqual(await marks({ jobs: listed(closed, passed, started), annotations: { 1: [], 2: notTaken, 3: notTaken } }), [["job 1", { cause: null }]]);
+});

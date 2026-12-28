@@ -291,3 +291,37 @@ test("HEY-545: a run's card drops the note once the pull request is queued again
   assert.match(still.heads[URL]!.note ?? "", /; not queued again: the arm bot was asked at .* and it is still out: queue it by hand$/);
   assert.equal(host.stackMerges.requests.length, 1);
 });
+
+test("HEY-545: a run's card keeps the ask while it may still arm, and a head held from the arm bot or in a round keeps its step", async () => {
+  const { answered, host, ctx } = await removedWith(["unstarted"]);
+  const first = await answered(1);
+  const unarmed = await answerQueue(ctx, entryWith(first.heads), [{ url: URL, read: { ...removedRead(removal(0)), armed: false } }]);
+  assert.match(unarmed.heads[URL]!.note ?? "", /; the arm bot was asked to queue it again$/);
+  assert.equal(host.stackMerges.requests.length, 1);
+  const inRound = await removedWith(["unstarted"]);
+  const round = await inRound.answered(1, { head: HEAD, step: "round", removals: 1 });
+  assert.equal(round.heads[URL]!.step, "round");
+  const onHold = await removedWith(["unstarted"]);
+  const held = await onHold.answered(1, { head: HEAD, step: "held", removals: 3, held: true });
+  assert.deepEqual([held.heads[URL]!.step, onHold.host.stackMerges.requests.length], ["held", 0]);
+  assert.match(held.heads[URL]!.note ?? "", /not queued again: it is held from the arm bot$/);
+});
+
+test("HEY-545: a head held that the pull request has moved off is the machine's, and a watch with no timeline is left alone", async () => {
+  const { answered } = await removedWith(["unstarted"]);
+  const released = await answered(1, { head: PUSHED, step: "held", removals: 3, held: true });
+  assert.doesNotMatch(released.heads[URL]!.note ?? "", /the arm bot was asked to queue it again/);
+  const unread = world();
+  const none = await answerQueue(unread.ctx, entryWith(), [{ url: URL, read: feedback(undefined) }]);
+  assert.deepEqual([none.heads, asked(unread.host, "readQueueFailure")], [{}, []]);
+});
+
+test("HEY-545: a round over a run with one unstarted job beside a real one reads no log of the unstarted one", async () => {
+  const recorded = await recordedFailure();
+  const mixed = failure([{ name: "middleware", step: STEP, detailsUrl: MIDDLEWARE }, { name: "suite (3)", step: null, detailsUrl: recorded.jobs[0]!.detailsUrl, unstarted: { cause: null } }]);
+  const on = world({ runs: [mixed] });
+  await answerQueue(on.ctx, entryWith(), [{ url: URL, read: removedRead(removal(0)) }]);
+  const logs = asked(on.host, "readCheckLog");
+  assert.equal(logs.length, 1);
+  assert.ok(!logs[0]!.includes("161742794100"), logs[0]);
+});

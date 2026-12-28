@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { loadSignals } from "../board-signals/store.ts";
 import { addFollowed } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
@@ -93,4 +94,13 @@ test("HEY-545: a followed pull request is left to the following", async () => {
 test("HEY-545: a sweep over pull requests the queue did not remove reads no run and no record", async () => {
   const unremoved = [{ queue: { queued: true, removals: [] } }, { armed: true, queue: { queued: false, removals: [] } }, { state: "merged" as const }];
   for (const feedback of unremoved) await assertOnlyShared(feedback);
+});
+
+test("HEY-545: a removal by a person, and a fork's, are not put back and their run is not read; an outside author's raises no signal", async () => {
+  const byPerson = await board({ feedback: { queue: { queued: false, removals: [{ ...ejection(0), actor: "a-person" }] } } });
+  const fork = await board({ feedback: { ...removed(0), fromFork: true } });
+  const outside = await board({ state: { trust: "outside", view: { reviews: [], mergeStateStatus: "BLOCKED" } } });
+  await Promise.all([byPerson, fork, outside].map(({ sweep }) => sweep()));
+  assert.deepEqual([byPerson, fork].flatMap(({ world }) => world.calls.filter((call) => call === "readQueueFailure")), []);
+  assert.deepEqual(loadSignals(outside.stateDirectory), []);
 });
