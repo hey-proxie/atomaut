@@ -107,6 +107,7 @@ describe("HEY-73: a spoken message's order tells the liaison to answer for the e
     const inbound = createInbound({ ledger: ledgerOf(), chairman: CHAIRMAN, identity: { from: "room" } });
     const action = inbound.accept({ id: 1, from: "room", kind: "message", text: WORDS });
     assert.ok(action.action === "forward");
+    assert.ok(action.accepted.kind === "message");
     assert.equal(order, provenanceText(action.accepted, 0));
     assert.equal(spokenProvenanceText(action.accepted, 0).replace(SPOKEN_PERSONA.join("\n") + "\n", ""), order);
     assert.equal(await orderFor({ spoken: false }), order);
@@ -136,7 +137,7 @@ describe("HEY-73: the listener says which messages are spoken", () => {
 
 describe("a provider that acknowledges each spoken message aloud", () => {
   test("its orders swap the holding-line rule for being told the person already heard an acknowledgement; without it, the holding-line rule stays", () => {
-    const accepted = { kind: "message", updateId: 1, userId: 1, chatId: 1, from: null, text: WORDS };
+    const accepted = { kind: "message", updateId: 1, userId: 1, chatId: 1, messageId: 1, replyToMessageId: null, text: WORDS } as const;
     const acknowledged = spokenProvenanceText(accepted, 0, { note: null, acknowledges: true });
     const plain = spokenProvenanceText(accepted, 0);
     assert.ok(acknowledged.includes(ACKNOWLEDGED_LINE));
@@ -146,7 +147,7 @@ describe("a provider that acknowledges each spoken message aloud", () => {
   });
 
   test("the acknowledged addendum asks for the answer only, with no second acknowledgement and no line announcing the work, and for progress in the background only past a minute", () => {
-    const acknowledged = spokenProvenanceText({ kind: "message", updateId: 1, userId: 1, chatId: 1, from: null, text: WORDS }, 0, { note: null, acknowledges: true });
+    const acknowledged = spokenProvenanceText({ kind: "message", updateId: 1, userId: 1, chatId: 1, messageId: 1, replyToMessageId: null, text: WORDS } as const, 0, { note: null, acknowledges: true });
     assert.match(acknowledged, /do not acknowledge it or announce the work again/);
     assert.match(acknowledged, /Send the answer, once, when you have it\./);
     assert.match(acknowledged, /Only if the work runs past a minute, send one short line in the background \(run_in_background\)/);

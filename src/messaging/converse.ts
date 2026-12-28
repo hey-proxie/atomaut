@@ -45,6 +45,7 @@ import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat
 import { spokenPersona } from "./answers/spoken.ts";
 import type { AttemptResult, CapturedRun, CapturedStderr, ConverseCapabilities, ConverseOptions, ConverseStateFields, Delivery, DispatchResult, HeardFrom, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, ProvenanceOptions, QueuePort, Route, SeatSession, SentRoute, SubmitVerdict, TellResult, Timing, TypeOrQueueFields, WriteCallback } from "./converse.types.ts";
 import { isAccepted } from "./inbound.ts";
+import type { Accepted, AcceptedMessage } from "./inbound.types.ts";
 import { describeError } from "./ledger/ledger.ts";
 
 /** The session a chat message is queued for. Changing it is changing decision 2(b). */
@@ -58,10 +59,10 @@ export const CHAIRMAN_SENDER = "chairman via Telegram";
 /** Provenance the listener, and only the listener, can vouch for: `isAccepted` proved the ids match the paired chairman. */
 export const SOURCE_LINE = "Source: Telegram, verified (sender and chat matched the paired chairman)";
 /** The ledger ref of `accepted`: Telegram's `message_id`, or `event-<id>` for an `InboundEvent`, so that the two never name each other. */
-export const inboundRef = (accepted: Readonly<Record<string, any>>): string => (accepted.from === undefined ? String(accepted.messageId) : `event-${accepted.updateId}`);
+export const inboundRef = (accepted: Accepted): string => (accepted.from === undefined ? String(accepted.messageId) : `event-${accepted.updateId}`);
 
 /** What a later ledger line about `accepted` adds to say it was heard from a provider's identity: nothing for Telegram's. */
-export const heardFrom = (accepted: Readonly<Record<string, any>>): HeardFrom => (accepted.from === undefined ? {} : { from: accepted.from });
+export const heardFrom = (accepted: Accepted): HeardFrom => (accepted.from === undefined ? {} : { from: accepted.from });
 
 /** `CHAIRMAN_SENDER` for a message from a provider's identity `from`; with none it is Telegram's. */
 const senderOf = (from?: string): string => (from === undefined ? CHAIRMAN_SENDER : `chairman via ${from}`);
@@ -99,7 +100,7 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
   const converse = converseState({ chairman, queuePath, ledger, send, maxText, agents, now, queue, live, until, spoken, acknowledges });
   return {
     orderLiaison: (order: LiaisonOrder) => orderLiaisonWith(converse, order),
-    forward: (accepted: Readonly<Record<string, any>>) => forwardWith(converse, accepted),
+    forward: (accepted: Accepted) => forwardWith(converse, accepted),
     deliverQueued: () => deliverQueuedWith(converse),
   };
 }
@@ -142,7 +143,7 @@ async function orderLiaisonWith(converse: Converse, order: LiaisonOrder): Promis
  * @param converse the converse's state
  * @param accepted the message, as `createInbound` minted it
  */
-async function forwardWith(converse: Converse, accepted: Readonly<Record<string, any>>): Promise<{ outcome: "delivered" | "queued" | typeof REROUTED | "refused" | "unverified" | "not-conversation" | "not-accepted"; handoff: string | null; }> {
+async function forwardWith(converse: Converse, accepted: Accepted): Promise<{ outcome: "delivered" | "queued" | typeof REROUTED | "refused" | "unverified" | "not-conversation" | "not-accepted"; handoff: string | null; }> {
   if (!isAccepted(accepted, converse.chairman)) return { outcome: "not-accepted", handoff: null };
   if (accepted.kind !== "message") return { outcome: "not-conversation", handoff: null };
   const ack = await tell(converse, ACKNOWLEDGEMENT, inboundRef(accepted));
@@ -164,7 +165,7 @@ async function forwardWith(converse: Converse, accepted: Readonly<Record<string,
  * @param record.ack the acknowledgement that was sent, or its error
  * @param record.ackAt when the acknowledgement was sent
  */
-async function recordForward({ converse, accepted, verdict, ack, ackAt }: { converse: Converse; accepted: Readonly<Record<string, any>>; verdict: ReturnType<typeof submit>; ack: Awaited<ReturnType<typeof tell>>; ackAt: string; }): Promise<void> {
+async function recordForward({ converse, accepted, verdict, ack, ackAt }: { converse: Converse; accepted: Accepted; verdict: ReturnType<typeof submit>; ack: Awaited<ReturnType<typeof tell>>; ackAt: string; }): Promise<void> {
   const told = toldOf(verdict, converse.route.agents);
   const failure = told === null ? { ref: null, error: null } : await tell(converse, told, inboundRef(accepted));
   const error = ack.error ?? failure.error;
@@ -334,7 +335,7 @@ export function notReached(): string {
  *
  * `note` is why it came to the fallback and not to the liaison, when it did.
  */
-export function provenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, note: string | null = null): string {
+export function provenanceText(accepted: AcceptedMessage, receivedAt: number, note: string | null = null): string {
   return orderText(accepted, [], { receivedAt, note });
 }
 
@@ -345,13 +346,13 @@ export function provenanceText(accepted: Readonly<Record<string, any>>, received
  * @param receivedAt the time (ms) the message was received at
  * @param options the note the chairman's text carries (null for none), and whether the provider acknowledged it aloud; none is the same as a null note
  */
-export function spokenProvenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, options?: ProvenanceOptions): string {
+export function spokenProvenanceText(accepted: AcceptedMessage, receivedAt: number, options?: ProvenanceOptions): string {
   const note = options?.note ?? null;
   const acknowledges = options?.acknowledges ?? false;
   return orderText(accepted, spokenPersona({ acknowledges }), { receivedAt, note });
 }
 
-function orderText(accepted: Readonly<Record<string, any>>, persona: readonly string[], { receivedAt, note }: Timing): string {
+function orderText(accepted: AcceptedMessage, persona: readonly string[], { receivedAt, note }: Timing): string {
   return [
     ...originLines(accepted),
     ...persona,
@@ -366,7 +367,7 @@ function orderText(accepted: Readonly<Record<string, any>>, persona: readonly st
  * Who the message `accepted` is from, how that is known, and which message it is. One minted from an `InboundEvent` carries `from`, and no
  * user or chat was checked for it, so it says nobody verified who spoke, never "Telegram, verified".
  */
-function originLines(accepted: Readonly<Record<string, any>>): string[] {
+function originLines(accepted: Accepted): string[] {
   const { from, messageId, updateId } = accepted;
   if (from === undefined) return ["This is the chairman speaking, not a session.", SOURCE_LINE, `Telegram message: ${messageId} (update ${updateId})`];
   return [
