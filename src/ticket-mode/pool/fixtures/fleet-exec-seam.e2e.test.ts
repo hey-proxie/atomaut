@@ -7,6 +7,7 @@ import { chmodSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
@@ -51,7 +52,10 @@ async function waitingRun(waitingOn: unknown, waitSeams: PoolDependencies["waitS
   const prompts = () => made.herdr.calls.filter((commandArguments) => commandArguments.includes("prompt") && commandArguments.includes(PANE)).map((commandArguments) => String(commandArguments.at(-1)));
   const pass = async () => { clock += MIN; await pool.tick(); await flush(); };
   const note = () => workingNote(made.entry("NBF-1"));
-  const due = () => `, until ${clockOf(deadlineOf(made.entry("NBF-1").working!))}`;
+  const due = () => {
+    const working = present(made.entry("NBF-1").working, "the working state of the NBF-1 run");
+    return `, until ${clockOf(deadlineOf(working))}`;
+  };
   return { pool, prompts, pass, note, due };
 }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
@@ -241,7 +242,7 @@ test("A11-559: a ticket another instance holds, a parent, and a ticket without b
 
 test("A11-559: a tracker read that fails queues nothing, is said once, does not count toward the cap, and is tried again at the next sweep", async () => {
   const scene = world({ tickets: [ready("A11-1")] });
-  const read = scene.dependencies.source.labelled!.bind(scene.dependencies.source);
+  const read = present(scene.dependencies.source.labelled, "the labelled tickets read from the tracker").bind(scene.dependencies.source);
   let isFail = true;
   (scene.dependencies.source as { labelled?: typeof read }).labelled = async (label) => { if (isFail) throw new Error("the tracker is down"); return read(label); };
   await scene.atMinute(0);
@@ -310,7 +311,7 @@ test("A11-559: a ticket a person took off the board is not queued again, and the
 
 test("A11-559: a ticket a person queues while the tracker is read is neither queued again, counted, nor logged as the board's", async () => {
   const scene = world({ tickets: [ready("A11-1"), ready("A11-2")] });
-  const read = scene.dependencies.source.labelled!.bind(scene.dependencies.source);
+  const read = present(scene.dependencies.source.labelled, "the labelled tickets read from the tracker").bind(scene.dependencies.source);
   (scene.dependencies.source as { labelled?: typeof read }).labelled = async (label) => {
     const found = await read(label);
     scene.state.queue = enqueue(scene.state.queue, [ready("A11-1")], { choice: SAVED, now: 1 });

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
@@ -16,7 +17,7 @@ import { parseTicketSettings } from "../settings/settings-parse.ts";
 import type { AsyncWork, ChecksAnswer, ErrorAnswer, StderrCapture, StderrRestore } from "./secret-route.types.ts";
 
 const TOKEN = "lin_api_feedfacecafeROUTE";
-const LINEAR = defaultCatalog().plugins.find(({ name }) => name === "linear")!;
+const LINEAR = present(defaultCatalog().plugins.find(({ name }) => name === "linear"), "the linear plugin of the default catalog");
 
 /** A board over a scratch home whose host file names the Linear key's file, with a linear plugin whose check says whether the file holds a key. */
 function board() {

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { connectJobserver } from "./client.ts";
 import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
@@ -29,7 +30,7 @@ const granted = (ask: Asked): Lease => {
 };
 
 const reasonIn = ({ answers }: Asked): string => {
-  const last = answers.at(-1)!;
+  const last = present(answers.at(-1), "the last answer of the reservation");
   assert.ok(!last.ok, JSON.stringify(answers));
   return last.reason;
 };
@@ -241,7 +242,7 @@ function elasticBeside() {
   return { ...made, fixed, elastic };
 }
 
-const shareAsk = ({ pid, name, at, elastic }: Lease): ShareAsk => ({ pid, name, at, startedJobs: elastic!.startedJobs, perJobBytes: elastic!.perJobBytes, running: 1 });
+const shareAsk = ({ pid, name, at, elastic }: Lease): ShareAsk => ({ pid, name, at, startedJobs: present(elastic, "the elastic settings of the lease").startedJobs, perJobBytes: present(elastic, "the elastic settings of the lease").perJobBytes, running: 1 });
 
 test("HEY-306: an elastic lease does not grow while cores are kept, and gives back what was lent", () => {
   const { desk, world, elastic } = elasticBeside();

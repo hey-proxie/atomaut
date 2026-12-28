@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { herdrName } from "../pool/pool.ts";
@@ -107,11 +108,12 @@ test("HEY-398: a run started again with its environment gets the wake as its fir
   const text = wakeText("boot", run);
   const starts = run.herdr.calls.filter((arguments_) => arguments_[2] === "agent" && arguments_[3] === "start");
   assert.equal(createdWith(run.herdr.calls).length, before + 1);
-  assert.ok(starts.at(-1)!.includes(text), starts.at(-1)!.join(" "));
+  assert.ok(present(starts.at(-1), "the last herdr agent start").includes(text), present(starts.at(-1), "the last herdr agent start").join(" "));
   assert.deepEqual(wakeEvents(run), [`text "${text}"`]);
   await goOn(run);
   assert.equal(createdWith(run.herdr.calls).length, before + 1);
-  assert.deepEqual(run.prompts(run.entry(KEY).pane!), []);
+  const restartedPane = present(run.entry(KEY).pane, "the pane of the run");
+  assert.deepEqual(run.prompts(restartedPane), []);
 });
 
 test("HEY-398: a run still working ten minutes after a restart is owed nothing, and is not told of it when it next sits", async () => {
@@ -127,7 +129,7 @@ test("HEY-398: a run still working ten minutes after a restart is owed nothing, 
 
 test("HEY-398: a run whose background work the board found gone before the restart is not told the restart ended it", async () => {
   const run = await onShell();
-  run.store.set(replace(run.store.get(), KEY, (entry) => ({ ...entry, working: { ...entry.working!, stallReason: BACKGROUND_GONE, noBackgroundSince: run.now() } })));
+  run.store.set(replace(run.store.get(), KEY, (entry) => ({ ...entry, working: { ...present(entry.working, "the working record of the run"), stallReason: BACKGROUND_GONE, noBackgroundSince: run.now() } })));
   restart(run, "boot");
   await run.advance(30_000);
   assert.deepEqual(run.prompts(PANES[KEY]), [`${RESUME_PROMPT} You declared a wait on: ${SHELL}. Check each again before you declare it again.`]);

@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { written } from "./break-check.e2e.test.support.ts";
 import { runnerOf } from "./runner.ts";
@@ -28,7 +29,7 @@ async function limitsWith(quotas: readonly number[]) {
   const left = [...quotas];
   const released: number[] = [];
   const takePart = async () => {
-    const quotaPercent = left.shift()!;
+    const quotaPercent = present(left.shift(), "the next quota left to take");
     return { quotaPercent, told: {}, release: () => void released.push(quotaPercent) };
   };
   const ended = new AbortController();

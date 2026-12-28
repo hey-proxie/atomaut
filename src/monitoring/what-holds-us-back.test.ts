@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { parse } from "yaml";
 
+import { present } from "../lib/present.ts";
 import { ask, lease } from "../ticket-mode/board-figures/budget-figures.test.support.ts";
 import { boardFigures } from "../ticket-mode/board-figures/figures.ts";
 import { flowFigures } from "../ticket-mode/board-figures/flow-figures.ts";
@@ -22,7 +23,7 @@ const dashboard = dashboardFile("what-holds-us-back.json");
 const VECTOR_METRICS = ["host_load1", "host_cpu_seconds_total", "host_pressure_seconds_total", "host_temperature_celsius", "host_disk_read_bytes_total", "host_disk_written_bytes_total", "host_filesystem_used_ratio", "host_boot_time"];
 
 const config = parse(vectorConfig("/data", secretPatterns())) as VectorConfigFile;
-const isLeftOut = (device: string) => config.sources.host.disk!.devices.excludes.some((pattern) => matchesGlob(device, pattern));
+const isLeftOut = (device: string) => present(config.sources.host.disk, "the host disk collector settings of the vector config").devices.excludes.some((pattern) => matchesGlob(device, pattern));
 
 /** The names of the figures a board with a lease, a command that waits for cores and a readable host sends. */
 function boardSends(): string[] {
@@ -45,21 +46,21 @@ test("HEY-496: the panels of the bottleneck figures are there, and each new figu
 });
 
 test("HEY-496: the top line has words for every code, a no-figures text, and sits above the first row", () => {
-  const top = panelTitled("What holds us back now")!;
-  const words = top.fieldConfig!.defaults.mappings![0].options;
+  const top = present(panelTitled("What holds us back now"), "the panel titled What holds us back now");
+  const words = present(present(top.fieldConfig, "the field config of the top panel").defaults.mappings, "the value mappings of the top panel")[0].options;
   assert.deepEqual(Object.keys(words).map(Number), Object.values(BOTTLENECK).toSorted((a, b) => a - b));
   assert.deepEqual(Object.values(words).map(({ text }) => text), ["Nothing: queued work is starting", "No work queued", "Cores", "Slots", "Tickets waiting on tickets", "Something else: see Queued tickets by reason"]);
-  assert.equal(top.fieldConfig!.defaults.noValue, "This host's board sends no figures");
-  assert.ok(top.gridPos.y + top.gridPos.h <= dashboard.panels.find((panel) => panel.type === "row")!.gridPos.y);
+  assert.equal(present(top.fieldConfig, "the field config of the top panel").defaults.noValue, "This host's board sends no figures");
+  assert.ok(top.gridPos.y + top.gridPos.h <= present(dashboard.panels.find((panel) => panel.type === "row"), "the first row panel of the dashboard").gridPos.y);
 });
 
 test("HEY-528: a panel each shows the free cores a run could have held and the oldest 'could hold' line", () => {
-  const cores = panelTitled("Free cores a run could have held")!;
-  const age = panelTitled("Oldest 'could hold' line")!;
+  const cores = present(panelTitled("Free cores a run could have held"), "the panel titled Free cores a run could have held");
+  const age = present(panelTitled("Oldest 'could hold' line"), "the panel titled Oldest could hold line");
   assert.ok(cores && age);
   const asked = queried();
   for (const name of ["atomaut_cores_could_hold", "atomaut_could_hold_seconds"]) assert.ok(asked.includes(name), name);
-  for (const panel of [cores, age]) assert.equal(panel.fieldConfig!.defaults.noValue, "This host's board sends no figures");
+  for (const panel of [cores, age]) assert.equal(present(panel.fieldConfig, "the field config of the free cores or oldest panel").defaults.noValue, "This host's board sends no figures");
 });
 
 test("HEY-338: every metric the dashboard queries is one that Vector or the board sends", () => {
@@ -72,7 +73,7 @@ test("HEY-338: every metric the dashboard queries is one that Vector or the boar
 
 test("HEY-338: Vector collects what those metrics come from, and ships the pressure counter", () => {
   assert.deepEqual(config.sources.host.collectors, ["cpu", "disk", "load", "memory", "filesystem", "temperature", "host"]);
-  assert.deepEqual(config.transforms.pressure_metrics.metrics!.map(({ namespace, name }) => `${namespace}_${name}`), ["host_pressure_seconds_total"]);
+  assert.deepEqual(present(config.transforms.pressure_metrics.metrics, "the metrics of the pressure transform in the vector config").map(({ namespace, name }) => `${namespace}_${name}`), ["host_pressure_seconds_total"]);
   assert.deepEqual(config.sinks.metrics.inputs, ["processor_sensor", "root_drive", "pressure_metrics", "collector_memory_metrics", "name_dropped_secrets"]);
 });
 
@@ -92,5 +93,5 @@ test("HEY-338: drive activity leaves out partitions and mapped or mirrored volum
 test("HEY-338: the root drive is collected whatever its device is called, and once", () => {
   const { host, root_drive: root } = config.sources;
   assert.deepEqual(root.filesystem, { mountpoints: { includes: ["/"] } });
-  assert.ok(host.filesystem.mountpoints.excludes!.includes("/"));
+  assert.ok(present(host.filesystem.mountpoints.excludes, "the excluded mountpoints of the host filesystem collector").includes("/"));
 });

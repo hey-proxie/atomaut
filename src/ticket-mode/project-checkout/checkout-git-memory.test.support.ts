@@ -1,6 +1,7 @@
 /**
  * Test support: the git reads of `behind.ts` that the alert's reading makes, answered from checkouts held as plain data. `checkout-git.e2e.test.ts` runs one list of cases against this and git.
  */
+import { present } from "../../lib/present.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { MemoryCheckout } from "./checkout-git-memory.types.ts";
 
@@ -20,7 +21,7 @@ export function memoryCheckoutGit(checkouts: Readonly<Record<string, MemoryCheck
 
 function answer(checkout: MemoryCheckout, commandArguments: readonly string[]): string {
   const [command] = commandArguments;
-  const last = commandArguments.at(-1)!;
+  const last = present(commandArguments.at(-1), "the last argument of the git call");
   if (command === "symbolic-ref") return symbolicRef(checkout, last);
   if (command === "rev-parse") return verified(checkout, last);
   if (command === "log" && last === `HEAD..${ORIGIN_REF}`) return lines(commandArguments.includes("--reverse") ? checkout.lacks : checkout.lacks.toReversed());

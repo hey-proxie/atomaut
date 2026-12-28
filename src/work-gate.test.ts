@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { READY_LABEL } from "./claims/claim-labels.ts";
+import { present } from "./lib/present.ts";
 import { connectionOfSelected, readsRowsByLabel } from "./packaging/row-state/rows-by-label-fixtures.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
@@ -83,6 +84,6 @@ test("(1c) a read that asks for a field the open list does not carry is not fold
   const answered = readWithFirstWaveTogether(wave, { run: server, batch });
   assert.equal(asked.length, 2, `the open list and the read with the extra field; the read of \`number\` alone is made from the list: ${asked.map((a) => a.join(" ")).join(" | ")}`);
   assert.deepEqual(asked.map((a) => readsRowsByLabel(a) !== null), [false, true], "the one by-label read sent is the one the list could not answer");
-  assert.ok((answered.narrower ?? []).length > 0 && answered.narrower!.every((r: any) => Array.isArray(r.assignees)), "POSITIVE CONTROL: the sent read has the field the list lacks");
+  assert.ok((answered.narrower ?? []).length > 0 && present(answered.narrower, "the rows the narrower read answered").every((r: any) => Array.isArray(r.assignees)), "POSITIVE CONTROL: the sent read has the field the list lacks");
   assert.deepEqual(answered.same, [{ number: 8 }, { number: 5 }, { number: 4 }], "and the folded one is the list's backlog rows, newest first");
 });

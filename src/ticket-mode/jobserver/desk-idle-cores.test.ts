@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { ScopeSample } from "../host-pressure/sample.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
@@ -20,7 +21,7 @@ const granted = ({ answers }: ReturnType<typeof asked>): Lease => {
   return last.lease;
 };
 
-const leaseOf = (desk: Desk, pid = 1): Lease => desk.leases().find((lease) => lease.pid === pid)!;
+const leaseOf = (desk: Desk, pid = 1): Lease => present(desk.leases().find((lease) => lease.pid === pid), "the lease of the given process");
 
 /** What the first lease of `made` holds after 15 minutes of looks. */
 function heldAfterLong(made: MadeDesk): number {
@@ -129,7 +130,7 @@ test("HEY-541: a lease gives its cores back on a busy host too, and keeps its me
 
 test("HEY-541: a wide lease of a test run with no --jobs gives back and is not raised to what it started with", () => {
   const made = started({ wide: true });
-  assert.ok(made.lease.elastic!.startedJobs > 2);
+  assert.ok(present(made.lease.elastic, "the elastic part of the wide lease").startedJobs > 2);
   looks(made, WINDOW_LOOKS + 24);
   assert.equal(leaseOf(made.desk).jobs, 2);
 });
@@ -154,7 +155,7 @@ test("HEY-541: a lease put back after a restart has its first cores again, and g
   const made = madeUpDesk();
   uses(made.world, { cores: 1.05 });
   const { name, jobs, memoryBytes, at, scope } = first.lease;
-  assert.ok(made.desk.hold({ pid: 1, name, jobs, memoryBytes, at, scope: scope! }).ok);
+  assert.ok(made.desk.hold({ pid: 1, name, jobs, memoryBytes, at, scope: present(scope, "the scope of the first lease") }).ok);
   looks(made, WINDOW_LOOKS - 1);
   assert.equal(leaseOf(made.desk).jobs, 12);
   looks(made, 1);

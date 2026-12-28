@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { endingOfOthers, KILLED } from "./end-others.ts";
 import type { EndSeams } from "./end-others.types.ts";
 
@@ -33,7 +34,7 @@ test("HEY-473: SIGKILL is sent at 8 s by the clock though each look takes longer
   assert.equal(await unit.end(), true);
   const [[pid, , at] = []] = kills(unit.signalled);
   assert.equal(pid, 7);
-  assert.ok(at! >= 8000 && at! <= 8700, `killed at ${at} ms`);
+  assert.ok(present(at, "the time of the kill") >= 8000 && present(at, "the time of the kill") <= 8700, `killed at ${at} ms`);
 });
 
 test("HEY-473: when nothing is left, it ends at the next look and kills nothing", async () => {

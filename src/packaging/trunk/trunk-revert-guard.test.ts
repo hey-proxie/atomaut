@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { branchTouchedPaths, deletedPaths, EXIT, type GuardGit, main, mergeParents, unexplainedDeletions } from "../../trunk/trunk-revert-guard.ts";
 import type { ConsoleRestore, ExitAndConsoleStub, JudgedRun, Merge } from "./trunk-revert-guard.types.ts";
 
@@ -103,7 +104,7 @@ function guardGit({ parents = "p1 p2", deleted = [], touched = [], failing }: Me
     if (arguments_[0] === "diff") return deleted.map((path) => `D\t${path}`).join("\n");
     if (arguments_.includes("--format=%P")) return parents;
     assert.deepEqual(arguments_.slice(0, 4), ["log", "--no-merges", "--oneline", "p1..p2"], "only the branch's own non-merge commits explain a deletion");
-    return touched.includes(arguments_.at(-1)!) ? "abc1234 a commit" : "";
+    return touched.includes(present(arguments_.at(-1), "the path the git log was asked about")) ? "abc1234 a commit" : "";
   };
   return { fetchOrigin: () => { if (failing === "fetch") throw new Error("fetch failed"); }, git: answer };
 }

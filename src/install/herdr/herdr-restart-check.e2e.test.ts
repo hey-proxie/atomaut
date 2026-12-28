@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
 import { RESUME_PROMPT } from "../../ticket-mode/pool-resume/resume-prompt.ts";
@@ -67,7 +68,7 @@ function machine(faults: Faults = {}) {
     calls.push({ program, args: arguments_, options });
     return programs[program](arguments_);
   };
-  const readEnviron = (pid: number) => Object.entries(state.panes.get(`w${pid}:p1`)!.environment).map(([name, value]) => `${name}=${value}`).join("\0");
+  const readEnviron = (pid: number) => Object.entries(present(state.panes.get(`w${pid}:p1`), "the fake pane of the child process").environment).map(([name, value]) => `${name}=${value}`).join("\0");
   return { calls, exec, readEnviron, of: (program: string) => calls.filter((call) => call.program === program) };
 }
 
@@ -83,7 +84,8 @@ const programsOf = (state: State): Record<string, ProgramCall> => ({
 function systemdRun(state: State, arguments_: readonly string[]): ExecResult {
   if (state.faults.refusedUnit !== undefined) return failed(`${state.faults.refusedUnit}\n`);
   const variable = "--setenv=TMPDIR=";
-  Object.assign(state, { standIn: join(arguments_.find((argument) => argument.startsWith(variable))!.slice(variable.length), "bin", "claude") });
+  const setenvArgument = present(arguments_.find((argument) => argument.startsWith(variable)), "the setenv argument that sets TMPDIR");
+  Object.assign(state, { standIn: join(setenvArgument.slice(variable.length), "bin", "claude") });
   return answered();
 }
 
@@ -253,10 +255,10 @@ function assertNoCopiedRule(source: string): void {
 test("HEY-32: the caller is outside the scratch unit: nothing is asked of the host's herdr or its unit", async () => {
   const run = await check();
   const [started] = run.of("systemd-run");
-  const unit = started.args.find((argument) => argument.startsWith("--unit="))!.slice("--unit=".length);
+  const unit = present(started.args.find((argument) => argument.startsWith("--unit=")), "the unit argument of the started run").slice("--unit=".length);
   assert.match(unit, /^atomaut-herdr-check-\d+-[0-9a-f]{6}$/);
   assert.ok(started.args.includes("--property=KillMode=control-group"));
-  assert.match(started.args.find((argument) => argument.startsWith("--property=UnsetEnvironment="))!, /[= ]HERDR_SOCKET_PATH( |$)/, "a socket path the user manager holds does not reach the scratch server");
+  assert.match(present(started.args.find((argument) => argument.startsWith("--property=UnsetEnvironment=")), "the UnsetEnvironment property of the run"), /[= ]HERDR_SOCKET_PATH( |$)/, "a socket path the user manager holds does not reach the scratch server");
   assert.deepEqual(run.of("systemctl").map((call) => call.args[1]).filter((verb) => verb !== "show"), ["restart", "stop"]);
   for (const { args } of run.of("systemctl")) assert.equal(args[2], unit, args.join(" "));
   assert.ok(run.of("herdr").length > 0);
@@ -322,7 +324,7 @@ test("HEY-32: the command writes its evidence where it is told and leaves nothin
   for (const key of ["HRC-1", "HRC-2"]) {
     for (const when of ["before", "after"]) assert.ok(runs[key][when].agent !== null && runs[key][when].screen !== null && runs[key][when].entry.phase === "running", `${key} ${when}`);
   }
-  assert.equal(run.of("systemctl").at(-1)!.args[1], "stop", "the scratch unit is stopped, and its session's folder goes with the temporary directory");
+  assert.equal(present(run.of("systemctl").at(-1), "the last systemctl call of the run").args[1], "stop", "the scratch unit is stopped, and its session's folder goes with the temporary directory");
   const environment = run.of("systemd-run")[0].args.filter((argument) => argument.startsWith("--setenv=")).map((argument) => argument.slice("--setenv=".length));
   for (const name of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"]) {
     assert.ok(environment.some((pair) => pair.startsWith(`${name}=${run.temporary}/aohrc-`)), `${name} is under the temporary directory`);
@@ -353,13 +355,13 @@ test("HEY-32: a pane herdr does not restore fails the command and is not made ag
   assert.equal(run.result.err, "herdr:restart-check: herdr restored no pane for HRC-1 after the restart");
   assert.equal(run.read("summary.txt"), "resume result: failed: herdr restored no pane for HRC-1 after the restart\n");
   assert.equal(run.of("herdr").filter((call) => call.args[2] === "workspace" && call.args[3] === "create").length, 2);
-  assert.equal(run.of("systemctl").at(-1)!.args[1], "stop");
+  assert.equal(present(run.of("systemctl").at(-1), "the last systemctl call of the run").args[1], "stop");
 });
 
 test("HEY-32: a run the pass could not prompt fails the command, with the evidence written", async () => {
   const run = await check({ faults: { refusesPrompts: true } });
   assert.equal(run.result.code, 1);
-  assert.match(run.result.err!, /HRC-1 lacks the resume prompt sent once, HRC-1 lacks the card line, HRC-1 lacks one log line/);
+  assert.match(present(run.result.err, "the error output of the run"), /HRC-1 lacks the resume prompt sent once, HRC-1 lacks the card line, HRC-1 lacks one log line/);
   assert.match(run.read("summary.txt"), /^HRC-2: the resume prompt sent once: no; the card line: no; one log line: no$/m);
   assert.match(run.read("cards.txt"), /^HRC-1: could not be prompted: agent_blocked$/m);
   assert.deepEqual(readdirSync(run.out).toSorted(compareCodeUnits), EVIDENCE);
@@ -368,13 +370,13 @@ test("HEY-32: a run the pass could not prompt fails the command, with the eviden
 test("HEY-32: a scratch unit that will not stop fails the command and is named", async () => {
   const run = await check({ faults: { stopRefused: "Failed to stop: access denied" } });
   assert.equal(run.result.code, 1);
-  assert.match(run.result.err!, /^herdr:restart-check: the scratch unit atomaut-herdr-check-\S+ was not stopped: Failed to stop: access denied$/);
+  assert.match(present(run.result.err, "the error output of the run"), /^herdr:restart-check: the scratch unit atomaut-herdr-check-\S+ was not stopped: Failed to stop: access denied$/);
 });
 
 test("HEY-32: a unit that will not stop is named when the check broke as well", async () => {
   const run = await check({ faults: { garbled: true, stopRefused: "Failed to stop: access denied" } });
   assert.equal(run.result.code, 1);
-  assert.match(run.result.err!, /^herdr:restart-check: .*not a listing.*\nherdr:restart-check: the scratch unit \S+ was not stopped: Failed to stop: access denied$/);
+  assert.match(present(run.result.err, "the error output of the run"), /^herdr:restart-check: .*not a listing.*\nherdr:restart-check: the scratch unit \S+ was not stopped: Failed to stop: access denied$/);
   assert.deepEqual(run.left, []);
 });
 
@@ -391,7 +393,7 @@ test("HEY-32: a command asked to end while it works stops its unit and removes i
   assert.ok(run.of("herdr").every((call) => !call.args.includes("prompt")), "nothing is prompted afterwards");
   assert.equal(run.result.code, 1);
   assert.equal(run.result.err, "herdr:restart-check: stopped by a signal");
-  assert.equal(run.of("systemctl").at(-1)!.args[1], "stop");
+  assert.equal(present(run.of("systemctl").at(-1), "the last systemctl call of the run").args[1], "stop");
   assert.deepEqual(run.left, []);
 });
 
@@ -400,7 +402,7 @@ test("HEY-32: an empty directory that cannot be written is refused before anythi
   mkdirSync(readOnly, { mode: 0o500 });
   const result = await main([readOnly], { exec: refuseAnyRun });
   assert.equal(result.code, 2);
-  assert.match(result.err!, /^herdr:restart-check: cannot write into /);
+  assert.match(present(result.err, "the error output of the refused command"), /^herdr:restart-check: cannot write into /);
 });
 
 test("HEY-32: no directory, two, a flag, a file and a directory with something in it are refused before anything is started", async () => {

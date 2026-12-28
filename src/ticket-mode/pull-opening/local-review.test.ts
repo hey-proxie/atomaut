@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";
@@ -180,7 +181,7 @@ test("A11-440: a pull request opened after a local review still gets the board's
   const pool = fixture.restart({ codeHost: host, reviewer });
   await pool.reviewNewHeads();
   assert.deepEqual(reviewer.started, [{ pr: url, head: "h1" }], "the reviewer starts on the opened head");
-  host.pullAt(url)!.head = "h2";
+  present(host.pullAt(url), "the pull request at the url").head = "h2";
   await pool.reviewNewHeads();
   assert.deepEqual(reviewer.started.map(({ head }) => head), ["h1", "h2"], "and again on the pushed head");
 });

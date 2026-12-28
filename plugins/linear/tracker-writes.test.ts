@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
@@ -199,9 +200,9 @@ function losingLinear() {
   const fetch = (async (_url: string, init: RequestInit = {}) => {
     const { query, variables } = JSON.parse(String(init.body)) as IdentifiedRequest;
     sent.push(query);
-    if (query.startsWith("mutation")) return apply(variables.input?.id ?? variables.id!);
-    if (query.includes("issue(id: $id)")) return json({ data: { issue: made.get(variables.id!) ?? null } });
-    if (query.includes("comment(id: $id)")) return json({ data: { comment: made.get(variables.id!) ?? null } });
+    if (query.startsWith("mutation")) return apply(variables.input?.id ?? present(variables.id, "the issue id in the request"));
+    if (query.includes("issue(id: $id)")) return json({ data: { issue: made.get(present(variables.id, "the issue id in the request")) ?? null } });
+    if (query.includes("comment(id: $id)")) return json({ data: { comment: made.get(present(variables.id, "the issue id in the request")) ?? null } });
     if (query.includes("issueLabels")) return json(LABELS([{ id: "label", team: null }]));
     return json({ data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } });
   }) as typeof globalThis.fetch;

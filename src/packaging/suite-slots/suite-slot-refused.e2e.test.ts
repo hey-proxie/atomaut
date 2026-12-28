@@ -11,6 +11,7 @@ import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import { lockFileOf, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import type { Ending, RefusalReport, RstestRun, TwoLoads } from "./suite-slot-refused.types.ts";
@@ -48,7 +49,7 @@ const runsLogged = (directory: string): number => (existsSync(join(directory, RU
 /** Hold slot `index` of `directory` from another process, until this file ends. On a host without `flock` it fails at once, and does not wait for a holder that never started. */
 async function holdSlotOf(directory: string, index: number): Promise<void> {
   const holder = spawn("flock", [lockFiles(directory)[index], "sh", "-c", "echo held; exec sleep 120"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
-  if (holder.pid !== undefined) endings.push(() => process.kill(-holder.pid!, "SIGKILL"));
+  if (holder.pid !== undefined) endings.push(() => process.kill(-present(holder.pid, "the process id of the flock holder"), "SIGKILL"));
   await new Promise((done, fail) => {
     holder.once("error", fail);
     holder.stdout?.once("data", done);

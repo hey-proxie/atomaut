@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { walkImports } from "./import-walk.test.support.ts";
 
@@ -47,7 +48,7 @@ const doesSpawnSynchronously = (file: string): boolean => SYNC_SPAWN.test(readFi
 /** The request thread, and the entry module of each bundled tracker plugin, which it activates. */
 function seeds(): string[] {
   const trackers = defaultCatalog().plugins.filter((plugin) => plugin.concern === "tracker" && plugin.dir !== null && plugin.entry !== null);
-  return ["src/ticket-mode/request-thread.ts", ...trackers.map((plugin) => relative(CHECKOUT, join(plugin.dir!, plugin.entry!)))];
+  return ["src/ticket-mode/request-thread.ts", ...trackers.map((plugin) => relative(CHECKOUT, join(present(plugin.dir, "the directory of a tracker plugin"), present(plugin.entry, "the entry module of a tracker plugin"))))];
 }
 
 test("no module the request thread runs spawns synchronously, but those listed with their reason", () => {

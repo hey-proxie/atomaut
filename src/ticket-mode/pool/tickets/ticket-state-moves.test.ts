@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { isParked } from "../../board-view/crashed-blockers.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
@@ -308,7 +309,7 @@ test("the tickets queued together are planned by one run in one slot: each shows
   assert.ok(written.hooks.Stop[0].hooks[0].args.includes(directory), "the stop hook reads the run's outcome file, in the batch's folder");
   const deny = JSON.parse(readFileSync(join(directory, "deny.json"), "utf8")) as DenyRule[];
   assert.ok(deny.some(({ pattern }) => new RegExp(pattern).test("git commit -m plan")), "the planning refusals hold for a batch too");
-  const create = fakeHerdr.calls.find((arguments_) => arguments_.includes("create") && arguments_.includes(herdrName(BATCH)))!;
+  const create = present(fakeHerdr.calls.find((arguments_) => arguments_.includes("create") && arguments_.includes(herdrName(BATCH))), "the herdr call creating the batch run");
   assert.equal(create.some((argument) => argument.startsWith("ATOMAUT_TICKET=")), false, "a batch's run has no one ticket to make a worktree for");
 });
 

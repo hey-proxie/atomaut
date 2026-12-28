@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { EMPTY_LEDGER, saveLedger, withDescent } from "../board-filing/ledger.ts";
@@ -244,7 +245,7 @@ function board(over: BoardOver = {}, stateDirectory = temporaryDirectory("unbloc
   const calls: QueueCall[] = [];
   const context = {
     settings: { stateDir: stateDirectory, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: over.noLabel === true ? null : over.label ?? LABEL } } } } } },
-    source: { read: async (key: string) => ticketOf(key), labelled: async () => { world.reads += 1; return world.tickets; }, blockers: async (keys: readonly string[]) => new Map(keys.flatMap((key) => (world.blockers.has(key) ? [[key, world.blockers.get(key)!] as const] : []))), claims: async () => over.claims ?? new Map() },
+    source: { read: async (key: string) => ticketOf(key), labelled: async () => { world.reads += 1; return world.tickets; }, blockers: async (keys: readonly string[]) => new Map(keys.flatMap((key) => (world.blockers.has(key) ? [[key, present(world.blockers.get(key), "the blockers of the ticket at the key")] as const] : []))), claims: async () => over.claims ?? new Map() },
     store: { get: () => queue, set: (next: Queue) => { queue = next; } },
     now: () => world.now,
     deps: { runChoice: () => ({ model: "opus", effort: "max" }), queueWritten: async (keys: readonly string[], after: unknown, isWanted: WantedCheck) => { calls.push({ keys, after }); void isWanted; return queueWritten(keys); } },

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { recording } from "./recording-run.test.support.ts";
 import { forkStateOf, isArmedPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
 
@@ -13,7 +14,7 @@ test("#2004: the candidate read is one GraphQL list of the open pull requests ag
   const arguments_ = openPullRequestsQueryArguments(REPO);
   assert.deepEqual(arguments_.slice(0, 2), ["api", "graphql"]);
   assert.ok(arguments_.includes("o=a11ign") && arguments_.includes("r=agent-org") && arguments_.includes("b=main") && arguments_.includes("limit=100"), arguments_.join(" "));
-  assert.match(arguments_.find((argument) => argument.startsWith("query="))!, /states:OPEN,baseRefName:\$b,first:\$limit\)\{nodes\{number isDraft merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}\}\}/,
+  assert.match(present(arguments_.find((argument) => argument.startsWith("query=")), "the GraphQL query of the candidate read"), /states:OPEN,baseRefName:\$b,first:\$limit\)\{nodes\{number isDraft merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}\}\}/,
     "dropping mergeQueueEntry makes the rule answer false for every pull request in the queue (#2004)");
   assert.deepEqual(arguments_.slice(-2), ["--jq", ".data.repository.pullRequests.nodes"]);
 });

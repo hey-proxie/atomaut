@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { trackerReadRoute } from "./tracker-read-route.ts";
@@ -31,14 +32,14 @@ test("A11-507: the text of a ticket is its title, address, state and whole descr
 
 test("A11-507: a source without readComments answers comments: null, and the description still", async () => {
   const { get } = overTracker({ readComments: undefined });
-  const [status, answer] = (await get("/api/tracker/A11-1/text"))!;
+  const [status, answer] = present(await get("/api/tracker/A11-1/text"), "the tracker text answer for A11-1");
   assert.equal(status, 200);
   assert.deepEqual([(answer as Pick<TicketTextRead, "description">).description, (answer as Pick<TicketTextRead, "comments">).comments, "commentsFailure" in (answer as object)], [DESCRIPTION, null, false]);
 });
 
 test("A11-507: comments the tracker refuses do not fail the read: the description is answered, with why the comments are missing", async () => {
   const { get } = overTracker({ readComments: async () => { throw new Error("Linear answered 503\nstack"); } });
-  const [status, answer] = (await get("/api/tracker/A11-1/text"))!;
+  const [status, answer] = present(await get("/api/tracker/A11-1/text"), "the tracker text answer for A11-1");
   assert.equal(status, 200);
   assert.deepEqual(answer, { key: "A11-1", title: "Red", url: "https://tracker.example.invalid/A11-1", status: "In Progress", description: DESCRIPTION, comments: null, commentsFailure: "Linear answered 503" });
 });

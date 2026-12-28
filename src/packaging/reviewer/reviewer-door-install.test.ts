@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { HostUnitDrift, TemporaryBinBody } from "./reviewer-door-install.types.ts";
@@ -25,7 +26,7 @@ const { reviewerDoorPath } = await import("../../reviewer/reviewer-door-path.ts"
 const here = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
 const INSTALLER = here("../../../plugins/github/reviewer/install-reviewer-bin.sh");
 /** The door the active code host ships. Core's tests run on the fake code host, which posts nothing; the GitHub plugin's own door is tested in `plugins/github/verdict-door.test.ts`. */
-const REVIEWER_DOOR_SOURCE = activeCodeHost().verdictDoor!.source;
+const REVIEWER_DOOR_SOURCE = present(activeCodeHost().verdictDoor, "the verdict door of the active code host").source;
 /** The door as it stood before the fix: the file the reviewers were running when their posts failed. */
 const PRE_3030 = readFileSync(here("../fixtures/reviewer-door/pr-review-verdict.pre-3030.sh"), "utf8");
 const INCIDENT_BYTES = 7227;

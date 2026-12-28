@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -34,7 +35,7 @@ test("A11-286: a step's pull request is kept while the next step is queued, and 
   assert.deepEqual(keptPullsOf(queued, "A11-1", NONE)[0], { repo: "agent-org", url: STEP_ONE }, "the repository is the name the pull request's address carries");
   const running = markRunning(markStarting(queued, "A11-1", { now: NOW + 2 }), "A11-1", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(urls(keptPullsOf(running, "A11-1", NONE)), [STEP_ONE], "and the run in its workspace keeps it");
-  const runningEntry = find(running, "A11-1")!;
+  const runningEntry = present(find(running, "A11-1"), "the queue entry of A11-1");
   assert.deepEqual(urls(unwatchedPullsOf(running, runningEntry, NONE)), [STEP_ONE], "no finished run's watch reads it");
 });
 
@@ -42,7 +43,7 @@ test("A11-286: a re-queue keeps the ticket's pull requests: Remove then Queue, a
   const finished = stepOneFinished();
   const needsHuman = finish(finished, "A11-1", { outcome: { kind: "needs-human", reason: "which colour?", escalation: "reserved" }, now: NOW + 1 });
   assert.deepEqual(urls(keptPullsOf(needsHuman, "A11-1", NONE)), [STEP_ONE], "a run that ended needs-human keeps the pull request an earlier outcome opened");
-  const needsHumanEntry = find(needsHuman, "A11-1")!;
+  const needsHumanEntry = present(find(needsHuman, "A11-1"), "the queue entry of A11-1");
   assert.deepEqual(urls(unwatchedPullsOf(needsHuman, needsHumanEntry, NONE)), [STEP_ONE], "though its outcome names none, so the watch of a finished run does not read it");
 
   const retried = retry(needsHuman, "A11-1", { now: NOW + 2 });
@@ -74,7 +75,7 @@ test("A11-286: each pull request is kept once, whether the entry holds it, the l
   assert.deepEqual(urls(keptPullsOf(finished, "A11-1", NONE)), [STEP_ONE], "held by the outcome and opened in the log, kept once");
   const second = finish(finished, "A11-1", { outcome: { kind: "ready-pr", prs: [{ repo: "control", url: OTHER }] }, now: NOW + 1 });
   assert.deepEqual(urls(keptPullsOf(second, "A11-1", NONE)).toSorted(compareCodeUnits), [OTHER, STEP_ONE].toSorted(compareCodeUnits), "the later outcome's pull request and the earlier one both");
-  const secondEntry = find(second, "A11-1")!;
+  const secondEntry = present(find(second, "A11-1"), "the queue entry of A11-1");
   assert.deepEqual(urls(unwatchedPullsOf(second, secondEntry, NONE)), [STEP_ONE], "the watch of a finished run reads the pull request its outcome names, and no other");
 });
 

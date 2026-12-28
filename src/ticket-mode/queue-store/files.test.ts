@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
@@ -102,7 +103,7 @@ test("HEY-274: a run that finishes moves table, one taken off is gone, and the o
   const files = open();
   files.save(QUEUE);
   const finished = withFields(QUEUE, "NBF-1", { phase: "finished" });
-  const next: Queue = { ...finished, entries: [finished.entries[1], finished.entries[0]], ciBudget: undefined, runLog: { "NBF-1": QUEUE.runLog!["NBF-1"] } };
+  const next: Queue = { ...finished, entries: [finished.entries[1], finished.entries[0]], ciBudget: undefined, runLog: { "NBF-1": present(QUEUE.runLog, "the run log of the fixture queue")["NBF-1"] } };
   files.save(next);
   assert.deepEqual(tablesOf(database), { live_tickets: [], finished_tickets: ["NBF-1", "NBF-2"], run_log: ["NBF-1"], ci_spend: ["NBF-9"] });
   const read = readQueueAt(path, MAX);
@@ -230,7 +231,8 @@ for (const [what, change] of SAVED_BY_OLDER) {
     assert.deepEqual(open().queue, QUEUE);
     assert.match(said.join("\n"), /no `atomaut ticket:queue-export` before it/);
     const aside = readdirSync(directory).find((name) => name.includes("older-release"));
-    assert.deepEqual(loadQueue(join(directory, aside!), MAX), readBackFromJson(saved));
+    const olderReleaseFile = present(aside, "the file kept by the older release");
+    assert.deepEqual(loadQueue(join(directory, olderReleaseFile), MAX), readBackFromJson(saved));
   });
 }
 

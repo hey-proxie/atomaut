@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -124,7 +125,8 @@ test("#710 REGRESSION FIXTURE: #705's real body cites a fixture file in prose th
 
 test("a failed lookup anywhere fails OPEN, never blocking a claim on a network error", () => {
   const refused = scene({ held: [472], blockers: [{ number: 1878, state: "OPEN" }] });
-  for (const operation of Object.keys(refused.host.rows!)) refused.world.failures.set(operation, new Error("gh: rate limited"));
+  const lookups = Object.keys(present(refused.host.rows, "the row lookup operations of the code host"));
+  for (const operation of lookups) refused.world.failures.set(operation, new Error("gh: rate limited"));
   assert.equal(refused.reason(), null, "the opposite direction from decideClaim's own lookups -- this protects the session's ability "
     + "to claim ANYTHING, not a verdict about evidence");
   assert.notEqual(refused.ops().length, 0, "and the lookups WERE asked and refused (the control that this is not a world nothing was asked of)");
@@ -146,7 +148,7 @@ test("claimRow proceeds normally when eligibility is silent -- unchanged from be
   const result = claimRow(461, "worker-judge", { run: noGh as never, moveStatus: () => ({ moved: true }) });
   assert.equal(result.claimed, true);
   assert.ok(fake.writes().includes("setRowLabels"));
-  assert.ok(fake.world.rows.get(461)!.labels.includes("session:worker-judge"), "and the row carries the claim");
+  assert.ok(present(fake.world.rows.get(461), "the row numbered 461 in the fake").labels.includes("session:worker-judge"), "and the row carries the claim");
 });
 
 test("RESUMING a row this session already holds skips eligibility entirely -- not a new front", () => {
@@ -246,7 +248,7 @@ function scene({ session = "worker-judge", claimedBody = "", held = [], blockers
 }
 
 function applyPullState(world: World, { number, merged, headRefOid, reviewDecision, reviews }: ScenePull): void {
-  const pull = world.pulls.get(number)!;
+  const pull = present(world.pulls.get(number), "the pull request with the scene's number");
   Object.assign(pull, { merged: merged === true, mergedAt: merged === true ? "2026-10-04T01:00:00Z" : null, ...(headRefOid !== undefined && { headRefOid }), ...(reviewDecision !== undefined && { reviewDecision }) });
   if (reviews !== undefined) world.rules.reviews.set(number, { reviews });
 }
@@ -317,7 +319,7 @@ test("#2126 (4): contradictory verdicts at the SAME head are not refused -- they
     + "A guard with no exit for a dispute converts a review disagreement into a stalled engineer");
 
   assert.ok(disputed.asked(...ESCALATION_WRITES).length > 0, `the escape must ESCALATE, not merely stay quiet -- the code host was asked ${disputed.ops().join(", ")}`);
-  const row = disputed.world.rows.get(472)!;
+  const row = present(disputed.world.rows.get(472), "the held row 472 of the disputed scene");
   assert.ok(row.labels.includes("answer:ceo"), `the dispute is put on the held row #472 as \`answer:ceo\`: ${row.labels.join(", ")}`);
   assert.match(row.comments.map((comment) => comment.body).join("\n"), /OPPOSITE verdicts on #900/, "with the dispute written where ceo reads it");
 });
@@ -327,7 +329,7 @@ test("#2126 (4): the escalation is the DISPUTE's doing -- remove one side and th
   assert.ok(undisputed.reason());
   assert.deepEqual(undisputed.asked(...ESCALATION_WRITES), [],
     "and a refused claim escalates nothing -- the control for this emptiness is the test directly above");
-  const row = undisputed.world.rows.get(472)!;
+  const row = present(undisputed.world.rows.get(472), "the held row 472 of the undisputed scene");
   assert.deepEqual([row.labels.includes("answer:ceo"), row.comments], [false, []]);
 });
 

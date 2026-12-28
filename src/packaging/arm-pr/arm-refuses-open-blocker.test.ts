@@ -14,6 +14,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -53,7 +54,7 @@ test("#3544 (2) CONTROLS: the same row with its blocker CLOSED, with no edges at
   assert.deepEqual(ask(CLEARED_3422), { kind: "clear" }, "the positive control: this is the arming case");
   assert.deepEqual(ask(UNBLOCKED), { kind: "clear" });
   const { world } = worldOf({ 3422: [] });
-  world.rows.get(3422)!.blockedBy = [3509];
+  present(world.rows.get(3422), "the row number 3422 of the world").blockedBy = [3509];
   assert.equal(armPr.blockerVerdict({ repo: REPO, prBody: BODY }).kind, "open-blocker", "a blocker with no state reads as OPEN, as `waitingOn` reads it");
 });
 

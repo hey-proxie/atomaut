@@ -10,6 +10,7 @@ import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { attempt } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV, withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
@@ -117,7 +118,7 @@ test("HEY-294: a command that grows past its cap is stopped with 137 and told wh
   const code = await main(["run", "--elastic", "--name=heytest-grow", "--jobs=1", "--memory=64M", "--", "sh", growing()], smallCapped(said));
   console.log(said.join("\n"));
   assert.equal(code, 137);
-  assert.match(said.at(-1)!, /^budget: heytest-grow was stopped: it grew past 0\.3 GB, its lease and headroom\./);
+  assert.match(present(said.at(-1), "the last line said by the budget"), /^budget: heytest-grow was stopped: it grew past 0\.3 GB, its lease and headroom\./);
   assert.equal(attempt(() => readFileSync(join(directory, "shell-lived"), "utf8")).ok, false, "the whole command ended, not its grower alone");
   assert.equal(sibling.exitCode, null);
   assert.equal(sibling.signalCode, null);
@@ -136,7 +137,7 @@ async function cgroupIn(pid: number, scope: string, tries = 100): Promise<string
 
 /** The cgroup path of the process `pid`, as `/proc` names it now. */
 function cgroupPathOf(pid: number): string {
-  return /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1];
+  return present(/^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8")), "the cgroup path of the process")[1];
 }
 
 test("HEY-294: a live scope's cap rises with the session bus off", { skip }, async () => {
@@ -144,7 +145,7 @@ test("HEY-294: a live scope's cap rises with the session bus off", { skip }, asy
   const scope = `${UNIT}-cmd-raise${Date.now()}.scope`;
   const child = spawn("systemd-run", ["--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, ...capArguments(SMALL_CAP), "--", "sleep", "60"], { stdio: "ignore" });
   started.push(child);
-  const group = await cgroupIn(child.pid!, scope);
+  const group = await cgroupIn(present(child.pid, "the process id of the capped scope child"), scope);
   const max = (): number => Number(readFileSync(join(group, "memory.max"), "utf8"));
   assert.equal(max(), SMALL_CAP);
   assert.equal(await raiseCap(liveDependencies(), scope, 1024 * MIB), null);
@@ -156,7 +157,7 @@ test("HEY-467: after a stop at the cap, the user manager's list of failed units 
   const dependencies = smallCapped(said);
   const scopes: string[] = [];
   const run: CommandDependencies["run"] = (argv, environment) => {
-    scopes.push(argv.find((argument) => argument.startsWith("--unit="))!.slice("--unit=".length));
+    scopes.push(present(argv.find((argument) => argument.startsWith("--unit=")), "the unit argument of the command line").slice("--unit=".length));
     return dependencies.run(argv, environment);
   };
   assert.equal(await main(["run", "--name=heytest-failed", "--jobs=1", "--memory=64M", "--", "sh", growing()], { ...dependencies, run }), 137);

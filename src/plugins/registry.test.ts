@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { FAKES } from "./built-in.ts";
@@ -185,7 +186,7 @@ test("a setting named with a dot is a part of the setting before it, which the m
   const catalog = catalogOf({ example: manifest({ settings }) });
   const plugin = pluginNamed(catalog, "example");
   assert.deepEqual(Object.keys(plugin?.settings ?? {}), ["key", "key.path"], "both are drawn on the Settings page");
-  assert.deepEqual(blockSettings(plugin!), ["key"], "and the block takes only the first");
+  assert.deepEqual(blockSettings(present(plugin, "the example plugin of the catalog")), ["key"], "and the block takes only the first");
   assert.match(refusalFor({ bad: manifest({ settings: { "key.path": settings["key.path"] } }) }, "bad"), /agentOrg\.settings\.key\.path is a part of key, which the manifest does not declare/);
 });
 
@@ -230,7 +231,7 @@ test("HEY-239: a setting the page asks for at install must give the value it sug
   const refusal = (atInstall: unknown) => refusalFor({ bad: manifest({ settings: { token: { ...entry, atInstall } } }) }, "bad");
   for (const atInstall of ["", 7, true, null, ["x"]]) assert.match(refusal(atInstall), /agentOrg\.settings\.token\.atInstall must be the value the page suggests, as non-empty text/, JSON.stringify(atInstall));
   assert.equal(pluginOf({ ok: manifest({ settings: { token: { ...entry, atInstall: "~/x" } } }) }, "ok")?.settings.token.atInstall, "~/x");
-  const telegram = pluginNamed(defaultCatalog(), "telegram")!;
+  const telegram = present(pluginNamed(defaultCatalog(), "telegram"), "the bundled telegram plugin");
   assert.deepEqual(Object.entries(telegram.settings).filter(([, setting]) => setting.atInstall !== undefined).map(([name, setting]) => [name, setting.atInstall]),
     [["tokenFile", "~/.config/agent-org/telegram-token"], ["chairmanFile", "~/.config/agent-org/telegram-chairman.json"]]);
 });

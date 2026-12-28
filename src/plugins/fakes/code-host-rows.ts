@@ -1,4 +1,5 @@
 // @ts-check
+import { present } from "../../lib/present.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { ApprovalReview } from "../contracts/code-host-rows/record-shapes.types.ts";
 import { ciOperations, emptyCi } from "./checks/code-host-ci.ts";
@@ -267,7 +268,7 @@ function windowReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readRow
     readRowsSinceAsync: async ({ ask }) => sinceRows(world, ask).map(asListJsonOf),
     readMergedPullRequests: ({ window }) => {
       const merged = world.pulls.values().filter((pull) => pull.merged && pull.mergedAt !== null).toArray();
-      const kept = "newest" in window ? merged.slice(0, window.newest) : merged.filter((pull) => Date.parse(pull.mergedAt!) >= Date.parse(window.since));
+      const kept = "newest" in window ? merged.slice(0, window.newest) : merged.filter((pull) => Date.parse(present(pull.mergedAt, "the merge time of the pull in the window")) >= Date.parse(window.since));
       return kept.map((pull) => ({ ...projected(pull, "number,body,headRefName,labels"), mergedAt: pull.mergedAt }));
     },
   };

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
@@ -21,7 +22,7 @@ const view = (state: string, groups: readonly unknown[]) => ({ at: NOW, state, g
 
 async function call(name: string, commandArguments: Record<string, unknown>, routes: Routes = {}) {
   const board = fakeBoard(routes);
-  const tool = filingTools({ board, now: () => NOW }).find((each) => each.name === name)!;
+  const tool = present(filingTools({ board, now: () => NOW }).find((each) => each.name === name), "the filing tool of the given name");
   return { tool, ...(await tool.call(commandArguments)), calls: board.calls };
 }
 

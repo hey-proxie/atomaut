@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { flakesPath, recordFlakes } from "../pull-reading/flakes.ts";
@@ -120,7 +121,7 @@ test("HEY-297: a start-anyway that gives a reason records it in the ticket's Dec
   served.store.set({ ...served.store.get(), entries: [holder, waiting] as never });
   const [status, answer] = await served.api("POST", "/api/queue/NBF-2/start-anyway", { body: { reason: "the host is idle" } }) as [number, StartedAnswer];
   assert.deepEqual([status, answer.startedAnyway.past], [200, "NBF-1"]);
-  assert.match((await tracker.read("NBF-2"))!.description, /\*\*Decision:\*\* Start anyway: the host is idle \(it overlapped NBF-1 on src\/pool\.ts\)/);
+  assert.match(present(await tracker.read("NBF-2"), "the NBF-2 ticket read from the tracker").description, /\*\*Decision:\*\* Start anyway: the host is idle \(it overlapped NBF-1 on src\/pool\.ts\)/);
   assert.equal(served.store.get().entries[1].overlapOverride?.holder, "NBF-1");
   assert.ok(served.ticks.includes("tick"));
 });

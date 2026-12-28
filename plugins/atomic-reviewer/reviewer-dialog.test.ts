@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
@@ -141,9 +142,9 @@ async function assertStuckOnRoot({ port, sent }: BlockedPort, root: string): Pro
 test("A11-221: a trust dialog whose root cannot be read, or whose first option is not the selected one, is left alone", async () => {
   const workstation = machine();
   const rootless = await blockedPort(workstation, { pane: trustPane(workstation.clones.alpha).replace(/Trusting will apply to the repository root: \S+/, "Trusting will apply to this folder") });
-  assert.ok("stuck" in (await rootless.port.unblock(REF))!);
+  assert.ok("stuck" in present(await rootless.port.unblock(REF), "the unblock answer of the rootless port"));
   const declining = await blockedPort(workstation, { pane: trustPane(workstation.clones.alpha, "2") });
-  assert.ok("stuck" in (await declining.port.unblock(REF))!);
+  assert.ok("stuck" in present(await declining.port.unblock(REF), "the unblock answer of the declining port"));
   assert.deepEqual([rootless.sent, declining.sent], [[], []]);
 });
 
@@ -171,7 +172,7 @@ test("HEY-5: a retired reviewer's answers are not counted against the one starte
   assert.ok("retired" in await port.retire(REF.pr));
   state.status = "blocked";
   heads.set("reviewer-7", REF.head);
-  assert.ok("answered" in (await port.unblock(REF))!);
+  assert.ok("answered" in present(await port.unblock(REF), "the unblock answer of the retired reviewer's port"));
   assert.equal(sent.length, MAX_TRUST_ANSWERS + 1);
 });
 
@@ -217,11 +218,11 @@ test("A11-221: a trust dialog whose entry is a person's `untrusted`, or whose ke
   declined.write(`[projects."${declined.clones.alpha}"]\ntrust_level = "untrusted"\n`);
   const before = readFileSync(declined.file, "utf8");
   const made = await blockedPort(declined);
-  assert.ok("stuck" in (await made.port.unblock(REF))!);
+  assert.ok("stuck" in present(await made.port.unblock(REF), "the unblock answer of the declined-config port"));
   assert.deepEqual(made.sent, []);
   assert.equal(readFileSync(declined.file, "utf8"), before);
   const refused = await blockedPort(machine(), { pressRefused: true });
-  for (let look = 0; look < MAX_TRUST_ANSWERS + 3; look += 1) assert.ok("stuck" in (await refused.port.unblock(REF))!);
+  for (let look = 0; look < MAX_TRUST_ANSWERS + 3; look += 1) assert.ok("stuck" in present(await refused.port.unblock(REF), "the unblock answer of the refused-press port"));
   assert.equal(refused.tried.length, MAX_TRUST_ANSWERS, "a press herdr keeps refusing is tried no more than an answer is");
 });
 
@@ -229,7 +230,7 @@ test("A11-221: an option line left higher on the screen does not make the curren
   const workstation = machine();
   const old = "› 1. Trust and continue\n  2. Don't trust\n";
   const { port, sent } = await blockedPort(workstation, { pane: `${old}\n${trustPane(workstation.clones.alpha, "2")}` });
-  assert.ok("stuck" in (await port.unblock(REF))!);
+  assert.ok("stuck" in present(await port.unblock(REF), "the unblock answer of the retired reviewer's port"));
   assert.deepEqual(sent, []);
 });
 
@@ -248,7 +249,7 @@ test("A11-496: a stuck dialog's text is cut to 1000 characters", () => {
 });
 
 test("A11-221: answerDialog asks Codex's trust only for a trust dialog, and presses only when the root is trusted", async () => {
-  const seen = readPaneDialog(trustPane("/repos/a"), readDialogLines)!;
+  const seen = present(readPaneDialog(trustPane("/repos/a"), readDialogLines), "the dialog read from the trust pane");
   const pressed: string[] = [];
   const press = async () => { pressed.push("enter"); return true; };
   const added = await answerDialog({ seen, answers: 0, press, ensure: (root) => ({ kind: "added", root, file: "/c" }) });

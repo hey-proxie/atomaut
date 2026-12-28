@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { pluginHealth } from "./health.ts";
 import { defaultCatalog } from "./registry.ts";
@@ -15,7 +16,7 @@ function installCommandOfTelegram(catalog: ReturnType<typeof defaultCatalog>): s
   const messaging = { provider: null, why: "project.json has no messaging key, so messaging is off" };
   const load = { loaded: [], unbuilt: [], refusals: [] };
   const health = pluginHealth({ catalog, providers: resolveProviders(FRESH, catalog), messaging, load, checks: {}, messagingFailure: null, version: "v9.9.9" });
-  return health.concerns.flatMap((entry) => entry.plugins).find((entry) => entry.name === "telegram")!.installCommand;
+  return present(health.concerns.flatMap((entry) => entry.plugins).find((entry) => entry.name === "telegram"), "the telegram plugin in the health concerns").installCommand;
 }
 
 test("HEY-255: a suggested value holding a single quote or a space reaches the command line as one word", () => {

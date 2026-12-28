@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
@@ -43,8 +44,8 @@ function board({ record = QUEUED, pull = {}, entries = [], holds }: World = {}) 
   const stateDirectory = temporaryDirectory("disarm-");
   if (holds !== undefined) writeHolds(stateDirectory, holds);
   const dependencies: PullDisarmDependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: stateDirectory, queue: () => ({ entries }) as unknown as Queue };
-  const disarm = async (body: Record<string, unknown> = DISARM) => (await pullDisarmRoute(dependencies, { method: "POST", path: ROUTE, body }))!;
-  const disarmWith = async (over: Partial<PullDisarmDependencies>, body: Record<string, unknown>) => (await pullDisarmRoute({ ...dependencies, ...over }, { method: "POST", path: ROUTE, body }))!;
+  const disarm = async (body: Record<string, unknown> = DISARM) => present(await pullDisarmRoute(dependencies, { method: "POST", path: ROUTE, body }), "the answer to the disarm request");
+  const disarmWith = async (over: Partial<PullDisarmDependencies>, body: Record<string, unknown>) => present(await pullDisarmRoute({ ...dependencies, ...over }, { method: "POST", path: ROUTE, body }), "the answer to the overridden disarm request");
   const held = async (): Promise<string> => {
     const ticket = await tracker.read("A11-1");
     return ticket?.description ?? "";
@@ -169,7 +170,7 @@ test("HEY-368 refusal: one that merged while being taken out is said to have mer
   const original = host.holdFromQueue;
   host.holdFromQueue = async (url, on) => {
     const done = await original(url, on);
-    host.pullAt(url)!.state = "merged";
+    present(host.pullAt(url), "the pull request at the url").state = "merged";
     return done;
   };
   assert.deepEqual(await disarm({ ...DISARM, why: "x" }), [409, { error: "refused: a11ign/lab#7 merged before it could be taken out of the merge queue" }]);

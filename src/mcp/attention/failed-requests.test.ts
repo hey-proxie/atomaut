@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { retryWriter } from "../../ticket-mode/outside-calls/failed-retry.ts";
 import type { Queue, WriterRun } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { dismissWriter, emptyQueue, STOPPED_ON_THE_BOARD } from "../../ticket-mode/queue-store/queue.ts";
@@ -40,7 +41,7 @@ test("HEY-285: a failure the board has not finished with, or that is not a lost 
 test("HEY-285: dismissing a retry, failed or not, does not bring the first failure back", () => {
   const before: Queue = { ...emptyQueue(3), writers: [run("w1")] };
   const retried = retryWriter(before, "w1", NOW).queue;
-  const done: Queue = { ...retried, writers: retried.writers!.map((each) => (each.id === "w1-retry" ? { ...each, phase: "finished" } : each)) };
+  const done: Queue = { ...retried, writers: present(retried.writers, "the writer runs of the retried queue").map((each) => (each.id === "w1-retry" ? { ...each, phase: "finished" } : each)) };
   assert.deepEqual(failedRequestItems(dismissWriter(done, "w1-retry")), []);
 });
 
@@ -81,7 +82,7 @@ test("HEY-285: board_status(request) holds the whole text of one request, howeve
   const request = "x".repeat(QUOTED_REQUEST_CHARS + 100);
   const others = Array.from({ length: 60 }, (_, index) => run(`o${index}`, { request: "y".repeat(4000) }));
   const board = fakeBoard({ "GET /api/queue": queueOf([], { writers: [...others, run("w1", { request })] }) });
-  const status = readTools({ board, now: () => NOW }).find(({ name }) => name === "board_status")!;
+  const status = present(readTools({ board, now: () => NOW }).find(({ name }) => name === "board_status"), "the board_status read tool");
   const whole = await status.call({ request: "w1" });
   assert.equal(JSON.parse(whole.text).request, request);
   const missing = await status.call({ request: "nope" });

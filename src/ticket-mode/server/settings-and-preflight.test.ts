@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { View } from "../settings-view/settings-view.types.ts";
 import { board, epicBoard } from "./board-fixture.ts";
@@ -103,7 +104,7 @@ test("A11-132: the Settings edit routes preview, save and restore one file throu
 });
 
 test("/api/settings reads the project of the host file the suite runs against, through the real project reader, and draws its keys", { skip: process.env.ATOMAUT_HOST ? false : "needs ATOMAUT_HOST, as the suite sets it" }, async () => {
-  const served = board({ port: 4747, ticketSettings: {}, extra: { hostPath: process.env.ATOMAUT_HOST! } });
+  const served = board({ port: 4747, ticketSettings: {}, extra: { hostPath: present(process.env.ATOMAUT_HOST, "the ATOMAUT_HOST environment variable") } });
   const [status, view] = await served.api("GET", "/api/settings", { body: {} }) as [number, View];
   assert.equal(status, 200);
   assert.equal(view.notes.some((note) => /declares no project/.test(note)), false, "a machine with a project declared is not a board-only one");

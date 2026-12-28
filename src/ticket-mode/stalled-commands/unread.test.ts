@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { readRunProcesses } from "../host-pressure/run-processes.ts";
 import type { ProcSeams } from "../host-pressure/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
@@ -52,7 +53,7 @@ const statLine = (pid: number, { ppid, state = "S" }: Planted, ticks: number): s
 function procOf(table: ReadonlyMap<number, Planted>): ProcSeams {
   let readings = 0;
   const textOf = (pid: number, file: string): string => {
-    const planted = table.get(pid)!;
+    const planted = present(table.get(pid), "the planted process with this pid");
     if (planted.fails?.file === file) throw Object.assign(new Error(planted.fails.code), { code: planted.fails.code });
     if (file === "stat") return statLine(pid, planted, planted.busy === true ? (readings += 1000) : 0);
     return file === "io" ? "read_bytes: 0\nwrite_bytes: 0\n" : `program-${pid}\0`;

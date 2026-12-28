@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { recordLook } from "./ended-children.ts";
 import { Hold } from "./hold.ts";
@@ -39,7 +40,7 @@ async function reasonAfter(host: MadeUpHost, grow: Moving = {}): Promise<string>
 }
 
 /** The figure of the run named in `reason`, in GB. */
-const gigabytesIn = (reason: string): number => Number(/([\d.]+) GB in/.exec(reason)![1]);
+const gigabytesIn = (reason: string): number => Number(present(/([\d.]+) GB in/.exec(reason), "the GB figure named in the reason")[1]);
 
 test("HEY-479: a parent that reaps one look late is not charged what its child moved before the hold", async () => {
   const host = await begun();
@@ -159,7 +160,7 @@ test("HEY-479: two children each reaped between the figures and the look for the
 /** Take `looks` in `hold`, each the processes of one look, and answer the figure of the cause after them, or null. */
 const figureAfter = (hold: Hold, ...looks: RunProcess[][]): number | null => {
   for (const processes of looks) hold.record(processes, NOTHING_MORE);
-  hold.nameCause(looks.at(-1)!);
+  hold.nameCause(present(looks.at(-1), "the last process list looked at"));
   return hold.cause?.figure ?? null;
 };
 

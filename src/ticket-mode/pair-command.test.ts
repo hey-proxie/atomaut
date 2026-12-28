@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { pluginRelease, stageRelease } from "../install/terminal-holder/terminal-release.ts";
 import { addRelease } from "../install/terminal-holder/terminal-release-fixture.ts";
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair } from "./pair-command.ts";
@@ -37,7 +38,7 @@ test("HEY-78: ticket:pair still runs the copy's server when the release has gain
   const { root, home, release, device, argvOf } = releasedDevice();
   const launcher = join(release, "bin", "ovis-launcher");
   rmSync(launcher);
-  const staged = stageRelease(pluginRelease(root, device)!, {}, home);
+  const staged = stageRelease(present(pluginRelease(root, device), "the plugin release for the device"), {}, home);
   writeFileSync(launcher, "", { mode: 0o755 });
   assert.equal(existsSync(join(staged, "bin", "ovis-launcher")), false, "the copy was made before the release had one");
   assert.deepEqual(argvOf(), [join(staged, "ovis-server"), "plugin", "pair"]);

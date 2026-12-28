@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const WRAPPER = fileURLToPath(new URL("../../../host/claude", import.meta.url));
@@ -78,7 +79,7 @@ test("1. a worker's argv already carries --settings: it is passed through with e
   const argv = ["--model", "sonnet", "--settings", "/x/worker-settings.json", "--disallowedTools", "AskUserQuestion"];
   scene.run({ STUB_LABEL: "product-manager" }, ...argv);
   assert.deepEqual(scene.received(), argv);
-  assert.equal(scene.received()!.filter((a) => a === "--settings").length, 1);
+  assert.equal(present(scene.received(), "the arguments the stub received").filter((a) => a === "--settings").length, 1);
   assert.equal(scene.herdrAsked(), false);
   scene.run({ STUB_LABEL: "product-manager" }, "--resume", "x", "--settings={\"model\":\"opus\"}");
   assert.deepEqual(scene.received(), ["--resume", "x", "--settings={\"model\":\"opus\"}"], "the `--settings=` spelling is a named settings too");

@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import { BODY_CHECKS, bodyEdit, job } from "./ci-one-run-per-push.test.support.ts";
@@ -41,10 +42,10 @@ function assertNotRerun(conclusion: string) {
  */
 function runRepair(world: World, environment: Record<string, string> = {}) {
   const directory = temporaryDirectory("pr-body-edit-");
-  const step = bodyEdit.jobs.repair.steps![0];
+  const step = present(bodyEdit.jobs.repair.steps, "the repair steps of the PR body edit workflow")[0];
   writeWorld(directory, world);
   writeFakeGh(directory, { failApi: world.failApi === true });
-  writeFileSync(join(directory, "script.sh"), step.run!);
+  writeFileSync(join(directory, "script.sh"), present(step.run, "the run script of the repair step"));
   const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", join(directory, "script.sh")], {
     encoding: "utf8",
     env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, ...step.env, REPOSITORY, GITHUB_SHA: HEAD, HEAD_REF: "admin/a11-401-x", EVENT_HEAD: HEAD, WAIT_SECONDS: "60", POLL_SECONDS: "0", ...environment },

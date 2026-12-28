@@ -3,6 +3,7 @@
  * Shipped, and not a test file, so `atomaut herdr-upkeep:rows` can run the upkeep on it on any host (HEY-29).
  * @module
  */
+import { present } from "../../lib/present.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import type { HerdrIntegration, HerdrStatus, HerdrStatusFile, HerdrUpkeepDependencies as HerdrUpkeepDependencies } from "../herdr-upkeep.ts";
 import { herdrUpkeep } from "../herdr-upkeep.ts";
@@ -176,7 +177,7 @@ class HerdrWorld {
 }
 
 /** The status file the run of `ran` wrote, as the next run reads it. */
-export const afterRun = (ran: ReturnType<typeof world>): HerdrStatusFile => ({ kind: "status", status: ran.statuses.at(-1)! });
+export const afterRun = (ran: ReturnType<typeof world>): HerdrStatusFile => ({ kind: "status", status: present(ran.statuses.at(-1), "the last status the run wrote") });
 
 /** herdr and its surroundings as one upkeep run sees them, from `start`: every call is recorded. */
 export function world(start: Start = {}) {

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
@@ -101,7 +102,7 @@ function board(keys: readonly string[], over: Readonly<Record<string, Changed>>,
     return { ...entry, repos: ["nbl-ui-netbox"], ticket: { ...entry.ticket, priority, labels: labels.map((name) => ({ name, group: null })) }, ...fields };
   }) });
   const host = { view: free === undefined ? undefined : hostWith(free) };
-  const pool = made.restart(free === undefined ? {} : { hostView: () => host.view! });
+  const pool = made.restart(free === undefined ? {} : { hostView: () => present(host.view, "the host view the pool reads") });
   const phases = (): Record<string, string> => Object.fromEntries(made.store.get().entries.map(({ ticket, phase }) => [ticket.key, phase]));
   return { ...made, pool, host, phases };
 }

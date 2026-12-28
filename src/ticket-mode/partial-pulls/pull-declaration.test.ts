@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -53,7 +54,7 @@ type World = ReturnType<typeof world>;
  * @param body the pull request's body
  */
 function seed(codeHost: World["codeHost"], url: string, body: string): void {
-  const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
+  const [, repository, number] = present(/github\.com\/(.+)\/pull\/(\d+)$/.exec(url), "the repository and number in the pull url");
   codeHost.seedPull(repository, Number(number), { state: "merged", findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
 }
 

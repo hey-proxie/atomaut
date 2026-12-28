@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { type ChecksFile, closeCheck, decideFollowUp, emptyChecks, seedChecks } from "../after-merge/checks.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { runActions } from "./pull-status-and-notes/run-actions.ts";
@@ -70,7 +71,7 @@ test("A11-173: a run with After-merge lines reads Completed, not Needs you, and 
     afterMerge: [{ line: "the laptop run shows 3 of 3. The chairman, after merge.", owner: "The chairman" }, { line: "a second check", owner: null }] });
   assert.equal(runStatus(listed), "completed");
   assert.equal(reasonOf(listed).line, "completed: a11ign/agent-org #1811 merged; 2 after-merge checks listed");
-  assert.equal(reasonOf({ ...listed, afterMerge: [listed.afterMerge![0]] }).line, "completed: a11ign/agent-org #1811 merged; 1 after-merge check listed");
+  assert.equal(reasonOf({ ...listed, afterMerge: [present(listed.afterMerge, "the after-merge lines of the listed run")[0]] }).line, "completed: a11ign/agent-org #1811 merged; 1 after-merge check listed");
 });
 
 test("A11-302: the After-merge checks list is the person's own: the open checks that wait on them for an item of the escalation list, and the failed ones they closed with no follow-up, oldest first", () => {

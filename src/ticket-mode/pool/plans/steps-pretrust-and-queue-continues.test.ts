@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
@@ -216,7 +217,7 @@ test("A11-468: a publish run pre-trusts its folder and its directory before Clau
   const { trusted, fakeHerdr, pdir, settings } = await publishing();
   const own = trusted.filter(({ dirs }) => dirs.includes(pdir));
   assert.deepEqual(own.map(({ dirs }) => dirs), [[publishFolder(settings), pdir]]);
-  const start = agentStarts(fakeHerdr.calls).find((index) => index >= own[0].at)!;
+  const start = present(agentStarts(fakeHerdr.calls).find((index) => index >= own[0].at), "the first agent start after the trust entry");
   assert.equal(fakeHerdr.calls[start][fakeHerdr.calls[start].indexOf("--add-dir") + 1], pdir);
 });
 

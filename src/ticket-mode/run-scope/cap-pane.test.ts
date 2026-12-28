@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
@@ -15,7 +16,7 @@ const SHELL = 4000;
 const REVIEWER_SHELL = 5000;
 const NAME = herdrName("NBF-1");
 
-const created = (made: ReturnType<typeof capping>) => made.herdr.calls.find((commandArguments) => commandArguments.includes("create"))!;
+const created = (made: ReturnType<typeof capping>) => present(made.herdr.calls.find((commandArguments) => commandArguments.includes("create")), "the herdr create call of the cap pane");
 
 /** A pool that scopes runs, over a herdr that names every pane's shell and a host that refuses the scope for `refusal` and answers `isLoaded`, with the order of herdr's and busctl's calls. */
 function capping(refusal?: string, isLoaded?: IsLoaded) {
@@ -252,7 +253,7 @@ test("HEY-465: an ended shell's info line does not silence a later error of the 
 });
 
 /** The level each line of `said` ends with. */
-const levelsOf = (said: readonly string[]): string[] => said.map((line) => / level=(\w+)/.exec(line)![1]);
+const levelsOf = (said: readonly string[]): string[] => said.map((line) => present(/ level=(\w+)/.exec(line), "the level value of the line")[1]);
 
 const SEAT = "reviewer-7";
 
@@ -280,7 +281,8 @@ test("HEY-553: the board's scopePane moves a reviewer's shell into its own scope
   const { host, scopePane, pool } = reviewerAtSeat();
   await Promise.all([scopePane(SEAT, "reviewer:p1"), pool.keepRunsCapped()]);
   await pool.keepRunsCapped();
-  assert.ok(host.processes[REVIEWER_SHELL]!.cgroup.endsWith("/agent-org-run-reviewer_7-100.scope"), host.processes[REVIEWER_SHELL]!.cgroup);
+  const { cgroup } = present(host.processes[REVIEWER_SHELL], "the reviewer's shell");
+  assert.ok(cgroup.endsWith("/agent-org-run-reviewer_7-100.scope"), cgroup);
   assert.equal(host.calls.filter((call) => call.includes("StartTransientUnit")).length, 1);
 });
 

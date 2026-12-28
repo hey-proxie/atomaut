@@ -5,6 +5,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { realLocation } from "../lib/git/real-location.ts";
+import { present } from "../lib/present.ts";
 import type { AcceptedPush, Command, CommittableCheck, FieldReader, MergedFiles, Sides, StoppedMerge, ThreeWayMerge } from "./claim-git-memory-history.test.support.types.ts";
 import { indexOf, stage } from "./claim-git-memory-index.test.support.ts";
 import type { Files } from "./claim-git-memory-index.test.support.types.ts";
@@ -81,7 +82,7 @@ function fastForward(state: State, folder: string, sha: string): string {
 /** A merge of two lines that each moved, file by file: a file both changed differently is a conflict, and the merge stops there. Takes `state`, `folder`, `theirs`, `by`, `message`. */
 function threeWay(state: State, folder: string, { theirs, by, message }: ThreeWayMerge): string {
   const ours = headSha(state, folder);
-  const base = [...history(state, theirs)].find((sha) => history(state, ours).has(sha))!;
+  const base = present([...history(state, theirs)].find((sha) => history(state, ours).has(sha)), "the common ancestor of ours and theirs");
   const { files, unmerged } = mergedFiles(filesAt(state, base), filesAt(state, ours), filesAt(state, theirs));
   const oursFiles = Object.keys(filesAt(state, ours));
   for (const path of oursFiles) rmSync(join(folder, path), { force: true });
@@ -173,16 +174,16 @@ export const reset: Command = (state, folder, commandArguments) => {
 };
 
 const FIELDS: Record<string, FieldReader> = {
-  "%s": (made) => made.message, "%ct": (made) => String(made.time), "%cn": (made) => made.by.name!, "%ce": (made) => made.by.email!, "%n": () => "\n",
+  "%s": (made) => made.message, "%ct": (made) => String(made.time), "%cn": (made) => present(made.by.name, "the committer name of the commit"), "%ce": (made) => present(made.by.email, "the committer email of the commit"), "%n": () => "\n",
 };
 
 /** `log -1 --format=<f> [<ref>]`, and `log [--first-parent] [--reverse] --format=<f> <a>..<b>`. Takes `state`, `folder`, `commandArguments`. */
 export const log: Command = (state, folder, commandArguments) => {
-  const format = commandArguments.find((argument) => argument.startsWith("--format="))!.slice("--format=".length);
+  const format = present(commandArguments.find((argument) => argument.startsWith("--format=")), "the format flag of the log command").slice("--format=".length);
   const [range = "HEAD"] = flagless(commandArguments);
   const shas = commandArguments.includes("-1") ? [commitAt(state, folder, range)] : between(state, folder, range);
   const ordered = commandArguments.includes("--reverse") ? [...shas].toReversed() : shas;
-  return lines(ordered.map((sha) => format.replaceAll(/%(?:ct|cn|ce|s|n)/g, (field) => FIELDS[field](state.commits.get(sha)!))));
+  return lines(ordered.map((sha) => format.replaceAll(/%(?:ct|cn|ce|s|n)/g, (field) => FIELDS[field](present(state.commits.get(sha), "the commit with the listed sha")))));
 };
 
 /** The commits of `<a>..<b>`, newest first. Takes `state`, `folder`, `range`. */

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
@@ -89,9 +90,9 @@ test("A11-443: an answer for an older description that ends after the newer one'
   post(readiness, [ticketOf("A11-1", "The first text.")]);
   post(readiness, [ticketOf("A11-1", "The second text.")]);
   await new Promise((done) => setTimeout(done, 1));
-  slow.get("new")!(answered({ score: 80, reasons: [] }));
+  present(slow.get("new"), "the pending answer for the new text")(answered({ score: 80, reasons: [] }));
   await new Promise((done) => setTimeout(done, 1));
-  slow.get("old")!(answered(LOW));
+  present(slow.get("old"), "the pending answer for the old text")(answered(LOW));
   await readiness.idle();
   assert.deepEqual(post(readiness, [ticketOf("A11-1", "The second text.")])[1].scores["A11-1"], { state: "scored", score: 80, reasons: [], low: false });
   assert.equal(prompts.length, 2);

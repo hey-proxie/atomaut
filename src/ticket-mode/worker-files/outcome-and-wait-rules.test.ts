@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { declare } from "../queue/queue-declarations.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { clones, review, ticket } from "./brief-fixture.ts";
@@ -100,7 +101,7 @@ test("A11-168: every brief tells the worker to begin a numbered plan's Partial l
 test("HEY-524: the brief's wording for pull requests that finish a step together is one `declare` reads as finishing it", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   assert.ok(brief.includes("When your pull requests finish step <K> together (the last step too), each names the ticket `Refs NBF-1270`, has that `Part-of:` line and a `Partial:` line that reads `step <K-1> of <M>; step <K> finishes when <the other pull requests> have merged`, naming each one by its web address or as `<owner>/<repo>#<n>`, and the board finishes the step once all of them have merged."));
-  const template = /a `Partial:` line that reads `([^`]+)`/.exec(brief)![1];
+  const template = present(/a `Partial:` line that reads `([^`]+)`/.exec(brief), "the Partial line wording in the brief")[1];
   const other = "https://github.com/a11ign/agent-org/pull/2";
   const remains = template.replace("<K-1>", "1").replaceAll("<K>", "2").replaceAll("<M>", "2").replace("<the other pull requests>", () => other);
   const read = [{ url: "https://github.com/a11ign/agent-org/pull/1", declaration: { kind: "partial" as const, remains }, partOf: { step: 2, of: 2 } }];
@@ -111,9 +112,9 @@ test("A11-173: rule 6 and the outcome section say partial is build work a later 
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   const rule6 = brief.split("\n").find((line) => line.startsWith("6. ")) ?? "";
   assert.ok(rule6.includes("`Partial:` is for build work a later run of this ticket does, a plan step."), "partial is a plan step");
-  assert.ok(rule6.includes("An After-merge line of the ticket's Done-when is not partial: the board completes the ticket when the pull requests merge and lists those lines, so a pull request that leaves only After-merge lines names the ticket `Closes NBF-1270`."));
+  assert.ok(rule6.includes("An After-merge line of the ticket, wherever it stands, is not partial: the board completes the ticket when the pull requests merge and lists those lines, so a pull request that leaves only After-merge lines names the ticket `Closes NBF-1270`."));
   assert.ok(rule6.includes("When your pull requests finish the ticket together (two repositories, say), each names the ticket `Refs NBF-1270`, because one `Closes` would complete the ticket on the first merge, and each `Partial:` line names the run's other pull requests; your outcome then has no `partial`, and the board completes the ticket once all of them have merged."));
-  assert.ok(brief.includes("`partial` is what remains of the ticket once every pull request of this run has merged, and only build work a later run does. It is not what one pull request leaves to its sibling in this run, and not an After-merge line of the Done-when: a run whose pull requests finish the ticket together has no `partial`."), "the outcome section says the same");
+  assert.ok(brief.includes("`partial` is what remains of the ticket once every pull request of this run has merged, and only build work a later run does. It is not what one pull request leaves to its sibling in this run, and not an After-merge line of the ticket: a run whose pull requests finish the ticket together has no `partial`."), "the outcome section says the same");
 });
 
 test("A11-181: the outcome section says partial names what is still owed, never what was done, is absent when the pull request says Closes, and the board follows the pull request's declaration", () => {

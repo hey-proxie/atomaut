@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
@@ -95,7 +96,7 @@ test("A11-374: the run below is promoted, and its card and the stacked run's car
   assert.ok(keysWithStackAbove(entries).has("A11-1"), "the base has a stack above it");
   assert.equal(stackedOnItNote(first, entries), "#12 (A11-2) is stacked on it");
   assert.equal(stackNote([{ key: "A11-1", url: pullOf(11), repo: REPO, branch: "admin/a11-1", head: null }], second.overlapStack), `Stacked on A11-1 #11 (overlaps \`src/a.ts\`)`);
-  assert.equal(stackNote([{ key: "A11-1", url: pullOf(11), repo: REPO, branch: "admin/a11-1", head: null }], { ...second.overlapStack!, shared: null }), `Stacked on A11-1 #11 (same repository, files not known)`);
+  assert.equal(stackNote([{ key: "A11-1", url: pullOf(11), repo: REPO, branch: "admin/a11-1", head: null }], { ...present(second.overlapStack, "the overlap stack of the second run"), shared: null }), `Stacked on A11-1 #11 (same repository, files not known)`);
 });
 
 test("HEY-184: a ticket with no files known waits for a running ticket of its repository, even once it has pushed a branch, instead of stacking on it; in another repository it starts alone", () => {

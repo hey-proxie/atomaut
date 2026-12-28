@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
+import { present } from "../lib/present.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
@@ -35,7 +36,7 @@ test("POSITIVE CONTROL: the version this replaces wrote the first tracker's row,
   assert.ok("declaration" in result);
   applyBlocked(result.declaration, { gh: NO_RUN, tracker: result.declaration.repo as string, answerPrefix: ANSWER_PREFIX, writer: fakeWriter([]) });
   assert.ok(second.asked.length === 3 && second.asked.every(({ repo }) => repo === "a11ign/agent-org"), JSON.stringify(second.asked));
-  assert.deepEqual(first.world.rows.get(460)!.labels, [`${ANSWER_PREFIX}${DEFAULT_ANSWERER}`], "and the row it labelled is the first tracker's");
+  assert.deepEqual(present(first.world.rows.get(460), "the row numbered 460 in the first tracker").labels, [`${ANSWER_PREFIX}${DEFAULT_ANSWERER}`], "and the row it labelled is the first tracker's");
 });
 
 test("a bare number in two trackers with NEITHER carrying the claim label is REFUSED, naming both (twin: the keyed spelling resolves)", () => {
@@ -122,7 +123,7 @@ test("NEGATIVE CONTROL: `blocked 12` with NO `--on` keeps the label and the comm
     { op: "addLabelToRowIn", repo: "a11ign/agent-org", number: 12, label },
     { op: "commentOnIssue", repo: "a11ign/agent-org", issue: "12", body },
   ], "the label is created, applied, and the reason posted, with the requests pinned as literals (the argument lists they become are the plugin's tests')");
-  assert.deepEqual([world.rows.get(12)!.labels, world.rows.get(12)!.comments.map((comment) => comment.body)], [[label], [body]], "and they landed on the row");
+  assert.deepEqual([present(world.rows.get(12), "the row numbered 12 with no edge").labels, present(world.rows.get(12), "the row numbered 12 with no edge").comments.map((comment) => comment.body)], [[label], [body]], "and they landed on the row");
   assert.deepEqual(edges, [], "and no edge is written: without `--on` the port is never asked");
   assert.equal(declaration.to, DEFAULT_ANSWERER);
   assert.equal(declaration.on, undefined);
@@ -148,7 +149,7 @@ test("NEGATIVE CONTROL: a failed edge write FALLS BACK to the label, so the work
   const refusedAttempts: EdgeAttempt[] = [];
   const edgeRefused = applyBlocked(result.declaration, { gh: NO_RUN, tracker: "a11ign/agent-org", answerPrefix: ANSWER_PREFIX, writer: refusingWriter(refusedAttempts) });
   assert.deepEqual(refusedAttempts, [WRITTEN_EDGE], "the edge was attempted, once, and refused");
-  assert.deepEqual(refused.world.rows.get(12)!.labels, [label], "the label is applied after the edge is refused");
+  assert.deepEqual(present(refused.world.rows.get(12), "the row numbered 12 with the refused edge").labels, [label], "the label is applied after the edge is refused");
   assert.equal(edgeRefused.declaration.to, DEFAULT_ANSWERER, "the declaration on disk is the labelled one, owed by the default answerer");
   assert.equal(edgeRefused.declaration.on, undefined, "and it carries no edge the gate would read as a block nobody answers");
   assert.match(edgeRefused.lines.join("\n"), /could not write the blockedBy edge on #7 of a11ign\/agent-org .*labelled instead/);
@@ -156,7 +157,7 @@ test("NEGATIVE CONTROL: a failed edge write FALLS BACK to the label, so the work
   const edgeOk = writableHost("a11ign/agent-org");
   const okEdges: EdgeAttempt[] = [];
   const ok = applyBlocked(result.declaration, { gh: NO_RUN, tracker: "a11ign/agent-org", answerPrefix: ANSWER_PREFIX, writer: fakeWriter(okEdges) });
-  assert.deepEqual(edgeOk.world.rows.get(12)!.labels, [], "twin: when the edge is written, no label is applied");
+  assert.deepEqual(present(edgeOk.world.rows.get(12), "the row numbered 12 with the written edge").labels, [], "twin: when the edge is written, no label is applied");
   assert.deepEqual(okEdges, [WRITTEN_EDGE], "twin: and the edge is the one written");
   assert.equal(ok.declaration.on, 7);
 });

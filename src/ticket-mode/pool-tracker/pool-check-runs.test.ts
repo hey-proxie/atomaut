@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
 import { MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, MIGRATION_BATCH } from "../after-merge/verify.ts";
@@ -51,7 +52,7 @@ function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: W
   saveChecks(path, { checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
   made.store.set({ ...made.store.get(), runLog: merged });
   const writers = () => made.store.get().writers ?? [];
-  const run = (id: string) => writers().find((one) => one.id === id)!;
+  const run = (id: string) => present(writers().find((one) => one.id === id), "the check run with that id");
   const sweep = async () => { await made.pool.refreshTracker(); await settledAll(); };
   const tick = async () => { await made.pool.tick(); await settledAll(); };
   const directoryOf = (id: string) => writerDirectory(made.settings, id);
@@ -131,7 +132,7 @@ test("A11-302: a verifier run that records failed closes its check failed, and t
   const { board, after } = await verifierAnswers({ kind: "failed", evidence: "the doctor still reports 0.4.1 on the second host" });
   assert.deepEqual([after.state, after.result, after.closedBy], ["failed", "the doctor still reports 0.4.1 on the second host", "agent"]);
   await board.sweep();
-  const followUp = board.writers().find((one) => one.mode === "quick")!;
+  const followUp = present(board.writers().find((one) => one.mode === "quick"), "the quick-mode run of the board");
   assert.ok(followUp !== undefined, "a follow-up request is queued for the ticket writer");
   assert.equal(followUp.agent, "board", "the board's own request, so it waits its 5 minutes like an agent's (HEY-284)");
   assert.equal(followUp.request, ["Follow-up to A11-310: its after-merge check failed.", "", `The check: ${LINE}`, "What was seen: the doctor still reports 0.4.1 on the second host", "", "Related: A11-310."].join("\n"));
@@ -156,13 +157,13 @@ test("A11-302: a verifier run that ends with no usable result is tried again, an
   assert.match(closed.result ?? "", /^the verifier run ended without a result after 2 tries: a verifier run ends on "passed", "failed", "superseded", "cannot-run-here", "read-again" or "needs-work", not "perhaps"$/);
   assert.equal(board.writers().filter((one) => one.mode === "verify").length, MAX_RUN_TRIES, "no third run");
   await board.sweep();
-  const followUp = board.writers().find((one) => one.mode === "quick")!;
+  const followUp = present(board.writers().find((one) => one.mode === "quick"), "the quick-mode run of the board");
   assert.equal(followUp.request.split("\n", 1)[0], "Follow-up to A11-310: its after-merge check got no result.");
 });
 
 async function failVerifierTry(board: ReturnType<typeof world>, attempt: number): Promise<void> {
   await board.tick();
-  const live = board.writers().find((one) => one.mode === "verify" && one.phase === "running")!;
+  const live = present(board.writers().find((one) => one.mode === "verify" && one.phase === "running"), "the running verifier run of the board");
   assert.equal(board.checks()["A11-310#1"].verifier?.tries, attempt);
   await board.answers(live.id, { kind: "perhaps", evidence: "x" });
   assert.match(board.run(live.id).failure ?? "", /a verifier run ends on "passed", "failed", "superseded", "cannot-run-here", "read-again" or "needs-work", not "perhaps"/);
@@ -197,7 +198,7 @@ test("A11-302: at most two check runs are unfinished at once, and a check run is
   await board.sweep();
   assert.equal(board.writers().length, MAX_BOARD_CHECK_RUNS);
   assert.deepEqual(writersViewOf(board.store.get() as Queue).runs, [], "the Runs page lists no new-ticket request for them");
-  assert.equal(board.store.get().writers!.length, 2);
+  assert.equal(present(board.store.get().writers, "the list of writer runs on the board").length, 2);
 });
 
 const legacy = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => check(id, { runner: "session", owner: "Chairman session", line: `Chairman session: ${id} line.`, evidence: undefined, ...over });
@@ -241,7 +242,7 @@ test("A11-302: a migration pass that does not answer a check, or ends with a bad
   assert.equal(board.checks()["A11-999#1"], undefined);
   await board.sweep();
   await board.tick();
-  const second = board.writers().find((one) => one.mode === "migrate" && one.phase === "running")!;
+  const second = present(board.writers().find((one) => one.mode === "migrate" && one.phase === "running"), "the running migration run of the board");
   assert.deepEqual(second.checks, ["A11-225#1"], "the second pass is for the check the first left");
   await board.answers(second.id, { kind: "migrated", checks: [{ id: "A11-225#1", runner: "board", evidence: "x" }] });
   assert.match(board.run(second.id).failure ?? "", /is the board's and its observe spec is missing/, "a bad entry refuses the whole outcome");
@@ -287,7 +288,7 @@ test("A11-302: a verifier run that ended for the board's own reasons (no agent s
 });
 
 function finishQueuedRunWith(board: ReturnType<typeof world>, failure: string): void {
-  const live = board.writers().find((one) => one.phase === "queued")!;
+  const live = present(board.writers().find((one) => one.phase === "queued"), "the queued run on the board");
   board.store.set({ ...board.store.get(), writers: board.writers().map((one) => (one.id === live.id ? { ...one, phase: "finished" as const, finishedAt: 10 * HOUR, failure, ...(!failure.startsWith("herdr") && { workspace: "w9" }) } : one)) });
 }
 
@@ -318,7 +319,7 @@ const DAY = 24 * HOUR;
 const held = (board: ReturnType<typeof world>) => board.writers().filter((run) => run.phase !== "finished").map((run) => run.checks);
 /** The verifier run of `checkId` on `board` answers passed, so its place is free at the next sweep. */
 async function finishRun(board: ReturnType<typeof world>, checkId: string) {
-  const run = board.writers().find((one) => one.phase !== "finished" && one.checks?.includes(checkId))!;
+  const run = present(board.writers().find((one) => one.phase !== "finished" && one.checks?.includes(checkId)), "the unfinished check run of that check");
   await board.answers(run.id, { kind: "passed", evidence: "seen" });
 }
 

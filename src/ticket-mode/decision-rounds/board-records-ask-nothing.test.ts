@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
@@ -44,12 +45,12 @@ async function approvedRun() {
   const dependencies = mcpDependenciesOf(board as unknown as Board);
   const send = async (operation: "arm" | "disarm", body: Record<string, unknown>): Promise<void> => {
     const path = `/api/pulls/${operation}`;
-    const [status, answer] = (await mcpRoutes(dependencies, { method: "POST", path, body: { pull: run.url, confirm: true, ...body } }))!;
+    const [status, answer] = present(await mcpRoutes(dependencies, { method: "POST", path, body: { pull: run.url, confirm: true, ...body } }), "the answer to the arm or disarm request");
     assert.equal(status, 200, JSON.stringify(answer));
   };
   const description = async (): Promise<string> => {
     const ticket = await tracker.read(KEY);
-    return ticket!.description;
+    return present(ticket, "the tracker ticket read for the key").description;
   };
   return { ...run, tracker, description, arm: () => send("arm", { key: KEY }), disarm: (why: string) => send("disarm", { why }) };
 }
@@ -120,7 +121,7 @@ test("HEY-406: the line is still the board's when the tracker writes its address
 
 test("HEY-406: a disarm whose reason runs over two lines starts no round, and its own hold stays", async () => {
   const run = await approvedRun();
-  run.pull.record = { ...greenRecord(), merge: { ...greenRecord().merge!, armed: true, queued: true } };
+  run.pull.record = { ...greenRecord(), merge: { ...present(greenRecord().merge, "the merge state of the green record"), armed: true, queued: true } };
   await run.disarm("The release is being cut.\nArm it again after.");
   await sweeps(run);
   assert.equal(run.entry().phase, "finished");

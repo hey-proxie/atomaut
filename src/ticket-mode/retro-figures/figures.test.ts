@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { MergedPull } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
@@ -26,7 +27,7 @@ const pull = (number: number, more: Partial<MergedPull> = {}): MergedPull => ({
 });
 
 const outcome = (ticket: string, rounds: OutcomeRecord["rounds"]): OutcomeRecord =>
-  ({ v: 1, run: `${ticket}@1`, ticket, at: rounds.at(-1)!.endedAt, model: "opus", effort: "high", repos: ["app"], labels: [], rounds, final: "ready-pr", needsYou: 0, wallMs: 0, tokens: {} });
+  ({ v: 1, run: `${ticket}@1`, ticket, at: present(rounds.at(-1), "the last round of the outcome").endedAt, model: "opus", effort: "high", repos: ["app"], labels: [], rounds, final: "ready-pr", needsYou: 0, wallMs: 0, tokens: {} });
 
 const EVENTS: RetroEvent[] = [
   event("T-1", "queued", { at: at(25, "01:00") }), event("T-1", "started", { at: at(25, "01:30") }), event("T-1", "planned", { at: at(25, "01:50") }),
@@ -66,25 +67,26 @@ testEach("HEY-440: a time figure of section 1 from recorded runs", [
   { name: "last approval to merged", figure: "last approval to merged", minutes: 20, runs: [`${APP}#1`], leftOut: 0 },
   { name: "opened to merged", figure: "opened to merged", minutes: 60, runs: [`${APP}#1`], leftOut: 0 },
 ], ({ figure, minutes, runs, leftOut }) => {
-  const found = figureOf(answerOf(), figure)!;
+  const found = present(figureOf(answerOf(), figure), "the time figure named in the case");
   assert.deepEqual([found.median, found.count, found.runs, found.leftOut], [minutes * MINUTE, 1, runs, leftOut]);
 });
 
 test("HEY-440: waiting on files is the whole wait of each run held", () => {
-  const found = figureOf(answerOf(), "waiting on files", "(repository not known)")!;
+  const found = present(figureOf(answerOf(), "waiting on files", "(repository not known)"), "the waiting on files figure, repository not known");
   assert.equal(found.median, 120 * MINUTE);
-  assert.equal(figureOf(answerOf(), "waiting on files")!.median, 10 * MINUTE);
+  const appFilesWaitFigure = present(figureOf(answerOf(), "waiting on files"), "the waiting on files figure");
+  assert.equal(appFilesWaitFigure.median, 10 * MINUTE);
 });
 
 test("HEY-440: a pull request with no review or approval is left out of those figures, and counted as left out", () => {
   const answer = answerOf({ pulls: [{ repository: APP, pulls: [pull(1, { firstReviewAt: null, approvedAt: null })] }] });
-  for (const name of ["opened to first review", "last approval to merged"]) assert.deepEqual([figureOf(answer, name)!.count, figureOf(answer, name)!.leftOut], [0, 1]);
+  for (const name of ["opened to first review", "last approval to merged"]) assert.deepEqual([present(figureOf(answer, name), "the review or approval wait figure").count, present(figureOf(answer, name), "the review or approval wait figure").leftOut], [0, 1]);
 });
 
 test("HEY-440: a run with work in two repositories counts in both, and the answer says how many do", () => {
   const answer = answerOf({ record: { begun: at(20), events: EVENTS.map((each) => ({ ...each, repos: ["app", "web"] })) } });
-  assert.equal(figureOf(answer, "queued")!.count, 1);
-  assert.equal(figureOf(answer, "queued", WEB)!.count, 1);
+  assert.equal(present(figureOf(answer, "queued"), "the queued figure of the answer").count, 1);
+  assert.equal(present(figureOf(answer, "queued", WEB), "the queued figure for the web repository").count, 1);
   assert.equal(answer.inTwoRepositories, 3);
   assert.match(retroText(answer), /3 runs have work in two repositories/);
 });
@@ -98,10 +100,11 @@ test("HEY-440: the 9 in 10 value lies between the two nearest samples", () => {
 const BEFORE_AND_NOW = [{ repository: APP, pulls: [pull(1), pull(2, { openedAt: "2026-12-23T10:00:00Z", firstReviewAt: null, approvedAt: null, mergedAt: "2026-12-23T10:30:00Z" })] }];
 
 test("HEY-440: a figure shows the period before when that is covered, and says so when it is not", () => {
-  assert.deepEqual(figureOf(answerOf({ pulls: BEFORE_AND_NOW }), "opened to merged")!.before, { median: 30 * MINUTE, p9: 30 * MINUTE, count: 1 });
+  const openedToMergedFigure = present(figureOf(answerOf({ pulls: BEFORE_AND_NOW }), "opened to merged"), "the opened-to-merged figure over both periods");
+  assert.deepEqual(openedToMergedFigure.before, { median: 30 * MINUTE, p9: 30 * MINUTE, count: 1 });
   const uncovered = answerOf({ pulls: BEFORE_AND_NOW, pullsBeforeRead: false, record: { begun: at(25, "12:00"), events: EVENTS } });
-  assert.equal(figureOf(uncovered, "opened to merged")!.before, null);
-  assert.equal(figureOf(uncovered, "queued")!.before, null);
+  assert.equal(present(figureOf(uncovered, "opened to merged"), "the opened-to-merged figure of the uncovered answer").before, null);
+  assert.equal(present(figureOf(uncovered, "queued"), "the queued figure of the uncovered answer").before, null);
   assert.match(retroText(uncovered), /covers only from 2026-12-25; no earlier period to compare/);
 });
 
@@ -137,7 +140,7 @@ test("HEY-440: send-backs are counted by kind and reason, a record with no reaso
 });
 
 test("HEY-440: warnings are counted by kind, the stalls from the span records, and files by the hours waited, one with no record under its holder", () => {
-  const events = [...SOURCES.record!.events, event("T-1", "disk-search", { at: at(25) }), event("T-1", "held-prompt", { at: at(25) }), event("T-2", "command-stopped", { at: at(25) })];
+  const events = [...present(SOURCES.record, "the record source of the fixtures").events, event("T-1", "disk-search", { at: at(25) }), event("T-1", "held-prompt", { at: at(25) }), event("T-2", "command-stopped", { at: at(25) })];
   const stalls = [{ since: at(20), covered: [], open: { o: { id: "stall-2", label: "l", since: at(26), seen: at(26) } }, spans: [{ id: "stall-1", label: "l", since: at(25), until: at(25, "01:00") }] }];
   const answer = answerOf({ record: { begun: at(20), events }, stalls });
   assert.deepEqual(talliesOf(answer, "warning").map(({ name, count }) => [name, count]).toSorted((one, two) => String(one[0]).localeCompare(String(two[0]))), [["command stopped", 1], ["disk search", 1], ["held prompt", 1], ["stall", 2]]);
@@ -145,7 +148,7 @@ test("HEY-440: warnings are counted by kind, the stalls from the span records, a
 });
 
 test("HEY-440: every figure and count with a number has the runs behind it", () => {
-  const answer = answerOf({ sendBacks: [sendBack(1, "code")], removals: [removal(1, "manual")], record: { begun: at(20), events: [...SOURCES.record!.events, event("T-1", "disk-search", { at: at(25) })] } });
+  const answer = answerOf({ sendBacks: [sendBack(1, "code")], removals: [removal(1, "manual")], record: { begun: at(20), events: [...present(SOURCES.record, "the record source of the fixtures").events, event("T-1", "disk-search", { at: at(25) })] } });
   const figures = answer.time.flatMap((each) => each.figures).filter(({ count }) => count > 0);
   assert.ok(figures.length >= 9 && answer.tallies.length >= 5);
   for (const figure of figures) assert.ok(figure.runs.length > 0, figure.name);

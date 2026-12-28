@@ -15,6 +15,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
@@ -123,7 +124,7 @@ test("A11-154: Respond to review on a run that ended needs-human queues a round 
   assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").asked, context.entry("NBF-1").review, context.entry("NBF-1").session], ["queued", true, [approvedPr], "session-t-nbf-1"]);
   await context.pool.tick();
   assert.equal(context.entry("NBF-1").phase, "running", "and the round starts");
-  const start = context.fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start"))!;
+  const start = present(context.fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start")), "the last herdr start call");
   assert.deepEqual(start.slice(start.indexOf("--resume"), start.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"]);
 });
 

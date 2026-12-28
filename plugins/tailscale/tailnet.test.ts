@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { cachedTailnetName, parseServeStatus, parseStatus, pathState, portState, readTailnetName, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, tailnetHosts, tailnetOrigins, tailnetTerminal, TAILSCALE_MISSING } from "./tailnet.ts";
 import type { TailscaleResult } from "./tailnet.types.ts";
 
@@ -81,10 +82,14 @@ test("a Funnel flag that is not exactly false is read as Funnel on, so a malform
   const name = "agents.tail1234.ts.net";
   const web = { [`${name}:9443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:4748" } } } };
   const flagged = (flag: unknown) => parseServeStatus(JSON.stringify({ Web: web, AllowFunnel: { [`${name}:9443`]: flag } }));
-  assert.equal(portState(flagged(false)!, name, { port: 9443, local: 4748 }).funnel, false, "an explicit false is private");
-  assert.equal(portState(flagged(true)!, name, { port: 9443, local: 4748 }).funnel, true);
-  assert.equal(portState(flagged("yes")!, name, { port: 9443, local: 4748 }).funnel, true, "a flag that is some other value is on");
-  assert.equal(portState(flagged(null)!, name, { port: 9443, local: 4748 }).funnel, true, "a null flag is on");
+  const privateServeStatus = present(flagged(false), "the serve status with the funnel flag false");
+  assert.equal(portState(privateServeStatus, name, { port: 9443, local: 4748 }).funnel, false, "an explicit false is private");
+  const funnelledServeStatus = present(flagged(true), "the serve status with the funnel flag true");
+  assert.equal(portState(funnelledServeStatus, name, { port: 9443, local: 4748 }).funnel, true);
+  const textFlagServeStatus = present(flagged("yes"), "the serve status with the funnel flag yes");
+  assert.equal(portState(textFlagServeStatus, name, { port: 9443, local: 4748 }).funnel, true, "a flag that is some other value is on");
+  const nullFlagServeStatus = present(flagged(null), "the serve status with the funnel flag null");
+  assert.equal(portState(nullFlagServeStatus, name, { port: 9443, local: 4748 }).funnel, true, "a null flag is on");
 });
 
 test("the Host and Origin values the board answers to on the tailnet name the public port, and the bare name only at 443", () => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
@@ -150,8 +151,10 @@ test("A11-149: two pools against one fake pull request start one reviewer, and t
   await reviewNewHeads(poolA);
   assert.deepEqual(spawns, ["reviewer-7"], "one reviewer is started across both pools, however often each sweeps");
   assert.equal(github.statuses.length, 1, "one claim is on the head");
-  assert.match(pullReviewText(poolB.pullReads.get(PR_URL)!), /^not reviewed: another instance \(`pool-a`\) holds the review of .* at h1 since /, "the second pool says who holds it");
-  assert.equal(pullReviewText(poolA.pullReads.get(PR_URL)!), "reviewing", "the first pool shows its own reviewer");
+  const pullRequest = present(poolB.pullReads.get(PR_URL), "the pull request read by the second pool");
+  assert.match(pullReviewText(pullRequest), /^not reviewed: another instance \(`pool-a`\) holds the review of .* at h1 since /, "the second pool says who holds it");
+  const holdingPoolRead = present(poolA.pullReads.get(PR_URL), "the pull request read by the first pool");
+  assert.equal(pullReviewText(holdingPoolRead), "reviewing", "the first pool shows its own reviewer");
 });
 
 test("A11-149: a claim its instance never finished is held until the lease ends, then taken over, and the board says so", async () => {
@@ -165,9 +168,11 @@ test("A11-149: a claim its instance never finished is held until the lease ends,
   clock.now += 60_000;
   await reviewNewHeads(poolB);
   assert.deepEqual(spawns, ["reviewer-7", "reviewer-7"], "at the lease the claim is taken over, and pool-b starts its reviewer");
-  assert.equal(pullReviewText(poolB.pullReads.get(PR_URL)!), "reviewing (took over the claim of pool-a, 60 min old with no verdict)");
+  const takeoverRead = present(poolB.pullReads.get(PR_URL), "the pull request read by the second pool");
+  assert.equal(pullReviewText(takeoverRead), "reviewing (took over the claim of pool-a, 60 min old with no verdict)");
   await reviewNewHeads(poolB);
-  assert.equal(pullReviewText(poolB.pullReads.get(PR_URL)!), "reviewing (took over the claim of pool-a, 60 min old with no verdict)", "the board keeps saying so while the head is the same");
+  const laterSweepRead = present(poolB.pullReads.get(PR_URL), "the pull request read by the second pool");
+  assert.equal(pullReviewText(laterSweepRead), "reviewing (took over the claim of pool-a, 60 min old with no verdict)", "the board keeps saying so while the head is the same");
   assert.equal(spawns.length, 2, "and nothing else is started");
 });
 
@@ -176,11 +181,13 @@ test("A11-149: a reviewer that cannot start gives its claim up, so another insta
   const { clock, github, spawns, poolB } = twoPoolsOf(temporaryDirectory("review-claim-release-"));
   const refusing = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, root: temporaryDirectory("review-claim-refusing-"), refuseSpawn: "herdr refused to start the reviewer" });
   await reviewNewHeads(refusing);
-  assert.match(pullReviewText(refusing.pullReads.get(PR_URL)!), /herdr refused to start the reviewer/, "the refusal is said on the board");
+  const refusingPoolRead = present(refusing.pullReads.get(PR_URL), "the pull request read by the refusing pool");
+  assert.match(pullReviewText(refusingPoolRead), /herdr refused to start the reviewer/, "the refusal is said on the board");
   assert.equal(github.statuses.at(-1)?.description.startsWith("released by pool-a at "), true, "its claim is released on GitHub");
   await reviewNewHeads(poolB);
   assert.deepEqual(spawns, ["reviewer-7"], "the other instance starts its reviewer without waiting for the lease");
-  assert.equal(pullReviewText(poolB.pullReads.get(PR_URL)!), "reviewing");
+  const releasedHeadRead = present(poolB.pullReads.get(PR_URL), "the pull request read by the second pool");
+  assert.equal(pullReviewText(releasedHeadRead), "reviewing");
 });
 
 /** One pool on its own GitHub, whose statuses the first `hideForReads` reads after each write do not show, with the waits its port asks for; the gate is loaded first. */
@@ -201,7 +208,8 @@ test("HEY-337: a claim the first read back does not show and a later one does st
   assert.deepEqual(spawns, ["reviewer-7"]);
   assert.equal(github.state.writes.length, 1, "the claim alone is written");
   assert.deepEqual(waited, [500]);
-  assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "reviewing");
+  const startedRead = present(pool.pullReads.get(PR_URL), "the pull request read by the pool");
+  assert.equal(pullReviewText(startedRead), "reviewing");
 });
 
 test("HEY-337: another board's claim on the read back starts none, at once, although this board's own is not showing", async () => {
@@ -214,7 +222,8 @@ test("HEY-337: another board's claim on the read back starts none, at once, alth
   await reviewNewHeads(pool);
   assert.deepEqual(spawns, []);
   assert.deepEqual(waited, []);
-  assert.match(pullReviewText(pool.pullReads.get(PR_URL)!), /^not reviewed: another instance \(`pool-rival`\) holds the review/);
+  const rivalHeldRead = present(pool.pullReads.get(PR_URL), "the pull request read by the pool");
+  assert.match(pullReviewText(rivalHeldRead), /^not reviewed: another instance \(`pool-rival`\) holds the review/);
 });
 
 test("HEY-337: a claim that never shows starts none, is released and logged, and the next sweep starts one once a claim shows", async () => {
@@ -222,7 +231,7 @@ test("HEY-337: a claim that never shows starts none, is released and logged, and
   const lines = await logged(() => reviewNewHeads(pool));
   assert.deepEqual(spawns, []);
   assert.deepEqual(waited, [500, 1000, 2000, 2000]);
-  assert.match(github.statuses.at(-1)!.description, /^released by pool-a at /);
+  assert.match(present(github.statuses.at(-1), "the last claim status written on GitHub").description, /^released by pool-a at /);
   assert.ok(lines.some((line) => line.includes("the claim was not on the head after it was written, read back 5 times")), lines.join(""));
   github.state.hideForReads = 0;
   for (const written of github.statuses) written.hiddenReads = 0;
@@ -264,7 +273,8 @@ test("A11-172: a claim GitHub refuses is not recorded as started: the head is tr
   await reviewNewHeads(pool);
   assert.deepEqual(spawns, ["reviewer-7"], "and once GitHub takes the claim the reviewer starts");
   assert.equal(pool.reviewerStarted.has(key), true);
-  assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "reviewing");
+  const claimedRead = present(pool.pullReads.get(PR_URL), "the pull request read by the pool");
+  assert.equal(pullReviewText(claimedRead), "reviewing");
   assert.equal(claimWarningOf(pool), null, "and the warning is gone with the problem");
 });
 
@@ -274,7 +284,7 @@ test("A11-172: ticket:review starts a head the pool could not claim, once the cl
   const path = reviewerMemoryPath(join(root, "pool-a"));
   const command = async () => {
     const read = await github.host.readReviewState(PR_URL);
-    return await reviewOnDemand({ url: PR_URL, port: pool.reviewer!, readState: () => read, started: readReviewerMemory(path).memory.started, record: () => {} });
+    return await reviewOnDemand({ url: PR_URL, port: present(pool.reviewer, "the reviewer seat of the pool"), readState: () => read, started: readReviewerMemory(path).memory.started, record: () => {} });
   };
   const refused = await command();
   assert.equal(refused.code, 1);
@@ -290,7 +300,7 @@ test("A11-172: ticket:review starts a head the pool could not claim, once the cl
 test("A11-172: ticket:review says so when it starts a lone instance's reviewer without a claim", async () => {
   const { github, spawns, pool } = await refusedPoolOf({ rival: false });
   const read = await github.host.readReviewState(PR_URL);
-  const started = await reviewOnDemand({ url: PR_URL, port: pool.reviewer!, readState: () => read, started: new Set(), record: () => {} });
+  const started = await reviewOnDemand({ url: PR_URL, port: present(pool.reviewer, "the reviewer seat of the pool"), readState: () => read, started: new Set(), record: () => {} });
   assert.equal(started.code, 0, started.out);
   assert.match(started.out, /started reviewer-7 for .* at h1; started without a claim on GitHub, because no other instance is seen: gh: Resource not accessible by integration \(HTTP 403\); its verdict posts/);
   assert.deepEqual(spawns, ["reviewer-7"]);
@@ -299,9 +309,11 @@ test("A11-172: ticket:review says so when it starts a lone instance's reviewer w
 test("A11-172: a head that cannot be claimed shows on its pull request's line, and once as a board warning for every such pull request", async () => {
   const { pool } = await refusedPoolOf({ rival: true });
   await reviewNewHeads(pool);
-  assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "cannot claim for review: gh: Resource not accessible by integration (HTTP 403)");
+  const unclaimableRead = present(pool.pullReads.get(PR_URL), "the pull request read by the pool");
+  assert.equal(pullReviewText(unclaimableRead), "cannot claim for review: gh: Resource not accessible by integration (HTTP 403)");
   assert.equal(claimWarningOf(pool), "Reviews cannot be claimed on GitHub: gh: Resource not accessible by integration (HTTP 403) (1 pull request). Run atomaut doctor.");
-  assert.match(pullReviewText(pool.pullReads.get(`https://github.com/${REPO}/pull/8`)!), /^not reviewed: another instance \(`pool-rival`\) holds the review/, "a head another instance holds is not a claim problem");
+  const rivalHeldRead = present(pool.pullReads.get(`https://github.com/${REPO}/pull/8`), "the pool's read of pull request 8");
+  assert.match(pullReviewText(rivalHeldRead), /^not reviewed: another instance \(`pool-rival`\) holds the review/, "a head another instance holds is not a claim problem");
 });
 
 /** Runs `act` with the board's log (stderr) captured, and returns the lines it wrote. */
@@ -350,12 +362,14 @@ test("A11-172: a lone instance whose claim cannot be written starts the reviewer
   assert.equal(pool.reviewerStarted.has(key), true, "it is recorded as started, as any started reviewer is");
   const onDisk = readReviewerMemory(reviewerMemoryPath(join(root, "pool-a"))).memory.started;
   assert.equal(onDisk.has(key), true);
-  assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "reviewing without a claim: gh: Resource not accessible by integration (HTTP 403)");
+  const readAfterFirstSweep = present(pool.pullReads.get(PR_URL), "the pull request read by the pool");
+  assert.equal(pullReviewText(readAfterFirstSweep), "reviewing without a claim: gh: Resource not accessible by integration (HTTP 403)");
   assert.equal(claimWarningOf(pool), "Reviews start without a claim on GitHub: gh: Resource not accessible by integration (HTTP 403) (1 pull request); no other instance is seen. Run atomaut doctor.");
   assert.equal(github.statuses.length, 0, "nothing was written, so nothing is released");
   assert.equal(github.state.writes.every((write) => !write.includes("released by")), true);
   await reviewNewHeads(pool);
-  assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "reviewing without a claim: gh: Resource not accessible by integration (HTTP 403)", "later sweeps find it running and keep saying so");
+  const readAfterSecondSweep = present(pool.pullReads.get(PR_URL), "the pull request read by the pool");
+  assert.equal(pullReviewText(readAfterSecondSweep), "reviewing without a claim: gh: Resource not accessible by integration (HTTP 403)", "later sweeps find it running and keep saying so");
   assert.deepEqual(spawns, ["reviewer-7"], "and start nothing more");
 });
 
@@ -383,7 +397,8 @@ test("A11-172: an instance seen before a restart is still seen after it: the rec
   const restarted = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, root: first.root });
   await reviewNewHeads(restarted);
   assert.deepEqual(spawns, [], "the restarted instance remembers a second instance and starts no reviewer without a claim");
-  assert.equal(pullReviewText(restarted.pullReads.get(PR_URL)!), "cannot claim for review: gh: Resource not accessible by integration (HTTP 403)");
+  const restartedRead = present(restarted.pullReads.get(PR_URL), "the pull request read by the restarted pool");
+  assert.equal(pullReviewText(restartedRead), "cannot claim for review: gh: Resource not accessible by integration (HTTP 403)");
 });
 
 test("A11-172: a reviewer started without a claim is still said to be, after a restart, because why it has none is kept on disk", async () => {
@@ -396,7 +411,8 @@ test("A11-172: a reviewer started without a claim is still said to be, after a r
   const restarted = poolOf({ instance: "pool-a", github, status: first.status, spawns: first.spawns, clock: first.clock, root: first.root });
   await reviewNewHeads(restarted);
   assert.deepEqual(first.spawns, ["reviewer-7"], "nothing new is started");
-  assert.equal(pullReviewText(restarted.pullReads.get(PR_URL)!), `reviewing without a claim: gh: ${FORBIDDEN} (HTTP 403)`);
+  const restartedRead = present(restarted.pullReads.get(PR_URL), "the pull request read by the restarted pool");
+  assert.equal(pullReviewText(restartedRead), `reviewing without a claim: gh: ${FORBIDDEN} (HTTP 403)`);
   assert.match(claimWarningOf(restarted) ?? "", /^Reviews start without a claim on GitHub: /);
 });
 
@@ -405,7 +421,7 @@ test("A11-172: a head ticket:review started without a claim is said so on the bo
   const path = reviewerMemoryPath(join(root, "pool-a"));
   const other = poolOf({ instance: "pool-a", github, status, spawns, clock, root: temporaryDirectory("review-claim-hand-") });
   const read = await github.host.readReviewState(PR_URL);
-  const started = await reviewOnDemand({ url: PR_URL, port: other.reviewer!, readState: () => read, started: new Set(), record: (label, key, { head: at, unclaimed }) => {
+  const started = await reviewOnDemand({ url: PR_URL, port: present(other.reviewer, "the reviewer seat of the other pool"), readState: () => read, started: new Set(), record: (label, key, { head: at, unclaimed }) => {
     const latest = readReviewerMemory(path).memory;
     latest.started.add(key);
     latest.heads.set(label, at);
@@ -415,7 +431,8 @@ test("A11-172: a head ticket:review started without a claim is said so on the bo
   assert.equal(started.code, 0, started.out);
   await reviewNewHeads(pool);
   assert.deepEqual(spawns, ["reviewer-7"], "the pool adopts the start and starts no second reviewer");
-  assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), `reviewing without a claim: gh: ${FORBIDDEN} (HTTP 403)`);
+  const adoptedRead = present(pool.pullReads.get(PR_URL), "the pull request read by the pool");
+  assert.equal(pullReviewText(adoptedRead), `reviewing without a claim: gh: ${FORBIDDEN} (HTTP 403)`);
   assert.match(claimWarningOf(pool) ?? "", /^Reviews start without a claim on GitHub: /);
 });
 

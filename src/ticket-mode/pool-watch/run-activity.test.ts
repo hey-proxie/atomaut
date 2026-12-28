@@ -4,6 +4,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { runChangesRoute } from "../board-routes/run-changes-route.ts";
 import type { RunChangesRead } from "../board-routes/run-changes-route.types.ts";
 import { herdrName } from "../pool/pool.ts";
@@ -23,7 +24,7 @@ async function lastDone(ages: Readonly<Record<string, number>>) {
   clock.at = NOW;
   const session = join(made.root, "transcripts", "project", `session-${herdrName(KEY)}`);
   for (const [file, minutes] of Object.entries(ages)) writeAged(`${session}${file}`, new Date(NOW - minutes * MINUTE));
-  const [, read] = runChangesRoute({ now: () => NOW, queue: () => made.store.get(), transcriptAt: made.pool.transcriptAt }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: "0" }) })!;
+  const [, read] = present(runChangesRoute({ now: () => NOW, queue: () => made.store.get(), transcriptAt: made.pool.transcriptAt }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: "0" }) }), "the reply of the run-changes route");
   return (read as RunChangesRead).latest[KEY];
 }
 

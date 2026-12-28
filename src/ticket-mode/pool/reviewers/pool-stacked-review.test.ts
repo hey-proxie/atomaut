@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
@@ -32,7 +33,7 @@ async function stackedRun({ settled = true }: StackedRunOptions = {}) {
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * 60_000, outcome }] });
   const pool = fixture.restart({ codeHost: host, reviewer });
-  return { host, reviewer, pool, pull: host.pullAt(url)!, url };
+  return { host, reviewer, pool, pull: present(host.pullAt(url), "the pull request at the url"), url };
 }
 
 test("A11-370: a pull request stacked on another branch is reviewed once its own checks are green, as one based on main is", async () => {

@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
 import { MANAGER_SEATS } from "../decisions/decided-by.ts";
+import { present } from "../lib/present.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { applyBlocked, rulingOn } from "./blocked-application.ts";
@@ -30,7 +31,7 @@ function assertRefusedLabelWritesNothing(directory: string): void {
   const parsed = parse("blocked", "460", "why");
   assert.ok("declaration" in parsed);
   assert.throws(() => applyBlocked(parsed.declaration, { gh: NO_RUN, tracker: "a11ign/agent-org", answerPrefix: ANSWER_PREFIX, writer: fakeWriter([]) }), /403/);
-  assert.deepEqual([world.rows.get(460)!.labels, world.rows.get(460)!.comments], [[], []], "and nothing was labelled or posted on the row");
+  assert.deepEqual([present(world.rows.get(460), "the row numbered 460 in the tracker").labels, present(world.rows.get(460), "the row numbered 460 in the tracker").comments], [[], []], "and nothing was labelled or posted on the row");
   assert.deepEqual(readDeclarations(`${directory}/${WORKER_STATE_DIR}`)?.byClaimant.size, 0, "`main` writes only after the label stood, so nothing is on disk");
 }
 

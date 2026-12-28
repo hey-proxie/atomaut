@@ -15,6 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
@@ -118,7 +119,7 @@ const RETRY_SPENT = { retried: { failure: "earlier", at: 0 } };
 test("Publish starts one publish run in a folder of its own, on haiku at low effort, with the hook's mark naming the connectors only it may call", async () => {
   const { fakeHerdr, publish, pdir } = await publishing();
   assert.equal(publish.phase, "running", "it starts though workers are paused");
-  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start"))!;
+  const start = present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start")), "the herdr call starting the publish run");
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(tail[0], `Read ${pdir}/brief.md and follow it.`);
   assert.ok(tail.join(" ").includes("--model haiku --effort low"));
@@ -143,7 +144,7 @@ test("a publish run that writes published marks each run it posted Published, li
   assert.deepEqual(entry("NBF-1").published, { link: "https://x.slack.com/archives/C1/p1", at: 100 });
   assert.equal(runStatus(entry("NBF-1")), "published");
   assert.equal(store.get().publish?.phase, "finished");
-  assert.equal(closes(fakeHerdr, publish.workspace!), 1);
+  assert.equal(closes(fakeHerdr, present(publish.workspace, "the workspace of the publish run")), 1);
 });
 
 test("a publish run that fails leaves its runs Ready to merge and says why", async () => {
@@ -188,7 +189,7 @@ test("Respond to review resumes the worker, told a person asked it to answer the
   store.set(respond(store.get(), "NBF-1", { now: 300 }));
   fakeHerdr.calls.length = 0;
   await pool.tick();
-  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start"))!;
+  const start = present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start")), "the herdr call starting the publish run");
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(entry("NBF-1").phase, "running");
   assert.equal(tail[0], `A person asked you to answer the feedback on this ticket's pull requests. Read ${directory}/brief.md and follow it.`);
@@ -198,11 +199,11 @@ test("Respond to review resumes the worker, told a person asked it to answer the
 
 test("a publish run that never ends is failed after 30 minutes, so it does not hold its slot and every later Publish for ever", async () => {
   const { pool, status, entry, store, name, publish } = await publishing();
-  store.set({ ...store.get(), publish: { ...store.get().publish!, ...RETRY_SPENT } });
+  store.set({ ...store.get(), publish: { ...present(store.get().publish, "the publish record in the queue store"), ...RETRY_SPENT } });
   status.set(name, "idle");
   await pool.tick();
   assert.equal(store.get().publish?.phase, "running", "idle before it ever worked is not an end");
-  store.set({ ...store.get(), publish: { ...store.get().publish!, startedAt: 100 - 30 * 60_000 - 1 } });
+  store.set({ ...store.get(), publish: { ...present(store.get().publish, "the publish record in the queue store"), startedAt: 100 - 30 * 60_000 - 1 } });
   await pool.tick();
   assert.deepEqual([store.get().publish?.phase, store.get().publish?.failure], ["finished", "it did not finish within 30 minutes"]);
   assert.equal(runStatus(entry("NBF-1")), "ready-to-merge");
@@ -217,7 +218,7 @@ test("a publish run that stops without an outcome, or whose workspace is gone, f
   await stopped.pool.tick();
   assert.equal(stopped.store.get().publish?.failure, "it stopped without writing an outcome");
   const gone = await publishing();
-  gone.store.set({ ...gone.store.get(), publish: { ...gone.store.get().publish!, ...RETRY_SPENT } });
+  gone.store.set({ ...gone.store.get(), publish: { ...present(gone.store.get().publish, "the publish record of the workspace-gone run"), ...RETRY_SPENT } });
   gone.status.delete(gone.name);
   await gone.pool.tick();
   await gone.pool.tick();
@@ -242,11 +243,11 @@ test("with no tickets.publish, Publish starts no run and posts nothing: the requ
   const context = await readyRun(gh);
   const ready = readRatherReady(context.store.get());
   const queued = pauseQueue(queuePublish(ready, ["NBF-1"], { now: 300 }));
-  context.store.set({ ...queued, publish: { ...queued.publish!, ...RETRY_SPENT } });
+  context.store.set({ ...queued, publish: { ...present(queued.publish, "the publish record of the queued publish"), ...RETRY_SPENT } });
   context.fakeHerdr.calls.length = 0;
   gh.host.calls.length = 0;
   await context.pool.tick();
-  const publish = context.store.get().publish!;
+  const publish = present(context.store.get().publish, "the publish record in the fixture store");
   assert.match(publish.failure ?? "", /tickets\.publish/, "the failure names the setting");
   assert.equal(context.fakeHerdr.calls.some((commandArguments) => commandArguments.includes("start")), false, "no publish agent starts");
   const publishBriefPath = join(publishDirectory(context.settings, publish.id), "brief.md");

@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { emptyLedger, recordSettled, saveLedger } from "../ci-spend/ledger.ts";
@@ -32,7 +33,7 @@ const briefedTextsAt = (fields: Partial<Entry>, now: number) => cutAt(ended(fiel
 function ended(fields: Partial<Entry> = {}, runs: readonly BranchCiRun[] = [run(1), run(2)]): Queue {
   const entry: Partial<Entry> = { phase: "finished", trackerState: "completed", repos: ["r"], startedAt: START, ciSince: START, finishedAt: ENDED, outcome: { kind: "ready-pr", prs: [{ repo: "o/r", url: URL }] } as Entry["outcome"], pullStates: { [URL]: "merged" }, briefedAgainst: TEXT, ...fields };
   const queue = recordRuns(withFields(queueOf(KEY), KEY, entry), KEY, { read: runs, now: ENDED });
-  return { ...queue, ciSpend: { [KEY]: { ...queue.ciSpend![KEY], closedReadAt: ENDED } } };
+  return { ...queue, ciSpend: { [KEY]: { ...present(queue.ciSpend, "the CI spend of the queue")[KEY], closedReadAt: ENDED } } };
 }
 
 const ledgerOf = (queue: Queue): CiLedger => recordSettled(emptyLedger(START), Object.values(queue.ciSpend?.[KEY]?.runs ?? {}), ENDED);
@@ -64,7 +65,7 @@ for (const [why, fields] of STILL_READ) {
 
 test("HEY-274: jobs are kept until the closing read is made, and until the CI ledger has counted them", () => {
   const queue = ended();
-  const unread: Queue = { ...queue, ciSpend: { [KEY]: { ...queue.ciSpend![KEY], closedReadAt: undefined } } };
+  const unread: Queue = { ...queue, ciSpend: { [KEY]: { ...present(queue.ciSpend, "the CI spend of the queue")[KEY], closedReadAt: undefined } } };
   const unreadCut = cutAt(unread, LATER);
   assert.equal(jobsHeld(unreadCut), 2);
   const unledgeredCut = cutAt(queue, LATER, emptyLedger(START));
@@ -74,7 +75,7 @@ test("HEY-274: jobs are kept until the closing read is made, and until the CI le
 test("HEY-274: a run that never completed stays, and its commit, which the total has, is still one push", () => {
   const queue = ended({}, [run(1), run(2), run(3, { headSha: "sha-2", status: "in_progress" })]);
   const cut = cutAt(queue, LATER);
-  assert.deepEqual([Object.keys(cut.ciSpend![KEY].runs), viewOf(cut)], [["3"], viewOf(queue)]);
+  assert.deepEqual([Object.keys(present(cut.ciSpend, "the CI spend of the cut queue")[KEY].runs), viewOf(cut)], [["3"], viewOf(queue)]);
 });
 
 test("HEY-274: a new workflow run on a commit the total has is no new push", () => {
@@ -94,7 +95,8 @@ test("HEY-274: a host that tells no attempts has its re-runs counted by when the
   const cut = cutAt(ended({}, [run(1)]), LATER);
   const again = recordRuns(cut, KEY, { read: [run(1, { jobs: [minutesOf(5), minutesOf(3, LATER)] })], now: LATER });
   assert.equal(viewOf(again)?.ticket.weighted, 8);
-  assert.deepEqual(recordRuns(cut, KEY, { read: [run(1)], now: LATER }).ciSpend![KEY].runs, {}, "and a run with no new job adds nothing");
+  const spendWithNoNewJob = present(recordRuns(cut, KEY, { read: [run(1)], now: LATER }).ciSpend, "the CI spend after recording the re-run");
+  assert.deepEqual(spendWithNoNewJob[KEY].runs, {}, "and a run with no new job adds nothing");
 });
 
 test("HEY-274: after the total only new CI is added: a run it has adds nothing, a re-run of one its new jobs and no push, a new run all of it", () => {
@@ -104,7 +106,7 @@ test("HEY-274: after the total only new CI is added: a run it has adds nothing, 
   assert.deepEqual([...settledAttempts(again, KEY)], [[1, 1], [2, 2], [4, 1]]);
   const requeued = withFields(again, KEY, { ciSince: LATER });
   assert.deepEqual(viewOf(requeued)?.run, { pushes: 1, jobs: 1, weighted: 7 }, "a later run of the ticket has none of the total");
-  const settled = recordSettled(ledgerOf(ended()), Object.values(again.ciSpend![KEY].runs), LATER);
+  const settled = recordSettled(ledgerOf(ended()), Object.values(present(again.ciSpend, "the CI spend after the new run")[KEY].runs), LATER);
   const twice = cutAt(again, LATER + CLOSING_READS_MS, settled);
   assert.deepEqual([jobsHeld(twice), viewOf(twice)], [0, viewOf(again)], "and it is totalled in turn");
 });

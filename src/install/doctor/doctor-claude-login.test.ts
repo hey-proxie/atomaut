@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { claudeLoginCheck, claudeRows, claudeTokenCheck, LOGIN_EXPIRING_WITHIN_MS } from "./doctor-claude-login.ts";
 import type { TokenFile } from "./doctor-claude-login.types.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
@@ -68,7 +69,7 @@ const token = (file: TokenFile | null, platform: NodeJS.Platform = "linux") => c
 });
 
 test("HEY-120: a mode-600 claude.env of the user's that holds a CLAUDE_CODE_OAUTH_TOKEN line passes, and the row never says the token", () => {
-  const row = token({ text: `# the unattended token\nCLAUDE_CODE_OAUTH_TOKEN=${SECRET}\n` })!;
+  const row = present(token({ text: `# the unattended token\nCLAUDE_CODE_OAUTH_TOKEN=${SECRET}\n` }), "the token row of a seeded env file");
   assert.deepEqual([row.name, row.ok, row.warning, row.fix], ["claude token", true, undefined, null]);
   assert.ok(!JSON.stringify(row).includes(SECRET) && !row.detail.includes("sk-ant"), "the value is never in the row");
 });
@@ -76,11 +77,11 @@ test("HEY-120: a mode-600 claude.env of the user's that holds a CLAUDE_CODE_OAUT
 test("HEY-120: no file, a wrong mode, another owner, or no token line is a warning, never a failure, with the setup-token fix", () => {
   const cases: [string, Parameters<typeof token>[0]][] = [["does not exist", null], ["is mode 644, not 600", { text: `CLAUDE_CODE_OAUTH_TOKEN=${SECRET}\n`, mode: 0o644 }],
     ["is not owned by this user", { text: `CLAUDE_CODE_OAUTH_TOKEN=${SECRET}\n`, owned: false }], ["holds no CLAUDE_CODE_OAUTH_TOKEN= line", { text: `OTHER=${SECRET}\n  CLAUDE_CODE_OAUTH_TOKEN=${SECRET}\n` }]];
-  for (const [why, file] of cases) assertTokenWarning(token(file)!, why);
+  for (const [why, file] of cases) assertTokenWarning(present(token(file), "the token row for one of the bad files"), why);
 });
 
 test("HEY-120: a file that cannot be read has no token line, and there is no row on a machine the units are not systemd's", () => {
-  const unreadable = claudeTokenCheck({ platform: "linux", home: "/home/me", mode: () => 0o600, readFile: () => { throw new Error("EACCES"); } })!;
+  const unreadable = present(claudeTokenCheck({ platform: "linux", home: "/home/me", mode: () => 0o600, readFile: () => { throw new Error("EACCES"); } }), "the token check on an unreadable file");
   assert.deepEqual([unreadable.ok, unreadable.warning], [true, true]);
   assert.equal(token({ text: `CLAUDE_CODE_OAUTH_TOKEN=${SECRET}\n` }, "darwin"), null);
 });

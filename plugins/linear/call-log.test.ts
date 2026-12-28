@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { callLog, CALLS_FILE, describeCounts, isFlagged, readCounts, WINDOW_MS } from "./call-log.ts";
@@ -36,7 +37,7 @@ const pick = ({ calls, failures }: Pick<CallCounts, "calls" | "failures">) => ({
 /** The calls and failures a count file holds, read from `directory`. */
 const writtenCountsIn = (directory: string) => {
   const text = readFileSync(join(directory, CALLS_FILE), "utf8");
-  return pick(readCounts(text)!);
+  return pick(present(readCounts(text), "the linear call counts read from the file"));
 };
 
 test("the count is written to the state folder for doctor, a failure within a second of the last write waits for the next, and a state folder that cannot be written fails nothing", () => {

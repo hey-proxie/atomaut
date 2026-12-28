@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 
 import { createCodeHost as createGithubCodeHost } from "../../../../plugins/github/code-host/code-host.ts";
+import { present } from "../../../lib/present.ts";
 import { testEach } from "../../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { fakePluginDependencies } from "../../../plugins/fakes/dependencies.ts";
@@ -45,7 +46,8 @@ testEach("HEY-329: with 128 checks, the newest gate on page two decides whether 
 ], async ({ newest, starts }) => {
   await loadReviewerGate();
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false } });
-  const repository = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, programStandIns().originRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
+  const origins = await warmOrigins(fixture.settings.clones, programStandIns().originRun);
+  const repository = present(reviewedRepositoriesOf(fixture.settings.clones, origins).find((each) => each.endsWith("/nbl-ui-netbox")), "the reviewed nbl-ui-netbox repository path");
   const { url, codeHost } = hostOver(repository, pagesOf(newest));
   const reviewer = createFakeReviewer();
   await reviewer.load();

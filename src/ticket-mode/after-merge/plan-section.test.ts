@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
@@ -236,7 +237,7 @@ test("A11-302: both planner briefs carry the section's exact format and its work
 });
 
 test("A11-302: the brief's worked examples, written into a plan outside their fence, are a section the board takes, and each is a runner the board records", () => {
-  const example = AFTER_MERGE_CHECKS_FORMAT.split("```md\n").at(-1)!.split("\n```", 1)[0];
+  const example = present(AFTER_MERGE_CHECKS_FORMAT.split("```md\n").at(-1), "the last worked example of the brief").split("\n```", 1)[0];
   const lines = ["For a week after release, no run is lost in a restart.", "The next release's settings page shows the new field.", "Two recordings of the start page on the new release show no blank frame."];
   const ticket = ["Fix it.", "", "## Done-when", "", "### After merge", "", ...lines.map((line) => `* ${line}`), ""].join("\n");
   const plan = `# Plan\n\n${example}\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
@@ -346,4 +347,13 @@ test("HEY-470: both planner briefs name an example of each kind, and the step ca
   const batch = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/r", planDir: "/r/plan", clones: {}, run: "x" } as unknown as Parameters<typeof batchPlanBriefText>[0]);
   for (const brief of [single, batch]) for (const words of ["  - Runner: board\n  - Observe:", "  - Runner: agent\n  - Evidence:", "  - Runner: ticket\n  - Ticket: Record the start page twice on the new release", "a step of this ticket", "Reads: the recordings step 2 attaches"]) assert.ok(brief.includes(words), words);
   for (const words of ["- Ticket: <title of the work, one line, at most 80 characters>", "- Reads: <what the run reads, and why nothing has to change first>", "`Ticket:` and `Reads:` only when they apply"]) assert.ok(AFTER_MERGE_CHECKS_FORMAT.includes(words), words);
+});
+
+test("HEY-549: a labelled line the plan moves needs no runner bullet, and one neither moved nor listed is refused", () => {
+  const line = "After merge: a release lands.";
+  const described = ["## Done-when", "", "### Before merge", "", "* The tests pass.", `* ${line}`, ""].join("\n");
+  assert.equal(afterMergeChecksRefusal([NO_SECTION], described, [{ line, reason: "release", who: "Chairman session" }]), null);
+  assert.match(afterMergeChecksRefusal([NO_SECTION], described, []) ?? "", /"After merge: a release lands\." has no runner in the plan/);
+  assert.ok(AFTER_MERGE_CHECKS_RULE.includes("When the ticket has After-merge lines, under any heading"));
+  assert.ok(AFTER_MERGE_CHECKS_RULE.includes("A line labelled so needs no move"));
 });

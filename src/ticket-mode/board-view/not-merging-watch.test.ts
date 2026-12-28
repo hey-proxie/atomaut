@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { FakeClock } from "../../packaging/fixtures/fake-clock.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -68,7 +69,7 @@ test("A11-291: the watch says Approved, not merging after 15 minutes with the re
   const written = JSON.stringify(entry());
   await watchAt({ clock, pool }, 75);
   assert.equal(JSON.stringify(entry()), written, "a later watch finds the same state and rewrites nothing");
-  host.pullAt(PR)!.queue = { queued: true, removals: [] };
+  present(host.pullAt(PR), "the pull request the watch reads").queue = { queued: true, removals: [] };
   await pool.watchFeedback();
   assert.equal(entry().mergeNote, undefined, "the note goes");
   assert.equal(runStatus(entry()), "awaiting-review");
@@ -81,7 +82,7 @@ test("A11-291: a new head starts the count again, and the reason follows the rep
   await pool.watchFeedback();
   await watchAt({ clock, pool }, 20);
   assert.equal(entry().pullHeads?.[PR]?.notMerging, "auto-merge is not on for it, and it is not in the merge queue");
-  const pull = host.pullAt(PR)!;
+  const pull = present(host.pullAt(PR), "the pull request the watch reads");
   pull.head = "feedc0de0000";
   pull.reviews = [];
   pull.feedback = { reviewDecision: "approved", verdictAtHead: "approved", armed: true };
@@ -118,7 +119,7 @@ test("A11-291: a pull request that edits an arm workflow the repository already 
   assert.equal(edits.entry().mergeNote, undefined);
   assert.equal(runStatus(edits.entry()), "awaiting-review");
   const unapproved = approvedPool({ files: [ARM] });
-  unapproved.host.pullAt(PR)!.feedback = { reviewDecision: "review-required", verdictAtHead: "none" };
+  present(unapproved.host.pullAt(PR), "the pull request of the unapproved run").feedback = { reviewDecision: "review-required", verdictAtHead: "none" };
   await unapproved.pool.watchFeedback();
   assert.equal(unapproved.entry().mergeNote, undefined, "it waits for its review as any pull request does");
 });

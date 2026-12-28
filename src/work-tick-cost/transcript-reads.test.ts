@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { instanceCacheRead } from "../ticket-mode/seat-prompt/context-window.ts";
 import type { TranscriptFile } from "./transcript-reads.types.ts";
 
@@ -64,8 +65,8 @@ function transcriptRoot(files: TranscriptFile[]) {
   const whole: string[] = [];
   const heads: string[] = [];
   const reader = {
-    readText: (file: string) => { whole.push(file.split("/").pop()!); return readFileSync(file, "utf8"); },
-    readHead: (file: string) => { heads.push(file.split("/").pop()!); return readFileSync(file, "utf8").slice(0, 64 * 1024); },
+    readText: (file: string) => { whole.push(present(file.split("/").pop(), "the base name of the transcript file")); return readFileSync(file, "utf8"); },
+    readHead: (file: string) => { heads.push(present(file.split("/").pop(), "the base name of the transcript file")); return readFileSync(file, "utf8").slice(0, 64 * 1024); },
   };
   return { root, reader, whole, heads };
 }

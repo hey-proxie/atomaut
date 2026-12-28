@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { JOBS_ENV } from "./budget-arguments.ts";
 import { command, GB, serveOn, silentBoard } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
@@ -125,7 +126,7 @@ test("HEY-467: a restarted board is told what command a lease holds", async () =
     await first.close();
     await serveOn(path, next);
     await until(() => next.desk.leases().length === 1);
-    assert.match(before!, /^\/work:\.:[0-9a-f]{16}$/);
+    assert.match(present(before, "the command the lease held before"), /^\/work:\.:[0-9a-f]{16}$/);
     assert.equal(next.desk.leases()[0].command, before);
     return 0;
   };

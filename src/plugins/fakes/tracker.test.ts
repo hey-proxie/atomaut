@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ContractError } from "../conformance/suite.ts";
 import { runTrackerConformance } from "../conformance/tracker.ts";
@@ -126,7 +127,7 @@ test("A11-207: a blocker's titles are optional: the fake gives a pull request's 
   fake.linkPull("FAKE-2", "https://github.com/a11ign/x/pull/2", "open");
   fake.linkPull("FAKE-3", "https://github.com/a11ign/x/pull/3", "open");
   const blockers = await fake.blockers(["FAKE-1"]);
-  const [titled, untitled] = blockers.get("FAKE-1")!;
+  const [titled, untitled] = present(blockers.get("FAKE-1"), "the blockers of the ticket FAKE-1");
   assert.deepEqual(titled.titles, { "https://github.com/a11ign/x/pull/1": "feat: x" }, "only the pull request linked with a title has one");
   assert.deepEqual(Object.keys(titled.pulls), ["https://github.com/a11ign/x/pull/1", "https://github.com/a11ign/x/pull/2"]);
   assert.equal("titles" in untitled, false, "a blocker none of whose pull requests has a title carries no titles");

@@ -403,6 +403,9 @@ export type Placed = Readonly<{ scope: string | null; unbrokenQuotas: Map<string
 /** The last of what a command printed, once it ended. */
 export type KeptOutput = () => Promise<string>;
 
+/** What is done with a run whose signal aborts before it ends. */
+export type OnAbort = () => void;
+
 /** A scoped command that ended, and what it printed. */
 export type ScopedEnd = Readonly<{ ended: Ended; output: KeptOutput }>;
 

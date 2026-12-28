@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import { readQueuedHead } from "../../merge-flow/merge-queue.ts";
 import { readApprovedUnqueued, unqueuedArguments } from "./unqueued.ts";
 import type { CheckListPage, CheckReadOptions, GhAnswer } from "./unqueued.types.ts";
@@ -13,12 +14,12 @@ const pull = ({ checks, hasNextPage }: CheckListPage) => ({
 
 const failedJobsOf = async (checks: Record<string, unknown>[], options?: CheckReadOptions) => {
   const read = await readApprovedUnqueued(["o/r"], async () => JSON.stringify({ data: { r0: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: [pull({ checks, hasNextPage: options?.hasNextPage ?? false })] } } } }));
-  return read![0].pulls![0].removal!.failedJobs;
+  return present(present(present(read, "the approved unqueued read of the repositories")[0].pulls, "the pull requests of the first repository")[0].removal, "the removal record of the first pull request").failedJobs;
 };
 
 test("HEY-396: repository names go to GraphQL as variables, never into the query", () => {
   const arguments_ = unqueuedArguments(["owner-one/repo-one", "owner-two/repo-two"]);
-  const query = arguments_.find((argument) => argument.startsWith("query="))!;
+  const query = present(arguments_.find((argument) => argument.startsWith("query=")), "the GraphQL query argument of the unqueued call");
   assert.doesNotMatch(query, /owner-one|repo-two/);
   assert.deepEqual(arguments_.filter((argument) => /^[on]\d=/.test(argument)), ["o0=owner-one", "n0=repo-one", "o1=owner-two", "n1=repo-two"]);
 });
@@ -45,7 +46,8 @@ test("HEY-396 (b): the head a merge group built is its commit's second parent, a
 
 const pageOf = (count: number) => {
   const names = Array.from({ length: count }, (_, at) => `o/r${at}`);
-  return Number(/pullRequests\(states: OPEN, first: (\d+)/.exec(unqueuedArguments(names)[3])![1]);
+  const pageSize = present(/pullRequests\(states: OPEN, first: (\d+)/.exec(unqueuedArguments(names)[3]), "the page size in the unqueued query");
+  return Number(pageSize[1]);
 };
 
 test("HEY-396: however many repositories, one query stays under GitHub's node limit by reading fewer of each", () => {

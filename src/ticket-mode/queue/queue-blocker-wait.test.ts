@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { releasedNote, waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
@@ -24,11 +25,11 @@ function deadlocked(): Queue {
   return markRunning(markStarting(blockersRead, "A11-231", { now: 2 }), "A11-231", { workspace: "w1", pane: "w1:p1" });
 }
 
-const waiterOf = (queue: Queue) => queue.entries.find((entry) => entry.ticket.key === "A11-231")!;
+const waiterOf = (queue: Queue) => present(queue.entries.find((entry) => entry.ticket.key === "A11-231"), "the entry of A11-231 that waits");
 
 test("A11-272: the parked run is queued again with its session, plan and paths, without its workspace or its blockers, and the log says why", () => {
   const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, session: "session-1", now: 50 });
-  const entry = requeued.entries.find((entry) => entry.ticket.key === "A11-231")!;
+  const entry = present(requeued.entries.find((entry) => entry.ticket.key === "A11-231"), "the requeued entry of A11-231");
   assert.deepEqual([entry.phase, entry.session, entry.workspace, entry.blockers, entry.paths], ["queued", "session-1", undefined, undefined, FILES]);
   assert.deepEqual(entry.stoppedForBlocker, { at: 50, ...WAIT });
   assert.ok(doesResumeStoppedSession(entry));
@@ -43,7 +44,7 @@ test("A11-272: a run that is not live is left alone", () => {
 function assertDeadlockLetsGo(requeued: Queue, listed: readonly Blocker[]): void {
   const read = recordBlockers(requeued, new Map([["A11-231", listed]]));
   assert.deepEqual(nextStarts(read, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A11-229"]);
-  const waiter = read.entries.find((entry) => entry.ticket.key === "A11-231")!;
+  const waiter = present(read.entries.find((entry) => entry.ticket.key === "A11-231"), "the entry of A11-231 read back");
   assert.deepEqual(waitsOn(waiter, read.entries).map(({ key }) => key), ["A11-229"]);
   assert.equal(waitNote(waiter, read.entries), "Waits for A11-229 to be done: its worker waits on it");
 }
@@ -57,14 +58,15 @@ test("A11-272: a blocker it was stopped for is waited on until done, never stack
   const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, now: 50 });
   const pushed = recordBlockers(requeued, new Map([["A11-231", [{ key: "A11-229", state: "started", status: "In Progress", branch: "a11-229", head: "abc", pulls: { "https://github.com/a11ign/lab/pull/3": "open" } }]]]));
   const withRepository = { ...pushed, entries: pushed.entries.map((entry) => ({ ...entry, projectRepo: "a11ign/lab" })) };
-  const waiter = withRepository.entries.find((entry) => entry.ticket.key === "A11-231")!;
+  const waiter = present(withRepository.entries.find((entry) => entry.ticket.key === "A11-231"), "the entry of A11-231 with its repository");
   assert.deepEqual(waitsOn(waiter, withRepository.entries).map(({ key }) => key), ["A11-229"]);
 });
 
 test("A11-272: a ticket the tracker does not list lets go once its state, as read, is completed; before the list is read nothing is asked", () => {
   const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-500"], others: [], now: 50 });
-  const waiter = () => read.entries.find((entry) => entry.ticket.key === "A11-231")!;
-  assert.deepEqual(unlistedKeysDue(requeued.entries.find((entry) => entry.ticket.key === "A11-231")!, 100), [], "its blockers are not read yet");
+  const waiter = () => present(read.entries.find((entry) => entry.ticket.key === "A11-231"), "the entry of A11-231 read back");
+  const requeuedEntry = present(requeued.entries.find((entry) => entry.ticket.key === "A11-231"), "the requeued entry of A11-231");
+  assert.deepEqual(unlistedKeysDue(requeuedEntry, 100), [], "its blockers are not read yet");
   let read = recordBlockers(requeued, new Map([["A11-231", []]]));
   assert.deepEqual(unlistedKeysDue(waiter(), 100), ["A11-500"]);
   read = recordStoppedStates(read, "A11-231", { states: new Map([["A11-500", "started"]]), now: 100 });
@@ -85,7 +87,7 @@ test("A11-272: a ticket it was stopped for lets go only when the tracker reads i
   const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, now: 50 });
   const holds = (state: string) => {
     const read = recordBlockers(requeued, new Map([["A11-231", [{ key: "A11-229", state, status: state, pulls: { "https://github.com/a11ign/lab/pull/3": "merged" } }]]]));
-    return waitsOn(read.entries.find((entry) => entry.ticket.key === "A11-231")!, read.entries).length > 0;
+    return waitsOn(present(read.entries.find((entry) => entry.ticket.key === "A11-231"), "the entry of A11-231 read back"), read.entries).length > 0;
   };
   assert.deepEqual(["started", "completed", "canceled"].map(holds), [true, false, false]);
 });
@@ -93,10 +95,10 @@ test("A11-272: a ticket it was stopped for lets go only when the tracker reads i
 test("A11-272: its start drops the record, so the run it resumes holds nothing behind the ticket", () => {
   const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, now: 50 });
   const started = markStarting(requeued, "A11-231", { now: 60 });
-  assert.equal(started.entries.find((entry) => entry.ticket.key === "A11-231")!.stoppedForBlocker, undefined);
+  assert.equal(present(started.entries.find((entry) => entry.ticket.key === "A11-231"), "the entry of A11-231 after its start").stoppedForBlocker, undefined);
 });
 
-const waiterIn = (queue: Queue) => queue.entries.find((entry) => entry.ticket.key === "A11-231")!;
+const waiterIn = (queue: Queue) => present(queue.entries.find((entry) => entry.ticket.key === "A11-231"), "the entry of A11-231 that waits");
 const LISTED = { key: "A11-229", state: "unstarted", status: "Todo", pulls: {} };
 
 test("HEY-248: a released wait keeps its record with no keys, so the run still resumes its own session and holds nothing", () => {

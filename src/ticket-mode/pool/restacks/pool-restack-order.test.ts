@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { Release, StderrAct } from "../index.types.ts";
@@ -43,12 +44,12 @@ function conflictingStack(over: ConflictingStackOver = {}) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 1, { head: BOTTOM_BRANCH, state: "merged" });
   host.seedPull(REPOSITORY, 2, { head: NEXT_BRANCH, base: BOTTOM_BRANCH, feedback: { conflicting: true }, merge: { armed: false, mergeable: false } });
-  host.pullAt(NEXT)!.head = NEXT_HEAD;
+  present(host.pullAt(NEXT), "the pull request of the next stack member").head = NEXT_HEAD;
   host.branchUpdates.answers.set(NEXT, { kind: "conflict" });
   const fixture = poolFixture({ keys: ["A11-2"], now: () => NOW });
   fixture.store.set({ ...fixture.store.get(), entries: [bottomRun(), finishedRun(STACKED_ON_BOTTOM)] });
   const pool = fixture.restart({ codeHost: over.codeHost?.(host) ?? host });
-  const next = () => fixture.store.get().entries.find((entry) => entry.ticket.key === "A11-2")!;
+  const next = () => present(fixture.store.get().entries.find((entry) => entry.ticket.key === "A11-2"), "the queue entry of the A11-2 run");
   return { host, pool, next, store: fixture.store, entries: () => fixture.store.get().entries };
 }
 
@@ -81,7 +82,7 @@ test("A11-248: the watch restacks first, so the conflict round it starts is the 
   assert.equal(next().phase, "queued", "the run left finished for a round");
   assert.equal(next().rounds, 0, "a conflict round is no round of the board's own (A11-374)");
   assert.equal(next().conflictRounds?.[NEXT], 1, "and it is exactly one conflict round");
-  const feedback = next().feedback!;
+  const feedback = present(next().feedback, "the feedback of the A11-2 run");
   assert.match(feedback, new RegExp(`${NEXT} conflicts with its base branch main`));
   assert.match(feedback, /A11-2 is stacked on A11-1; its pull request #1 \(.*\) merged into `main`/, "the stack and the merged member are named");
   assert.equal(feedback.split("\n").filter((line) => line.includes("conflicts with its base branch")).length, 1, "and the conflict is named once, by no second plain round");

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -125,7 +126,7 @@ function board(labels: string[], { state = "OPEN", dropAdds = false }: BoardOpti
   host.rowsWorld.claim.dropAdds = dropAdds;
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
-  const held = host.rowsWorld.rows.get(3643)!;
+  const held = present(host.rowsWorld.rows.get(3643), "the held row numbered 3643");
   const edits = () => watched.calls.filter((call) => call.op === "editRowLabels").map((call) => ({ removed: call.request.remove as string[], added: call.request.add as string[] }));
   return { held, get edits() { return edits(); }, run: noGh };
 }

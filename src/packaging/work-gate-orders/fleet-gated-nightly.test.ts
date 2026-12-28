@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 
 import { pauseRefusal } from "../../accounts/account-limit.ts";
 import { herdrAgentName } from "../../agents/herdr-agents.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -17,7 +18,7 @@ import type { DefaultFiringOptions, SeatAllowance, StateDirectoryOptions } from 
 
 afterEach(() => forgetActivation());
 
-const standingComments = (world: ReturnType<typeof worldWith>) => world.rows.get(Number(STANDING_ROW))!.comments;
+const standingComments = (world: ReturnType<typeof worldWith>) => present(world.rows.get(Number(STANDING_ROW)), "the standing row of the fake world").comments;
 /** The fake code host in place with the standing row #914 and one open row per number in `gated` carrying the fleet-gated label. */
 function worldWith(gated: number[]) {
   const host = createFakeCodeHost();
@@ -97,7 +98,8 @@ test("MUTATION target: a refused read THROWS -- it must never be swallowed into 
  */
 function limitAsked(world: ReturnType<typeof worldWith>): number {
   fleetGatedRows();
-  return Number(/limit=(\d+)$/.exec(world.calls.at(-1)!)![1]);
+  const lastCall = present(world.calls.at(-1), "the last call the fake world saw");
+  return Number(present(/limit=(\d+)$/.exec(lastCall), "the limit in the last fleet call")[1]);
 }
 
 test("fleetGatedRows asks for more than the code host's own default page", () => {
@@ -151,7 +153,7 @@ test("performFiring posts the #914 comment AND wakes the session when rows are o
   assert.match(result.comment, /#1768/);
 
   assert.deepEqual(standingComments(world).map((comment) => comment.body), [result.comment], "the comment must actually be posted, not just computed, to #914, with the exact text");
-  assert.deepEqual(world.rows.get(1768)!.comments, [], "the firing comments on the standing row and on no other");
+  assert.deepEqual(present(world.rows.get(1768), "the open row numbered 1768").comments, [], "the firing comments on the standing row and on no other");
 
   const wakeCall = herdrCalls.find((c) => c.some((a) => a.includes(wakeText([{ number: 1768 }]))));
   assert.ok(wakeCall, "the wake must carry wakeText's exact text (inside the addressed brief, #2344), not a paraphrase");

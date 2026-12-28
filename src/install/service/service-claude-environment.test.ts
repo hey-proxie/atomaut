@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { CLAUDE_ENV_LINE, SERVICE_NAMES, type ServiceDependencies, type ServiceName, unitFor } from "../service.ts";
 
 function assertOneLineInService(name: "herdr" | "instance"): void {
-  const text = textOf(name, machine("linux"))!;
+  const text = present(textOf(name, machine("linux")), "the service unit text of the named board on linux");
   assert.equal(text.split("\n").filter((line) => line.startsWith("EnvironmentFile=")).length, 1, `${name}: one line`);
   assert.ok(text.indexOf(CLAUDE_ENV_LINE) < text.indexOf("[Install]") && text.indexOf(CLAUDE_ENV_LINE) > text.indexOf("[Service]"), `${name}: in its [Service] section`);
 }

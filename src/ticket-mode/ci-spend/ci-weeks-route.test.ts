@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { ReadBoard } from "../read-routes.types.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";
 import { localRoute } from "../request-thread.ts";
@@ -23,7 +24,7 @@ const day = (weighted: number): DayCi => ({ weighted, minutes: weighted, jobs: 1
  */
 async function answerOf(stateDirectory: string): Promise<[number, unknown]> {
   const board = { settings: { stateDir: stateDirectory }, now: () => NOW, store: { get: () => ({ entries: [] }) }, paths: {}, known: { tickets: new Map() } } as unknown as ReadBoard;
-  return (await localRoute(board, "GET", "/api/ci-weeks", { body: {} }))!;
+  return present(await localRoute(board, "GET", "/api/ci-weeks", { body: {} }), "the ci-weeks answer for the board");
 }
 
 /** What `use` makes of a state directory of its own. */

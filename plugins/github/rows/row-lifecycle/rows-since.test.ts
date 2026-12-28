@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import type { SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { RowNumberRead } from "./index.types.ts";
 import { parsePage, readRowsSince, readRowsSinceAsync } from "./rows-since.ts";
@@ -67,7 +68,7 @@ test("both refuse a window longer than its pages with the same error", async () 
 
 test("a window of exactly its five pages is read whole, 100 rows a page and by a connection, never a search; one row more is cut short", () => {
   const ask: SinceRead = { kind: "pullRequests", states: ["OPEN", "CLOSED", "MERGED"], orderBy: "CREATED_AT", repo: "o/r", select: "number title createdAt", since: "2026-09-08T00:00:00.000Z", maxPages: 5 };
-  const rowsOf = (count: number) => Array.from({ length: count }, (_, i) => ({ number: i + 1, createdAt: new Date(Date.parse(ask.since!) + (count - i) * 1000).toISOString() }));
+  const rowsOf = (count: number) => Array.from({ length: count }, (_, i) => ({ number: i + 1, createdAt: new Date(Date.parse(present(ask.since, "the since time of the paged read")) + (count - i) * 1000).toISOString() }));
   const asked: string[][] = [];
   const readWhole = readRowsSince({ ask, run: pagesOf(rowsOf(500), asked) }, { pool: POOL, WindowCutShort: CutShort });
   assert.equal(readWhole.length, 500, "the connection PROVES the window whole: its fifth page has no next one");

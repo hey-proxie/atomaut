@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { loadActive } from "../../src/plugins/active.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
@@ -17,7 +18,7 @@ test("the registry finds the plugin as the bundled exposure tailscale, from its 
 });
 
 test("the tailnet ports' entries name the services that read them: the page and the terminal, and not the instance", () => {
-  const plugin = pluginNamed(defaultCatalog(), "tailscale")!;
+  const plugin = present(pluginNamed(defaultCatalog(), "tailscale"), "the tailscale plugin in the catalog");
   for (const name of ["tailnetPorts", "tailnetPorts.ui", "tailnetPorts.terminal"]) assertReadByBothServices(plugin.settings[name].edit, name);
 });
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { fillCommand, pluginHealth, sectionHeader, sectionPlugins } from "./health.ts";
 import type { EnabledBlock, PluginHealth } from "./health.types.ts";
@@ -29,8 +30,8 @@ function healthOf(host: unknown, over: Partial<Parameters<typeof pluginHealth>[0
   return pluginHealth({ catalog, providers: resolveProviders(host, catalog), messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, messagingFailure: null, version: VERSION, ...over });
 }
 
-const concernOf = (health: PluginHealth, concern: string) => health.concerns.find((entry) => entry.concern === concern)!;
-const pluginOf = (health: PluginHealth, name: string) => health.concerns.flatMap((entry) => entry.plugins).find((entry) => entry.name === name)!;
+const concernOf = (health: PluginHealth, concern: string) => present(health.concerns.find((entry) => entry.concern === concern), "the health concern with the given name");
+const pluginOf = (health: PluginHealth, name: string) => present(health.concerns.flatMap((entry) => entry.plugins).find((entry) => entry.name === name), "the health entry of the named plugin");
 
 
 test("A11-163: the health lists every concern in the order tracker, code host, publisher, reviewer, exposure, messaging, and never a fake", () => {
@@ -112,7 +113,7 @@ test("A11-163: Install is offered on a bundled plugin that is not installed, and
 
 test("A11-445: a plugin whose every secret is a command offers no Install button, but the install command and the command for each secret", () => {
   const base = defaultCatalog();
-  const telegramOf = base.plugins.find(({ name }) => name === "telegram")!;
+  const telegramOf = present(base.plugins.find(({ name }) => name === "telegram"), "the telegram plugin of the default catalog");
   const commandOnly: CatalogPlugin = { ...telegramOf, settings: Object.fromEntries(Object.entries(telegramOf.settings).map(([name, entry]) => [name, { ...entry, enter: undefined, atInstall: undefined }])) };
   const health = healthOf(FRESH, { catalog: { ...base, plugins: base.plugins.map((plugin) => (plugin.name === "telegram" ? commandOnly : plugin)) } });
   const telegram = pluginOf(health, "telegram");
@@ -143,8 +144,8 @@ test("HEY-239: GitHub Issues, whose token has no field and is not asked at insta
 
 test("HEY-239: telegram offers Install with both files asked, with voice enabled, with voice disabled, and with no messaging plugin, on linux and darwin", () => {
   const asked = [
-    { setting: "tokenFile", suggested: "~/.config/agent-org/telegram-token", explanation: defaultCatalog().plugins.find(({ name }) => name === "telegram")!.settings.tokenFile.explanation },
-    { setting: "chairmanFile", suggested: "~/.config/agent-org/telegram-chairman.json", explanation: defaultCatalog().plugins.find(({ name }) => name === "telegram")!.settings.chairmanFile.explanation },
+    { setting: "tokenFile", suggested: "~/.config/agent-org/telegram-token", explanation: present(defaultCatalog().plugins.find(({ name }) => name === "telegram"), "the telegram plugin of the default catalog").settings.tokenFile.explanation },
+    { setting: "chairmanFile", suggested: "~/.config/agent-org/telegram-chairman.json", explanation: present(defaultCatalog().plugins.find(({ name }) => name === "telegram"), "the telegram plugin of the default catalog").settings.chairmanFile.explanation },
   ];
   const states: MessagingState[] = [NO_MESSAGING, { provider: "voice", enabled: true, settings: {} }, { provider: "voice", enabled: false, settings: {} }];
   const assertAsked = (platform: string, messaging: MessagingState) => {
@@ -164,7 +165,7 @@ test("HEY-308: slack that is not installed offers no Install, since only the per
 
 test("HEY-308: a plugin that offers Install stops offering it once a setting of its manifest declares a placeholder", () => {
   const base = defaultCatalog();
-  const telegramOf = base.plugins.find(({ name }) => name === "telegram")!;
+  const telegramOf = present(base.plugins.find(({ name }) => name === "telegram"), "the telegram plugin of the default catalog");
   const withPlaceholder: CatalogPlugin = { ...telegramOf, settings: { ...telegramOf.settings, announcementsFile: { ...telegramOf.settings.announcementsFile, placeholder: "<your file>" } } };
   const offered = (catalog = base) => pluginOf(healthOf(FRESH, { catalog }), "telegram").controls.offered;
   assert.equal(offered().includes("install"), true);
@@ -232,7 +233,7 @@ test("A11-163: a plugin whose create threw is failed with its own failing check'
 });
 
 test("A11-163: a plugin that implements a contract major this atomaut does not read is failed by name, and cannot be installed", () => {
-  const unread: CatalogPlugin = { ...defaultCatalog().plugins.find(({ name }) => name === "local")!, name: "far-future", contract: "2.0", dir: "/checkout/plugins/far-future", where: "bundled" };
+  const unread: CatalogPlugin = { ...present(defaultCatalog().plugins.find(({ name }) => name === "local"), "the local plugin of the default catalog"), name: "far-future", contract: "2.0", dir: "/checkout/plugins/far-future", where: "bundled" };
   const base = defaultCatalog();
   const catalog = { ...base, plugins: [...base.plugins, unread] };
   const health = healthOf(FRESH, { catalog });
