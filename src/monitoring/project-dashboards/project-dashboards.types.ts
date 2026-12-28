@@ -14,8 +14,9 @@ export type DashboardSeams = Readonly<{
   repositories: () => readonly string[];
   /** The single files `tickets.monitoring.dashboardFiles` names, in its order. */
   files: () => readonly DashboardFile[];
+  /** The time now, in ms. */
   now: () => number;
-  /** The code host, asked for only when a repository is named. */
+  /** The code host, asked for only when a repository or a file is named. */
   code: () => DashboardCode;
   say: (line: string) => void;
 }>;
