@@ -123,15 +123,15 @@ test("A11-175: a pull request without a Partial: step in its body is briefed as 
   });
 });
 
-test("A11-175: the unposted-verdict reprompt carries the step of the pull request too", async () => {
-  const prompts: (ReviewBrief | undefined)[] = [];
-  const port: ReviewerPort = { start: async () => ({ label: "reviewer-7" }), live: async () => false, ...idleTeardown, settled: async () => "ended", verdictFileOf: () => null, repostVerdict: async () => ({ posted: true }), reprompt: async (_ref, brief) => { prompts.push(brief); return { prompted: true }; } };
+test("A11-175: the fresh reviewer for an unposted verdict is told the step of the pull request too", async () => {
+  const briefs: (ReviewBrief | undefined)[] = [];
+  const port: ReviewerPort = { start: async (_ref, brief) => { briefs.push(brief); return { label: "reviewer-7" }; }, live: async () => false, ...idleTeardown, settled: async () => "ended", verdictFileOf: () => null, repostVerdict: async () => ({ posted: true }), reprompt: async () => ({ prompted: true }) };
   const context = await sweptWithPlan(port, { 1: feedbackPull({ body: PARTIAL_BODY }) }, STEPPED_PLAN);
   await context.pool.reviewNewHeads();
   await context.pool.reviewNewHeads();
-  assert.equal(prompts.length, 1, "a reviewer that ended without a verdict is prompted once");
-  assert.equal(prompts[0]?.step?.step, 3);
-  assert.ok(prompts[0]?.step?.section?.includes("Move the reviewer's GitHub calls"));
+  assert.equal(briefs.length, 2, "a reviewer that ended without a verdict is replaced once");
+  assert.equal(briefs[1]?.step?.step, 3);
+  assert.ok(briefs[1]?.step?.section?.includes("Move the reviewer's GitHub calls"));
 });
 
 test("A11-175: a queued run's plan is read with the paths of each step section, and a step the plan lists none for records none", async () => {

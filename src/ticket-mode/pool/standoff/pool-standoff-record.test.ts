@@ -32,9 +32,9 @@ test("A11-290: a re-review whose reviewer is still working, wrote nothing since 
   await pool.reviewNewHeads();
   assert.equal(logOf(fixture.store.get(), "NBF-1").filter((event) => event.kind === "rereview").length, 0, "the reviewer is still working");
   await refuseRereview(null);
-  assert.equal(logOf(fixture.store.get(), "NBF-1").filter((event) => event.kind === "rereview").length, 0, "it ended with no file: nothing to record, and the reprompt path is the first review's");
+  assert.equal(logOf(fixture.store.get(), "NBF-1").filter((event) => event.kind === "rereview").length, 0, "it ended with no file: nothing to record, and a fresh re-review stands in for it");
   assert.equal(host.comments.posted.length, 0);
-  assert.equal(reviewer.started.length, 2);
+  assert.equal(reviewer.started.length, 3);
   assert.equal(ref.head, HEAD);
 });
 

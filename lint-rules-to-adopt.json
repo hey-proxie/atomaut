@@ -1,8 +1,6 @@
 [
   "@typescript-eslint/no-explicit-any",
   "@typescript-eslint/no-non-null-assertion",
-  "@typescript-eslint/no-require-imports",
   "clean-code/filename-matches-module",
-  "clean-code/max-files-per-directory",
-  "unicorn/import-style"
+  "clean-code/max-files-per-directory"
 ]

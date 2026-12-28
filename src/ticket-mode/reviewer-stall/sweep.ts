@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The reviewers that have stalled while herdr calls them working (HEY-260), recovered every 30 seconds, and the first attempt at a verdict a finished one left unposted (HEY-443, `first-attempt.ts`). On 2026-12-22 a reviewer sat for 40 minutes retrying a model at capacity: the pool trusts herdr's status, and nothing read the pane.
+ * The reviewers that have stalled while herdr calls them working (HEY-260), recovered every 15 seconds, and the first attempt at a verdict a finished one left unposted (HEY-443, `first-attempt.ts`). On 2026-12-22 a reviewer sat for 40 minutes retrying a model at capacity: the pool trusts herdr's status, and nothing read the pane.
  *
  * Each head with a started reviewer is looked at under `oneLookAtATime`. `decide.ts` says what the look means; this module continues the reviewer (`ReviewerPort.nudge`), replaces it by the board's own restart (HEY-141),
  * which retires it first, so there are never two on one head and no verdict of a retired one is posted, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`).

@@ -17,10 +17,10 @@ export const FEEDBACK_MS = 180_000;
 export const REVIEW_START_MS = 60_000;
 
 /**
- * How often each started reviewer's pane is read, for a stall (HEY-260) and for a turn that ended with no verdict posted (HEY-443). The first attempt at that verdict comes at most 90 s after the end at this cadence, inside the 2 minutes.
+ * How often each started reviewer's pane is read, for a stall (HEY-260) and for a turn that ended with no verdict posted (HEY-443). The first attempt at that verdict comes within a minute of the end at this cadence (HEY-550): within 45 s, and within 60 s where a frozen working row is left on the pane.
  * `ATOMAUT_STALL_LOOK_MS` shortens it, as `ATOMAUT_FEEDBACK_MS` does the rest.
  */
-export const STALL_LOOK_MS = 30_000;
+export const STALL_LOOK_MS = 15_000;
 
 /**
  * The sweeps the server runs on the feedback cadence, each on its own timer (A11-106): one that throws is said, and the others still run on theirs.

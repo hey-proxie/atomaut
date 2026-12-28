@@ -42,7 +42,7 @@ export { verdictReader } from "./port/verdict-reader.ts";
  * `settings` is what the host file sets for it. `helpers` is what the port reads of the board and the gate, and `seams` what it runs through (`{}` for the gate's own).
  */
 export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams, settings: ReviewerSettings = {}): Required<ReviewerPort> {
-  const context: Context = { helpers, seams, settings, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map(), verdicts: verdictReader(seams.openFile) };
+  const context: Context = { helpers, seams, settings, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map(), frozenRows: new Map(), verdicts: verdictReader(seams.openFile) };
   return { ...reviewerReadsOf(context), ...reviewerCallsOf(context) };
 }
 

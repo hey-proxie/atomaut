@@ -73,7 +73,7 @@ for (const [which, reviews] of [["first review", []], ["re-review", BLOCKED]] as
     context.reviewerMemory.looks.set(KEY, { at: 10 } as never);
     Object.assign(context, { fit: { owed: new Set() } });
     const reviewer = { ...present(context.reviewer, "the reviewer of the pool context"), reprompt: async () => { prompted.push(URL); return { prompted: true as const }; } };
-    await attemptFirstPost({ ctx: context, reviewer, url: URL, state: { head: HEAD, reviews } as never });
+    await attemptFirstPost({ ctx: context, reviewer, url: URL, state: { head: HEAD, reviews } as never }, {});
     assert.deepEqual(prompted, []);
     assert.deepEqual(context.reviewerReposts.get(KEY), { attempts: 1 });
   });
