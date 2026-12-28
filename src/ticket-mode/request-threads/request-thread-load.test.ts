@@ -52,7 +52,7 @@ async function assertHeldBoardThreadAnswers(instance: Throwaway): Promise<void> 
 async function assertRoundsAnsweredWhileHeld(port: number, holdLog: string, healths: Health[]): Promise<void> {
   const heldAt = Date.now();
   for (let round = 0; round < ROUNDS; round += 1) await assertRoundAnswered({ port, holdLog, round, healths });
-  assert.ok(Date.now() - heldAt < HELD_CALL_LIMIT_MS, `the reads took ${Date.now() - heldAt} ms, longer than the tick lets the held call run`);
+  assert.ok(Date.now() - heldAt < HELD_CALL_LIMIT_MS, `the reads took ${Date.now() - heldAt} ms, longer than the held call may run`);
 }
 
 async function assertRoundAnswered({ port, holdLog, round, healths }: RoundAnswerOptions): Promise<void> {
