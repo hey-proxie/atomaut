@@ -168,7 +168,7 @@ function describe(options: Options, place: Place, seams: Seams): void {
   const configs = options.tunnelTo === null ? "vector.yaml" : "vector.yaml, receive.yaml (the write-only door for the shipper)";
   const tunnel = options.tunnelTo === null ? [] : [`make ${join(place.sshDir, KEY_NAME)} if it is missing, and put the tunnel's script, SSH settings and pinned host key in ${place.dir}`];
   const release = options.role === "shipper" ? [`put the tunnel's release script in ${place.dir}`] : [];
-  const dashboards = options.role === "store" ? ["take the dashboards of the repositories tickets.monitoring.dashboards names"] : [];
+  const dashboards = options.role === "store" ? ["take the dashboards tickets.monitoring.dashboards and dashboardFiles name"] : [];
   const lines = [`put Vector ${VECTOR_VERSION} and ${configs} in ${place.dir}`, ...tunnel, ...release, ...store, ...dashboards, ...unitsOf(options).map((unit) => `install and start ${join(place.unitDir, unit)}`)];
   seams.say(["--dry-run: nothing was changed. It would:", ...lines.map((line) => `  ${line}`)].join("\n"));
 }

@@ -30,3 +30,16 @@ test("HEY-497: dashboards names repositories as owner/name, and is absent when i
   }
   assert.throws(() => monitoringOf({ dashboards: ["example/shop", "Example/Shop"] }), /twice/);
 });
+
+test("HEY-534: dashboardFiles names files by repository, path and an optional branch, and is absent when it is not set", () => {
+  const files = [{ repository: "example/shop", path: "grafana/a.json", branch: "release/1.x" }, { repository: "example/shop", path: "b.json" }];
+  assert.deepEqual(monitoringOf({ dashboardFiles: files })?.dashboardFiles, files);
+  assert.equal(Object.hasOwn(monitoringOf({}) ?? {}, "dashboardFiles"), false);
+  const entry = { repository: "example/shop", path: "a.json" };
+  const refused: readonly unknown[] = ["a.json", [null], [["a"]], ["a.json"], [{ path: "a.json" }], [{ repository: "example/shop" }], [{ ...entry, uid: "x" }], [{ ...entry, repository: "shop" }],
+    [{ ...entry, path: "a.yaml" }], [{ ...entry, path: "/a.json" }], [{ ...entry, path: "../a.json" }], [{ ...entry, path: "x/./a.json" }], [{ ...entry, path: "a b.json" }], [{ ...entry, path: "a.json?ref=x" }],
+    [{ ...entry, branch: "" }], [{ ...entry, branch: "a b" }], [{ ...entry, branch: 1 }]];
+  for (const value of refused) assert.throws(() => monitoringOf({ dashboardFiles: value }), /tickets\.monitoring\.dashboardFiles/, JSON.stringify(value));
+  assert.throws(() => monitoringOf({ dashboardFiles: [entry, { repository: "Example/Shop", path: "x/A.json" }] }), /one file name/);
+  assert.throws(() => monitoringOf({ dashboards: ["Example/Shop"], dashboardFiles: [entry] }), /in one of them/);
+});
