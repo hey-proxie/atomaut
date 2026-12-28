@@ -7,8 +7,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { assertSlotsFreed } from "../../suite-slots/slots-freed.test.support.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
-import { HOLDER_NAME, lockedSlots, WAITS_LOG, WAITING_PREFIX } from "../../suite-slots/suite-slot-record.ts";
+import { HOLDER_NAME, WAITS_LOG, WAITING_PREFIX } from "../../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
@@ -52,7 +53,7 @@ test("HEY-505: a slot whose holder has already ended is given up without waiting
   const given = { up: false };
   void release().then(() => { given.up = true; });
   await until("the slot to be given up", () => given.up);
-  assert.equal(lockedSlots(directory, [0, 1]), 0);
+  await assertSlotsFreed(directory, [0, 1]);
 });
 
 test("HEY-505: a run that had to wait for a slot is recorded in the waits log", { skip }, async () => {
