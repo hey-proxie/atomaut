@@ -14,7 +14,7 @@ const NUMBER_CHARS = 7;
 function mergeFiles(base: Files, ours: Files, theirs: Files): MergedFiles {
   const names = [...new Set([...Object.keys(ours), ...Object.keys(theirs)])].toSorted(compareCodeUnits);
   const conflicts = names.filter((name) => ours[name] !== theirs[name] && ours[name] !== base[name] && theirs[name] !== base[name]);
-  const files = Object.fromEntries(names.map((name) => [name, (ours[name] === base[name] ? theirs[name] : ours[name])!]));
+  const files = Object.fromEntries(names.map((name) => [name, (ours[name] === base[name] ? theirs[name] : ours[name])]));
   return { files, conflicts };
 }
 
@@ -31,7 +31,7 @@ class StackedRepository {
 
   readonly git: Git = async (_cwd, arguments_) => {
     const at = arguments_.findIndex((argument, index) => argument !== "-c" && arguments_[index - 1] !== "-c");
-    const command = this.commandNamed(arguments_[at]!);
+    const command = this.commandNamed(arguments_[at]);
     if (command === undefined) throw new Error(`the stacked repository stand-in does not know \`git ${arguments_.join(" ")}\``);
     return command(arguments_.slice(at + 1));
   };

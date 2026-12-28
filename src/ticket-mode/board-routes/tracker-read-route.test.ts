@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { trackerReadRoute } from "./tracker-read-route.ts";
 import type { TicketTextRead } from "./tracker-read-route.types.ts";
 

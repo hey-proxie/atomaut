@@ -1,5 +1,5 @@
 /** Each operation throws when `gh` refuses, unless its own comment says otherwise. */
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { CommandRun, MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { RepositoryArguments, RepositoryLimitArguments, RepositoryRowArguments } from "../index.types.ts";
 import type { AddLabelsToRowInArguments, BlockerRowOfArguments, BlockerRowOfResult, CollectRoadmapPageArguments, FileRowFromArgumentsArguments, RoadmapFieldOfArguments, RoadmapItemsOfArguments, SetBoardItemOptionArguments } from "./filing-rows.types.ts";

@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { pullReviewText, reviewerDialogLine } from "./pull-review-state.ts";
 import type { PullRead } from "./pull-review-state.types.ts";
-import { runStatus } from "./pull-status-and-notes.ts";
+import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "./reviewer-dialog-note.ts";
 import { reasonOf } from "./run-reason.ts";
 import { isStaleBlockNote } from "./stale-block.ts";
@@ -56,7 +56,7 @@ test("A11-221: the pull request's review line says the reviewer is stopped, ahea
 const REVIEWED_OUTCOME: Entry["outcome"] = { kind: "reviewed", prs: PRS };
 const finishedQueue = (outcome: Entry["outcome"] = REVIEWED_OUTCOME): Queue => {
   const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { choice: { model: "sonnet", effort: "high" }, now: 0 });
-  return finish(queue, "A11-203", { outcome: outcome!, now: 100 });
+  return finish(queue, "A11-203", { outcome: outcome, now: 100 });
 };
 const handedBackOf = (queue: Queue): string | undefined => queue.entries[0].handedBack;
 

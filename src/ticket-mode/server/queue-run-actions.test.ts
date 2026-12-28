@@ -217,15 +217,15 @@ test("A11-261: /api/queue sends each run's CI as figures and where the ticket st
   const ciSpend = { "NBF-1": { readAt: 1, runs: { 1: run(1, [job(["macos-14"], 6)]), 2: run(2, [job(["ubuntu-latest"], 5), job(["windows-latest"], 10)]) } } };
   served.store.set({ ...served.store.get(), ciSpend, entries: served.store.get().entries.map((entry) => ({ ...entry, ciSince: 0 })) });
   const [, queue] = await served.api("GET", "/api/queue", { body: {} }) as [number, CiQueueView];
-  assert.deepEqual(queue.entries[0]!.ci, { run: { pushes: 2, jobs: 3, weighted: 85 }, ticket: { pushes: 2, jobs: 3, weighted: 85 }, budget: 100, state: "ok" }, "60 for six macOS minutes, 20 for ten Windows ones, and 5 for the Linux ones");
+  assert.deepEqual(queue.entries[0].ci, { run: { pushes: 2, jobs: 3, weighted: 85 }, ticket: { pushes: 2, jobs: 3, weighted: 85 }, budget: 100, state: "ok" }, "60 for six macOS minutes, 20 for ten Windows ones, and 5 for the Linux ones");
   assert.equal(queue.ciSpend, undefined, "the workflow runs stay on the board");
   assert.ok(served.store.get().ciSpend !== undefined, "and the board keeps them");
   served.store.set({ ...served.store.get(), ciSpend: { "NBF-1": { ...ciSpend["NBF-1"], runs: { ...ciSpend["NBF-1"].runs, 3: run(3, [job(["macos-14"], 12)]) } } } });
   const [, over] = await served.api("GET", "/api/queue", { body: {} }) as [number, CiStateView];
-  assert.equal(over.entries[0]!.ci?.state, "held", "205 weighted minutes of a budget of 100");
+  assert.equal(over.entries[0].ci?.state, "held", "205 weighted minutes of a budget of 100");
   served.store.set({ ...served.store.get(), ciBudget: 1000 });
   const [, live] = await served.api("GET", "/api/queue", { body: {} }) as [number, CiBudgetView];
-  assert.deepEqual([live.entries[0]!.ci?.budget, live.entries[0]!.ci?.state, live.ciBudget], [1000, "ok", undefined], "HEY-122: the budget the sweep applied, not the one the board started with");
+  assert.deepEqual([live.entries[0].ci?.budget, live.entries[0].ci?.state, live.ciBudget], [1000, "ok", undefined], "HEY-122: the budget the sweep applied, not the one the board started with");
 });
 
 /** Each line written to stderr from now on, until the returned value is disposed of. */

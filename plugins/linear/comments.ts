@@ -3,7 +3,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import type { TicketComment, TicketComments } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketComment, TicketComments } from "../../src/plugins/contracts/tracker-records.types.ts";
 import type { Archivable, Claims, CommentCreateAnswer, CommentCreation, CommentLookup, CommentPage, CommentsCursor, IssueCommentsAnswer, IssueUnarchiveAnswer, IssueWithComments, TicketRef } from "./comments.types.ts";
 import { createOnce, eachIssue, issue, markedIfMissing, noSuchTicket, PAGE, query } from "./graphql-requests.ts";
 import type { Client } from "./index.types.ts";

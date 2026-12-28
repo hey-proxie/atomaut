@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
-import { retargetNote } from "../../board-view/pull-status-and-notes.ts";
+import { retargetNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { rebaseStacked, retargetStacked } from "../../pool-tracker/pool-tracker.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { stackedRepositoryStandIn } from "../fixtures/stacked-repository-stand-in.test.support.ts";

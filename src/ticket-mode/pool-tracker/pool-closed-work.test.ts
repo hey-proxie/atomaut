@@ -5,6 +5,8 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { CLOSED_PULLS_DIR, closedWorkComment, closedWorkMarkdown, COMMENT_FILES, recordName } from "../brief-text/closed-work.ts";
@@ -12,7 +14,6 @@ import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import type { AsyncStep } from "./index.types.ts";
 import type { WorldOverrides } from "./pool-closed-work.types.ts";
 
@@ -247,7 +248,7 @@ test("A11-249: a record file that is not a record is read again from the code ho
   writeFileSync(join(folderOf(made), "a11ign-announcement-emulator-14.json"), "{}\n");
   await made.pool.refreshTracker();
   assert.deepEqual([listed(made).length, recordOf(made).kind, recordOf(made).posted], [1, "unique", true]);
-  assert.ok(!listed(made)[0]!.text.includes("undefined"));
+  assert.ok(!listed(made)[0].text.includes("undefined"));
 });
 
 async function runWithStderrSaidTo(said: string[], run: AsyncStep): Promise<void> {

@@ -1,5 +1,5 @@
 import type { TrackedStatus } from "./dirty-recovery.ts";
-import type { WorktreeGit } from "./worktree-git.ts";
+import type { WorktreeGit } from "./index.types.ts";
 /** The git reader, the clock, and the primary checkout whose ignore rules decide what is work, for one entry's recovery. */
 export type RecoveryContext = { git: WorktreeGit; now: number; ignoreAuthority: string | null; };
 /** The branch, its head commit, its tracked status and the git reader, for recovering a branch's commits. */

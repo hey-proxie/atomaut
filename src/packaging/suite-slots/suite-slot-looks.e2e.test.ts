@@ -44,14 +44,14 @@ async function fullHost(): Promise<FullHost> {
   chmodSync(join(tools, "flock"), 0o755);
   const [first] = await Promise.all([0, 1].map((index) => holding(lockFileOf(directory, index))));
   const environment_ = { ...environment(directory), PATH: `${tools}:${process.env.PATH}` };
-  return { directory, env: environment_, calls: () => readFileSync(noted, "utf8").split("\n").filter(Boolean).length, free: () => void first!.kill("SIGKILL") };
+  return { directory, env: environment_, calls: () => readFileSync(noted, "utf8").split("\n").filter(Boolean).length, free: () => void first.kill("SIGKILL") };
 }
 
 /** A process that holds the lock of `file` as a slot's own holder does, the `flock` that took it ended. It has said that it holds it. */
 async function holding(file: string): Promise<ChildProcess> {
   const locker = spawn("sh", ["-c", 'exec 9>>"$0"; flock 9 && echo held && exec sleep 60', file], { stdio: ["ignore", "pipe", "ignore"] });
   started.push(locker);
-  await once(locker.stdout!, "data");
+  await once(locker.stdout, "data");
   return locker;
 }
 

@@ -59,7 +59,7 @@ test("HEY-467: a scope that failed under its cap is cleared and not said, and a 
   const under = await pass([scope(UNIT, { peakBytes: GB })]);
   assert.deepEqual([under.cleared.length, under.events.length, under.said], [1, 0, []]);
   const refused = await pass([scope(UNIT, { result: "timeout" })], { refuse: true });
-  assert.match(refused.said[0]!, /was not cleared \(refused\)/);
+  assert.match(refused.said[0], /was not cleared \(refused\)/);
 });
 
 test("HEY-467: a stop is found on the log of a ticket the queue no longer holds, and a live run with no log is logged", async () => {

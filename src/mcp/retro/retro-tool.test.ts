@@ -18,7 +18,7 @@ const WORDS = "Retro of 2026-12-25T00:00Z to 2026-12-27T00:00Z\nLeft the merge q
 
 const ROUTES = { [PATH]: ANSWER };
 
-const toolOf = (routes: Routes = ROUTES) => retroTools({ board: fakeBoard(routes), now: () => NOW })[0]!;
+const toolOf = (routes: Routes = ROUTES) => retroTools({ board: fakeBoard(routes), now: () => NOW })[0];
 
 async function textFrom(arguments_: Record<string, unknown>, routes: Routes = ROUTES): Promise<string> {
   const answered = await toolOf(routes).call(arguments_);

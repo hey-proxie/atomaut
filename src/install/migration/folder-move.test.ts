@@ -103,7 +103,7 @@ test("HEY-280: a host file that cannot be written moves no folder, and the next 
   chmodSync(host.hostPath, 0o400);
   host.update();
   assert.match(host.warned.join("\n"), /cannot be written/);
-  assert.equal(lstatSync(host.folders[0]!.old).isDirectory(), true);
+  assert.equal(lstatSync(host.folders[0].old).isDirectory(), true);
   chmodSync(host.hostPath, 0o600);
   host.update();
   for (const { old, next } of host.folders) assert.equal(readlinkSync(old), next);
@@ -112,11 +112,11 @@ test("HEY-280: a host file that cannot be written moves no folder, and the next 
 test("HEY-280: when the tool home's move was killed before its link, the host file is found again before a declared stateDir is judged", () => {
   const host = hostToMove("{}");
   const [home, state] = host.folders;
-  writeFileSync(host.hostPath, JSON.stringify({ stateDir: state!.old }));
-  symlinkSync(home!.next, `${home!.old}.moved-link`, "dir");
-  renameSync(home!.old, home!.next);
+  writeFileSync(host.hostPath, JSON.stringify({ stateDir: state.old }));
+  symlinkSync(home.next, `${home.old}.moved-link`, "dir");
+  renameSync(home.old, home.next);
   host.update();
-  assert.equal(readlinkSync(home!.old), home!.next);
-  assert.equal(lstatSync(state!.old).isDirectory(), true, "a declared state directory stays");
-  assert.equal(JSON.parse(readFileSync(host.hostPath, "utf8")).stateDir, state!.old);
+  assert.equal(readlinkSync(home.old), home.next);
+  assert.equal(lstatSync(state.old).isDirectory(), true, "a declared state directory stays");
+  assert.equal(JSON.parse(readFileSync(host.hostPath, "utf8")).stateDir, state.old);
 });

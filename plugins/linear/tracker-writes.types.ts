@@ -1,4 +1,4 @@
-import type { LinkKind } from "../../src/plugins/contracts/tracker.ts";
+import type { LinkKind } from "../../src/plugins/contracts/tracker-records.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 
 /** A create that is safe to try again: its mutation, whose input names an id of its own, what its answer made (null for none), and how the thing is asked for by that id. */

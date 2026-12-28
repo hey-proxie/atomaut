@@ -32,7 +32,7 @@ export async function ticketHoldFrom(environment: Record<string, string | undefi
  * @param environment the environment that names the host file
  */
 async function ticketSettingsIn(environment: Record<string, string | undefined>) {
-  const { readTicketSettings } = await import("../ticket-mode/settings/settings.ts");
+  const { readTicketSettings } = await import("../ticket-mode/settings/host-file-reading.ts");
   try {
     return { settings: readTicketSettings(environment) };
   } catch (error) {
@@ -58,7 +58,7 @@ export async function isOpenPrHoldOn(directory?: string): Promise<boolean> {
 
 /**
  * `machineryFlagOn(parseCanaryState(text), name)` from org-health.ts, written out here: org-health is a hub whose import graph reaches `gh`,
- * and the prune must not reach it for one flag (`host-units.ts`'s `ghSpawnReachedFrom` walks the closure). The test holds the two equal over
+ * and the prune must not reach it for one flag (`host-units/`'s `ghSpawnReachedFrom` walks the closure). The test holds the two equal over
  * the same texts. Absent or empty is OFF; a text that is not `{ flags, samples, memo }` throws; a flag is ON only when its record says `on: true`.
  *
  * @param text the canary state file's text, or null when it is absent

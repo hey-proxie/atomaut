@@ -7,8 +7,8 @@ import { basename, join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { RunFiling } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { RunFiling } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { fileRunTickets } from "./file.ts";
 import type { FiledTicket, FileRunOptions, TrackerOptions } from "./file.types.ts";

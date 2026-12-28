@@ -1,4 +1,4 @@
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 
 /** What the sweep has seen, by ticket key, each with the time (ms) it was first seen so: with an open blocker, and with all its blockers done and on no queue. */
 export type Seen = Readonly<{ blocked: Readonly<Record<string, number>>; idle: Readonly<Record<string, number>> }>;

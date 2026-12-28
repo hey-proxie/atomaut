@@ -11,7 +11,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { acceptancePathsReason, doesLoadTypeScriptThroughTsx, tsxAcceptanceReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { acceptancePathsReason } from "../../acceptance-commands/suite-and-checkout-commands/acceptance-path-existence.ts";
+import { doesLoadTypeScriptThroughTsx, tsxAcceptanceReason } from "../../acceptance-commands/suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
 import { checkBody } from "../../pulls/pr-open.ts";
 
 /** What the row names, and the spellings the 37 shipped files and the failed #844 carry. */

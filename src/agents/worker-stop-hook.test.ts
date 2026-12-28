@@ -10,13 +10,13 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
-import type { Gh } from "./worker-state.ts";
+import type { Gh } from "../worker-state/index.types.ts";
 import { HOST_FILE } from "./worker-stop-hook.test.support.ts";
 import type { BlockedCommentSeed, OperationHandler, PrsOverride, RowCommentSeed, Seams, StopPr, WrittenCount } from "./worker-stop-hook.types.ts";
 
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { WORKER_STATE_DIR, readDeclarations, writeDeclaration } = await import("./worker-state.ts");
+const { WORKER_STATE_DIR, readDeclarations, writeDeclaration } = await import("../worker-state/declaration-store.ts");
 const { ANSWER_PREFIX, SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
 const { MAX_REFUSALS, STOP_HOOK_BOUND_KIND, STOP_HOOK_DIR, claimedRowOf, main, pullsOfRepository, runHook } = await import("./worker-stop-hook.ts");
 const { forgetActivation, substituteCodeHost } = await import("../plugins/active.ts");

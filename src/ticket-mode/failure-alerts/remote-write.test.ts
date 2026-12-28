@@ -89,12 +89,12 @@ test("HEY-507: a store that is down is one error for the figures", async () => {
   const url = await downStore();
   const lines = await sendFiguresTwice(url);
   assert.equal(lines.length, 1);
-  assert.match(lines[0]!, /the board's figures could not be sent to .*ECONNREFUSED/);
+  assert.match(lines[0], /the board's figures could not be sent to .*ECONNREFUSED/);
 });
 
 test("HEY-507: a store that is down is one error for the counts", async () => {
   const url = await downStore();
   const lines = await sendCountsTwice(url);
   assert.equal(lines.length, 1);
-  assert.match(lines[0]!, /the board's counts could not be sent to .*ECONNREFUSED/);
+  assert.match(lines[0], /the board's counts could not be sent to .*ECONNREFUSED/);
 });

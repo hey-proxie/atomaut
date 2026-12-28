@@ -33,7 +33,7 @@ function commentOn(id: number, body: string) {
   const row = fakeRow(world, 546, { title: "the tracker" });
   row.comments.push({ id, body, createdAt: new Date(world.now()).toISOString() });
   world.rows.set(546, row);
-  return { world, comment: row.comments[0]!, written: () => watched.calls.filter(({ op }) => op === "editComment").map(({ request }) => ({ id: request.id, body: request.body })) };
+  return { world, comment: row.comments[0], written: () => watched.calls.filter(({ op }) => op === "editComment").map(({ request }) => ({ id: request.id, body: request.body })) };
 }
 
 test("a comment answer yields its body", () => {

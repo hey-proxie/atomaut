@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
@@ -15,8 +16,7 @@ import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { SENT_BACK_FILE } from "./pool-plan-send-back.ts";
 import type { PlanningHerdr, PlanningOptions, PlanningPlace, PlanningPoolParts, PlanningShape, PlanWriterParts, ReaderParts, ReleaseWaiter, SentBackFile } from "./pool-plan-send-back.types.ts";

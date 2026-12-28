@@ -15,7 +15,7 @@ const over = (statuses: Record<string, string | null>) => ({
   children: async () => [],
   read: async (path: string) => {
     if (path.endsWith("cgroup.procs")) return `${Object.keys(statuses).join("\n")}\n`;
-    const found = statuses[path.split("/", 3)[2]!];
+    const found = statuses[path.split("/", 3)[2]];
     if (found === null || found === undefined) throw new Error("ENOENT");
     return found;
   },

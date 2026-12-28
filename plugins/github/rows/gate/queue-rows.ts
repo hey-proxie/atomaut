@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ApiBudgetReading, CheckRunBrief, OpenPullRow, OriginPull, PullQueueNode } from "../../../../src/plugins/contracts/code-host-rows-queue.types.ts";
 import type { RowsHelpersOf, RowsRunners } from "../index.types.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";

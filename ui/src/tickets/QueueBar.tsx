@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { batchChoice, batchOverride, queueLabel } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { batchChoice, batchOverride, queueLabel } from "../../../src/ticket-mode/board-view/pull-status-and-notes/pick-and-queue-labels.ts";
 import { settingsSectionHref } from "../shell/routes.ts";
 import { OptionsIcon } from "./icons.tsx";
 import type { BarProps, ChoiceSelectProps, OptionsButtonProps, PopoverProps } from "./QueueBar.types.ts";

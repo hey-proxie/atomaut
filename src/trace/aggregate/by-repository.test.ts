@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { aggregate, renderAggregate } from "../aggregate.ts";
 import { AGENT_ORG, HELD_FROM, inRepository, NOW, present, pull, ROW_REPO, turn, WEEK_A } from "./aggregate-fixture.ts";
+import { renderAggregate } from "./render.ts";
+import { aggregate } from "./report.ts";
 
 test("BY REPOSITORY: a row is in the repository of its LAST merged pull request, each repository has its own rows, and one with no merged row prints nothing", () => {
   const pulls = [

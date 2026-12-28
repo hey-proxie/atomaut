@@ -38,8 +38,8 @@ test("HEY-141: a shell is moved into its scope, and its score raised to 500", as
   const host = fakeHost({ 10: inHerdr() });
   assert.equal(await scopeShell(host.seams, RUN), null);
   assert.deepEqual(host.calls, [startScopeArguments(SCOPE, 10)]);
-  assert.ok(host.processes[10]!.cgroup.endsWith(`/agent-org-runs.slice/${SCOPE}`));
-  assert.equal(host.processes[10]!.score, 500);
+  assert.ok(host.processes[10].cgroup.endsWith(`/agent-org-runs.slice/${SCOPE}`));
+  assert.equal(host.processes[10].score, 500);
 });
 
 test("HEY-141: what already runs under the shell is moved too, at every depth, and its score raised but never lowered", async () => {
@@ -54,7 +54,7 @@ test("HEY-141: a process already in a scope of its own keeps it", async () => {
   const own = "/user.slice/app.slice/run-u7.scope";
   const host = fakeHost({ 10: inHerdr(11), 11: { cgroup: own, score: 200, children: [] } });
   assert.equal(await scopeShell(host.seams, RUN), null);
-  assert.equal(host.processes[11]!.cgroup, own);
+  assert.equal(host.processes[11].cgroup, own);
   assert.equal(host.calls.length, 1, "no attach");
 });
 
@@ -73,7 +73,7 @@ test("HEY-143: a cap that cannot be lifted is said, and what was left outside st
   const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-HEY_141-7.scope";
   const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: inHerdr() }, { refuse: (commandArguments) => (commandArguments.includes("SetUnitProperties") ? "Access denied" : undefined) });
   assert.equal(await scopeShell(host.seams, RUN), "a memory cap of an earlier release may still be on the run's scope (Access denied)");
-  assert.equal(host.processes[11]!.cgroup.endsWith("/agent-org-run-HEY_141-7.scope"), true);
+  assert.equal(host.processes[11].cgroup.endsWith("/agent-org-run-HEY_141-7.scope"), true);
 });
 
 /** What is said of a shell in a run's scope whose cap lift is refused, when the manager answers `isLoaded`. */
@@ -92,7 +92,7 @@ test("HEY-141: a capping cut short is finished: what still runs in herdr's cgrou
   const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: inHerdr(12), 12: inHerdr() });
   assert.equal(await scopeShell(host.seams, RUN), null);
   assert.deepEqual(host.calls.slice(1).map((commandArguments) => [commandArguments[5], commandArguments[7], commandArguments.at(-1)]), [["AttachProcessesToUnit", "agent-org-run-HEY_141-7.scope", "11"], ["AttachProcessesToUnit", "agent-org-run-HEY_141-7.scope", "12"]]);
-  assert.deepEqual([host.processes[11]!.score, host.processes[12]!.score], [500, 500]);
+  assert.deepEqual([host.processes[11].score, host.processes[12].score], [500, 500]);
 });
 
 test("HEY-141: raising a pane raises its shell and all under it, and moves nothing", async () => {

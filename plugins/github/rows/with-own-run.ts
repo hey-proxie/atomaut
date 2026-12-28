@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { RunCarrying } from "./index.types.ts";
 import type { OwnRunRequest, RunRequestOperation } from "./with-own-run.types.ts";
 

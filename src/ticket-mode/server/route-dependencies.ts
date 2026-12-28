@@ -11,6 +11,7 @@ import { pageAddressOf } from "../board-routes/page-address-route.ts";
 import { readClaudeLimits } from "../claude-limits/reading.ts";
 import type { ReadWindows } from "../claude-limits/reading.types.ts";
 import { boardRecorderOf } from "../decisions/board-records.ts";
+import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { boardGuard } from "../missing-tickets/board.ts";
 import { forgetMissing } from "../missing-tickets/post.ts";
 import { messageOf } from "../pool/pool-state.ts";
@@ -26,7 +27,6 @@ import type { OwningBoardDependencies } from "../repo-holds/owning-board.types.t
 import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
 import { realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import { hostFilePath } from "../settings/settings.ts";
 import { hostTreeOf } from "../settings/unknown-settings.ts";
 import { runKnowledge } from "../settings-view/run-knowledge.ts";
 import type { View } from "../settings-view/settings-view.types.ts";

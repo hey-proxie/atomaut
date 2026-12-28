@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { ATTACH_TRIES, ATTACH_WAITS_MS } from "../outside-calls/attach-retry.ts";
@@ -18,8 +20,7 @@ import { enqueue, find } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { requeueFreshPlanner } from "./pool-replan-once.ts";
 import type { EntryChange, PlanningOptions } from "./pool-replan-once.types.ts";

@@ -1,5 +1,5 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { BoardDependencies, createBoard } from "../server.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 
 /** The options the fixture board is built with: its port, its tickets settings, its dependencies beside the fakes, and its tracker. */
 export type BoardFixtureOptions = { port?: number; ticketSettings?: Record<string, unknown>; extra?: Partial<BoardDependencies>; tracker?: TicketSource };

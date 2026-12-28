@@ -26,8 +26,8 @@ export function fakeHost(processes: Record<number, FakeProcess>, { refuse, isLoa
 function move(processes: Record<number, FakeProcess>, commandArguments: readonly string[]): void {
   if (commandArguments.includes("SetUnitProperties")) return;
   const start = commandArguments.indexOf("StartTransientUnit");
-  const scope = commandArguments[(start === -1 ? commandArguments.indexOf("AttachProcessesToUnit") : start) + 2]!;
-  const pid = start === -1 ? commandArguments.at(-1)! : commandArguments[commandArguments.indexOf("PIDs") + 3]!;
+  const scope = commandArguments[(start === -1 ? commandArguments.indexOf("AttachProcessesToUnit") : start) + 2];
+  const pid = start === -1 ? commandArguments.at(-1)! : commandArguments[commandArguments.indexOf("PIDs") + 3];
   processAt(processes, pid).cgroup = `${SLICE_CGROUP}/${scope}`;
 }
 
@@ -49,7 +49,7 @@ function procOf(processes: Record<number, FakeProcess>): Pick<ScopeSeams, "read"
 }
 
 /** The pid a `/proc` `path` is about. PURE. */
-const pidIn = (path: string): string => /^\/proc\/(\d+)\//.exec(path)![1]!;
+const pidIn = (path: string): string => /^\/proc\/(\d+)\//.exec(path)![1];
 
 /** The text of the `/proc` file at `path` for `process`: its cgroup, its children or else its score. PURE. */
 function fileOf(process: FakeProcess, path: string): string {

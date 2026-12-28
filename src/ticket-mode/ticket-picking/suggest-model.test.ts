@@ -4,9 +4,9 @@ import { dirname } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { kindOf, suggestionOf, suggestionView } from "./suggest-model.ts";
 import type { RunCounts, RunOf } from "./suggest-model.types.ts";
 
@@ -128,9 +128,9 @@ test("no outcome log yet suggests nothing", () => {
 test("the log is parsed again once it grows, so a run that ended since the last ask is counted", () => {
   const stateDirectory = temporaryDirectory("suggest-");
   const [first, second] = runs("sonnet", "medium", { passed: 2, failed: 0 });
-  appendOutcome(outcomesPath(stateDirectory), first!);
+  appendOutcome(outcomesPath(stateDirectory), first);
   const input = { stateDir: stateDirectory, tickets: [fullTicket(["dependency-update"])], clones: ["agent-org"], minSample: 1 };
   assert.equal(suggestionView(input).suggestion?.n, 1);
-  appendOutcome(outcomesPath(stateDirectory), second!);
+  appendOutcome(outcomesPath(stateDirectory), second);
   assert.equal(suggestionView(input).suggestion?.n, 2);
 });

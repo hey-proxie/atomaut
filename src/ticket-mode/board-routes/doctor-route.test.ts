@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { DoctorLine } from "../after-merge/observe.ts";
+import type { DoctorLine } from "../after-merge/observe/watch-model.types.ts";
 import { doctorRoute, sharedDoctor } from "./doctor-route.ts";
 import type { DoctorRead } from "./doctor-route.types.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
@@ -17,13 +17,13 @@ test("GET /api/doctor answers the lines, and a child that gave none is a 503 wit
 test("calls that overlap a running doctor wait for it, and a later call runs it again", async () => {
   let runs = 0;
   const runsOf = [Promise.withResolvers<DoctorRead>(), Promise.withResolvers<DoctorRead>()];
-  const doctor = sharedDoctor(() => { runs += 1; return runsOf[runs - 1]!.promise; });
+  const doctor = sharedDoctor(() => { runs += 1; return runsOf[runs - 1].promise; });
   const both = Promise.all([doctor(), doctor()]);
-  runsOf[0]!.resolve({ lines: LINES });
+  runsOf[0].resolve({ lines: LINES });
   assert.deepEqual(await both, [{ lines: LINES }, { lines: LINES }]);
   assert.equal(runs, 1);
   const third = doctor();
-  runsOf[1]!.resolve({ lines: [] });
+  runsOf[1].resolve({ lines: [] });
   assert.deepEqual(await third, { lines: [] });
   assert.equal(runs, 2);
 });

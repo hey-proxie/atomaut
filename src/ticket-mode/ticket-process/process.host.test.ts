@@ -203,7 +203,7 @@ test("HEY-261: of two starts of one name at once, one is refused, and the other 
   const ports = [await freePort(), await freePort()];
   const starts = await Promise.all(ports.map(startOn));
   assert.deepEqual(starts.map(({ code }) => code).toSorted((a, b) => a - b), [0, 1]);
-  const winner = ports[starts.findIndex(({ code }) => code === 0)]!;
+  const winner = ports[starts.findIndex(({ code }) => code === 0)];
   assert.match(await saidOf("list"), new RegExp(`^twice: running, port ${winner}, `, "m"));
   assert.notEqual(await pidOn(winner), null);
   assert.equal(await codeOf("stop", "twice"), 0);

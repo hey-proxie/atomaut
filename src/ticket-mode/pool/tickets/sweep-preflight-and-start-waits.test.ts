@@ -16,11 +16,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { withBoardRecord } from "../../decisions/board-records.ts";
 import { writerStatus } from "../../queue/queue-entries-and-outcomes.ts";
 import { shownWriter } from "../../queue-view/queue-view.ts";
 import { DECISIONS_FILE } from "../../run-filing/writer.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { WRITER_FILE } from "../../worker-files/worker-files.ts";
 import { feedbackPull, ghFor, readyPrRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { agentIs, approvedPr, PLANNER, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
@@ -263,7 +264,7 @@ test("HEY-406: a Grill writes its answers when all that changed while it ran is 
   fixture.store.set(withBoardRecord(fixture.store.get(), "NBF-1", "Arm it."));
   await grillEnds(fixture, { kind: "decided", ticket: "NBF-1" }, "## Decisions\n\n**Sort?** Yes.\n");
   assert.deepEqual([fixture.run().failure, fixture.written.length], [undefined, 1]);
-  assert.match(fixture.written[0]!.text.description!, /Arm it\.[\s\S]*\*\*Sort\?\*\* Yes\./, "the board's entry stays in the ticket");
+  assert.match(fixture.written[0].text.description!, /Arm it\.[\s\S]*\*\*Sort\?\*\* Yes\./, "the board's entry stays in the ticket");
   assert.equal("boardRecords" in shownWriter(fixture.run()), false, "the page is not sent the record");
 });
 

@@ -35,6 +35,9 @@ export const freeTokens = (ledger: Ledger, host: Pick<HostSample, "cores" | "ser
 export const tokensLeft = (ledger: Ledger, { cores, services }: Pick<HostSample, "cores" | "services">, runCores: number): number =>
   cores - runCores - serviceTokens(unleasedServices(ledger, services)) - ledger.reduce((sum, lease) => sum + lease.jobs, 0);
 
+/** The jobs a lease's memory was sized for: its `mostJobs`, else what it was `parked` with, else its `jobs`. The workers added to a wide one by its `elastic` record are none, or learning would take each to hold a job's memory (HEY-552). PURE. */
+export const sizedJobs = ({ mostJobs, parked, jobs, elastic }: Lease): number => (mostJobs ?? parked?.jobs ?? jobs) - (elastic?.added ?? 0);
+
 /** Whether `lease` is a wide one: its `elastic` record names its `workers` (HEY-528). PURE. */
 export const isWide = (lease: Pick<Lease, "elastic">): boolean => lease.elastic?.workers !== undefined;
 
@@ -78,7 +81,7 @@ export function scopeBytes(scope: string, { scopes }: Pick<HostSample, "scopes">
 /** The reserved memory of the leases of `ledger` with no scope of their own that their holders do not use yet in `sample`, each holder's together. PURE. */
 function unusedByHolders(ledger: Ledger, sample: HostSample): number {
   const holders = groupBy(ledger.filter((lease) => lease.scope === undefined), (lease) => lease.service ?? holderOf(lease));
-  return holders.values().reduce((sum, leases) => sum + unusedOf(leases, grownInto(ledger, sample, leases[0]!)), 0);
+  return holders.values().reduce((sum, leases) => sum + unusedOf(leases, grownInto(ledger, sample, leases[0])), 0);
 }
 
 /** What the holder of a lease of `ledger` uses now, by `sample`: the memory of its `service`, else the scopes of its run `unit`. PURE. */

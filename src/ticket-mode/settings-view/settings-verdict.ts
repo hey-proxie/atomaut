@@ -1,7 +1,7 @@
 // @ts-check
 import { dirname } from "node:path";
 
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { hasTicketOnlyShape } from "../settings/ticket-only-shape.ts";
 import type { FileRead, Json } from "./settings-verdict.types.ts";
 

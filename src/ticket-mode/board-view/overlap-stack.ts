@@ -5,7 +5,7 @@
 import { isLive, overlapHits } from "./overlap-hold.ts";
 import type { OverlapHit } from "./overlap-hold.types.ts";
 import type { OverlapStack, OverlapStackRecord } from "./overlap-stack.types.ts";
-import { stackBaseOf } from "./pull-status-and-notes.ts";
+import { stackBaseOf } from "./pull-status-and-notes/blocker-stacking.ts";
 import { pullsOf, type ViewBlocker, type ViewEntry } from "./view-types-and-filters.ts";
 import { repositoryOf } from "./waits-on.ts";
 

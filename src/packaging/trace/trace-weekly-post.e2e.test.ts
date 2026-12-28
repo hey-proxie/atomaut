@@ -4,7 +4,7 @@
  * The script is run for real, under bash, with a fake `gh` that records every comment it is asked to post and a fake `atomaut` that prints a
  * fixture report. The report lines that matter (`WEEK ...`, the GitHub footer) are COPIED from a real `trace -- --aggregate` run of 2026-10-05, so
  * the parser is tied to the format the tool prints and not to one this file made up.
- * Never import `host-units.ts` here: that would charge this file `History: full` (work-gate.test.ts, #2174).
+ * Never import `host-units/` here: that would charge this file `History: full` (work-gate.test.ts, #2174).
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -159,7 +159,7 @@ test("HEY-249: each pass runs under a lease of the host's memory, as one process
   const result = run({ reports: [report({ reported: WEEK_COMPLETE, unread: 0 })] });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.budget.length, 1);
-  assert.match(result.budget[0]!, /^budget run --name=trace-weekly --single --memory=\d+M -- atomaut trace -- --aggregate /);
+  assert.match(result.budget[0], /^budget run --name=trace-weekly --single --memory=\d+M -- atomaut trace -- --aggregate /);
 });
 
 function assertRefusedWithoutPosting(name: string, result: Run, message: RegExp): void {

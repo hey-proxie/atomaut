@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { readoptNote } from "../board-view/readopt-note.ts";
 import { clockOf } from "../board-view/update-banner.ts";
@@ -14,7 +15,6 @@ import { lostBeforeThisStart } from "../queue/queue-readopt.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { fakeHost } from "../run-scope/scope-fixture.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { ReadoptFixture } from "./pool-readopt.types.ts";
 

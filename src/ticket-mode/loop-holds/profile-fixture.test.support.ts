@@ -56,10 +56,10 @@ class MadeTree {
 
   #make(path: readonly string[]): number {
     const parent = this.nodeOf(path.slice(0, -1));
-    const [functionName, url, lineNumber] = FUNCTIONS[path.at(-1)!]!;
+    const [functionName, url, lineNumber] = FUNCTIONS[path.at(-1)!];
     const id = this.nodes.length + 1;
     this.nodes.push({ id, callFrame: { functionName, url, lineNumber }, children: [] });
-    this.nodes[parent - 1]!.children.push(id);
+    this.nodes[parent - 1].children.push(id);
     return id;
   }
 }

@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AnsweringRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { CiRunRead, EvalPullRead, EvalRowRead } from "../../../src/plugins/contracts/code-host-rows-plumbing.types.ts";
 import type { RefusedRunFailure, RepositoryArguments, RepositoryRowArguments, RowsHelpersOf, RowsRunners } from "./index.types.ts";

@@ -230,7 +230,7 @@ test("a stalled instance is restarted once, the restart is logged with its reaso
   assert.deepEqual([watched.restarts, watched.log], [[], []], "healthy: nothing restarted, nothing said");
   assert.equal(await actOf(watched.run), "restart");
   assert.deepEqual(watched.restarts, [NOON]);
-  assert.match(watched.log[0]!, /^watchdog: restarting the instance \(no-start\): 1 queued run could start, 1 slot is free, and nothing has started for 20\.0 min\. Restart 1 in all, 1 this hour$/);
+  assert.match(watched.log[0], /^watchdog: restarting the instance \(no-start\): 1 queued run could start, 1 slot is free, and nothing has started for 20\.0 min\. Restart 1 in all, 1 this hour$/);
   const record = readRecord(watched.recordPath);
   assert.equal(record.count, 1);
   assert.deepEqual(record.restarts.map(({ at, reason }) => [at, reason]), [[NOON, "no-start"]]);
@@ -244,8 +244,8 @@ test("more than 2 restarts in an hour is said in the log as a defect for the hou
   }
   assert.equal(watched.restarts.length, 3);
   assert.equal(watched.log.filter((line) => line.includes("asks for a defect ticket")).length, 1, "said at the third restart, not the second");
-  assert.match(watched.log[2]!, /Restart 3 in all, 3 this hour/);
-  assert.match(watched.log[3]!, /3 restarts this hour, so the board asks for a defect ticket for the hour/);
+  assert.match(watched.log[2], /Restart 3 in all, 3 this hour/);
+  assert.match(watched.log[3], /3 restarts this hour, so the board asks for a defect ticket for the hour/);
 });
 
 test("a restart the service manager refuses is said as an error and not counted, and the run fails", async () => {
@@ -273,10 +273,10 @@ test("a record that cannot be read is set aside, not written over: it is said as
   mkdirSync(dirname(watched.recordPath), { recursive: true });
   writeFileSync(watched.recordPath, "{ not json");
   assert.equal(await actOf(watched.run), "restart");
-  assert.match(watched.log[0]!, /^ERROR watchdog: .*; it is kept as .*watchdog\.json\.unreadable-2026-10-27T12-00-00-000Z, and restarts are counted from none$/);
+  assert.match(watched.log[0], /^ERROR watchdog: .*; it is kept as .*watchdog\.json\.unreadable-2026-10-27T12-00-00-000Z, and restarts are counted from none$/);
   const kept = readdirSync(dirname(watched.recordPath)).filter((name) => name.includes(".unreadable-"));
   assert.equal(kept.length, 1, "what the file held is kept");
-  const keptPath = join(dirname(watched.recordPath), kept[0]!);
+  const keptPath = join(dirname(watched.recordPath), kept[0]);
   assert.equal(readFileSync(keptPath, "utf8"), "{ not json");
   assert.equal(readRecord(watched.recordPath).count, 1);
 });
@@ -395,5 +395,5 @@ test("HEY-374: a settings refusal is one line and exit 2, which launchd does not
   const status = await main([], { readSettings: () => { throw new TicketSettingsRefusal("clones", "it is empty"); }, err: (line) => { said.push(line); } });
   assert.equal(status, 2);
   assert.equal(said.length, 1);
-  assert.match(said[0]!, /^atomaut ticket:watchdog: .*clones.*it is empty/);
+  assert.match(said[0], /^atomaut ticket:watchdog: .*clones.*it is empty/);
 });

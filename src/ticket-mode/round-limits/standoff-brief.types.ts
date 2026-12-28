@@ -1,5 +1,5 @@
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /** The ticket and the read of it that a stand-off round's heading is written from. */

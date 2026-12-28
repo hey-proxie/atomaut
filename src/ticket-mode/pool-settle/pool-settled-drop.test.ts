@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { CapturedAct, Restore } from "./pool-settled-drop.types.ts";
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */

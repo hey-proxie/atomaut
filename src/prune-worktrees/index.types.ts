@@ -103,7 +103,11 @@ export type TreeActs = {
   /** Takes the lock off the worktree at `path`. */
   unlockTree: (path: string) => void;
 };
-/** The git reader and actions one prune run uses: the repository reads, the tree reads and the tree actions. */
+/**
+ * The questions and acts the prune needs of git, named for what is asked. Answers are parsed facts, never git's text.
+ * A read that could not be made has an answer of its own (`"unknown"`, or `null` for the main line), never an empty one: "could not ask" is not "no".
+ * `worktree-git-cli.ts` asks git, `worktree-git-memory.ts` stands in for it in tests, and `worktree-git-contract-fixture.ts` holds both to the same answers.
+ */
 export type WorktreeGit = RepositoryReads & TreeReads & TreeActs;
 /** A commit in the memory repository: its parents, the files it holds and its patch. */
 export type MemoryCommit = { parents: string[]; files: Record<string, string>; patch: string; };

@@ -64,7 +64,7 @@ function fullMatch(pattern: string, value: string): boolean {
 }
 
 test("a11ign/a11ign#4199: the policy grants pull-request write, contents write and workflows write, and nothing else (A11-203 added `workflows: write`)", () => {
-  const permissions = withoutComments(policyText).split("permissions:", 2)[1]!.split("\n").map((line) => line.trim()).filter(Boolean);
+  const permissions = withoutComments(policyText).split("permissions:", 2)[1].split("\n").map((line) => line.trim()).filter(Boolean);
   assert.deepEqual(permissions, ["pull_requests: write", "contents: write", "workflows: write"]);
 });
 
@@ -114,7 +114,7 @@ testEach("a11ign/a11ign#4199: only arm-approved mints, for this identity; a pull
 ] as const, (expectation) => {
   const text = read(".github/workflows/auto-arm.yml");
   const code = withoutComments(text);
-  const jobs = code.split(/^jobs:\n/m, 2)[1]!.matchAll(/^ {2}([a-z-]+):\n/gm).map((m) => m[1]!).toArray();
+  const jobs = code.split(/^jobs:\n/m, 2)[1].matchAll(/^ {2}([a-z-]+):\n/gm).map((m) => m[1]).toArray();
   const mintingJobs = jobs.filter((name) => jobBlock(code, name).includes("uses: octo-sts/action@")).join(",");
   const sources = { text, code, mintingJobs };
   assert[expectation.expect](sources[expectation.source], expectation.pattern, expectation.message);

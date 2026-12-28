@@ -26,7 +26,7 @@ const MS_PER_SECOND = 1000;
 /** The names of `samples` whose last value is above 0: each is owed a 0 once it is gone. PURE. */
 export function sentNames(samples: readonly Sample[]): SentNames {
   const named = samples.filter(({ labels, value }) => labels.name !== undefined && value > 0);
-  return new Map(Map.groupBy(named, ({ labels }) => labels.__name__!).entries().map(([figure, own]) => [figure, own.map(({ labels }) => labels.name!)]));
+  return new Map(Map.groupBy(named, ({ labels }) => labels.__name__).entries().map(([figure, own]) => [figure, own.map(({ labels }) => labels.name)]));
 }
 
 /** The cores, memory and waits of `reads`, made with `sample`. PURE. */

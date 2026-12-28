@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { measureRepository } from "../../readings/dora.ts";
-import { primaryMilestoneRefusal } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { primaryMilestoneRefusal } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
 import { isShipped } from "../../trunk/release-behind-main.ts";
 import { productRegionsOf } from "../../work-gate/causes/rows-offer.ts";
 import { adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";

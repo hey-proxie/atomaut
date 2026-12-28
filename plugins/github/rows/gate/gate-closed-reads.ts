@@ -1,4 +1,4 @@
-import type { ClosedLabelledRow, RowsReadHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ClosedLabelledRow, RowsReadHelpers } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
 import type { ClosedClaimedRead, ClosedClaimedRowsArguments, ClosedLabelledRowsArguments, CrossReferencingPull, FailedCallDetail, IssueLabel, RestPageReader, RestReader } from "./gate-closed-reads.types.ts";
 import type { ReadAttempt } from "./gate-row-reads.types.ts";

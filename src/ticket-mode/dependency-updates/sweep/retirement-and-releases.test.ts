@@ -71,7 +71,7 @@ test("HEY-27: only failed pull-request keys of a listed repository are retired: 
   await running.sweep();
   running.host.pullAt(asked)!.state = "closed";
   await running.sweep();
-  assert.equal(running.state().tickets["o/r:@x/y@2"]!.state, "requested", "a run that has not ended is left to end");
+  assert.equal(running.state().tickets["o/r:@x/y@2"].state, "requested", "a run that has not ended is left to end");
 });
 
 test("a repository that could not be listed loses nothing", async () => {
@@ -108,7 +108,7 @@ test("an exhausted failure on an open pull request is asked once more in a newer
   const rig = exhaustedGroup();
   await rig.sweep();
   assert.equal(rig.writers().length, 1);
-  assert.deepEqual(rig.state().tickets["o/r#147@head-147"], { state: "requested", writerRun: rig.writers()[0]!.id, at: rig.clock.at, attempts: MAX_ATTEMPTS });
+  assert.deepEqual(rig.state().tickets["o/r#147@head-147"], { state: "requested", writerRun: rig.writers()[0].id, at: rig.clock.at, attempts: MAX_ATTEMPTS });
   assert.equal(rig.host.checksAndClaims.reruns.length, 0, "its failed jobs are not rerun again");
 });
 
@@ -158,7 +158,7 @@ test("HEY-27: a release that cannot be read asks nothing early: the daily rule a
   assert.equal(rig.writers().length, 1);
   rig.finish(0, []);
   await rig.sweep();
-  assert.ok(!Object.hasOwn(rig.state().tickets["o/r#147@head-147"]!, "release"), "and no release is recorded");
+  assert.ok(!Object.hasOwn(rig.state().tickets["o/r#147@head-147"], "release"), "and no release is recorded");
 });
 
 test("HEY-27: a sweep handed no release, as the board's is, runs on the tool version that is running", async () => {
@@ -172,7 +172,7 @@ test("HEY-27: a sweep handed no release, as the board's is, runs on the tool ver
   assert.equal(older.writers().length, 1);
   older.finish(0, []);
   await older.sweep();
-  const entry = older.state().tickets["o/r#147@head-147"]!;
+  const entry = older.state().tickets["o/r#147@head-147"];
   assert.equal(entry.state === "failed" ? entry.release : null, running);
 });
 
@@ -181,7 +181,7 @@ test("HEY-27: a re-ask whose run is no longer on the board records the release i
   await rig.filed(["A11-300"]);
   rig.store.set({ ...rig.store.get(), writers: rig.writers().slice(0, 1) });
   await rig.sweep();
-  const entry = rig.state().tickets["o/r:@x/y@2"]!;
+  const entry = rig.state().tickets["o/r:@x/y@2"];
   assert.equal(entry.state === "failed" ? entry.release : null, "v3.0.0");
 });
 

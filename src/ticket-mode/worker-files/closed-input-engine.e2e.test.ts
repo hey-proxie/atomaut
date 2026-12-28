@@ -13,7 +13,7 @@ import type { EngineCase, MessagesRequest, ReplyBlock, StandIn } from "./closed-
 import { workerSettings } from "./worker-files.ts";
 
 const SETTINGS = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" } }) as ClosingSettings;
-const CLOSING = SETTINGS.hooks.SessionStart[0]!.hooks[0]!;
+const CLOSING = SETTINGS.hooks.SessionStart[0].hooks[0];
 const SCRIPT = CLOSING.args.at(-1)!;
 
 /** HEY-429's shape: a `cat` nobody feeds, beside a heredoc, which is what left the input open. */

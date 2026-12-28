@@ -4,7 +4,10 @@ import { test } from "node:test";
 
 import type { DayCi } from "../ci-spend/ledger.types.ts";
 import { type CheckRecord, type ChecksFile, closeCheck } from "./checks.ts";
-import { describeObserve, type ObserveFacts, type ObserveSpec, parseObserve, watchedSources, watchWindows, windowEnd } from "./observe.ts";
+import { parseObserve } from "./observe/spec-parsing.ts";
+import { windowEnd } from "./observe/watch-model.ts";
+import type { ObserveFacts, ObserveSpec } from "./observe/watch-model.types.ts";
+import { describeObserve, watchedSources, watchWindows } from "./observe/window-steps.ts";
 import { afterMergeChecksRefusal, plannedChecks } from "./plan-section.ts";
 
 const HOUR = 3_600_000;
@@ -20,7 +23,7 @@ const spec = (window = "14d"): ObserveSpec => {
   return parsed;
 };
 
-const theCheck = (file: ChecksFile) => file.checks["HEY-26#1"]!;
+const theCheck = (file: ChecksFile) => file.checks["HEY-26#1"];
 
 /** The state and result of the check after its two weeks of `first` and `second` minutes ended. */
 function judged(second: number): unknown[] {

@@ -6,7 +6,9 @@ import { hostHistoryRows } from "../../install/doctor/doctor-host-history.ts";
 import type { HistoryEntry } from "../../install/host/host-check-history.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { doctorLineOf } from "./host-doctor.ts";
-import { type ObserveFacts, parseObserve, watchWindows } from "./observe.ts";
+import { parseObserve } from "./observe/spec-parsing.ts";
+import type { ObserveFacts } from "./observe/watch-model.types.ts";
+import { watchWindows } from "./observe/window-steps.ts";
 
 const DAY = 24 * 60 * 60_000;
 const BEGAN = Date.UTC(2026, 11, 20, 12, 0);
@@ -22,7 +24,7 @@ function throughTheWeek(entries: readonly HistoryEntry[]): CheckRecord {
   let file = historyCheck();
   for (const day of [1, 2, 3, 4, 5, 6, 7]) file = watchDay(file, entries, BEGAN + day * DAY);
   const after = file;
-  return after.checks["HEY-37#1"]!;
+  return after.checks["HEY-37#1"];
 }
 
 /**

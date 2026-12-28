@@ -53,10 +53,10 @@ test("HEY-285: a request whose retry the cap refused is listed, and a dismissed 
 
 test("HEY-285: an item whose run filed a ticket, or was asked again this way already, asks only for what is missing", () => {
   const [filed] = listed(run("w1", { tickets: [{ key: "A11-9", url: null, inPick: null }] }));
-  assert.match(filed!.reason, /It did file A11-9\. Request:/);
-  assert.match(filed!.act, /<only what is missing, from board_status\(request: <id>\)>/);
-  assert.doesNotMatch(filed!.act, /retry_of/);
-  assert.doesNotMatch(listed(run("w2", { capFree: true }))[0]!.act, /retry_of/);
+  assert.match(filed.reason, /It did file A11-9\. Request:/);
+  assert.match(filed.act, /<only what is missing, from board_status\(request: <id>\)>/);
+  assert.doesNotMatch(filed.act, /retry_of/);
+  assert.doesNotMatch(listed(run("w2", { capFree: true }))[0].act, /retry_of/);
 });
 
 test("HEY-285: requests with one cause are one item with a count and the list, and another cause is another item", () => {
@@ -65,10 +65,10 @@ test("HEY-285: requests with one cause are one item with a count and the list, a
     run("wmxyrri4z-retry", { request: "second", failure: "CreateIssue was refused for A11-22 after 4 tries", finishedAt: NOW - 900 }),
     run("w3", { failure: "it stopped without writing an outcome" }));
   assert.equal(items.length, 2);
-  assert.equal(items[0]!.reason, "2 new-ticket requests failed with one cause and nothing asks again: CreateIssue was refused for A11-1 after 3 tries. Requests: wmxyz2cjs-retry (first); wmxyrri4z-retry (second)");
-  assert.equal(items[0]!.since, NOW - 900);
-  assert.match(items[0]!.act, /dismiss\(requests: \["wmxyz2cjs-retry", "wmxyrri4z-retry"\], confirm: true\)$/);
-  assert.equal(items[1]!.target, "w3");
+  assert.equal(items[0].reason, "2 new-ticket requests failed with one cause and nothing asks again: CreateIssue was refused for A11-1 after 3 tries. Requests: wmxyz2cjs-retry (first); wmxyrri4z-retry (second)");
+  assert.equal(items[0].since, NOW - 900);
+  assert.match(items[0].act, /dismiss\(requests: \["wmxyz2cjs-retry", "wmxyrri4z-retry"\], confirm: true\)$/);
+  assert.equal(items[1].target, "w3");
 });
 
 test("HEY-285: a long request is cut, saying its full length and where the rest is; the failure stays on the reason's first line", () => {

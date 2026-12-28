@@ -174,7 +174,7 @@ test("#2127: the door's context prefix IS `attributionContext`'s -- the writer i
   const script = readFileSync(DOOR, "utf8");
   const declared = /^ATTRIBUTION_CONTEXT_PREFIX=(\S+)$/m.exec(script);
   assert.ok(declared, "the door must declare the prefix on one readable line");
-  assert.equal(declared![1], ATTRIBUTION_CONTEXT_PREFIX);
+  assert.equal(declared[1], ATTRIBUTION_CONTEXT_PREFIX);
   assert.ok(script.includes('-f "context=${ATTRIBUTION_CONTEXT_PREFIX}${session}"'),
     "the posted context must be built from that constant and the session, not spelled again");
   assert.equal(attributionContext("reviewer-2"), "review/reviewer-2");

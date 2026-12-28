@@ -354,12 +354,12 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       const { repository, branch } = probe.branchCi!;
       const runs = (await host.readBranchCi!(repository, branch, new Map()));
       expect(Array.isArray(runs) && runs.length > 0, `readBranchCi(${repository}, ${branch}) must read the runs on the branch`);
-      expect(runs!.every(isRunRead), "every run must read { id, headSha, createdAt, status: queued | in_progress | completed, jobs }");
-      expect(runs!.every((run) => run.jobs.every(isJobRead)), "every job must read { labels: strings, startedAt, completedAt }, each time an ISO time or null");
-      expect(runs!.some((run) => run.jobs.length > 0), "an unsettled run lists its jobs");
-      expect(runs!.every((run) => run.attempt === undefined || (Number.isSafeInteger(run.attempt) && run.attempt >= 1)), "a run's attempt, where it is reported, is a positive integer");
-      const settled = await host.readBranchCi!(repository, branch, new Map(runs!.map((run) => [run.id, run.attempt ?? 1])));
-      expect(Array.isArray(settled) && settled.length === runs!.length && settled.every((run) => run.jobs.length === 0), "a run the caller holds as settled comes back with no jobs: the host reads each completed run's jobs once");
+      expect(runs.every(isRunRead), "every run must read { id, headSha, createdAt, status: queued | in_progress | completed, jobs }");
+      expect(runs.every((run) => run.jobs.every(isJobRead)), "every job must read { labels: strings, startedAt, completedAt }, each time an ISO time or null");
+      expect(runs.some((run) => run.jobs.length > 0), "an unsettled run lists its jobs");
+      expect(runs.every((run) => run.attempt === undefined || (Number.isSafeInteger(run.attempt) && run.attempt >= 1)), "a run's attempt, where it is reported, is a positive integer");
+      const settled = await host.readBranchCi!(repository, branch, new Map(runs.map((run) => [run.id, run.attempt ?? 1])));
+      expect(Array.isArray(settled) && settled.length === runs.length && settled.every((run) => run.jobs.length === 0), "a run the caller holds as settled comes back with no jobs: the host reads each completed run's jobs once");
     },
   },
   "readBranchCi reads again a run whose listed attempt is newer than the one the caller holds": {
@@ -370,7 +370,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       const runs = (await host.readBranchCi!(repository, branch, new Map()))!;
       if (runs.every((run) => run.attempt === undefined)) return;
       const behind = await host.readBranchCi!(repository, branch, new Map(runs.map((run) => [run.id, (run.attempt ?? 1) - 1])));
-      expect(Array.isArray(behind) && behind.length === runs.length && behind.every((run, at) => run.status !== "completed" || run.jobs.length === runs[at]!.jobs.length), "a run listed at an attempt newer than the one the caller holds comes back with its jobs again: a re-run keeps the run's id");
+      expect(Array.isArray(behind) && behind.length === runs.length && behind.every((run, at) => run.status !== "completed" || run.jobs.length === runs[at].jobs.length), "a run listed at an attempt newer than the one the caller holds comes back with its jobs again: a re-run keeps the run's id");
     },
   },
   "pullsNaming answers null for a repository it cannot read": {
@@ -385,9 +385,9 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       const { key, repository, url, state } = probe.named!;
       const found = await host.pullsNaming!(key, [repository]);
       expect(Array.isArray(found), `pullsNaming(${key}, [${repository}]) must read a list`);
-      const pull = found!.find((candidate) => candidate.url === url);
+      const pull = found.find((candidate) => candidate.url === url);
       expect(isObject(pull) && pull.repo === repository && pull.state === state && isString(pull.body), `pullsNaming(${key}, [${repository}]) must list ${url} as { url, repo: ${repository}, state: ${state}, body }`);
-      expect(found!.every((candidate) => ["open", "merged", "closed"].includes(candidate.state) && candidate.repo === repository), "every pull request listed is of a repository asked about, in a state of open, merged or closed");
+      expect(found.every((candidate) => ["open", "merged", "closed"].includes(candidate.state) && candidate.repo === repository), "every pull request listed is of a repository asked about, in a state of open, merged or closed");
     },
   },
   "openDependencyPulls answers null for a repository it cannot read": {
@@ -402,10 +402,10 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       const { repository, url, foreign } = probe.dependency!;
       const found = (await host.openDependencyPulls!(repository));
       expect(Array.isArray(found), `openDependencyPulls(${repository}) must read a list`);
-      const pull = found!.find((candidate) => candidate.url === url);
+      const pull = found.find((candidate) => candidate.url === url);
       expect(isObject(pull) && isString(pull.title) && isString(pull.headRefName) && isString(pull.headSha) && pull.headSha !== "" && isString(pull.body) && Number.isSafeInteger(pull.number) && pull.author === DEPENDENCY_PULL_AUTHOR,
         `openDependencyPulls(${repository}) must list ${url} as { url, number, title, headRefName, headSha, author: ${DEPENDENCY_PULL_AUTHOR}, body }`);
-      expect(found!.every((candidate) => candidate.author === DEPENDENCY_PULL_AUTHOR && candidate.url !== foreign), `openDependencyPulls(${repository}) must list no pull request the bot did not open, ${foreign} among them`);
+      expect(found.every((candidate) => candidate.author === DEPENDENCY_PULL_AUTHOR && candidate.url !== foreign), `openDependencyPulls(${repository}) must list no pull request the bot did not open, ${foreign} among them`);
     },
   },
   "readOwners lists the account first, and readRepositories answers null for an owner it cannot ask about": withRepositories("the repositories a person can pick are not asked", ({ repositories }) => {
@@ -446,8 +446,8 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     const wrapper = host.wrapper!;
     const { target, expected } = wrapper.file(inputs);
     expect(expected !== null, "the probe's wrapper must have a text to write");
-    expect(wrapper.identityStale(inputs, expected!) === false, "the wrapper's own text is not stale");
-    expect(wrapper.refusal({ inputs, target, text: expected!, installed: expected, allowNoApps: false, under: false, realBin: "/nonexistent/real-bin" }) === null, "the wrapper must not refuse to write its own text over itself");
+    expect(wrapper.identityStale(inputs, expected) === false, "the wrapper's own text is not stale");
+    expect(wrapper.refusal({ inputs, target, text: expected, installed: expected, allowNoApps: false, under: false, realBin: "/nonexistent/real-bin" }) === null, "the wrapper must not refuse to write its own text over itself");
   }),
   "the wrapper answers whether each declared role mints": withWrapper("the wrapper is not asked", ({ host, inputs }) => {
     const wrapper = host.wrapper!;

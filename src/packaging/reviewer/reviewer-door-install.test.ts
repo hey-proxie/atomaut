@@ -1,4 +1,4 @@
-/** `../host-units-project.ts` must be the first tool import: it makes a fixture project the tool's before `host-units.ts` resolves one. */
+/** `../host-units-project.ts` must be the first tool import: it makes a fixture project the tool's before `host-units/` resolves one. */
 import "../host-units-project.ts";
 
 import assert from "node:assert/strict";
@@ -18,7 +18,8 @@ after(silentPrograms);
 
 const { reviewerDoorDrift, reviewerDoorState } = await import("../../host-units/gh-wrapper-and-notes.ts");
 const { activeCodeHost } = await import("../../plugins/active.ts");
-const { driftReport, hostUnitDrift } = await import("../../host-units.ts");
+const { driftReport } = await import("../../host-units/host-check-report.ts");
+const { hostUnitDrift } = await import("../../host-units/installed-unit-drift.ts");
 const { reviewerDoorPath } = await import("../../reviewer/reviewer-door-path.ts");
 
 const here = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));

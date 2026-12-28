@@ -38,14 +38,14 @@ const readPressure = (resource: Resource): Promise<string> => readFile(`/proc/pr
 
 /** This machine's reads, with the files `environment` names in their place. Its cores are counted by `cpus()`, since `availableParallelism()` gives a limited caller its quota (HEY-477). */
 export function liveSampleSeams(environment: NodeJS.ProcessEnv = process.env): SampleSeams {
-  return { ...liveMemorySeams(environment), pressure: readPressure, load: () => loadavg()[0]!, cores: () => cpus().length, freeBytes: freemem, now: Date.now, processorStat: () => readFile("/proc/stat", "utf8"), children: liveProcSeams().children };
+  return { ...liveMemorySeams(environment), pressure: readPressure, load: () => loadavg()[0], cores: () => cpus().length, freeBytes: freemem, now: Date.now, processorStat: () => readFile("/proc/stat", "utf8"), children: liveProcSeams().children };
 }
 
 /** The host as `seams` read it now. Never rejects. */
 export async function takeSample(seams: SampleSeams): Promise<Sample> {
   const read = await attemptAsync(() => hostOf(seams));
   if (read.ok) return read.value;
-  return { at: seams.now(), unavailable: messageOf(read.error).split("\n", 1)[0]!, cores: seams.cores(), freeBytes: seams.freeBytes() };
+  return { at: seams.now(), unavailable: messageOf(read.error).split("\n", 1)[0], cores: seams.cores(), freeBytes: seams.freeBytes() };
 }
 
 /** The host's figures as `seams` read them. THROWS, naming what, when the pressure or memory figures cannot be read. */
@@ -110,9 +110,9 @@ async function shareOf(seams: SampleSeams, directory: string, judged: Judged): P
   const { cores, isAsked } = judged;
   const [pressure, max] = await Promise.all(["cpu.pressure", "cpu.max"].map((file) => textOf(seams, join(directory, file))));
   const counted = isAsked && seams.children !== undefined ? await readRunnable({ read: seams.read, children: seams.children, procRoot: "/proc" }, directory, cores) : null;
-  const quota = quotaCores(max!);
+  const quota = quotaCores(max);
   const isHeld = isHeldToShare({ quota, counted, cores });
-  return { ...cpuSomeOf(pressure!), ...(quota !== null && { quota }), ...(counted !== null && { runnable: counted.runnable }), ...(isHeld && { isHeld }) };
+  return { ...cpuSomeOf(pressure), ...(quota !== null && { quota }), ...(counted !== null && { runnable: counted.runnable }), ...(isHeld && { isHeld }) };
 }
 
 /** The `cpu some` figure the pressure file text `text` gives, when it gives one. PURE. */

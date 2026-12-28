@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * It is kept apart from `pull-status-and-notes.ts`, whose public API is at the 50 members a module may export. Like the rest of `board-view/`, it is sent to the browser as one script with its relative imports dropped.
+ * Like the rest of `board-view/`, it is sent to the browser as one script with its relative imports dropped.
  */
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 

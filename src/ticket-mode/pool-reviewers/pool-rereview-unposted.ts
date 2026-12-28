@@ -3,7 +3,7 @@
  * What a re-review that posted no verdict still owes its head (HEY-145): whether it owes one, and what counts as its verdict
  *
  * A RE-REVIEW ANSWERS A HEAD THAT ALREADY CARRIES A REVIEW, so "a review is posted at the head" says nothing of it: the test is a review posted SINCE the re-review started, the time of the head's look. One that ended without
- * that gets the first review's cycle (A11-83, A11-459, A11-485): its verdict file is posted again, its reviewer prompted once, one fresh re-review started, and then a retry scheduled. `pool-reviewers.ts` runs the cycle and
+ * that gets the first review's cycle (A11-83, A11-459, A11-485): its verdict file is posted again, its reviewer replaced by a fresh one, one fresh re-review started, and then a retry scheduled. `pool-reviewers.ts` runs the cycle and
  * makes the starts; this module says what the cycle is after, and imports nothing of it.
  *
  * A VERDICT THE DOOR REFUSED IS NOT UNPOSTED: it is a stand-off's (A11-290), and posting it again would only be refused again. The reviewer's checkout, where the door's copy of it is, is read only once the reviewer has ended,

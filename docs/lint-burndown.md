@@ -8,10 +8,9 @@ The rules that are off are named in `lint-rules-to-adopt.json`. A pull request t
 
 | Rule | Reports | What it waits for |
 |---|---|---|
-| `@typescript-eslint/no-non-null-assertion` | 4,328 | Each `!` becomes a check, or a type that is never empty. 3,651 are in tests. |
+| `@typescript-eslint/no-non-null-assertion` | about 3,000 | Each `!` becomes a check, or a type that is never empty. Most are in tests. |
 | `unicorn/import-style` | 2,191 | `node:path` and its like are imported whole. |
 | `@typescript-eslint/no-explicit-any` | 1,732 | Each `any` gets its real type. |
-| `unicorn/no-barrel-files` | 28 files | Each importer names the file that defines what it takes. |
 | `@typescript-eslint/no-require-imports` | 4 | All in `src/ticket-mode/memory-folder/preload.ts`, which is installed as CommonJS and so needs `require`. |
 | `clean-code/max-files-per-directory` | 29 folders | The files of each folder are grouped into folders of their own. |
 | `clean-code/filename-matches-module` | 21 files | Done with the folders, since both move files. |

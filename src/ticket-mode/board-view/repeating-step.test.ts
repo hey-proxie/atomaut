@@ -10,7 +10,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { continuationOf, nextStepRuns } from "../queue/queue-next-step.ts";
 import { stackedStepRuns } from "../queue/queue-stacked-step.ts";
 import { afterPartialMerge, currentStepOf, repeatingStepOf } from "./plan-steps.ts";
-import { runStatus, workStatus } from "./pull-status-and-notes.ts";
+import { runStatus, workStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
 
 /** The step a person's Queue starts on `entry`, or null when it starts none: what {@link continuationOf} says when it names a step. */

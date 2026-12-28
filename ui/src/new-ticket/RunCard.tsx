@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 
+import { POLL_MS } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import { safeHref, terminalOpenHref, WRITER_STATUS_LABEL, writerRunActions } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import { POLL_MS } from "../api/poll-schedule.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady, runLink } from "../tickets/terminal.ts";
 import { headlineOf, queuesWhenDoneOf } from "./new-ticket-model.ts";

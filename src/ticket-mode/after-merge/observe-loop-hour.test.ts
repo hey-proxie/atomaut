@@ -12,7 +12,9 @@ import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { type CheckRecord, type ChecksFile, EVIDENCE_CHARS } from "./checks.ts";
 import type { LoopReadings } from "./loop-hour.types.ts";
 import { hourOf, MINUTE, NOW, readAt } from "./loop-hour-fixture.ts";
-import { describeObserve, type ObserveFacts, type ObserveSpec, parseObserve, watchWindows } from "./observe.ts";
+import { parseObserve } from "./observe/spec-parsing.ts";
+import type { ObserveFacts, ObserveSpec } from "./observe/watch-model.types.ts";
+import { describeObserve, watchWindows } from "./observe/window-steps.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import { syncAfterMergeChecks } from "./sweep.ts";
 

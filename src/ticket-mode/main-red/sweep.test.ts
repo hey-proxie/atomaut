@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
@@ -11,7 +12,6 @@ import { RETRY_MS } from "../dependency-updates/sweep.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { fixKey } from "./fix-record.ts";
 import type { BoardOptions, QueuedCall } from "./sweep.types.ts";
 
@@ -49,7 +49,7 @@ function board({ fixRedMain }: BoardOptions) {
     wake: () => {}, now: () => clock.at,
   });
   const finish = (index: number, keys: readonly string[]) => {
-    const id = store.get().writers![index]!.id;
+    const id = store.get().writers![index].id;
     store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })) }, now: clock.at }));
   };
   return { sweep, store, queued, clock, finish, record: () => loadState(join(stateDirectory, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
@@ -61,8 +61,8 @@ test("A11-428: the sweep asks the writer once for the held check's fix, quoting 
   await rig.sweep();
   const writers = rig.store.get().writers ?? [];
   assert.equal(writers.length, 1, "one request, however many sweeps");
-  assert.match(writers[0]!.request, /^unattended: file one ticket to fix a check that is red on the default branch\./);
-  assert.ok(writers[0]!.request.includes("not ok 3 - migrate-host collects no tests"), "the request quotes the check's error lines");
+  assert.match(writers[0].request, /^unattended: file one ticket to fix a check that is red on the default branch\./);
+  assert.ok(writers[0].request.includes("not ok 3 - migrate-host collects no tests"), "the request quotes the check's error lines");
   assert.equal(rig.record()[fixKey(REPO, CHECK)]?.state, "requested");
   rig.finish(0, ["A11-600"]);
   await rig.sweep();

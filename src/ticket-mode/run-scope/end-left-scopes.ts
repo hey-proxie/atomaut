@@ -26,7 +26,7 @@
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { batchDirectory } from "../pool/pool-paths.ts";
@@ -216,9 +216,9 @@ function foldersIn(path: string): string[] {
 /** The unit and the time in the `name` of a scope of the runs' slice, or null for a name that is neither a run's nor a command's. PURE. */
 export function nameOf(name: string): ScopeName | null {
   const command = COMMAND_SCOPE.exec(name);
-  if (command !== null) return { unit: command[1]!, time: Number(command[2]), command: true };
+  if (command !== null) return { unit: command[1], time: Number(command[2]), command: true };
   const run = RUN_SCOPE.exec(name);
-  return run === null ? null : { unit: run[1]!, time: Number(run[2]), command: false };
+  return run === null ? null : { unit: run[1], time: Number(run[2]), command: false };
 }
 
 /**

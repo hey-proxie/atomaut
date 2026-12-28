@@ -21,8 +21,8 @@ const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(
 const programOf = (command: string, home: string): string => (command.split(/\s+/, 1)[0] ?? "").replace(HOME_SPECIFIER, () => home);
 
 /**
- * Every `Exec*=` command a unit runs, with systemd's own prefixes stripped (`-` ignore failure, `@` argv[0] override, `+`/`!` privilege). `host-units.ts`'s `execCommands` says the same; it is
- * not imported because the gate reaches this file and must not reach `host-units.ts` (`git log --all` would tax every test that imports the gate with `History: full`, #2174).
+ * Every `Exec*=` command a unit runs, with systemd's own prefixes stripped (`-` ignore failure, `@` argv[0] override, `+`/`!` privilege). `host-units/`'s `execCommands` says the same; it is
+ * not imported because the gate reaches this file and must not reach `host-units/` (`git log --all` would tax every test that imports the gate with `History: full`, #2174).
  * @param unitText the text of one rendered unit file
  */
 const execCommandsOf = (unitText: string): string[] =>

@@ -66,7 +66,7 @@ export function commitAt(state: State, folder: string, ref: string): string {
 /** The commit `ref` stands for in `folder` of `state`, or `undefined`: a name of {@link named}, with `^{commit}` or `^<parent>` after it. */
 export function lookUp(state: State, folder: string, ref: string): string | undefined {
   const [, name, parent] = /^(.*?)(?:\^(\d|\{commit\}))?$/.exec(ref)!;
-  const sha = named(state, folder, name!);
+  const sha = named(state, folder, name);
   if (parent === undefined || parent === "{commit}" || sha === undefined) return sha;
   return state.commits.get(sha)!.parents[Number(parent) - 1];
 }

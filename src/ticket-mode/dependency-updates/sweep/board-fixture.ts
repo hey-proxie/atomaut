@@ -6,12 +6,12 @@ import { join } from "node:path";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../../plugins/contracts/code-host.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createCallLedger } from "../../outside-calls/call-outcomes.ts";
 import { type Queue, type RunChoice } from "../../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, writerEnded } from "../../queue-store/queue.ts";
 import { RepeatedReads } from "../../repeated-reads/repeated-reads.ts";
-import { type Ticket } from "../../ticket-source/source.ts";
 import type { DependencySweepDependencies } from "../context.types.ts";
 import type { DependencyState, Entry } from "../filed.types.ts";
 import type { TicketRequest } from "../request.types.ts";
@@ -168,7 +168,7 @@ function writersOf(dependencies: Dependencies) {
 }
 
 function finishRun({ store, clock }: Dependencies, { index, keys, failure }: RunEndOptions): void {
-  const id = store.get().writers![index]!.id;
+  const id = store.get().writers![index].id;
   store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })), ...(failure !== undefined && { failure }) }, now: clock.at }));
 }
 

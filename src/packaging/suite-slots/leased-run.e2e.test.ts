@@ -46,7 +46,7 @@ async function leasedRun(): Promise<Leased> {
   const run = spawn(process.execPath, ["--no-deprecation", join(directory, "driver.mjs"), seen], { env: given, stdio: ["ignore", "pipe", "inherit"], detached: true });
   started.push(run);
   let said = "";
-  run.stdout!.on("data", (text) => { said += text; });
+  run.stdout.on("data", (text) => { said += text; });
   const exit = new Promise<number | null>((done) => run.once("close", done));
   await until("the run under the lease to start", () => existsSync(seen));
   return { desk, run, exit, seen, said: () => said, inner: Number(readFileSync(seen, "utf8")) };

@@ -31,7 +31,7 @@ test("HEY-467: a learnt total is held to the most the host could ever give, so i
   world.peaks = { [`command:${LEARNT}`]: [{ memoryBytes: 500 * GB, cores: 1, at: 0 }] };
   asked(desk, { pid: 2, jobs: 1, memoryBytes: GB });
   asked(desk, { pid: 1, command: LEARNT, wait: true });
-  assert.match(desk.waiting()[0]!.reason, /needs about [23]\d\.\d GB/);
+  assert.match(desk.waiting()[0].reason, /needs about [23]\d\.\d GB/);
 });
 
 test("HEY-467: the lease keeps its command through a hold, and through an elastic share after a restart", () => {

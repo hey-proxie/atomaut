@@ -59,12 +59,12 @@ setInterval(() => {}, 1000);
   test("with its slot variable taken out, it takes no second slot and waits for none, though both are held", { skip: !locksAreListed(scratch) && UNLISTED }, async () => {
     const directory = fresh("inner");
     const [held, holds, runs] = ["held", "holds", "runs"].map((name) => join(directory, name));
-    started.push(spawn(process.execPath, [OTHER, held!], { env: environment(directory), stdio: "ignore" }));
-    await until("the other run to hold a slot", () => existsSync(held!));
-    const outer = spawn(process.execPath, [OUTER, holds!, runs!], { env: environment(directory), stdio: "ignore" });
+    started.push(spawn(process.execPath, [OTHER, held], { env: environment(directory), stdio: "ignore" }));
+    await until("the other run to hold a slot", () => existsSync(held));
+    const outer = spawn(process.execPath, [OUTER, holds, runs], { env: environment(directory), stdio: "ignore" });
     started.push(outer);
-    await until("both inner runs to be done", () => existsSync(holds!) && existsSync(runs!));
-    assert.equal(readFileSync(holds!, "utf8"), "1");
+    await until("both inner runs to be done", () => existsSync(holds) && existsSync(runs));
+    assert.equal(readFileSync(holds, "utf8"), "1");
   });
 });
 

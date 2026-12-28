@@ -1,5 +1,5 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 
 /** The tracker's undo of an automatic completion, which puts a ticket back when its integration completed it while its work was partial. */
 export type UndoAutomaticCompletion = NonNullable<TicketSource["undoAutomaticCompletion"]>;

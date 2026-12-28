@@ -52,7 +52,7 @@ export function cpuCount(list: string): number {
   let count = 0;
   for (const range of list.split(",")) {
     const [from, to = from] = range.split("-").map(Number);
-    count += to! - from! + 1;
+    count += to - from + 1;
   }
   return count;
 }

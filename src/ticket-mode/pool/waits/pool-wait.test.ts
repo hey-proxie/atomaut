@@ -4,13 +4,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { CiRun } from "../../../plugins/contracts/code-host.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import { workingNote } from "../../board-view/pull-status-and-notes.ts";
+import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { clockOf } from "../../board-view/update-banner.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";

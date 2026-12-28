@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 
 /**

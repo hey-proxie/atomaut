@@ -16,14 +16,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { waitNote } from "../../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Queue, retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { approve, completableRuns, finish } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
-import { parseTicketSettings } from "../../settings/settings.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
+import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
 import { blocks, completing, MERGED_PR, setup, source, ticket } from "../fixtures/run-setup-fixture.test.support.ts";

@@ -23,7 +23,7 @@ test("resume waits for all its jobs, goes ahead of an ask that came before it, a
   const made = holding();
   made.desk.park(1, {});
   const other = asked(made.desk, { pid: 2, jobs: 12, wait: true });
-  assert.equal(other.answers[0]!.ok, true);
+  assert.equal(other.answers[0].ok, true);
   const later = asked(made.desk, { pid: 3, jobs: 4, wait: true });
   const answers: boolean[] = [];
   const note = (answer: Answer): void => {
@@ -31,7 +31,7 @@ test("resume waits for all its jobs, goes ahead of an ask that came before it, a
   };
   made.desk.resume(1, note);
   assert.deepEqual(answers, [false]);
-  made.desk.release(other.answers[0]!.ok ? other.answers[0]!.lease.id : "");
+  made.desk.release(other.answers[0].ok ? other.answers[0].lease.id : "");
   assert.deepEqual(answers, [false, true]);
   assert.equal(made.desk.leases().find((lease) => lease.pid === 1)!.jobs, 8);
   assert.equal(parkedIn(made.desk.leases()).length, 0);
@@ -62,7 +62,7 @@ test("a resume of a lease that is not parked answers at once, and one whose leas
   made.desk.park(1, {});
   asked(made.desk, { pid: 2, jobs: 12 });
   made.desk.resume(1, note);
-  made.desk.release(made.desk.leases()[0]!.id);
+  made.desk.release(made.desk.leases()[0].id);
   assert.deepEqual(answers, [true, false, false, false]);
   assert.deepEqual(made.desk.waiting(), []);
 });
@@ -81,7 +81,7 @@ test("a command stopped while its lease is parked is learnt with the jobs it gav
   asked(made.desk, { pid: 1, jobs: 8, name: "check", scope: "s" });
   made.desk.park(1, {});
   made.desk.stopped({ pid: 1, scope: "s", peakBytes: 1, capBytes: 1024 ** 3 });
-  assert.equal(Object.values(made.world.peaks)[0]!.at(-1)!.jobs, 8);
+  assert.equal(Object.values(made.world.peaks)[0].at(-1)!.jobs, 8);
 });
 
 test("a parked elastic lease takes no part of what the other elastic leases share", () => {
@@ -89,7 +89,7 @@ test("a parked elastic lease takes no part of what the other elastic leases shar
   asked(made.desk, { pid: 1, elastic: true, name: "one" });
   made.desk.park(1, {});
   asked(made.desk, { pid: 2, elastic: true, name: "two" });
-  const other = made.desk.leases()[1]!;
+  const other = made.desk.leases()[1];
   const share = made.desk.share({ pid: 2, name: "two", at: 0, startedJobs: other.jobs, perJobBytes: 1, running: 1 });
   assert.equal(share.ok && share.jobs, other.jobs);
 });
@@ -108,7 +108,7 @@ const jobsOf = (made: ReturnType<typeof holding>): number[] => made.desk.leases(
 /** A desk on a host where the run of process 1 holds a lease of 8. */
 function holding() {
   const made = madeUpDesk();
-  const lease = asked(made.desk, { pid: 1, jobs: 8, memoryBytes: 1024 ** 3, name: "check" }).answers[0]!;
+  const lease = asked(made.desk, { pid: 1, jobs: 8, memoryBytes: 1024 ** 3, name: "check" }).answers[0];
   assert.equal(lease.ok, true);
   return made;
 }
@@ -117,23 +117,23 @@ test("HEY-546: a wide lease that began with 8 and named a least of 1 comes back 
   const { made, other, answers, note } = parkedWide({ minJobs: 1 });
   made.desk.resume(1, note);
   assert.deepEqual(answers.map(({ ok }) => ok), [true]);
-  assert.deepEqual([made.desk.leases()[0]!.jobs, made.desk.leases()[0]!.memoryBytes], [3, 4 * 1024 ** 3]);
+  assert.deepEqual([made.desk.leases()[0].jobs, made.desk.leases()[0].memoryBytes], [3, 4 * 1024 ** 3]);
   made.desk.park(1, {});
-  assert.equal(parkedIn(made.desk.leases())[0]!.jobs, 3);
+  assert.equal(parkedIn(made.desk.leases())[0].jobs, 3);
   made.desk.release(other);
   made.desk.resume(1, note);
-  assert.equal(made.desk.leases()[0]!.jobs, 8, "what it began with, not what it last came back with");
+  assert.equal(made.desk.leases()[0].jobs, 8, "what it began with, not what it last came back with");
 });
 
 test("HEY-546: it waits while fewer are free than the least it named, and then takes what is free", () => {
   const { made, other, answers, note } = parkedWide({ minJobs: 4 });
   made.desk.resume(1, note);
   assert.deepEqual(answers.map(({ ok }) => ok), [false]);
-  assert.equal(made.desk.waiting()[0]!.least, 4);
-  assert.match(answers[0]!.ok ? "" : answers[0]!.reason, /asks for 4 jobs, 3 free/);
+  assert.equal(made.desk.waiting()[0].least, 4);
+  assert.match(answers[0].ok ? "" : answers[0].reason, /asks for 4 jobs, 3 free/);
   made.desk.release(other);
   assert.deepEqual(answers.map(({ ok }) => ok), [false, true]);
-  assert.equal(made.desk.leases()[0]!.jobs, 8);
+  assert.equal(made.desk.leases()[0].jobs, 8);
 });
 
 test("HEY-546: a wide lease that named no least, and a break check's, wait for all they had", () => {
@@ -146,13 +146,13 @@ function assertWaitsForAll(ask: Partial<Ask>): void {
   made.desk.resume(1, note);
   assert.deepEqual(answers.map(({ ok }) => ok), [false]);
   made.desk.release(other);
-  assert.equal(made.desk.leases()[0]!.jobs, 8);
+  assert.equal(made.desk.leases()[0].jobs, 8);
 }
 
 test("HEY-546: it waits while the memory that is free does not hold the whole of what it had", () => {
   const { made, answers, note } = parkedWide({ minJobs: 1 });
   const free = made.desk.budget(2).memoryBytes;
-  assert.equal(asked(made.desk, { pid: 3, jobs: 1, memoryBytes: free - 3.5 * 1024 ** 3 }).answers[0]!.ok, true);
+  assert.equal(asked(made.desk, { pid: 3, jobs: 1, memoryBytes: free - 3.5 * 1024 ** 3 }).answers[0].ok, true);
   made.desk.resume(1, note);
   assert.deepEqual(answers.map(({ ok }) => ok), [false]);
 });
@@ -160,25 +160,25 @@ test("HEY-546: it waits while the memory that is free does not hold the whole of
 test("HEY-546: a least above the jobs the lease began with asks for no more than those", () => {
   const { made, answers, note } = parkedWide({ minJobs: 10 });
   made.desk.resume(1, note);
-  assert.match(answers[0]!.ok ? "" : answers[0]!.reason, /asks for 8 jobs, 3 free/);
+  assert.match(answers[0].ok ? "" : answers[0].reason, /asks for 8 jobs, 3 free/);
 });
 
 test("HEY-546: a new ask that is short of its least is still told the jobs it asked for", () => {
   const made = madeUpDesk();
   const free = made.desk.budget(2).jobs;
   asked(made.desk, { pid: 2, jobs: free - 3, memoryBytes: 1024 ** 3 });
-  const answer = asked(made.desk, { pid: 1, jobs: 8, minJobs: 4, memoryBytes: 1024 ** 3 }).answers[0]!;
+  const answer = asked(made.desk, { pid: 1, jobs: 8, minJobs: 4, memoryBytes: 1024 ** 3 }).answers[0];
   assert.match(answer.ok ? "" : answer.reason, /asks for 8 jobs, 3 free/);
 });
 
 /** A desk whose process 1 parked a wide lease of 8, as `ask` changes it, while process 2 holds all but 3 of the cores then free. */
 function parkedWide(ask: Partial<Ask>) {
   const made = madeUpDesk();
-  const first = asked(made.desk, { pid: 1, name: "suite", wide: true, jobs: 8, memoryBytes: 4 * 1024 ** 3, scope: "s.scope", ...ask }).answers[0]!;
+  const first = asked(made.desk, { pid: 1, name: "suite", wide: true, jobs: 8, memoryBytes: 4 * 1024 ** 3, scope: "s.scope", ...ask }).answers[0];
   assert.equal(first.ok && first.lease.jobs, 8);
   made.desk.park(1, {});
   const free = made.desk.budget(2).jobs;
-  const other = asked(made.desk, { pid: 2, jobs: free - 3, memoryBytes: 1024 ** 3 }).answers[0]!;
+  const other = asked(made.desk, { pid: 2, jobs: free - 3, memoryBytes: 1024 ** 3 }).answers[0];
   assert.equal(other.ok, true);
   const answers: Answer[] = [];
   const note = (answer: Answer): void => void answers.push(answer);

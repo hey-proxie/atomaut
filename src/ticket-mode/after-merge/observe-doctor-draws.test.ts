@@ -6,7 +6,9 @@ import { drawRows } from "../../install/doctor/doctor-draws.ts";
 import type { StoredDraw } from "../page-reports/page-draws.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { doctorLineOf } from "./host-doctor.ts";
-import { type ObserveFacts, parseObserve, watchWindows } from "./observe.ts";
+import { parseObserve } from "./observe/spec-parsing.ts";
+import type { ObserveFacts } from "./observe/watch-model.types.ts";
+import { watchWindows } from "./observe/window-steps.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

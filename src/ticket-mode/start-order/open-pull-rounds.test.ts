@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -82,7 +82,7 @@ test("HEY-450: a batch with an urgent ticket starts whole past a round that does
   const queue = run.store.get();
   const entries = queue.entries.map((entry) => (["NBF-1", "NBF-2"].includes(entry.ticket.key) ? { ...entry, batch: "b1", blockers: [], blockersReadAt: 0, paths: [] } : entry));
   const [live, low, urgent, round] = entries;
-  const started = nextStarts({ ...queue, entries: [live!, round!, low!, urgent!] }, { load: 0, cores: 4, fits: isNotTheRound });
+  const started = nextStarts({ ...queue, entries: [live, round, low, urgent] }, { load: 0, cores: 4, fits: isNotTheRound });
   assert.deepEqual(started.map(({ ticket }) => ticket.key), ["NBF-1", "NBF-2"]);
 });
 

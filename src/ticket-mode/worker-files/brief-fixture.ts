@@ -1,5 +1,5 @@
 /** The ticket, repositories, review and blocker values, and the brief builders, that the worker-files tests share. */
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { briefText, reviewBriefText } from "./worker-files.ts";
 

@@ -1,6 +1,7 @@
 // @ts-check
 /** Why a queued run is not starting, as `board_status` and `check_in` say it. PURE. */
-import { runStatus, waitNote } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "../../ticket-mode/board-view/pull-status-and-notes/waits-text.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { placeWords } from "../../ticket-mode/start-order/place-words.ts";
 import type { QueuedReads } from "./queued-reason.types.ts";

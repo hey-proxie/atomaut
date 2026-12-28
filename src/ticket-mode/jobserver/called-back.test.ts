@@ -72,7 +72,7 @@ test("HEY-526: a lease gives back only what its next ask would be cut by, one co
   const ledger = [lease("a", 8, { over: { unit: "agent-org-run-A11_1076" } })];
   const called = { most: new Map([["a", 5]]), waiting: ["A11-1046", "A11-1072", "A11-1080"] };
   const [given] = givingBackOf(ledger, called, () => 5);
-  assert.equal(givingBackWords(given!), "break-check (A11-1076) gives back 3 cores after its running copies: A11-1046 and 2 more wait");
+  assert.equal(givingBackWords(given), "break-check (A11-1076) gives back 3 cores after its running copies: A11-1046 and 2 more wait");
   assert.equal(givingBackWords({ name: "replay", unit: null, cores: 1, caller: "A11-1046", more: 0 }), "replay (a person's shell) gives back 1 core after its running items: A11-1046 waits");
   assert.deepEqual(givingBackOf(ledger, called, () => 8), []);
   assert.deepEqual(givingBackOf(ledger, { most: new Map([["a", 8]]), waiting: ["A"] }, () => 6), []);
@@ -108,7 +108,7 @@ test("HEY-526: with the reserve used up, a caller short of memory calls for the 
 test("HEY-526: a service's lease, and one of a run that is no ticket's, keep their holder's name", () => {
   const called = { most: new Map([["a", 5]]), waiting: ["A"] };
   const [given] = givingBackOf([lease("a", 8, { over: { service: "x.service" } })], called, () => 5);
-  assert.equal(given!.service, "x.service");
+  assert.equal(given.service, "x.service");
   assert.match(givingBackWords({ name: "replay", unit: "a-board-run", cores: 1, caller: "A", more: 0 }), /^replay \(a-board-run\) gives back/);
 });
 

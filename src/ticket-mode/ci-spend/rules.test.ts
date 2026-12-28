@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { briefText, reviewBriefText } from "../worker-files/worker-files.ts";
 import { ACCEPTANCE_INSTALL_RULE, CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "./rules.ts";
 import type { BriefOptions } from "./rules.types.ts";
@@ -80,6 +80,6 @@ test("HEY-275: a worker is told to leave install commands out of its acceptance,
   assert.match(ACCEPTANCE_INSTALL_RULE, /Leave install commands out of the `Acceptance:` block/);
   const brief = briefWith();
   const order = ["3. Work, commit and push only inside those worktrees.", "use the install, test, typecheck and lint commands they give", ACCEPTANCE_INSTALL_RULE, "## What to do"].map((part) => brief.indexOf(part));
-  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1]!)), `in order: ${order.join(", ")}`);
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), `in order: ${order.join(", ")}`);
   assert.ok(WORKER_NOTES.includes(ACCEPTANCE_INSTALL_RULE));
 });

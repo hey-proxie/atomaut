@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue, find, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, MAX_FEEDBACK_ROUNDS, resumeQueue } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { ageHolds, isCiHeld, requeueForCiHold, tellFinishedRun } from "./hold.ts";
 
 const ticket = () => ({ key: "NBF-1", title: "NBF-1", description: "", url: "https://linear.app/x/NBF-1", branch: "nbf-1", status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -89,7 +89,7 @@ test("A11-261: a finished run is not stopped and nothing holds it: it is told th
   const started = markStarting({ ...queue, entries: [round] }, "NBF-1", { now: 200 });
   assert.equal(find(started, "NBF-1")!.ciTold, undefined);
   assert.deepEqual(logOf(started, "NBF-1").filter(({ kind }) => kind === "round"), [], "the round is logged by whatever started it, not as a hold");
-  assert.equal(tellFinishedRun(running(), "NBF-1", REASON).entries[0]!.ciTold, undefined, "a live run is stopped, not told");
+  assert.equal(tellFinishedRun(running(), "NBF-1", REASON).entries[0].ciTold, undefined, "a live run is stopped, not told");
 });
 
 test("A11-261: a run that started before the board recorded its first start keeps its latest start as the count's beginning when it is held", () => {

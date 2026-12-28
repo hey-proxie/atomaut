@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { acceptanceTree, rewriteLeadingCd, runAcceptanceCommand } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { acceptanceTree, rewriteLeadingCd, runAcceptanceCommand } from "../../acceptance-commands/suite-and-checkout-commands/acceptance-command-runner.ts";
 import type { Directories, RanCommand } from "./acceptance-runs-in-worktree.types.ts";
 
 const PRIMARY = "/r/agent-org";

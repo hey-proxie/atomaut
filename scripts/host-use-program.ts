@@ -195,7 +195,7 @@ function stopSignal(): AbortSignal {
 /** The busy and total CPU time `/proc/stat` counts, and the cores it names. */
 function procCpu(): CpuTimes {
   const stat = readFileSync("/proc/stat", "utf8").split("\n");
-  const figures = stat[0]!.trim().split(/\s+/).slice(1, 9).map(Number);
+  const figures = stat[0].trim().split(/\s+/).slice(1, 9).map(Number);
   const total = figures.reduce((sum, each) => sum + each, 0);
-  return { total, busy: total - figures[3]! - figures[4]!, cores: stat.filter((each) => /^cpu\d/.test(each)).length };
+  return { total, busy: total - figures[3] - figures[4], cores: stat.filter((each) => /^cpu\d/.test(each)).length };
 }

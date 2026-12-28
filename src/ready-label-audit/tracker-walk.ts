@@ -3,7 +3,7 @@
  */
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { withoutNulls } from "../lib/received.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ListedIssue, ListedPage } from "../plugins/contracts/code-host-rows-audit.types.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";

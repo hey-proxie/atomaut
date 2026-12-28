@@ -7,11 +7,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { refusal } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { board, KEY, planningBoard, ticket } from "./board-fixture.ts";
 
 test("A11-219: /api/queue sends a run's worker, and its own read sends its planned steps, current step and event log, which the server's own queueing began", async () => {

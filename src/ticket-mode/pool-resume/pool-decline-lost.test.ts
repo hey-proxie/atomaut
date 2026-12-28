@@ -66,7 +66,7 @@ for (const [name, status] of [["at work", "working"], ["at a dialog", "blocked"]
     made.clock.now += TELL_WINDOW_MS;
     const errors = errorsIn(await made.pass());
     assert.equal(errors.length, 1, errors.join("\n"));
-    assert.match(errors[0]!, /NBF-1: its agent was never told .*level=error/);
+    assert.match(errors[0], /NBF-1: its agent was never told .*level=error/);
     assert.deepEqual(errorsIn(await made.pass()), []);
   });
 }

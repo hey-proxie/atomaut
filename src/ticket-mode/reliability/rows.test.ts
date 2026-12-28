@@ -24,8 +24,8 @@ test("an open ticket is listed with its figure, its threshold and its current re
 test("a watched ticket says when its window began and ends; one whose figure is at its threshold now is a warning", () => {
   const watching = advance(open("A11-6"), facts(2));
   const [row] = reliabilityRows([watching], figures(10));
-  assert.match(row!.detail, /synchronous holds 10 an hour now; watched since 1970-01-01T00:00:01\.000Z, the window ends 1970-01-02T00:00:01\.000Z$/);
-  assert.equal(row!.warning, true);
+  assert.match(row.detail, /synchronous holds 10 an hour now; watched since 1970-01-01T00:00:01\.000Z, the window ends 1970-01-02T00:00:01\.000Z$/);
+  assert.equal(row.warning, true);
 });
 
 test("a held ticket is not listed, a ticket with no figure is a warning that says why, and rows are in key order", () => {
@@ -33,9 +33,9 @@ test("a held ticket is not listed, a ticket with no figure is a warning that say
   const unmeasured = newWatch({ key: "A11-3", title: "t", url: null, origin: "ticket" }, null, "its Done-when has no `Figure:` line");
   const rows = reliabilityRows([open("A11-4"), held, unmeasured], null);
   assert.deepEqual(rows.map(({ name, warning }) => [name, warning]), [["reliability A11-3", true], ["reliability A11-4", false]]);
-  assert.match(rows[0]!.detail, /^labelled board-reliability, and its Done-when has no `Figure:` line$/);
-  assert.match(rows[0]!.fix ?? "", /the figures are synchronous holds, loop lag p99, Linear failures, GitHub failures/);
-  assert.match(rows[1]!.detail, /no reading now/);
+  assert.match(rows[0].detail, /^labelled board-reliability, and its Done-when has no `Figure:` line$/);
+  assert.match(rows[0].fix ?? "", /the figures are synchronous holds, loop lag p99, Linear failures, GitHub failures/);
+  assert.match(rows[1].detail, /no reading now/);
 });
 
 test("a backfilled ticket this board has never seen closed is not listed, so a board without A11-282 shows no row for it", () => {

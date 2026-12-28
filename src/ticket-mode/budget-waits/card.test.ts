@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
@@ -23,7 +23,7 @@ const queueOf = (...entries: Entry[]): Queue => ({ entries }) as unknown as Queu
 /** The card's line and status of `entry` once the `waits` are laid over it. */
 function card(entry: Entry, ...waits: WaitingAsk[]) {
   const [laid] = budgetCard(() => waits)(queueOf(entry)).entries as unknown as ViewEntry[];
-  return { line: reasonOf(laid!, 30 * MINUTE).line?.replace(/, until \d\d:\d\d$/, "") ?? null, status: runStatus(laid!), laid: laid! };
+  return { line: reasonOf(laid, 30 * MINUTE).line?.replace(/, until \d\d:\d\d$/, "") ?? null, status: runStatus(laid), laid: laid };
 }
 
 test("HEY-306: a run parked on background work says what its command waits for, and stays Waiting", () => {

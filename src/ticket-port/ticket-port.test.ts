@@ -3,7 +3,7 @@
  * (`plugins/github/rows/`, behind the code host's `rows`), and each file here that a caller imports is a delegate to it. The adapter's own tests moved with it (`plugins/github/rows/adapter.test.ts`).
  *
  * Four claims, each with a case that can fail:
- *   1. `port.ts` imports no adapter and names no `gh` call, and the source test that says so SEES a fixture that does (its positive control);
+ *   1. `port.types.ts` imports no adapter and names no `gh` call, and the source test that says so SEES a fixture that does (its positive control);
  *   2. no file of this directory spawns `gh` or imports an adapter: not even the delegate that keeps the adapter's old path;
  *   3. a delegate calls the code host's `rows`, and every operation of `rows` has one: a drift in either direction fails;
  *   4. `readRowsOffBoard` reads the tracker only through the port, and its facts are the ones it always returned.
@@ -84,19 +84,17 @@ function importsOf(source: string): string[] {
 
 const adapterImportsOf = (source: string) => importsOf(source).filter((spec) => /(^|\/)[a-z-]*adapter(\.ts)?$/.test(spec));
 
-const portSource = readFileSync(join(HERE, "port.ts"), "utf8");
+const portSource = readFileSync(join(HERE, "port.types.ts"), "utf8");
 
-test("#484 port.ts names no `gh` call and imports no adapter", () => {
+test("#484 port.types.ts names no `gh` call and imports nothing", () => {
   assert.deepEqual(ghFindings(portSource), []);
   assert.deepEqual(adapterImportsOf(portSource), []);
-  assert.deepEqual(importsOf(portSource), ["./port.types.ts"], "it reads its own types and nothing else: a type file with a dependency is a type file with a coupling");
-  const typesSource = readFileSync(new URL("port.types.ts", import.meta.url), "utf8");
-  assert.deepEqual(importsOf(typesSource), [], "and those types import nothing at all");
+  assert.deepEqual(importsOf(portSource), [], "a type file with a dependency is a type file with a coupling");
 });
 
 test("#484 no file under src/ticket-port spawns `gh` or imports an adapter: the adapter is the GitHub plugin's, and the delegate that keeps its path takes it from the code host", () => {
   const files = readdirSync(HERE, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
-  assert.ok(files.includes("port.ts") && files.includes("github-adapter.ts"), "the walk sees port.ts and the adapter's delegate: an empty walk would pass for the wrong reason");
+  assert.ok(files.includes("port.types.ts") && files.includes("github-adapter.ts"), "the walk sees port.types.ts and the adapter's delegate: an empty walk would pass for the wrong reason");
   for (const file of files) assertNoGhAndNoAdapter(file);
 });
 
@@ -155,15 +153,15 @@ function operationsReachedIn(source: string): string[] {
 
 function membersThroughAliases(source: string, accessors: string): string[] {
   const aliases = source.matchAll(new RegExp(String.raw`\bconst (\w+) = (?:${accessors})\(\)(?!\.)`, "g")).toArray();
-  return aliases.flatMap((alias) => source.matchAll(new RegExp(String.raw`(?<![.\w])${alias[1]}\.(\w+)`, "g")).map((member) => member[1]!).toArray());
+  return aliases.flatMap((alias) => source.matchAll(new RegExp(String.raw`(?<![.\w])${alias[1]}\.(\w+)`, "g")).map((member) => member[1]).toArray());
 }
 
 function membersNamedDirectly(source: string, accessors: string): string[] {
   const reaches = source.matchAll(new RegExp(String.raw`\bdelegates?\(([^)]*)\)|\b(?:${accessors})\(\)\.(\w+)|\{([^{}]*)\}\s*=\s*(?:${accessors})\(\)(?!\.)`, "g"));
   return [...reaches].flatMap(([, delegated, member, destructured]) => {
     if (member !== undefined) return [member];
-    if (destructured !== undefined) return destructured.split(",").map((name) => name.split(":", 1)[0]!.trim());
-    return delegated!.matchAll(/"(\w+)"/g).map((name) => name[1]!).toArray();
+    if (destructured !== undefined) return destructured.split(",").map((name) => name.split(":", 1)[0].trim());
+    return delegated.matchAll(/"(\w+)"/g).map((name) => name[1]).toArray();
   });
 }
 

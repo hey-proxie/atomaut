@@ -1,4 +1,4 @@
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { stampWorktree } from "./worktree-owner-program.ts";
 import type { recordRemoval } from "./worktree-removal-log.ts";
 

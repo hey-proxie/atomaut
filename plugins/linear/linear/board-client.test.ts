@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
+import type { Ticket } from "../../../src/plugins/contracts/tracker-records.types.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { dependenciesFor } from "../../../src/plugins/loader.ts";
 import { createCallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";
@@ -197,7 +197,7 @@ test("A11-359: a plan's download is tried again as a query is, so a plan read in
     return new Response("# plan", { status: 200, headers: { "content-type": "text/markdown" } });
   }) as typeof globalThis.fetch;
   const ticket = { key: "NBF-1", description: `see ${link}` } as Ticket;
-  const files = await boardSource(fetch).download!(ticket, directory);
+  const files = await boardSource(fetch).download(ticket, directory);
   assert.equal(gets, 2);
   assert.deepEqual(files.map((file) => readFileSync(file, "utf8")), ["# plan"]);
 });

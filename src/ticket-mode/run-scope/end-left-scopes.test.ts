@@ -53,10 +53,10 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
     busctl: async (commandArguments) => {
       const at = commandArguments.indexOf("StopUnit");
       if (at === -1) return host.seams.busctl(commandArguments);
-      if (gonePasses.includes(passNumber)) throw new Error(`Call failed: Unit ${commandArguments[at + 2]!} not loaded.`);
+      if (gonePasses.includes(passNumber)) throw new Error(`Call failed: Unit ${commandArguments[at + 2]} not loaded.`);
       if (refuse !== undefined) throw new Error(refuse);
-      stopped.push(commandArguments[at + 2]!);
-      if (!lingers) live.splice(live.indexOf(commandArguments[at + 2]!), 1);
+      stopped.push(commandArguments[at + 2]);
+      if (!lingers) live.splice(live.indexOf(commandArguments[at + 2]), 1);
     },
     resetFailed: async (unit) => void cleared.push(unit),
     scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3, ...(failed.includes(name) && { failed: { result: stoppedAtCap ? "oom-kill" : "timeout", peakBytes: stoppedAtCap ? 2 : 1, capBytes: 2 } }), ...(sessions[name] !== undefined && { sessions: sessions[name] }), ...(commands[name] !== undefined && { commands: commands[name] }) })),
@@ -69,7 +69,7 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
   };
   const herdrCall = async (commandArguments: readonly string[]): Promise<string> => {
     if (commandArguments.includes("list")) return paneList();
-    const pane = commandArguments[commandArguments.indexOf("--pane") + 1]!;
+    const pane = commandArguments[commandArguments.indexOf("--pane") + 1];
     if (pane === shellFails) throw new Error("herdr is not answering");
     if (pane === closesAfterListing) throw Object.assign(new Error("Command failed: herdr pane process-info"), { stderr: '{"error":{"code":"pane_not_found","message":"pane not found"}}' });
     return JSON.stringify({ result: { process_info: { shell_pid: 4000 + panes.indexOf(pane) } } });
@@ -124,7 +124,7 @@ test("a scope made after the listing is not in it, and is not stopped", async ()
   const listed = [HEY_227_OLD_RUN];
   const stopped: string[] = [];
   const host = fakeHost({ 4000: shellIn(HEY_237_RUN) });
-  const seams: ScopeSeams = { ...host.seams, busctl: async (commandArguments) => { stopped.push(commandArguments[commandArguments.indexOf("StopUnit") + 2]!); }, scopes: async () => [...listed].map((name) => ({ name, processes: 1 })) };
+  const seams: ScopeSeams = { ...host.seams, busctl: async (commandArguments) => { stopped.push(commandArguments[commandArguments.indexOf("StopUnit") + 2]); }, scopes: async () => [...listed].map((name) => ({ name, processes: 1 })) };
   const herdrCall = async (commandArguments: readonly string[]): Promise<string> => {
     listed.push(HEY_227_RUN);
     if (commandArguments.includes("list")) return JSON.stringify({ result: { panes: [{ pane_id: "p:1" }] } });

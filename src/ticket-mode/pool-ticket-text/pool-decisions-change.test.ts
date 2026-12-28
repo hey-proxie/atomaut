@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
 import { ARM, FIRST_FLOW_NOTE, MINUTE as MIN, NO_FLOW } from "../board-view/not-merging.test.support.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { DECISIONS_CHANGED } from "../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { droppedRoundSignals } from "../dropped-rounds/detect.ts";
@@ -21,7 +22,6 @@ import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import { standoffRound } from "../queue/queue-standoff.ts";
 import { finish, markRunning, recordPullStates, respond } from "../queue/queue-transitions.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { DecisionsMark, FinishedRunOptions, QueueRoute, TicketText, TicketTextStep, TrackerAndAsks } from "./pool-decisions-change.types.ts";
@@ -381,7 +381,7 @@ async function assertListedAfterRequeue(route: QueueRoute): Promise<void> {
 
 test("HEY-380: the deciding agent's own decision, read while its round is still writing it, is not left held", async () => {
   const { fixture, pool, entry, text } = finishedRun({ description: BEFORE });
-  const planner = { ...entry(), ...AT_WORK, review: [{ repo: "nbl-ui-netbox", url: STANDOFF!.url }], standoff: { ...STANDOFF!, stage: "planner" as const } };
+  const planner = { ...entry(), ...AT_WORK, review: [{ repo: "nbl-ui-netbox", url: STANDOFF.url }], standoff: { ...STANDOFF, stage: "planner" as const } };
   fixture.store.set({ ...fixture.store.get(), entries: [planner] });
   const source: TicketSource = { ...trackerOf(text).tracker, updateTicketText: async (_key, written) => { Object.assign(text, written); await pool.refreshTracker(); } };
   const context = { source, now: () => clock.ms, store: fixture.store, pullReads: new Map() } as unknown as PoolContext;

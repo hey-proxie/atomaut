@@ -33,7 +33,7 @@ test("a fetch counted as the tracker counts every request, as failed when it thr
   const answers = [new Response("ok", { status: 200 }), new Response("busy", { status: 503 }), "reset"] as const;
   let made = 0;
   const counted = countedFetch((async () => {
-    const answer = answers[made++]!;
+    const answer = answers[made++];
     if (answer === "reset") throw new TypeError("fetch failed");
     return answer;
   }) as typeof fetch, ledger, "linear");

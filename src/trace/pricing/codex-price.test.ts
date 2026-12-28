@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { aggregate, renderAggregate } from "../aggregate.ts";
+import { eventsOfCodexSession } from "../../ticket-mode/outcomes/codex-turns.ts";
+import { renderAggregate } from "../aggregate/render.ts";
+import { aggregate } from "../aggregate/report.ts";
 import { costOf, PRICES } from "../store.ts";
 import { storedFormOf } from "../store/stored-form.ts";
 import type { ModeledPriceRow, PrefixedPriceRow } from "./codex-price.types.ts";
-import { eventsOfCodexSession } from "./codex-turns.ts";
 
 /**
  * Fixtures only; nothing here reads the home directory. The Codex reviewers are priced from a sourced OpenAI rate, or not at all.

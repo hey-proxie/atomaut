@@ -1,8 +1,8 @@
 // @ts-check
 /** The browser page never imports this. */
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { LineReading, OpenSection, SectionLine, SectionTaking, SectionTest } from "./open-decisions.types.ts";
-import type { Ticket } from "./source.ts";
 
 /** The line a Grill writes into a ticket once its decisions are answered: every open line no longer counts. */
 export const DECISIONS_MARK = "**Decisions:** settled";

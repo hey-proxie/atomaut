@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
-import type { TicketArchived } from "../../plugins/contracts/tracker.ts";
+import type { TicketArchived } from "../../plugins/contracts/tracker-records.types.ts";
 import { fileWith, LIMIT_REFUSAL } from "../board-routes/tracker-write-route.ts";
 import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
@@ -152,7 +152,7 @@ async function withoutDeclined(state: PassState, group: TicketGroup): Promise<Ti
   for (const finding of findingsOf(group)) {
     const sentence = await declineOf(readsOf(state), placedOf(finding));
     if (sentence === null) wanted.push(finding);
-    else drop(state, finding, declinedReason(finding.runKey!, sentence));
+    else drop(state, finding, declinedReason(finding.runKey, sentence));
   }
   const [first, ...others] = wanted;
   return first === undefined ? null : { ...group, first, others, released: first.released };

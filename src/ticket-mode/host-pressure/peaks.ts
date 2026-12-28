@@ -64,7 +64,7 @@ export const withPeak = (peaks: Peaks, key: string, peak: Peak): Peaks => newest
 function newestCommands(peaks: Peaks): Peaks {
   const commands = Object.keys(peaks).filter((key) => key.startsWith(LEARNT_PREFIX));
   if (commands.length <= COMMANDS_KEPT) return peaks;
-  const newestOf = (key: string): number => peaks[key]!.at(-1)!.at;
+  const newestOf = (key: string): number => peaks[key].at(-1)!.at;
   const dropped = new Set(commands.toSorted((a, b) => newestOf(a) - newestOf(b)).slice(0, commands.length - COMMANDS_KEPT));
   return Object.fromEntries(Object.entries(peaks).filter(([key]) => !dropped.has(key)));
 }
@@ -106,14 +106,14 @@ const isRoundKind = (key: string): boolean => key.startsWith("run:round:");
 function figureOfKey(key: string, figures: readonly number[]): number {
   if (isRoundKind(key)) return median(figures);
   const [largest, second] = figures.toSorted((a, b) => b - a);
-  return key.startsWith("run:") && figures.length >= OUTLIER_JUDGED_FROM ? second! : largest!;
+  return key.startsWith("run:") && figures.length >= OUTLIER_JUDGED_FROM ? second : largest;
 }
 
 /** The median of `figures`, the mean of the two middle ones when there is an even number. PURE. */
 function median(figures: readonly number[]): number {
   const sorted = figures.toSorted((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 /** The peaks on file at `stateDirectory`; none when there is no file or it cannot be read, since they are only learnt figures. */

@@ -61,11 +61,11 @@ test("HEY-526: a check with 8 cores and a waiting round goes down by what the ro
   assert.equal(check.jobs, 8);
   roundWaits(desk, world);
   assert.equal(share(desk, askOf(check, 8)), 5);
-  assert.equal(desk.leases()[0]!.jobs, 8);
+  assert.equal(desk.leases()[0].jobs, 8);
   assert.ok("wait" in admitted(desk, world), "no core is given while the copies run");
-  assert.deepEqual([share(desk, askOf(check, 6)), desk.leases()[0]!.jobs], [5, 6]);
+  assert.deepEqual([share(desk, askOf(check, 6)), desk.leases()[0].jobs], [5, 6]);
   assert.ok("wait" in admitted(desk, world));
-  assert.deepEqual([share(desk, askOf(check, 5)), desk.leases()[0]!.jobs], [5, 5]);
+  assert.deepEqual([share(desk, askOf(check, 5)), desk.leases()[0].jobs], [5, 5]);
   assert.ok("start" in admitted(desk, world));
 });
 
@@ -152,7 +152,7 @@ test("HEY-526: an elastic ask with a --min-jobs waits until that many cores are 
   holdOther(made.desk, 10);
   const waiting = asked(made.desk, { pid: 1, name: "break-check", jobs: 8, minJobs: 4, elastic: true, wait: true });
   assert.deepEqual(waiting.answers.map((answer) => answer.ok), [false]);
-  made.desk.release(made.desk.leases()[0]!.id);
+  made.desk.release(made.desk.leases()[0].id);
   assert.deepEqual([granted(waiting).jobs, granted(waiting).elastic!.least], [8, 4]);
 });
 

@@ -123,7 +123,7 @@ function unneededEntry({ file, programs }: FileSpawns, list: SpawnList): string[
 function overLimit({ file, programs, commands }: FileSpawns, limit: number): string {
   const most = commands.slice(0, COMMANDS_NAMED).map(([command, count]) => `${command} ${count}`).join(", ");
   if (limit === 0) return `  ${file} started ${programs} programs, and a unit test starts none (most: ${most}). Hand the decision its facts, or move the case that needs the real thing to a \`*.e2e.test.ts\`.`;
-  return `  ${file} started ${programs} programs, and its limit is ${limit} (most: ${most}). Start fewer: ${helperFor(commands[0]!)}.`;
+  return `  ${file} started ${programs} programs, and its limit is ${limit} (most: ${most}). Start fewer: ${helperFor(commands[0])}.`;
 }
 
 function helperFor([command]: [string, number]): string {

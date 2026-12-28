@@ -3,7 +3,7 @@
  * `ticket` with `keys`: several tickets in one call, one line each, in the order asked. A ticket with no run on the board is read from the tracker; one that cannot be read says so in its line.
  */
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
-import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { pullsOf } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { failureText } from "../board/board-client.ts";

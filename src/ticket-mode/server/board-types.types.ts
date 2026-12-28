@@ -3,6 +3,8 @@
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { KeeperDependencies } from "../accepted-writes/keeper.types.ts";
 import type { BudgetView } from "../board-routes/budget-route.types.ts";
 import type { PressureRead } from "../board-routes/host-route.types.ts";
@@ -18,7 +20,6 @@ import type { Readiness } from "../readiness/readiness.ts";
 import type { ReadinessDependencies } from "../readiness/readiness.types.ts";
 import type { TerminalMint } from "../remote-access/terminal-pair.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { Sweeping } from "./feedback-sweeps.types.ts";
 
 /** The pool a test hands the board, as much of one as the board calls. */

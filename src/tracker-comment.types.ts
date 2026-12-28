@@ -1,4 +1,4 @@
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "./plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The options of a comment read: the runner the code host's reads go through, when a test injects one. */
 export type CommentReadOptions = { run?: RowsRun; };

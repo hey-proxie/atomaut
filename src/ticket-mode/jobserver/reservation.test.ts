@@ -46,11 +46,11 @@ function smallAsksKeepComing(least: LeastOption = {}): WaitedAndJobs {
 
 /** 30 s on in `world`, release from `desk` the lease of the ask of `small` at `turn`, if it has one yet, and ask for it again. */
 function turnOver({ desk, world, small }: Small, turn: number): void {
-  const lease = leaseIn(small[turn]!);
+  const lease = leaseIn(small[turn]);
   after(desk, world, STEP_MS);
   if (lease === undefined) return;
   desk.release(lease.id);
-  small.fill(asked(desk, { pid: SMALL_PIDS[turn]!, jobs: 3, wait: true }), turn, turn + 1);
+  small.fill(asked(desk, { pid: SMALL_PIDS[turn], jobs: 3, wait: true }), turn, turn + 1);
 }
 
 /** Move the clock of `world` on by `ms`, and let `desk` look. */
@@ -193,7 +193,7 @@ test("HEY-306: the oldest ask takes the cores it now fits, though a younger one 
   const older = asked(desk, { pid: 1, jobs: 4, minJobs: 4, wait: true });
   const younger = asked(desk, { pid: 2, jobs: 8, minJobs: 8, wait: true });
   after(desk, world, PASSED_OVER_MS);
-  desk.release(leases[0]!.id);
+  desk.release(leases[0].id);
   assert.equal(granted(older).jobs, 4);
   assert.equal(leaseIn(younger), undefined);
 });

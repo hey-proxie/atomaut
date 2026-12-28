@@ -26,7 +26,7 @@ const listText = (files: Limits): string => JSON.stringify({ files });
 test("the list says only what is true: every listed file exists and its number is one the limit would refuse", () => {
   const files = Object.keys(listed());
   assert.deepEqual(files.filter((file) => !existsSync(join(ROOT, file))), [], `these files are gone: take them out of ${SPAWN_LIST_FILE}`);
-  assert.deepEqual(files.filter((file) => withMargin(listed()[file]!) <= TEST_SPAWN_LIMIT), [], `these entries allow no more than the limit does: take them out of ${SPAWN_LIST_FILE}`);
+  assert.deepEqual(files.filter((file) => withMargin(listed()[file]) <= TEST_SPAWN_LIMIT), [], `these entries allow no more than the limit does: take them out of ${SPAWN_LIST_FILE}`);
   assert.deepEqual(files, files.toSorted(compareCodeUnits), "the files are sorted, so two pull requests that each drop one merge without a conflict");
 });
 

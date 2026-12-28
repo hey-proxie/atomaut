@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { parseTicketSettings, readTicketSettings } from "../settings/settings.ts";
+import { readTicketSettings } from "../settings/host-file-reading.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { readSettingsView } from "../settings-view/settings-read.ts";
 import { captureHost, captureName, CaptureRefusal, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
 

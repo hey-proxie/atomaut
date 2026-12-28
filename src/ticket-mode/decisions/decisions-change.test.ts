@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "../hook.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { reviewBriefText } from "../worker-files/worker-files.ts";
 import { DECISIONS_CHANGED, decisionsChange, hasReason, isAskingForWork, isLinksOnly, isStartAnywayOnly, linesToQuote, unquotedLines } from "./decisions-change.ts";

@@ -1,4 +1,4 @@
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { runBatch } from "../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import type { GhRunner } from "./claim-b4-eligibility.types.ts";
 import type { LaneStandIn } from "./index.types.ts";

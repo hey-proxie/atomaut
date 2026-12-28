@@ -1,4 +1,4 @@
-import type { NOT_DERIVABLE } from "../aggregate.ts";
+import type { NOT_DERIVABLE } from "../aggregate/constants.ts";
 import type { TraceEvent } from "../store.ts";
 
 export type WakeTurns = { first: TraceEvent; previous: TraceEvent | null; turns: TraceEvent[] };

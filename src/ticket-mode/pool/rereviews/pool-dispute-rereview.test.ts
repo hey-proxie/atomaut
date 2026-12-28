@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import type { QueueRead } from "../../../mcp/board/board-reads.types.ts";
 import { attentionItems } from "../../../mcp/needs-attention.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf as cardOf } from "../../board-view/run-reason.ts";
 import { queueEntryView, queueView } from "../../queue-view/queue-view.ts";
 import { loadReviewerGate, takeWorkersLogin } from "../../reviewer-port/reviewer-port.ts";

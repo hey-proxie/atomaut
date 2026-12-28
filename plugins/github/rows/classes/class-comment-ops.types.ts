@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /** The arguments of a marked comment post: the tracker, the row, the marker, the day, and the text. */

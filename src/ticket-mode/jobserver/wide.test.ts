@@ -3,15 +3,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { commandKey, withPeak } from "../host-pressure/peaks.ts";
-import type { Peaks } from "../host-pressure/peaks.types.ts";
-import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
+import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { nextAllowed } from "./booking.ts";
 import { calledBack, calledBy, givingBackOf, givingBackWords } from "./called-back.ts";
 import { asked, madeUpDesk, UNIT_B } from "./desk.test.support.ts";
+import { noteStop } from "./desk-stop.ts";
 import { couldHoldOf, resizedTo, shareNow } from "./elastic.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import type { Ask, Lease, ReadLook } from "./index.types.ts";
-import { lentBy, loansReturned } from "./ledger.ts";
+import { lentBy, loansReturned, sizedJobs } from "./ledger.ts";
 import { returnedMemory } from "./memory-return.ts";
 import { parkedLease } from "./parking.ts";
 import { wideElastic, wideResized, wideSized } from "./wide.ts";
@@ -57,7 +58,7 @@ test("HEY-528: a caller short of memory takes no core from a wide lease, and one
 test("HEY-528: a booking that follows its command is that of all the workers, whatever the wide lease holds", () => {
   const lease = leaseOf("wide", { jobs: 1, givesBack: true, scope: "s.scope", peakBytes: GB, stepAt: 0 });
   const [followed] = returnedMemory({ look: lookOf([lease]), now: 60_000 });
-  assert.deepEqual([followed!.memoryBytes, followed!.allowedBytes], [4.75 * GB, 8 * GB]);
+  assert.deepEqual([followed.memoryBytes, followed.allowedBytes], [4.75 * GB, 8 * GB]);
 });
 
 test("HEY-528: a wide command stopped for memory is asked for again as its workers, not as an elastic one", () => {
@@ -79,7 +80,7 @@ test("HEY-528: an ask short of memory gets the elastic lease's memory, and takes
   world.sample = hostSample({ availableBytes: 24 * GB });
   asked(desk, { pid: 3, name: "reading", jobs: 1, memoryBytes: 10 * GB, wait: true });
   desk.sweep();
-  assert.equal(desk.leases()[0]!.jobs, 4);
+  assert.equal(desk.leases()[0].jobs, 4);
 });
 
 test("HEY-528: the next run of a wide lease's command is allowed the memory of all its workers, and an elastic one's is worked out over its jobs", () => {
@@ -106,7 +107,7 @@ test("HEY-528: the line of a wide lease that gives back says it does so at the n
   const look = lookOf([leaseOf("wide", { jobs: 16 })]);
   const called = calledBack(look, [{ label: "round", jobs: 4, memoryBytes: 0 }]);
   const [given] = givingBackOf(look.ledger, called, () => 10);
-  assert.match(givingBackWords(given!), /gives back 6 cores at the next look: round waits/);
+  assert.match(givingBackWords(given), /gives back 6 cores at the next look: round waits/);
 });
 
 test("HEY-528: beside an elastic lease, a wide one shares no core while an ask owed cores is short of memory", () => {
@@ -125,8 +126,8 @@ test("HEY-528: a lease could hold no more than it has when no core is free", () 
 test("HEY-528: what a wide ask's memory is returned by leaves its figure for each worker alone", () => {
   const lease = leaseOf("wide", { jobs: 2, memoryBytes: 8 * GB, givesBack: true, peakBytes: GB, scope: "s.scope", stepAt: 0 });
   const [after] = returnedMemory({ look: lookOf([lease]), now: 10 * 60_000 });
-  assert.ok(after!.memoryBytes < 8 * GB, "some went back");
-  assert.deepEqual([after!.jobs, after!.elastic], [2, lease.elastic]);
+  assert.ok(after.memoryBytes < 8 * GB, "some went back");
+  assert.deepEqual([after.jobs, after.elastic], [2, lease.elastic]);
 });
 
 /** The wide ask `ask` sized on an empty host by the `peaks`. */
@@ -181,4 +182,82 @@ test("HEY-541: a wide lease is not raised to what it started with past the most 
   const started = { startedJobs: 4, perJobBytes: GB, workers: 8 };
   assert.equal(wideResized(leaseOf("wide", { elastic: { ...started, most: 8 } }), next).jobs, 4);
   assert.equal(wideResized(leaseOf("wide", { elastic: { ...started, most: 2 } }), next).jobs, 2);
+});
+
+test("HEY-552: a wide run that memory holds one job of still starts 4 workers, with their memory booked, or its --jobs", () => {
+  const peaks = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
+  const asked = (ask: Partial<Ask>) => wideSized({ ask: { pid: 9, name: "sw", wide: true, ...ask }, asker: { pid: 9, unit: null }, since: 0 } as never, lookOf([], FLOOR + 7 * GB), peaks);
+  const one = asked({ jobs: 1 });
+  const eight = asked({ jobs: 8, minJobs: 1 });
+  assert.deepEqual([one.workers, eight.jobs, eight.workers, Math.round((eight.memoryBytes - one.memoryBytes) / (GB / 4))], [1, 1, 4, 3]);
+  assert.equal(asked({ jobs: 2, minJobs: 1 }).workers, 2);
+});
+
+test("HEY-552: a run leased 1 core at its start, on a host that then has 11 free, holds 4 cores or more within a minute", () => {
+  const { desk, world } = madeUpDesk();
+  desk.hold({ pid: 2, name: "other", jobs: 13, memoryBytes: 1, at: 0 });
+  const suite = asked(desk, { pid: 1, name: "suite", wide: true, jobs: 8, minJobs: 1, scope: "agent-org-run-HEY_1-cmd-1.scope" });
+  const [answer] = suite.answers;
+  assert.ok(answer!.ok, JSON.stringify(answer));
+  assert.deepEqual([answer!.lease.jobs, answer!.lease.elastic!.workers! >= 4], [1, true]);
+  world.dead.add(2);
+  desk.sweep();
+  world.now += 60_000;
+  desk.sweep();
+  assert.ok(desk.leases().find((lease) => lease.pid === 1)!.jobs >= 4, JSON.stringify(desk.leases()));
+});
+
+test("HEY-552: a run stopped for memory is learnt over the jobs its memory was sized for, not the workers added to them", () => {
+  const added: Lease = leaseOf("wide", { jobs: 1, mostJobs: 4, elastic: { startedJobs: 1, perJobBytes: GB, most: 4, workers: 4, added: 3 } });
+  const learnt: number[] = [];
+  const seams = { now: () => 1000, peaks: () => ({}), look: () => lookOf([added]), learn: (_keys: unknown, peak: Peak) => { learnt.push(peak.jobs!); }, stopped: () => {} };
+  noteStop(seams as never, added, 4 * GB);
+  assert.deepEqual(learnt, [1]);
+});
+
+test("HEY-552: no worker is added to a wide run that names its memory", () => {
+  const wanted = sized({ jobs: 8, minJobs: 1, memoryBytes: GB });
+  assert.deepEqual([wanted.added, wanted.memoryBytes], [undefined, GB]);
+});
+
+
+/** The wide ask of 8 jobs that may start on 1, for a command measured at 3 GB a job, with `over`, sized with `room` GB above the floor. */
+const shortOfMemory = (room: number, over: Partial<Ask> = {}) => {
+  const peaks = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
+  return wideSized({ ask: { pid: 9, name: "sw", wide: true, jobs: 8, minJobs: 1, ...over }, asker: { pid: 9, unit: null }, since: 0 } as never, lookOf([], FLOOR + room * GB), peaks);
+};
+
+test("HEY-552: added workers are booked and allowed a quarter gigabyte each, and each worker is allowed its share of that", () => {
+  const without = shortOfMemory(7, { jobs: 1 });
+  const wanted = shortOfMemory(7);
+  const extra = 0.75 * GB;
+  assert.deepEqual([wanted.added, wanted.memoryBytes, wanted.allowedBytes], [3, without.memoryBytes + extra, (without.allowedBytes ?? without.memoryBytes) + extra]);
+  const elastic = wideElastic({}, { pid: 9, name: "sw", jobs: 8, minJobs: 1 }, { ...wanted, workers: 4 });
+  assert.deepEqual([elastic.added, elastic.allowedPerJobBytes ?? elastic.perJobBytes], [3, wanted.allowedBytes! / 4]);
+});
+
+test("HEY-552: only as many workers are added as the free memory holds, and none when it holds none", () => {
+  assert.deepEqual([5.7, 6, 6.2, 7].map((room) => shortOfMemory(room).added), [undefined, 1, 2, 3]);
+});
+
+test("HEY-552: a run that names its memory and is cut to fewer than 4 jobs is given no added worker, though memory would hold one", () => {
+  const wanted = shortOfMemory(7, { memoryBytes: 16 * GB });
+  assert.deepEqual([wanted.workers! < 4, wanted.added], [true, undefined], JSON.stringify(wanted));
+});
+
+test("HEY-552: the jobs a lease's memory was sized for leave out the workers added to it, and so does its next run", () => {
+  const elastic = { startedJobs: 1, perJobBytes: GB, most: 4, workers: 4, added: 3 };
+  const jobs = [leaseOf("fixed", { jobs: 3, mostJobs: undefined, elastic: undefined }), leaseOf("parked", { jobs: 0, mostJobs: undefined, elastic: undefined, parked: { jobs: 2, memoryBytes: GB } }), leaseOf("wide", { jobs: 1, mostJobs: 4, elastic })].map(sizedJobs);
+  assert.deepEqual(jobs, [3, 2, 1]);
+  const peaks = withPeak({}, commandKey("wide"), { memoryBytes: 2 * GB, cores: 1, at: 0, jobs: 1 });
+  assert.equal(nextAllowed(peaks, leaseOf("wide", { jobs: 1, mostJobs: 4, elastic }), lookOf([]).sample as never).nextBytes, Math.ceil(2 * GB * 1.2));
+});
+
+test("HEY-552: the lease the desk makes for a run short of memory keeps how many workers were added", () => {
+  const { desk, world } = madeUpDesk();
+  world.peaks = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
+  world.sample = hostSample({ availableBytes: FLOOR + 7 * GB });
+  const [answer] = asked(desk, { pid: 1, name: "sw", wide: true, jobs: 8, minJobs: 1 }).answers;
+  assert.ok(answer!.ok, JSON.stringify(answer));
+  assert.equal(answer!.lease.elastic!.added, 3);
 });

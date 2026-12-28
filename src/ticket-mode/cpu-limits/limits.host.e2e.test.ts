@@ -124,7 +124,7 @@ async function together(context: TestContext, hog?: Hog): Promise<Used> {
   const scopes: BusyScope[] = [{ slice, unit: booked, count: BOOKED_JOBS, properties: ["-p", `CPUQuota=${BOOKED_JOBS * 100}%`] }];
   if (hog !== undefined) scopes.push({ slice, unit: hog.unit, count: HOG, ...(hog.properties !== undefined && { properties: hog.properties }) });
   const directories = await Promise.all(scopes.map((scope) => directoryOf(busy(scope), slice)));
-  await hog?.hold?.(join(directories[0]!, ".."), booked);
+  await hog?.hold?.(join(directories[0], ".."), booked);
   await sleep(500);
   const [first = 0, second = 0] = await coresOver(directories, (SECONDS - 3) * 1000);
   return { booked: first, hog: second };
@@ -169,7 +169,7 @@ async function coresOver(directories: readonly string[], ms: number): Promise<nu
   const at = performance.now();
   await sleep(ms);
   const elapsed = (performance.now() - at) * 1000;
-  return directories.map((directory, index) => (usedMicros(directory) - before[index]!) / elapsed);
+  return directories.map((directory, index) => (usedMicros(directory) - before[index]) / elapsed);
 }
 
 /** The CPU time the scope at `directory` has used, in microseconds. */

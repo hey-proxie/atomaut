@@ -15,7 +15,7 @@ import { createKnownPool, poolWorkSettled, untilOnly } from "../pool-settle/pool
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, pauseQueue, planDone, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue-store/queue.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Gate } from "./kept-slot.types.ts";
 import { startPlaces } from "./start-place.ts";

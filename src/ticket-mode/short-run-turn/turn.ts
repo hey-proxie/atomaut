@@ -8,7 +8,7 @@
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isCheckRun } from "../after-merge/verify.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";

@@ -1,12 +1,12 @@
 /**
- * HEY-173: THE FINDING `host:check` PRINTS. Apart from `tool-version-agreement-installed.test.ts` because `host-drift-findings-and-notes.ts` reads the host's history, which the acceptance job lacks.
+ * HEY-173: THE FINDING `host:check` PRINTS. Apart from `tool-version-agreement-installed.test.ts` because `host-drift-findings-and-notes/` reads the host's history, which the acceptance job lacks.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { toolVersionFindings } from "../../host-units/host-drift-findings-and-notes.ts";
+import { toolVersionFindings } from "../../host-units/host-drift-findings-and-notes/tool-version-findings.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
 import { agreement, readFacts } from "./tool-version-agreement-program.ts";

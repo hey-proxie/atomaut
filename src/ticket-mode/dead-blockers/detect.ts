@@ -5,10 +5,11 @@
  * The walk starts at every queued run and follows each ticket that `waitsOn` says still holds it, and on through what those wait on. A ticket is ALIVE when something will move it by itself, FOLLOWED when its own wait is what
  * matters, DEAD when nothing will, and UNKNOWN when the board cannot tell. A dead ticket is a root, and so is a loop of tickets that reach themselves. `sweep.ts` reads the tracker for the off-board tickets the walk reaches.
  */
-import { crashedRunOf } from "../board-view/crashed-blockers.ts";
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { crashedRunOf, isParked } from "../board-view/crashed-blockers.ts";
 import { isAwaitingDeclaration } from "../board-view/declaration-wait.ts";
 import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
-import { isParked, waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { CONCLUDED, openPulls, pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
 import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { DO_NOT_QUEUE, isOpenBlocker } from "../idle-fill/detect.ts";
@@ -18,7 +19,6 @@ import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { queueToContinue } from "../queue/queue-next-step.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 import { leftToAPersonBy } from "../queue/run-log.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { isFollowed } from "../unblocked/detect.ts";
 import type { Board, Death, Edge, Graph, Held, ReachState, Root, Stuck, Verdict, Walk } from "./detect.types.ts";
 

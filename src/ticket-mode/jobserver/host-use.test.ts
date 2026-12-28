@@ -16,7 +16,7 @@ const ANSWER: BudgetAnswer = { jobs: 4, memoryBytes: GB, state: "calm", reason: 
 async function exitAndFirstLine(argv: string[]): Promise<readonly [number, string]> {
   const { said, seams: made } = seams(async () => ANSWER);
   const code = await entry(argv, made);
-  return [code, said[0]!];
+  return [code, said[0]];
 }
 
 /** A host of `budget` answers that is stopped after `stopAfter` looks: 25% busy over 16 cores, whose one run used a tenth of a core of its own beside a command that used 4. */

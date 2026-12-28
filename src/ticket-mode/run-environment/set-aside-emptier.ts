@@ -113,7 +113,7 @@ async function removeOneBatch({ base, seams, state }: EmptierRun, folders: strin
   const budget = new Budget(BATCH_ENTRIES);
   const startedAt = seams.now();
   while (budget.left > 0 && folders.length > 0) {
-    if (await isDoneWith({ base, folder: folders[0]!, budget })) folders.shift();
+    if (await isDoneWith({ base, folder: folders[0], budget })) folders.shift();
   }
   Object.assign(state, { removed: state.removed + BATCH_ENTRIES - budget.left });
   return seams.now() - startedAt;

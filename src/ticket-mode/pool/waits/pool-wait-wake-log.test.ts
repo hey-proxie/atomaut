@@ -6,11 +6,11 @@ import { test } from "node:test";
 
 import { shapeOf } from "../../../monitoring/own-journal/rules.ts";
 import type { CiRun } from "../../../plugins/contracts/code-host.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../../queue/run-log.ts";
-import type { Ticket } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
 import { herdrName } from "../pool.ts";
@@ -196,7 +196,7 @@ test("HEY-43: a batch's run is prompted once, and the wake is in the log of each
   await pool.tick();
   const started = made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
   assert.equal(started.length, 1, "one run for the two tickets");
-  const name = String(started[0]![started[0]!.indexOf("start") + 1]);
+  const name = String(started[0][started[0].indexOf("start") + 1]);
   made.status.set(name, "working");
   await pool.tick();
   const file = join(batchDirectory(made.settings, made.entry("NBF-1").batch!), "outcome.json");

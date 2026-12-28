@@ -101,7 +101,7 @@ export function listBatch(folder: string, limit: number): ListedEntry[] {
 function entryOf(record: string): ListedEntry {
   const found = RECORD.exec(record);
   if (found === null) throw new Error(`the listing printed an entry that cannot be read: ${JSON.stringify(record)}`);
-  return { ino: Number(found[1]), name: found[2]!, isDirectory: found[3] === "/" };
+  return { ino: Number(found[1]), name: found[2], isDirectory: found[3] === "/" };
 }
 
 /** Why nothing more of the folder at `path`, taken in `pass` and of the pile when `isPiled`, may be removed, or null when it may. `held` is what it was when its turn began. */

@@ -15,7 +15,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { runStatus, waitNote } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { finish, pauseQueue, recordPullStates, resumeQueue } from "../../queue/queue-transitions.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { batchTracker, parkedOnQuestion } from "../fixtures/plan-and-ci-fixture.test.support.ts";

@@ -37,7 +37,7 @@ const hold = () => holdSuiteSlot({ label: "another run", env: { ...process.env }
 
 /** The pids the slot folder `directory` has recorded a run of. */
 const recordedPids = (directory: string): string[] =>
-  (existsSync(join(directory, RUNS_LOG)) ? readFileSync(join(directory, RUNS_LOG), "utf8").split("\n").map((line) => line.split("\t", 3)[2]!) : []);
+  (existsSync(join(directory, RUNS_LOG)) ? readFileSync(join(directory, RUNS_LOG), "utf8").split("\n").map((line) => line.split("\t", 3)[2]) : []);
 
 test("HEY-505: a check takes its slot in the run's own folder, never the host's, and gives it up when it ends", { skip }, async () => {
   const folder = outsideSlots();

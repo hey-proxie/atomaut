@@ -1,6 +1,6 @@
 /** Types of code-host-rows-readouts. */
 
-import type { RowsRun } from "./code-host-rows.ts";
+import type { RowsRun } from "./code-host-rows/record-shapes.types.ts";
 
 /** A workflow as REST states it: the path of its file and whether it is enabled (`state`); either is absent where the answer carries none. */
 export type WorkflowDefinition = { path?: string; state?: string };

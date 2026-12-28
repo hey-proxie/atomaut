@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
@@ -12,8 +14,7 @@ import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import type { ListeningPort } from "../ui-server.types.ts";
 import type { AsyncWork, ErrorAnswer } from "./secret-route.types.ts";
 import type { AnswerGiven, AnswerRefusal, AnswerWritten, LazyPool, OwnEntry } from "./server-answer.types.ts";

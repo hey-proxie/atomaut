@@ -1,9 +1,9 @@
+import type { Keywords } from "../../plugins/contracts/tracker-records.types.ts";
 import type { TreeRoot } from "../../region-paths/tree-root.types.ts";
 import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
 import type { Title } from "../../test-titles/read-titles.types.ts";
 import type { AfterMergeRun } from "../after-merge/body-part.types.ts";
 import type { StepPaths } from "../plan-claims/step-region.types.ts";
-import type { Keywords } from "../ticket-source/source.ts";
 
 /** The kinds of paperwork that can be missing. */
 export type MissKind = "region" | "after-merge" | "partial" | "tests-removed" | "acceptance";

@@ -8,7 +8,7 @@ import { quietRefusedRead } from "../ticket-mode/outside-calls/outage-lines.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import type { ActivatedHost, HostFileReader, LightPluginDependenciesOptions, RowsProjectSource, RowsReadSource, SlotState } from "./code-host-slot.types.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
-import type { RowsHelpers, RowsProjectHelpers } from "./contracts/code-host-rows.ts";
+import type { RowsHelpers, RowsProjectHelpers } from "./contracts/code-host-rows/record-shapes.types.ts";
 import type { RefusalOptions } from "./index.types.ts";
 import type { MessagingHelpers, PluginDependencies, PublishingHelpers, ReviewerHelpers } from "./manifest.types.ts";
 import { corePolicy } from "./policy.ts";

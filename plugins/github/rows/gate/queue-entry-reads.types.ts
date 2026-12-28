@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of a read of a merge queue's entries for one branch. */
 export type QueueEntriesArguments = { repo: string; branch: string; run: RowsRun };

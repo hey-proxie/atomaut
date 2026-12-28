@@ -87,7 +87,7 @@ export function paneProgress(pane: string, engine: Engine = "codex"): PaneProgre
 function standingError(lines: readonly string[], engine: Engine): string | null {
   const at = lines.findLastIndex((line) => isError(bare(line), engine));
   const movedOn = lines.slice(at + 1).some((line) => ITEM.test(line) && !isSelfChanging(bare(line), engine));
-  return at === -1 || movedOn ? null : lines[at]!;
+  return at === -1 || movedOn ? null : lines[at];
 }
 
 const isSelfChanging = (line: string, engine: Engine): boolean => READS[engine].selfChanging.some((pattern) => pattern.test(line));

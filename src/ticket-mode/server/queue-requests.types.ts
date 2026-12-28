@@ -1,5 +1,5 @@
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { QueueView } from "../queue-view/queue-view.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 /** What `/api/queue-children` answers: the queue after, the keys it queued, and a note on any it left out or ordered by identifier, or null. */
 export type QueueChildrenView = Readonly<{ queue: QueueView; keys: readonly string[]; note: string | null }>;

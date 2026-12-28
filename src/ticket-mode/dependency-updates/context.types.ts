@@ -1,7 +1,8 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { DependencyState, Entry } from "./filed.types.ts";
 import type { TicketRequest } from "./request.types.ts";
 

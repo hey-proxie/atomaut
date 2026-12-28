@@ -22,7 +22,7 @@ const WORKERS = "a11ign-ai-workers";
 const COST = 3;
 const GRAPHQL_BODY = `{"data":{"viewer":{"login":"x"}},"rateLimit":{"remaining":4990,"cost":${COST},"resetAt":"2026-10-04T15:00:00Z"}}`;
 
-/** NOT rendered through `host-units.ts`, which needs the project's git history, and the acceptance job that runs this file has none. */
+/** NOT rendered through `host-units/`, which needs the project's git history, and the acceptance job that runs this file has none. */
 const WRAPPER = renderedWrapper("gh-ledger-render-");
 
 /**
@@ -208,7 +208,7 @@ test("#3466: the file is TRIMMED at its bound, keeping the newest whole lines", 
 async function fillLedger(sandbox: Host, { calls, at }: LedgerFill): Promise<void> {
   await sandbox.run({ A11Y_GH_LEDGER_NOW: at(0) }, "pr", "list");
   const [real] = sandbox.lines();
-  writeFileSync(sandbox.ledger, Array.from({ length: calls }, (_, i) => `${real!.split(at(0)).join(at(i))}\n`).join(""));
+  writeFileSync(sandbox.ledger, Array.from({ length: calls }, (_, i) => `${real.split(at(0)).join(at(i))}\n`).join(""));
 }
 
 test("#3466: output and exit status are BYTE-IDENTICAL with the ledger, without it, and with no wrapper at all", () => {

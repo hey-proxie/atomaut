@@ -136,7 +136,7 @@ async function cgroupIn(pid: number, scope: string, tries = 100): Promise<string
 
 /** The cgroup path of the process `pid`, as `/proc` names it now. */
 function cgroupPathOf(pid: number): string {
-  return /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]!;
+  return /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1];
 }
 
 test("HEY-294: a live scope's cap rises with the session bus off", { skip }, async () => {
@@ -161,7 +161,7 @@ test("HEY-467: after a stop at the cap, the user manager's list of failed units 
   };
   assert.equal(await main(["run", "--name=heytest-failed", "--jobs=1", "--memory=64M", "--", "sh", growing()], { ...dependencies, run }), 137);
   const failed = execFileSync("systemctl", ["--user", "list-units", "--state=failed", "--plain", "--no-legend"], { encoding: "utf8", env: withSessionBus(process.env) });
-  assert.ok(!failed.includes(scopes[0]!), failed);
+  assert.ok(!failed.includes(scopes[0]), failed);
 });
 
 /** Print each of `stops` with every read, then the tally of the held-back and of the prompt ones. */

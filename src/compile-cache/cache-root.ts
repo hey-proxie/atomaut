@@ -19,7 +19,7 @@ const VERSION_FOLDER = /^v(\d+\.\d+\.\d+)-[A-Za-z0-9_]+-[0-9a-f]{8}-(\d+)$/;
 export function cacheFolderOf(name: string, uid: number): CacheFolder | null {
   const isDoomed = name.startsWith(DOOMED_PREFIX);
   const found = VERSION_FOLDER.exec(isDoomed ? name.slice(DOOMED_PREFIX.length) : name);
-  return found === null || Number(found[2]) !== uid ? null : { name, version: found[1]!, doomed: isDoomed };
+  return found === null || Number(found[2]) !== uid ? null : { name, version: found[1], doomed: isDoomed };
 }
 
 /**

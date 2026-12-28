@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
 import { alikeTicket, coveringOf } from "./same-defect.ts";
 

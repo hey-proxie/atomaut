@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
@@ -9,8 +10,7 @@ import { recordPullHeads, recordStaleBlock } from "../queue/queue-pull-heads.ts"
 import { finish } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { runStatus } from "./pull-status-and-notes.ts";
+import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
 import { blockRoundLine, blocksToAnswer, isStaleBlockNote, STALE_BLOCK_MINUTES, staleBlockNote, stampedBlocks } from "./stale-block.ts";
 import type { BlockedPoolOptions, SettledState } from "./stale-block.types.ts";
@@ -95,7 +95,7 @@ test("A11-213: the stamp is set when a head is first read blocked, kept across r
  */
 const finishedQueue = (outcome: Entry["outcome"] = REVIEWED): Queue => {
   const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { choice: { model: "sonnet", effort: "high" }, now: 0 });
-  return finish(queue, "A11-203", { outcome: outcome!, now: 100 });
+  return finish(queue, "A11-203", { outcome: outcome, now: 100 });
 };
 const handedBackOf = (queue: Queue): string | undefined => queue.entries[0].handedBack;
 
@@ -154,7 +154,7 @@ function blockedPool({ outcome = DRAFT, paused = false }: BlockedPoolOptions = {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull("a11ign/control", 132, { head: "abcd1234ef56", feedback: { reviewDecision: "changes-requested", verdictAtHead: "changes-requested" } });
   const fixture = poolFixture({ keys: ["A11-203"], now: () => clock.now });
-  fixture.store.set({ ...finish(fixture.store.get(), "A11-203", { outcome: outcome!, now: NOW - 5 * MINUTE }), paused });
+  fixture.store.set({ ...finish(fixture.store.get(), "A11-203", { outcome: outcome, now: NOW - 5 * MINUTE }), paused });
   const pool = fixture.restart({ codeHost: host });
   const entry = () => fixture.entry("A11-203") as Entry & ViewEntry;
   return { clock, host, pool, entry, store: fixture.store };

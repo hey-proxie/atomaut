@@ -139,7 +139,7 @@ function answerKept(to: Omit<Call, "message">, message: Message): void {
 }
 
 /** The op `name` names, or null: only an op's own name, never one every object has, such as `constructor`. PURE. */
-const opOf = (name: unknown): CallHandler | null => (typeof name === "string" && Object.hasOwn(OPS, name) ? OPS[name]! : null);
+const opOf = (name: unknown): CallHandler | null => (typeof name === "string" && Object.hasOwn(OPS, name) ? OPS[name] : null);
 
 /** `value` when it is a text, else empty. PURE. */
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");

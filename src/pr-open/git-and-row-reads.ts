@@ -7,7 +7,7 @@ import type { DiffReading } from "../acceptance-commands/acceptance-report-and-c
 import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/git/diff-base.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { readVerifyStamp } from "../specs/verify-stamp.ts";

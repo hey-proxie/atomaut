@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 
 import { isUnreadable } from "../../lib/unreadable.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import type { TestsFirstFacts } from "../../plugins/contracts/code-host-rows.ts";
+import type { TestsFirstFacts } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";

@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { isTicketOnlyHost } from "../../project/project-config.ts";
 import { diffBaseOf } from "../../pulls/pr-open.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { ticketBodyReports } from "./pr-open-ticket.ts";
 
 const scratch = temporaryDirectoryForFile("ticket-only-host-");

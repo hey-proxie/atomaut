@@ -1,7 +1,7 @@
 /**
  * The rules (today's, from `ui.html`'s Pick tab) are imported from `board-view.ts`, `assignee-filter.ts` and `label-filters.ts`, never restated here.
  */
-import { batchChoice, isDefaultBatch, unplannedCount } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { batchChoice, isDefaultBatch, unplannedCount } from "../../../src/ticket-mode/board-view/pull-status-and-notes/pick-and-queue-labels.ts";
 import { flatten, groupByStatus, isSelectable, parentKeys, planCounts, PRIORITY_NAMES, priorityCounts, visibleTickets } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { isInScope, scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";

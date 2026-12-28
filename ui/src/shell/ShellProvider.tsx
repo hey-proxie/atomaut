@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { POLL_MS } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import { chosenProject, projectCounts } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { chosenConnection } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { ANYONE, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { Answer } from "../api/answer.types.ts";
 import { type Client, createClient } from "../api/client.ts";
 import { isQueueEmpty } from "../api/emptiness.ts";
-import { POLL_MS } from "../api/poll-schedule.ts";
 import type { Fetch } from "../api/request.types.ts";
 import { readCached, writeCached } from "../api/session-cache.ts";
 import type { ConfigView, ConnectionsView, QueueView, TicketView } from "../api/types.ts";

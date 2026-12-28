@@ -6,7 +6,7 @@
  * `waiting` is edited since, with the rerun still to come; `not-rerun` is edited since, with no rerun started {@link BODY_RERUN_START_MS} after it could have.
  */
 import type { CiJob, FailingCheck } from "../../plugins/contracts/code-host.ts";
-import { runIdOf } from "../pr-state-machine/pr-state-machine.ts";
+import { runIdOf } from "../pr-state-machine/merge-queue-reruns.ts";
 import type { BodyFacts, BodyJob, BodyRed } from "./body-rerun.types.ts";
 import type { BodyCheck, BodyChecks } from "./list.types.ts";
 

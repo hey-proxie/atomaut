@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { batchWithQuestions } from "../pool/fixtures/plan-and-ci-fixture.test.support.ts";
 import { BATCH, endedOn } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { draftOfNbf1 } from "../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
@@ -23,7 +24,6 @@ import { GONE_LOGS_MAX, leftToAPersonBy, logEvent, logOf, markQueuedBy, RUN_LOG_
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { talk, talkFailed } from "../queue/talk.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 

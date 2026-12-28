@@ -97,7 +97,7 @@ test("a folder that is not a git checkout says nothing", async () => {
 test("the age is the oldest commit's, not the newest's", async () => {
   const { checkout } = checkoutLacking(AT, AT + 20 * 3600);
   const [alert] = await alertsAt(checkout, (AT + 26 * 3600) * 1000);
-  assert.match(alert!, /is 2 commits behind origin\/main, the oldest from 26 h ago/);
+  assert.match(alert, /is 2 commits behind origin\/main, the oldest from 26 h ago/);
 });
 
 test("a checkout whose git fails part way says nothing", async () => {

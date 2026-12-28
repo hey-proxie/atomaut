@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { workingNote } from "../../board-view/pull-status-and-notes.ts";
+import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { until } from "../../pool-settle/pool-settled-fixture.ts";
 import type { Named } from "../../pool-settle/pool-settled-fixture.types.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";

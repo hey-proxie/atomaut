@@ -2,7 +2,7 @@
 /** The one way the board's unattended posters write on a ticket (HEY-272). A ticket the tracker says it does not have is tried {@link GONE_AFTER} times, recorded as gone, and then left alone by every poster, after a restart too. Only an error with the `ticketMissing` marker counts (tracker contract, `TicketMissing`): every other failure is thrown on and tried again as before, and core never reads the message. */
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { TicketMissing } from "../../plugins/contracts/tracker.ts";
+import type { TicketMissing } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Guard, TicketMissingFlag, Write } from "./post.types.ts";
 import { GONE_AFTER, loadMissing, saveMissing } from "./record.ts";
 import type { MissingFile } from "./record.types.ts";

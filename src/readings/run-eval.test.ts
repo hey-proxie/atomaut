@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { DEFAULT_KEYWORDS } from "../plugins/contracts/tracker-records.ts";
+import type { Ticket } from "../plugins/contracts/tracker-records.types.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL } from "../review/review-eval.ts";
 import { memoryGit } from "../run-eval/git-memory.ts";
 import { PULL_BODY_FILE } from "../run-eval/sandbox.ts";
@@ -12,7 +14,6 @@ import type { EvalEntry } from "../run-eval/set.types.ts";
 import { runPath } from "../run-eval/store.ts";
 import type { StoredRun } from "../run-eval/store.types.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
-import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { compareMain, evaluateTicket, failureOf, main, report, setFile, type StoreOptions, type TicketResult, ticketReviewPrompt, WORKER_FAILED_FILE } from "./run-eval.ts";
 import type { RunEvalDependencies, WorldCalls, WorldOverrides } from "./run-eval.types.ts";
 

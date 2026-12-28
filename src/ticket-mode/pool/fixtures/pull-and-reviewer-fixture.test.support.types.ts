@@ -1,8 +1,8 @@
 // @ts-check
 
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { ReviewerPort } from "../../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import type { Git } from "../../worktree-ready/index.types.ts";
 import type { Clock } from "../index.types.ts";
 import type { createPool } from "../pool.ts";

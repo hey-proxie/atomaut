@@ -50,7 +50,7 @@ function started(given: Started) {
     if (arguments_[3] === "read") onRead.act();
     return answer(arguments_);
   } });
-  const run = () => (given.kind === "publish" ? made.store.get().publish! : made.store.get().writers![0]!);
+  const run = () => (given.kind === "publish" ? made.store.get().publish! : made.store.get().writers![0]);
   const advance = async (ms: number): Promise<void> => {
     clock.now += ms;
     await pool.tick();

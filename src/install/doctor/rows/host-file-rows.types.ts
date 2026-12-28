@@ -1,4 +1,4 @@
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { Check } from "./check-row.types.ts";
 
 /** What a host file reads as for the doctor's rows: its check, the settings it read to, and whether it has the ticket-only shape. */

@@ -61,7 +61,7 @@ before(async () => {
   receiver.port = await freePort();
   const child = spawn(process.execPath, ["-e", HOLDER, String(receiver.port), process.execPath, RECEIVER, "--port", String(receiver.port), "--secret-file", secretFile, "--queue", queue], { stdio: ["ignore", "pipe", "pipe"] });
   receiver.holder = child;
-  for (const stream of [child.stdout!, child.stderr!]) stream.on("data", (chunk) => { receiver.output += String(chunk); });
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { receiver.output += String(chunk); });
   await until("the first receiver", () => started() === 1);
 });
 

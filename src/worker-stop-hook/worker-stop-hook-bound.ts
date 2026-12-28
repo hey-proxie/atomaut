@@ -2,9 +2,11 @@
  * The stop hook's bound: the `blocked` declaration it makes for a worker whose turn ends with no pull request and no declaration after the refusals are used up,
  * and the reading of the block an earlier bound left once its answer has come.
  */
-import type { Declaration, Gh, RowComment, RowLook } from "../agents/worker-state.ts";
-import { applyBlocked, ghRowLook, resolveBlockedRow, rulingOn, WORKER_STATE_DIR, writeDeclaration } from "../agents/worker-state.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
+import { applyBlocked, rulingOn } from "../worker-state/blocked-application.ts";
+import { WORKER_STATE_DIR, writeDeclaration } from "../worker-state/declaration-store.ts";
+import type { Declaration, Gh, RowComment, RowLook } from "../worker-state/index.types.ts";
+import { ghRowLook, resolveBlockedRow } from "../worker-state/row-resolution.ts";
 import type { AnsweredBlock, AnsweredBlockArguments, AnsweredReason, BoundBlock, BoundSeams, OwedBlock, RowReads } from "./worker-stop-hook-bound.types.ts";
 
 /** Refusals in a row for one claimed row before the stop is allowed. The chairman's number (a11ign#4957): two. */

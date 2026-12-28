@@ -4,12 +4,12 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createOutsideClient, ServiceUnavailable } from "../outside-calls/outside-client.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { deferred } from "./deferred.ts";
 import type { ErrorBody, NotYetBody } from "./keeper.types.ts";
 import type { Accepted, AnswerOf, FailureMaker, FaultState, FiledTicket, PostedComment, QueueAnswerBody, RemoteMethod, SearchOptions } from "./server.types.ts";
@@ -109,7 +109,7 @@ function flakyTracker() {
   const source: TicketSource = { ...fake,
     read: through("read", fake.read), me: through("me", fake.me!), search: through("search", dated), blockers: through("blockers", fake.blockers!),
     readComments: through("readComments", async (key: string) => ({ comments: posted.filter((each) => each.key === key).map(({ body, createdAt }) => ({ author: "Dana", body, createdAt })), complete: true })),
-    updateTicketText: through("updateTicketText", fake.updateTicketText!), comment: through("comment", comment), createTicket: through("createTicket", createTicket!),
+    updateTicketText: through("updateTicketText", fake.updateTicketText!), comment: through("comment", comment), createTicket: through("createTicket", createTicket),
     setState: through("setState", fake.setState!), link: through("link", fake.link!), unlink: through("unlink", fake.unlink!) };
   const answering = (): void => {
     state.fault = "none";

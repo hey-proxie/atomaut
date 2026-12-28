@@ -9,9 +9,11 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { driftReport, hostUnitDrift } from "../../host-units.ts";
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
-import { hostIdentityDrift, hostIdentityNotes, ownedIdentityFiles, WORKERS_README } from "../../host-units/host-drift-findings-and-notes.ts";
+import { driftReport } from "../../host-units/host-check-report.ts";
+import { hostIdentityNotes } from "../../host-units/host-drift-findings-and-notes/git-identity-notes.ts";
+import { hostIdentityDrift, ownedIdentityFiles, WORKERS_README } from "../../host-units/host-drift-findings-and-notes/identity-files-findings.ts";
+import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

@@ -9,9 +9,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, parseHostConfig, renderTemplate, stateEntryPath, templateValues } from "../host/host-config.ts";
-import { hostUnitsInstall, unclassifiedEntries } from "../host-units.ts";
-import { orphanedUnits } from "../host-units/host-drift-findings-and-notes.ts";
+import { orphanedUnits } from "../host-units/host-drift-findings-and-notes/orphaned-units-findings.ts";
 import { HOST_OPTIONAL_UNITS, SHIPPED_DIR, shippedUnits, shippedUnitText, TOOL_ENTRIES, toolForm } from "../host-units/shipped-unit-texts-and-declarations.ts";
+import { hostUnitsInstall } from "../host-units/unit-install-passes.ts";
+import { unclassifiedEntries } from "../host-units/unit-writes.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
 

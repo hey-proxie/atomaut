@@ -2,7 +2,7 @@
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { CheckStep } from "../pr-state-machine/pr-state-machine.ts";
+import type { CheckStep } from "../pr-state-machine/red-check-transitions.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ForeignReds, ForeignRedsRead } from "./pool-foreign-checks.types.ts";
 

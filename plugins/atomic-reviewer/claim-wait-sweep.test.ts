@@ -24,7 +24,7 @@ import { MAX_FEEDBACK_ROUNDS } from "../../src/ticket-mode/queue/queue-transitio
 import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { FEEDBACK_MS } from "../../src/ticket-mode/server.ts";
-import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../../src/ticket-mode/settings/settings-parse.ts";
 import type { RestoreLog, SlowPoolOptions, StatusWrite, UntilCondition } from "./claim-wait-sweep.types.ts";
 import type { LogAct } from "./index.types.ts";
 import { atomicReviewerPort } from "./port.ts";
@@ -162,7 +162,7 @@ async function twoAnsweredPulls() {
   };
   const queue = made.store.get();
   const outcome = { kind: "ready-pr", prs: urls.map((url) => ({ repo: "nbl-ui-netbox", url })) } as Outcome;
-  made.store.set({ ...queue, entries: [{ ...queue.entries[0]!, phase: "finished", finishedAt: 0, rounds: MAX_FEEDBACK_ROUNDS - 1, outcome }] });
+  made.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 0, rounds: MAX_FEEDBACK_ROUNDS - 1, outcome }] });
   const pool = made.restart({ codeHost: host, reviewer: { ...reviewer, start } });
   await pool.reviewNewHeads();
   for (const url of urls) {
@@ -172,7 +172,7 @@ async function twoAnsweredPulls() {
   await pool.reviewNewHeads();
   for (const url of urls) host.pullAt(url)!.replies = [{ author: "worker-bot", at: NOW + 2, url: `${url}#c`, text: "This is not a defect in this diff." }];
   waiting.on = true;
-  return { pool, host, reviewer, urls, held, rounds: () => made.store.get().entries[0]!.rounds };
+  return { pool, host, reviewer, urls, held, rounds: () => made.store.get().entries[0].rounds };
 }
 
 test("HEY-337: two pull requests of one run do not both take its last re-review round while the first claim waits", async () => {
@@ -217,8 +217,6 @@ test("HEY-337: a re-review asked by hand whose claim cannot be made is started b
 
 test("HEY-337: a refused fresh reviewer for an ended one is not said to be tried on the next sweep", async () => {
   const { context, reviewer, refuse, ref } = await refusableReviewer();
-  await reviewNewHeads(context);
-  reviewer.wrote(ref, null);
   await reviewNewHeads(context);
   reviewer.wrote(ref, null);
   refuse.next = true;

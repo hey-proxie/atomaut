@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { recording } from "../recording-run.test.support.ts";
@@ -32,7 +32,7 @@ test("#2022: no source giving a usable list is null with the report of why, quot
     return { protected: false, protection: { required_status_checks: { contexts: [] } } };
   }).run });
   assert.equal(nothing.contexts, null);
-  assert.match(nothing.diagnosis!, /^`gh api repos\/\{owner\}\/\{repo\}\/rules\/branches\/main` was REFUSED \(gh: Not Found \(HTTP 404\)\); `gh api repos\/\{owner\}\/\{repo\}\/branches\/main` answered, but with no usable list of contexts: \{"protected":false,"contexts":\[\]\}\.$/);
+  assert.match(nothing.diagnosis, /^`gh api repos\/\{owner\}\/\{repo\}\/rules\/branches\/main` was REFUSED \(gh: Not Found \(HTTP 404\)\); `gh api repos\/\{owner\}\/\{repo\}\/branches\/main` answered, but with no usable list of contexts: \{"protected":false,"contexts":\[\]\}\.$/);
   const long = rows().readRequiredContexts({ run: recording("x".repeat(300)).run });
   assert.match(long.diagnosis!, /xxx\.\.\. \(300 chars\)/, "an unusable answer is quoted bounded, not pasted whole");
 });

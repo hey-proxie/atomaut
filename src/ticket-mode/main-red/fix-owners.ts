@@ -34,7 +34,7 @@ function stateOrNull(path: string, said: Set<string>, say: LineSink): Dependency
   try {
     return loadState(path);
   } catch (error) {
-    return reportUnreadable(String((error as Error)?.message ?? error).split("\n", 1)[0]!, said, say);
+    return reportUnreadable(String((error as Error)?.message ?? error).split("\n", 1)[0], said, say);
   }
 }
 

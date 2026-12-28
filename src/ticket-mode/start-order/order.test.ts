@@ -2,13 +2,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { cycleRoundStarted } from "../queue/queue-cycle.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { startPlaces } from "./start-place.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 15, 10);
