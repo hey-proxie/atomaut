@@ -23,7 +23,7 @@ import { readTicketContext, ticketBodyReports, ticketChecks } from "../ticket-mo
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { withAfterMergePart } from "../ticket-mode/after-merge/body-part.ts";
 import { messageOf, flagAfter, bodyFromArguments, usage } from "../pr-open/invocation-arguments.ts";
-import type { CommandRunner, LineWriter, MainSeams, Seams, Invocation, InvocationDependencies, HeadRefusalDependencies, AcceptanceStepDependencies, BeforeBodyCheckInput, TicketBodyCheckInput, BodyAndRest, Refusal, InvocationPair, MutationReport, MutationVerdict } from "./pr-open.types.ts";
+import type { CommandRunner, LineWriter, MainOptions, MainSeams, Seams, Invocation, InvocationDependencies, HeadRefusalDependencies, AcceptanceStepDependencies, BeforeBodyCheckInput, TicketBodyCheckInput, BodyAndRest, Refusal, InvocationPair, MutationReport, MutationVerdict } from "./pr-open.types.ts";
 import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
 export { REGION_EXEMPT, outsideRegionDeclarations, standingAgainstRegion } from "./pr-open-region.ts";
 export { EXIT_NOTHING_SENT, EXIT_USAGE, EXIT_LANDED_THEN_FAILED } from "../pr-open/exit-codes.ts";
@@ -58,7 +58,7 @@ export async function runFromCli(environment: NodeJS.ProcessEnv): Promise<number
   const ticket = await readTicketOrRefuse(environment);
   if (typeof ticket === "number") return ticket;
   const write = HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : writeAcceptanceFile;
-  return main(process.argv.slice(2), { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, write });
+  return main({ argv: process.argv.slice(2), dependencies: { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, write } });
 }
 
 /**
@@ -70,9 +70,9 @@ function runRowFromCli(): number {
       + "Open it from the ticket's run, where the board sets ATOMAUT_TICKET. Nothing was sent to GitHub.\n");
     return EXIT_USAGE;
   }
-  return main(process.argv.slice(2), { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,
+  return main({ argv: process.argv.slice(2), dependencies: { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,
     claimedRows: (prRepository) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepository)), branchHead: defaultBranchHead,
-    rowLabels: defaultRowLabels, openPulls: (repository) => openPullsOf(repository, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile });
+    rowLabels: defaultRowLabels, openPulls: (repository) => openPullsOf(repository, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile } });
 }
 
 /**
@@ -93,33 +93,11 @@ async function readTicketOrRefuse(environment: NodeJS.ProcessEnv): Promise<Ticke
  * The CLI, returning the exit code, with every spawn injectable so the path that matters most, a
  * write that landed and a step after it that failed, is driven end to end (#1479).
  * It returns 0 when the body passed and `gh pr` ran, with a ready create armed. The launch gate is not here, because a refusal in `main` would refuse the tests that call it in CI's plain clone.
- * @param argv the arguments after the script: `create` or `edit`, then the `gh pr` arguments
- * @param [dependencies]
- * @param dependencies.run the function
- * @param dependencies.git the function
- * @param dependencies.prHead the function
- * @param dependencies.runAcceptance the function
- * @param dependencies.runMutation the function
- * @param dependencies.owner the function
- * @param dependencies.rowBody the function
- * @param dependencies.rootFiles the Set
- * @param dependencies.rowLabels the function
- * @param dependencies.labelExists the function
- * @param dependencies.claimedRows the function
- * @param dependencies.code the readonly list of object with `key`, `repo`
- * @param dependencies.login the function
- * @param dependencies.lanes the object with `lanes` or literal
- * @param dependencies.verifyStamp the function
- * @param dependencies.write the function
- * @param dependencies.readFile the function
- * @param dependencies.branchHead the function
- * @param dependencies.openPulls the function
- * @param dependencies.ticket a ticket-mode run's facts: its checks read the ticket, and the row's reads (rowBody, claimedRows, rowLabels, openPulls) do not run
- * @param dependencies.out the function
- * @param dependencies.err the function
+ * @param options what to run with
+ * @param options.argv the arguments after the script: `create` or `edit`, then the `gh pr` arguments
+ * @param options.dependencies the reads and writes a test gives in place of the real ones
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- package.json publishes this function as `./pr-open`, and another project's call with these arguments in this order must keep working
-export function main(argv: string[] = process.argv.slice(2), dependencies: MainSeams = {}): number {
+export function main({ argv = process.argv.slice(2), dependencies = {} }: MainOptions = {}): number {
   const invocation = invocationOf(argv, dependencies);
   const seams = withDefaults(dependencies);
   if ("refusal" in invocation) {

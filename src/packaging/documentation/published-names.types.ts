@@ -19,5 +19,5 @@ export type PublishedTypes = {
 export type PublishedCalls = {
   acceptanceSourceOfThisPullRequest: (...given: [body: string, cwd?: string, author?: string]) => AcceptanceSource;
   document: (...given: [editionFacts: object, summary?: { text: string }, options?: { lateAt?: string }]) => string;
-  main: (...given: [argv?: string[], seams?: { out?: (line: string) => void }]) => number;
+  main: (options?: { argv?: string[]; dependencies?: { out?: (line: string) => void } }) => number;
 };

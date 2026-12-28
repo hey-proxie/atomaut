@@ -8,6 +8,7 @@ import { main } from "../../pulls/pr-open.ts";
 import type { TicketContext } from "./pr-open-ticket.types.ts";
 import type { GitSync } from "./index.types.ts";
 import type { GitForOptions } from "./pr-open-ticket-fixture.types.ts";
+import type { MainSeams } from "../../pulls/pr-open.types.ts";
 
 export const KEY = "A11-74";
 export const BRANCH = "admin/a11-74-propen-works-in-ticket-mode-it-reads-the-ticket-through-the";
@@ -51,14 +52,14 @@ export const gitFor = ({ branch = BRANCH, top = TREE, files = [CHANGED], added =
  * @param commandArguments the arguments after `create`
  * @param over the seams a test replaces
  */
-export function open(commandArguments: string[], over: Partial<Parameters<typeof main>[1]> = {}) {
+export function open(commandArguments: string[], over: MainSeams = {}) {
   const sent: string[][] = [];
   const said: string[] = [];
   const refused: string[] = [];
-  const code = main(["create", ...commandArguments], {
+  const code = main({ argv: ["create", ...commandArguments], dependencies: {
     ticket: ticket(), git: gitFor(), run: (argv) => { sent.push(argv); }, runAcceptance: () => 0, readFile: () => ACCEPTANCE,
     rootFiles: new Set<string>(), lanes: { lanes: [] }, login: () => "a11ign-ai-workers",
     out: (line) => { said.push(line); }, err: (line) => { refused.push(line); }, ...over,
-  });
+  } });
   return { code, sent, said: said.join(""), refused: refused.join("") };
 }

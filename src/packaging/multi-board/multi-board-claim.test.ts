@@ -309,7 +309,7 @@ test("#2617 done-when 2: `pr-open` reads the Region of a qualified row from THAT
   const rows: Record<number, string> = { 7: regionBody("nvda-worker:src/x.ts"), 5: regionBody("src/x.ts") };
   const sent: string[][] = [];
   const out: string[] = [];
-  const code = main(["create", "--repo", SECOND.repo, "--body", `${ACCEPTANCE}\nCloses a11ign/a11ign#7\n`], {
+  const code = main({ argv: ["create", "--repo", SECOND.repo, "--body", `${ACCEPTANCE}\nCloses a11ign/a11ign#7\n`], dependencies: {
     run: (commandArguments: string[]) => { sent.push(commandArguments); },
     git: (commandArguments: string[]) => (commandArguments[0] === "diff" ? (commandArguments.includes("--diff-filter=A") ? ACCEPTANCE_FILE : "src/x.ts") : (commandArguments.includes("--abbrev-ref") ? "agent/x" : "deadbeef")),
     prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
@@ -321,7 +321,7 @@ test("#2617 done-when 2: `pr-open` reads the Region of a qualified row from THAT
     owner: () => "ceo",
     out: (line: string) => { out.push(line); },
     err: () => {},
-  });
+  } });
   assert.equal(code, 0, out.join(""));
   assert.deepEqual(asked, [[7, "a11ign/a11ign"]], "the row was read from the repository the body named");
   assert.deepEqual(sent[0]?.slice(0, 2), ["fake-pull-write", "create"], "the PR was sent");

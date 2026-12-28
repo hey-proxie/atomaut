@@ -65,7 +65,7 @@ function drive({ region, head, rest = [], wired = true, git = gitFor() }: DriveO
   const error: string[] = [];
   let acceptance = 0;
   const argv = ["create", "--draft", "--head", BRANCH, ...rest, "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`];
-  const code = main(argv, {
+  const code = main({ argv, dependencies: {
     run: (arguments_: string[]) => { if (arguments_[0] !== "fake-label") sent.push(arguments_); },
     git,
     prHead: () => ({ ref: BRANCH, oid: LOCAL }),
@@ -83,7 +83,7 @@ function drive({ region, head, rest = [], wired = true, git = gitFor() }: DriveO
     } : undefined,
     out: (line: string) => { out.push(line); },
     err: (line: string) => { error.push(line); },
-  });
+  } });
   return { code, sent, acceptance, asked, out: out.join(""), err: error.join("") };
 }
 
@@ -103,12 +103,12 @@ test("agent-org#753 positive: a bare path of a row that STATES the other reposit
   const stated = `The repository is **\`${OTHER}\`**; paths are relative to its root.\n\n${row(["src/row-file.ts"])}`;
   const sent: string[][] = [];
   const asked: string[] = [];
-  const code = main(["create", "--draft", "--head", BRANCH, "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], {
+  const code = main({ argv: ["create", "--draft", "--head", BRANCH, "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], dependencies: {
     run: (arguments_: string[]) => { if (arguments_[0] !== "fake-label") sent.push(arguments_); },
     git: gitFor(), prHead: () => null, runAcceptance: () => 0, readFile: () => body, rowBody: () => stated,
     rootFiles: new Set<string>(), code: CODE, owner: () => "ceo", login: () => "a11ign-ai-workers",
     branchHead: (repository: string) => { asked.push(repository); return LOCAL; }, out: () => {}, err: () => {},
-  });
+  } });
   assert.equal(code, 0);
   assert.deepEqual(asked, [OTHER]);
   assert.ok(sent[0].includes(OTHER));
