@@ -6,5 +6,5 @@ Acceptance:
 set -euo pipefail
 node scripts/lint.ts
 node_modules/.bin/tsc --noEmit -p tsconfig.json
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/break-check/limited-run.test.ts src/ticket-mode/change-hints/change-hints.test.ts src/ticket-mode/change-hints/redelivery.test.ts src/ticket-mode/change-hints/listen-source.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/break-check/limited-run.e2e.test.ts src/ticket-mode/change-hints/change-hints.test.ts src/ticket-mode/change-hints/redelivery.test.ts src/ticket-mode/change-hints/listen-source.test.ts
 ```
