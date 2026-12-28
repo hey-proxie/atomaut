@@ -1,12 +1,12 @@
 /** HEY-535: the search for a verdict file opens only what can be one, and remembers what it read. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { PR_URL, H1, H2, verdictLine, atomicReviewerPort, claiming, ghFor, herdr } from "./port-fixture.ts";
+import { PR_URL, H1, H2, verdictLine, atomicReviewerPort, claiming, ghFor, herdr, startingPort } from "./port-fixture.ts";
 import type { SearchingGiven } from "./verdict-search.types.ts";
 
 /** When the checkout was made ready, in seconds: tracked files are older than it and a reviewer's are newer. */
@@ -17,20 +17,20 @@ const AFTER = READY + 10;
 const dated = (path: string, seconds: number): void => utimesSync(path, seconds, seconds);
 
 /**
- * A port over the checkout `tree`, which counts the files it opens and collects what it logs, keeping its records in `stateDirectory`. Its checkout seam runs `makeTree`, and its retire reads `uncommitted`.
+ * A port over the checkout `tree`, which counts the files it opens and collects what it logs, keeping its records in `stateDirectory`. Its checkout seam runs `makeTree`, and its retire reads `uncommitted`. `heads` are the heads reviewers were started for, `refusal` what the checkout answers instead, and `unreadable` the files that do not open.
  * Its `start` dates the record it wrote, when that start wrote one, at `seconds`.
  */
-function searching({ tree, stateDirectory = temporaryDirectory("verdict-state-"), makeTree, uncommitted = [] }: SearchingGiven) {
+function searching({ tree, stateDirectory = temporaryDirectory("verdict-state-"), makeTree, uncommitted = [], heads, refusal, unreadable = new Set<string>() }: SearchingGiven) {
   const opened: string[] = [];
   const logged: string[] = [];
   const pull = { head: H1 };
   const fake = ghFor(pull);
   let head = H1;
-  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, ...claiming(fake), checkoutOf: () => tree,
+  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, ...claiming(fake), checkoutOf: () => tree, ...(heads === undefined ? {} : { heads }),
     spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
-    checkout: async () => { makeTree?.(); return { path: tree, head }; },
+    checkout: async () => { makeTree?.(); return refusal === undefined ? { path: tree, head } : { refusal }; },
     ready: { stateDir: stateDirectory, log: (line) => { logged.push(line); } },
-    openFile: (path) => { opened.push(path); return open(path, "r"); },
+    openFile: (path) => { opened.push(path); return open(unreadable.has(path) ? `${path}.absent` : path, "r"); },
     exists: () => true, uncommittedPaths: async () => uncommitted, removeCheckout: async () => null });
   const record = join(stateDirectory, "review-checkouts", "reviewer-7.json");
   const start = async (at = H1, seconds = READY): Promise<void> => {
@@ -89,8 +89,10 @@ test("only a file with a verdict's extension, in any case, and newer than the ch
   write(join(tree, "as-old.md"), VERDICT, READY);
   assert.equal(await port.find(), null);
   assert.deepEqual(port.opened, []);
-  write(join(tree, "verdict.MD"), VERDICT, AFTER);
-  assert.equal(await port.find(), join(tree, "verdict.MD"));
+  for (const [seconds, name] of ["verdict.MD", "verdict.txt", "verdict.markdown"].entries()) {
+    write(join(tree, name), VERDICT, AFTER + seconds);
+    assert.equal(await port.find(), join(tree, name));
+  }
 });
 
 test("a file changed in size alone, or in modified time alone, is read again", async () => {
@@ -126,6 +128,7 @@ test("a start at another head ignores a file older than it", async () => {
   write(join(tree, "verdict.md"), `${verdictLine(H2, "convinced")}\n`, AFTER);
   await port.start(H2, AFTER + 100);
   assert.equal(await port.find(H2), null);
+  assert.deepEqual(port.logged, [], "the record is replaced in its existing folder");
 });
 
 test("a checkout with no record is searched whatever its files' age", async () => {
@@ -135,13 +138,79 @@ test("a checkout with no record is searched whatever its files' age", async () =
   assert.equal(await searching({ tree }).find(), join(tree, "verdict.md"));
 });
 
+test("a start at a head reviewed before there were records writes none, so the earlier reviewer's refused verdict is still found", async () => {
+  await loadReviewerGate();
+  const tree = temporaryDirectory("verdict-before-records-");
+  write(join(tree, "refused-verdict.md"), VERDICT, BEFORE);
+  const port = searching({ tree, heads: new Map([["reviewer-7", H1]]) });
+  await port.start();
+  assert.equal(existsSync(port.record), false);
+  assert.equal(await port.find(), join(tree, "refused-verdict.md"));
+});
+
 test("a record that cannot be written is logged, and the reviewer starts", async () => {
   await loadReviewerGate();
   const stateDirectory = temporaryDirectory("verdict-state-blocked-");
   writeFileSync(join(stateDirectory, "review-checkouts"), "a file where the folder goes");
   const port = searching({ tree: temporaryDirectory("verdict-unrecorded-"), stateDirectory });
   await port.start();
-  assert.match(port.logged.join("\n"), /could not be written, so the verdict search of reviewer-7 has no time bound/);
+  assert.match(port.logged.join("\n"), /could not be written, so the verdict search of reviewer-7 has no time bound: (EEXIST|ENOTDIR)/);
+});
+
+test("a retire with no record to remove logs nothing, and one that cannot remove it says why", async () => {
+  await loadReviewerGate();
+  const port = searching({ tree: temporaryDirectory("verdict-unremovable-") });
+  await port.port.retire(PR_URL);
+  assert.deepEqual(port.logged, []);
+  mkdirSync(join(port.record, "a-folder-where-the-record-goes"), { recursive: true });
+  await port.port.retire(PR_URL);
+  assert.match(port.logged.join("\n"), /reviewer-7\.json could not be removed: /);
+});
+
+test("a checkout that is refused writes no record, and a port that keeps no records starts its reviewer", async () => {
+  await loadReviewerGate();
+  const port = searching({ tree: temporaryDirectory("verdict-refused-checkout-"), refusal: "no clone" });
+  assert.deepEqual(await port.port.start({ pr: PR_URL, head: H1 }), { refusal: "no clone" });
+  assert.equal(existsSync(port.record), false);
+  assert.ok("label" in await startingPort().port.start({ pr: PR_URL, head: "h1" }));
+});
+
+test("a file that cannot be read is no verdict, and is read again on the next look", async () => {
+  await loadReviewerGate();
+  const tree = temporaryDirectory("verdict-unreadable-");
+  write(join(tree, "verdict.md"), VERDICT, AFTER);
+  const unreadable = new Set([join(tree, "verdict.md")]);
+  const port = searching({ tree, unreadable });
+  assert.equal(await port.find(), null);
+  unreadable.clear();
+  assert.equal(await port.find(), join(tree, "verdict.md"));
+});
+
+test("a JSON verdict is written again as Markdown once it is newer, and one whose Markdown cannot be written is not found", async () => {
+  await loadReviewerGate();
+  const tree = temporaryDirectory("verdict-markdown-");
+  const port = searching({ tree });
+  const json = join(tree, "verdict.json");
+  write(json, AS_JSON, AFTER);
+  assert.equal(await port.find(), `${json}.md`);
+  write(json, AS_JSON.replace("nbody", "nmore"), AFTER + 1);
+  assert.equal(await port.find(), `${json}.md`);
+  assert.match(readFileSync(`${json}.md`, "utf8"), /more/);
+  const blocked = temporaryDirectory("verdict-markdown-blocked-");
+  write(join(blocked, "verdict.json"), AS_JSON, AFTER);
+  mkdirSync(join(blocked, "verdict.json.md.tmp", "held"), { recursive: true });
+  await assert.rejects(async () => assert.ok(await searching({ tree: blocked }).find()));
+});
+
+test("a repost of a JSON file, or of a file that is gone, posts nothing", async () => {
+  await loadReviewerGate();
+  const tree = temporaryDirectory("verdict-unpostable-");
+  write(join(tree, "verdict.json"), AS_JSON, AFTER);
+  const port = searching({ tree, heads: new Map([["reviewer-7", H1]]) });
+  for (const name of ["verdict.json", "gone.md"]) {
+    const answer = await port.port.repostVerdict({ pr: PR_URL, head: H1 }, join(tree, name));
+    assert.ok("refusal" in answer && answer.refusal.includes("does not open with a verdict"), name);
+  }
 });
 
 test("a retire removes the record, and does not report an earlier head's verdict as discarded work", async () => {

@@ -26,11 +26,11 @@ export async function judgedReads(context: PoolContext, entry: ViewEntry): Promi
   return new Map([...context.pullReads, ...judged]);
 }
 
-/** The pool's read of the pull request at `url`, in `context`, with its question judged now, or undefined when the read has none. */
+/** The pool's read of the pull request at `url`, in `context`, with its question judged now, or undefined when the read has none, or was replaced while its checkout was read: the standing is of the question before. */
 async function judgedRead(context: PoolContext, url: string): Promise<PullRead | undefined> {
-  const standing = await standingOfRead(context, url);
   const read = context.pullReads.get(url);
-  if (standing === undefined || read?.question === undefined) return undefined;
+  const standing = await standingOfRead(context, url);
+  if (standing === undefined || read?.question === undefined || context.pullReads.get(url) !== read) return undefined;
   const rest = withoutKeys(read, "decision", "late");
   return { ...rest, ...owedPartOf(read.question, standing) };
 }
@@ -59,13 +59,14 @@ async function standingOfRead(context: PoolContext, url: string): Promise<Questi
 }
 
 /**
- * Where the question of `asked` stands now, at its head of its pull request, with `isLive` saying a re-review of that head is under way. `context` is the pool. The look is taken again for the write: another may have been written while the checkout was read.
+ * Where the question of `asked` stands now, at its head of its pull request, with `isLive` saying a re-review of that head is under way. `context` is the pool. The look is taken again for the write, and a look of another start, made while the checkout was read, is not written on.
  */
 export async function judgeQuestion(context: PoolContext, asked: AnsweredQuestionAt): Promise<QuestionStanding> {
   const key = `${asked.url}@${asked.head}`;
-  const standing = await standingFrom(context, { ...asked, look: context.reviewerMemory.looks.get(key) });
+  const judged = context.reviewerMemory.looks.get(key);
+  const standing = await standingFrom(context, { ...asked, look: judged });
   const look = context.reviewerMemory.looks.get(key);
-  if (look !== undefined) keepAnsweredAt(context, { key, look, standing });
+  if (look !== undefined && look.at === judged?.at) keepAnsweredAt(context, { key, look, standing });
   return standing;
 }
 

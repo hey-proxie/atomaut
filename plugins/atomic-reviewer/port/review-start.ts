@@ -67,7 +67,7 @@ async function startInCheckout(context: Context, plan: StartPlan): ReturnType<Re
 /** The checkout of the `seat` for the `head` of the pull request `state` describes, as `ref` and `start` name them, made through `context`, and recorded as ready where it keeps such records (HEY-535). */
 async function readyCheckoutOf(context: Context, { ref: { head }, start: { seat }, state }: StartPlan) {
   const tree = await onClone(context, seat, () => checkoutSeam(context)({ pr: seat.number, session: seat.label, trust: gateOf(context).trust.INSIDE, ...expectedHeadOf(state.view, head), ...rootOf(seat) }));
-  if (!("refusal" in tree) && context.seams.ready !== undefined) await markReady(context.seams.ready, { label: seat.label, head: tree.head });
+  if (!("refusal" in tree) && context.seams.ready !== undefined) await markReady(context.seams.ready, { label: seat.label, head: tree.head, isReviewedBefore: boardOf(context).heads.get(seat.label) === tree.head });
   return tree;
 }
 

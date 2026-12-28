@@ -97,7 +97,10 @@ function flagHandedBack(context: PoolContext, key: string, record: HandedBackRec
 
 
 /** A decision the reviewer asks for (HEY-82). It is flagged ahead of the stale block: a block with a decision asked over it reads as the decision, not as nobody answering it. */
-const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: async (context, entry, again) => askBeforeNote(context, entry, { again, reads: await judgedReads(context, entry) }) };
+const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: async (context, current, again) => {
+  const reads = await judgedReads(context, current());
+  return askBeforeNote(context, current(), { again, reads });
+} };
 
 /** The run `key` as the store of `context` has it now. */
 const entryOf = (context: PoolContext, key: string): Entry | undefined => context.store.get().entries.find((each) => each.ticket.key === key);
@@ -136,7 +139,8 @@ async function flagReadNote(context: PoolContext, run: FlaggedRun, read: ReadNot
 async function noteReadsOf(context: PoolContext, run: FlaggedRun, read: ReadNote): Promise<PoolContext["pullReads"]> {
   const known = entryOf(context, run.key);
   if (known === undefined || read.readsFor === undefined) return context.pullReads;
-  return read.readsFor(context, withEnded(known, run.ended), () => void didFlagAgain(context, run, read));
+  const current = (): Entry => withEnded(entryOf(context, run.key) ?? known, run.ended);
+  return read.readsFor(context, current, () => void didFlagAgain(context, run, read));
 }
 
 /** {@link flagReadNote} of `run`'s note `read` in `context` once more, for an answerer that has let go. Nobody awaits it, so a failure is logged, answers false and rejects nothing. */

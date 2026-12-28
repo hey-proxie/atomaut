@@ -10,14 +10,22 @@ const recordOf = (stateDirectory: string, label: string): string => join(stateDi
 
 /**
  * Records that the checkout of `label` is ready at `head`, before its reviewer exists, so whatever that reviewer writes is newer. A record that already names this head is left as it is: an earlier reviewer of the head wrote its files after it,
- * and they are still looked for. A write that fails is told to the store's log and stops no review.
+ * and they are still looked for. So is a head with no record that had a reviewer before (`isReviewedBefore`): one written now would hide that reviewer's files. A write that fails is told to the store's log and stops no review.
  * @param store where the records are kept, and its `log`
- * @param checkout the seat's `label` and the commit, `head`
+ * @param checkout the seat's `label`, the commit `head`, and whether it `isReviewedBefore`
  */
 export async function markReady(store: ReadyStore, checkout: ReadyCheckout): Promise<void> {
   const { label, head } = checkout;
   const path = recordOf(store.stateDir, label);
-  if (await headIn(path) !== head) await didWrite(path, head, (reason) => store.log(`${path} could not be written, so the verdict search of ${label} has no time bound: ${reason}`));
+  const recorded = await headIn(path);
+  if (isKept(recorded, checkout)) return;
+  await didWrite(path, head, (reason) => store.log(`${path} could not be written, so the verdict search of ${label} has no time bound: ${reason}`));
+}
+
+/** Whether no record is to be written over `recorded`, the head one names now: it is this checkout's `head`, or there is none and it `isReviewedBefore`, so an earlier reviewer's files are in it. */
+function isKept(recorded: string | null, { head, isReviewedBefore }: ReadyCheckout): boolean {
+  if (recorded === null) return isReviewedBefore;
+  return recorded === head;
 }
 
 /** Whether the record at `path` now names `head`; `say` is told why it does not. */

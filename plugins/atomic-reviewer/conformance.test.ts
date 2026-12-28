@@ -9,6 +9,9 @@ import { create } from "./index.ts";
 import type { DiffRange, GateRefusalOption, HelpersOver, SpawnOrder } from "./conformance.types.ts";
 import type { ReviewerHelpers, ReviewerGate } from "../../src/plugins/manifest.types.ts";
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 
 const REPO = "owner/repo";
 const PR = `https://github.com/${REPO}/pull/7`;
@@ -81,6 +84,15 @@ test("the atomic reviewer passes the reviewer contract suite, as create builds i
   assert.equal(passed.length, 13, "the nine checks of contract 1.x, the one that holds every call that spawns a program to a promise (contract 2.0), the one for progress and nudge (contract 2.4), the one for blockedOf (contract 2.5) and the one for seatLabelOf (contract 2.7)");
   for (const check of ["the calls that spawn a program answer a promise", "load resolves and refusal says why it cannot start, or null", "start answers a label, or a refusal naming why", "retire answers retired, or a refusal, and lists the pull request no more"]) assert.ok(passed.includes(check), check);
   assert.equal(listed.size, 0, "the suite retired what it started");
+});
+
+test("as create builds it, a start records in the plugin's state folder when the seat's checkout was made ready (HEY-535)", async () => {
+  const { reviewing } = helpersOver();
+  const dependencies = { ...dependenciesOver(reviewing), stateDir: temporaryDirectory("reviewer-ready-") };
+  const reviewer = create({}, dependencies);
+  await reviewer.load();
+  assert.ok("label" in await reviewer.start({ pr: PR, head: HEAD }));
+  assert.equal(readdirSync(join(dependencies.stateDir, "review-checkouts")).length, 1);
 });
 
 test("a reviewer whose gate does not load says why in refusal() and refuses start, and every other call answers as an empty session would: nothing throws the gate's own exception", async () => {
