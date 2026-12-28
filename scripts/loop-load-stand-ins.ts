@@ -2,7 +2,7 @@
  * The stand-ins and the throwaway host's files that `loop-load.ts` starts its instance on: nothing a stand-in runs reaches GitHub, herdr or the tailnet, and the host file names the throwaway's ports and key.
  * The host also names a project and has its `gh` wrapper installed, so the instance's start-up check of the wrapper passes and says nothing (HEY-67).
  */
-import { chmodSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, rmdirSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
@@ -15,7 +15,10 @@ import { loadActive, realPluginDependencies } from "../src/plugins/active.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
 import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
 import { providersOfText } from "../src/ticket-mode/providers/providers.ts";
-import type { BoardHold, EnvironmentInput, GhHold, HostFilesInput, StandInsInput, ThrowawayRun, ThrowawaySeams } from "./loop-load-stand-ins.types.ts";
+import { BASE_ENV, privateBase } from "../src/test-host/private-temporary.ts";
+import { LEGACY_TMP_ROOT_ENV } from "../src/ticket-mode/run-environment/legacy-temporary.ts";
+import { accountMemoryBase, liveMemoryPlaceSeams, memoryBaseOf } from "../src/ticket-mode/memory-folder/place.ts";
+import type { BoardHold, EnvironmentInput, GhHold, HostFilesInput, MemoryBaseRemoval, StandInsInput, ThrowawayRun, ThrowawaySeams } from "./loop-load-stand-ins.types.ts";
 
 export const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The suite's offline `fetch` but for how it refuses (`loop-load-fetch.ts`), preloaded into the instance: the tracker's reads are refused at once, and never reach Linear with the placeholder key. */
@@ -74,6 +77,8 @@ export async function throwaway({ dir, port, uiPort, hold, boardHold, quiet }: T
   const stateDirectory = join(dir, "state");
   const stub = join(dir, "stub");
   mkdirSync(stub, { recursive: true });
+  const temporaryFolders = Object.values(temporaryPlacesIn(dir));
+  for (const folder of temporaryFolders) mkdirSync(folder, { recursive: true });
   await writeHostFiles({ dir, stateDirectory, port, uiPort });
   writeStandIns({ dir, stub, hold });
   return { env: environmentOf({ dir, stub, boardHold, quiet }), ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
@@ -133,7 +138,34 @@ function environmentOf({ dir, stub, boardHold, quiet }: EnvironmentInput): NodeJ
   const hostPath = join(dir, "host.json");
   return { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
     NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`]), ...(quiet ? [`--import=${QUIET_PRELOAD}`] : [])].filter(Boolean).join(" "),
-    ...boardHold?.env, ATOMAUT_CLONE_INSTALL_MS: String(NO_CLONE_SWEEP_MS), ATOMAUT_TICK_MS: String(quiet ? QUIET_TICK_MS : SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet ? quietHostIn(dir) : {}) };
+    ...temporaryPlacesIn(dir), ...boardHold?.env, ATOMAUT_CLONE_INSTALL_MS: String(NO_CLONE_SWEEP_MS), ATOMAUT_TICK_MS: String(quiet ? QUIET_TICK_MS : SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet ? quietHostIn(dir) : {}) };
+}
+
+/**
+ * The temporary places of a throwaway board whose folder is `directory`. Its clean-up removes what its own queue does not name, so it must share none of the host's; its memory folders follow from the temp base.
+ * @param directory the throwaway folder
+ */
+const temporaryPlacesIn = (directory: string): Record<string, string> => ({ [BASE_ENV]: join(directory, "private-tmp"), [LEGACY_TMP_ROOT_ENV]: join(directory, "legacy-tmp") });
+
+/**
+ * Where the board that runs in `environment` keeps its memory folders.
+ * @param environment the throwaway instance's environment
+ */
+export const memoryBaseIn = (environment: Readonly<NodeJS.ProcessEnv>): string => memoryBaseOf({ ...liveMemoryPlaceSeams(), temporaryBase: privateBase(environment) });
+
+/**
+ * Removes a stopped throwaway board's memory base, which is outside its folder, when it is empty. One that is not there is no error; one that cannot be removed is left and said. The account's own is never touched.
+ * @param base the board's memory base
+ * @param removal the account's own base, and where a base that is left is said
+ * @param removal.accountBase the base of the account's own board
+ * @param removal.say receives why a base was left
+ */
+export function removeEmptyMemoryBase(base: string, { accountBase = accountMemoryBase(), say = (line) => { process.stderr.write(`${line}\n`); } }: MemoryBaseRemoval = {}): void {
+  try {
+    if (base !== accountBase) rmdirSync(base);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") say(`loop-load: the instance's memory base ${base} was left: ${(error as Error).message}`);
+  }
 }
 
 /** The variables that make the tracker refresh and the feedback sweeps come every `ms`. */

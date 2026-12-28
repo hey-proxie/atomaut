@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { DOOMED_PREFIX, isLegacy, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, newLegacySweepState, openEntriesOf, sweepLegacyTemporary } from "./legacy-temporary.ts";
+import { DOOMED_PREFIX, isLegacy, LEGACY_TMP_ROOT_ENV, legacyRootOf, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, newLegacySweepState, openEntriesOf, sweepLegacyTemporary } from "./legacy-temporary.ts";
 import type { InfoOverrides, LockedTree, ModeStep, LegacyTemporary, PoolLegacyDependencies } from "./legacy-temporary.types.ts";
 import { MAX_REMOVALS_PER_PASS, sweepRunTemporary } from "./run-isolation.ts";
 import { Budget } from "./bounded-removal.ts";
@@ -364,4 +364,10 @@ test("HEY-457: a spent pass leaves its cursor past the names it tried and could 
   await sweepLegacyTemporary(context, budgetOf(2));
   assert.equal(readdirSync(root).length, 8, "two files are taken; the three directories cannot be set aside, their names being too long to lengthen");
   assert.equal(context.legacySweep.skip, 3);
+});
+
+test("HEY-518: the legacy root is /tmp unless the environment names one that is not empty", () => {
+  assert.equal(legacyRootOf({}), "/tmp");
+  assert.equal(legacyRootOf({ [LEGACY_TMP_ROOT_ENV]: "" }), "/tmp");
+  assert.equal(legacyRootOf({ [LEGACY_TMP_ROOT_ENV]: "/own/legacy" }), "/own/legacy");
 });
