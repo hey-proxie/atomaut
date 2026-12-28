@@ -3,11 +3,12 @@
  * `gh-read-cache-writes.e2e.test.ts` and which repository's reads it drops in `gh-read-cache-repositories.e2e.test.ts`.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { host, HIT, type Host } from "./gh-read-cache.test.support.ts";
+import { test } from "node:test";
+
+import { HIT, type Host,host } from "./gh-read-cache.test.support.ts";
 
 const MAX_TTL = 30;
 

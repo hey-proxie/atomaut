@@ -1,8 +1,8 @@
 /** What the tests of the ticket processes share (HEY-261): a machine in memory, and records written as the command writes them */
 import type { ProcessMachine } from "./machine.types.ts";
+import type { OnLaunch, RecordedOptions } from "./process.types.ts";
 import { processDirectory, ticketFilesDirectory, writeSpec, writeState } from "./record.ts";
 import type { ProcessSpec, ProcessState } from "./record.types.ts";
-import type { OnLaunch, RecordedOptions } from "./process.types.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;

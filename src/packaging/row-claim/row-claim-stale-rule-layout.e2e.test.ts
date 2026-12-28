@@ -2,15 +2,15 @@
  * WHAT ONLY A REAL CHECKOUT SHOWS OF THE STALE-RULE GUARD: which tree it compares when it is given nothing, in each layout, and what `git` says of a directory that is no work tree.
  * The rule's decisions are unit-tested in `row-claim-stale-rule.test.ts`.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import test from "node:test";
 
-import { workTreeOf } from "../../row-claim/stale-rule-guard.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { workTreeOf } from "../../row-claim/stale-rule-guard.ts";
 import { importFresh, removingAfter, setRef, syntheticRepository, TOOL_ROOT } from "./row-claim-stale-rule-fixture.ts";
 import type { SyntheticRepository } from "./row-claim-stale-rule-fixture.types.ts";
 

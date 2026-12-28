@@ -13,31 +13,32 @@
  * THE ASSERTIONS ARE ON THE REQUESTS, as #852's are: a snapshot's contents cannot show what reading it cost.
  * This file's closure must carry no token: it imports the code host slot, not `plugins/active.ts`, and names the code host's program only through a join.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { closureRequirementMessage, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import {
+  forgetScopedSnapshots,
   PROJECT_NUMBER,
   PROJECT_OWNER,
-  SNAPSHOT_DIR,
-  forgetScopedSnapshots,
   readTouchedItems,
+  scopedStatusOf,
+  SNAPSHOT_DIR,
   snapshotRoute,
   touchedIssues,
-  scopedStatusOf,
   withScopedSnapshot,
   writeScopedSnapshot,
 } from "../../board/board-snapshot-scope.ts";
-import { refusalCause, PROJECT_UNREADABLE, settleClosedStatus } from "../../settle-closed-status.ts";
-import { closureRequirementMessage, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { REPO } from "../../project/project-identity.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetSlot, substituteHost } from "../../plugins/code-host-slot.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { PROJECT_UNREADABLE, refusalCause, settleClosedStatus } from "../../settle-closed-status.ts";
 import type { WrittenFile } from "./board-snapshot.types.ts";
 import type { Attempt, BoardFacts, BoardSetup, ContextOverrides, IssueAnswer, NumberedItem, SnapshotRequest, TakenSnapshot, TouchedOptions } from "./board-snapshot-scope.types.ts";
 
@@ -98,7 +99,7 @@ const NO_REQUEST = (): string => { throw new Error("the fake code host answers f
  * @param message the error message the process failed with
  * @param stdout the response body it printed before it exited, when it printed one
  */
-const failedProcess = (message: string, stdout?: string) => Object.assign(new Error(message), { status: 1, ...(stdout === undefined ? {} : { stdout }) });
+const failedProcess = (message: string, stdout?: string) => Object.assign(new Error(message), { status: 1, ...(stdout !== undefined && { stdout }) });
 
 const BOUND_MS = 5 * 60 * 1000;
 const AT = new Date("2026-09-13T19:00:00.000Z");
@@ -318,7 +319,7 @@ test("#1275: one scoped snapshot of several issues names them all, in the file a
 function settleCounted(rowNumber: number, facts: BoardFacts, { lookup = true } = {}) {
   const { fake, context, counter } = scopedRun([rowNumber], facts);
   const outcome = settleClosedStatus(rowNumber, { moveStatus: moveThroughScope(context, counter), log: () => {},
-    ...(lookup ? { currentStatus: (issue: number) => scopedStatusOf(issue, context) } : {}) });
+    ...(lookup && { currentStatus: (issue: number) => scopedStatusOf(issue, context) }) });
   return { requests: fake.reads(), mutations: counter.count(), outcome };
 }
 

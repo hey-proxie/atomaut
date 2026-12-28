@@ -1,10 +1,10 @@
 /**
  * Parses the command's words, flags and reading into a declaration or a named refusal. Pure: nothing is read from disk or from the code host.
  */
-import { DECLARED_STATES } from "./declaration-shapes.ts";
-import type { DeclaredState, DoneWhenReading, PrRef, Refusal } from "./index.types.ts";
 import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
+import { DECLARED_STATES } from "./declaration-shapes.ts";
 import type { BlockedArguments, BlockedOnArguments, DeclarationBase, DeclarationWords, DoneArguments, MetOutcome, ParseOptions, ParseOutcome, SplitArguments, TakeFlagArguments } from "./declare-parse.types.ts";
+import type { DeclaredState, DoneWhenReading, PrRef, Refusal } from "./index.types.ts";
 
 const SESSION_NAME_SHAPE = /^[a-z][a-z0-9-]*$/;
 const PR_SHAPE = /^(?:([a-z][a-z0-9-]*))?#?(\d+)$/;
@@ -88,7 +88,7 @@ function doneDeclarationOf({ base, rest, met }: DoneArguments): ParseOutcome {
   if (row === null || Number(row[2]) <= 0) return parseRefusal("bad-row", `\`${rest[0]}\` is not a row (\`460\`, \`#460\` or \`<tracker key>#460\`)`);
   const reads = parseMet(met);
   if ("refused" in reads) return { refused: { refused: reads.refused.refused, why: `${reads.refused.why}\n${USAGE}` } };
-  return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), met: reads.met } };
+  return { declaration: { ...base, row: Number(row[2]), ...(row[1] !== undefined && { rowKey: row[1] }), met: reads.met } };
 }
 
 function doneWithoutReading({ base, rest }: DeclarationWords): ParseOutcome {
@@ -113,14 +113,14 @@ function blockedDeclarationOf({ base, rest, to, on, session }: BlockedArguments)
   if (on !== undefined) return blockedOnDeclaration({ base, row, reason, on, to });
   if (to !== undefined && !SESSION_NAME_SHAPE.test(to)) return parseRefusal("no-session", `--to=${to} is not a session name`);
   if (to === session) return parseRefusal("owed-to-self", `--to=${to} is you: your own answer label means the row waits on YOU, so it could never excuse a block on someone else`);
-  return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), reason, to: to ?? DEFAULT_ANSWERER } };
+  return { declaration: { ...base, row: Number(row[2]), ...(row[1] !== undefined && { rowKey: row[1] }), reason, to: to ?? DEFAULT_ANSWERER } };
 }
 
 function blockedOnDeclaration({ base, row, reason, on, to }: BlockedOnArguments): ParseOutcome {
   if (to !== undefined) return parseRefusal("unexpected-argument", `--on and --to cannot both be given: --on owes no answer, so there is no one for --to=${to} to name`);
   const waitsOn = ROW_SHAPE.exec(on);
   if (waitsOn === null || Number(waitsOn[2]) <= 0) return parseRefusal("bad-on", `--on=${on} is not a row (\`7\`, \`#7\` or \`<tracker key>#7\`)`);
-  return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), reason, on: Number(waitsOn[2]), ...(waitsOn[1] === undefined ? {} : { onKey: waitsOn[1] }) } };
+  return { declaration: { ...base, row: Number(row[2]), ...(row[1] !== undefined && { rowKey: row[1] }), reason, on: Number(waitsOn[2]), ...(waitsOn[1] !== undefined && { onKey: waitsOn[1] }) } };
 }
 
 function parseRefusal(refused: Refusal["refused"], why: string): ParseOutcome {

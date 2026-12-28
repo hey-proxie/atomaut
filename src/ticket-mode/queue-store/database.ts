@@ -10,11 +10,12 @@ import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
+
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { SavedQueue } from "./queue.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { EntryFilter, KeyValueRow, Rows, SavedQueueCheck, SavedQueueWriter, Table, TransactionWork, VersionRow, Checkpoints, Checkpointing } from "./database.types.ts";
+import type { Checkpointing,Checkpoints, EntryFilter, KeyValueRow, Rows, SavedQueueCheck, SavedQueueWriter, Table, TransactionWork, VersionRow } from "./database.types.ts";
+import type { SavedQueue } from "./queue.types.ts";
 import type { LineSink } from "./store.types.ts";
 import { writtenForm } from "./written-form.ts";
 
@@ -22,7 +23,7 @@ import { writtenForm } from "./written-form.ts";
 const SCHEMA_VERSION = 1;
 
 /** How long an open waits on another process's lock before it fails, in ms. */
-const BUSY_MS = 5_000;
+const BUSY_MS = 5000;
 
 const SCHEMA = `
   CREATE TABLE live_tickets (key TEXT PRIMARY KEY, value TEXT NOT NULL);

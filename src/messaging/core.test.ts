@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { resolveConfig } from "./core.ts";
-import { DAY, HOUR, MINUTE, START, harness, incident, request, tickAt } from "./core-fixture.ts";
+import { DAY, harness, HOUR, incident, MINUTE, request, START, tickAt } from "./core-fixture.ts";
 
 describe("dedupe is by key, never by text (done-when 1)", () => {
   test("a key observed once IS sent: the positive control for every 'nothing was sent' below", async () => {

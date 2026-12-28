@@ -15,13 +15,14 @@
  */
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+
 import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
-import { followCommands } from "./git-commands.ts";
 import { DATABASE_FILE } from "../queue-store/outside-file.ts";
+import type { BoardFileQuestion, CommandsRead, DatabaseQuestion, Given, Judged, Names, NamesSource, NameValue, ReachesQuestion, Seen } from "./board-file-writes.types.ts";
+import { followCommands } from "./git-commands.ts";
 import { baseName, handedScripts, programAt } from "./shell-handoffs.ts";
-import { isReadOnlyQuery, KNOWN_READERS, writtenPaths } from "./unread-commands.ts";
 import type { ShellCommand } from "./shell-script.types.ts";
-import type { BoardFileQuestion, CommandsRead, DatabaseQuestion, Given, Judged, NameValue, Names, NamesSource, ReachesQuestion, Seen } from "./board-file-writes.types.ts";
+import { isReadOnlyQuery, KNOWN_READERS, writtenPaths } from "./unread-commands.ts";
 
 /** The programs that only read, beside {@link KNOWN_READERS}. `git` and `gh` count as readers here: what they write by an option is an output. */
 const MORE_READERS: ReadonlySet<string> = new Set(["stat", "file", "git", "gh"]);

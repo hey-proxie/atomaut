@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { createSeatDrain } from "./seat-drain.ts";

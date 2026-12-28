@@ -1,7 +1,6 @@
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import type { WaitSeams } from "./wait-read.types.ts";
-
 import type { Reading, Wait } from "./index.types.ts";
+import type { WaitSeams } from "./wait-read.types.ts";
 import type { Judged } from "./wait-verdict.types.ts";
 
 /** What the board last read of one run's declared wait, for the note written at `noteAt`. `judged` is the last COMPLETED reading, and `startedAt` when the last read began (a read still under way is `running`). `unreadable` counts each item's reads in a row that said nothing, and `said` holds the items the board has already said so of. */

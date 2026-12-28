@@ -1,5 +1,5 @@
-import { rows } from "../../plugins/row-mode.ts";
 import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
+import { rows } from "../../plugins/row-mode.ts";
 import type { GhRunOptions } from "./index.types.ts";
 
 const GH_TIMEOUT_MS = 60_000;

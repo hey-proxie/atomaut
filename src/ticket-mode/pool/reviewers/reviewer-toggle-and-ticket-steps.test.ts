@@ -10,26 +10,27 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
-import { reasonOf } from "../../board-view/run-reason.ts";
-import { herdrName, ticketDirectory } from "../pool.ts";
-import { claimantOf, parseTicketSettings } from "../../settings/settings.ts";
-import { loadReviewerGate, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../../../plugins/fakes/publisher.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
-import { SWEPT_REPO, setup, sweptPr, SWEPT_OTHER_PR, source, approvedPr, settled, withStderrCaptured, PLANNER } from "../fixtures/run-setup-fixture.test.support.ts";
-import { ghFor, feedbackPull, REVIEWING, readyRun, readRatherReady } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { finishedOn, stepsTracker, STEP_1_PR, STEP_2_PR, mergedWith } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { reasonOf } from "../../board-view/run-reason.ts";
+import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
+import { loadReviewerGate, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
+import { claimantOf, parseTicketSettings } from "../../settings/settings.ts";
+import type { TicketSource } from "../../ticket-source/source.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
+import { finishedOn, mergedWith,STEP_1_PR, STEP_2_PR, stepsTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { feedbackPull, ghFor, readRatherReady,readyRun, REVIEWING } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { approvedPr, PLANNER,settled, setup, source, SWEPT_OTHER_PR, SWEPT_REPO, sweptPr, withStderrCaptured } from "../fixtures/run-setup-fixture.test.support.ts";
+import { herdrName, ticketDirectory } from "../pool.ts";
 
 const SWEPT_STARTED_PR = `https://github.com/${SWEPT_REPO}/pull/3`;
 

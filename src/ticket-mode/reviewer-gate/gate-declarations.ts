@@ -5,6 +5,7 @@
  */
 
 import { readFileSync } from "node:fs";
+
 import { roleBriefPath } from "../../project/project-roles.ts";
 
 /**

@@ -9,18 +9,19 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
+import { tickAccountLimit } from "../../accounts/account-limit.ts";
 import { lastSaidIn, spentIn } from "../../accounts/account-limit-message.ts";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, pauseRecorded, UNREADABLE_RECORD } from "../../accounts/account-limit-record.ts";
 import type { AccountLimit } from "../../accounts/account-limit-record.types.ts";
-import { tickAccountLimit } from "../../accounts/account-limit.ts";
 import { firstLine, herdrAgentName, ORG_SESSION } from "../../agents/herdr-agents.ts";
 import type { SessionOption } from "../../agents/herdr-agents.types.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { machineryFlagOn } from "./canary-state.ts";
 import type { CanaryState } from "./canary-state.types.ts";
-import type { AllowanceSaid, AssistantSaid, FlagReading, LimitTickDependencies, PausedNowOptions, SeatRefusalCheck, SessionAllowance, SessionAllowanceOptions } from "./seat-allowance.types.ts";
 import { readReenqueueState, REVIEWER_STATE_DIR } from "./reenqueue-state.ts";
+import type { AllowanceSaid, AssistantSaid, FlagReading, LimitTickDependencies, PausedNowOptions, SeatRefusalCheck, SessionAllowance, SessionAllowanceOptions } from "./seat-allowance.types.ts";
 
 export type { LimitTickDependencies } from "./seat-allowance.types.ts";
 

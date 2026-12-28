@@ -1,23 +1,24 @@
-import { test } from "node:test";
-import { Readable } from "node:stream";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { Readable } from "node:stream";
+import { test } from "node:test";
+
 import { COMMANDS } from "../commands.ts";
-import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
-import { NOW } from "./board/board-cases.test.support.ts";
-import { serveFakeBoard, fakeBoard } from "./board/fake-board.test.support.ts";
-import type { InputSchemaRequired } from "./board/fake-board.test.support.types.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { repositoryPathKey } from "../plugins/fakes/repository/code-host-repository-path.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
+import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
+import { NOW } from "./board/board-cases.test.support.ts";
+import { fakeBoard,serveFakeBoard } from "./board/fake-board.test.support.ts";
+import type { InputSchemaRequired } from "./board/fake-board.test.support.types.ts";
 import { replyTo } from "./protocol.ts";
-import { boardTools, serveFromCommandLine, startRefusal } from "./server.ts";
 import { closingAfter, hostFileOn, rpc } from "./server.test.support.ts";
+import { boardTools, serveFromCommandLine, startRefusal } from "./server.ts";
 import type { HostAndKey, RpcToolResult, ToolReply } from "./server.types.ts";
 import { MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "./tool-names.ts";
-import assert from "node:assert/strict";
 
 const SERVER = new URL("../commands/mcp/server-cli.ts", import.meta.url);
 

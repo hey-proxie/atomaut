@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer, type Server } from "node:http";
 import { once } from "node:events";
+import { createServer, type Server } from "node:http";
+import { type AddressInfo, connect, createServer as createTcpServer, type LookupFunction, type Socket } from "node:net";
+import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { connect, createServer as createTcpServer, type AddressInfo, type LookupFunction, type Socket } from "node:net";
+
 import { FRESH_FETCH_TIMEOUT_MS, freshFetch, freshFetchWith } from "./fresh-fetch.ts";
 import type { CallFailure, CauseCode, Closer, ClosingBody, CountedConnection, LookupAnswer, ReceivedRequest, ServeAnswer, SilentServer } from "./fresh-fetch.types.ts";
 
@@ -160,7 +161,7 @@ test("HEY-272: a call that ran out of time names every phase it reached and the 
 });
 
 test("HEY-272: a call is cut under the outside client's 10 s, so its own error is the one logged", () => {
-  assert.equal(FRESH_FETCH_TIMEOUT_MS, 9_500);
+  assert.equal(FRESH_FETCH_TIMEOUT_MS, 9500);
 });
 
 /** How long the busy server takes to accept again: past Node's 250 ms for each address, and before the client's kernel sends its lost SYN again at 1 s. */

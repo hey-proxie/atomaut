@@ -1,8 +1,9 @@
 /** HEY-37: what is kept of `host:check` after an update: the reading of its answer, the history file, and the step the update runs. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendHistory, hostCheckHistoryPath, parseHistory, readingOf, recordHostCheck, TRIM_ABOVE_LINES, TRIM_TO_LINES } from "./host-check-history.ts";
 import type { HistoryEntry } from "./host-check-history.types.ts";

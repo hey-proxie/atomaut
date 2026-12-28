@@ -8,13 +8,14 @@
  * itself, which is what GitHub shows for the pull request. Each case also shows the clone's own three-dot diff DOES carry `main`'s files, so the case really hits a stale base.
  * The stand-in is held to real git by `review-git-memory.e2e.test.ts`, and the branch names git takes by `review-diff-branch-names.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { reviewBaseRef, reviewRef } from "./review-checkout.ts";
+import type { CodeHostList, DiffWorld } from "./review-diff.test.types.ts";
+import { changedIn, commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
 import { reviewDiffAsync } from "./reviewer-start-async.ts";
 import { baseNameRefusal, REVIEW_GIT } from "./reviewer-start-steps.ts";
-import { reviewBaseRef, reviewRef } from "./review-checkout.ts";
-import { changedIn, commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
-import type { CodeHostList, DiffWorld } from "./review-diff.test.types.ts";
 
 const PR = 7;
 const SESSION = `reviewer-${PR}`;

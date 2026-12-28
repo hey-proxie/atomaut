@@ -1,14 +1,15 @@
 /**
  * `update-tool` against real clones of a real upstream. Nothing here reaches the network or a real `gh`: every git command runs in disposable repositories under this file's temporary directory.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { updateTool } from "../../update-tool-program.ts";
+import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { updateTool } from "../../update-tool-program.ts";
 
 /**
  * git in a directory, with every `GIT_*` variable stripped so a leaked one cannot reach a real repository.

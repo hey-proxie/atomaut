@@ -6,7 +6,7 @@
  */
 import { wordsOf } from "../intent.ts";
 import { SAMPLE_RATE } from "../listening/levels.ts";
-import type { Transcription, Transcriber, TranscriptionServer } from "./stt.types.ts";
+import type { Transcriber, Transcription, TranscriptionServer } from "./stt.types.ts";
 
 const STT_TIMEOUT_MS = 15_000;
 const WAV_HEADER_BYTES = 44;

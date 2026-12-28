@@ -1,10 +1,11 @@
 /**
  * The orders are built by the gate's own functions from fixtures and are never copied, so a change to their text is seen here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressed, engineerBriefAbsolute } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { test } from "node:test";
+
 import { sessionOf } from "../../accounts/token-audit.ts";
+import { addressed, engineerBriefAbsolute } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { CALM_FINISH_PARAGRAPH } from "../../worker-profile.ts";
 import type { SpawnedOrderOptions } from "./wake-order-shape.test.types.ts";
 

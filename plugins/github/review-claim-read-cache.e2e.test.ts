@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/temporary-fixture.ts";
 import { claimDescriptionOf } from "../../src/ticket-port/review-claim.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
@@ -15,7 +16,7 @@ const SHA = "abc123";
 const STATUSES_PATH = `repos/${REPO}/commits/${SHA}/statuses?per_page=100`;
 
 const WRAPPER = (() => {
-  const text = readFileSync(fileURLToPath(new URL("./wrapper/gh", import.meta.url)), "utf8");
+  const text = readFileSync(fileURLToPath(new URL("wrapper/gh", import.meta.url)), "utf8");
   const rendered = join(temporaryDirectoryForFile("review-claim-read-cache-render-"), "gh");
   writeFileSync(rendered, text.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;

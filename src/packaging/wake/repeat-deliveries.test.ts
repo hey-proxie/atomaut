@@ -1,7 +1,8 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { CLEAR_TIMEOUT_MS, clearContext, CLEAR_SETTLE_MS } from "../../ticket-mode/seat-prompt/context-reset.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { CLEAR_SETTLE_MS,CLEAR_TIMEOUT_MS, clearContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { noSettle } from "./stand-ins-fixture.ts";
 
 test("clearContext reports a refusal rather than throwing, and null on success", () => {
@@ -21,12 +22,12 @@ test("the clear WAITS for the agent to settle, or it races the order that follow
 });
 
 test("the clear timeout is bounded and not absurd", () => {
-  assert.ok(CLEAR_TIMEOUT_MS >= 5_000, "a clear needs time to land; too short re-creates the race");
+  assert.ok(CLEAR_TIMEOUT_MS >= 5000, "a clear needs time to land; too short re-creates the race");
   assert.ok(CLEAR_TIMEOUT_MS <= 120_000, "longer than two minutes and one stuck agent stalls every tick");
 });
 
 test("the settle is EXACTLY the measured five seconds -- 0 mangles, and a long one stalls every tick", () => {
-  assert.equal(CLEAR_SETTLE_MS, 5_000, "the value measured clean with margin on the live org; change it only with a new measurement");
+  assert.equal(CLEAR_SETTLE_MS, 5000, "the value measured clean with margin on the live org; change it only with a new measurement");
 });
 
 afterEach(() => forgetActivation());

@@ -10,13 +10,13 @@
 import { holdersIn, waitersIn } from "../../suite-slots/suite-slot-record.ts";
 import type { Holder, Waiting } from "../../suite-slots/suite-slot-record.types.ts";
 import { SLOT_COUNT, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
-import { isWaitingOnPerson } from "../board-view/person-wait.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { isWaitingOnPerson } from "../board-view/person-wait.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { HoldingRun, HolderState, Reading, SlotReads, SlotWaits } from "./sweep.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { HolderState, HoldingRun, Reading, SlotReads, SlotWaits } from "./sweep.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 /** How long a run may wait for a slot before its holder is raised: 30 minutes. */

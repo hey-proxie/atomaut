@@ -1,8 +1,8 @@
-import type { BreakerState, OutageLines } from "./outage-lines.types.ts";
-import type { CallService, CallLedger } from "./call-outcomes.types.ts";
-import type { PersonWrites } from "./person-writes.types.ts";
-import { type ServiceUnavailable } from "./outside-client.ts";
 import type { WatchedCall } from "../accepted-writes/scope.types.ts";
+import type { CallLedger,CallService } from "./call-outcomes.types.ts";
+import type { BreakerState, OutageLines } from "./outage-lines.types.ts";
+import { type ServiceUnavailable } from "./outside-client.ts";
+import type { PersonWrites } from "./person-writes.types.ts";
 
 /** What kind of failure an outside call had, which decides whether it is retried. */
 export type FailureKind = "network" | "server" | "rate-limit" | "unavailable" | "refused";

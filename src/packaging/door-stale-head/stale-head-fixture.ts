@@ -3,6 +3,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { DiffShape } from "./stale-head-fixture.types.ts";
 
 /** #3623's shape: the head a reviewer read, the head after the author pushed more work, and a head that is the first plus a merge of `main`. */

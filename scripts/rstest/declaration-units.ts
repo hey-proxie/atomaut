@@ -9,10 +9,11 @@
  * @module
  */
 import ts from "typescript";
+
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
-import { collect } from "./unit-references.ts";
 import type { NamedDeclaration, VariableBinding } from "./declaration-units.types.ts";
 import type { FileUnits, Unit } from "./index.types.ts";
+import { collect } from "./unit-references.ts";
 
 /** The unit of a statement that runs only when the file is the script being run. */
 export const MAIN_GUARD = "<main>";

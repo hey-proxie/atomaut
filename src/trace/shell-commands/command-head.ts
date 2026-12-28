@@ -1,7 +1,7 @@
 import { redact } from "../../messaging/ledger/ledger.ts";
 import { checkKindOf } from "./check-kind.ts";
 import { codeOf } from "./shell-code.ts";
-import { ENV_ASSIGNMENT, SETUP_COMMANDS, baseName, segmentsOf, unquote } from "./shell-segments.ts";
+import { baseName, ENV_ASSIGNMENT, segmentsOf, SETUP_COMMANDS, unquote } from "./shell-segments.ts";
 
 const HEAD_WORDS = 3;
 export const MAX_WORD_LENGTH = 40;

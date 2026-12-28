@@ -4,6 +4,7 @@
  * @module
  */
 import { join } from "node:path";
+
 import { loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");

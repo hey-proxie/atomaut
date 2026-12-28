@@ -1,7 +1,7 @@
 // @ts-check
 import type { ApprovalFacts } from "../ticket-port/approval-reads.ts";
 
-export { latestApprovals, type ApprovalFacts } from "../ticket-port/approval-reads.ts";
+export { type ApprovalFacts,latestApprovals } from "../ticket-port/approval-reads.ts";
 import type { CommitParents } from "./approval-head-rule.types.ts";
 
 /**

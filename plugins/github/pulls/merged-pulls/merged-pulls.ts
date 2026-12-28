@@ -2,10 +2,10 @@
  * The pull requests of several repositories that merged in a stretch of time, with their reviews and merge queue removals (contract 5.9, HEY-440). One GraphQL search a repository a page, and a query a page more for each list of a pull request the search cuts off.
  */
 import type { MergedPull, MergedPullRemoval, MergedPullsRepository, MergedPullsWindow } from "../../../../src/plugins/contracts/code-host-merged-pulls.types.ts";
-import { removalOf } from "../unqueued/removal.ts";
-import { completed, selectionOf } from "./connections.ts";
 import type { AsyncGh } from "../../index.types.ts";
 import type { GraphqlNode } from "../unqueued/index.types.ts";
+import { removalOf } from "../unqueued/removal.ts";
+import { completed, selectionOf } from "./connections.ts";
 import type { Connection } from "./merged-pulls.types.ts";
 
 /** A search page, and the most results GitHub's search gives of one query: a stretch with more is not read whole. */

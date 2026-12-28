@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { parsePaths, pathsAsRegion } from "./overlap.ts";
 

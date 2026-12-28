@@ -9,16 +9,17 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadReviewerGate } from "../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { sourcesFor } from "../src/ticket-mode/decisions/auto-answer.ts";
-import { planTexts } from "../src/ticket-mode/pool-ticket-text/pool-ticket-text.ts";
-import type { PoolContext } from "../src/ticket-mode/pool/pool-context.types.ts";
-import type { SourceReads } from "../src/ticket-mode/decisions/auto-answer.types.ts";
-import { planDecisionsOf } from "../src/ticket-mode/plan-claims/plan-decisions.ts";
+
 import { answeredQuestions, answerToReview, asksOn, bodyAt, dayOf, firstAsks, queuedQuestions, withoutDecisionsFrom } from "../src/ticket-mode/auto-answers/past-cases.ts";
 import type { BodyRead, PastPull, PostedAsk, RecordedQuestion } from "../src/ticket-mode/auto-answers/past-cases.types.ts";
+import { sourcesFor } from "../src/ticket-mode/decisions/auto-answer.ts";
+import type { SourceReads } from "../src/ticket-mode/decisions/auto-answer.types.ts";
 import type { ReplayCase } from "../src/ticket-mode/decisions/auto-answer-replay.types.ts";
+import { planDecisionsOf } from "../src/ticket-mode/plan-claims/plan-decisions.ts";
+import type { PoolContext } from "../src/ticket-mode/pool/pool-context.types.ts";
+import { planTexts } from "../src/ticket-mode/pool-ticket-text/pool-ticket-text.ts";
 import { trackerOf } from "../src/ticket-mode/pull-opening/pr-open-ticket.ts";
+import { loadReviewerGate } from "../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import type { Ticket } from "../src/ticket-mode/ticket-source/source.ts";
 import type { LeftOut, SessionFile, SourcesAsked, SourcesThen, TicketsThen } from "./collect-auto-answers.types.ts";

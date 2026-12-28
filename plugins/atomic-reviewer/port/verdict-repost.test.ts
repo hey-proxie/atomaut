@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { PR_URL, verdictFileIn, H1, H2, verdictLine, verdictPort, verdictTree } from "./port-fixture.ts";
+import { H1, H2, PR_URL, verdictFileIn, verdictLine, verdictPort, verdictTree } from "./port-fixture.ts";
 import type { DoorRecord } from "./verdict-repost.types.ts";
 
 test("a verdict file is posted again through the door: the token is minted first, and the door is given the word the file opens with", async () => {

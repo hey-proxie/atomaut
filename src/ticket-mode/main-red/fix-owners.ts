@@ -1,8 +1,8 @@
 // @ts-check
 import { loadState } from "../dependency-updates/filed.ts";
 import type { DependencyState, Entry } from "../dependency-updates/filed.types.ts";
-import { currentFix, isFixMergedOn } from "./fix-record.ts";
 import type { FixOwner, FixReads, FixReadsReader } from "./fix-owners.types.ts";
+import { currentFix, isFixMergedOn } from "./fix-record.ts";
 import type { LineSink, QueueReader } from "./index.types.ts";
 
 /** No fix owns anything: what a board reads when its record cannot be read. */

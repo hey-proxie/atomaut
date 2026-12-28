@@ -4,7 +4,7 @@
  * It reads only the field-reads module, and `project-config.ts` imports it.
  */
 
-import { ProjectDeclarationRefusal, checkRepository, describe, isObject, requiredField, requiredString } from "./declaration-field-reads.ts";
+import { checkRepository, describe, isObject, ProjectDeclarationRefusal, requiredField, requiredString } from "./declaration-field-reads.ts";
 import type { AdopterDocumentationRead, AdopterFacingRead, DoraEntryRead, DoraRelease, DoraRepository } from "./dora-reading.types.ts";
 
 /**

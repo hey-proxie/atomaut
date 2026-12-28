@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+
 import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import { OTHER, queueingConfig, queueOf, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import type { QueueView } from "../api/types.ts";

@@ -1,11 +1,12 @@
 /**
  * The "stays failed" rule (HEY-296) over made-up lines, in a throwaway store started from the installed files. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI runs it where a change reaches it, and each night.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { failed, finished } from "./replay-fixture.ts";
 import type { Line } from "./replay-fixture.types.ts";
-import { WAIT_MS, firesExactly, firing, load, skip, startStore } from "./store-fixture.ts";
+import { firesExactly, firing, load, skip, startStore,WAIT_MS } from "./store-fixture.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

@@ -10,20 +10,21 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDirectory, ticketFolder } from "../pool.ts";
-import { emptyQueue } from "../../queue-store/queue.ts";
-import { logOf } from "../../queue/run-log.ts";
-import { replacedLine } from "../../outside-calls/fallback-once.ts";
-import { parseTicketSettings } from "../../settings/settings.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { setup, source, TRUST, approvedPr, promptsSent } from "../fixtures/run-setup-fixture.test.support.ts";
+import { replacedLine } from "../../outside-calls/fallback-once.ts";
+import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
+import { logOf } from "../../queue/run-log.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { parseTicketSettings } from "../../settings/settings.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
+import { approvedPr, promptsSent,setup, source, TRUST } from "../fixtures/run-setup-fixture.test.support.ts";
+import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDirectory, ticketFolder } from "../pool.ts";
 import type { SessionStart } from "./run-sessions-and-dialogs.types.ts";
 
 test("a ticket folder's newest session is found in that folder's own project, by the folder its transcript records", () => {
@@ -37,10 +38,10 @@ test("a ticket folder's newest session is found in that folder's own project, by
     writeFileSync(file, `${JSON.stringify({ type: "summary" })}\n${JSON.stringify({ cwd, message: {} })}\n`);
     utimesSync(file, at, at);
   };
-  write(own, "old", { cwd: folder, at: 1_000 });
-  write(own, "new", { cwd: folder, at: 2_000 });
-  write(own, "moved-in", { cwd: "/Users/me/work/.tickets/NBF-1/app", at: 3_000 });
-  write("-Users-me-work", "from-above", { cwd: folder, at: 4_000 });
+  write(own, "old", { cwd: folder, at: 1000 });
+  write(own, "new", { cwd: folder, at: 2000 });
+  write(own, "moved-in", { cwd: "/Users/me/work/.tickets/NBF-1/app", at: 3000 });
+  write("-Users-me-work", "from-above", { cwd: folder, at: 4000 });
   assert.equal(findFolderSession(root, folder), "new");
   assert.equal(findFolderSession(root, "/Users/me/work/.tickets/NBF-9"), null);
 });

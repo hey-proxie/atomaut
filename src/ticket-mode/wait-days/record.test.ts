@@ -1,6 +1,7 @@
 /** HEY-33: each day's queued waits are folded into a record that outlasts them. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { dayOf, DAYS_KEPT, emptyWaitDays, heldWaits, isBreach, recordDay, waitLength } from "./record.ts";
 import type { WaitDays } from "./record.types.ts";

@@ -7,15 +7,16 @@
  * THE WATCH UNDER TEST TOUCHES NO REAL RUN: the scopes are in a slice of the test's own, outside the runs' slice, and the watch reads that slice alone. THE PRESSURE FIGURES ARE MADE UP from whether the reader lives (86% io full while it
  * reads, none after), because the host's own are what other work on it decides; every other figure (the scopes, `/proc/<pid>/io`, the start times and the signals) is the machine's.
  */
-import { after, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
+import { attempt } from "../../lib/attempt.ts";
 import { isProcessRunning } from "../../lib/processes/process-running.test.support.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
-import { attempt } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
@@ -23,8 +24,8 @@ import { endedChildrenOf, ioBytesOf, liveProcessReads, liveProcSeams, readRunPro
 import { liveSampleSeams, takeSample } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
 import { stall } from "./samples.test.support.ts";
+import type { Condition, StandIn, StartedScope, StopTold } from "./watch.host.types.ts";
 import { PressureWatch } from "./watch.ts";
-import type { StandIn, StartedScope, Condition, StopTold } from "./watch.host.types.ts";
 
 const CGROUP_ROOT = "/sys/fs/cgroup";
 const UNIT_WAIT_MS = 10_000;
@@ -157,7 +158,7 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
     stopped: (unit, body) => void stopped.push({ unit, body }),
     tell: (unit, text) => void told.push(`${unit}: ${text}`),
     log: (line) => context.diagnostic(line),
-  }, { nameAfterMs: 3_000, stopAfterMs: 6_000, killAfterMs: 2_000 });
+  }, { nameAfterMs: 3000, stopAfterMs: 6000, killAfterMs: 2000 });
 
   const look = async (): Promise<HostSample> => {
     const sample = await takeSample(liveSampleSeams({ [RUNS_CGROUP_ENV]: sliceDirectory }));

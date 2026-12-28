@@ -1,5 +1,6 @@
 // @ts-check
 import { isDeepStrictEqual } from "node:util";
+
 import type { Edit, FirstMemberCall, InsertionCall, Layout, Member, Node, ReplacementCall, SetInChange, Target } from "./json-edit.types.ts";
 
 const WHITESPACE = " \t\r\n";

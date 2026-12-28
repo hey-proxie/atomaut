@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commitFromAttestations, isNameReservation, measureRepository, npmReleasesFrom } from "./dora.ts";
+import { test } from "node:test";
+
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import type { UntypedFixture } from "./index.types.ts";
+import { commitFromAttestations, isNameReservation, measureRepository, npmReleasesFrom } from "./dora.ts";
 import type { ReleaseCommitFakes } from "./dora-release-commit.types.ts";
+import type { UntypedFixture } from "./index.types.ts";
 
 const NOW = Date.parse("2026-10-05T12:00:00Z");
 const SINCE = "2026-09-21T12:00:00.000Z";

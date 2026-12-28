@@ -1,5 +1,6 @@
-import type { CheckResult, AfterMergeCheck, ConfigView } from "../api/types.ts";
 import { type Dispatch, type SetStateAction } from "react";
+
+import type { AfterMergeCheck, CheckResult, ConfigView } from "../api/types.ts";
 import type { CloseOption } from "./after-merge-actions.types.ts";
 import type { AfterMergeActions } from "./after-merge-actions.types.ts";
 export type RowProps = Readonly<{ check: AfterMergeCheck; now: number; disabled: boolean; actions: AfterMergeActions }>;

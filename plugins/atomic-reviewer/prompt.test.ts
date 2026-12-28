@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { CI_COST_RULE } from "./ci-rule.ts";
-import { SEARCH_RULE } from "./search-rule.ts";
 import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
+import { BLOCKED_RULE, closedWorkWords, CLOSING_DEFERS, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, SEND_BACK_RULE, standingBlockCommit, unrequiredRedWords, UNSUPPORTED_RULE, WHOLE_TICKET_REGION } from "./prompt.ts";
+import { SEARCH_RULE } from "./search-rule.ts";
 import { TESTS_KEPT_RULE } from "./tests-kept-rule.ts";
-import { BLOCKED_RULE, CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, SEND_BACK_RULE, standingBlockCommit, UNSUPPORTED_RULE, unrequiredRedWords, WHOLE_TICKET_REGION } from "./prompt.ts";
 
 const GATE = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
 const DONE_WHEN = "## Done-when\n\n### Before merge\n\n- a test\n\n### After merge (who runs it)\n\n- the chairman, after 0.9.0";
@@ -305,7 +306,7 @@ test("A11-249: a first review and a reprompt with closed work in the brief carry
   assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), reviewWords(GATE, { doneWhen: DONE_WHEN,  }), "no closed work, no change");
   assert.ok(!reviewWords(GATE, { doneWhen: DONE_WHEN }).includes("Work from closed pull requests"));
   assert.equal(closedWorkWords(undefined), "");
-  assert.match(closedWorkWords("x".repeat(20000)), /\[cut: 4000 more characters on the pull request\]/, "a long list is cut and says so");
+  assert.match(closedWorkWords("x".repeat(20_000)), /\[cut: 4000 more characters on the pull request\]/, "a long list is cut and says so");
 });
 
 test("A11-290: a re-review is told its refused `not convinced` is recorded from its verdict file, so it keeps the file and writes every reason in it", () => {

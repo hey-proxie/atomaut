@@ -3,8 +3,9 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentArguments, EFFORTS } from "./worker-profile.ts";
+
 import { modelRefusal } from "./agents/agent-kinds.ts";
+import { agentArguments, EFFORTS } from "./worker-profile.ts";
 
 test("the effort vocabularies are per product, and opencode's is the one entry 'none': thinking is the model's, in its #variant", () => {
   assert.deepEqual([...EFFORTS.opencode], ["none"]);

@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+
 import { scan } from "../../../.github/scripts/leak-scan.ts";
 
 /** Private addresses the scan refuses, built from parts: the scan reads this file too, so it must not hold one, and the fixture trees are written at run time. */

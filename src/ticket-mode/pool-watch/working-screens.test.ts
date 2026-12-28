@@ -1,16 +1,17 @@
 /** HEY-427: a permission prompt on a pane herdr calls working is found, answered and recorded as one on a blocked pane is, and the screen reads that takes are bounded. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
-import { MAX_SAFETY_DECLINES } from "../pool-resume/pool-decline.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { runPlace } from "../pool/pool-state.ts";
 import { sendToAgentAsync } from "../pool-resume/agent-pane.ts";
-import { newPoolContext } from "../pool/pool-context.ts";
+import { MAX_SAFETY_DECLINES } from "../pool-resume/pool-decline.ts";
+import { logOf } from "../queue/run-log.ts";
 import { quickWatch } from "./quick-look.ts";
 import { watch } from "./running-watch.ts";
-import { logOf } from "../queue/run-log.ts";
 import type { CountedRead } from "./working-screens.types.ts";
 
 const KEY = "NBF-1";

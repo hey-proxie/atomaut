@@ -1,20 +1,21 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr-program.ts";
-import { escalationNote } from "../../routes/engineer-escalation.ts";
-import { haikuBriefTail } from "../../sessions/haiku-brief.ts";
+
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../../project/project-config.ts";
 import { roleBriefPath } from "../../project/project-roles.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
+import type { SpareFamily } from "../../pulls/arm-pr-program.ts";
+import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr-program.ts";
+import { escalationNote } from "../../routes/engineer-escalation.ts";
+import { haikuBriefTail } from "../../sessions/haiku-brief.ts";
 import { briefRoleSentence, engineerBriefSentence } from "../../sessions/spawn-role-brief.ts";
 import { ARM, armOf, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH, TRIPS_ARM, tripsArmOf } from "../../worker-profile.ts";
 import { isReviewerOrder } from "../reviewer-gate/reviewer-invocation.ts";
 import { CONTEXT_ACTION, isPerRowInstance } from "./context-window.ts";
-import { sessionsFile } from "./handoff-queue.ts";
-import { LAUNCH_PLACEHOLDER } from "./launch-placeholder.ts";
-import type { SpareFamily } from "../../pulls/arm-pr-program.ts";
 import type { AddressedOptions, AddressedOrder, ClaimedRow, ClosedPullRequestWorktree, FollowUpFields, LaunchFacts, OrderCause, OrderPromptArguments, OrderTitle, RowRef } from "./delivered-text.types.ts";
+import { sessionsFile } from "./handoff-queue.ts";
 import type { RosterFile } from "./handoff-queue.types.ts";
+import { LAUNCH_PLACEHOLDER } from "./launch-placeholder.ts";
 
 /**
  * The same brief by its ABSOLUTE path in the home project, which is what a spawned seat is sent to read.

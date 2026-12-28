@@ -8,9 +8,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { DATA_FOLDERS } from "../wide-search/data-folders.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
+import { DATA_FOLDERS } from "../wide-search/data-folders.ts";
 import type { IgnoreJob, IgnoreLog, IgnoreSeams } from "./search-ignore.types.ts";
 
 export const BLOCK_BEGIN = "# atomaut: begin (HEY-159)";

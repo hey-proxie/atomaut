@@ -2,7 +2,7 @@
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { CommentBodyRead, RowsClasses } from "../../contracts/code-host-rows-classes.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows.ts";
-import type { FakeRefreshPull, FakeClasses, NotedRead } from "./code-host-classes.types.ts";
+import type { FakeClasses, FakeRefreshPull, NotedRead } from "./code-host-classes.types.ts";
 
 export const emptyClasses = (): FakeClasses => ({
   failingChecksOf: new Map(), recentRuns: { onMain: [], failingForPullRequests: [] }, jobs: new Map(), pullFiles: new Map(), refreshPulls: new Map(), branchUpdates: [], closedBy: new Map(),
@@ -164,7 +164,7 @@ function openRowsCarryingLabelOperation(world: FakeRowsWorld): Pick<CodeHostRows
 function incidentOperations(world: FakeRowsWorld): Pick<CodeHostRows, "sharedFailureRowsOf" | "fileSharedFailureRow"> {
   return {
     sharedFailureRowsOf: ({ label, state, newest }) => world.rows.values().filter((row) => row.state === state.toUpperCase() && row.labels.includes(label)).toArray().toSorted((a, b) => b.number - a.number).slice(0, newest)
-      .map((row) => ({ number: row.number, body: row.body, createdAt: row.createdAt, ...(row.closedAt === null ? {} : { closedAt: row.closedAt }), labels: [...row.labels], closedBy: [...(world.tail.classes.closedBy.get(row.number) ?? [])] })),
+      .map((row) => ({ number: row.number, body: row.body, createdAt: row.createdAt, ...(row.closedAt !== null && { closedAt: row.closedAt }), labels: [...row.labels], closedBy: [...(world.tail.classes.closedBy.get(row.number) ?? [])] })),
     fileSharedFailureRow: ({ label, title, body }) => {
       if (!world.labelsCreated.includes(label)) world.labelsCreated.push(label);
       const number = world.takeNumber();

@@ -7,9 +7,9 @@
  */
 import { actionTool } from "../action-tools.ts";
 import type { ActionDependencies } from "../action-tools.types.ts";
+import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
-import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import type { MoveAnswer } from "./move-tool.types.ts";
 
 /** A move cancels a ticket and may remove a run here, and files one on another board, which is outside this one. */
@@ -47,7 +47,7 @@ async function moveTicket(dependencies: ActionDependencies, commandArguments: Ar
   const repository = optionalText(commandArguments, "repo");
   const unconfirmed = confirmRefusal(commandArguments, `moving ${key} to another board`);
   if (unconfirmed !== null) return unconfirmed;
-  const body = { ...(repository === undefined ? {} : { repo: repository }), ...(state === undefined ? {} : { state }), ...(who === undefined ? {} : { who }), confirm: true };
+  const body = { ...(repository !== undefined && { repo: repository }), ...(state !== undefined && { state }), ...(who !== undefined && { who }), confirm: true };
   const moved = (await dependencies.board.send(`/api/tracker/${encodeURIComponent(key)}/move`, body, { timeoutMs: MOVE_MS, accepts: true })) as MoveAnswer;
   return answerOf(key, moved);
 }

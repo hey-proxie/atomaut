@@ -8,9 +8,9 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { HandedBackOutcome } from "../pool-settle/plan-attach.types.ts";
 import { askHeadless } from "../readiness/headless-claude.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import type { Judgement, Narrowing } from "./narrowed-lines.types.ts";
 import { isWritten, unwrittenNarrowings } from "./narrowing-entry.ts";
 import { JUDGE_BOUNDS, judgeNarrowings } from "./narrowing-judge.ts";
-import type { Judgement, Narrowing } from "./narrowed-lines.types.ts";
 
 /**
  * How the ticket `key` is handed back instead of its plan being attached, or null when the plan may be: each narrowing not on the ticket yet is judged, and none is written unjudged. A tracker that cannot edit a ticket

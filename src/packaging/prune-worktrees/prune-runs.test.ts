@@ -1,12 +1,14 @@
-import { afterEach, test } from "node:test";
+import { buildFixtureRepository,committedIn, LONG_AFTER, newRepository, pruneWorktrees, repositoryAt, unknownStatusFixture, withRemoved } from "./prune-worktrees-fixture.ts";
+
 import assert from "node:assert/strict";
-import { rmSync, existsSync } from "node:fs";
+import { existsSync,rmSync } from "node:fs";
 import { join } from "node:path";
-import { detachedMergeStatus, recentGitActivity } from "../../prune-worktrees-program.ts";
-import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, LONG_AFTER, unknownStatusFixture, newRepository, repositoryAt, committedIn, buildFixtureRepository } from "./prune-worktrees-fixture.ts";
+import { afterEach, test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
+import { detachedMergeStatus, recentGitActivity } from "../../prune-worktrees-program.ts";
 
 afterEach(() => forgetActivation());
 

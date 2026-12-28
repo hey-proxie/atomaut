@@ -1,11 +1,12 @@
 /**
  * #411: A MERGE CAN DELETE WORK ALREADY ON `main` -- the guard's decisions, over what git would answer. The command over real history, and why the discriminator is what it is, is in `trunk-revert-guard.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import {
-  unexplainedDeletions, mergeParents, deletedPaths, branchTouchedPaths, main, EXIT, type GuardGit,
-} from "../../trunk/trunk-revert-guard.ts";
+branchTouchedPaths, deletedPaths, EXIT, type GuardGit,
+main, mergeParents,   unexplainedDeletions, } from "../../trunk/trunk-revert-guard.ts";
 import type { ConsoleRestore, ExitAndConsoleStub, JudgedRun, Merge } from "./trunk-revert-guard.types.ts";
 
 test("unexplainedDeletions: a path no branch commit touched is unexplained", () => {

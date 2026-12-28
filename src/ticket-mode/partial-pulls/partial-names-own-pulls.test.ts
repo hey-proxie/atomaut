@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
-import { declarationOf, pullsNamedIn, doesSayCompletesOnMerge } from "../ticket-source/ticket-references.ts";
+import { test } from "node:test";
+
 import { declarationsDue, declare, mergedPullSet, recordDeclared, runPullUrls } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { declarationOf, doesSayCompletesOnMerge,pullsNamedIn } from "../ticket-source/ticket-references.ts";
 
 const A11_370_WORDS = "this is one of the run's two pull requests; the other is a11ign/agent-org (the board's wait note, start priority and its own `ci.yml`). The ticket completes when both have merged.";
 const A11_254_WORDS = "step 2 of 2 is done by one pull request per repository, opened in the same run: a11ign/a11ign, a11ign/control, a11ign/lab, a11ign/documents, a11ign/screenreader-fleet, a11ign/screenreader-worker, a11ign/announcement-emulator (toolchain's was step 1, a11ign/toolchain#59, merged and released as 0.14.0). The ticket completes when all of them have merged; what remains afterwards is the After-merge line of the Done-when, run by the chairman session below.";

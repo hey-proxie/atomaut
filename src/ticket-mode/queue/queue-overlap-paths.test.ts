@@ -1,13 +1,14 @@
 /**
  * Planned tickets that name one repository and no file each claim all of it, so a later one waits for an earlier one to push a branch it can stack on, in a pass of its own.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { runActions, runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { enqueue, retry } from "./queue-entries-and-outcomes.ts";
-import { recordPathsFailure, startAnyway, feedbackRound, finish, markRunning, markStarting, recordBlockers, resumeQueue, isPathsUnread, recordPaths, recordPullFiles, unreadPaths } from "./queue-transitions.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import { enqueue, retry } from "./queue-entries-and-outcomes.ts";
 import { choice, endedWith, entryOfA, pr, queuedA, readyToMerge, ticket } from "./queue-fixture.ts";
+import { feedbackRound, finish, isPathsUnread, markRunning, markStarting, recordBlockers, recordPaths, recordPathsFailure, recordPullFiles, resumeQueue, startAnyway, unreadPaths } from "./queue-transitions.ts";
 
 test("A11-82: runs that share a path in one repository start in turn: the earlier one starts and the later waits for it, while disjoint and other-repository runs start together", () => {
   const queued = resumeQueue(enqueue(emptyQueue(4), [ticket("A"), ticket("B"), ticket("C"), ticket("D")], { choice, now: 1 }));

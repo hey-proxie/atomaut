@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { releasedNote, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import { doesResumeStoppedSession, recordStoppedStates, releaseWait, requeueBehindBlocker, unlistedKeysDue } from "./queue-blocker-wait.ts";
+import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
 import { enqueue, type Queue } from "./queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordBlockers, recordPaths, resumeQueue } from "./queue-transitions.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { logOf } from "./run-log.ts";
-import { recordStoppedStates, releaseWait, requeueBehindBlocker, doesResumeStoppedSession, unlistedKeysDue } from "./queue-blocker-wait.ts";
-import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
-import { releasedNote, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 const FILES = ["lab:middleware/runtime/main.py"];
@@ -72,9 +73,9 @@ test("A11-272: a ticket the tracker does not list lets go once its state, as rea
 
 test("A11-272: the board reads an unlisted ticket's state at most once a minute, and not once its wait has ended", () => {
   const read = recordBlockers(requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-500"], others: [], now: 50 }), new Map([["A11-231", []]]));
-  const started = recordStoppedStates(read, "A11-231", { states: new Map([["A11-500", "started"]]), now: 1_000 });
-  assert.deepEqual([unlistedKeysDue(waiterOf(started), 1_000 + 59_999), unlistedKeysDue(waiterOf(started), 1_000 + 60_000)], [[], ["A11-500"]]);
-  const canceled = recordStoppedStates(started, "A11-231", { states: new Map([["A11-500", "canceled"]]), now: 2_000 });
+  const started = recordStoppedStates(read, "A11-231", { states: new Map([["A11-500", "started"]]), now: 1000 });
+  assert.deepEqual([unlistedKeysDue(waiterOf(started), 1000 + 59_999), unlistedKeysDue(waiterOf(started), 1000 + 60_000)], [[], ["A11-500"]]);
+  const canceled = recordStoppedStates(started, "A11-231", { states: new Map([["A11-500", "canceled"]]), now: 2000 });
   assert.deepEqual(unlistedKeysDue(waiterOf(canceled), 999_999), []);
 });
 

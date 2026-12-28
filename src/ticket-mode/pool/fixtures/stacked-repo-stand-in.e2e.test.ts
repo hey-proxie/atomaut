@@ -2,13 +2,14 @@
  * The stacked repository stand-in is held to real git: one list of steps, run on the repositories of a stacked run and on the stand-in, must answer the same. The pool's stack tests in
  * `blocker-pulls-and-stacked-runs.test.ts` run on the stand-in.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { Git } from "../../worktree-ready/index.types.ts";
 import { defaultGit } from "../../worktree-ready/worktree.ts";
 import { moveBlockerOn, stackedRepository } from "./pull-and-reviewer-fixture.test.support.ts";
-import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
 import type { StackSide, Step } from "./stacked-repo-stand-in.e2e.types.ts";
+import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
 
 
 const MERGE = ["run", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "--no-edit", "origin/nbf-1-fit"] as const;

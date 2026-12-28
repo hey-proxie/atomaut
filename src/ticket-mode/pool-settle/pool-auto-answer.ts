@@ -1,21 +1,22 @@
 // @ts-check
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { askClaude, messageOf, percent, sourcesFor, UnreadableSource } from "../decisions/auto-answer.ts";
+
 import { answerQuestion } from "../auto-answers/answer-question.ts";
-import { writeAutomaticAnswer } from "../pool/pool-answer.ts";
-import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
+import { askClaude, messageOf, percent, sourcesFor, UnreadableSource } from "../decisions/auto-answer.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
-import { herdrRefusal } from "../pool/pool-herdr.ts";
+import { writeAutomaticAnswer } from "../pool/pool-answer.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { markOutcomeStale } from "./pool-outcome.ts";
+import { herdrRefusal } from "../pool/pool-herdr.ts";
+import { isSameRun, log, messageOf as errorOf, runPlace, update } from "../pool/pool-state.ts";
 import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
-import { log, messageOf as errorOf, runPlace, isSameRun, update } from "../pool/pool-state.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { recordAutoAnswer } from "../queue/queue-answer.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { Answered, Asked, GivenOutcome, HeldRun, SourcesRead, TicketsRead, Written } from "./pool-auto-answer.types.ts";
+import { markOutcomeStale } from "./pool-outcome.ts";
 
 /**
  * The run as the queue holds it now, or `entry` when it is gone.
@@ -174,7 +175,7 @@ export async function sourcesOf(context: PoolContext, entry: Entry): Promise<Sou
  */
 async function ticketsOf(context: PoolContext, entry: Entry): Promise<TicketsRead> {
   const fresh = await readFresh(context, entry.ticket.key, "the ticket");
-  const run = { ...entry, ticket: { ...entry.ticket, description: fresh.description, ...(fresh.parent ? { parent: fresh.parent } : {}) } };
+  const run = { ...entry, ticket: { ...entry.ticket, description: fresh.description, ...(fresh.parent && { parent: fresh.parent }) } };
   if (!run.ticket.parent) return { run, parent: null };
   const parent = await readFresh(context, run.ticket.parent, "the parent ticket");
   return { run, parent: { key: parent.key, description: parent.description, url: parent.url } };

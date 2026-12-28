@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams, runUsage, takeSample } from "./sample.ts";
 import type { SampleSeams } from "./sample.types.ts";
@@ -42,7 +43,7 @@ test("HEY-143: the sample has the pressure, memory, load and cores, and each run
     "session-3.scope": { "memory.current": "9000\n" },
   }));
   assert.ok(!("unavailable" in sample));
-  assert.deepEqual([sample.at, sample.load, sample.cores, sample.availableBytes], [1000, 2.5, 16, 24000000 * 1024]);
+  assert.deepEqual([sample.at, sample.load, sample.cores, sample.availableBytes], [1000, 2.5, 16, 24_000_000 * 1024]);
   assert.deepEqual(sample.psi.memory.some, { avg10: 1, avg60: 0.5 });
   assert.deepEqual(sample.scopes.toSorted((a, b) => a.scope.localeCompare(b.scope)), [
     { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, cpuUsec: 500, swapBytes: 0 },

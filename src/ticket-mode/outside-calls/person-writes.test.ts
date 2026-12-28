@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createCallLedger } from "./call-outcomes.ts";
 import { createOutsideClient } from "./outside-client.ts";
 import { personWrites } from "./person-writes.ts";

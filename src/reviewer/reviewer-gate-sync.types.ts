@@ -1,10 +1,11 @@
 import type { SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from "node:child_process";
+
 import type { AppIdentity } from "../host/host-config.ts";
 import type { Depth } from "../review/review-depth.types.ts";
 import type { ReviewTrust } from "../review/review-trust.ts";
-import type { TreeInstall } from "../ticket-mode/reviewer-gate/review-install.types.ts";
-import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
 import type { LinkFs } from "../ticket-mode/reviewer-gate/index.types.ts";
+import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
+import type { TreeInstall } from "../ticket-mode/reviewer-gate/review-install.types.ts";
 import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 import type { removalLine } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 import type { recordRemoval } from "../worktree/worktree-removal-log.ts";
@@ -110,7 +111,7 @@ export type SpawnReviewerOptions = {
 export type SpawnProfile = { kind: string; model: string; effort: string; };
 
 /** The outcome of starting a reviewer: its label, workspace and profile, or the refusal that stopped it. */
-export type SpawnOutcome = { label: string; workspace: string; profile: SpawnProfile; } | RefusalOutcome;
+export type SpawnOutcome = RefusalOutcome | { label: string; workspace: string; profile: SpawnProfile; };
 
 /** The inputs of minting a token for an order, which an outside reviewer never gets. */
 export type MintForOrderInputs = { trust?: ReviewTrust; token?: TokenMinter; cwd: string; };

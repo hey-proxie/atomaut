@@ -5,9 +5,10 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import { contract } from "./worktree-git-contract-fixture.ts";
-import type { EntryKind } from "./worktree-git-trees.types.ts";
 import type { Scene } from "./worktree-git-contract-fixture.types.ts";
+import type { EntryKind } from "./worktree-git-trees.types.ts";
 
 function arrange(scene: Scene) {
   const clean = scene.addTree("clean");

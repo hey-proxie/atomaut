@@ -2,14 +2,15 @@
  * What the closure walk finds: a `gh` spawn and its line, and the corpus reads a test's imports reach.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { closureRequirementMessage, deriveClosureRequirements, SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { BOARD_DOCUMENT, BOARD_STYLE_FIXTURE, reader,spawnLineOf, spell, startFixtureProject, syntheticBoardDocument, temporaryFixture } from "./acceptance-commands-fixture.ts";
 import type { BoardEntryBody } from "./declaration-headers.types.ts";
-import { deriveClosureRequirements, closureRequirementMessage, SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, BOARD_DOCUMENT, spawnLineOf, syntheticBoardDocument, temporaryFixture, reader } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

@@ -1,23 +1,24 @@
 /** module: an urgent run goes from its planning to its first step in one slot (HEY-276), over a pool whose tracker answers when a test lets it. HEY-1 is planned first; HEY-2 is ready to start the whole time */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { herdrName } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
-import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue-store/queue.ts";
+import { createKnownPool, poolWorkSettled, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, pauseQueue, planDone, resumeQueue } from "../queue/queue-transitions.ts";
+import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { startPlaces } from "./start-place.ts";
 import type { Gate } from "./kept-slot.types.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
-import { poolWorkSettled, createKnownPool, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
+import { startPlaces } from "./start-place.ts";
 
 const START = Date.UTC(2026, 11, 22, 15, 3);
 const [URGENT, HIGH] = [1, 2];
@@ -61,7 +62,7 @@ const changed = (queue: Queue, key: string, over: Partial<Entry>): Queue => ({ .
 function plannedFirst(priority: number, max = 1): Queue {
   const tickets = [fakeTicket(OTHER, { priority: HIGH }), fakeTicket(PLANNED, { priority })];
   const queue = resumeQueue(enqueue(emptyQueue(max), tickets, { choice: { model: "sonnet", effort: "high" }, now: START, planFirst: { keys: new Set([PLANNED]), choice: { model: "opus", effort: "max" }, batch: false } }));
-  return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: START, ...(entry.plan === undefined ? { paths: [] } : {}) })) };
+  return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: START, ...((entry.plan === undefined) && { paths: [] }) })) };
 }
 
 test("HEY-276: an urgent run goes from its planning to step 1 in the same slot, though its reads end later and another run could start", async () => {

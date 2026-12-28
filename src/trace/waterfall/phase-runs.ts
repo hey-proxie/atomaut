@@ -3,11 +3,11 @@
  */
 import type { TraceEvent } from "../store.ts";
 import { waveEnd, wavesByHead } from "./ci-waves.ts";
+import type { Built, Context, Cut, Pull } from "./index.types.ts";
+import type { Builder, CloseOptions, CloseReviewInput, CutInput, DraftedEvent, LabelOptions, PendingReview, ReviewItem, WalkReviewInput, WalkReviewResult } from "./phase-runs.types.ts";
 import { byTime } from "./pulls.ts";
 import { turnSpan } from "./spans.ts";
 import { duration, short } from "./time-text.ts";
-import type { Built, Context, Cut, Pull } from "./index.types.ts";
-import type { Builder, CloseOptions, CloseReviewInput, CutInput, DraftedEvent, LabelOptions, PendingReview, ReviewItem, WalkReviewInput, WalkReviewResult } from "./phase-runs.types.ts";
 
 export const without = (why: string): Built => ({ runs: [], why });
 

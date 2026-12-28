@@ -1,8 +1,9 @@
 // @ts-check
+import { join } from "node:path";
+
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import { latestOutcomes } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import { join } from "node:path";
 import { LOW_READINESS } from "./readiness.ts";
 import type { CheckedTicket, CheckPaths, CheckResult, GroupMeans, LinkMeasures, LinkScore, PublicResult, ScoredTicket, TicketHistory } from "./readiness-check.types.ts";
 

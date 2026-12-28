@@ -3,7 +3,9 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { parse } from "yaml";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { oneFolder } from "../project/project-config.ts";
 import { OUTSIDE_REPORTS_SWITCH, outsideReport } from "./outside-reports.ts";

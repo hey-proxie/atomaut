@@ -1,11 +1,11 @@
 /**
  * The POST routes that queue tickets: the keys a person names, and a parent's open sub-issues queued in its place (A11-76).
  */
-import type { QueuedOrigin } from "../queue/run-log.types.ts";
-import { childOrder, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import { childOrder, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { queueView } from "../queue-view/queue-view.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import type { Board } from "./board-types.types.ts";
 import type { ChildTickets, QueueChildrenView } from "./queue-requests.types.ts";
 import { checkedForQueue, queuedTicket, refuseTaken } from "./queue-taken.ts";

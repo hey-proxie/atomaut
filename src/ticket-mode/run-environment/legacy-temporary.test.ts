@@ -1,19 +1,20 @@
 /**
  * A half-removed tree is found by its name, so a pass with no state of its own takes it at any age.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, opendirSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { DOOMED_PREFIX, isLegacy, LEGACY_TMP_ROOT_ENV, legacyRootOf, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, newLegacySweepState, openEntriesOf, sweepLegacyTemporary } from "./legacy-temporary.ts";
-import type { InfoOverrides, LockedTree, ModeStep, LegacyTemporary, PoolLegacyDependencies } from "./legacy-temporary.types.ts";
-import { MAX_REMOVALS_PER_PASS, sweepRunTemporary } from "./run-isolation.ts";
-import { Budget } from "./bounded-removal.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { Budget } from "./bounded-removal.ts";
+import { DOOMED_PREFIX, isLegacy, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, LEGACY_TMP_ROOT_ENV, legacyRootOf, newLegacySweepState, openEntriesOf, sweepLegacyTemporary } from "./legacy-temporary.ts";
+import type { InfoOverrides, LegacyTemporary, LockedTree, ModeStep, PoolLegacyDependencies } from "./legacy-temporary.types.ts";
+import { MAX_REMOVALS_PER_PASS, sweepRunTemporary } from "./run-isolation.ts";
 
 const NOW = Date.UTC(2026, 9, 26, 21, 0, 0);
 const OWN = process.getuid!();

@@ -5,8 +5,8 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { describeError, createLedger, readLedgerLines, redact } from "./ledger/ledger.ts";
-import { MINUTE, harness, request, scratch, START } from "./core-fixture.ts";
+import { harness, MINUTE, request, scratch, START } from "./core-fixture.ts";
+import { createLedger, describeError, readLedgerLines, redact } from "./ledger/ledger.ts";
 
 describe("every attempt is one ledger line (done-when 4)", () => {
   test("sent, deferred, digested and failed each write exactly one, with every design field present", async () => {

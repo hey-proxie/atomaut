@@ -1,14 +1,15 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { GROUPS } from "../config-schema/config-schema.ts";
-import { defaultSchema } from "../../plugins/schema.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { PAGE_ORDER, settingsPageOf, settingsView } from "./settings-view.ts";
-import type { PluginState } from "../plugin-settings/plugins.types.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { defaultSchema } from "../../plugins/schema.ts";
+import { GROUPS } from "../config-schema/config-schema.ts";
+import type { PluginState } from "../plugin-settings/plugins.types.ts";
+import { PAGE_ORDER, settingsPageOf, settingsView } from "./settings-view.ts";
 import type { Overrides, Row, Section, View } from "./settings-view.types.ts";
-import assert from "node:assert/strict";
 
 /** The schema the page and the readers use: core's entries and the bundled plugins' settings. */
 const SCHEMA = defaultSchema();

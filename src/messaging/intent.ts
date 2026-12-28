@@ -1,8 +1,8 @@
 import { withinTime } from "../install/time-limit.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
+import type { Carried, IntentHandler, IntentPorts, SeatStopOutcome, SpeechStopOutcome } from "./intent.types.ts";
 import { describeError } from "./ledger/ledger.ts";
 import { INTENT_KINDS, INTERRUPT_DEADLINE_MS } from "./providers/provider-contract.ts";
-import type { Carried, IntentHandler, IntentPorts, SeatStopOutcome, SpeechStopOutcome } from "./intent.types.ts";
 import type { Intent } from "./providers/provider-contract.types.ts";
 
 /** The outcomes of `interruptSeat` that leave a turn the stop should have ended, or may have: said on the journal. */
@@ -28,8 +28,8 @@ async function carryOut(kind: Intent["kind"], ports: IntentPorts): Promise<Carri
   const errors = [speech.error, seat?.error].filter((error) => error !== undefined);
   return {
     interrupted: speech.interrupted,
-    ...(seat === undefined ? {} : { seat: seat.outcome }),
-    ...(errors.length === 0 ? {} : { error: errors.join("; ") }),
+    ...(seat !== undefined && { seat: seat.outcome }),
+    ...(errors.length > 0 && { error: errors.join("; ") }),
   };
 }
 

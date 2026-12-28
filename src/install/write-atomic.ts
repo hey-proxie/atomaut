@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { copyFileSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import type { AtomicWrite } from "./write-atomic.types.ts";
 
 /**

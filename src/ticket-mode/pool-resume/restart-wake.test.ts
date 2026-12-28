@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { herdrName } from "../pool/pool.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
+import { herdrName } from "../pool/pool.ts";
 import { BACKGROUND_GONE, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import { RESUME_PROMPT } from "./resume-prompt.ts";
 import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
 import type { LiveRun, RestartedBy } from "./restart-wake.test.types.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
 
 const KEY = "NBF-1";
 const OUTSIDE = [{ pullRequest: "https://github.com/a11ign/nbl-ui-netbox/pull/7", until: "merged" }];

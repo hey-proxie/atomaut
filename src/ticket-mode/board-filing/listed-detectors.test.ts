@@ -3,19 +3,20 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { type BoardSignal, type BoardSignalKind, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { saveHeld } from "./held.ts";
 import { detectorId, EMPTY_LEDGER, loadLedger, saveLedger, withFiled } from "./ledger.ts";
+import type { ActionReply } from "./listed-detectors.types.ts";
 import { loadMarks, NO_MARKS, saveMarks, withMerged } from "./marks.ts";
 import { filingsRoute } from "./route.ts";
 import type { FilingsView } from "./route.types.ts";
 import { syncBoardFiling } from "./sweep.ts";
-import type { ActionReply } from "./listed-detectors.types.ts";
 
 const NOW = Date.UTC(2026, 11, 23, 9);
 const PULL = "https://github.com/example/app/pull/";

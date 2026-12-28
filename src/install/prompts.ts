@@ -1,6 +1,8 @@
 import { createInterface, emitKeypressEvents, type Interface, type Key } from "node:readline";
 import type { Readable, Writable } from "node:stream";
+
 import { confirm, isCancel, text } from "@clack/prompts";
+
 import { ListModel, marks } from "./list-model.ts";
 import type { KeyAction } from "./list-model.types.ts";
 import type { Asking, PickQuestion, PickSettle, Prompts, RawModeReadable, Session, Show, Streams, TtyReadable, TtyWritable } from "./prompts.types.ts";
@@ -126,13 +128,20 @@ function actionOf(string_: string | undefined, key: Key | undefined): KeyAction 
  */
 function navKeyOf(name: string | undefined): KeyAction | undefined {
   switch (name) {
-    case "escape": return "cancel";
-    case "return": case "enter": return "submit";
-    case "up": return "up";
-    case "down": return "down";
-    case "space": case "tab": return "toggle";
-    case "backspace": return "erase";
-    default: return undefined;
+    case "escape": { return "cancel";
+    }
+    case "return": case "enter": { return "submit";
+ }
+    case "up": { return "up";
+    }
+    case "down": { return "down";
+    }
+    case "space": case "tab": { return "toggle";
+ }
+    case "backspace": { return "erase";
+    }
+    default: { return undefined;
+    }
   }
 }
 

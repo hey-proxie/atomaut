@@ -1,13 +1,12 @@
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { deadlineOf } from "../board-view/wait-deadline.ts";
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import type { Judged } from "./wait-verdict.types.ts";
 import { givenBy, isGivenTaken } from "./box-wait.ts";
+import type { Wait, Woke } from "./index.types.ts";
+import type { StallCheck } from "./wait-note.types.ts";
 import { pendingText } from "./wait-text.ts";
 import { subjectOf, waitKey } from "./wait-types.ts";
-import type { Wait, Woke } from "./index.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { StallCheck } from "./wait-note.types.ts";
-
-import { deadlineOf } from "../board-view/wait-deadline.ts";
+import type { Judged } from "./wait-verdict.types.ts";
 export { BACKGROUND_WAIT_MS, deadlineOf } from "../board-view/wait-deadline.ts";
 
 /** The most times the board offers a wake prompt that herdr keeps refusing, before it marks the run stalled with the refusal. */
@@ -52,7 +51,7 @@ export function undeclaredMark(note: WorkingNote, now: number, stallMs: number):
 function afterWake(note: WorkingNote, now: number, stallMs: number): WorkingNote {
   if (now - (note.idleSince ?? now) < stallMs) return note;
   const isLate = note.woke?.why === "late";
-  return { ...note, stalled: true, ...(isLate ? { stallReason: waitedPastReason(note) } : {}) };
+  return { ...note, stalled: true, ...(isLate && { stallReason: waitedPastReason(note) }) };
 }
 
 /**
@@ -192,5 +191,5 @@ export function wakeRefused(note: WorkingNote, refusal: string, woke: Woke): Wor
   if (note.woke?.at !== woke.at) return note;
   const rest = note.boxesGiven?.at === woke.at ? withoutKeys(note, "woke", "boxesGiven") : withoutKeys(note, "woke");
   const stuckTold = note.stuckTold?.filter((key) => woke.stuck?.includes(key) !== true);
-  return { ...rest, ...(stuckTold === undefined ? {} : { stuckTold }), wakeTries: (note.wakeTries ?? 0) + 1, wakeRefusal: refusal };
+  return { ...rest, ...(stuckTold !== undefined && { stuckTold }), wakeTries: (note.wakeTries ?? 0) + 1, wakeRefusal: refusal };
 }

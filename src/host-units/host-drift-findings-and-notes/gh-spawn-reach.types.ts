@@ -1,4 +1,5 @@
 import type { existsSync, readdirSync, readFileSync } from "node:fs";
+
 import type { localImports } from "../../lib/local-import-closure.ts";
 import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 

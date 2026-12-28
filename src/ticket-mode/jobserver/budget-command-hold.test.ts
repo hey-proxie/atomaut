@@ -1,14 +1,15 @@
 /** HEY-339: `atomaut budget` tries the board again before it estimates, and the board learns of every share that still runs */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { command, GB, serveOn, silentBoard } from "./budget-command.test.support.ts";
-import type { HeldClock } from "./budget-command-hold.types.ts";
+
 import { JOBS_ENV } from "./budget-arguments.ts";
+import { command, GB, serveOn, silentBoard } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
-import type { CommandDependencies } from "./index.types.ts";
+import type { HeldClock } from "./budget-command-hold.types.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
 import { closedAfter, madeUpDesk, UNIT_A, until } from "./desk.test.support.ts";
+import type { CommandDependencies } from "./index.types.ts";
 import { serveJobserver } from "./socket.ts";
 
 const shortPause = (): Promise<void> => new Promise((done) => setTimeout(done, 1));

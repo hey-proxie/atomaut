@@ -9,14 +9,15 @@
  * And the cache is used when nothing changed. The typecheck cases run `package.json`'s own `typecheck` flags: the build info lands under `node_modules/.cache/tsc`, and a change to one file makes
  * `tsc` fail on a file that did not change.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
 import { isEntryScript, lintCacheKey } from "../../../scripts/lint-cache.ts";
-import { lintProject, configWith, write } from "./check-changed-lint-and-typecheck.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { configWith, lintProject, write } from "./check-changed-lint-and-typecheck.test.support.ts";
 
 test("the key moves with the config, the lockfile and an ESLint package's version, and stays put for anything else", () => {
   const root = lintProject(configWith("off"));

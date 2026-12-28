@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EVIDENCE_CHARS } from "./checks.ts";
+import { test } from "node:test";
+
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { forgetWorkRequests, openWorkTitles, recordWorkRequest, recordWorkTickets, sendToWork, settleWork, shareWork, unfiledWork, workRequest, workTitleOf, awaitingWork, WORK_TITLE_CHARS } from "./work.ts";
+import { EVIDENCE_CHARS } from "./checks.ts";
+import { awaitingWork, forgetWorkRequests, openWorkTitles, recordWorkRequest, recordWorkTickets, sendToWork, settleWork, shareWork, unfiledWork, WORK_TITLE_CHARS,workRequest, workTitleOf } from "./work.ts";
 import type { WaitingGiven } from "./work.types.ts";
 
 const TITLE = "Record the start page twice";

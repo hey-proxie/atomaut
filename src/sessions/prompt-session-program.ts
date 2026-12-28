@@ -1,29 +1,30 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+
 import { herdrRun, ORG_SESSION, readAgents } from "../agents/herdr-agents.ts";
 import type { SessionOption } from "../agents/herdr-agents.types.ts";
-import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
-import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
+import { attempt } from "../lib/attempt.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { recordDirectDelivery, recordOrder } from "../prompt-session/order-records.ts";
+import { deepQueueRefusal,NOT_QUEUED_PREFIX, queueDepth, queueDepthNote } from "../prompt-session/queue-depth-refusals.ts";
+import { attributed, resolveSender } from "../prompt-session/sender-identity.ts";
+import { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, parseStance,STANCE, stanceNote } from "../prompt-session/stance-declaration.ts";
+import { deliveredText,PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt } from "../prompt-session/terminal-prompt.ts";
+import { repointedForReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { homeSeatSession, SeatSessionRefusal } from "../seat/seat-session.ts";
+import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
+import { FYI_STALE_MS,handoffQueuePath, isLeadSeat, ledgerPathFrom, queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
 import { allowanceRefusal, pausedNow, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 import { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";
-import { attempt } from "../lib/attempt.ts";
-import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "../ticket-mode/seat-prompt/handoff-queue.ts";
-import { repointedForReviewer } from "../reviewer/reviewer-gate-sync.ts";
-import { recordDirectDelivery, recordOrder } from "../prompt-session/order-records.ts";
-import { NOT_QUEUED_PREFIX, queueDepthNote, queueDepth, deepQueueRefusal } from "../prompt-session/queue-depth-refusals.ts";
-import { attributed, resolveSender } from "../prompt-session/sender-identity.ts";
-import { PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt, deliveredText } from "../prompt-session/terminal-prompt.ts";
-import { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, stanceNote, parseStance } from "../prompt-session/stance-declaration.ts";
-import type { RosterListing, AllowanceRead, CommandOrder, ParsedArguments, LedgerAndClock, PromptOrder, TypingRefusalInput, QueueOrderInput, AppendOrderInput, QueueWrite, WriteQueuedInput, QueueRefusalInput, QueuedWarningInput, HoldFyiInput, UndeliverableInput } from "./prompt-session.types.ts";
-export { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";
-export { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, parseStance, stanceNote } from "../prompt-session/stance-declaration.ts";
-export type { Stance } from "../prompt-session/stance-declaration.types.ts";
-export { DEEP_QUEUE, NOT_QUEUED_PREFIX, deepQueueRefusal, queueDepth, queueDepthNote } from "../prompt-session/queue-depth-refusals.ts";
+import type { AllowanceRead, AppendOrderInput, CommandOrder, HoldFyiInput, LedgerAndClock, ParsedArguments, PromptOrder, QueuedWarningInput, QueueOrderInput, QueueRefusalInput, QueueWrite, RosterListing, TypingRefusalInput, UndeliverableInput,WriteQueuedInput } from "./prompt-session.types.ts";
 export { DIRECT_RECORD_FILE, directRecordPath, failureLedgerPath, orderClass, orderKeys, recordDirectDelivery } from "../prompt-session/order-records.ts";
-export { PROMPT_REFUSED_PREFIX, clearThenPrompt, deliveredText, promptWithContext } from "../prompt-session/terminal-prompt.ts";
+export { DEEP_QUEUE, deepQueueRefusal, NOT_QUEUED_PREFIX, queueDepth, queueDepthNote } from "../prompt-session/queue-depth-refusals.ts";
 export { attributed, resolveSender, senderName } from "../prompt-session/sender-identity.ts";
+export { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, parseStance, STANCE, stanceNote } from "../prompt-session/stance-declaration.ts";
+export type { Stance } from "../prompt-session/stance-declaration.types.ts";
+export { clearThenPrompt, deliveredText, PROMPT_REFUSED_PREFIX, promptWithContext } from "../prompt-session/terminal-prompt.ts";
+export { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 
 /**
  * `1` the order was NOT SENT -- nothing holds it and nothing will retry it; `2` it was not delivered now and
@@ -59,7 +60,7 @@ const CONTEXT_WORDS = Object.freeze({
  */
 export function main() {
   refuseUnknownFlags(["--ledger", DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG], {
-    entry: new URL("./prompt-session.ts", import.meta.url).href, command: "node packages/agent-org/src/sessions/prompt-session.ts" });
+    entry: new URL("prompt-session.ts", import.meta.url).href, command: "node packages/agent-org/src/sessions/prompt-session.ts" });
   const { stance, label, text } = commandOrder(process.argv.slice(2));
   const queue = handoffQueuePath(ledgerPathFrom(process.argv));
   const session = homeSeatSessionOrExit();
@@ -152,7 +153,7 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
 
 function promptDirect({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock, session }: PromptOrder): number {
   const { prompt } = repointedForReviewer({ session: label, prompt: text }, checkout);
-  const { action, report } = promptWithContext(run, { label, text: prompt }, { ...(sender === null ? {} : { sender }), sleep, contextRoot, clock, session });
+  const { action, report } = promptWithContext(run, { label, text: prompt }, { ...(sender !== null && { sender }), sleep, contextRoot, clock, session });
   if (report?.startsWith(PROMPT_REFUSED_PREFIX)) return queueOrLose({ label, text, why: report, agents, path, stance, sender });
   recordDirectDelivery(path, { label, text, sender, cleared: action === CONTEXT_ACTION.CLEARED && !report, decision: stance === STANCE.DECISION });
   if (report) return reportRefusedClear(report);

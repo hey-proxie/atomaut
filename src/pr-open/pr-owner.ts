@@ -1,12 +1,12 @@
 /**
  * Who owns a pull request `pr-open` opens: the session the tree is stamped with, or else the session the row the body names carries.
  */
-import { messageOf, flagAfter } from "./invocation-arguments.ts";
-import type { OwnerCall, OwnerSeams, RowLabelsReader, RowOwnerDependencies, RowRef, OwnerRead } from "./pr-owner.types.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { worktreeOwner } from "../worktree/worktree-owner-program.ts";
+import { flagAfter,messageOf } from "./invocation-arguments.ts";
+import type { OwnerCall, OwnerRead,OwnerSeams, RowLabelsReader, RowOwnerDependencies, RowRef } from "./pr-owner.types.ts";
 
 /**
  * The owner `sendToGitHub` labels with: the tree's stamp when there is one (unchanged), else the named row's. Reading the

@@ -9,10 +9,11 @@
  *   (3) the cut is not a way of silencing a fast `gh`: an answer inside the bound is returned, and a refusal that is not a timeout is rethrown unannounced.
  *   (4) the bound is the named constant.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ghWithin } from "../../work-gate/reads/read-memo-and-exit/gh-spawn.ts";
 import type { GhRefusal, StubBody, ThrowingCall } from "./work-gate-gh-timeout.e2e.types.ts";
@@ -20,7 +21,7 @@ import type { GhRefusal, StubBody, ThrowingCall } from "./work-gate-gh-timeout.e
 const BOUND_MS = 400;
 const HUNG_FOR_S = 60;
 /** What the test allows a cut call: the bound, plus the spawn and the kill, and far under the minute the stub sleeps. */
-const SLACK_MS = 5_000;
+const SLACK_MS = 5000;
 
 /**
  * A `gh` first on PATH: `pr list` hangs (`exec`, so the kill reaches the sleeper and not a shell that leaves it holding the pipe), `api` answers, anything else is refused.

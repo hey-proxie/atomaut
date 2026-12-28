@@ -2,11 +2,11 @@
 /**
  * This file stays in board-view/, because the card words its line from it and the page runs only what that folder holds.
  */
-import { pullLabel } from "./pull-label.ts";
+import type { PullAddress } from "./blocker-cleared.types.ts";
 import { liftedBlocks } from "./pull-answer.ts";
+import { pullLabel } from "./pull-label.ts";
 import { settledByPulls } from "./pull-settled.ts";
 import { pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
-import type { PullAddress } from "./blocker-cleared.types.ts";
 
 /** A pull request address, as a worker writes it in a reason. */
 const PULL_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;

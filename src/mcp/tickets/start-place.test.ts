@@ -1,13 +1,14 @@
 /** module: `board_status` says which queued run is next for a free slot, and why (HEY-276) */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { StartPlace, ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { healthOf, MINUTE, NOW, queueOf } from "../board/board-cases.test.support.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { readTools } from "../read-tools.ts";
 
 const queued = (key: string, startPlace?: StartPlace): ViewEntry => ({
-  ticket: { key, url: `https://linear.app/x/${key}`, branch: key.toLowerCase() }, phase: "queued", queuedAt: NOW - 30 * MINUTE, ...(startPlace === undefined ? {} : { startPlace }),
+  ticket: { key, url: `https://linear.app/x/${key}`, branch: key.toLowerCase() }, phase: "queued", queuedAt: NOW - 30 * MINUTE, ...(startPlace !== undefined && { startPlace }),
 });
 
 /** What `board_status` says of the queued run `key` on a board that serves `entries` and `health`. */

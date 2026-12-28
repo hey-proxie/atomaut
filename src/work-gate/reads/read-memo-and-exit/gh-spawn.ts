@@ -1,7 +1,7 @@
 /** The one place a `gh` call is spawned, with its time bound. */
+import { projectRepositoryOrRefuse } from "../../../lib/state-files/settings-root.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { REPO } from "../../../project/project-identity.ts";
-import { projectRepositoryOrRefuse } from "../../../lib/state-files/settings-root.ts";
 import type { CodedError, CutCall, GhWithinOptions, StartedRunner } from "./gh-spawn.types.ts";
 
 /**

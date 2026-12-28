@@ -7,14 +7,15 @@
 import { lstat, readdir, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { RUN_TMP_PREFIX } from "../../test-host/session-temporary.ts";
-import { requirePrivate } from "../../test-host/private-temporary.ts";
+
 import { levelLine } from "../../lib/text/level-line.ts";
+import { requirePrivate } from "../../test-host/private-temporary.ts";
+import { RUN_TMP_PREFIX } from "../../test-host/session-temporary.ts";
 import { IO_FULL_MARK } from "../host-pressure/io-full-mark.ts";
 import { parsePsi } from "../host-pressure/psi.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
-import { log } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log } from "../pool/pool-state.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 import type { NoteRemovalFailureOptions } from "./run-isolation.types.ts";
 import type { EmptierRun, EmptierSeams, EmptierState, FolderRemoval } from "./set-aside-emptier.types.ts";
@@ -26,13 +27,13 @@ export const REMOVING_PREFIX = `${RUN_TMP_PREFIX}removing-`;
 export const BATCH_ENTRIES = 200;
 
 /** The least rest after a batch. */
-export const REST_MS = 1_000;
+export const REST_MS = 1000;
 
 /** How many times what a batch took the rest after it lasts, when that is more than {@link REST_MS}: removal is at most a fifth of the time on any disk. */
 export const REST_FACTOR = 4;
 
 /** How long between two reads of the pressure while it stays at the mark. */
-export const PRESSURE_WAIT_MS = 5_000;
+export const PRESSURE_WAIT_MS = 5000;
 
 /** The least time between two lines saying that folders are left to empty. */
 const SAY_MS = 60 * 60_000;

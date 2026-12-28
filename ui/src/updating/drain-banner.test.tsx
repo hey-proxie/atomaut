@@ -1,12 +1,13 @@
 import { render, screen } from "@testing-library/react";
+
 import { updateBanner } from "../../../src/ticket-mode/board-view/update-banner.ts";
 import type { UpdateNote } from "../../../src/ticket-mode/board-view/update-banner.types.ts";
 import { HERE, queueOf, standFetch } from "../../test/fixtures.ts";
+import type { Stand } from "../../test/fixtures.types.ts";
 import type { QueueView } from "../api/types.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
-import type { Stand } from "../../test/fixtures.types.ts";
-import type { Page } from "../shell/routes.types.ts";
 
 const DEADLINE = new Date(2026, 9, 24, 14, 30).getTime();
 export const NOTE: UpdateNote = { target: "v0.280.0", deadline: DEADLINE, finishing: 3, forced: false, stopped: 0 };

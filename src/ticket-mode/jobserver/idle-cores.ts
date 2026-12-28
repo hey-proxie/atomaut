@@ -10,8 +10,8 @@
  * A LEASE THAT NAMED ITS JOBS KEEPS THEM, and is only said to be mostly idle. Elastic, one-process and break-check leases, those with no scope of their own, and those whose command made scopes of its own are left alone: their use cannot be told, or
  * their holder sizes them itself.
  */
-import { SCOPE_WINDOW_MS } from "../host-pressure/scope-use.ts";
 import type { HostSample, ScopeSample } from "../host-pressure/sample.types.ts";
+import { SCOPE_WINDOW_MS } from "../host-pressure/scope-use.ts";
 import { holderLabel } from "./called-back.ts";
 import { isHeld } from "./held-back.ts";
 import type { CoresUsed, IdleCores, LeaseSeen, UseSeen, Watched } from "./idle-cores.types.ts";
@@ -161,7 +161,7 @@ export const idleLeases = (ledger: Ledger): IdleCores[] => ledger.flatMap(idleLe
 function idleLease({ name, unit, service, jobs, asked, parked, coresUsed }: Lease): IdleCores[] {
   if (parked !== undefined || coresUsed === undefined) return [];
   const { gaveBack, last } = coresUsed;
-  const who = { name, unit, ...(service === undefined ? {} : { service }) };
+  const who = { name, unit, ...(service !== undefined && { service }) };
   if (gaveBack !== undefined && jobs < gaveBack.of) return [{ ...who, used: gaveBack.used, cores: gaveBack.of - jobs, of: gaveBack.of }];
   if (asked === undefined || last === undefined || keptCores(last) > jobs * MOSTLY_IDLE_SHARE) return [];
   return [{ ...who, used: last, named: asked }];

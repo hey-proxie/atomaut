@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { portWhereGateLoads } from "../port.ts";
-import { PR_URL, verdictFileIn, H1, H2, verdictLine, verdictPort } from "./port-fixture.ts";
+import { H1, H2, PR_URL, verdictFileIn, verdictLine, verdictPort } from "./port-fixture.ts";
 
 test("a verdict file is found by what it says, in the checkout or one folder down, for the head it names, and the newest one wins", async () => {
   await loadReviewerGate();
@@ -16,7 +17,7 @@ test("a verdict file is found by what it says, in the checkout or one folder dow
   writeFileSync(join(tree, "old-head.md"), `${verdictLine(H2, "convinced")}\n`);
   writeFileSync(join(tree, "node_modules", "skipped.md"), `${verdictLine(H1, "convinced")}\n`);
   writeFileSync(join(tree, "verdict-7.md"), `${verdictLine(H1, "convinced")}\n`);
-  utimesSync(join(tree, "verdict-7.md"), new Date(1_000), new Date(1_000));
+  utimesSync(join(tree, "verdict-7.md"), new Date(1000), new Date(1000));
   writeFileSync(join(tree, "sub", "verdict.md"), `${verdictLine(H1, "not convinced")}\n`);
   assert.equal(await verdictFileIn(tree, 7, H1), join(tree, "sub", "verdict.md"), "the newer of the two files for the head, one folder down");
   assert.equal(await verdictFileIn(tree, 7, H2), join(tree, "old-head.md"), "a file for the head it names");

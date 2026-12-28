@@ -12,10 +12,10 @@
 import { type Socket } from "node:net";
 import { join } from "node:path";
 
+import { exitOf } from "../seams.ts";
+import type { HelperPorts, HelperStatus, PlayOptions } from "./helper-client.types.ts";
 import { askOn, playOn, streamOf, tryConnect } from "./helper-socket.ts";
 import type { Play, PlayEnd, Request } from "./helper-socket.types.ts";
-import type { HelperPorts, HelperStatus, PlayOptions } from "./helper-client.types.ts";
-import { exitOf } from "../seams.ts";
 
 export const HELPER_PROTOCOL_VERSION = 3;
 export const HELPER_APP = "VoiceHelper.app";

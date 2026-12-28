@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { SRC } from "./rows.test.support.ts";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { ChildRunOutcome } from "./rows.e2e.types.ts";
+import { SRC } from "./rows.test.support.ts";
 
 const PROJECT = join(SRC, "packaging", "fixtures", "row-claim-file-overlap-rule", "project");
 

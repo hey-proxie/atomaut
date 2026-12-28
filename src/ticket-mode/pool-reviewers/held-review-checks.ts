@@ -7,10 +7,10 @@
  * SKIPPED RUNS HIDE NOTHING HERE. One head holds more than one run of a workflow (a code run and a `labeled` or `edited` one that skips the heavy jobs), so each name is read by its newest run that is not skipped.
  */
 import { newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
-import { HOLD_OWN_JOBS, isBrokenRed } from "../../pulls/red-pr.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import type { Check, Refusal, RerunCandidate, ConcludedCheck } from "./held-review-checks.types.ts";
+import { HOLD_OWN_JOBS, isBrokenRed } from "../../pulls/red-pr.ts";
+import type { Check, ConcludedCheck,Refusal, RerunCandidate } from "./held-review-checks.types.ts";
 
 /** The job that runs `merge-guard --ci-gate`, and so holds the refusal. */
 export const REFUSAL_JOB = "deliberateRefusals";

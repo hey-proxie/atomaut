@@ -3,14 +3,15 @@
  */
 import { appendFileSync, closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { restampStoreBytes } from "../ingest/ingest-state.ts";
 import type { TraceEvent } from "./event-types.ts";
 import { eachLine, NEWLINE_BYTE, openStore, STORE_READ_CHUNK } from "./store-reading.ts";
 import type { OpenedStore } from "./store-reading.types.ts";
+import type { AppendCounts, CompactStoreInput, Copies, EventIndex, KeepCopiesInput, Pass, RewriteOptions, RewriteSettings, StoreCount, SwapHandle, SwapInInput, WriteLateInput, WriteTemporaryInput } from "./store-writes.types.ts";
 import { storedLineOf } from "./stored-form.ts";
 import { openTraceIndex, withStoreLock } from "./trace-index.ts";
 import type { TraceIndex, Upserted } from "./trace-index.types.ts";
-import type { AppendCounts, CompactStoreInput, Copies, EventIndex, KeepCopiesInput, Pass, RewriteOptions, RewriteSettings, StoreCount, SwapHandle, SwapInInput, WriteLateInput, WriteTemporaryInput } from "./store-writes.types.ts";
 
 const TAIL_POLLS = 100;
 const TAIL_POLL_MS = 10;

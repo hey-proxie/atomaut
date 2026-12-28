@@ -1,15 +1,16 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { didUpdate, UpdateRefusal } from "../update.ts";
-import { currentVersionName, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
-import { updateFixture } from "./update-fixture.ts";
-import { bsdtarLikeExec } from "../fixtures/release-server.ts";
-import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
+import { test } from "node:test";
+
 import { byText } from "../../lib/text/by-text.ts";
+import { bsdtarLikeExec } from "../fixtures/release-server.ts";
+import { currentVersionName, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
+import { didUpdate, UpdateRefusal } from "../update.ts";
+import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import type { ShippingOptions, ToolFixture } from "./ui-build-downloads.types.ts";
-import assert from "node:assert/strict";
+import { updateFixture } from "./update-fixture.ts";
 
 /** A release that ships its UI build: update fetches it, verifies it and unpacks it into the version folder before the version becomes current. */
 const SHIPS = { shipsUiBuild: true };

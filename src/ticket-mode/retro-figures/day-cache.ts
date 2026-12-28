@@ -3,9 +3,10 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
-import { DAY_MS, DAYS_KEPT } from "./record.ts";
 import type { DayCache, DayCacheFile } from "./day-cache.types.ts";
+import { DAY_MS, DAYS_KEPT } from "./record.ts";
 
 export const dayCachePath = (stateDirectory: string): string => join(stateDirectory, "tickets", "retro-days.json");
 

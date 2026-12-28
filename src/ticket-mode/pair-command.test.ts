@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { pluginRelease, stageRelease } from "../install/terminal-holder/terminal-release.ts";
 import { addRelease } from "../install/terminal-holder/terminal-release-fixture.ts";
-import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair } from "./pair-command.ts";
 import type { AskedRequest, Exposed, PairDependencies, PairDependencyOptions, ProgramArgv, ProgramEnvironment, RanProgram, ServedOption, TerminalDependencies } from "./pair-command.types.ts";
-import { createFakeExposure } from "../plugins/fakes/exposure.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
+import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
+import { parseTicketSettings } from "./settings/settings.ts";
 
 /** A machine with no bun whose web UI has a prebuilt release, and the command `ticket:pair` would run on it. */
 function releasedDevice() {
@@ -84,7 +85,7 @@ const PLUGINS = JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root
  * @param terminal the terminal address in the settings, or null for none
  */
 function withTerminal({ served }: ServedOption, terminal: string | null = TERMINAL): TicketSettings {
-  return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: temporaryDirectory("ticket-pair-term-"), tickets: { uiPort: 4848, ...(terminal === null ? {} : { terminal }), ...(served ? { serve: "tailscale" } : {}) } });
+  return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: temporaryDirectory("ticket-pair-term-"), tickets: { uiPort: 4848, ...(terminal !== null && { terminal }), ...(served && { serve: "tailscale" }) } });
 }
 
 const NAME = "agents.tail1234.ts.net";

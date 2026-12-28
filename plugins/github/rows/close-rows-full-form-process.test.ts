@@ -5,14 +5,15 @@
  * request's closing references with the one GraphQL lookup the plugin builds, closes the row in the TRACKER (not the pull request's repository), strips its claim labels there, and aims nothing at the other
  * repository's own row. It is the plugin's end-to-end test.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { answeringPrograms } from "../../../src/lib/stand-ins/stand-in-programs.test.support.ts";
-import type { Said, StandIn } from "../../../src/lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { test } from "node:test";
+
 import { main } from "../../../src/close-rows-for-merged-pr.ts";
 import { asProgram, inProcess } from "../../../src/lib/stand-ins/in-process-command.test.support.ts";
+import { answeringPrograms } from "../../../src/lib/stand-ins/stand-in-programs.test.support.ts";
+import type { Said, StandIn } from "../../../src/lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { CloserRowState } from "./close-rows-full-form-process.types.ts";
 

@@ -2,18 +2,19 @@
  * THE RECORD OF GIT'S LISTS, ASKED AS THE PRODUCT ASKS IT (`tree-listing.ts`), from plain data: no test here starts a program.
  * `tree-listing.e2e.test.ts` holds the same answers to a real repository.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { answerListingsFrom, recordedListing } from "../region-paths/recorded-listings.ts";
 import { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { directoryReservations, slashlessDirectoryEntries, standInTrackedListing, trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { RUN_ROOT_ENV } from "./private-temporary.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import setup, { answerFrom, recordIn } from "./tree-listing.ts";
 import type { Listings } from "./tree-listing.types.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 /** What the run recorded of the project checkout, asked before any test here replaces the record. */
 const fromTheRun = recordedListing(HOME_CHECKOUT, ["ls-files"]);

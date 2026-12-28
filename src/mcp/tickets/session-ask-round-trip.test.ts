@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { enqueue, type Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { loadAnswers, sessionAnswerRoute, sessionAnswersPath } from "../../ticket-mode/session-asks/session-answers.ts";
 import { sessionAsksRoute } from "../../ticket-mode/session-asks/session-asks.ts";
 import type { Ticket } from "../../ticket-mode/ticket-source/source.ts";
@@ -40,7 +41,7 @@ function session() {
 /** A queue of one run that waits on each of {@link ASKS}. */
 function waitingQueue(): Queue {
   const queued = enqueue(emptyQueue(3), [TICKET], { choice: { model: "sonnet", effort: "high" }, now: 0 });
-  const working = { reason: "waits on the session", at: NOW - 1_000, waits: ASKS.map((ask) => ({ kind: "session" as const, ask })) };
+  const working = { reason: "waits on the session", at: NOW - 1000, waits: ASKS.map((ask) => ({ kind: "session" as const, ask })) };
   return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, working })) };
 }
 

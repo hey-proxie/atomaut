@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { DEFAULT_INCIDENT_CONFIG, ciPermissionEvents, fleetDownEvents, fleetDriftEvents, gateCrashEvents, observeIncidents, trunkRedEvents } from "./incidents.ts";
+import { ciPermissionEvents, DEFAULT_INCIDENT_CONFIG, fleetDownEvents, fleetDriftEvents, gateCrashEvents, observeIncidents, trunkRedEvents } from "./incidents.ts";
+import { driftReading,HOUR, iso, messenger, MINUTE, NOW, trunkRun } from "./incidents-fixture.ts";
 import { TICK_INTERVAL_MS } from "./stall.ts";
-import { MINUTE, HOUR, NOW, iso, messenger, trunkRun, driftReading } from "./incidents-fixture.ts";
 
 /**
  * A messenger that ticks over the trunk-red events at each minute given, the run being red from NOW.

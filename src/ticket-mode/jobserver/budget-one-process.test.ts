@@ -1,11 +1,12 @@
 /** HEY-434: `budget run` of a command known to run one process takes one core unless the flags say otherwise, `--single` is one core, and `--help` prints the usage */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV } from "./budget-arguments.ts";
-import { main } from "./budget-command.ts";
 import { command } from "./budget-command.test.support.ts";
 import type { Host } from "./budget-command.test.support.types.ts";
+import { main } from "./budget-command.ts";
 import type { CommandDependencies } from "./index.types.ts";
 
 /** What a `run` of `argv` holds while its command runs on the host `over` describes, its command's `ATOMAUT_BUDGET_JOBS`, and what was said. */

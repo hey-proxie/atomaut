@@ -18,12 +18,13 @@
  *
  * `pnpm run X -- --flag` is NOT the pnpm spelling of `npm run X -- --flag`: pnpm hands the literal `--` to the script, so a remedy drops it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { pnpmDrift } from "./host/host-pnpm.ts";
 import { blankComments } from "./lib/blank-comments.ts";
 import type { ExemptEntry } from "./remedies-say-pnpm.types.ts";

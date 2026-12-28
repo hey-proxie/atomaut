@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { attentionOf } from "./attention.ts";
 import type { ClaudePlugin, ClaudePlugins } from "./attention.types.ts";

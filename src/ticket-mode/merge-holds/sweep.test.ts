@@ -2,14 +2,15 @@
  * HEY-305: #2603 AND THE `decisions` ROUND QUEUED FOR IT AT 23:27:39. The board holds the pull request out of the merge queue from the next pass until the round has answered. What the hold does on GitHub (label, auto-merge off, dequeue) is the plugin's
  * `plugins/github/merge-flow/merge-queue.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { boardHoldOn, mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
 import { sweepMergeHolds } from "./sweep.ts";

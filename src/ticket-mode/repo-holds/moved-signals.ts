@@ -12,19 +12,19 @@
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { isCheckedRunSignal } from "../checked-runs/detect.ts";
-import { readConnections } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { heldRepositoryOf, holdWords } from "./holds.ts";
-import { accessVerdict, unpushableOf } from "./access-verdict.ts";
-import { openPullsOf } from "./away-moves-found.ts";
-import { unconfirmedMoves } from "./unconfirmed-moves.ts";
-import { moveRecords } from "./move-record.ts";
 import { withoutSettled } from "../pool-settle/pool-settled-drop.ts";
-import { movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { readConnections } from "../remote-access/connections.ts";
+import { accessVerdict, unpushableOf } from "./access-verdict.ts";
 import type { Told, VerdictFacts } from "./access-verdict.types.ts";
-import type { MovedRepository } from "./owning-board.types.ts";
+import { openPullsOf } from "./away-moves-found.ts";
+import { heldRepositoryOf, holdWords } from "./holds.ts";
+import { moveRecords } from "./move-record.ts";
 import type { ActFacts, ListedSignals, OwnerNameOf } from "./moved-signals.types.ts";
+import { movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
+import type { MovedRepository } from "./owning-board.types.ts";
+import { unconfirmedMoves } from "./unconfirmed-moves.ts";
 
 /**
  * Write the repo-moves signals of `ctx`'s board, when they differ from the last pass's. A listed run whose ticket is Done, Canceled or a duplicate is taken off the queue first (HEY-211): its hold never lets it start, so

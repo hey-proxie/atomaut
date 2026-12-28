@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "./document-edits.ts";
 import type { KeyedEntry } from "./document-edits.types.ts";
 

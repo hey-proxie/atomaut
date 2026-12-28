@@ -1,12 +1,13 @@
 /**
  * THE RECORD HELD TO GIT: what `tree-listing.ts` reads of a real repository answers as git does, and an end-to-end file is handed no record.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { recordedListing } from "../region-paths/recorded-listings.ts";

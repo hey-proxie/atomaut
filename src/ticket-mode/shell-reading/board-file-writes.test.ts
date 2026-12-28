@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { toolVerdict } from "../hook.ts";
 import { canWriteBoardFile } from "./board-file-writes.ts";

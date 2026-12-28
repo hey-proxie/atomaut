@@ -2,16 +2,17 @@
  * The contract of the {@link ReleaseWorld}: one list of cases, run against the real programs and against the stand-in in memory, so the stand-in cannot drift from git, `tar` and `curl`.
  * The cases of one world share its repositories, made once, and run in the order written.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { ProgramFailure } from "./index.types.ts";
 import type { ReleaseWorld, Scene, WorldMaker } from "./release-world.types.ts";
-import { realWorld } from "./release-world-real.ts";
 import { memoryWorld } from "./release-world-memory.ts";
+import { realWorld } from "./release-world-real.ts";
 
 const WORLDS: readonly (readonly [string, WorldMaker])[] = [["the programs", realWorld], ["the stand-in", memoryWorld]];
 

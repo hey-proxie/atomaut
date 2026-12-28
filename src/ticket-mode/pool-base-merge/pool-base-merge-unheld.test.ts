@@ -1,18 +1,19 @@
 /** The pass over the pull requests no ticket holds (HEY-31), past the ticket's own scenarios, which `pool-base-merge.test.ts` holds. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
+import { test } from "node:test";
+
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
-import { recordOpenedPull } from "../pull-reading/opened-record.ts";
-import { BEHIND_LINE, KEY, linesOf, LONE, LONE_REPOSITORY, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
-import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import { nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
+import { recordOpenedPull } from "../pull-reading/opened-record.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { logged } from "../stacked-pulls/stack-sweep-fixture.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
+import { BEHIND_LINE, KEY, linesOf, LONE, LONE_REPOSITORY, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
 
 const TEN_MINUTES = 10 * 60_000;
 

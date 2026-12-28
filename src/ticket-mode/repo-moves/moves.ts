@@ -6,9 +6,9 @@
  * (`https://github.com/hey-proxie/atomaut/pull/7`). `isSamePull` keeps its contract that those are two addresses: it is pure and knows nothing of the board. What the board has learned is here. A move maps an old `owner/name`, lower-cased, to the
  * name GitHub gives it now. It outlives the transfer hold (`repo-holds/`): the hold clears once the clone's origin is repointed, and the old addresses still need translating after that.
  */
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { canonicalPull, isSamePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Link, RepositoryMoves } from "./moves.types.ts";
 
 /** A GitHub pull request's canonical address, split into the repository's `owner/name` and the pull request's number. */

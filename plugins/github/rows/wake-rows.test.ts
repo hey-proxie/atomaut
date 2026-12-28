@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
@@ -114,8 +115,8 @@ test("an issue or pull request is read from the REST issue: open or not and its 
   assert.deepEqual(read.asked, [["api", `repos/${REPO}/issues/7`, "--jq", "{state, labels: [.labels[].name]}"]]);
   assert.deepEqual(rows().issueStateAndLabelsOf({ repo: REPO, number: 7, run: recording({ state: "closed", labels: [] }).run }), { open: false, labels: [] });
   const notFound = Object.assign(new Error("Command failed: gh api"), { stderr: "gh: Not Found (HTTP 404)" });
-  assert.equal(rows().issueStateAndLabelsOf({ repo: REPO, number: 99999, run: recording(notFound).run }), null);
-  assert.equal(rows().issueStateAndLabelsOf({ repo: REPO, number: 99999, run: refusingRun("HTTP 404: Not Found") }), null);
+  assert.equal(rows().issueStateAndLabelsOf({ repo: REPO, number: 99_999, run: recording(notFound).run }), null);
+  assert.equal(rows().issueStateAndLabelsOf({ repo: REPO, number: 99_999, run: refusingRun("HTTP 404: Not Found") }), null);
   assert.throws(() => rows().issueStateAndLabelsOf({ repo: REPO, number: 7, run: refused() }), /HTTP 502/);
   assert.throws(() => rows().issueStateAndLabelsOf({ repo: REPO, number: 7, run: recording("not json").run }), SyntaxError);
 });

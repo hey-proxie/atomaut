@@ -6,11 +6,12 @@
  * POSITIVE CONTROLS: the units this row repointed (and #1067's worktree-prune, which runs node on the tool's checkout too) are named (a template directory that read as empty would otherwise pass every assertion below), and the parser is shown to see a
  * loader and a distro `node` in fixture lines.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync,readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { NodeProgram, NodeUnit, PackageManifest } from "./no-loader.types.ts";
 

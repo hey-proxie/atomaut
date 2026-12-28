@@ -4,7 +4,7 @@
  */
 import type { FailingCheck, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { fakePullUrl, queueFailureKey } from "../../plugins/fakes/code-host.ts";
-import type { FixtureCodeHost, FixtureWorld, Pull, PullLinks, Cancelling, EjectInput } from "./fault-pulls.types.ts";
+import type { Cancelling, EjectInput,FixtureCodeHost, FixtureWorld, Pull, PullLinks } from "./fault-pulls.types.ts";
 
 /** The repository the fixture's pull requests are opened in. */
 export const FIXTURE_REPOSITORY = "fixture/app";

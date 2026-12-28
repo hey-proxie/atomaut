@@ -1,10 +1,11 @@
 /** HEY-149: the real programs, started on a ticket-only host with a working directory that holds a project of its own, refuse by name and start no `gh`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { freshDirectory, projectDirectory } from "./ticket-only-host-readers.test.support.ts";
 

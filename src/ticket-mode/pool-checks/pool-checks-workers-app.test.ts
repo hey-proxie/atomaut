@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { answerAfterReplyBy, BOARD } from "./pool-checks-reply-fixture.ts";
 

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";
 
 const marked = (final: unknown) => Object.assign(new Error("x"), { final });

@@ -1,6 +1,6 @@
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import type { ApprovalFacts } from "../merge-guard/approval-head-rule.ts";
 import type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
-import type { Unreadable } from "../lib/unreadable.types.ts";
 
 /** The facts one merge decision is made from: the pull request, its required checks and runs, the main tip, and what the rows and reviews say. */
 export type MergeFacts = {

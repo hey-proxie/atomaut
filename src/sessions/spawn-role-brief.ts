@@ -9,6 +9,7 @@
  */
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { roleBriefPath } from "../project/project-roles.ts";
 

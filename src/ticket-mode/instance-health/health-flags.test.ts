@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { HealthFigures } from "./health-figures.types.ts";
 import { CALL_FAILURES_WARN_PER_100, healthFlags, LOOP_P99_WARN_MS, RESTART_RATE_WARN } from "./health-flags.ts";
 
@@ -21,7 +22,7 @@ test("the limits are a loop p99 over 100 ms and call failures over 1 in 100: exa
 
 test("a loop over the limit in either window is flagged once, naming the windows that are over", () => {
   assert.deepEqual(healthFlags(withLoop(250, 5), null).map(({ text }) => text), ["Event loop lag p99 is 250 ms over the last minute, over 100 ms: background work is holding the board"]);
-  assert.match(healthFlags(withLoop(250, 1_500), null)[0]!.text, /250 ms over the last minute and 1\.5 s over the last hour/);
+  assert.match(healthFlags(withLoop(250, 1500), null)[0]!.text, /250 ms over the last minute and 1\.5 s over the last hour/);
 });
 
 test("each service over 1% is flagged on its own", () => {

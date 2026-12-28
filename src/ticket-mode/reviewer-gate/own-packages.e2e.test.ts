@@ -1,18 +1,19 @@
 /**
  * HEY-275 over the real `pnpm`, offline, with the clone made read-only once the board's own step is done, as it is for the reviewer's sandbox.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { test } from "node:test";
+
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import { hasOwnPackages } from "./own-packages.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
 import { emptyWorld, entriesOf, giveDependencies, refuseInstall, SESSION, stateOf, write } from "./own-packages.test.support.ts";
+import { hasOwnPackages } from "./own-packages.ts";
+import type { ReadOnlyWork, World } from "./own-packages.types.ts";
 import { reviewerEnvironment } from "./reviewer-environment.ts";
 import { defaultInstallAsync } from "./reviewer-start-async.ts";
-import type { ReadOnlyWork, World } from "./own-packages.types.ts";
 
 /** A clone installed at `dep` 1.0.0, and a tree whose lockfile pins `version`. */
 async function installedWorld(version: string): Promise<World> {

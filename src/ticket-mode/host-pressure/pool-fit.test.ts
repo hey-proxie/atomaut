@@ -1,32 +1,33 @@
 /** HEY-143: the pool starts what fits the host, keeps why the rest waits where it is seen, and starts it by itself once it fits */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { WaitingAsk } from "../jobserver/index.types.ts";
-import { logEvent } from "../queue/run-log.ts";
+
+import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { IdleReason } from "../background-work/idle-reason.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import type { WaitingAsk } from "../jobserver/index.types.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { restartLostRereview } from "../pool-reviewers/pool-review-by-hand.ts";
 import { reviewerWordOn, startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
-import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
-import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
-import { nextStarts } from "../queue-store/queue.ts";
-import { idleFillOf } from "../server.ts";
-import { runUnitName } from "../run-scope/scope.ts";
-import type { HostView } from "./admission.types.ts";
-import { testEach } from "../../lib/test-each.ts";
-import { fitHold, saidWhyIdle } from "../pool-start/start-holds.ts";
-import { IdleReason } from "../background-work/idle-reason.ts";
-import { waitFor, waitKept } from "./pool-fit.ts";
-import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
-import type { HostOptions, ReviewerOptions } from "./pool-fit.types.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import { fitHold, saidWhyIdle } from "../pool-start/start-holds.ts";
+import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { logEvent } from "../queue/run-log.ts";
+import { nextStarts } from "../queue-store/queue.ts";
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
+import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
+import { runUnitName } from "../run-scope/scope.ts";
+import { idleFillOf } from "../server.ts";
+import type { HostView } from "./admission.types.ts";
+import { waitFor, waitKept } from "./pool-fit.ts";
+import type { HostOptions, ReviewerOptions } from "./pool-fit.types.ts";
+import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
 
 /** A lease that takes nothing, so the host is not one with nothing under way, which always starts one. */
 const HELD_LEASE = { id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 };

@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+
 import { isRestartLike } from "../../../src/ticket-mode/board-view/reconnect.ts";
+import type { Answer } from "../api/answer.types.ts";
 import type { Client } from "../api/client.ts";
+import { nextDelay } from "../api/poll-schedule.ts";
 import { readCached, writeCached } from "../api/session-cache.ts";
 import type { PluginsAnswer, ViewConnection } from "../api/types.ts";
 import { dataAfterFailure } from "../api/use-poll.ts";
-import { nextDelay } from "../api/poll-schedule.ts";
-import { useShell } from "../shell/ShellProvider.tsx";
-import type { Answer } from "../api/answer.types.ts";
 import type { PollView } from "../api/use-poll.types.ts";
+import { useShell } from "../shell/ShellProvider.tsx";
 import type { AnswerReadArguments, Attempt, FailedAnswer, FailureState, Held, HeldAfterArguments, PluginsReadProps, PluginsReadValue, ReadAgainTimerArguments, ReadOfInstanceProps } from "./PluginsRead.types.ts";
 
 const PluginsReadContext = createContext<PluginsReadValue | null>(null);
@@ -15,7 +16,7 @@ const PluginsReadContext = createContext<PluginsReadValue | null>(null);
 const LOADING: PollView<PluginsAnswer> = { state: "loading", data: null, refusal: null, cached: false };
 
 /** How often the plugins are read again while the instance runs their checks (A11-270). */
-export const CHECKING_MS = 2_000;
+export const CHECKING_MS = 2000;
 
 /**
  * Whether the instance is still running the checks of the view's answer: it has none yet, is running them again, or has a plugin it has not read yet.

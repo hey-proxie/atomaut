@@ -1,19 +1,20 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PullHead, ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
+
 import { testEach } from "../lib/test-each.ts";
-import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board/board-cases.test.support.ts";
-import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
-import type { LanedItem } from "./needs-attention.types.ts";
-import type { BoardSignal } from "../ticket-mode/board-signals/store.types.ts";
-import { defectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
-import { trustSentence } from "../ticket-mode/pane-screen/safety-prompt.ts";
 import { groupHeld } from "../ticket-mode/board-filing/held.ts";
 import type { HeldEntry } from "../ticket-mode/board-filing/held.types.ts";
 import { REAL_HELD } from "../ticket-mode/board-filing/held-titles.test.support.ts";
 import type { FilingGroupView, FilingsView } from "../ticket-mode/board-filing/route.types.ts";
-import { ATTENTION_LANES } from "./attention/lanes.ts";
+import type { BoardSignal } from "../ticket-mode/board-signals/store.types.ts";
+import type { PullHead, ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { WatchdogReason } from "../ticket-mode/instance-health/watchdog-record.types.ts";
-import assert from "node:assert/strict";
+import { trustSentence } from "../ticket-mode/pane-screen/safety-prompt.ts";
+import { defectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
+import { ATTENTION_LANES } from "./attention/lanes.ts";
+import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board/board-cases.test.support.ts";
+import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
+import type { LanedItem } from "./needs-attention.types.ts";
 
 const quiet = healthOf({});
 

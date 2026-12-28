@@ -10,15 +10,16 @@
  * session's ability to claim ANYTHING when the network is down, the identical reasoning
  * `merge-guard.ts`'s `racesAnArmedMerge` states for the same choice made the same way.
  */
-import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { sessionEligibilityReason, claimRow, CLAIM_LABEL } from "../../row-claim-program.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { REPO } from "../../project/project-identity.ts";
+import { afterEach,test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { CLAIM_LABEL,claimRow, sessionEligibilityReason } from "../../row-claim-program.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { RefusedClaim } from "../index.types.ts";
 import type { AdoptedBranch, AdoptedClaim, ClaimWorldOptions, Scene, ScenePull, ToolingOptions, World } from "./row-claim-session-eligibility.types.ts";
 
@@ -246,7 +247,7 @@ function scene({ session = "worker-judge", claimedBody = "", held = [], blockers
 
 function applyPullState(world: World, { number, merged, headRefOid, reviewDecision, reviews }: ScenePull): void {
   const pull = world.pulls.get(number)!;
-  Object.assign(pull, { merged: merged === true, mergedAt: merged === true ? "2026-10-04T01:00:00Z" : null, ...(headRefOid === undefined ? {} : { headRefOid }), ...(reviewDecision === undefined ? {} : { reviewDecision }) });
+  Object.assign(pull, { merged: merged === true, mergedAt: merged === true ? "2026-10-04T01:00:00Z" : null, ...(headRefOid !== undefined && { headRefOid }), ...(reviewDecision !== undefined && { reviewDecision }) });
   if (reviews !== undefined) world.rules.reviews.set(number, { reviews });
 }
 

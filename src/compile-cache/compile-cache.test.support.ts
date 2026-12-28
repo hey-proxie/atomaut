@@ -5,9 +5,10 @@
  */
 import { lstatSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { runCommand } from "./command-program.ts";
 import type { CommandDependencies } from "./command.types.ts";
+import { runCommand } from "./command-program.ts";
 import type { FolderSpec, Host } from "./compile-cache.test.support.types.ts";
 import type { ListedEntry } from "./inode-order.types.ts";
 import type { NodesInUse } from "./nodes-in-use.types.ts";

@@ -1,14 +1,15 @@
 /**
  * The two things of `gh-identity-declared.test.ts` that need a process of their own: the `gh` wrapper, a shell script, and a host declaration that cannot be read. `homeHostConfig` memoises its read for the life of the process, so that refusal is provoked in a subprocess, and the file must name a primary project that exists because project-config.ts reads that first.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
+
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { configDirectory } from "./gh-identity-declared.test.support.ts";
 import type { RouteExpectation } from "./gh-identity-declared.types.ts";
 

@@ -1,16 +1,17 @@
 /** HEY-26: the weekly totals are read at `GET /api/ci-weeks`, on the request thread. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { ReadBoard } from "../read-routes.types.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";
 import { localRoute } from "../request-thread.ts";
-import type { ReadBoard } from "../read-routes.types.ts";
-import { ciDaysPath, saveLedger } from "./ledger.ts";
-import { totalsOf } from "./weigh.ts";
-import type { DayCi } from "./ledger.types.ts";
 import type { InState, UnreadableWeeks } from "./ci-weeks-route.types.ts";
-import assert from "node:assert/strict";
+import { ciDaysPath, saveLedger } from "./ledger.ts";
+import type { DayCi } from "./ledger.types.ts";
+import { totalsOf } from "./weigh.ts";
 
 const NOW = Date.parse("2026-10-29T12:00:00Z");
 /** A day holding `weighted` minutes. */

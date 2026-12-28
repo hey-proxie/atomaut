@@ -1,8 +1,9 @@
-import type { RunResult, ServiceDependencies } from "../service.ts";
-import type { Answer, FixtureOptions, WithTerminalOptions } from "./service-rig-fixture.types.ts";
+import { join } from "node:path";
+
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { join } from "node:path";
+import type { RunResult, ServiceDependencies } from "../service.ts";
+import type { Answer, FixtureOptions, WithTerminalOptions } from "./service-rig-fixture.types.ts";
 
 export const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 export const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find service" };

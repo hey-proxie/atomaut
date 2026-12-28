@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CI_RUN_FIELDS, readCiRun, readCiRunAsync, readRunArtifactsAsync } from "./ci-run.ts";
+import { test } from "node:test";
+
 import { GhFailure } from "../gh.ts";
 import type { Gh } from "../index.types.ts";
+import { CI_RUN_FIELDS, readCiRun, readCiRunAsync, readRunArtifactsAsync } from "./ci-run.ts";
 import type { TextOf } from "./ci-run.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";
@@ -65,7 +66,7 @@ const REAL_ANSWER = {
 };
 
 test("A11-245: the answer GitHub gave for a real run is read", () => {
-  assert.deepEqual(readCiRun("a11ign/agent-org", 40177156793, answering(REAL_ANSWER)), {
+  assert.deepEqual(readCiRun("a11ign/agent-org", 40_177_156_793, answering(REAL_ANSWER)), {
     status: "completed", conclusion: "skipped", url: REAL_ANSWER.url, name: "auto-arm", jobs: { done: 5, total: 5 },
     jobList: REAL_ANSWER.jobs.map(({ name }) => ({ name, status: "completed", conclusion: "skipped", queuedAt: null })),
   });
@@ -82,7 +83,7 @@ const INCIDENT = {
 };
 
 test("HEY-264: the run's attempt, its start and each job's state and queue time are read", () => {
-  const read = readCiRun("a11ign/announcement-emulator", 51062588657, answering(INCIDENT));
+  const read = readCiRun("a11ign/announcement-emulator", 51_062_588_657, answering(INCIDENT));
   assert.deepEqual([read?.attempt, read?.startedAt], [3, "2026-12-22T13:27:07Z"]);
   assert.deepEqual(read?.jobList, [
     { name: "mode", status: "completed", conclusion: "success", queuedAt: "2026-12-22T12:54:22Z" },
@@ -93,7 +94,7 @@ test("HEY-264: the run's attempt, its start and each job's state and queue time 
 
 test("HEY-264: the artifacts of a name are asked of the run, and read with their time and expiry", async () => {
   const calls: string[][] = [];
-  const answer = { total_count: 1, artifacts: [{ id: 17550584978, name: "keep darwin", expired: false, created_at: "2026-12-22T13:42:39Z" }] };
+  const answer = { total_count: 1, artifacts: [{ id: 17_550_584_978, name: "keep darwin", expired: false, created_at: "2026-12-22T13:42:39Z" }] };
   const read = await readRunArtifactsAsync({ repository: REPOSITORY, runId: 42, name: "keep darwin" }, async (arguments_) => { calls.push(arguments_); return JSON.stringify(answer); });
   assert.deepEqual(read, [{ createdAt: "2026-12-22T13:42:39Z", expired: false }]);
   assert.deepEqual(calls, [["api", `repos/${REPOSITORY}/actions/runs/42/artifacts?name=keep%20darwin&per_page=100`]]);
@@ -122,10 +123,10 @@ test("HEY-369: a job's end and the names of its failed steps are read, and a job
 
 /** Job 159892410254 of a11ign/announcement-emulator run 51566187083 as GitHub answered for it on 2026-12-25, cut to the fields read, and its annotations. */
 const EMULATOR = "a11ign/announcement-emulator";
-const EMULATOR_RUN = 51566187083;
-const UNTAKEN = { databaseId: 159892410254, name: "demo", status: "completed", conclusion: "cancelled", completedAt: "2026-12-25T04:00:00Z", steps: [], url: `https://github.com/${EMULATOR}/actions/runs/${EMULATOR_RUN}/job/159892410254` };
+const EMULATOR_RUN = 51_566_187_083;
+const UNTAKEN = { databaseId: 159_892_410_254, name: "demo", status: "completed", conclusion: "cancelled", completedAt: "2026-12-25T04:00:00Z", steps: [], url: `https://github.com/${EMULATOR}/actions/runs/${EMULATOR_RUN}/job/159892410254` };
 const ANNOTATIONS = [{ annotation_level: "notice", message: "macOS runners are under load" }, { annotation_level: "failure", message: "The job was not acquired by Runner of type hosted even after multiple attempts" }];
-const LISTED = { jobs: [{ id: 159892410254, created_at: "2026-12-25T03:40:00Z", labels: ["macos-latest"] }] };
+const LISTED = { jobs: [{ id: 159_892_410_254, created_at: "2026-12-25T03:40:00Z", labels: ["macos-latest"] }] };
 const ENDED_RUN = { status: "completed", conclusion: "cancelled", url: URL, name: "ci", attempt: 9, headSha: "abc", jobs: [UNTAKEN] };
 
 /** A `gh` that answers the run with `jobs`, its job list, and the `annotations` (refused when they are null), and keeps what it was asked. */

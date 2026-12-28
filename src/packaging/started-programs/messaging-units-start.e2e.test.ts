@@ -1,14 +1,15 @@
-import { toolNodeModules } from "../tool-copy/tool-node-modules.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { localImports } from "../../lib/local-import-closure.ts";
-import { SHIPPED_DIR, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+
 import { parseHostConfig, renderTemplate, templateValues } from "../../host/host-config.ts";
+import { SHIPPED_DIR, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { localImports } from "../../lib/local-import-closure.ts";
+import { toolNodeModules } from "../tool-copy/tool-node-modules.ts";
 import type { Scratch, Started } from "./messaging-units-start.types.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../../", import.meta.url));

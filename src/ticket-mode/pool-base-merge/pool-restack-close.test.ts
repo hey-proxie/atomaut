@@ -1,10 +1,11 @@
-import { test } from "node:test";
-import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import type { WorldOptions } from "./pool-restack-close.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { WorldOptions } from "./pool-restack-close.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);

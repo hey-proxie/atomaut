@@ -2,11 +2,12 @@
  * Hands a row-file test file the facts its routing and filing cases read and the runner's fixture project lacks: declared shared resources, one tracker, and a checkout that tracks `packages/`.
  * The tool fixes the project when it is loaded, so a file imports this before anything else, and this imports nothing that loads the project.
  */
-import { after } from "node:test";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 
 /** The patterns the routing cases name. A `named` one is a thing a test may also name in prose; the others are invocations. */

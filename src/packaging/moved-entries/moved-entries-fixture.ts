@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { Entries, ListChange } from "./moved-entries-fixture.types.ts";
 

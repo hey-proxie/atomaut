@@ -1,7 +1,8 @@
 /** HEY-524: pull requests that finish a plan step together finish it. The first tests run the real pool through `refreshTracker`; the rest read the bodies through `declare`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { run, seedPullAt, world, type World } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { test } from "node:test";
+
+import { run, seedPullAt, type World,world } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { declare, recordDeclared } from "../queue/queue-declarations.ts";
 import type { ReadDeclaration } from "../queue/queue-declarations.types.ts";
 import { doesSayStepFinishesOnMerge } from "../ticket-source/ticket-references.ts";
@@ -22,7 +23,7 @@ function bothOpen(of: number, partial?: string): World {
     seedPullAt(made.codeHost, url, { state: "open", body: bodyOf(url, of) });
     made.tracker.linkPull("NBF-1", url, "open");
   }
-  made.store.set({ ...made.store.get(), entries: [{ ...run(made), steps: [{ step: 1, of, prs: [] }], phase: "finished", finishedAt: 100, ...(partial === undefined ? {} : { partial }),
+  made.store.set({ ...made.store.get(), entries: [{ ...run(made), steps: [{ step: 1, of, prs: [] }], phase: "finished", finishedAt: 100, ...(partial !== undefined && { partial }),
     outcome: { kind: "ready-pr", prs: PULLS.map((url) => ({ repo: "a11ign", url })) } }] });
   return made;
 }

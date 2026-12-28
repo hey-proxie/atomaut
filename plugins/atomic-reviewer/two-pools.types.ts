@@ -1,5 +1,5 @@
-import type { Seams } from "./port/port-context.types.ts";
 import type { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
+import type { Seams } from "./port/port-context.types.ts";
 
 /** A clock the test moves: the time in milliseconds. */
 export type ClockTime = { now: number };

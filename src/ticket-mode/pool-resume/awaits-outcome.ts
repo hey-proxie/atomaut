@@ -3,9 +3,10 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseOutcome, isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
-import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
+
+import { isOutcomeWritten,parseOutcome } from "../pool-settle/pool-outcome.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 
 /**
  * Whether a run has written no outcome but a `working` note: no outcome file since it was last marked stale, or one that says `working`.

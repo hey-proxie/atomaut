@@ -1,28 +1,28 @@
 // @ts-check
 
+import { AUTOMATIC_WHO } from "../auto-answers/entry.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { WHO_CHARS, withAnswer, UNNAMED, isBadName } from "../decisions/answer-decision.ts";
+import { RELAY_DECISION } from "../brief-text/brief-decisions.ts";
+import { isBadName,UNNAMED, WHO_CHARS, withAnswer } from "../decisions/answer-decision.ts";
+import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
-import { SETTLED, find } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
 import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { logAnswered, moveBriefing, movePlannerRead, recordAnswer, recordPersonAfterAuto } from "../queue/queue-answer.ts";
 import { isPlannersRound, planReadOf } from "../queue/queue-decisions.ts";
-import { herdrRefusal } from "./pool-herdr.ts";
-import type { PoolContext } from "./pool-context.types.ts";
-import { runPlace, update } from "./pool-state.ts";
-import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { find,SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { RELAY_DECISION } from "../brief-text/brief-decisions.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import type { Answer, Answered, AnsweredEntry, AutomaticEntry, AskedAnswer, OverrulableEntry, SentAnswer, Told, WrittenAnswer } from "./pool-answer.types.ts";
-import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
-import { AUTOMATIC_WHO } from "../auto-answers/entry.ts";
+import type { Answer, Answered, AnsweredEntry, AskedAnswer, AutomaticEntry, OverrulableEntry, SentAnswer, Told, WrittenAnswer } from "./pool-answer.types.ts";
+import type { PoolContext } from "./pool-context.types.ts";
+import { herdrRefusal } from "./pool-herdr.ts";
+import { runPlace, update } from "./pool-state.ts";
 
 export { isBadName } from "../decisions/answer-decision.ts";
 
 /** The most characters of an answer the route takes: a decision, not a document. */
-export const ANSWER_CHARS = 4_000;
+export const ANSWER_CHARS = 4000;
 
 
 

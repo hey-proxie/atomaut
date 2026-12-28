@@ -2,12 +2,13 @@
  * The project this file runs against is a recorded one: the host file is set first and the tool imported after it, dynamically.
  * The predicate test's table restates the gate's four rules (TEST_FILE, the releasable prefix, NO_RELEASE_LINE, PLACEHOLDER), so it moves with toolchain when one of them moves.
  */
-import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { forgetActivation } from "../plugins/active.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "release-behind-"));

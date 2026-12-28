@@ -6,13 +6,13 @@
  * `Closes <KEY>` (or `Refs <KEY>` and a `Partial:` line) and refuses `Closes: none`. No ticket-mode body could pass both. The report now reads a ticket's declaration
  * with `pr:open`'s own grammar (`ticket-references.ts`), and `extractClosesDeclaration`, which the readers that close or compare GitHub rows branch on, is unchanged.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { CI_BODY_REPORTS, ciClosesReport, closesDeclarationReport, extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import type { RecordVerdict } from "../../acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker.ts";
 import { ticketClosesReport } from "../../ticket-mode/ticket-source/ticket-references.ts";
-import type { RecordVerdict } from "../../acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
 
 test("A11-127: `Closes A11-127` passes, and the line says the closing keyword completes the ticket", () => {
   assert.deepEqual(ciClosesReport("Closes A11-127\n"), { ok: true, line: "CLOSES: A11-127 -- `Closes` completes it when the pull request merges" });

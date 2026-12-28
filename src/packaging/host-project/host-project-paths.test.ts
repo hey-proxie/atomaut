@@ -4,17 +4,18 @@
  * ATOMAUT_HOST is set before the tool is imported, and the tool is imported dynamically after it, so the tool reads the recorded host and project and never a11ign's live tree.
  * a11ign's own units and `host.json` are pinned in a11ign, not here.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after,test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { testEach } from "../../lib/test-each.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { ClassifiedEntry, HostCheckFixture, HostEdit, ParseAttempt, ProblemFinding, UnclassifiedFixture, UnitNamed } from "./host-project-paths.types.ts";
 import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
+import type { ClassifiedEntry, HostCheckFixture, HostEdit, ParseAttempt, ProblemFinding, UnclassifiedFixture, UnitNamed } from "./host-project-paths.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "host-project-paths-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

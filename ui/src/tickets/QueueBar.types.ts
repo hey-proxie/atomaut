@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+
 import type { ConfigView } from "../api/types.ts";
 import type { QueueOptions } from "./tickets-model.types.ts";
 import type { BatchState } from "./use-queue-state.types.ts";

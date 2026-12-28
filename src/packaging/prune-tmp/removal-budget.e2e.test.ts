@@ -2,12 +2,14 @@
  * a11ign/a11ign#3849: removal is budgeted and resumable: a pause after every removal, a tree taken from its leaves over several runs, a run
  * killed mid-tree finished by the next, and the CLI's dry run and `--apply`.
  */
-import { test } from "node:test";
+import { CLI, fixture,fresh, HOST } from "./janitor-fixture.ts";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { HOST, CLI, fresh, fixture } from "./janitor-fixture.ts";
+import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../prune-tmp-program.ts";
 

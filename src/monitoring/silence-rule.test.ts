@@ -1,11 +1,13 @@
 /**
  * The "a host sends no numbers" rule (HEY-295): what its file says. What Grafana raises from it is in `silence-rule.host.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { parse } from "yaml";
+
 import { MONITORING_DIR } from "./journal.ts";
 import type { RuleGroupsFile } from "./silence-rule.types.ts";
 

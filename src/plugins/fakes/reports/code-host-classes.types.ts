@@ -13,7 +13,7 @@ export type FakeClasses = {
   /** The newest workflow runs on `main`, and the newest that failed for a pull request. */
   recentRuns: { onMain: RecentRunRead[] | Error; failingForPullRequests: RecentRunRead[] | Error };
   /** A workflow job by its id: the first failed step (`null` for none) and its log. */
-  jobs: Map<string, { failedStep: string | null; log: string } | Error>;
+  jobs: Map<string, Error | { failedStep: string | null; log: string }>;
   /** The files a pull request changes, by `<owner/name>#<number>`; `null` is an answer that is not a list. */
   pullFiles: Map<string, string[] | null | Error>;
   /** The pull requests a refresh reads, by `<owner/name>#<number>`, and the ones whose branch was updated, in order. */

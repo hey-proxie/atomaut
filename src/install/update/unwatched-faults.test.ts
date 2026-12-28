@@ -1,17 +1,18 @@
 /** Faults of the updater that no test without a program caught: each case here stands for one that could stop a server or take a release that is not whole. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { didUpdate } from "../update.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { buildVersion, currentVersionName, pruneVersions, swapCurrent } from "../tool-copy/tool-install.ts";
-import { ensureUiBuild } from "./ui-asset.ts";
+import { didUpdate } from "../update.ts";
+import type { RunDirectory } from "./index.types.ts";
+import { installed } from "./installed-rig-fixture.ts";
 import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import { memoryWorld } from "./release-world-memory.ts";
+import { ensureUiBuild } from "./ui-asset.ts";
 import { readDrain } from "./update-drain.ts";
-import { installed } from "./installed-rig-fixture.ts";
-import type { RunDirectory } from "./index.types.ts";
-import assert from "node:assert/strict";
 
 const NEWEST = { version: undefined, channel: "release" } as const;
 const OFFLINE = { releases: () => null, exec: () => { throw new Error("no network"); } };

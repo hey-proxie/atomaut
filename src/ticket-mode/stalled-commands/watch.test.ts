@@ -1,6 +1,7 @@
 /** HEY-367: a background command that has stood still for 10 minutes is told to its worker once, and a wait that is meant is not */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { WATCH_SCRIPT } from "../../suite-slots/suite-slots-program.ts";
 import type { RunProcess } from "../host-pressure/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
@@ -11,7 +12,7 @@ const UNIT = "agent-org-run-HEY_1";
 const SCOPE = `${UNIT}-1.scope`;
 const TASK = "b8afdg9lw";
 const OUTPUT = `/tmp/claude/tasks/${TASK}.output`;
-const LOOK_MS = 5_000;
+const LOOK_MS = 5000;
 const MINUTE = 60_000;
 const START = Date.parse("2026-12-24T18:15:00Z");
 const AGENT = 100;

@@ -1,19 +1,20 @@
-import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
-import { test } from "node:test";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "../ticket-source/source.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
-import { CLOSED_PULLS_DIR, COMMENT_FILES, closedWorkComment, closedWorkMarkdown, recordName } from "../brief-text/closed-work.ts";
-import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { CLOSED_PULLS_DIR, closedWorkComment, closedWorkMarkdown, COMMENT_FILES, recordName } from "../brief-text/closed-work.ts";
+import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
+import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import type { AsyncStep } from "./index.types.ts";
 import type { WorldOverrides } from "./pool-closed-work.types.ts";
-import assert from "node:assert/strict";
 
 const REPOSITORY = "a11ign/announcement-emulator";
 const PULL = `https://github.com/${REPOSITORY}/pull/14`;
@@ -62,7 +63,7 @@ type World = ReturnType<typeof world>;
  * @param options.fields the entry fields to set on the run
  */
 function holding({ store, tracker, codeHost }: World, { phase = "finished", state = "closed", closedWork, fields = {} }: { phase?: Entry["phase"]; state?: PullState; closedWork?: { commits: typeof COMMITS; files: string[] }; fields?: Partial<Entry> } = {}): void {
-  codeHost.seedPull(REPOSITORY, 14, { state: state === "closed" ? "closed" : state, base: "main", head: SECOND, ...(closedWork === undefined ? {} : { closedWork: { branch: BRANCH, ...closedWork } }) });
+  codeHost.seedPull(REPOSITORY, 14, { state: state === "closed" ? "closed" : state, base: "main", head: SECOND, ...(closedWork !== undefined && { closedWork: { branch: BRANCH, ...closedWork } }) });
   const [entry] = store.get().entries;
   const pulls = [{ repo: "announcement-emulator", url: PULL }];
   store.set({ ...store.get(), entries: [{ ...entry, phase, ...(phase === "finished" ? { outcome: { kind: "ready-pr" as const, prs: pulls }, finishedAt: 100 } : { review: pulls }), ...fields }] });

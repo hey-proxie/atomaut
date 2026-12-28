@@ -1,11 +1,12 @@
 /** HEY-541: the arithmetic of the cores a command did not name going back */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+
 import type { HostSample, ScopeSample } from "../host-pressure/sample.types.ts";
+import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { UNIT_A } from "./desk.test.support.ts";
-import { idleCoresWords, idleLeases, IDLE_WINDOW_MS, keptCores, watchedUse } from "./idle-cores.ts";
 import type { Hosted } from "./idle-cores.test.types.ts";
+import { IDLE_WINDOW_MS, idleCoresWords, idleLeases, keptCores, watchedUse } from "./idle-cores.ts";
 import type { Lease } from "./index.types.ts";
 
 const SCOPE = "agent-org-run-HEY_1-cmd-1.scope";

@@ -2,8 +2,9 @@
 /**
  * This file imports nothing from `host-kernel.ts` or `project-config.ts`: project-config refuses at import when no project is declared, and an instance must still say a sysctl differs.
  */
-import { readFileSync, readdirSync } from "node:fs";
-import type { Finding, HostReads, HangValueNote } from "./hang-settings.types.ts";
+import { readdirSync,readFileSync } from "node:fs";
+
+import type { Finding, HangValueNote,HostReads } from "./hang-settings.types.ts";
 
 export const HANG_CONF_PATH = "/etc/sysctl.d/90-a11ign-hang.conf";
 /** The four settings the file holds, each with the reason it has that value. `hung_task_panic` is absent on purpose: it stays the kernel's own 0 (#3846, the chairman's ruling). */

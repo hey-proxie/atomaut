@@ -1,7 +1,7 @@
 /** The answer of `retro`: the figures of a period beside those of the period before, each with the runs behind it (HEY-440). PURE. */
-import { FIGURES, samplesOf } from "./samples.ts";
-import { marksOf, TEST_NOT_READ } from "./marks.ts";
 import type { Duration, IsCovered, Mark, RetroAnswer, Sample, Sources, Tally, TallySection, Window, Windows } from "./figures.types.ts";
+import { marksOf, TEST_NOT_READ } from "./marks.ts";
+import { FIGURES, samplesOf } from "./samples.ts";
 
 /** The source whose records a section's counts come from. A warning's is that of its name. */
 const SOURCE_OF: Readonly<Record<TallySection, string>> = { "sent-back": "sendBacks", reason: "sendBacks", held: "sendBacks", queue: "pulls", test: "pulls", warning: "record", file: "waitDays" };

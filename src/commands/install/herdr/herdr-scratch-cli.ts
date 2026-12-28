@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { print, main } from "../../../install/herdr/herdr-scratch.ts";
+import { main,print } from "../../../install/herdr/herdr-scratch.ts";
 import { refuseUnknownFlags } from "../../../lib/cli-flags.ts";
 
 refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut onboard:herdr-check" });

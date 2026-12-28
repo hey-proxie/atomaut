@@ -1,9 +1,9 @@
 import { writerRun } from "../new-ticket/new-ticket-fixtures.ts";
-import { agoOf, arrivedOf, bellLabelOf, clearLabelOf, countsOf, emptyOf, filtered, notificationsOf, NO_QUEUE, queueingOf, underWayOf, writerNotificationOf } from "./notifications-model.ts";
+import { agoOf, arrivedOf, bellLabelOf, clearLabelOf, countsOf, emptyOf, filtered, NO_QUEUE, notificationsOf, queueingOf, underWayOf, writerNotificationOf } from "./notifications-model.ts";
 
 const NOW = 1_000_000_000_000;
 const MIN = 60_000;
-const done = (id: string, minutesAgo: number | null, fields = {}) => writerRun({ id, phase: "finished", status: "done", ...(minutesAgo === null ? {} : { finishedAt: NOW - minutesAgo * MIN }), ...fields });
+const done = (id: string, minutesAgo: number | null, fields = {}) => writerRun({ id, phase: "finished", status: "done", ...(minutesAgo !== null && { finishedAt: NOW - minutesAgo * MIN }), ...fields });
 
 describe("agoOf", () => {
   it.each([

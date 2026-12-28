@@ -1,10 +1,10 @@
 // @ts-check
 import type { PathCommit, ProbeReading, ProjectedIssue, PullDepthFacts, TimelineEvent, WorkflowDefinition } from "../../contracts/code-host-rows-readouts.types.ts";
+import type { WorldRead } from "../checks/code-host-gate.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
+import { isClosedUnmerged } from "../pulls/pull-closed.ts";
 import type { PullStateFacts } from "../repository/code-host-misc.types.ts";
 import type { FakeCommit, FakeHistory, FakePullDetail, FakeReadouts, FakeWorkflow, PathCommitsQuery, ReadoutsOperations, WorkflowRead } from "./code-host-readouts.types.ts";
-import type { WorldRead } from "../checks/code-host-gate.types.ts";
-import { isClosedUnmerged } from "../pulls/pull-closed.ts";
 
 export const emptyReadouts = (): FakeReadouts => ({ trees: new Map(), workflows: new Map(), files: new Map(), histories: new Map(), pulls: new Map(), associated: new Map(), probes: new Map(), probeAsks: [] });
 

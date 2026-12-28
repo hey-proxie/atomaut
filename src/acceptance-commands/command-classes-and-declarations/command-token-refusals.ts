@@ -1,8 +1,8 @@
 /**
  * The first real word of a command, and whether a command needs a GitHub credential or a fleet this job lacks, with the capabilities a body grants.
  */
-import type { JobCapabilities, Classification } from "./result-and-capability.types.ts";
 import { HISTORY_FULL_PATTERN } from "./body-declaration-lines.ts";
+import type { Classification,JobCapabilities } from "./result-and-capability.types.ts";
 
 /**
  * A leading `VAR=value` assignment is not the command, so the executable check must look past it, or real commands would misclassify as prose.

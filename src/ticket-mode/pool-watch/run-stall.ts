@@ -1,28 +1,28 @@
 /** A working run's idle clock, its stall note, the reads of its declared wait, and its background work, as one pass sees them. */
 // @ts-check
 
-import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
-import { watchWorking } from "../queue/queue-transitions.ts";
-import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import { deadlineOf } from "../wait-on/wait-note.ts";
-import { sessionResultsFrom } from "../session-asks/session-answers.ts";
-import { judgedWait, judgedWithKept, pollWhenDue } from "../wait-on/wait-watch.ts";
-import { keptByOthers } from "../wait-on/box-wait.ts";
-import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
-import { subjectOf, isReadingFleetClient } from "../wait-on/wait-types.ts";
 import { isBackgroundShown } from "../background-work/background-work.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { promptBackgroundGone, wakeWorker } from "./run-wake.ts";
-import { HERDR_READ_MS } from "./herdr-listing.ts";
-import type { Background } from "../queue/queue-entries-and-outcomes.types.ts";
-import { isStoppedWorking } from "./run-state.ts";
-import type { StallNotes, BackgroundInput, WokenMark, UnreadableSaid, JudgedForRun } from "./run-stall.types.ts";
-import type { Judged } from "../wait-on/wait-verdict.types.ts";
-import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
+import type { Entry, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
+import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../queue/queue-entries-and-outcomes.ts";
+import type { Background } from "../queue/queue-entries-and-outcomes.types.ts";
+import { watchWorking } from "../queue/queue-transitions.ts";
+import { sessionResultsFrom } from "../session-asks/session-answers.ts";
+import { keptByOthers } from "../wait-on/box-wait.ts";
+import { deadlineOf } from "../wait-on/wait-note.ts";
+import type { WaitSeams } from "../wait-on/wait-read.types.ts";
+import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
+import { isReadingFleetClient,subjectOf } from "../wait-on/wait-types.ts";
+import type { Judged } from "../wait-on/wait-verdict.types.ts";
+import { judgedWait, judgedWithKept, pollWhenDue } from "../wait-on/wait-watch.ts";
+import { HERDR_READ_MS } from "./herdr-listing.ts";
+import type { BackgroundInput, JudgedForRun,StallNotes, UnreadableSaid, WokenMark } from "./run-stall.types.ts";
+import { isStoppedWorking } from "./run-state.ts";
+import { promptBackgroundGone, wakeWorker } from "./run-wake.ts";
 
 
 /**
@@ -140,7 +140,7 @@ function waitSeamsOf(context: PoolContext, entry: Entry, note: WorkingNote): Wai
   return {
     codeHost, source, now: context.now, ownKeys: keys, stuckTold: (key) => note.stuckTold?.includes(key) === true, ...fleetReads,
     sessionResult: sessionResultsFrom(settings.stateDir, keys, { at: note.at, since: ciSinceOf(entry) }),
-    ...(deps.waitSeams?.readTimeoutMs === undefined ? {} : { readTimeoutMs: deps.waitSeams.readTimeoutMs }),
+    ...(deps.waitSeams?.readTimeoutMs !== undefined && { readTimeoutMs: deps.waitSeams.readTimeoutMs }),
   };
 }
 

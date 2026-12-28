@@ -4,9 +4,9 @@
  */
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { hostSettingsOf } from "./worktree-command.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import type { PullFeedback, PullNow, PullNowAnswer } from "./pull-now-command.types.ts";
+import { hostSettingsOf } from "./worktree-command.ts";
 
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;

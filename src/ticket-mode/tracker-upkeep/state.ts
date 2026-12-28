@@ -5,8 +5,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Refusal, ClosedAt, UpkeepChange } from "./state.types.ts";
+
 import type { Split, TrackerUpkeep } from "./index.types.ts";
+import type { ClosedAt, Refusal, UpkeepChange } from "./state.types.ts";
 /** The record before anything was counted, archived or refused. */
 export const NO_UPKEEP: TrackerUpkeep = Object.freeze({ countedAt: null, active: null, limit: null, archivedAt: null });
 

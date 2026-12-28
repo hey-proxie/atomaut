@@ -2,14 +2,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createServer, type AddressInfo } from "node:net";
+import { type AddressInfo,createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { stateDirectory } from "./messaging/listen-program.ts";
 
-const BIN = fileURLToPath(new URL("./bin.ts", import.meta.url));
+const BIN = fileURLToPath(new URL("bin.ts", import.meta.url));
 const RUN_LIMIT_MS = 60_000;
 const HIGHEST_PORT = 65_535;
 const WHY_ZERO = /refused \(exit 2\); exiting 0 so launchd does not restart a refusal/;

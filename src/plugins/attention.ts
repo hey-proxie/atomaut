@@ -1,6 +1,6 @@
 // @ts-check
-import type { PluginHealth } from "./health.types.ts";
 import type { ClaudePlugin, ClaudePlugins } from "./attention.types.ts";
+import type { PluginHealth } from "./health.types.ts";
 
 /**
  * Whether a Claude plugin needs attention: a worker would not get it, nothing can tell whether it does, or its contract disagrees with the host.

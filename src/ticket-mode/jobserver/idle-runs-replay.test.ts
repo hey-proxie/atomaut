@@ -5,10 +5,11 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { admit } from "../host-pressure/admission.ts";
 import type { Peak } from "../host-pressure/peaks.types.ts";
-import { FLOOR, GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
+import { FLOOR, GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Desk } from "./desk.ts";
 import { floorOf } from "./floor.ts";

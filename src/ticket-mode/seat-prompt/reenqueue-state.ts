@@ -5,6 +5,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
+
 import { stateEntryPath } from "../../host/host-config.ts";
 import { CANARY_STATE_FILE, emptyCanaryState, parseCanaryState } from "./canary-state.ts";
 import type { CanaryState } from "./canary-state.types.ts";

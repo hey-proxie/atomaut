@@ -1,14 +1,15 @@
 /**
  * A one-shot seat is let through a lane owner's lane for the one row its spawn record names, and for nothing else.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { laneReason } from "./runner-rule.ts";
 import { decideClaim } from "../row-claim-program.ts";
 import { readStandIns, STAND_IN_MAX_AGE_MS } from "./lane-stand-in.ts";
+import { laneReason } from "./runner-rule.ts";
 
 const NOW = Date.parse("2026-10-11T12:00:00Z");
 const live = ["ceo", "product-manager", "orchestrator", "liaison"];

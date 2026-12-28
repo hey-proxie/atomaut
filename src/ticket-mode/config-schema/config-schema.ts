@@ -4,6 +4,7 @@
  * config-schema.test.ts fails when a key a reader reads has no entry here, and when an entry names a key no reader reads.
  * A key whose name starts with an underscore is prose, read by nothing, and has no entry.
  */
+import type { Applies, EditableEdit, SchemaEntry } from "./config-schema.types.ts";
 import { EVENT_SOURCES_ROWS } from "./config-schema-event-sources.ts";
 import { FLEET_COMMAND_ROWS } from "./config-schema-fleet.ts";
 import { IDLE_FILL_ROWS } from "./config-schema-idle-fill.ts";
@@ -13,7 +14,6 @@ import { MONITORING_ROWS } from "./config-schema-monitoring.ts";
 import { OPERATOR_ROWS } from "./config-schema-operator.ts";
 import { OVERLAP_ROWS } from "./config-schema-overlap.ts";
 import { TRACKER_ROWS } from "./config-schema-tracker.ts";
-import type { Applies, EditableEdit, SchemaEntry } from "./config-schema.types.ts";
 
 /**
  * The in-force sentence of an editable entry, from its `applies`: what must restart before the value is read. The review of a change and the row of a key say it alike.

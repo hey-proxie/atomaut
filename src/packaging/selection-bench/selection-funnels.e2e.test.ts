@@ -21,6 +21,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { chainToRowMode } from "../../lib/source-reading/import-cycles.ts";

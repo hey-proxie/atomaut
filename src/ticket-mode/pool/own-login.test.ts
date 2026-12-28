@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { OwnLogin } from "./own-login.ts";
 
 /** A code host whose `readOwnLogin` answers each of `answers` in turn, and counts how often it was asked. */

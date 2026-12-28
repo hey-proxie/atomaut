@@ -1,7 +1,8 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 
 test("the woken session is told its own name, because the order's command asks for it", () => {
   const got = addressed({ session: "engineers", prompt: "claim it with --session=<you>" }, "worker-capture");

@@ -1,13 +1,14 @@
 /**
  * `primary:update`'s lockfile question asked through the REAL changed-files helper, over real commits. What the answer makes the command do is `update-primary.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { lockfileMoved } from "../../update-primary-program.ts";
+import { test } from "node:test";
+
 import { changedFiles } from "../../lib/changed-files.ts";
 import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
+import { lockfileMoved } from "../../update-primary-program.ts";
 
 test("#1384 lockfileMoved through the REAL changed-files helper: the root lockfile, across one commit or several", () => {
   withGitSandbox((sandbox) => {

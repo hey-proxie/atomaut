@@ -1,10 +1,11 @@
 /** HEY-42: the verdict of one hour of the board's event loop and the sidebar pages' reads. */
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import type { LoopMinute } from "../instance-health/loop-minute.types.ts";
 import { loopHourVerdict, verdictEvidence, verdictLines } from "./loop-hour.ts";
 import type { LoopHourVerdict } from "./loop-hour.types.ts";
 import { hourOf, MINUTE, NOW, PAGES, readAt } from "./loop-hour-fixture.ts";
-import type { LoopMinute } from "../instance-health/loop-minute.types.ts";
-import assert from "node:assert/strict";
 
 const judge = (shape: Parameters<typeof hourOf>[0] = {}, now = NOW): LoopHourVerdict => loopHourVerdict(hourOf(shape), now);
 

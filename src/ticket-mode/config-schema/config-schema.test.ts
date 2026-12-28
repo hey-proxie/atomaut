@@ -1,19 +1,20 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GROUPS } from "./config-schema.ts";
-import { defaultSchema } from "../../plugins/schema.ts";
-import { EVERY_KEY_HOST as HOST } from "./every-key-host-fixture.ts";
-import { formatOf } from "../../install/migration/host-format.ts";
-import { keySource } from "../../../plugins/linear/key.ts";
-import { issuesSettings } from "../../../plugins/github-issues/settings.ts";
+
 import { fallbackEngineOf, fallbackOf } from "../../../plugins/atomic-reviewer/index.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import { parseHostConfig, parseBeforeTick, parseUnitsDeclaration } from "../../host/host-config.ts";
+import { issuesSettings } from "../../../plugins/github-issues/settings.ts";
+import { keySource } from "../../../plugins/linear/key.ts";
+import { parseBeforeTick, parseHostConfig, parseUnitsDeclaration } from "../../host/host-config.ts";
+import { formatOf } from "../../install/migration/host-format.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { defaultSchema } from "../../plugins/schema.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { haikuBriefEnabled } from "../../sessions/haiku-brief.ts";
 import { parseEmergencyPriorityOption } from "../../work-gate/causes/rows-offer.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import { GROUPS } from "./config-schema.ts";
 import type { ReaderRun, ReviewerFallbackBlock, ReviewerFallbackEngineBlock, SchemaEntry } from "./config-schema.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import assert from "node:assert/strict";
+import { EVERY_KEY_HOST as HOST } from "./every-key-host-fixture.ts";
 
 /** The schema the page and the readers use: core's entries and the bundled plugins' settings (A11-159). */
 const SCHEMA = defaultSchema();

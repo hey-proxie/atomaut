@@ -1,13 +1,14 @@
 /**
  * The entries the board reads from docs/board/reported: the gate results, the fleet-hours total and the authored achievements, each with its freshness, and the check that an achievement's cited issue has not closed under it.
  */
+import { existsSync, readdirSync,readFileSync } from "node:fs";
 import path from "node:path";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
+
 import { latestVerdictGate } from "../board/board-gates.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import type { AchievementEntry, AchievementFinding, AchievementsInput, EntryFindingInput, EntryWithIssueState, IssueState, StaleFindingInput } from "./recorded-entries.types.ts";
 
-export const HOURS_MS = 3600_000;
+export const HOURS_MS = 3_600_000;
 
 /** The directory of recorded numbers, with one file per entry rather than one shared JSON file.
  *
@@ -96,7 +97,7 @@ function staleFinding({ entry, index, claim, isEntryAffirmed, now, staleAfterHou
  */
 export function reported() {
   const metaPath = path.join(HOME_CHECKOUT, REPORTED_DIR, "meta.json");
-  const raw = { ...(existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {}),
+  const raw = { ...(existsSync(metaPath) && JSON.parse(readFileSync(metaPath, "utf8"))),
     ...Object.fromEntries(REPORTED_KINDS.map((kind) => [kind, readEntries(kind)])) };
   const staleMs = (raw.staleAfterHours ?? 24) * HOURS_MS;
   const isFresh = (entry: any) => Date.now() - Date.parse(entry.at) < staleMs;

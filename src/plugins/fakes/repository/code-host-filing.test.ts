@@ -1,8 +1,9 @@
 /**
  * A11-160 (step 7): WHAT THE FAKE CODE HOST MODELS OF FILING A ROW -- the world a core test of `row-file` seeds and reads. The fake ignores the `run` it is handed, so the operations below are asked with a `run` that fails.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 

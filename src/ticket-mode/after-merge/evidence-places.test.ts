@@ -1,13 +1,14 @@
 /**
  * Where a verifier run's brief says the evidence lies (HEY-482): only what is there, and what is not is said.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { evidencePlaces } from "./evidence-places.ts";
 import type { CheckRecord } from "./check-record.types.ts";
+import { evidencePlaces } from "./evidence-places.ts";
 
 const check = (): CheckRecord => ({ id: "T-1#1", key: "T-1", url: "u", line: "The run is in results/run-7/.", owner: null, runner: "agent", evidence: "read captures/shot.png, results/second and results/none", listedAt: 1, state: "open" });
 

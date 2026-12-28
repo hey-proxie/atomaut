@@ -3,12 +3,13 @@
  */
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+
 import { realLocation } from "../lib/git/real-location.ts";
-import { checkOut, commitAt, failed, filesAt, flagless, headOf, headSha, history, lines, moveHead, newCommit, writeFiles } from "./claim-git-memory-state.test.support.ts";
-import type { Identity, Merging, State } from "./claim-git-memory-state.test.support.types.ts";
-import type { Files } from "./claim-git-memory-index.test.support.types.ts";
 import type { AcceptedPush, Command, CommittableCheck, FieldReader, MergedFiles, Sides, StoppedMerge, ThreeWayMerge } from "./claim-git-memory-history.test.support.types.ts";
 import { indexOf, stage } from "./claim-git-memory-index.test.support.ts";
+import type { Files } from "./claim-git-memory-index.test.support.types.ts";
+import { checkOut, commitAt, failed, filesAt, flagless, headOf, headSha, history, lines, moveHead, newCommit, writeFiles } from "./claim-git-memory-state.test.support.ts";
+import type { Identity, Merging, State } from "./claim-git-memory-state.test.support.types.ts";
 
 
 /** `commit [-q] [--allow-empty] [--no-edit] [-m <message>]`: what is staged, which also ends a merge whose files are all resolved. Takes `state`, `folder`, `commandArguments`. */

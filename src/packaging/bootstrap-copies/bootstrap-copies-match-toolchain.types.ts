@@ -1,7 +1,7 @@
 import type { Restore } from "../board-snapshot/drift-report.types.ts";
+import type { Probes } from "./compare-copies.test.support.types.ts";
 import type { Context } from "./copy-check-fixture.ts";
 import type { Module } from "./copy-check-fixture.types.ts";
-import type { Probes } from "./compare-copies.test.support.types.ts";
 
 /** One refusal case: the toolchain module, the flags it accepts, the command line, and whether the running script counts as the entry point. */
 export type RefusalCase = { module: Module; known: string[]; argv: string[]; entryMatches: boolean };

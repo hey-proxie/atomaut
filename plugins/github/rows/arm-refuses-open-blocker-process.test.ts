@@ -3,8 +3,9 @@
  *
  * Moved from `src/packaging/` (A11-160, step 5). The sweep runs IN THIS PROCESS over the real GitHub plugin with a table for `gh` (`sweep-drive.test.support.ts`); a title that says "as a process" is from before (titles are not changed), and the program itself is run by the `.e2e.test.ts` beside this file.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { casesFor, CLEARED_3422, EDGES_3422, REPO, UNBLOCKED } from "./arm-refuses-open-blocker.test.support.ts";
 import type { Fixture } from "./arm-refuses-open-blocker.types.ts";
 import { inProcessSweep } from "./sweep-drive.test.support.ts";

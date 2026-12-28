@@ -3,15 +3,16 @@
  * It stays out of ./lib/, whose listing agent-org-outward-edges.test.ts pins exactly.
  */
 import { utimes } from "node:fs/promises";
-import { HERDR_AGENT_RULE, derivedName } from "../derived-name.ts";
+
+import { derivedName,HERDR_AGENT_RULE } from "../derived-name.ts";
+import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
 import { defaultRun, defaultRunAsync } from "../herdr-agents/herdr-runner.ts";
 import { markPaneless, markPanelessAsync, sayPaneless } from "../herdr-agents/paneless-marking.ts";
-import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
+import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/processes/session-bus.ts";
 import { privateTemporaryEnvironment, runTemporaryDirectory, TMPDIR_ENV } from "../test-host/session-temporary.ts";
 import { NODE_OPTIONS_ENV } from "../ticket-mode/memory-folder/environment.ts";
-import type { SessionOption, AgentStartOptions, OpenPaneOptions, HerdrRun, HerdrRunAsync, ReadAgentsOptions, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, AgentsAndPanes, LabelAndStatus, OpenedPane, PaneRefusal, PaneRefusalCaused, NamedWorkspaceRefusal, PaneCreateOptions, CreateAnswer } from "./herdr-agents.types.ts";
-import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
+import type { AgentsAndPanes, AgentStartOptions, CreateAnswer,HerdrRun, HerdrRunAsync, LabelAndStatus, NamedWorkspaceRefusal, OpenedPane, OpenPaneOptions, PaneCreateOptions, PaneRefusal, PaneRefusalCaused, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, ReadAgentsOptions, SessionOption } from "./herdr-agents.types.ts";
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
 export { herdrAnswer, herdrRun, herdrRunAsync, herdrRunQuietlyAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
 export type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
@@ -130,7 +131,7 @@ function parseListing(raw: string): AgentsAndPanes | null {
  */
 function listingOfWorkspaces(workspaces: unknown): AgentsAndPanes | null {
   if (!Array.isArray(workspaces)) return null;
-  const agents = workspaces.map((w) => ({ label: String(w.label ?? ""), status: String(w.agent_status ?? "unknown"), ...(typeof w?.workspace_id === "string" ? { workspace: w.workspace_id } : {}) }));
+  const agents = workspaces.map((w) => ({ label: String(w.label ?? ""), status: String(w.agent_status ?? "unknown"), ...((typeof w?.workspace_id === "string") && { workspace: w.workspace_id }) }));
   const panes = new Map(workspaces.flatMap((w): [string, string][] => (typeof w?.workspace_id === "string" ? [[String(w.label ?? ""), rootPaneOf(w.workspace_id)]] : [])));
   return { agents, panes };
 }
@@ -255,7 +256,7 @@ export function herdrAgentName(full: string): string {
  */
 export function openPane(run: HerdrRun, label: string, options: OpenPaneOptions): OpenedPane | PaneRefusal {
   const { env, cwd, session = ORG_SESSION, tmpBase, memory } = options;
-  const create = paneCreateArguments({ label, env, cwd, session, tmpBase, ...(memory === undefined ? {} : { memory }) });
+  const create = paneCreateArguments({ label, env, cwd, session, tmpBase, ...(memory !== undefined && { memory }) });
   const answer = createAnswer(run, create);
   if (!answer.ok) return paneRefusal(label, answer.err);
   const opened = openedPane(answer.value, label);
@@ -276,7 +277,7 @@ export function openPane(run: HerdrRun, label: string, options: OpenPaneOptions)
  */
 export async function openPaneAsync(run: HerdrRunAsync, label: string, options: OpenPaneOptions): Promise<OpenedPane | PaneRefusalCaused> {
   const { env, cwd, session = ORG_SESSION, tmpBase, memory } = options;
-  const create = paneCreateArguments({ label, env, cwd, session, tmpBase, ...(memory === undefined ? {} : { memory }) });
+  const create = paneCreateArguments({ label, env, cwd, session, tmpBase, ...(memory !== undefined && { memory }) });
   if (tmpBase !== undefined) await makeSessionFoldersYoung(label, memory === undefined ? [tmpBase] : [tmpBase, memory.base]);
   const answer = await createAnswerAsync(run, create);
   if (!answer.ok) return paneRefusal(label, answer.err);
@@ -371,7 +372,7 @@ function openedPane(created: any, label: string): OpenedPane | NamedWorkspaceRef
   const pane = created?.result?.root_pane?.pane_id;
   const workspace = created?.result?.workspace?.workspace_id;
   if (typeof pane !== "string" || typeof workspace !== "string") {
-    return { refusal: `herdr's workspace for "${label}" named no pane`, ...(workspace ? { workspace: String(workspace) } : {}) };
+    return { refusal: `herdr's workspace for "${label}" named no pane`, ...(workspace && { workspace: String(workspace) }) };
   }
   return { pane, workspace };
 }

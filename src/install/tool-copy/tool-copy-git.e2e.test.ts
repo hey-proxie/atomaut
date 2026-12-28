@@ -1,14 +1,15 @@
 /**
  * THE CONTRACT of the comparison's stand-in git: one list of cases, run against `copyGitCli` over real repositories and against `memoryCopyGit`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { World } from "./index.types.ts";
+import type { WorldMaker } from "./tool-copy-git.e2e.types.ts";
 import { copyGitCli } from "./tool-copy-git.ts";
 import { memoryHistory } from "./tool-copy-history.test.support.ts";
 import { real } from "./tool-copy-real.test.support.ts";
-import type { World } from "./index.types.ts";
-import type { WorldMaker } from "./tool-copy-git.e2e.types.ts";
 
 function memory(): World {
   const { tool, old, source, ahead, checkout, repositories, seams } = memoryHistory();

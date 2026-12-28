@@ -1,18 +1,19 @@
 /**
  * The tool folder test replaces the process check, as the test runner refuses `process.kill`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { memoryDrain } from "../pool/pool-fixture.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import { memoryDrain } from "../pool/pool-fixture.ts";
 import { nextVersion, toolFolderReads } from "./update-next.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { NextVersionRead, UpdateReads } from "./update-next.types.ts";
 
 /**
@@ -97,7 +98,7 @@ function boardWith(next: NextVersionRead | undefined) {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
   return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, poolDeps: { drain: memoryDrain() },
-    version: "v0.273.0", ...(next === undefined ? {} : { next }) });
+    version: "v0.273.0", ...(next !== undefined && { next }) });
 }
 
 test("A11-217: /api/queue tells the page the version an update is moving to, beside the version the instance runs, and null when none is", async () => {

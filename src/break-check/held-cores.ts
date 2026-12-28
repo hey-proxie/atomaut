@@ -26,7 +26,7 @@ export function heldBy(setup: HeldCoresSetup): Held {
 /** How the board is asked over `dependencies`, by the rules of `budget share`, which says one whole number. */
 export const askerOver = (dependencies: CommandDependencies): AskShare => async (running, jobs) => {
   const said: string[] = [];
-  await shareVerb({ ...dependencies, out: (line) => void said.push(line), err: () => {} }, { running, ...(jobs === undefined ? {} : { jobs }) });
+  await shareVerb({ ...dependencies, out: (line) => void said.push(line), err: () => {} }, { running, ...(jobs !== undefined && { jobs }) });
   return Number(said[0]);
 };
 

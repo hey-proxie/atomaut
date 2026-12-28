@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+
 import { crossRepositoryRedMarker } from "../pulls/cross-repository-red.ts";
-import { reads } from "./code-host-reads.ts";
 import type { AnnounceBlockedOptions, PostRefusalOptions, RefusalPosting, RefusalVerdict } from "./announce.types.ts";
+import { reads } from "./code-host-reads.ts";
 
 /**
  * The line that makes a once-only comment findable again; the blocker numbers are in it, so a CHANGED set is said afresh.

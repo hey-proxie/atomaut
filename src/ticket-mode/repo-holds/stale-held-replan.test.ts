@@ -1,15 +1,16 @@
 /**
  * HEY-211: a queued run held by a repository its stale plan names is planned again at the refresh, because it never starts to be planned there.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { heldRepositoryOf, releaseRepository } from "./holds.ts";
-import assert from "node:assert/strict";
 
 const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
 const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };

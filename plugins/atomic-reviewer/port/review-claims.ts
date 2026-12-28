@@ -1,12 +1,12 @@
 /**
  * The review claim of a head, which one instance holds before its reviewer starts: claiming it, releasing it when the reviewer does not start, and writing down the other instances the claim entries show.
  */
+import type { StartHow } from "../../../src/plugins/contracts/reviewer.types.ts";
+import type { ReviewerClaimAnswer } from "../../../src/plugins/manifest.types.ts";
 import { boardOf, codeHostOf, gateOf, mintOf, nowOf, sleepOf } from "./port-context.ts";
 import type { Context, Seat, SleepSeam } from "./port-context.types.ts";
-import type { ClaimAnswerOf, ClaimAsk, ClaimEntry, ClaimRepositoryHead, ClaimRequest, ClaimTarget, ClaimWrite, ClaimWriter, Claimed } from "./review-claims.types.ts";
+import type { ClaimAnswerOf, ClaimAsk, Claimed,ClaimEntry, ClaimRepositoryHead, ClaimRequest, ClaimTarget, ClaimWrite, ClaimWriter } from "./review-claims.types.ts";
 import { pullOf, repositoryEnvironmentOf } from "./seats.ts";
-import type { ReviewerClaimAnswer } from "../../../src/plugins/manifest.types.ts";
-import type { StartHow } from "../../../src/plugins/contracts/reviewer.types.ts";
 
 /** When any other instance was last seen under the claim's context on any head, or null for none (A11-172). `context` is the port's. */
 export const otherSeenOf = (context: Context): number | null => {
@@ -52,13 +52,18 @@ async function askClaim(context: Context, seat: Seat, { repository, head, tree, 
 async function claimAnswerOf(context: Context, seat: Seat, { pr, head, tree, answer }: ClaimAnswerOf): Promise<Claimed> {
   const { claims } = boardOf(context);
   switch (answer.outcome) {
-    case "won": return { tookOver: answer.tookOver };
-    case "alone": return { tookOver: null, unclaimed: answer.reason };
-    case "held": return { refusal: `another instance (\`${answer.instance}\`) holds the review of ${pr} at ${head.slice(0, 8)} since ${new Date(answer.since).toISOString()}; its lease ends ${new Date(answer.since + claims.REVIEW_LEASE_MS).toISOString()}` };
-    case "finished": return { refusal: `no reviewer for ${pr}: its review at ${head.slice(0, 8)} is already posted (${answer.description})` };
-    case "unclaimed":
+    case "won": { return { tookOver: answer.tookOver };
+    }
+    case "alone": { return { tookOver: null, unclaimed: answer.reason };
+    }
+    case "held": { return { refusal: `another instance (\`${answer.instance}\`) holds the review of ${pr} at ${head.slice(0, 8)} since ${new Date(answer.since).toISOString()}; its lease ends ${new Date(answer.since + claims.REVIEW_LEASE_MS).toISOString()}` };
+    }
+    case "finished": { return { refusal: `no reviewer for ${pr}: its review at ${head.slice(0, 8)} is already posted (${answer.description})` };
+    }
+    case "unclaimed": {
       await releaseClaim(context, seat, { pr, head, tree });
       return { refusal: `no reviewer for ${pr}: its claim at ${head.slice(0, 8)} could not be made (${answer.reason}), so none is started`, unclaimed: answer.reason };
+    }
   }
 }
 

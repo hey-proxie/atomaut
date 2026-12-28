@@ -1,13 +1,14 @@
 // @ts-check
 import { join } from "node:path";
+
+import type { TrackerSetup } from "../../src/plugins/contracts/tracker.types.ts";
+import type { PluginCheck,PluginDependencies, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.types.ts";
 import { CALLS_FILE, describeCounts, isFlagged, readCounts } from "./call-log.ts";
-import { describeSource, keySource, readLinearKey } from "./key.ts";
+import type { CallsFile, CallsText, CodedError, CreationWords, EpicOutcome, EpicRepairSeams, EpicSeams, FilingLabels, HostEpicSetting, HostTickets, Making, RepairedSetup, RepairWork, StatesJudgment, TrackerBlockShape, TrackerPreflight, WantedState } from "./checks.types.ts";
 import type { KeySource } from "./index.types.ts";
+import { describeSource, keySource, readLinearKey } from "./key.ts";
 import { rowCalls } from "./linear.ts";
 import { linearSetup } from "./setup.ts";
-import type { CodedError, CallsFile, CallsText, CreationWords, EpicOutcome, EpicRepairSeams, EpicSeams, FilingLabels, HostEpicSetting, HostTickets, Making, RepairedSetup, RepairWork, StatesJudgment, TrackerBlockShape, TrackerPreflight, WantedState } from "./checks.types.ts";
-import type { Repair, PluginSettings, PluginRepairs, PluginDependencies, PluginCheck } from "../../src/plugins/manifest.types.ts";
-import type { TrackerSetup } from "../../src/plugins/contracts/tracker.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });

@@ -3,8 +3,9 @@
  * (`#3862 CONTROL` and `#3862: the SECOND take by the same session does not create the label again`), and the core test now runs the command over the fake code host, which has no `gh` to count `label create` calls on.
  * The other `#3862` cases (the make, its description, a failure that is not 'not found', a failed make) are in `pullwork-rows.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";

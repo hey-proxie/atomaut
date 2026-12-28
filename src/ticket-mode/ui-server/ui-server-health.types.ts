@@ -1,5 +1,6 @@
-import type { LoopReading } from "../instance-health/loop-delay.types.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
+
+import type { LoopReading } from "../instance-health/loop-delay.types.ts";
 
 /** A function that reads this service's loop delay. */
 export type LoopReader = () => LoopReading;

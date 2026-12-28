@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { loadRun, parseRef, runFileName, setNameOf, storeRun } from "./store.ts";
 import type { RunOptions, StoredRun } from "./store.types.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const SHA_A = "0d450e9".padEnd(40, "1");
 const SHA_B = "0d450ea".padEnd(40, "2");

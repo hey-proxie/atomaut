@@ -1,6 +1,6 @@
-import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PullState } from "../../plugins/contracts/tracker.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import type { PullState } from "../../plugins/contracts/tracker.ts";
+import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 
 /** The fake code host a fixture instance's board reads. */
 export type FixtureCodeHost = ReturnType<typeof createFakeCodeHost>;

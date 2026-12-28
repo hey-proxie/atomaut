@@ -1,14 +1,15 @@
 /**
  * A prompt to a run's agent is asked of herdr without holding the board's loop.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "../pool-fixture.ts";
-import { newPoolContext } from "../pool-context.ts";
+import { test } from "node:test";
+
 import { agentTargetAsync, sendToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
+import { newPoolContext } from "../pool-context.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";
 import type { HerdrAnswer } from "./pool-send-async.types.ts";
-import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
 
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };
 const LISTING = JSON.stringify({ result: { workspaces: [{ label: "t-nbf-1", workspace_id: "w7", agent_status: "idle" }] } });

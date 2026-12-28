@@ -2,8 +2,9 @@
  * HEY-161: the log of agent requests counts the UTC day's lines, and survives a request being dismissed
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { appendFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { agentRequestsPath, agentRequestsToday, logAgentRequest } from "./agent-requests.ts";
 

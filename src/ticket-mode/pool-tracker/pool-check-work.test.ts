@@ -1,23 +1,24 @@
-import { test } from "node:test";
-import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import assert from "node:assert/strict";
-import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
-import type { CheckRecord } from "../after-merge/checks.ts";
-import { herdrName } from "../pool/pool.ts";
-import type { QueueStore } from "../pool/pool.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { ticketDirectory, writerDirectory } from "../ticket-source/ticket-paths.ts";
+import { mkdirSync, readFileSync,writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import type { Heard, WorldGiven } from "./pool-check-work.types.ts";
-import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { CREATED_FILE } from "../run-filing/writer.ts";
-import { MAX_WRITER_RUNS } from "../queue/queue-entries-and-outcomes.ts";
+import type { CheckRecord } from "../after-merge/checks.ts";
+import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "../dependency-updates/request.ts";
-import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
+import type { QueueStore } from "../pool/pool.ts";
+import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { MAX_WRITER_RUNS } from "../queue/queue-entries-and-outcomes.ts";
+import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
+import { CREATED_FILE } from "../run-filing/writer.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketDirectory, writerDirectory } from "../ticket-source/ticket-paths.ts";
+import type { Heard, WorldGiven } from "./pool-check-work.types.ts";
 
 const HOUR = 60 * 60_000;
 const START = 10 * HOUR;
@@ -26,7 +27,7 @@ const TITLE = "Record the start page twice";
 const settledAll = async (): Promise<void> => poolWorkSettled();
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#", 1)[0], url: null, line: "Two recordings show no blank frame.", owner: null, runner: "agent", evidence: "the two recordings", listedAt: 1_000, state: "open", ...over,
+  id, key: id.split("#", 1)[0], url: null, line: "Two recordings show no blank frame.", owner: null, runner: "agent", evidence: "the two recordings", listedAt: 1000, state: "open", ...over,
 });
 const planned = (id: string, title = TITLE): CheckRecord => check(id, { runner: "ticket", work: { title, from: "plan" } });
 
@@ -48,9 +49,9 @@ function world(checks: readonly CheckRecord[], { writer = true, states = new Map
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords,
     stateTypes: async (keys) => { reads.push([...keys]); return new Map(keys.flatMap((key) => (states.has(key) ? [[key, states.get(key)!] as const] : []))); } };
   const made = poolFixture({ keys: [], max: 3, now: () => clock.at, source,
-    tickets: { ...(plan === undefined ? {} : { plan }), ...(writer ? { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } } : {}) } });
+    tickets: { ...(plan !== undefined && { plan }), ...(writer && { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } }) } });
   const write: PoolDependencies["queueWritten"] = async (keys) => { queued.push(keys); return { queued: keys.length }; };
-  const pool = made.restart({ runChoice: () => ({ model: "opus", effort: "high" }), ...(queueWritten === "none" ? {} : { queueWritten: queueWritten ?? write }) });
+  const pool = made.restart({ runChoice: () => ({ model: "opus", effort: "high" }), ...(queueWritten !== "none" && { queueWritten: queueWritten ?? write }) });
   const path = afterMergeChecksPath(made.settings.stateDir);
   saveChecks(path, { checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
   const runLog = Object.fromEntries(checks.map(({ key }) => [key, [{ kind: "merged" as const, url: "https://github.com/a11ign/control/pull/9", at: START - 2 * HOUR }]]));
@@ -67,7 +68,7 @@ function world(checks: readonly CheckRecord[], { writer = true, states = new Map
     made.status.set(herdrName(`writer-${id}`), "idle");
     await tick();
   };
-  const endWithKeys = (id: string, keys: readonly string[], failure?: string) => made.store.set(writerEnded(made.store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: null, inPick: null })), ...(failure === undefined ? {} : { failure }) }, now: clock.at }));
+  const endWithKeys = (id: string, keys: readonly string[], failure?: string) => made.store.set(writerEnded(made.store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: null, inPick: null })), ...(failure !== undefined && { failure }) }, now: clock.at }));
   return { ...made, source, pool, clock, reads, queued, path, writers, quick, verifiers, sweep, tick, answers, endWithKeys, checks: () => loadChecks(path).checks };
 }
 

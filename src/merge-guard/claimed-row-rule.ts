@@ -4,9 +4,9 @@
  * which calls `refuseUnknownFlags` for the whole command.
  */
 import { claimStatus, decideClaim } from "../row-claim-program.ts";
-import { reasonKind } from "./reason-kind.ts";
 import type { ClaimReasonSplit, ClosedRow, ClosedRowLabels } from "./claimed-row-rule.types.ts";
 import type { GuardVerdict } from "./index.types.ts";
+import { reasonKind } from "./reason-kind.ts";
 
 /**
  * The reasons arming would close a row somebody else holds, one per row. Resuming your own claimed row is not a collision, so the caller's

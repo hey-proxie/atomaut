@@ -1,8 +1,8 @@
 // @ts-check
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import type { HealthRead, QueueRead } from "./board-reads.types.ts";
-import type { HealthExtra, RunFigures } from "./board-cases.test.support.types.ts";
 import type { SessionAsk } from "../../ticket-mode/session-asks/session-asks.types.ts";
+import type { HealthExtra, RunFigures } from "./board-cases.test.support.types.ts";
+import type { HealthRead, QueueRead } from "./board-reads.types.ts";
 
 /**
  * Each case is shaped as the list view sends it, with the fields the board's own functions read, so the tests match the real board.

@@ -1,6 +1,7 @@
 /** HEY-489: with `--report` the command's own report is compared test by test; a second run takes over what the first settled */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { assertLines, bareRepository, checked, faultsFile } from "./own-forms.e2e.test.support.ts";
 
 /** Two tests, one of which fails whatever the value is, and reports of the copy's own paths. */

@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
-import { poolFixture } from "../pool-fixture.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../../queue/queue-transitions.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

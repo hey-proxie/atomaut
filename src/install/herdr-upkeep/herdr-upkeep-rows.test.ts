@@ -1,16 +1,17 @@
 /** HEY-29: `herdr-upkeep:rows` writes doctor's herdr plugin row for the Mac's recorded state, before and after upkeep, from any host, without changing it (A11-287's After-merge check). */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { tree } from "../../lib/stand-ins/spy-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { NEW_ID, REPO } from "./herdr-upkeep-fixture.ts";
 import type { Start } from "./herdr-upkeep-fixture.types.ts";
-import type { MainOutcome } from "./herdr-upkeep-rows.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { AFTER, BEFORE, RUN, scratchMachine } from "./herdr-upkeep-rows.test.support.ts";
 import { main } from "./herdr-upkeep-rows.ts";
-import { BEFORE, AFTER, RUN, scratchMachine } from "./herdr-upkeep-rows.test.support.ts";
+import type { MainOutcome } from "./herdr-upkeep-rows.types.ts";
 
 const USAGE = "usage: atomaut herdr-upkeep:rows <dir>";
 
@@ -96,7 +97,7 @@ test("HEY-29: the directory is made when absent, the three files are replaced, a
   writeFileSync(join(out, BEFORE), "stale");
   mainFor([out]);
   assert.equal(readFileSync(join(out, "notes.txt"), "utf8"), "mine");
-  assert.match(readFileSync(join(out, BEFORE), "utf8"), /^WARN  herdr plugin/);
+  assert.match(readFileSync(join(out, BEFORE), "utf8"), /^WARN {2}herdr plugin/);
 });
 
 test("HEY-29: a file to be written that is a symlink is replaced, and what it pointed at is not written", () => {
@@ -107,7 +108,7 @@ test("HEY-29: a file to be written that is a symlink is replaced, and what it po
   symlinkSync(outside, join(machine.out, BEFORE));
   mainFor([machine.out]);
   assert.equal(readFileSync(outside, "utf8"), "not mine");
-  assert.match(readFileSync(join(machine.out, BEFORE), "utf8"), /^WARN  herdr plugin/);
+  assert.match(readFileSync(join(machine.out, BEFORE), "utf8"), /^WARN {2}herdr plugin/);
 });
 
 test("HEY-29: a file where the directory should be exits 2 and names it, with no stack trace", () => {

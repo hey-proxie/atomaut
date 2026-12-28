@@ -1,17 +1,17 @@
 // @ts-check
 import type { Address, Exposure } from "../contracts/exposure.types.ts";
-import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
-import type { ConformanceResult, Run, DeferredCall } from "./suite.types.ts";
-import type { Conditional } from "./suite.types.ts";
 import type { ExposureOptions } from "./exposure.types.ts";
 import type { Subject } from "./exposure.types.ts";
+import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
+import type { ConformanceResult, DeferredCall,Run } from "./suite.types.ts";
+import type { Conditional } from "./suite.types.ts";
 
 
 const OPERATIONS = ["machineName", "hosts", "origins", "terminal", "serve", "unserve", "portState", "ports", "readiness", "claim", "served"] as const;
 const PORT = 9443;
 const LOCAL = 4748;
 const HOOK = "/hook";
-const isPort = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= 65535;
+const isPort = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= 65_535;
 
 /**
  * The address of the board under the name the exposure gave, or null for a loopback-only exposure.

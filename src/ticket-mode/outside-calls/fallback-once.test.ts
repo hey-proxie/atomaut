@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { enqueue, find, replace, retry, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { finish, markRunning, markStarting, planDone, resumeQueue } from "../queue/queue-transitions.ts";
+import { test } from "node:test";
+
+import { enqueue, find, type Queue,replace, retry, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStarting } from "../queue/queue-readopt.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
+import { finish, markRunning, markStarting, planDone, resumeQueue } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
-import { isFallbackLeft, feedbackAfterReplaced, replacedLine, replacedThisStart, requeueFresh, withFallback } from "./fallback-once.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import { feedbackAfterReplaced, isFallbackLeft, replacedLine, replacedThisStart, requeueFresh, withFallback } from "./fallback-once.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const PR = { repo: "a11ign/agent-org", url: "https://github.com/a11ign/agent-org/pull/1" };
@@ -44,7 +45,7 @@ test("A11-490: only the start the board queued with a fresh agent is told of it,
   const fresh = find(requeueFresh(running(), "NBF-1", { site: "no-outcome", why: "it stopped without writing an outcome", at: 900 }), "NBF-1")!;
   assert.equal(replacedThisStart(fresh), "it stopped without writing an outcome");
   assert.equal(feedbackAfterReplaced(fresh, "the round's feedback"), `${replacedLine("it stopped without writing an outcome")}\n\nthe round's feedback`);
-  const later = { ...fresh, queuedAt: 1_000 };
+  const later = { ...fresh, queuedAt: 1000 };
   assert.equal(replacedThisStart(later), undefined, "a later queueing of the same ticket is not told");
   assert.equal(feedbackAfterReplaced(later, "the round's feedback"), "the round's feedback");
   assert.match(replacedLine("why"), /^The agent before you on this run was replaced by the board: why\. Your worktree holds its work; read git status and the run's notes before you go on\.$/);
@@ -52,17 +53,17 @@ test("A11-490: only the start the board queued with a fresh agent is told of it,
 
 test("A11-490: the board's requeues carry the fallbacks taken, and a person's Retry starts the ticket with none", () => {
   const ended = finish(replace(running(), "NBF-1", (entry) => ({ ...entry, fallbacks: ["no-outcome"], review: [PR] })), "NBF-1", { outcome: { kind: "no-outcome" }, now: 900 });
-  assert.equal(find(retry(ended, "NBF-1", { now: 1_000 }), "NBF-1")!.fallbacks, undefined, "a person's Retry");
-  for (const why of ["crash-retry", "network-recovered", "rerouted", "replan"] as const) assert.deepEqual(find(retry(ended, "NBF-1", { now: 1_000, why }), "NBF-1")!.fallbacks, ["no-outcome"], why);
-  assert.deepEqual(reviewRound(find(ended, "NBF-1")!, [PR], 1_000).fallbacks, ["no-outcome"], "a review round");
+  assert.equal(find(retry(ended, "NBF-1", { now: 1000 }), "NBF-1")!.fallbacks, undefined, "a person's Retry");
+  for (const why of ["crash-retry", "network-recovered", "rerouted", "replan"] as const) assert.deepEqual(find(retry(ended, "NBF-1", { now: 1000, why }), "NBF-1")!.fallbacks, ["no-outcome"], why);
+  assert.deepEqual(reviewRound(find(ended, "NBF-1")!, [PR], 1000).fallbacks, ["no-outcome"], "a review round");
   const planning = replace(running(), "NBF-1", (entry) => ({ ...entry, fallbacks: ["idle-after-resume"] }));
   assert.deepEqual(find(planDone(planning, "NBF-1"), "NBF-1")!.fallbacks, ["idle-after-resume"], "the work run queued once the plan is attached");
 });
 
 test("A11-490: a fresh agent caught starting by a restart is still the fresh agent at its next start", () => {
   const fresh = requeueFresh(running(), "NBF-1", { site: "no-outcome", why: "it stopped without writing an outcome", at: 900 });
-  const again = find(requeueStarting(markStarting(fresh, "NBF-1", { now: 950 }), "NBF-1", 1_000), "NBF-1")!;
-  assert.deepEqual([again.phase, again.queuedAt, replacedThisStart(again)], ["queued", 1_000, "it stopped without writing an outcome"]);
+  const again = find(requeueStarting(markStarting(fresh, "NBF-1", { now: 950 }), "NBF-1", 1000), "NBF-1")!;
+  assert.deepEqual([again.phase, again.queuedAt, replacedThisStart(again)], ["queued", 1000, "it stopped without writing an outcome"]);
 });
 
 test("A11-492: the fresh planner is a site of its own, recorded once", () => {

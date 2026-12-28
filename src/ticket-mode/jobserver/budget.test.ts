@@ -1,6 +1,7 @@
 /** HEY-143: a calm host gives all that is free, a busy one a fair share, one under pressure nothing, and an unreadable one a local estimate */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { budgetFor, neverFits, reserveOf, waitReason } from "./budget.ts";

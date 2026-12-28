@@ -1,5 +1,5 @@
-import type { QueueView, RunAction, ConfigView } from "../api/types.ts";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
+import type { ConfigView,QueueView, RunAction } from "../api/types.ts";
 
 /** A run as the queue API sends it. */
 export type RunEntry = QueueView["entries"][number];

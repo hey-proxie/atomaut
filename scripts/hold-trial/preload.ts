@@ -7,12 +7,13 @@ import { syncBuiltinESMExports } from "node:module";
 import sqlite from "node:sqlite";
 import { getCallSites } from "node:util";
 import { isMainThread } from "node:worker_threads";
-import type { Callable, Patchable, Report, Site, TurnCost, Recorder, Run } from "./hold-trial.types.ts";
+
+import type { Callable, Patchable, Recorder, Report, Run,Site, TurnCost } from "./hold-trial.types.ts";
 
 const DELAY_MS = 5;
 const TICK_MS = 50;
 const REPORT_MS = 500;
-const HOLD_MS = 1_000;
+const HOLD_MS = 1000;
 const STACK_FRAMES = 40;
 
 const { HOLD_TRIAL_ARM: arm = "", HOLD_TRIAL_REPORT: report = "" } = process.env;

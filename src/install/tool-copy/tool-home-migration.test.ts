@@ -1,14 +1,15 @@
 /** The tool-home migration: `~/.agent-org` moves into `~/.atomaut`, and the host file's pointer and the atomaut command follow it */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { type ServiceDependencies,unitFor } from "../service.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
-import { unitFor, type ServiceDependencies } from "../service.ts";
-import { migrateInstall } from "./tool-migrate.ts";
 import { migrateToolHome } from "./tool-home-migration.ts";
+import { migrateInstall } from "./tool-migrate.ts";
 
 /**
  * A temporary home with a bin directory for the command and the lines `migrateToolHome` says on `warn`. `putOldHome` lays the old home with a

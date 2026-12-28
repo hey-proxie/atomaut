@@ -18,7 +18,7 @@ const KEY_SHAPE = /^[0-9a-f]{48}$/;
 export function parseRemoteInfo(stdout: string): RemoteInfo {
   const value = jsonOfLastLine(stdout);
   const { port, key, terminal } = (value ?? {}) as Record<string, unknown>;
-  if (!Number.isSafeInteger(port) || (port as number) < 1 || (port as number) > 65535) throw new Unreachable("atomaut ticket:remote-info there gave no port");
+  if (!Number.isSafeInteger(port) || (port as number) < 1 || (port as number) > 65_535) throw new Unreachable("atomaut ticket:remote-info there gave no port");
   if (typeof key !== "string" || !KEY_SHAPE.test(key)) throw new Unreachable("atomaut ticket:remote-info there gave no board key");
   return { port: port as number, key, terminal: typeof terminal === "string" && WEB_ADDRESS.test(terminal) ? terminal : null };
 }

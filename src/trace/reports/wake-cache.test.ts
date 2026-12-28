@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ACTION, DEFINITIONS, GAP, isCold, NOT_DERIVABLE, renderWakeCache, wakeCache } from "./wake-cache.ts";
+
 import { testEach } from "../../lib/test-each.ts";
+import { ACTION, DEFINITIONS, GAP, isCold, NOT_DERIVABLE, renderWakeCache, wakeCache } from "./wake-cache.ts";
 
 const T0 = Date.parse("2026-10-05T00:00:00Z");
 const minute = (n: number) => T0 + n * 60_000;
@@ -26,8 +27,8 @@ const wake = (id: string, session: string, at: number) => ({ id, kind: "wake", s
  * @param fields.harness the harness, when it is not Claude's
  */
 const turn = ({ id, session = "ceo", wakeId, at, transcript, write, write5m = 0, input = 2, read = 0, cost, sidechain = false, harness }) => ({
-  id: `turn:${id}`, kind: "turn", source: "transcript", at: minute(at), session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId, ...(transcript ? { transcript } : {}),
-  model: "claude-fable-5-1", tokens: { input, output: 10, cacheRead: read, cacheWrite5m: write5m, cacheWrite1h: write }, costUsd: cost ?? undefined, sidechain, ...(harness ? { harness } : {}),
+  id: `turn:${id}`, kind: "turn", source: "transcript", at: minute(at), session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId, ...(transcript && { transcript }),
+  model: "claude-fable-5-1", tokens: { input, output: 10, cacheRead: read, cacheWrite5m: write5m, cacheWrite1h: write }, costUsd: cost ?? undefined, sidechain, ...(harness && { harness }),
 });
 const compaction = (at: number) => ({ id: `compaction:ceo:${at}`, kind: "compaction", source: "transcript", at: minute(at), session: "ceo", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null });
 
@@ -41,13 +42,13 @@ const compaction = (at: number) => ({ id: `compaction:ceo:${at}`, kind: "compact
 const CEO = [
   wake("w0", "ceo", -60), turn({ id: "t0", wakeId: "w0", at: -59, transcript: "Z", write: 9, cost: 0.01 }),
   wake("w1", "ceo", 0), turn({ id: "t1a", wakeId: "w1", at: 1, transcript: "A", write: 30_000, read: 23_711, cost: 0.2 }), turn({ id: "t1b", wakeId: "w1", at: 2, transcript: "A", write: 0, read: 54_000, cost: 0.02 }),
-  wake("w2", "ceo", 5), turn({ id: "t2a", wakeId: "w2", at: 6, transcript: "A", write: 1_000, read: 55_000, cost: 0.03 }),
-  wake("w3", "ceo", 20), turn({ id: "t3a", wakeId: "w3", at: 21, transcript: "A", write: 2_000, read: 56_000, cost: 0.04 }),
+  wake("w2", "ceo", 5), turn({ id: "t2a", wakeId: "w2", at: 6, transcript: "A", write: 1000, read: 55_000, cost: 0.03 }),
+  wake("w3", "ceo", 20), turn({ id: "t3a", wakeId: "w3", at: 21, transcript: "A", write: 2000, read: 56_000, cost: 0.04 }),
   wake("w4", "ceo", 25), turn({ id: "s4", wakeId: "w4", at: 25.5, transcript: "B", write: 50_000, cost: 0.5, sidechain: true }), turn({ id: "t4a", wakeId: "w4", at: 26, transcript: "B", write: 29_000, read: 23_711, cost: 0.15 }),
   wake("w5", "ceo", 206), turn({ id: "t5a", wakeId: "w5", at: 207, transcript: "B", write: 31_000, cost: 0.22 }), turn({ id: "t5b", wakeId: "w5", at: 208, transcript: "B", write: 100, read: 31_000, cost: 0.01 }),
   compaction(209), wake("w6", "ceo", 211), turn({ id: "t6a", wakeId: "w6", at: 212, transcript: "B", write: 33_000, read: 23_711, cost: null }),
   wake("w7", "ceo", 300),
-  wake("w8", "ceo", 400), turn({ id: "t8b", wakeId: "w8", at: 401, transcript: "C", write: 7_000, read: 23_711, cost: 0.05 }), turn({ id: "t8a", wakeId: "w8", at: 401, transcript: "C", write: 500, cost: 0.01 }),
+  wake("w8", "ceo", 400), turn({ id: "t8b", wakeId: "w8", at: 401, transcript: "C", write: 7000, read: 23_711, cost: 0.05 }), turn({ id: "t8a", wakeId: "w8", at: 401, transcript: "C", write: 500, cost: 0.01 }),
 ];
 
 /**
@@ -56,7 +57,7 @@ const CEO = [
  */
 const ORCHESTRATOR = [
   wake("o1", "orchestrator", 10), turn({ id: "o1a", session: "orchestrator", wakeId: "o1", at: 11, write: 30_000, read: 23_711, cost: 0.2 }),
-  wake("o2", "orchestrator", 20), turn({ id: "o2a", session: "orchestrator", wakeId: "o2", at: 21, write: 1_000, read: 80_000, cost: 0.03 }),
+  wake("o2", "orchestrator", 20), turn({ id: "o2a", session: "orchestrator", wakeId: "o2", at: 21, write: 1000, read: 80_000, cost: 0.03 }),
 ];
 
 /** The gap runs to the ORDER, not to the end of the first turn: lw2 arrives 4 min after l1a ended and its first turn ends 7 min after it. lw3 arrives BEFORE lw2's turn ended. */
@@ -99,7 +100,7 @@ test("the first turn after each wake is counted once per wake, never every turn 
 
 const FIGURES = [
   { name: "kept: three wakes, w2, w3, w5", which: ACTION.KEPT, read: (a: any) => a.wakes, expected: 3 },
-  { name: "kept: the median write is 2,000, nearest rank of [1,000 2,000 31,000]", which: ACTION.KEPT, read: (a: any) => a.write.p50, expected: 2_000 },
+  { name: "kept: the median write is 2,000, nearest rank of [1,000 2,000 31,000]", which: ACTION.KEPT, read: (a: any) => a.write.p50, expected: 2000 },
   { name: "kept: the writes total 34,000", which: ACTION.KEPT, read: (a: any) => a.write.total, expected: 34_000 },
   { name: "compacted: one wake, w6, by the compaction at minute 209", which: ACTION.COMPACTED, read: (a: any) => a.wakes, expected: 1 },
   { name: "compacted: the median write is 33,000", which: ACTION.COMPACTED, read: (a: any) => a.write.p50, expected: 33_000 },
@@ -119,8 +120,8 @@ test("kept and cleared wakes are not pooled: their median writes differ", () => 
 });
 
 test("each action is split by the gap since the previous turn, and a kept wake after a lapse is its own figure", () => {
-  assert.equal(gap("ceo", ACTION.KEPT, GAP.SHORT).write.p50, 1_000);
-  assert.equal(gap("ceo", ACTION.KEPT, GAP.LONG).write.p50, 2_000);
+  assert.equal(gap("ceo", ACTION.KEPT, GAP.SHORT).write.p50, 1000);
+  assert.equal(gap("ceo", ACTION.KEPT, GAP.LONG).write.p50, 2000);
   assert.equal(gap("ceo", ACTION.KEPT, GAP.LAPSED).write.p50, 31_000);
   assert.equal(gap("ceo", ACTION.CLEARED, GAP.SHORT).write.p50, 29_000);
   assert.equal(gap("ceo", ACTION.CLEARED, GAP.LONG).write.p50, 30_000);
@@ -178,7 +179,7 @@ test("every definition is printed once, at the top, before any seat's figures", 
 });
 
 test("an empty window is 0 wakes for a seat, never a figure invented from nothing", () => {
-  const none = wakeCache({ events: EVENTS, window: { from: minute(1_000), to: minute(2_000) } });
+  const none = wakeCache({ events: EVENTS, window: { from: minute(1000), to: minute(2000) } });
   assert.equal(none.wakes, 0);
   assert.equal(seat("ceo", none).share, NOT_DERIVABLE);
   assert.equal((none.seats[0].actions.find((a) => a.action === ACTION.CLEARED)).wakes, 0);
@@ -231,7 +232,7 @@ test("a seat or a class with no first request prints `not derivable` for the rat
   assert.match(text, /cold-wake rate over all first requests \(write over half the context\): not derivable: the seat has no first request in the window/);
   assert.match(text, /5m not derivable {2}1h not derivable/);
   assert.doesNotMatch(text.slice(text.indexOf("\nwindow ")), /\(0\.0%\)|\b0%/);
-  const none = wakeCache({ events: EVENTS, window: { from: minute(1_000), to: minute(2_000) } });
+  const none = wakeCache({ events: EVENTS, window: { from: minute(1000), to: minute(2000) } });
   for (const each of none.seats) assert.equal(each.cold.rate, NOT_DERIVABLE, each.seat);
 });
 

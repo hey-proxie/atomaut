@@ -6,10 +6,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
+import { BOOT, notesFor, NOW, scratchDirectory } from "./host-kernel/fake-host.test.support.ts";
 import { kernelNotes, kernelReading, parseRelease, recordStore } from "./host-kernel-program.ts";
 import { driftReport } from "./host-units.ts";
 import { moduleSource } from "./lib/source-reading/source-text-reads.ts";
-import { BOOT, NOW, notesFor, scratchDirectory } from "./host-kernel/fake-host.test.support.ts";
 
 const scratch = scratchDirectory();
 

@@ -8,6 +8,7 @@
 import childProcess from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+
 import type { SpawningPrototype, Start, State, Told } from "./test-spawn-count-preload.types.ts";
 
 /** `1` asks for the count; the globalSetup replaces it with the run root it counts, so that no run started from inside this one counts again. */

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { commandExecAsync } from "./command-exec.ts";
 
 /**
@@ -32,7 +33,7 @@ test("A11-433: commandExecAsync runs the program under the options' environment 
 });
 
 test("A11-433: commandExecAsync gives the program no input, so one that reads its stdin reads its end at once", async () => {
-  const result = await node("let read = ''; process.stdin.on('data', (c) => { read += c; }).on('end', () => process.stdout.write(`ended:${read.length}`))", { timeoutMs: 5_000 });
+  const result = await node("let read = ''; process.stdin.on('data', (c) => { read += c; }).on('end', () => process.stdout.write(`ended:${read.length}`))", { timeoutMs: 5000 });
   assert.deepEqual(result, { status: 0, stdout: "ended:0", stderr: "" });
 });
 
@@ -57,7 +58,7 @@ test("A11-433: commandExecAsync answers at its time even when a grandchild still
   const started = Date.now();
   const result = await node(grandchild, { timeoutMs: 300 });
   assert.deepEqual(result, { status: null, stdout: "", stderr: `spawn ${process.execPath} ETIMEDOUT` });
-  assert.ok(Date.now() - started < 3_000, `answered ${Date.now() - started} ms after the start, not when the grandchild let go of the pipes`);
+  assert.ok(Date.now() - started < 3000, `answered ${Date.now() - started} ms after the start, not when the grandchild let go of the pipes`);
 });
 
 test("A11-433: commandExecAsync bounds stdout and stderr together, as spawnSync did: 40 MiB on each is more than it reads", async () => {

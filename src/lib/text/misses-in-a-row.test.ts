@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { countMiss, forgetMisses } from "./misses-in-a-row.ts";
 import type { Misses } from "./misses-in-a-row.types.ts";
 

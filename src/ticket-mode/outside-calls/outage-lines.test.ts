@@ -1,6 +1,7 @@
 /** HEY-503: an outage of GitHub is one warning, one line at its end, and one error only when it lasts 10 minutes. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { readCheckLogAsync } from "../../../plugins/github/checks/check-runs.ts";
 import { createCallLedger } from "./call-outcomes.ts";
 import { GitHubOutageLines, quietRefusedRead, readRefusalWords, writeRefusalWords } from "./outage-lines.ts";

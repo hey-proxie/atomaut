@@ -1,6 +1,7 @@
 /** HEY-30: doctor's "page draws" row over the last hour of the draw reports. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { PageDraw, StoredDraw } from "../../ticket-mode/page-reports/page-draws.ts";
 import { drawRows } from "./doctor-draws.ts";
 

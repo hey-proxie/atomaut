@@ -1,13 +1,14 @@
 /**
  * module: a plan step that repeats (HEY-140): `pass <N> of step <S> (repeats)`. A merged pass moves the plan nowhere and, while the run is live, asks no person: the board queues the next pass (HEY-301)
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ticketWaits } from "../queue/queue-cap.ts";
 import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { continuationOf, nextStepRuns } from "../queue/queue-next-step.ts";
 import { stackedStepRuns } from "../queue/queue-stacked-step.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { afterPartialMerge, currentStepOf, repeatingStepOf } from "./plan-steps.ts";
 import { runStatus, workStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";

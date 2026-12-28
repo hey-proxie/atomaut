@@ -1,13 +1,14 @@
 /** HEY-324: the `blankComments` chain replayed. HEY-257's finds are queued as before; the later ones go to the backlog, and the managing agent sees one line for them. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attentionItems } from "../../../mcp/needs-attention.ts";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import { fakeBoard } from "../../../mcp/board/fake-board.test.support.ts";
+import { attentionItems } from "../../../mcp/needs-attention.ts";
 import { filedUnqueued } from "../../operator/filed.ts";
 import { filingsRoute } from "../route.ts";
 import type { FilingsView } from "../route.types.ts";
-import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
-import { chainBoard, IN_HEAD, WRONG_NAME, BEFORE_PAREN, UNBALANCED, LAST_TWO } from "./chain.test.support.ts";
+import { BEFORE_PAREN, chainBoard, IN_HEAD, LAST_TWO,UNBALANCED, WRONG_NAME } from "./chain.test.support.ts";
 import type { BetweenStep } from "./replay.test.types.ts";
 
 const found = (key: string) => [{ key, title: key, status: "Todo", statusType: "unstarted", project: null }];

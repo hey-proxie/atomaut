@@ -1,9 +1,9 @@
 import type { Group } from "../config-schema/config-schema.ts";
 import type { ChoicePart, File, Input, SchemaEntry } from "../config-schema/config-schema.types.ts";
-import type { PluginState } from "../plugin-settings/plugins.ts";
 import type { ContractRow } from "../plugin-settings/plugin-contract.ts";
-import type { PluginLine } from "./plugin-and-connector-words.types.ts";
+import type { PluginState } from "../plugin-settings/plugins.ts";
 import type { PathExists } from "./index.types.ts";
+import type { PluginLine } from "./plugin-and-connector-words.types.ts";
 
 /** One file's parsed object as the page reads it: its name, the object, and the message the reader refused it with. */
 export type Section = Readonly<{ file: string; raw: Readonly<Record<string, unknown>> | null; refusal: string | null }>;

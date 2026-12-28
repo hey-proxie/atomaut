@@ -10,6 +10,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { checkReleaseAge, excludeListOf, verdictLines } from "./release-age.ts";
 import type { CliArguments, CliDependencies } from "./release-age-cli.types.ts";

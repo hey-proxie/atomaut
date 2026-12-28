@@ -16,11 +16,11 @@
  * shape the inline-command form actually means everywhere else in this parser. `Refutation` shares the
  * identical parser by design (#438), so every fixture here is run against both field names.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
-import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { extractRefutationSection } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 
 /**
  * Runs one fixture against both `Acceptance:` and `Refutation:`, since #438's rule is one shared parser.

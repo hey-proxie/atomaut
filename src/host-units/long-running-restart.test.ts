@@ -5,14 +5,16 @@
  * (`/proc/<MainPID>/cwd`) and `try-restart`s the one that is not in `realpath(current)`. The seams are `systemctlRead` (`systemctl show`, a read), `systemctl` (the restart) and `cwdOf` (`/proc`).
  * `host-units-project.ts` is imported first: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
  */
-import { test } from "node:test";
+import "../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import "../packaging/host-units-project.ts";
+import { test } from "node:test";
+
 import { parseHostConfig } from "../host/host-config.ts";
-import { restartStaleLongRunning } from "./long-running-restart.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { restartStaleLongRunning } from "./long-running-restart.ts";
 import type { RestartPassOptions, Rig } from "./long-running-restart.types.ts";
 
 const RECEIVER = "acme-event-receiver.service";
@@ -47,7 +49,7 @@ function rig({ withoutTool = false, linked = true, installed = [RECEIVER, OTEL, 
   const host = parseHostConfig(JSON.stringify({
     schema: 1, home: join(root, "home"), binDir: join(root, "bin"), primary: "widgets", projects: [{ id: "widgets", checkout: join(root, "widgets") }],
     gh: { workers: join(root, "workers"), leads: join(root, "leads"), leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
-    ...(withoutTool ? {} : { tool: OLD_CHECKOUT }),
+    ...(!withoutTool && { tool: OLD_CHECKOUT }),
   }), "acme host.json");
   const [reads, changes, said, warned, cwdReads]: [string[][], string[][], string[], string[], number[]] = [[], [], [], [], []];
   const pass = ({ mainPid = {}, cwdOf = () => "" }: RestartPassOptions = {}, units = [RECEIVER, OTEL, TICK, TIMER]) =>

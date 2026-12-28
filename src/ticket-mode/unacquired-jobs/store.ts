@@ -4,6 +4,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { UnacquiredRecord, UnacquiredRecords } from "./store.types.ts";
 
 /** The file's name in the board's state directory. */

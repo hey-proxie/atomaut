@@ -9,8 +9,9 @@
  * It reads the tracked record and stubs no answer of GitHub's, so step 8 left its case as it was.
  */
 import { declareWalkScope } from "../../lib/walk-scope.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { isConformanceGate, reported, worstVerdict } from "../../board/board-data.ts";
 import type { GateOutput } from "./board-appendix-gate-record.types.ts";

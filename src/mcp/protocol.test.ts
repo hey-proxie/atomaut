@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
+import { test } from "node:test";
+
 import { testEach } from "../lib/test-each.ts";
 import { negotiatedVersion, replyTo, serveStdio } from "./protocol.ts";
 import type { Tool } from "./protocol.types.ts";
@@ -38,9 +39,9 @@ testEach("tools/call answers a tool's text, its refusal, and a throw as a refusa
 });
 
 testEach("a message the server cannot take is a protocol error; a notification is never answered", [
-  { name: "an unknown method", message: { jsonrpc: "2.0", id: 2, method: "resources/list" }, reply: { jsonrpc: "2.0", id: 2, error: { code: -32601, message: "no method resources/list" } } },
-  { name: "an unknown tool", message: { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "nope" } }, reply: { jsonrpc: "2.0", id: 3, error: { code: -32602, message: "no tool nope: tools/list names them" } } },
-  { name: "not JSON-RPC 2.0", message: { id: 4, method: "ping" }, reply: { jsonrpc: "2.0", id: 4, error: { code: -32600, message: "not a JSON-RPC 2.0 request" } } },
+  { name: "an unknown method", message: { jsonrpc: "2.0", id: 2, method: "resources/list" }, reply: { jsonrpc: "2.0", id: 2, error: { code: -32_601, message: "no method resources/list" } } },
+  { name: "an unknown tool", message: { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "nope" } }, reply: { jsonrpc: "2.0", id: 3, error: { code: -32_602, message: "no tool nope: tools/list names them" } } },
+  { name: "not JSON-RPC 2.0", message: { id: 4, method: "ping" }, reply: { jsonrpc: "2.0", id: 4, error: { code: -32_600, message: "not a JSON-RPC 2.0 request" } } },
   { name: "a notification", message: { jsonrpc: "2.0", method: "notifications/initialized" }, reply: null },
   { name: "ping", message: { jsonrpc: "2.0", id: 5, method: "ping" }, reply: { jsonrpc: "2.0", id: 5, result: {} } },
 ], async ({ message, reply }) => {
@@ -54,7 +55,7 @@ test("serveStdio answers one line per request, a parse error for a line that is 
   input.end(["{not json", "", JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" })].join("\n"));
   await served;
   const lines = String(output.read()).trim().split("\n").map((line) => JSON.parse(line) as unknown);
-  assert.deepEqual(lines, [{ jsonrpc: "2.0", id: null, error: { code: -32700, message: "a line that is not JSON" } }, { jsonrpc: "2.0", id: 1, result: {} }]);
+  assert.deepEqual(lines, [{ jsonrpc: "2.0", id: null, error: { code: -32_700, message: "a line that is not JSON" } }, { jsonrpc: "2.0", id: 1, result: {} }]);
 });
 
 testEach("HEY-297: an argument a tool does not know is refused by name and the tool is not run", [

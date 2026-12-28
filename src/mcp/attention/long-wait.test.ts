@@ -1,14 +1,15 @@
 /** HEY-114: `needs_attention` lists a running run whose declared wait ends more than 60 minutes ahead as `long-wait`, and no other. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ATTENTION_KINDS, attentionItems } from "../needs-attention.ts";
-import { HOUR, MINUTE, NOW } from "../board/board-cases.test.support.ts";
-import { LONG_WAIT_MINUTES } from "./long-wait.ts";
+import { test } from "node:test";
+
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
+import { HOUR, MINUTE, NOW } from "../board/board-cases.test.support.ts";
+import { ATTENTION_KINDS, attentionItems } from "../needs-attention.ts";
+import { LONG_WAIT_MINUTES } from "./long-wait.ts";
 
 const KEY = "A11-613";
 const runWith = (working: Record<string, unknown> | undefined, over: Record<string, unknown> = {}) => ({ ticket: { key: KEY }, phase: "running", working, ...over }) as unknown as ViewEntry;
-const waiting = (until: number | undefined, over: Record<string, unknown> = {}) => runWith({ reason: "the 20-run matrix runs one at a time", at: NOW, waiting: true, ...(until === undefined ? {} : { until }), ...over });
+const waiting = (until: number | undefined, over: Record<string, unknown> = {}) => runWith({ reason: "the 20-run matrix runs one at a time", at: NOW, waiting: true, ...(until !== undefined && { until }), ...over });
 const itemsFor = (entries: readonly ViewEntry[]) => attentionItems({ asks: [], queue: { entries, max: 10 }, health: null }, NOW);
 
 test("HEY-114: a working outcome that declared until = now + 6 h is one long-wait item with its key, reason and until", () => {

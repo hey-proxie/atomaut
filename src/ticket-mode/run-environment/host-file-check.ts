@@ -1,5 +1,6 @@
 /** module: the check that a run's host file can be read, made before its workspace opens (HEY-258) */
 import { accessSync, constants, statSync } from "node:fs";
+
 import { attempt } from "../../lib/attempt.ts";
 import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import type { HostFileCheckPool } from "./host-file-check.types.ts";

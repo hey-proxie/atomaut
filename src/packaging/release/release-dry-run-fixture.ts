@@ -1,7 +1,9 @@
 /** Test support: `ci.yml`'s `release-dry-run` job and `release.yml`'s call, as the structure tests and the behaviour tests both read them. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import type { Job, Step, Workflow } from "./release-dry-run-fixture.types.ts";
 
 export const REPO = fileURLToPath(new URL("../../../", import.meta.url));

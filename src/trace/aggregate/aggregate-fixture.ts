@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+
+import type { PullRequest, RowReading } from "../../readings/wakes-per-row.ts";
 import { aggregate } from "../aggregate.ts";
 import { PRICES, type TraceEvent } from "../store.ts";
-import type { PullRequest, RowReading } from "../../readings/wakes-per-row.ts";
-import type { PullFields, ReadingFields, RepositoryPullFields, ReportForWeek, TurnFields, WakeFields, WeekStart } from "./aggregate-fixture.types.ts";
+import type { PullFields, ReadingFields, ReportForWeek, RepositoryPullFields, TurnFields, WakeFields, WeekStart } from "./aggregate-fixture.types.ts";
 
 /**
  * Every source is a fixture: nothing here reads the real store, the home directory or GitHub. The two weeks are there so that "never pooled" can fail: an open row would move a figure if an average let it in.
@@ -85,8 +86,8 @@ export const WEEK_B_TURNS = [
   turn({ when: "2026-09-30T10:00:00Z", session: "worker-301", row: 301, cost: 100, tokens: [10, 10, 10, 0] }),
   turn({ row: null, when: "2026-09-29T08:05:00Z", session: "product-manager", cost: 0.2, wakeId: "wake:pm:1" }),
   turn({ row: null, when: "2026-09-29T09:05:00Z", session: "product-manager", cost: 0.5, wakeId: "wake:pm:2" }),
-  turn({ row: null, when: "2026-09-29T10:05:00Z", session: "product-manager", cost: 0.017, model: SONNET, tokens: [1000, 500, 100000, 0], wakeId: "wake:pm:3" }),
-  turn({ row: null, when: "2026-09-30T12:05:00Z", session: "ceo", cost: 0.007, model: SONNET, tokens: [500, 100, 50000, 0] }),
+  turn({ row: null, when: "2026-09-29T10:05:00Z", session: "product-manager", cost: 0.017, model: SONNET, tokens: [1000, 500, 100_000, 0], wakeId: "wake:pm:3" }),
+  turn({ row: null, when: "2026-09-30T12:05:00Z", session: "ceo", cost: 0.007, model: SONNET, tokens: [500, 100, 50_000, 0] }),
 ];
 
 export const EVENTS: TraceEvent[] = [

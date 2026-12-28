@@ -1,12 +1,12 @@
 /** The conformance checks of the optional rows group (contract 1.10): what its operations answer, which reads and writes must throw when refused, and the rules for arming. */
 
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
-import { expect, hasFunctions, isString } from "../suite.ts";
-import { refused, withRows, withRunRows, doesThrow } from "../rows-support.ts";
+import { doesThrow,refused, withRows, withRunRows } from "../rows-support.ts";
+import type { Subject } from "../rows-support.types.ts";
 import { TAIL_OPERATIONS } from "../rows-tail.ts";
+import { expect, hasFunctions, isString } from "../suite.ts";
 import type { Conditional } from "../suite.types.ts";
 import type { RowsAsyncCall, RowsCall } from "./rows-checks.types.ts";
-import type { Subject } from "../rows-support.types.ts";
 
 /** The operations of the optional `rows` group (contract 1.11), as a function each; the other members are values. */
 const BASE_ROWS_OPERATIONS = ["ticketAdapter", "latestApprovals", "approvalFactsOf", "keyedCommentsOf", "postRowComment", "createRow", "editComment", "reviewsOf", "mergedWindowOf", "openPullFieldsOf", "readDisarmSeat", "disableAutoMergeOf",

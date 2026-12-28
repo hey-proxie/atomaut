@@ -3,9 +3,9 @@
  * every entry (`note.ts`) and the doctor prints every entry (`install/doctor/doctor-spans.ts`).
  */
 import { NO_START_MS } from "../instance-health/no-start.ts";
+import type { SpanCheck } from "./checks.types.ts";
 import { noRunHolders } from "./no-run.ts";
 import { stallNow } from "./stalls.ts";
-import type { SpanCheck } from "./checks.types.ts";
 
 /** A11-347's check: no "has no run on the board" note lasts longer than 30 minutes over 7 days. */
 const NO_RUN_NOTE: SpanCheck = {

@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { connectionOf, readsRowsByLabel, readsRowsSince, sinceAnswer } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
-import { connectionOf, readsRowsByLabel, readsRowsSince, sinceAnswer } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { createRows } from "../index.ts";
-import { closedClassRowsOf, closedRowsTitledOf, mainCommitLoginsSince, openRowsCarryingLabel } from "./class-row-reads.ts";
 import { recording } from "../recording-run.test.support.ts";
+import { closedClassRowsOf, closedRowsTitledOf, mainCommitLoginsSince, openRowsCarryingLabel } from "./class-row-reads.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/a11ign";

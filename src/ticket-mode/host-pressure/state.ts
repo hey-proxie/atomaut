@@ -18,11 +18,11 @@ export {IO_FULL_MARK} from "./io-full-mark.ts";
 import { CPU_SOME_MARK } from "./cpu-some-mark.ts";
 import { IO_SOME_MARK } from "./io-some-mark.ts";
 export { CPU_SOME_MARK } from "./cpu-some-mark.ts";
+import type { OwnResource } from "../board-load/share.types.ts";
 import { FULL_SHARE, percentOf, PROCESSOR_WINDOW_MS } from "./processor-use.ts";
 import { heldUnits } from "./runnable.ts";
-import type { OwnResource } from "../board-load/share.types.ts";
 import type { HostSample, Resource } from "./sample.types.ts";
-import type { SetAside, PressureState, Mark, LoadReading, LastLook } from "./state.types.ts";
+import type { LastLook,LoadReading, Mark, PressureState, SetAside } from "./state.types.ts";
 
 
 

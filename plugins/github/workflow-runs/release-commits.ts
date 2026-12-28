@@ -2,10 +2,10 @@
  * Which commits a repository's published releases hold (code host contract 5.11, HEY-469): one page of its releases (and, where a full page holds only drafts and prereleases, GitHub's latest release), and each commit compared with the newest few of them, newest first, until one holds it. Null is "could not ask": a list `gh` refuses or one of another
  * shape. An answer for one commit and one release never changes, so it is kept for the life of the reader: a board that keeps asking costs one list call, and a compare only when a new release appears.
  */
+import type { ReleasesHolding } from "../../../src/plugins/contracts/code-host-releases.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { CommitInReleases, CommitSought, CommitsReader, CommitsSought, Compared, ComparedReleases, Release, ReleaseRunners } from "./release-commits.types.ts";
-import type { ReleasesHolding } from "../../../src/plugins/contracts/code-host-releases.types.ts";
 
 /** What GitHub prints for an answer of 404. */
 const NOT_FOUND = /\(HTTP 404\)/;

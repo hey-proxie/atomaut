@@ -1,6 +1,7 @@
 /** module: HEY-83 -- which lines of a review are its findings, when two reviews state the same one, and the cap on the rounds one finding gets */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { countedFindings, findingKeys, findingLines, MAX_ROUNDS_PER_FINDING, QUOTED_FINDING_CHARS, quotedFinding, spentFindingNote } from "./queue-finding-rounds.ts";
 
 const URL = "https://github.com/x/y/pull/1";

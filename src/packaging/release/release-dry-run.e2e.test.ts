@@ -12,17 +12,19 @@
  *     and the consumer's install failing on a lockfile that disagrees with `package.json`.
  * The scripts are taken from the file and not copied here, so a change to what the job runs changes what this runs.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { importHistory } from "../fixtures/git-history.ts";
+import type { BranchesOfOneBase, Fixture, ShimPaths, TouchedCase } from "./release-dry-run.e2e.types.ts";
 import { CI, consumerStep, jobOf, releaseCall, touchedStep, versionStep } from "./release-dry-run-fixture.ts";
 import type { Step } from "./release-dry-run-fixture.types.ts";
-import type { BranchesOfOneBase, Fixture, ShimPaths, TouchedCase } from "./release-dry-run.e2e.types.ts";
 
 const SCRATCH = temporaryDirectoryForFile("release-dry-run-");
 const REAL_PNPM = spawnSync("bash", ["-c", "command -v pnpm"], { encoding: "utf8" }).stdout.trim();
@@ -83,10 +85,14 @@ function files(kind: Fixture): Record<string, string> {
   const dependsOnCli = JSON.stringify({ name: "fixture", version: "1.0.0", private: true, devDependencies: { "@changesets/cli": "link:./stub-cli" } });
   const bare = JSON.stringify({ name: "fixture", version: "1.0.0", private: true });
   switch (kind) {
-    case "with-cli": return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITH_CLI, ...STUB_CLI };
-    case "without-cli": return { "package.json": bare, "pnpm-lock.yaml": LOCK_WITHOUT_CLI };
-    case "no-lockfile": return { "package.json": bare };
-    case "lockfile-disagrees": return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITHOUT_CLI, ...STUB_CLI };
+    case "with-cli": { return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITH_CLI, ...STUB_CLI };
+    }
+    case "without-cli": { return { "package.json": bare, "pnpm-lock.yaml": LOCK_WITHOUT_CLI };
+    }
+    case "no-lockfile": { return { "package.json": bare };
+    }
+    case "lockfile-disagrees": { return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITHOUT_CLI, ...STUB_CLI };
+    }
   }
 }
 

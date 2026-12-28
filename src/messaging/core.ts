@@ -1,17 +1,17 @@
-import { HALF, excerptOf, refusalEventOf, isAnnouncementAsking } from "./ledger/audit.ts";
+import { composeAnnouncementDigest, composeDigest, fit } from "./answers/digest-text.ts";
+import { inFormFor, spokenForm } from "./answers/spoken.ts";
 import { askFields, createAsks, firstLineOf, refusalFor } from "./asks/asks.ts";
-import { normalizeEvent, stateFingerprint } from "./watch/event.ts";
-import { RELEASE_GIVE_UP, giveUp, planAbandonment } from "./give-up.ts";
+import type { Attempted, ButtonCapability, ButtonsOf, Config, ConfigOverrides, Decision, DigestSend, Effects, EventRead, HeldEntry, HoldDown, LedgerExtraBound, LedgerWriterSite, LimiterSite, MessengerOptions, Observation, ObservationTest, OpenState, Plan, PlanSite, PlanTiming, ReminderSite, SendBound, SendPlan, SendResult, TextLimits } from "./core.types.ts";
 import type { GiveUp } from "./give-up.ts";
-import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, applyLine } from "./ledger/ledger.ts";
+import { giveUp, planAbandonment,RELEASE_GIVE_UP } from "./give-up.ts";
+import { excerptOf, HALF, isAnnouncementAsking,refusalEventOf } from "./ledger/audit.ts";
 import type { createLedger } from "./ledger/ledger.ts";
+import { applyLine,deliveredTimestamps, deliveryLine, describeError, foldLedger, STATUS } from "./ledger/ledger.ts";
+import type { KeyRecord } from "./ledger/ledger.types.ts";
 import { AUDIENCE, AUDIENCES } from "./providers/provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
-import { inFormFor, spokenForm } from "./answers/spoken.ts";
-import { composeAnnouncementDigest, composeDigest, fit } from "./answers/digest-text.ts";
-import type { Attempted, ButtonCapability, ButtonsOf, Config, ConfigOverrides, Decision, DigestSend, Effects, HeldEntry, Observation, ObservationTest, EventRead, HoldDown, LedgerExtraBound, LedgerWriterSite, LimiterSite, MessengerOptions, OpenState, Plan, PlanSite, PlanTiming, ReminderSite, SendBound, SendPlan, SendResult, TextLimits } from "./core.types.ts";
+import { normalizeEvent, stateFingerprint } from "./watch/event.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";
-import type { KeyRecord } from "./ledger/ledger.types.ts";
 export { composeDigest } from "./answers/digest-text.ts";
 
 
@@ -193,7 +193,7 @@ const kindOf = (key: string): string => key.split(":", 1)[0];
 async function sendDigest(context: Effects, { key, audience, text, covered, parts }: DigestSend): Promise<Decision> {
   const silent = covered.every((entry) => context.config.kinds[kindOf(entry.key)]?.silent === true);
   const message = inFormFor(context.provider.capabilities, { text, silent, audience });
-  const { status } = await attemptSend(context, message, { key, extra: { kind: "digest", covers: covered.map((entry) => entry.key), audience, ...(parts === undefined ? {} : { parts }) } });
+  const { status } = await attemptSend(context, message, { key, extra: { kind: "digest", covers: covered.map((entry) => entry.key), audience, ...(parts !== undefined && { parts }) } });
   return { key, action: status === STATUS.sent ? "digest-sent" : `digest-${status}` };
 }
 

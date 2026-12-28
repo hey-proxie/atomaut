@@ -1,8 +1,9 @@
 /**
  * A failed lookup is CANNOT TELL and never TESTED, because a lookup failure read as fine is how "verified" comes to mean "unexamined". A commit with no pull request never had branch protection's required checks run against it, so it is NOT TESTED. Zero check runs for a pull request that exists is the state that reads as CLEAN in mergeStateStatus, so runs stays an empty list there, never null. A revert can associate one commit with an earlier pull request too, so the higher-numbered pull request decides.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { commitLiveness, EXIT } from "../../ci/workflow-run-liveness.ts";
 import { LIVE_SHAPE } from "../check-changed/check-run-fixtures.ts";
 

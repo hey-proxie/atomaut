@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { findingsMiss, findingsRefusal, lineForm, parseFindingsGiven, retriedUrls, retryAsk } from "./blocker-findings-check.ts";
 
 const ONE = "https://github.com/a11ign/agent-org/pull/1841";

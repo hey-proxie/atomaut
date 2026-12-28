@@ -3,11 +3,12 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
-import { repositoryHoldTools } from "./repository-hold-tool.ts";
 import type { ToolInputSchema } from "../index.types.ts";
+import { repositoryHoldTools } from "./repository-hold-tool.ts";
 
 const ROUTES: Routes = { "POST /api/repo-holds/agent-org/release": { entries: [] } };
 

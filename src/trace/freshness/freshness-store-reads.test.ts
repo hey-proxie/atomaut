@@ -2,17 +2,18 @@ import assert from "node:assert/strict";
 import { appendFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+
+import { forgetActivation } from "../../plugins/active.ts";
+import { readStore } from "../store.ts";
+import { home,MINUTE, NOW, other, turn, writeStore } from "./freshness-fixture.ts";
 import { newestTurnAt } from "./freshness-program.ts";
 import type { NoteRecord, ParseSeen, RestoreParse, RunWatched } from "./freshness-store-reads.types.ts";
-import { readStore } from "../store.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import { MINUTE, NOW, turn, other, writeStore, home } from "./freshness-fixture.ts";
 
 afterEach(() => forgetActivation());
 
 test("the newest turn is read from the tail: newest by `at` and not by position, past a long run of other events, ignoring a line being written", () => {
   const fakeHome = home();
-  const filler = Array.from({ length: 12000 }, (_, i) => other(`g${i}`, NOW - 90 * MINUTE + i));
+  const filler = Array.from({ length: 12_000 }, (_, i) => other(`g${i}`, NOW - 90 * MINUTE + i));
   writeStore(fakeHome.storePath, [turn("old", NOW - 40 * MINUTE), turn("new", NOW - 5 * MINUTE), turn("earlier-but-later-on-the-file", NOW - 30 * MINUTE), ...filler]);
   appendFileSync(fakeHome.storePath, other("pad", NOW).padEnd(1_200_000, " ") + "\n");
   assert.ok(statSync(fakeHome.storePath).size > 1024 * 1024 + Buffer.byteLength(filler.join("\n")), "POSITIVE CONTROL: the newest turn is beyond the first 1 MiB window, so the window grew to find it");
@@ -23,7 +24,7 @@ test("the newest turn is read from the tail: newest by `at` and not by position,
 
 const TWO_DAYS = 2 * 24 * 60 * MINUTE;
 const FIRST_WINDOW = 1024 * 1024;
-const oldTurns = () => Array.from({ length: 30000 }, (_, i) => turn(`old${i}`, NOW - TWO_DAYS + i));
+const oldTurns = () => Array.from({ length: 30_000 }, (_, i) => turn(`old${i}`, NOW - TWO_DAYS + i));
 
 test("COLD START (a11ign/agent-org#709): a turn one minute old on the FIRST line and more than a window of two-day-old turns last is NOT stale, and the one-minute-old turn is returned", () => {
   const fakeHome = home();
@@ -37,7 +38,7 @@ test("COLD START (a11ign/agent-org#709): a turn one minute old on the FIRST line
 
 test("COLD START: a recent turn early, a run of non-turn lines over several windows, and an OLD turn last (the first tail window holds only the old turn) is read to the recent turn", () => {
   const fakeHome = home();
-  const gh = Array.from({ length: 70000 }, (_, i) => other(`g${i}`, NOW - TWO_DAYS + i));
+  const gh = Array.from({ length: 70_000 }, (_, i) => other(`g${i}`, NOW - TWO_DAYS + i));
   writeStore(fakeHome.storePath, [turn("fresh", NOW - 3 * MINUTE), ...gh, turn("last-and-old", NOW - TWO_DAYS)]);
   assert.ok(statSync(fakeHome.storePath).size > 3 * FIRST_WINDOW, "the recent turn is beyond the first three windows");
   assert.equal(newestTurnAt(fakeHome.storePath, NOW), NOW - 3 * MINUTE);
@@ -69,7 +70,7 @@ test("POSITIVE CONTROL: a store whose every turn is two days old reads stale whi
 test("a store of more than a window with no `turn` at all still returns null, and is stale while a message is owed a turn", () => {
   const fakeHome = home();
   fakeHome.touch(11 * MINUTE);
-  writeStore(fakeHome.storePath, Array.from({ length: 30000 }, (_, i) => other(`g${i}`, NOW - i)));
+  writeStore(fakeHome.storePath, Array.from({ length: 30_000 }, (_, i) => other(`g${i}`, NOW - i)));
   assert.ok(statSync(fakeHome.storePath).size > 1.2 * FIRST_WINDOW);
   assert.equal(newestTurnAt(fakeHome.storePath, NOW), null);
   const reading = fakeHome.read();

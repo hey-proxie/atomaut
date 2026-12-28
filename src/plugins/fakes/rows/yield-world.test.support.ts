@@ -1,10 +1,10 @@
 import { substituteCodeHost } from "../../active.ts";
 import { createFakeCodeHost } from "../code-host.ts";
+import type { FakeRowsWorld } from "../code-host-rows.ts";
 import { fakeRow } from "../code-host-rows.ts";
 import { watchedRows } from "../watched-rows.test.support.ts";
 import type { WatchedCall } from "../watched-rows.types.ts";
 import type { YieldRowInput, YieldSeed, YieldWorld } from "./yield-world.types.ts";
-import type { FakeRowsWorld } from "../code-host-rows.ts";
 
 export type { YieldWorld } from "./yield-world.types.ts";
 

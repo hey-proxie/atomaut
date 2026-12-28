@@ -1,5 +1,5 @@
 // @ts-check
-import { CONCERN_LABEL, type Concern, REQUIRED_CONCERNS } from "./concerns.ts";
+import { type Concern, CONCERN_LABEL, REQUIRED_CONCERNS } from "./concerns.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
 import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 

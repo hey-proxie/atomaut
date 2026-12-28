@@ -9,9 +9,10 @@
  * Imports `node:` built-ins only: the root scripts that run before `node_modules` exists load this file, and they cannot import a package.
  * Do not write the entry-guard comparison out in a comment: `generate-commands-doc.ts` reads that text as a command and asks for a command header.
  */
-import { basename } from "node:path";
 import { realpathSync } from "node:fs";
+import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
+
 import type { DistanceStep, RefuseUnknownFlagsOptions } from "./cli-flags.types.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";
 

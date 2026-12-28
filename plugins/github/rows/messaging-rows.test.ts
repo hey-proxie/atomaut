@@ -4,19 +4,20 @@
  * only be asserted against GitHub's own words: the argument lists, `--paginate`, the 404 that says `Label does not exist`, how a raw answer is read. The last cases run the real operations under core's read-only allowlists, since
  * those allowlists judge exactly the argument lists built here.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { forgetActivation, substituteCodeHost } from "../../../src/plugins/active.ts";
-import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
+import { afterEach, test } from "node:test";
+
 import { createGhReaders } from "../../../src/messaging/placeholders.ts";
 import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/replies/reply-cli-program.ts";
 import { assertReadOnlyGh as assertReadOnlyWatch, createGhReader } from "../../../src/messaging/watch-program.ts";
+import { readsRowsSince,sinceAnswer } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
+import { forgetActivation, substituteCodeHost } from "../../../src/plugins/active.ts";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
+import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import { sinceAnswer, readsRowsSince } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { createRows } from "./index.ts";
-import type { FixtureFailures, FixtureRow, RowAddress } from "./messaging-rows.types.ts";
 import { addLabelAsync, commentOnRowAsync, issueCommentsAsync, messagingRows, openPullChecksAsync, pullReviewDecisionAsync, readRowAsync, removeLabelAsync, restGetAsync } from "./messaging-rows.ts";
+import type { FixtureFailures, FixtureRow, RowAddress } from "./messaging-rows.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -220,7 +221,7 @@ test("the reply command's allowlist admits every argument list the readers of th
   const readers = createGhReaders({ gh, systemctl: async () => "ActiveState=active\nLoadState=loaded\n", repo: REPO, now: () => Date.parse("2026-10-02T14:05:30Z") });
   assert.deepEqual(await readers.issue(3071), { number: 3071, state: "open", labels: ["ready"] });
   assert.deepEqual(await readers.pr(2881), { number: 2881, state: "merged", review: "APPROVED" });
-  assert.deepEqual(await readers.run(36891064128), { status: "completed", conclusion: "success" });
+  assert.deepEqual(await readers.run(36_891_064_128), { status: "completed", conclusion: "success" });
   assert.deepEqual(await readers.ready(), { count: 2 });
   assert.deepEqual(await readers.lastMerge(), { at: Date.parse("2026-10-02T11:00:00Z") });
   assert.deepEqual(await readers.comment(5), { body: "Ruled: hold.", url: "https://github.com/x/y#c" });

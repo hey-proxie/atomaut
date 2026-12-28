@@ -1,16 +1,17 @@
 /**
  * Faults planted in the reading that no test caught: each would have changed a figure and looked right.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixOf } from "../dora/github-readers.ts";
+import { test } from "node:test";
+
 import { cloneReader } from "../dora/clone-ancestry.ts";
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
+import { fixOf } from "../dora/github-readers.ts";
 import { deploymentFrequency } from "../dora/metric-measures.ts";
-import { LOOKBACK_DAYS, readRepository, npmReleasesFrom, tagReleasesFrom } from "./dora.ts";
-import type { UntypedFixture } from "./index.types.ts";
+import { LOOKBACK_DAYS, npmReleasesFrom, readRepository, tagReleasesFrom } from "./dora.ts";
 import type { ReadFaultsInput } from "./dora-unwatched-faults.types.ts";
+import type { UntypedFixture } from "./index.types.ts";
 const NOW = Date.parse("2026-10-07T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const SINCE = new Date(NOW - LOOKBACK_DAYS * DAY).toISOString();

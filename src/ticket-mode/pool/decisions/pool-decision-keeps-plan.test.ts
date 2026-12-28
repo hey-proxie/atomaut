@@ -1,13 +1,14 @@
 /** module: HEY-248 -- a decision alone does not re-plan a run that has merged a plan step: it starts its next step on the plan it has, unless the decision starts with `Re-plan` */
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { PLANNER } from "../standoff/pool-standoff-fixture.ts";
+import { isAskingForReplan } from "../../decisions/decisions-change.ts";
 import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
-import { isAskingForReplan } from "../../decisions/decisions-change.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { PLANNER } from "../standoff/pool-standoff-fixture.ts";
 import type { PlanStep } from "./pool-decision-keeps-plan.types.ts";
-import assert from "node:assert/strict";
 
 const KEY = "NBF-1";
 const BODY = "Fit the view.\n\n## Done-when\n\n- it fits";
@@ -21,7 +22,7 @@ async function queuedRun(now: string, steps: readonly PlanStep[]) {
   const stamp = { updatedAt: null, hash: descriptionHash(BODY), files: [PLAN_FILE], description: BODY };
   source.attach(KEY, PLAN_FILE, stampedPlan("# Fit\n\n## Approach\n\nFit it.\n\n## Paths\n\n- `nbl-ui-netbox:src/a.ts`\n", stamp));
   const made = poolFixture({ keys: [KEY], source, tickets: PLANNER, descriptions: { [KEY]: BODY } });
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, plannedAgainst: { ...stamp, named: [] }, ...(steps.length === 0 ? {} : { steps, planSteps: 3 }) })) });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, plannedAgainst: { ...stamp, named: [] }, ...(steps.length > 0 && { steps, planSteps: 3 }) })) });
   await source.updateTicketText!(KEY, { description: now });
   return { ...made, source };
 }

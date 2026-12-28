@@ -3,8 +3,9 @@
  */
 import { execFileSync, execSync } from "node:child_process";
 import { basename, dirname } from "node:path";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { CommandWhere, ExecFailure, LeadingCdRequest, LeadingCdRewrite, QuotedCdTarget, RunOptions, RunnerActs, RunnerTree } from "./acceptance-command-runner.types.ts";
+import type { CommandWhere, ExecFailure, LeadingCdRequest, LeadingCdRewrite, QuotedCdTarget, RunnerActs, RunnerTree,RunOptions } from "./acceptance-command-runner.types.ts";
 
 /**
  * The `cd` that opens a command: the start of the line, or the start of the `bash -c '...'` string that is the command.
@@ -43,7 +44,7 @@ export function runAcceptanceCommand(command: string, { env, cwd = process.cwd()
 
 function commandExitStatus(command: string, { cwd, env }: CommandWhere): number {
   try {
-    execSync(command, { stdio: "inherit", shell: "/bin/bash", cwd, ...(env ? { env } : {}) });
+    execSync(command, { stdio: "inherit", shell: "/bin/bash", cwd, ...(env && { env }) });
     return 0;
   } catch (error) {
     const status = (error as ExecFailure).status;

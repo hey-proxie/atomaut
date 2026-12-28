@@ -1,8 +1,8 @@
 import type { Unreadable } from "../../lib/unreadable.types.ts";
-import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
-import type { Refusal } from "./refusal.types.ts";
+import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
+import type { Refusal } from "./refusal.types.ts";
 
 /** What a tool's verdict is asked for: the machine's own refusals and allowed connectors, the run's kind and grants, and the pull requests and programs its calls may touch. */
 export type ToolVerdictOptions = {

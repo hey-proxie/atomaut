@@ -1,9 +1,10 @@
 // @ts-check
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { requirePrivate } from "./private-temporary.ts";
+
 import { memoryEnvironment } from "../ticket-mode/memory-folder/environment.ts";
 import { ensureMemoryBase } from "../ticket-mode/memory-folder/place.ts";
+import { requirePrivate } from "./private-temporary.ts";
 import type { PrivateTemporary, SessionMemory } from "./session-temporary.types.ts";
 
 /** The variable that points a process's temporary files at a directory. */

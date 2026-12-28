@@ -1,21 +1,22 @@
-import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BOARD_LINES_2026_10_25 } from "./board-lines-fixture.ts";
 import { closeCheck } from "./checks.ts";
-import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import { OVERDUE_MS } from "./dispatch.ts";
-import { syncAfterMergeChecks } from "./sweep.ts";
 import { AFTER_MERGE_CHECKS_HEADING } from "./plan-section.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
+import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import type { CommentSource, Entries, PostedComment, RunLogHolder, WorkStep } from "./sweep.test.types.ts";
-import assert from "node:assert/strict";
+import { syncAfterMergeChecks } from "./sweep.ts";
+import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 
 
 /**
@@ -61,7 +62,7 @@ function world(entries: Entries, { comments = true, reviews = new Map<string, Re
 
 const PLAN = String.raw`-plan-[^/]*\.md$`;
 
-const merged = (key: string, lines: readonly string[]) => ({ ticket: { key, url: `https://linear.app/a11ign/issue/${key}` }, phase: "finished", finishedAt: 1_000, afterMerge: lines.map((line) => ({ line, owner: null })) });
+const merged = (key: string, lines: readonly string[]) => ({ ticket: { key, url: `https://linear.app/a11ign/issue/${key}` }, phase: "finished", finishedAt: 1000, afterMerge: lines.map((line) => ({ line, owner: null })) });
 
 /**
  * Close `id` as a person would through the route: on the file, at once.
@@ -83,7 +84,7 @@ test("A11-277: the 33 lines on the board on 2026-10-25 are seeded on the first s
   const checks = Object.values(board.checks());
   assert.equal(checks.length, 33);
   assert.deepEqual(checks.filter((check) => check.owner === null).map(({ id }) => id), [], "every line names its owner");
-  assert.ok(checks.every((check) => check.state === "open" && check.listedAt === 1_000));
+  assert.ok(checks.every((check) => check.state === "open" && check.listedAt === 1000));
   assert.ok(checks.every((check) => check.runner === "agent"), "A11-302: with no plan, each is an agent's, and none is the session's");
 });
 
@@ -196,26 +197,26 @@ test("A11-277: a sweep-ticket check records the dependency sweep's filed tickets
 test("A11-302: the sweep hands a board check nobody saw pass for 7 days to an agent, keeping what it watched, and sends it to no session", async () => {
   const board = world([] as unknown as Entries);
   const watched = { id: "A11-246#1", key: "A11-246", url: null, line: "The board: the next run that waits on a fleet job is woken.", owner: "The board", runner: "board" as const,
-    observe: { spec: { kind: "wake" as const }, from: 1_000 }, evidence: "the wake", listedAt: 1_000, state: "open" as const };
+    observe: { spec: { kind: "wake" as const }, from: 1000 }, evidence: "the wake", listedAt: 1000, state: "open" as const };
   saveChecks(board.path, { checks: { [watched.id]: watched } });
-  board.clock.at = 1_000 + OVERDUE_MS - 1;
+  board.clock.at = 1000 + OVERDUE_MS - 1;
   await board.sweep();
   assert.equal(board.checks()["A11-246#1"].runner, "board", "not before 7 days");
-  board.clock.at = 1_000 + OVERDUE_MS;
+  board.clock.at = 1000 + OVERDUE_MS;
   await board.sweep();
   const { runner, observe, handedOff, sentAt, overdueAt } = board.checks()["A11-246#1"];
   assert.deepEqual([runner, observe, handedOff, sentAt, overdueAt], ["agent", watched.observe, "the board watched for wake for 7 days and did not see it", undefined, undefined]);
 });
 
 test("A11-302: the sweep passes a windowed board check when its window closes clean and fails it on the first breach, citing the event, and a failure with no ticket writer stays undecided", async () => {
-  const window = { spec: { kind: "run-log" as const, event: "finished" as const, match: "lost in a restart", pass: "absent" as const, windowMs: 7 * 24 * 60 * 60_000 }, from: 1_000, began: 1_000 };
-  const watched = () => ({ id: "A11-294#1", key: "A11-294", url: null, line: "No run is lost in a restart for a week.", owner: null, runner: "board" as const, observe: window, evidence: "the run log", listedAt: 1_000, state: "open" as const });
+  const window = { spec: { kind: "run-log" as const, event: "finished" as const, match: "lost in a restart", pass: "absent" as const, windowMs: 7 * 24 * 60 * 60_000 }, from: 1000, began: 1000 };
+  const watched = () => ({ id: "A11-294#1", key: "A11-294", url: null, line: "No run is lost in a restart for a week.", owner: null, runner: "board" as const, observe: window, evidence: "the run log", listedAt: 1000, state: "open" as const });
   const clean = world([] as unknown as Entries);
   saveChecks(clean.path, { checks: { "A11-294#1": watched() } });
-  clean.clock.at = 1_000 + 3 * 24 * 60 * 60_000;
+  clean.clock.at = 1000 + 3 * 24 * 60 * 60_000;
   await clean.sweep();
   assert.equal(clean.checks()["A11-294#1"].state, "open", "inside its window");
-  clean.clock.at = 1_000 + 7 * 24 * 60 * 60_000;
+  clean.clock.at = 1000 + 7 * 24 * 60 * 60_000;
   await clean.sweep();
   assert.deepEqual([clean.checks()["A11-294#1"].state, clean.checks()["A11-294#1"].closedBy], ["passed", "board"]);
   assert.equal(clean.posted.length, 1, "the pass is posted on its ticket");

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { contestedBlocks, staleBlockNote } from "./stale-block.ts";
 import type { PullHead, ViewEntry } from "./view-types-and-filters.ts";
 

@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pendingText, roundedEta, waitText } from "./wait-text.ts";
+import { test } from "node:test";
+
 import type { Reading } from "./index.types.ts";
+import { pendingText, roundedEta, waitText } from "./wait-text.ts";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 9, 25, 8, 0);

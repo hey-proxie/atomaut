@@ -1,16 +1,17 @@
 /**
  * The row-review skill that `host:install` copies onto the agent host: where Codex reads it from, whether the installed copy is the shipped one, how it is installed, and the drift it reports.
  */
-import { readFileSync, mkdirSync, writeFileSync, renameSync, chmodSync } from "node:fs";
+import { chmodSync,mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { homeHostConfig } from "../host/host-config.ts";
-import { textOf } from "./shipped-unit-texts-and-declarations.ts";
-import { keepPrevious, textIfThere } from "./keep-previous.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE, writeOwnedFile } from "./gh-wrapper-and-notes.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
+import { keepPrevious, textIfThere } from "./keep-previous.ts";
 import type { RowReviewPathSeams, RowReviewSkillInstallOptions, RowReviewSkillText, RowReviewStateSeams } from "./row-review-skill.types.ts";
 import type { RowReviewSkillState } from "./row-review-skill.types.ts";
 import type { SkillFileSeams } from "./row-review-skill.types.ts";
+import { textOf } from "./shipped-unit-texts-and-declarations.ts";
 
 
 

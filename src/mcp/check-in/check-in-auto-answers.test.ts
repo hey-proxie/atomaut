@@ -1,6 +1,7 @@
 /** `check_in`'s part for the automatic answers since the last check-in (HEY-52). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { MINUTE, NOW } from "../board/board-cases.test.support.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { checkInTools } from "./check-in-tool.ts";
@@ -12,7 +13,7 @@ const listed = (key: string, more: object = {}) =>
   ({ key, question: "Which repository?\nThe ticket names two.", answer: "agent-org", confidence: 0.97, sources: ["the ticket", "the parent ticket K-9"], at: SINCE, overruleBy: "decision", ...more });
 
 async function checkIn(autoAnswers: unknown, arguments_: Record<string, unknown> = {}): Promise<string> {
-  const changes = { changes: [{ key: "K-5", kind: "started", model: "opus", effort: "high", instance: null, at: NOW - MINUTE }], latest: {}, ...(autoAnswers === undefined ? {} : { autoAnswers }) };
+  const changes = { changes: [{ key: "K-5", kind: "started", model: "opus", effort: "high", instance: null, at: NOW - MINUTE }], latest: {}, ...(autoAnswers !== undefined && { autoAnswers }) };
   const [tool] = checkInTools({ board: fakeBoard({ [`GET /api/run-changes?since=${SINCE}`]: changes }), now: () => NOW });
   const { text } = await tool!.call(arguments_);
   return text;

@@ -33,20 +33,21 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+
+import type { Delivery, PostResult } from "../decision-confidence-post.types.ts";
+import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC } from "../decision-confidence-post-program.ts";
+import { parseWindow } from "../decisions/provider-confidence-program.ts";
+import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
+import type { FailureEvent, RecordResult } from "../failures/failure-ledger.types.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { createMessenger } from "../messaging/core.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";
 import { AUDIENCE } from "../messaging/providers/provider-contract.ts";
-import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC } from "../decision-confidence-post-program.ts";
-import type { Delivery, PostResult } from "../decision-confidence-post.types.ts";
-import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
-import type { ErrorWithCode } from "./index.types.ts";
-import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { parseWindow } from "../decisions/provider-confidence-program.ts";
 import { rows } from "../plugins/rows.ts";
-import type { FailureEvent, RecordResult } from "../failures/failure-ledger.types.ts";
+import type { ErrorWithCode } from "./index.types.ts";
 import type {
   ExitInput, FormatRouteGuardInput, GapOf, GuardVerdict, HostFacts, LogLineFields, LowerTier, MessengerDeliveryInput, PostOfDayInput, PostRouteGuardInput, PostThroughMessengerInput,
-  PostToTrackerInput, ReadingInput, RecordFailuresInput, ResultsOrUnread, RouteShares, RouteStart, RoutedStart, RowResult, StartCounts, TierReading, Window,
+  PostToTrackerInput, ReadingInput, RecordFailuresInput, ResultsOrUnread, RoutedStart, RouteShares, RouteStart, RowResult, StartCounts, TierReading, Window,
 } from "./route-guard.types.ts";
 
 export const ROUTES = Object.freeze(["haiku/high", "sonnet/medium", "sonnet/high"] as const);
@@ -89,7 +90,7 @@ const EXEC_FILE_BUFFER = 1024 * 1024;
  * `--post` posts the day's announcement. Everything the host knows is imported when it is needed, so the readings above and their test refuse on no machine for want of `ATOMAUT_HOST`.
  */
 export async function main(): Promise<void> {
-  refuseUnknownFlags(["--log=", "--store=", "--since=", "--record", "--post"], { entry: new URL("./route-guard.ts", import.meta.url).href, command: "node src/routes/route-guard.ts" });
+  refuseUnknownFlags(["--log=", "--store=", "--since=", "--record", "--post"], { entry: new URL("route-guard.ts", import.meta.url).href, command: "node src/routes/route-guard.ts" });
   const windowMs = windowFromFlag();
   const now = Date.now();
   const host = await hostFacts();
@@ -390,7 +391,7 @@ function startOf(line: LogLineFields): RouteStart | undefined {
   const id = ROW_ID.exec(line.id);
   const route = id === null ? null : ROUTE_LINE.exec(line.outcome);
   if (id === null || route === null) return undefined;
-  return { row: Number(id[2]), ...(id[1] === undefined ? {} : { tracker: id[1] }), at: line.at, route: route[1], via: route[2] };
+  return { row: Number(id[2]), ...(id[1] !== undefined && { tracker: id[1] }), at: line.at, route: route[1], via: route[2] };
 }
 
 /** THE STARTS BY ROUTE over the trailing window: the provider's by route and share, the fallback, refused and override starts counted apart. `lines` is the decision log and `window` the span read. */

@@ -1,6 +1,6 @@
-import type { DecisionDependencies } from "./decision-route.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import type { DecisionDependencies } from "./decision-route.types.ts";
 
 /** What the route needs beside the tracker: the queue as it is now, and the board's own override of a queued run's overlap. */
 export type StartAnywayDependencies = DecisionDependencies & Readonly<{ queue: () => Queue; start: (key: string) => Promise<void> }>;

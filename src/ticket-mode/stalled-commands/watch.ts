@@ -9,11 +9,11 @@
  * A FROZEN RUN IS FORGOTTEN while it is frozen: it uses no CPU because the board froze it. The guard keeps no file: a restarted instance starts the clocks again, and the run's log says what was already told.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { RunProcess } from "../host-pressure/run-processes.types.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
-import { commandsOf, messageFor, ticksOf, isWaitingOnPurpose } from "./commands.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { commandsOf, isWaitingOnPurpose,messageFor, ticksOf } from "./commands.ts";
 import type { Command, Linked, Purposes } from "./commands.types.ts";
 import type { Baseline, GuardOptions, GuardSeams, Seen, UnitCommand } from "./watch.types.ts";
 
@@ -102,7 +102,7 @@ export class StalledCommands {
   /** `before` while nothing happened since it, else `now`. A sum of ticks that fell (a process left the tree) restarts nothing, and what is used from there is counted from the lower sum. */
   #baselineOf(before: Baseline | undefined, now: Baseline): Baseline {
     if (before === undefined || before.files !== now.files) return now;
-    const allowed = this.#options.idleTicks + (this.#options.idleShare * TICKS_PER_SECOND * (now.since - before.since)) / 1_000;
+    const allowed = this.#options.idleTicks + (this.#options.idleShare * TICKS_PER_SECOND * (now.since - before.since)) / 1000;
     return now.ticks - before.ticks > allowed ? now : { ...before, ticks: Math.min(before.ticks, now.ticks) };
   }
 

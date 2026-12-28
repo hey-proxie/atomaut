@@ -1,10 +1,11 @@
 /**
  * This file runs the workflow's steps with `gh` replaced by a stub first on PATH, so it never reaches GitHub and holds no token.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { WORKFLOW, jobs } from "./auto-arm-stack-merge.test.support.ts";
+import { test } from "node:test";
+
+import { jobs,WORKFLOW } from "./auto-arm-stack-merge.test.support.ts";
 
 test("the stack merge is the arm bot's alone: arm-approved mints, and `relay` never calls merge-async", () => {
   const text = readFileSync(WORKFLOW, "utf8");

@@ -2,11 +2,11 @@
 /**
  * This module reads GitHub's own label events and writes no second copy of them: a second copy would be a fact nothing compares.
  */
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { rows } from "../plugins/rows.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
-import type { Attribution, ClosedRowEvents, ClosedRowListingEntry, ClosedRowReadOptions, ClosingPr, Claim, LabelEvent, OpenIssue, ParsedJson, SinceOption, RunOption } from "./claim-provenance.types.ts";
+import type { Attribution, Claim, ClosedRowEvents, ClosedRowListingEntry, ClosedRowReadOptions, ClosingPr, LabelEvent, OpenIssue, ParsedJson, RunOption,SinceOption } from "./claim-provenance.types.ts";
 
 /**
  * The timeout for each read the audit makes. A bound meant for one read would cut a complete read short as the repository grows, and a check that dies as its population grows stops running when it matters most.

@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { parseLedger } from "../../readings/wakes-per-row.ts";
-import { emptyState, fingerprint, HEAD_BYTES, loadState, planRead, saveState, STATE_VERSION, stateFileFor } from "./ingest-state.ts";
-import { QUIET_MS, readStore } from "../store.ts";
-import type { TraceEvent } from "../store.ts";
-import { ingestTranscripts, render } from "../trace.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { parseLedger } from "../../readings/wakes-per-row.ts";
+import type { TraceEvent } from "../store.ts";
+import { QUIET_MS, readStore } from "../store.ts";
+import { ingestTranscripts, render } from "../trace.ts";
+import { emptyState, fingerprint, HEAD_BYTES, loadState, planRead, saveState, STATE_VERSION, stateFileFor } from "./ingest-state.ts";
 import type { IdentifiedEvent, StatOf } from "./ingest-state.types.ts";
 
 const ROW_REPO = "a11ign/a11ign";
@@ -112,7 +113,7 @@ test("(3) the turn that follows a wake written BEFORE the offset still takes its
   assert.equal(turn?.row, null);
   assert.equal(turn?.causeKey, "orchestrator/draft-convinced-not-ready/pr-9100/abc12345");
   assert.equal(turn?.wakeId, `wake:orchestrator:${at("2026-10-04T10:30:00Z")}`);
-  assert.equal(turn?.wallClockMs, 10000, "from the tool result at :00 to the block at :10, which are both in the new bytes");
+  assert.equal(turn?.wallClockMs, 10_000, "from the tool result at :00 to the block at :10, which are both in the new bytes");
 });
 
 test("(3b) the wall-clock of a turn that is the FIRST record read comes from the record before the offset", () => {
@@ -121,7 +122,7 @@ test("(3b) the wall-clock of a turn that is the FIRST record read comes from the
   transcripts.run();
   transcripts.append("lead", [block("2026-10-04T10:30:50.000Z", "msg_e")]);
   transcripts.run();
-  assert.equal(transcripts.stored().find((event) => event.id === "turn:msg_e")?.wallClockMs, 20000, "from msg_b's block at :30, carried in the state");
+  assert.equal(transcripts.stored().find((event) => event.id === "turn:msg_e")?.wallClockMs, 20_000, "from msg_b's block at :30, carried in the state");
 });
 
 test("(4) a file that SHRANK is read again from zero and listed in the report; so is one whose first bytes changed", () => {

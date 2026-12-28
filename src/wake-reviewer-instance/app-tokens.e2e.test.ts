@@ -2,11 +2,12 @@
  * #1348: the one mint that starts a real minter, through the real default. The other cases hand `ensureReviewerToken` a spawn that answers in their own process (`app-tokens.test.ts`).
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ensureReviewerToken } from "../reviewer/reviewer-gate-sync.ts";
+import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { ensureReviewerToken } from "../reviewer/reviewer-gate-sync.ts";
 import { APP, APP_KEY, NOW_MS } from "./app-tokens.test.support.ts";
 
 /**

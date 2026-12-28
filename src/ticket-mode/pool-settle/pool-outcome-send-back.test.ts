@@ -2,25 +2,26 @@
  * A11-489 (F1 of docs/human-waits.md): an outcome the board cannot end a run on parked the run for a person at once, Off the escalation list. It now goes back to the live worker once, with the kinds the run can end
  * on; the run's second refused outcome parks it with the reason the board always gave.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { outcomeExamples } from "../ticket-source/outcome.ts";
-import type { OutcomeKind } from "../ticket-source/outcome.ts";
+import { test } from "node:test";
+
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
-import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import type { Case, RunShape } from "./pool-outcome-send-back.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import assert from "node:assert/strict";
-import { poolWorkSettled } from "./pool-settled-fixture.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { OutcomeKind } from "../ticket-source/outcome.ts";
+import { outcomeExamples } from "../ticket-source/outcome.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";
+import type { Case, RunShape } from "./pool-outcome-send-back.types.ts";
+import { poolWorkSettled } from "./pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;
@@ -207,7 +208,7 @@ async function onceThenParks(site: Case, shape: RunShape = {}): Promise<Run> {
 /** NBF-1's run, live, of the given `shape`, with its worker writing `outcome` and going idle: the first tick after settles it. */
 async function liveRun(outcome: Record<string, unknown>, shape: RunShape = {}) {
   const clock = { now: START };
-  const made = poolFixture({ keys: [KEY], max: 1, now: () => clock.now, planFirst: shape.planning === true ? [KEY] : [], tickets: { ...(shape.planning === true ? PLANNER : {}), ...shape.tickets }, ...(shape.source === undefined ? {} : { source: shape.source }) });
+  const made = poolFixture({ keys: [KEY], max: 1, now: () => clock.now, planFirst: shape.planning === true ? [KEY] : [], tickets: { ...((shape.planning === true) && PLANNER), ...shape.tickets }, ...(shape.source !== undefined && { source: shape.source }) });
   const pool = made.restart(shape.over?.(made) ?? {});
   const directory = ticketDirectory(made.settings, KEY);
   await pool.tick();

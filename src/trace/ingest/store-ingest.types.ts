@@ -2,14 +2,15 @@
  * The types of `store-ingest.ts`: the reports of an ingest, and the inputs and outputs of its readers.
  */
 import type { Stats } from "node:fs";
+
 import type { LedgerEntry } from "../../readings/wakes-per-row.ts";
 import type { GhCallsReport } from "../shell-commands/gh-calls.types.ts";
-import type { IngestState, Carry, FileState } from "./ingest-state.types.ts";
-import type { TraceEvent, eventsOfTranscript } from "../store.ts";
+import type { eventsOfTranscript,TraceEvent } from "../store.ts";
 import type { TraceIndex } from "../store/trace-index.types.ts";
-import type { OutcomesReport } from "./wake-outcome-settling.types.ts";
-import type { ByteMeter } from "./store-ingest.ts";
 import type { planRead } from "./ingest-state.ts";
+import type { Carry, FileState,IngestState } from "./ingest-state.types.ts";
+import type { ByteMeter } from "./store-ingest.ts";
+import type { OutcomesReport } from "./wake-outcome-settling.types.ts";
 
 /** What one ingest run reports: the counts, the failures and the state it began from. */
 export type IngestReport = { read: number; codexRead: number; unchanged: number; bytesRead: number; unreadableLines: number; failed: string[]; reread: string[]; heldBack: number; added: number;

@@ -1,9 +1,10 @@
 /** module: HEY-466 -- where a reviewer's question stands, from its facts */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { ANSWERED_WAIT_MS, SESSION_AUTHOR, standingOfQuestion } from "./answered-question.ts";
 import type { QuestionFacts, QuestionStanding } from "./answered-question.types.ts";
-import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 const NOW = 100 * 60_000;
 const FACTS: QuestionFacts = { question: { text: "?", at: 1000 }, look: { at: 500, body: "" }, isAnswerNew: false, isLive: false, isRepeated: false, isRefused: false, finishedAt: undefined, now: NOW };

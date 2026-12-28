@@ -1,19 +1,20 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import type { Pool } from "../pool.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { recordAnswer } from "../../queue/queue-answer.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, takeReviewerApp, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
-import type { FinishedRound, Fixture, FirstReviewGiven, FirstReviewed, Host, PostedFirstReview, RereviewHandlesGiven, Reviewer, StandoffFixtureOptions, StandoffSeed, Tracker } from "./pool-standoff-fixture.types.ts";
-import type { VerdictRef } from "./index.types.ts";
-import { recordAnswer } from "../../queue/queue-answer.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { Pool } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { VerdictRef } from "./index.types.ts";
+import type { FinishedRound, FirstReviewed, FirstReviewGiven, Fixture, Host, PostedFirstReview, RereviewHandlesGiven, Reviewer, StandoffFixtureOptions, StandoffSeed, Tracker } from "./pool-standoff-fixture.types.ts";
 
 export const REPO = "a11ign/nbl-ui-netbox";
 export const HEAD = "h1";
@@ -81,7 +82,7 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
 async function seedRun({ plan, held, rounds, descriptions, tickets, tracker, pullBody, login }: StandoffSeed) {
   await reviewerPostsAs(login);
   clock.ms = 10 * MINUTE;
-  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false, ...tickets }, now: () => clock.ms, descriptions, ...(tracker === undefined ? {} : { source: tracker }) });
+  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false, ...tickets }, now: () => clock.ms, descriptions, ...(tracker !== undefined && { source: tracker }) });
   if (plan !== undefined) writePlanFile(join(ticketDirectory(fixture.settings, "NBF-1"), "paths"), plan);
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(REPO, 1, { head: HEAD, body: pullBody, settled: true, trust: "inside" });
@@ -99,7 +100,7 @@ function writePlanFile(paths: string, plan: string): void {
 function finishRun(fixture: Fixture, url: string, given: FinishedRound): void {
   const queue = fixture.store.get();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
-  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds: given.rounds, ...(given.held ? { outcome } : {}) }] });
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds: given.rounds, ...(given.held && { outcome }) }] });
 }
 
 async function firstReview(given: FirstReviewGiven): Promise<FirstReviewed> {

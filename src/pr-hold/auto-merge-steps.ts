@@ -4,10 +4,10 @@
  */
 import { rows } from "../plugins/rows.ts";
 import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
+import type { AutoMergeAfterDisarm, DisarmVerdict } from "./auto-merge-steps.types.ts";
 import { EXIT } from "./command-line.ts";
 import { aimedIfKeyed, hostRun, mention, readAutoMerge } from "./host-reads.ts";
 import type { HeldPr } from "./host-reads.types.ts";
-import type { AutoMergeAfterDisarm, DisarmVerdict } from "./auto-merge-steps.types.ts";
 
 /**
  * PUT BACK WHAT THE HOLD TOOK AWAY, and prove it from the API.

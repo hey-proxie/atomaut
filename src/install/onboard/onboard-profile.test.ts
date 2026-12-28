@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import type { Catalog, CatalogPlugin } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { askProfile, parseProfile, profilePathOf, profileText, ProfileRefusal, providerBlocksOf } from "./onboard-profile.ts";
+import { askProfile, parseProfile, profilePathOf, ProfileRefusal, profileText, providerBlocksOf } from "./onboard-profile.ts";
 
 /** A complete profile with invented names, as the README's example shows one. */
 const PROFILE = {

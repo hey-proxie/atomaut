@@ -1,11 +1,12 @@
 /** The live half of `temporary-fixtures-are-removed.test.ts`: the files that row fixed, run for real. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { FixtureRun } from "./temporary-fixtures-are-removed.types.ts";
 

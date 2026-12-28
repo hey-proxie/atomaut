@@ -8,7 +8,7 @@ export type Merge = Readonly<{ url: string; at: number; commit?: string }>;
 export type InstalledReads = Readonly<{ toolRoot: string | undefined; now: () => number; merges: (key: string) => readonly Merge[]; held: ReadonlySet<string>; released?: (merge: Merge) => boolean | undefined }>;
 
 /** The `package.json` fields that name the repository the tool was installed from: a string, or an object with its url. */
-export type PackageManifestRepository = { repository?: { url?: unknown } | string };
+export type PackageManifestRepository = { repository?: string | { url?: unknown } };
 
 /** A pull request of a ticket and when it merged, as the installed tests write it. */
 export type MergeAt = { url: string; at: number };

@@ -4,6 +4,7 @@
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import type { CheckoutRecord, LastRun } from "./record.types.ts";
 
 export const EMPTY_RECORD: CheckoutRecord = { ref: null, fetchedAt: null, fetchError: null, run: null };

@@ -4,16 +4,17 @@
  * and pressure read: none touches the real cache or the real home.
  * @module
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, lutimesSync, mkdirSync, opendirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";
+import type { CommandDependencies } from "./command.types.ts";
+import { isResting, runCommand, TIMER_RUN_MS } from "./command-program.ts";
 import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";
 import type { Host } from "./compile-cache.test.support.types.ts";
-import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";
-import { isResting, runCommand, TIMER_RUN_MS } from "./command-program.ts";
-import type { CommandDependencies } from "./command.types.ts";
 import type { PassFacts } from "./compile-cache.types.ts";
 import { doesRecordReads } from "./mounts.ts";
 import { execStartNodes, nodesInUse } from "./nodes-in-use.ts";

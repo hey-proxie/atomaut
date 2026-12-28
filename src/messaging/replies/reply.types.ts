@@ -1,5 +1,5 @@
-import type { Readers } from "../placeholders.types.ts";
 import type { parsePlaceholders } from "../placeholders.ts";
+import type { Readers } from "../placeholders.types.ts";
 
 /** What the readers returned for a `#N` the writer typed: the kind that reads it, its number as written, and its state. */
 export type RowReading = { kind: "issue" | "pr"; number: string; state: string } | { error: string };

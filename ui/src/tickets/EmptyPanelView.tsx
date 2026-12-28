@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+
 import { ANYONE } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import type { Client } from "../api/client.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
-import type { Client } from "../api/client.ts";
-import { emptyPanelOf, NO_TICKETS_TEXT } from "./tickets-model.ts";
 import type { EmptyPanelActionsProps, EmptyPanelViewProps, SetEmptyText, StopWatchingEmptyText } from "./EmptyPanelView.types.ts";
+import { emptyPanelOf, NO_TICKETS_TEXT } from "./tickets-model.ts";
 
 /**
  * The empty panel of the chosen scope, with the board's buttons where the board draws them.

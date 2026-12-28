@@ -1,22 +1,19 @@
 /** HEY-452: on the real pool, a narrowing the plan names is judged and written into the ticket's Decisions before the plan is attached and any building run starts. */
-import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { batchDirectory, herdrName } from "../pool.ts";
-import type { QueueStore } from "../pool.ts";
-import { fakeHerdr } from "../pool-fixture.ts";
-import { ATTACH_WAITS_MS } from "../../outside-calls/attach-retry.ts";
-import { MOVED_HEADING } from "../../pool-ticket-text/after-merge-move.ts";
 import { NARROWED_HEADING } from "../../narrowed-lines/narrowed-lines.ts";
-import { dateOf } from "../pool-answer.ts";
+import { ATTACH_WAITS_MS } from "../../outside-calls/attach-retry.ts";
 import { parseStamp } from "../../plan-claims/plan-stamp.ts";
-import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
+import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { MOVED_HEADING } from "../../pool-ticket-text/after-merge-move.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings.ts";
@@ -24,6 +21,10 @@ import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
+import type { QueueStore } from "../pool.ts";
+import { batchDirectory, herdrName } from "../pool.ts";
+import { dateOf } from "../pool-answer.ts";
+import { fakeHerdr } from "../pool-fixture.ts";
 import type { TicketTextUpdate } from "./pool-after-merge-move.types.ts";
 import type { NarrowedOptions } from "./pool-narrowed-lines.types.ts";
 

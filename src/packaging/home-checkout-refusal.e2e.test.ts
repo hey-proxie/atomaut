@@ -1,13 +1,14 @@
 /** What the home checkout's unit cases cannot show: a module imported where no project is, and `host:install`'s reading of a real checkout, which `host-units.test.ts` answers in process. */
 const HOST_ENV = "ATOMAUT_HOST";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+
 import { projectUnitsLine } from "../host-units.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 
 test("the leak scan's patterns import in a tree that holds no project and no project-config: `gate` scans BEFORE any project exists", () => {

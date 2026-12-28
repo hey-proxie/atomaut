@@ -1,8 +1,9 @@
 /** HEY-280: every path of the host file that is in a moved folder is rewritten, and nothing that only looks like one. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { rewriteHostFilePaths, withMovedPaths } from "./host-file-paths.ts";
 

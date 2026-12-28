@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
 import type { PageAddress } from "../../ticket-mode/board-routes/page-address-route.types.ts";
 import { boardClientOf, PAGE_SERVICE } from "../board/board-client.ts";
-import { CONCISE_BYTES } from "../cap.ts";
 import { fakeBoard, serveFakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
-import { pairTools } from "./pair-tool.ts";
+import { CONCISE_BYTES } from "../cap.ts";
 import { boardTools } from "../server.ts";
+import { pairTools } from "./pair-tool.ts";
 
 const KEY = "k".repeat(48);
 const NOW = Date.parse("2026-12-05T04:00:00Z");

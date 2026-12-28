@@ -1,22 +1,23 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type OnboardDependencies } from "../onboard.ts";
-import type { Check } from "../doctor/rows/check-row.types.ts";
-import { diagnose } from "../doctor/diagnose.ts";
-import type { DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
-import type { ShellReading } from "../shell-command/shell-command.types.ts";
-import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import { editHostFile } from "../doctor/doctor-repair.ts";
-import type { RepairSeams } from "../doctor/doctor-repair.types.ts";
-import { parseProjectDeclaration } from "../../project/project-config.ts";
-import { editProjectDeclaration } from "../../ticket-mode/settings-view/settings-edit.ts";
+
 import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";
+import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
+import { parseProjectDeclaration } from "../../project/project-config.ts";
+import { editProjectDeclaration } from "../../ticket-mode/settings-view/settings-edit.ts";
+import { diagnose } from "../doctor/diagnose.ts";
+import type { DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
+import { editHostFile } from "../doctor/doctor-repair.ts";
+import type { RepairSeams } from "../doctor/doctor-repair.types.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
+import { type OnboardDependencies } from "../onboard.ts";
 import { PromptCancelled } from "../prompts.ts";
 import type { Prompts } from "../prompts.types.ts";
+import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { DiagnoseRun, GraphqlOf, GreenPart, HomeOf, NewTrackerTeamOptions, ProjectMachineParts, RealDoctorParts } from "./onboard-doctor-fixture.types.ts";
-import { KEY, PEM, pluginWorld, BROWSERS_READY, linearKnowsTheKey, hostOf, onboardWorld, NO_PROMPTS, STACK_LISTED } from "./onboard-world-fixture.ts";
+import { BROWSERS_READY, hostOf, KEY, linearKnowsTheKey, NO_PROMPTS, onboardWorld, PEM, pluginWorld, STACK_LISTED } from "./onboard-world-fixture.ts";
 
 export const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"];
 
@@ -27,7 +28,7 @@ export const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"
  * which is what the running board has read. `machine` answers what else the doctor and its repairs see of the machine at `home`.
  */
 export function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse, machine = () => ({}) }: NewTrackerTeamOptions) {
-  const world = stubLinear({ teams: [team], ...(refuse === undefined ? {} : { refuse }) });
+  const world = stubLinear({ teams: [team], ...(refuse !== undefined && { refuse }) });
   const offered: string[] = [];
   let home = "";
   const rows: Check[][] = [];

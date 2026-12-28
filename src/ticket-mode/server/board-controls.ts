@@ -2,19 +2,20 @@
  * The POST routes a person uses to control the board: the terminal's pairing code, publish, pause, the queue's cap, and a fix counted by hand.
  */
 import { homedir } from "node:os";
+
 import { readOrNull } from "../../install/paths.ts";
 import { localTerminalPort } from "../../install/terminal.ts";
-import { mintTerminalCode } from "../remote-access/terminal-pair.ts";
-import { countFix, interventionsView } from "../queue/interventions.ts";
-import { queuePublish, setMax, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
-import { queueView } from "../queue-view/queue-view.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
+import { countFix, interventionsView } from "../queue/interventions.ts";
 import type { InterventionsView } from "../queue/interventions.types.ts";
+import { pauseQueue, queuePublish, resumeQueue,setMax } from "../queue/queue-transitions.ts";
+import { queueView } from "../queue-view/queue-view.ts";
+import { mintTerminalCode } from "../remote-access/terminal-pair.ts";
 import type { Board } from "./board-types.types.ts";
 
 /** How long herdr web ui may take to mint a terminal pairing code before the link goes out plain (A11-93). */
-const TERMINAL_PAIR_MS = 5_000;
+const TERMINAL_PAIR_MS = 5000;
 
 /**
  * The terminal's pairing code (A11-93): minted here, on the terminal's own machine, and handed to the page's service only for a paired browser that follows a worker link.

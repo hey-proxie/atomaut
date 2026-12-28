@@ -2,16 +2,17 @@
  * Requirements derived from a file's import closure: which readers an entry reaches, and the single-node invocation shape.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { classifyCommand, acceptanceReport, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+
+import { acceptanceReport, classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { closureRequirementMessage, deriveClosureRequirements, unmetClosureRequirements, unmetScriptRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { singleNodeInvocation } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { deriveClosureRequirements, closureRequirementMessage, unmetClosureRequirements, unmetScriptRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, WITH_TOKEN, spawnLineOf, syntheticBoardDocument } from "./acceptance-commands-fixture.ts";
+import { BOARD_STYLE_FIXTURE, spawnLineOf, spell, startFixtureProject, syntheticBoardDocument,WITH_TOKEN } from "./acceptance-commands-fixture.ts";
 import type { ImportLineWriter, ToolReachEntries } from "./closure-requirements.types.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);

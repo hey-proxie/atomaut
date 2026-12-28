@@ -1,17 +1,18 @@
 /** HEY-348: a change of the Decisions the board could start no round for queued nothing, so its pull request merged and nothing said the decision was not met. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { syncBoardFiling } from "../board-filing/sweep.ts";
-import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
+import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { syncPullMerges } from "../pull-merges/sweep.ts";
+import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { decisionsRound } from "../queue/queue-decisions.ts";
-import { dismiss, enqueue, find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { dismiss, enqueue, type Entry, find, type Queue,replace } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
 import { rechoose } from "../queue/queue-rechoose.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";

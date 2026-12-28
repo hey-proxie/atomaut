@@ -1,14 +1,14 @@
 /**
  * Runs the body's CI reports, the leak check and the verify stamp a ready pull request needs, before anything is sent.
  */
-import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
-import type { BodyCheck, CheckBodyOptions, VerifyStampStepInput } from "./body-check-and-verify-stamp.types.ts";
-import { flagAfter } from "./invocation-arguments.ts";
 import { acceptanceSourceOf, runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { sectionsTextOf } from "../specs/acceptance-file.ts";
 import { leakRefusalReason } from "../lib/leak-patterns.ts";
+import { sectionsTextOf } from "../specs/acceptance-file.ts";
 import { VERIFY_STATE, verifyRefusalLine } from "../specs/verify-stamp.ts";
+import type { BodyCheck, CheckBodyOptions, VerifyStampStepInput } from "./body-check-and-verify-stamp.types.ts";
+import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
+import { flagAfter } from "./invocation-arguments.ts";
 
 /**
  * THE CHECK -- every report CI's acceptance job runs over a body (`CI_BODY_REPORTS`: Acceptance, Closes, `Mutation:`,

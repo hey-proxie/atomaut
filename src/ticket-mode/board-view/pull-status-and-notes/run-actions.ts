@@ -4,8 +4,8 @@ import { isCompletedWithPartialOpen } from "../pull-settled.ts";
 import { CONCLUDED, openPulls, RESULT_KINDS, type ViewEntry } from "../view-types-and-filters.ts";
 import { isBeingPublished } from "./publish-state.ts";
 import type { ViewPublish } from "./publish-state.types.ts";
-import { isHeldOnFiles, isTalking, isUnblockedByTicket, workStatus } from "./status-and-holds.ts";
 import type { RunAction } from "./run-actions.types.ts";
+import { isHeldOnFiles, isTalking, isUnblockedByTicket, workStatus } from "./status-and-holds.ts";
 
 
 /** Why a person presses Start anyway, shown as its tooltip: the run starts beside the run that holds a path it shares, and the two may conflict on it. */

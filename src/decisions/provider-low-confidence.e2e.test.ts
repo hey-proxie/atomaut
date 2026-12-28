@@ -6,12 +6,13 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const HOUR = 3_600_000;
-const SCRIPT = new URL("./provider-low-confidence.ts", import.meta.url).pathname;
+const SCRIPT = new URL("provider-low-confidence.ts", import.meta.url).pathname;
 
 /** `total` decisions of the routing use's `question`, `held` of them held back by the floor. */
 function decisions(question: string, total: number, held: number) {

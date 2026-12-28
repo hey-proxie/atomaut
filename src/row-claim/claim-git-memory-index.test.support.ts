@@ -3,11 +3,12 @@
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { realLocation } from "../lib/git/real-location.ts";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { realLocation } from "../lib/git/real-location.ts";
+import type { Files, StagedPath } from "./claim-git-memory-index.test.support.types.ts";
 import { filesAt, filesUnder, flagless, headSha, lines } from "./claim-git-memory-state.test.support.ts";
 import type { State } from "./claim-git-memory-state.test.support.types.ts";
-import type { Files, StagedPath } from "./claim-git-memory-index.test.support.types.ts";
 
 /** `add -A`, and `add <path>...`, which also resolves a path a stopped merge left. Takes `state`, `folder`, `commandArguments`. */
 export function add(state: State, folder: string, commandArguments: string[]): string {

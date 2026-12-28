@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { realExecAsync } from "../../src/plugins/real-seams.ts";
 import { REPO } from "../../src/project/project-identity.ts";

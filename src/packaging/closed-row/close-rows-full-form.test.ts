@@ -4,10 +4,10 @@
  * The host default is set only when that file exists, since a CI runner has no primary checkout and a missing host path throws at import.
  * The project's CI copies only `src`, so the pull request template is absent there, and the template test skips with a message instead of passing silently.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const SRC = dirname(fileURLToPath(import.meta.url));

@@ -1,18 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { overlapStackOf } from "../board-view/overlap-stack.ts";
-import { stackNote, stackedOn, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { keysWithStackAbove, stackedOnItNote } from "../board-view/stack-wait.ts";
+import { stackedOn, stackNote, waitNote } from "../board-view/pull-status-and-notes.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
-import { nextStarts } from "../queue-store/queue.ts";
-import { dropSettledOverlapStacks } from "../queue/queue-overlap-stack.ts";
+import { keysWithStackAbove, stackedOnItNote } from "../board-view/stack-wait.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { dropSettledOverlapStacks } from "../queue/queue-overlap-stack.ts";
+import { nextStarts } from "../queue-store/queue.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { briefText } from "../worker-files/worker-files.ts";
 import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
 import { regionClaimsOf } from "./region-claims.ts";
-import { briefText } from "../worker-files/worker-files.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;

@@ -2,10 +2,11 @@
  * The pre-PR review gate: which tool call is the configured review or a commit, and the push or pull request that is refused until the review has run.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, prReviewEvent } from "../hook.ts";
 

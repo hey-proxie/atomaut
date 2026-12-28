@@ -27,7 +27,7 @@ export const SHAPE_RULES = {
   innerSandbox: /apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap"|profile="locale" .*comm="locale" family="unix" .*peer="(unpriv_)?bwrap")/,
   keptReport: /^refused \d+ (path\(s\), each with its reason|(HELD |DIRTY )?worktree\(s\))/,
   pruneUnit: /-(tmp|worktree)-prune\.service$/,
-  keptPath: /^  (\/|\.\.\.and \d)/,
+  keptPath: /^ {2}(\/|\.\.\.and \d)/,
   testUnit: /-frozen-pages-test-\d+/,
   runScope: /^agent-org-run-.*\.scope$/,
   breakCheckScope: /(^atomaut-break-check-.*|-cmd-\d+-break-check)\.scope$/,
@@ -45,7 +45,7 @@ export const SHAPE_RULES = {
   vectorQuiet: /^\S+Z +(INFO|DEBUG|TRACE) /,
   vectorLastCursor: /^\S+Z +ERROR .*: Invalid record from journald, discarding\. .* text=-- cursor: /,
   updateUnit: /-auto-update\.service$/,
-  printedDiff: /^atomaut update:   \/\S+: [+-]( |$)/,
+  printedDiff: /^atomaut update: {3}\/\S+: [+-]( |$)/,
   instanceUnit: /-instance\.service$/,
   typedText: /^ticket:serve: (board|operator): \S+ pane \S+: typed (text|keys|choice) /,
   processFailed: /^ticket:serve: \S+: its process \S+: failed( |$)/,
@@ -70,7 +70,7 @@ export const KILL_RULES = {
 } as const;
 
 /** How long after the kernel names a cgroup its kill lines are still of that cgroup, as Vector's `memory_kill_episodes` waits. They follow at once, and the kernel leaves the naming line out when kills come fast, so it is short. */
-export const KILL_WINDOW_MS = 1_000;
+export const KILL_WINDOW_MS = 1000;
 
 /** What the `line` of `unit` says of a kernel's kill for a cgroup's memory: that it names the cgroup, or that a process was killed. Null for any other line. PURE. */
 export function memoryKillOf(unit: string, line: string): MemoryKill | null {

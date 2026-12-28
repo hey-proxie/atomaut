@@ -42,10 +42,10 @@
 
 import { readAgents } from "../agents/herdr-agents.ts";
 import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat/seat-session.ts";
+import { spokenPersona } from "./answers/spoken.ts";
+import type { AttemptResult, CapturedRun, CapturedStderr, ConverseCapabilities, ConverseOptions, ConverseStateFields, Delivery, DispatchResult, HeardFrom, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, ProvenanceOptions, QueuePort,Route, SeatSession, SentRoute, SubmitVerdict, TellResult, Timing, TypeOrQueueFields, WriteCallback } from "./converse.types.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger/ledger.ts";
-import { spokenPersona } from "./answers/spoken.ts";
-import type { Delivery, Route, SentRoute, Timing, AttemptResult, CapturedStderr, ConverseCapabilities, ConverseOptions, ConverseStateFields, DispatchResult, HeardFrom, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, ProvenanceOptions, SeatSession, SubmitVerdict, TellResult, TypeOrQueueFields, WriteCallback, CapturedRun, QueuePort } from "./converse.types.ts";
 
 /** The session a chat message is queued for. Changing it is changing decision 2(b). */
 export const RECIPIENT = "liaison";
@@ -435,5 +435,5 @@ export async function realQueue(seatSession: SeatSession = homeSeatSession): Pro
 export function inHostSession<Order extends HerdrOrder, Answer>(
   promptOrQueue: OrderPrompt<Order, Answer>, { seatSession, liaisonRoot }: HostSession,
 ): OrderPrompt<Order, Answer> {
-  return (order) => promptOrQueue({ session: seatSession(), ...(liaisonRoot !== undefined && order.label === RECIPIENT ? { contextRoot: liaisonRoot } : {}), ...order });
+  return (order) => promptOrQueue({ session: seatSession(), ...(liaisonRoot !== undefined && order.label === RECIPIENT && { contextRoot: liaisonRoot }), ...order });
 }

@@ -6,6 +6,7 @@
  */
 import { realpathSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, relative, sep } from "node:path";
+
 import { DATA_FOLDERS } from "./data-folders.ts";
 import type { SearchHost } from "./wide-search.types.ts";
 

@@ -1,12 +1,14 @@
 /**
  * HEY-84 through the command: it reads the ticket settings of this machine and turns the hold on. The hold itself is `src/packaging/prune-worktrees/prune-worktrees-ticket-hold.test.ts`.
  */
+import { ageTree, buildPrimary, git, runCliAs } from "./prune-worktrees-e2e-fixture.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { ageTree, buildPrimary, git, runCliAs } from "./prune-worktrees-e2e-fixture.ts";
 
 test("the command turns the hold on: its listing keeps an unsettled ticket's idle tree", () => {
   const { root: primary } = buildPrimary();

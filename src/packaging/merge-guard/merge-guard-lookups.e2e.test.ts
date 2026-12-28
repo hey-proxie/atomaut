@@ -1,6 +1,7 @@
 /** #455: the branch tip, asked of the real `git`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { lookupBranchTip } from "../../merge-guard/lookups.ts";
 
 test("lookupBranchTip reads the real tip of a real branch in this repo", () => {

@@ -1,10 +1,10 @@
 /**
  * The fixtures the own-PR health rule's tests share: the fake world, the rows and pull requests put in it, and the head commits and disputes the review tests name.
  */
-import type { DependencyLog, HeldRowOptions, PullOverrides } from "./own-pr-health-fixture.types.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { type FakeRow,fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import type { DependencyLog, HeldRowOptions, PullOverrides } from "./own-pr-health-fixture.types.ts";
 
 const unreached = (): string => { throw new Error("a run was made: the code host's rows answer from the world, not from a `gh`"); };
 
@@ -15,7 +15,7 @@ export type World = ReturnType<typeof fakeWorld>;
  * @param world the fake world the lookups answer from
  * @param log receives what a lookup says it could not read, when given
  */
-export const dependenciesOf = (world: World, log?: DependencyLog) => ({ run: unreached, repo: world.repo, ...(log === undefined ? {} : { log }) });
+export const dependenciesOf = (world: World, log?: DependencyLog) => ({ run: unreached, repo: world.repo, ...(log !== undefined && { log }) });
 
 /** The Region a held row declares one file under. */
 export const HELD_BODY = "## Region\n\n```\nscripts/held.mjs\n```\n";
@@ -41,7 +41,7 @@ export const inBuild = { number: 989, declaresPaths: true, subIssues: 0, closing
 export function pullOf(world: World, number: number, over: PullOverrides = {}): void {
   const { state = "OPEN", closes = [], ...rest } = over;
   world.pulls.set(number, { number, body: "", headRefName: `branch-${number}`, labels: [], isDraft: false, armed: false, merged: state === "MERGED", mergedAt: state === "MERGED" ? "2026-09-23T00:00:00Z" : null, createdAt: "2026-09-01T00:00:00Z", comments: [],
-    ...(state === "CLOSED" ? { closedAt: "2026-09-23T00:00:00Z" } : {}), closes: closes.map((row) => ({ number: row, labels: [] })), ...rest });
+    ...((state === "CLOSED") && { closedAt: "2026-09-23T00:00:00Z" }), closes: closes.map((row) => ({ number: row, labels: [] })), ...rest });
 }
 /** The fake code host in place, and its world. */
 export function fakeWorld() {

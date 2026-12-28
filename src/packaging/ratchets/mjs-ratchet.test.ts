@@ -2,12 +2,14 @@
  * The count of `.js`/`.mjs`/`.cjs` source files can only go down: a new file is `.ts`, and a `.ts` reaches the host by the route ADR 0043 sets, so no rise rule needs editing.
  * These are the controls of the check, over scratch trees. The real tree is judged in `mjs-ratchet.e2e.test.ts`, which lists it with git.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { BASELINE_FILE, checkMjsRatchet, type Baseline } from "@hey-proxie/toolchain/mjs-ratchet";
+import { test } from "node:test";
+
+import { type Baseline,BASELINE_FILE, checkMjsRatchet } from "@hey-proxie/toolchain/mjs-ratchet";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ScratchTreeInputs } from "./mjs-ratchet.types.ts";
 

@@ -1,10 +1,10 @@
 /**
  * TEST SUPPORT: the questions of `WorktreeGit`, answered from the in-memory data.
  */
-import { MAIN, ancestorsOf, filesAt, headOf, isIgnoredByRules, standingTree, isUnlinked } from "./worktree-git-memory-state.ts";
+import type { LineChanges, MemoryState,MemoryTree, RepositoryReads, TreeReads } from "./index.types.ts";
 import type { MergeStatus } from "./worktree-git.ts";
-import type { LineChanges, RepositoryReads, TreeReads, MemoryTree, MemoryState } from "./index.types.ts";
 import type { TreeRead } from "./worktree-git-memory-reads.types.ts";
+import { ancestorsOf, filesAt, headOf, isIgnoredByRules, isUnlinked,MAIN, standingTree } from "./worktree-git-memory-state.ts";
 
 export function memoryReads(state: MemoryState): RepositoryReads & TreeReads {
   return { ...repositoryReads(state), ...registerReads(state), ...statusReads(state), ...headReads(state) };

@@ -6,14 +6,14 @@ import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, PASSED_SEAT_ABSENT, RECIPIENT } from "../converse.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
-import { measure } from "./measure-program.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
-import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, createRecorder, judge, judgeWaiting, main, readState, selftestDue, selftestPaths, sendSelftest, tickSelftest, isMessagingChange, worthAChild } from "./selftest.ts";
-import type { FakePortOptions, SeatLabel, TypedLine, QueueLoad } from "./selftest.types.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
+import { measure } from "./measure-program.ts";
 import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, scratch, START, take, WORKING } from "./selftest.test.support.ts";
+import { createRecorder, isMessagingChange, judge, judgeWaiting, main, readState, RETRY_AFTER_MS, selftestDue, selftestPaths, sendSelftest, TAKEN_WITHIN_MS, tickSelftest, worthAChild } from "./selftest.ts";
+import type { FakePortOptions, QueueLoad,SeatLabel, TypedLine } from "./selftest.types.ts";
 
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -210,7 +210,7 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
   });
 
   test("the source imports no provider and never calls fetch (the positive control is that it DOES import the converse module it drives)", () => {
-    const source = readFileSync(fileURLToPath(new URL("./selftest.ts", import.meta.url)), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
+    const source = readFileSync(fileURLToPath(new URL("selftest.ts", import.meta.url)), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
     assert.match(source, /from "\.\.\/converse\.ts"/);
     assert.doesNotMatch(source, /providers\/|\bfetch\s*\(|telegram/i);
   });

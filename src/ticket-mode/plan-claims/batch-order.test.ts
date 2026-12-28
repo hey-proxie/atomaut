@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { mergeWaits, parseOrder, unknownRepos } from "./batch-order.ts";
 import type { Order } from "./batch-order.types.ts";
 

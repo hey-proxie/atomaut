@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf, CALL_MS } from "../board/board-client.ts";
-import { CONCISE_BYTES, DETAIL_BYTES } from "../cap.ts";
 import { fakeBoard, serveFakeBoard } from "../board/fake-board.test.support.ts";
-import { pullTools, REVIEW_CALL_MS } from "./pull-tools.ts";
-import { boardTools } from "../server.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
-import type { CloseWorld, DetailRecord, EditedFlag, FailuresDetail, PullCallResult, PullDetailAnswer } from "./pull-tools.types.ts";
+import { CONCISE_BYTES, DETAIL_BYTES } from "../cap.ts";
+import { boardTools } from "../server.ts";
 import type { SchemaWithRequired } from "../tool-arguments.types.ts";
+import { pullTools, REVIEW_CALL_MS } from "./pull-tools.ts";
+import type { CloseWorld, DetailRecord, EditedFlag, FailuresDetail, PullCallResult, PullDetailAnswer } from "./pull-tools.types.ts";
 
 const KEY = "k".repeat(48);
 const NOW = new Date(2026, 11, 4, 12).getTime();
@@ -197,7 +198,7 @@ async function reviewCall(commandArguments: Record<string, unknown>, routes: Rou
 }
 
 testEach("HEY-5: review without confirm: true sends the board nothing", [{ name: "none", confirm: undefined }, { name: "false", confirm: false }, { name: "a string", confirm: "true" }], async ({ confirm }) => {
-  const answer = await reviewCall({ pull: "lab#7", restart: true, ...(confirm === undefined ? {} : { confirm }) });
+  const answer = await reviewCall({ pull: "lab#7", restart: true, ...(confirm !== undefined && { confirm }) });
   assert.equal(answer.isError, true);
   assert.deepEqual(answer.calls, []);
 });

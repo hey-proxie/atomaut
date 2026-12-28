@@ -1,16 +1,17 @@
 /**
  * HEY-471: a dialog the board cannot classify that says Claude Code will block the request by itself is left to do so, until a minute after the time it names. Nothing is ever pressed in it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { boardLogOf } from "../board-log/board-log-capture.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
+import { ASK_USER, BOX } from "../pane-screen/safety-prompt-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { ASK_USER, BOX } from "../pane-screen/safety-prompt-fixture.ts";
 import { isHeldForPass } from "./pool-dialog-restart.ts";
-import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 
 const KEY = "NBF-1";
 const START = 1_000_000;

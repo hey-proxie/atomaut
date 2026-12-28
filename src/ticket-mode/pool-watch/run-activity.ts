@@ -5,9 +5,10 @@
  */
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+
 import { transcriptOf } from "../claude-account/allowance.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /**
  * The time of the newest transcript of the run `entry`, in ms, or null when there is none to read.

@@ -6,50 +6,49 @@
  * It never reads `mergeStateStatus`, which cannot tell a passed check from one that never ran, and `merge-guard.test.ts` asserts that it does not.
  * The shared modules (`reason-kind.ts`, `lookups.ts`, `reconciliation.ts`) are not split per rule, since that would state each fact twice.
  */
-import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { REPO } from "../project/project-identity.ts";
-
-import { delegates } from "../plugins/rows.ts";
-import type { ArmedPrNumber, MergeFacts, MergeOutcomeReport, MergeReadiness, ReadinessFacts } from "./merge-guard.types.ts";
+import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { factOf, isUnreadable } from "../lib/unreadable.ts";
-import { lookup, lookupRequiredContexts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues,
-  lookupApprovalFacts }
-  from "../merge-guard/lookups.ts";
-import { baseReason } from "../merge-guard/base-rule.ts";
-import { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
-import { checkReasons } from "../merge-guard/checks-rule.ts";
-import { stalenessReason } from "../merge-guard/staleness-rule.ts";
 import { ancestryReason } from "../merge-guard/ancestry-rule.ts";
-import {
-  closingClaimReasons, applyAllowClaimedClose,
-} from "../merge-guard/claimed-row-rule.ts";
-import { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
 import { approvalHeadReasons } from "../merge-guard/approval-head-rule.ts";
-import { racesAnArmedMerge, lookupArmedPrStatus } from "../merge-guard/armed-race-rule.ts";
+import { lookupArmedPrStatus,racesAnArmedMerge } from "../merge-guard/armed-race-rule.ts";
+import { baseReason } from "../merge-guard/base-rule.ts";
+import { checkReasons } from "../merge-guard/checks-rule.ts";
 import {
-  appendJsonl, verdictLogPath, agreementLogPath, recordVerdict, latestVerdictFor,
+applyAllowClaimedClose,
+  closingClaimReasons, } from "../merge-guard/claimed-row-rule.ts";
+import { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
+import { lookup,   lookupApprovalFacts,lookupBranchTip, lookupCheckRuns, lookupClosingIssues,
+lookupRequiredContexts }
+  from "../merge-guard/lookups.ts";
+import { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
+import {
+agreementLogPath,   appendJsonl, latestVerdictFor,
   realOutcomeFor, reconcile,
-} from "../merge-guard/reconciliation.ts";
+recordVerdict, verdictLogPath, } from "../merge-guard/reconciliation.ts";
+import { stalenessReason } from "../merge-guard/staleness-rule.ts";
+import { delegates } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import type { ArmedPrNumber, MergeFacts, MergeOutcomeReport, MergeReadiness, ReadinessFacts } from "./merge-guard.types.ts";
 
 const reads = delegates("pullForCiGate", "pullForGuard", "mainTipDateOf", "behindByOf", "pullOutcomeOf");
 
-export { reasonKind } from "../merge-guard/reason-kind.ts";
-export { gh, lookup, lookupRequiredContexts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues, lookupApprovalFacts } from "../merge-guard/lookups.ts";
-export { baseReason } from "../merge-guard/base-rule.ts";
-export { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
-export { SATISFIED, checkReasons } from "../merge-guard/checks-rule.ts";
-export { stalenessReason } from "../merge-guard/staleness-rule.ts";
 export { ancestryReason } from "../merge-guard/ancestry-rule.ts";
-export { closingClaimReasons, claimedCloseCoveredBy } from "../merge-guard/claimed-row-rule.ts";
-export { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
 export { approvalHeadReasons } from "../merge-guard/approval-head-rule.ts";
-export { racesAnArmedMerge, lookupArmedPrStatus } from "../merge-guard/armed-race-rule.ts";
-export { appendJsonl, gitCommonDirectory, verdictLogPath, agreementLogPath, recordVerdict, latestVerdictFor, realOutcomeFor, reconcile } from "../merge-guard/reconciliation.ts";
+export { lookupArmedPrStatus,racesAnArmedMerge } from "../merge-guard/armed-race-rule.ts";
+export { baseReason } from "../merge-guard/base-rule.ts";
+export { checkReasons,SATISFIED } from "../merge-guard/checks-rule.ts";
+export { claimedCloseCoveredBy,closingClaimReasons } from "../merge-guard/claimed-row-rule.ts";
+export { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
+export { gh, lookup, lookupApprovalFacts,lookupBranchTip, lookupCheckRuns, lookupClosingIssues, lookupRequiredContexts } from "../merge-guard/lookups.ts";
+export { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
+export { reasonKind } from "../merge-guard/reason-kind.ts";
+export { agreementLogPath, appendJsonl, gitCommonDirectory, latestVerdictFor, realOutcomeFor, reconcile,recordVerdict, verdictLogPath } from "../merge-guard/reconciliation.ts";
+export { stalenessReason } from "../merge-guard/staleness-rule.ts";
 
 import {
-  EXIT, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict,
-} from "../merge-guard/safety-verdict.ts";
-export { testsFirstOf, testsFirstFlagOf, readTestsFirstFlag, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict } from "../merge-guard/safety-verdict.ts";
+  EXIT, lookupTestsFirstFacts, mergeSafetyVerdict,
+testsFirstEditReasons, } from "../merge-guard/safety-verdict.ts";
+export { closedRowsOf, lookupTestsFirstFacts, mergeSafetyVerdict,readTestsFirstFlag, testsFirstEditReasons, testsFirstFlagOf, testsFirstOf } from "../merge-guard/safety-verdict.ts";
 export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 
 const USAGE = "Usage: node packages/agent-org/src/commands/pulls/merge-guard-cli.ts <pr-number> [--session=<name>] [--allow-claimed-close=<name>]\n"

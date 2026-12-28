@@ -12,9 +12,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
-import { acquireLock, ListenerLockHeld, main, processStart, EXIT } from "../../src/messaging/listen-program.ts";
 import { createInbound } from "../../src/messaging/inbound.ts";
 import { createLedger, readLedgerLines } from "../../src/messaging/ledger/ledger.ts";
+import { acquireLock, EXIT,ListenerLockHeld, main, processStart } from "../../src/messaging/listen-program.ts";
 import { createOffsetStore } from "../../src/messaging/offsets.ts";
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
@@ -22,9 +22,9 @@ import {
   ALLOWED_UPDATES, BACKOFF_CEILING_MS, BACKOFF_INITIAL_MS, createTelegramPollingProvider as create, LONG_POLL_SECONDS, nextBackoff,
   nextCursor, PollConflictError, runListener,
 } from "./poll.ts";
+import type { HarnessFiles, ListenerSetup, MainHarnessOptions, MainRunnerSetup, PressOptions, RunEnvironment, RunOptions, SignalInit } from "./poll.types.ts";
 import { CHAIRMAN, fakeTelegram, freshDirectory, reply, TOKEN, update } from "./poll-fixture.ts";
 import type { Request } from "./poll-fixture.types.ts";
-import type { HarnessFiles, ListenerSetup, MainHarnessOptions, MainRunnerSetup, PressOptions, RunEnvironment, RunOptions, SignalInit } from "./poll.types.ts";
 
 /**
  * The polling provider, given the core's `redactingFetch` that a plugin receives in `deps.messaging`.
@@ -33,8 +33,8 @@ import type { HarnessFiles, ListenerSetup, MainHarnessOptions, MainRunnerSetup, 
 const createTelegramPollingProvider = (options: Omit<Parameters<typeof create>[0], "redactingFetch">) => create({ ...options, redactingFetch });
 
 const STRANGER = 9001;
-const GROUP_ID = -1001234;
-const CHANNEL_ID = -1005678;
+const GROUP_ID = -1_001_234;
+const CHANNEL_ID = -1_005_678;
 const MS = 1000;
 const PASSWORD_LINE = "password: hunter2";
 /**

@@ -1,7 +1,7 @@
 import { FoldChevron, StatusIcon } from "./icons.tsx";
+import type { FoldButtonProps, SectionHeadProps, SectionProps, SectionsProps } from "./Sections.types.ts";
 import { TicketTree } from "./TicketRow.tsx";
 import { pickableIn } from "./tickets-model.ts";
-import type { FoldButtonProps, SectionHeadProps, SectionProps, SectionsProps } from "./Sections.types.ts";
 import type { Section } from "./tickets-model.types.ts";
 
 /**

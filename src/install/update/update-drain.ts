@@ -1,10 +1,11 @@
 // @ts-check
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { agentOrgHome } from "../paths.ts";
-import { writeAtomic } from "../write-atomic.ts";
+
 import { attempt } from "../../lib/attempt.ts";
+import { agentOrgHome } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";
+import { writeAtomic } from "../write-atomic.ts";
 import type { Drain, DrainRecord } from "./update-drain.types.ts";
 
 /**
@@ -35,7 +36,7 @@ function recordOf(value: unknown): DrainRecord | null {
   const isReadable = typeof target === "string" && isText(since) && isText(deadline) && keys !== null;
   const isRefused = !isReadable || (forcedAt !== undefined && !isText(forcedAt));
   if (isRefused) return null;
-  return { target, since, deadline, stopped: keys, ...(forcedAt === undefined ? {} : { forcedAt }) };
+  return { target, since, deadline, stopped: keys, ...(forcedAt !== undefined && { forcedAt }) };
 }
 
 export const writeDrain = (path: string, record: DrainRecord): void => writeAtomic(path, `${JSON.stringify(record, null, 2)}\n`, 0o644);

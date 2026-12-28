@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { closesVerdictOf } from "../closes-mismatch-check-program.ts";
-import { deliberateRefusalVerdict } from "./deliberate-refusal.ts";
 import { REPO } from "../project/project-identity.ts";
+import { deliberateRefusalVerdict } from "./deliberate-refusal.ts";
 import type { HostFacts } from "./deliberate-refusal-verdict.types.ts";
 
 const BRANCH = "agent/a-pull-request-that-4770";

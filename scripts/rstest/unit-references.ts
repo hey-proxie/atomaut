@@ -4,7 +4,9 @@
  * @module
  */
 import { posix } from "node:path";
+
 import ts from "typescript";
+
 import type { ParentCheck, References } from "./unit-references.types.ts";
 
 const RELATIVE_PATH = /^\.{1,2}\/[^'"`\s${}]+$/;

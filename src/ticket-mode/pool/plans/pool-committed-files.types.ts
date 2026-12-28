@@ -1,4 +1,3 @@
-
 /** Makes a worktree's commits: it is given the worktree's folder. */
 export type WorktreeCommit = (worktree: string) => void;
 

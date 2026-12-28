@@ -5,14 +5,15 @@
  *
  * THE PROCESSES TOUCH NO REAL RUN: their scopes are in a slice of the test's own, outside the runs' slice, and the sample reads that slice alone. Each ends by itself.
  */
-import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess,execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
+import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams, takeSample } from "../host-pressure/sample.ts";
@@ -121,7 +122,7 @@ async function together(context: TestContext, hog?: Hog): Promise<Used> {
   const slice = ownSlice(context);
   const booked = `${RUN_UNIT}-cmd-${Date.now()}1.scope`;
   const scopes: BusyScope[] = [{ slice, unit: booked, count: BOOKED_JOBS, properties: ["-p", `CPUQuota=${BOOKED_JOBS * 100}%`] }];
-  if (hog !== undefined) scopes.push({ slice, unit: hog.unit, count: HOG, ...(hog.properties === undefined ? {} : { properties: hog.properties }) });
+  if (hog !== undefined) scopes.push({ slice, unit: hog.unit, count: HOG, ...(hog.properties !== undefined && { properties: hog.properties }) });
   const directories = await Promise.all(scopes.map((scope) => directoryOf(busy(scope), slice)));
   await hog?.hold?.(join(directories[0]!, ".."), booked);
   await sleep(500);

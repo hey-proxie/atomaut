@@ -1,18 +1,18 @@
 // @ts-check
 /** The comment that lists a finished run's After-merge checks on its ticket (A11-173), posted once. */
 
-import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "../queue/queue-after-merge.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { attempt } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 import { boardGuard } from "../missing-tickets/board.ts";
 import { GONE, isGone, postOnTicket } from "../missing-tickets/post.ts";
-import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { attempt } from "../../lib/attempt.ts";
-import { namedOwner, recordsOfListed, runnerPhrase, type ChecksFile } from "./checks.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "../queue/queue-after-merge.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { type ChecksFile,namedOwner, recordsOfListed, runnerPhrase } from "./checks.ts";
 import { seedListedChecks } from "./sweep.ts";
-import { errorLine } from "../failure-alerts/error-line.ts";
 
 /**
  * List the After-merge checks of each run of `context` that is due them ({@link afterMergeDue}: merged, or with nothing but them left, A11-173, HEY-385): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's

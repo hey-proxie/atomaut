@@ -1,15 +1,16 @@
 /** HEY-443: a verdict written as JSON, as on #2907, is found, and its body is what the door posts. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
-import type { JsonVerdict } from "./verdict-json.types.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
+import { atomicReviewerPort, claiming, ghFor, herdr, verdictFileIn } from "./port-fixture.ts";
 import { isVerdictFileFor } from "./verdict-files.ts";
+import type { JsonVerdict } from "./verdict-json.types.ts";
 import { verdictReader } from "./verdict-reader.ts";
-import { claiming, ghFor, herdr, atomicReviewerPort, verdictFileIn } from "./port-fixture.ts";
 
 const FIXTURE = readFileSync(new URL("../fixtures/verdict-2907.json", import.meta.url), "utf8");
 const WRITTEN = JSON.parse(FIXTURE) as JsonVerdict;

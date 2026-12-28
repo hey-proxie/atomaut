@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { briefText, reviewBriefText } from "../worker-files/worker-files.ts";
@@ -15,7 +16,7 @@ test("A11-261: the rule says to test locally, push once per meaningful change, n
 });
 
 const briefWith = ({ drafts }: BriefOptions = {}): string =>
-  briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { repo: "/work/repo" }, worktreeCommand: "w", prOpenCommand: "p", ...(drafts === undefined ? {} : { drafts }) });
+  briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { repo: "/work/repo" }, worktreeCommand: "w", prOpenCommand: "p", ...(drafts !== undefined && { drafts }) });
 
 test("A11-261: every worker's brief carries the rule, in the step that tells it to commit and push, with drafts on or off", () => {
   const brief = briefWith();
@@ -47,7 +48,7 @@ test("A11-261: a run the board held for its CI spend opens its brief with why an
 
 test("A11-261: a review round the board held for its CI spend says so before the round's own opening", () => {
   const prs = [{ repo: "repo", url: "https://github.com/a/repo/pull/1" }];
-  const round = (held?: string) => reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs, resumed: true, feedback: "New review feedback on x", ...(held === undefined ? {} : { held }) });
+  const round = (held?: string) => reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs, resumed: true, feedback: "New review feedback on x", ...(held !== undefined && { held }) });
   const held = round(REASON);
   assert.ok(held.includes(`## The board held this run\n\n${REASON}.`));
   assert.ok(held.indexOf("The board held this run") < held.indexOf("## The ticket"));

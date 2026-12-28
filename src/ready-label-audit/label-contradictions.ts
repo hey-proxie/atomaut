@@ -1,11 +1,11 @@
 /**
  * The checks that compare the `ready` label with the labels that contradict it: the mutex, hand claims, half-promoted rows, stranded declines and state labels.
  */
-import { READY_LABEL, DECLINED_FROM_READY_LABEL, CLAIM_LABEL, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
-import { BACKLOG_LABEL, SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
-import { fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
+import { CLAIM_LABEL, DECLINED_FROM_READY_LABEL, READY_LABEL, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
+import { BACKLOG_LABEL, BLOCKED_LABEL,SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { LabelledIssue } from "./index.types.ts";
 import type { BothBoardLabelsRow, HandClaim, MutexViolation, StateLabelReport } from "./label-contradictions.types.ts";
+import { fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
 
 /**
  * The labels that mean "not actually pickable" without `ready`, so a row carrying `ready` beside one of them is a contradiction.

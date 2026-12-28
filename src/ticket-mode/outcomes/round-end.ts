@@ -1,13 +1,13 @@
 // @ts-check
 
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { outcomeRecordOf } from "./outcome-record.ts";
-import type { OutcomeRound, OutcomeRun, OutcomeSubject } from "./index.types.ts";
-import { batchShare, inputOutputOf, roundTokens } from "./round-tokens.ts";
-import type { TranscriptRead } from "./index.types.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { OutcomeRound, OutcomeRun, OutcomeSubject } from "./index.types.ts";
+import type { TranscriptRead } from "./index.types.ts";
+import { outcomeRecordOf } from "./outcome-record.ts";
 import type { RoundEnd, RoundEndInput, RoundEndOf, RunOfInput } from "./round-end.types.ts";
+import { batchShare, inputOutputOf, roundTokens } from "./round-tokens.ts";
 
 /**
  * What the end of this round records for each of `members`, by key (A11-430). The round's tokens are the turns its transcript holds since the run's previous round ended; a batch's are split
@@ -46,7 +46,7 @@ function endOf(input: RoundEndOf): RoundEnd {
   const { member, index, count, spent, batch, unread, outcomeOf, pulls, session, now } = input;
   const startedAt = startedAtOf(member);
   const tokens = spent === null || batch === undefined ? spent : batchShare(spent, index, count);
-  const round: OutcomeRound = { startedAt, endedAt: now, outcome: outcomeOf(member.ticket.key), ...(session === undefined ? {} : { session }), ...(unread === null ? {} : { unread }), ...(tokens === null ? {} : { tokens }) };
+  const round: OutcomeRound = { startedAt, endedAt: now, outcome: outcomeOf(member.ticket.key), ...(session !== undefined && { session }), ...(unread !== null && { unread }), ...(tokens !== null && { tokens }) };
   const outcomeRun: OutcomeRun = runOf({ member, round, index, count, batch, now });
   const record = outcomeRecordOf(outcomeSubjectOf(member, pulls), outcomeRun);
   const shown = outcomeRun.rounds.some((each) => each.tokens !== undefined) ? { tokens: inputOutputOf(record.tokens) } : {};
@@ -67,7 +67,7 @@ function runOf({ member, round, index, count, batch, now }: RunOfInput): Outcome
   const before = member.outcomeRun;
   const carried = before === undefined ? {} : withoutKeys(before, "batch");
   return { ...carried, since: before?.since ?? member.ciSince ?? member.startedAt ?? now, rounds: [...(before?.rounds ?? []), round],
-    ...(batch === undefined ? {} : { batch: { id: batch, share: index + 1, of: count } }) };
+    ...(batch !== undefined && { batch: { id: batch, share: index + 1, of: count } }) };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { useState } from "react";
+
 import type { CommandLineProps, Copied, CopiedReporter, CopyButtonProps } from "./CopyButton.types.ts";
 
 const WORDS: Readonly<Record<Copied, string>> = { idle: "Copy", copied: "Copied", failed: "Select the text and copy it" };

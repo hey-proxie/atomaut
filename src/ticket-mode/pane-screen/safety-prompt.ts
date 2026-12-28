@@ -1,6 +1,6 @@
 /** PURE, and a leaf: the dialog reader it builds on imports nothing. */
 import { HINT_LINES, isFrame, OUTPUT_MARK, paneLines, readDialogLines } from "../../sessions/pane-dialog-read.ts";
-import type { PanePrompt, Block, ToolBox, ToolWarningText, BlockState, TakeLine, ToolWarning, TakenNotice } from "./safety-prompt.types.ts";
+import type { Block, BlockState, PanePrompt, TakeLine, TakenNotice,ToolBox, ToolWarning, ToolWarningText } from "./safety-prompt.types.ts";
 
 /** The longest command quoted: a pasted script is cut. */
 const COMMAND_CHARS = 200;
@@ -113,7 +113,7 @@ function unrecognisedPrompt(read: NonNullable<ReturnType<typeof readDialogLines>
     firstLine: (takeNotice(paragraph).rest[0] ?? paragraph[0]).slice(0, FIRST_LINE_CHARS),
     text: [...own, ...dialog.choices].join("\n").slice(0, DIALOG_TEXT_CHARS),
     dialog: [...steadyLines([...above, ...paragraph]), ...dialog.choices].join("\n"),
-    ...(blocksInMs === undefined ? {} : { blocksInMs }),
+    ...(blocksInMs !== undefined && { blocksInMs }),
   };
 }
 
@@ -181,7 +181,7 @@ function promptByText(pane: string): PanePrompt | null {
   const warning = warningByText(above);
   if (warning === undefined) return null;
   const { command = "", agent } = toolBox(blocksOf(above)) ?? {};
-  return { kind: "safety", command, warning, firstLine: lines[asked], ...(agent === undefined ? {} : { agent }) };
+  return { kind: "safety", command, warning, firstLine: lines[asked], ...(agent !== undefined && { agent }) };
 }
 
 /**
@@ -253,7 +253,7 @@ function toolBox(blocks: readonly Block[]): ToolBox | null {
   const last = isInline ? heading : Math.max(closing, heading + 1);
   const command = isInline ? beside : blocks.slice(heading + 1, last + 1).flatMap((block) => block.lines);
   const agent = TOOL_HEADING.exec(blocks[heading].lines[0])?.[1];
-  return { command: squeeze(command), after: blocks.slice(last + 1).flatMap((block) => block.lines), boxed, ...(agent === undefined ? {} : { agent }) };
+  return { command: squeeze(command), after: blocks.slice(last + 1).flatMap((block) => block.lines), boxed, ...(agent !== undefined && { agent }) };
 }
 
 /**

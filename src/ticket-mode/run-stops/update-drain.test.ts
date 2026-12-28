@@ -1,20 +1,21 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { DrainRecord } from "../../install/update/update-drain.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { reasonOf, updateLines } from "../board-view/run-reason.ts";
+import { updateBanner } from "../board-view/update-banner.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { updateNoteOf } from "../pool-start/pool-drain.ts";
+import { recordToolPin, requeueForUpdate } from "../queue/queue-pins.ts";
+import { markStarting } from "../queue/queue-transitions.ts";
+import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import { updateBanner } from "../board-view/update-banner.ts";
-import { reasonOf, updateLines } from "../board-view/run-reason.ts";
-import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
-import { markStarting } from "../queue/queue-transitions.ts";
-import { recordToolPin, requeueForUpdate } from "../queue/queue-pins.ts";
-import type { DrainRecord } from "../../install/update/update-drain.types.ts";
 
 /**
  * 2026-10-21 at `hour:minute` in the viewer's zone, as the banner words a time of day.

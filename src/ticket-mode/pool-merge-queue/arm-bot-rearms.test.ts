@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
-import { type PullFeedback, type QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import { queueNote } from "../board-view/run-reason.ts";
-import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { registryCause } from "../pool-checks/pool-checks.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { answerQueue, MAX_REARMS } from "./pool-merge-queue.ts";
+import { type PullFeedback, type QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
+import { queueNote } from "../board-view/run-reason.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { UnarmedReason, UnarmedRoundCase } from "./arm-bot-rearms.types.ts";
+import { registryCause } from "../pool-checks/pool-checks.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { URL, HEAD, PUSHED, GROUPS, MIDDLEWARE, GATE, STEP, stamped, DRIFT, ETARGET, RUNNER_LOST, removal, failure, feedback, removedFrom, entryWith, NOW, PR, watching, seedQueue, readyPr, needsHuman, afterRound, ARMED, lost, watchedWithLog, finishedRun, noRound, world } from "./merge-queue-fixture.ts";
+import type { UnarmedReason, UnarmedRoundCase } from "./arm-bot-rearms.types.ts";
+import { afterRound, ARMED, DRIFT, entryWith, ETARGET, failure, feedback, finishedRun, GATE, GROUPS, HEAD, lost, MIDDLEWARE, needsHuman, noRound, NOW, PR, PUSHED, readyPr, removal, removedFrom, RUNNER_LOST, seedQueue, stamped, STEP, URL, watchedWithLog, watching, world } from "./merge-queue-fixture.ts";
+import { answerQueue, MAX_REARMS } from "./pool-merge-queue.ts";
 
 const removedRead = (...removals: QueueRemoval[]): PullFeedback => feedback(removedFrom(...removals));
 const read = (over: Partial<PullFeedback>) => feedback(removedFrom(removal(0)), over);
@@ -52,7 +53,7 @@ test("A11-295: at most two re-arms for a head: the third removal starts a round,
   const two = await answerQueue(context, entryWith(one.heads), [{ url: URL, read: removedRead(removal(0), removal(1)) }]);
   assert.deepEqual([one.feedback, two.feedback, one.heads[URL]?.rearms, two.heads[URL]?.rearms, host.stackMerges.requests], [null, null, 1, 2, [ARMED, ARMED]], `${MAX_REARMS} re-arms, no round`);
   const three = await answerQueue(context, entryWith(two.heads), [{ url: URL, read: removedRead(removal(0), removal(1), removal(2)) }]);
-  assert.match(three.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n  npm error code ETARGET$/m, "the third removal starts a worker round, which is shown the install's lines");
+  assert.match(three.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n {2}npm error code ETARGET$/m, "the third removal starts a worker round, which is shown the install's lines");
   assert.match(three.feedback ?? "", /Every job that failed did so before your code ran, and the pull request was removed again after the board asked the arm bot to arm it 2 times\./);
   assert.doesNotMatch(three.feedback ?? "", /push nothing/, "and the pull request is held, so it is not told the board will arm it again");
   assert.deepEqual(host.stackMerges.requests, [ARMED, ARMED], "and the arm bot is not asked a third time");
@@ -185,7 +186,7 @@ test("A11-295: a code host that cannot ask the arm bot keeps the round for a reg
   const plain = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost()] });
   const host = { ...plain.host, requestStackMerge: undefined } as unknown as PoolContext["codeHost"];
   const answer = await answerQueue({ codeHost: host, now: () => 0, settings: { stateDir: temporaryDirectory("merge-queue-") } } as unknown as PoolContext, entryWith(), [{ url: URL, read: removedRead(removal(0)) }]);
-  assert.match(answer.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n  npm error code ETARGET$/m, "as before A11-295: the code's round");
+  assert.match(answer.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n {2}npm error code ETARGET$/m, "as before A11-295: the code's round");
   assert.doesNotMatch(answer.feedback ?? "", /push nothing/, "and it is not told the board will arm the pull request again");
   const asks = world();
   const asksOnce = await answerQueue(asks.ctx, entryWith(), [{ url: URL, read: removedRead(removal(0)) }]);

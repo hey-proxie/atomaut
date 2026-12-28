@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { faultyHerdr, INTERRUPTED_SCREEN, SERVER_GONE } from "./fault-herdr.ts";
 import type { HerdrRefusal } from "./fault-herdr.types.ts";
 

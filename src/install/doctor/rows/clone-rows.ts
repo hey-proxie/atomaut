@@ -3,20 +3,21 @@
  * CHECK AND REPAIR THE REPOSITORY CLONES.
  */
 
+import { isAbsolute } from "node:path";
+
+import type { CurrentName } from "../../../plugins/contracts/code-host.types.ts";
+import type { Repair } from "../../../plugins/manifest.types.ts";
+import { cloneOfDeclared,repositoryOfClone } from "../../../project/declared-clone.ts";
+import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
+import { reviewerInstance,reviewerSeat } from "../../../review/review-attribution.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
+import { isRateLimited } from "../../../ticket-mode/worktree-ready/org-repos.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { withRepair, warned, ok, failed, rateLimitedRow } from "./check-row.ts";
-import type { Check } from "./check-row.types.ts";
-import type { CloneCheckInput, CloneListing, CloneListingReader, DeclaredOrWhy, MissingClone } from "./clone-rows.types.ts";
 import { messageOf } from "../doctor-repair.ts";
 import type { RepairSeams } from "../doctor-repair.types.ts";
-import { repositoryOfClone, cloneOfDeclared } from "../../../project/declared-clone.ts";
-import { reviewerSeat, reviewerInstance } from "../../../review/review-attribution.ts";
-import { isAbsolute } from "node:path";
-import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
-import type { Repair } from "../../../plugins/manifest.types.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
-import type { CurrentName } from "../../../plugins/contracts/code-host.types.ts";
-import { isRateLimited } from "../../../ticket-mode/worktree-ready/org-repos.ts";
+import { failed, ok, rateLimitedRow,warned, withRepair } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
+import type { CloneCheckInput, CloneListing, CloneListingReader, DeclaredOrWhy, MissingClone } from "./clone-rows.types.ts";
 
 /**
  * The repair of a declared repository with no clone (A11-500): cloned beside the others and recorded in `clones`, as the board clones one a plan names when it may. A clone the code host refuses is the account's to grant, so that

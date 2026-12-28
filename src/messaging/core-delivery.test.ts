@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { createLedger } from "./ledger/ledger.ts";
-import { HOUR, MINUTE, START, harness, request, tickAt } from "./core-fixture.ts";
 import type { EventSupplier } from "./core-delivery.types.ts";
+import { harness, HOUR, MINUTE, request, START, tickAt } from "./core-fixture.ts";
+import { createLedger } from "./ledger/ledger.ts";
 
 const release = () => ({ key: "release:example/project@v1.0.0", kind: "release", severity: "info", firstSeenAt: START, text: "project 1.0.0 is out", links: [] });
 const incident = () => ({ key: "incident:trunk-red", kind: "incident", severity: "critical", firstSeenAt: START, text: "main is red", links: [] });

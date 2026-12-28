@@ -2,9 +2,9 @@
 /**
  * module: programs that exist only in memory, for the voice plugin's tests (HEY-70)
  */
+import type { Processes } from "../seams.types.ts";
 import { Started } from "./fake-child.ts";
 import type { FakeOptions } from "./fake-processes.types.ts";
-import type { Processes } from "../seams.types.ts";
 
 /** A player reads its input, plays for `playMs`, and exits 0. `open` exits 0 at once, as it does once LaunchServices has the app. */
 export class FakeProcesses implements Processes {

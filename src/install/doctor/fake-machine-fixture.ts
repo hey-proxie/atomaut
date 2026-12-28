@@ -2,24 +2,25 @@
  * THE FAKE MACHINE the doctor's tests read: every dependency of `diagnose` answered in memory, as a working install answers it.
  */
 
-import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
-import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { diagnose } from "./diagnose.ts";
-import type { ChromiumReport } from "../programs/chromium.types.ts";
+
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import type { Check } from "./rows/check-row.types.ts";
-import { report } from "./report.ts";
+import type { ReviewerHelpers } from "../../plugins/manifest.types.ts";
+import { gateHelpers } from "../../plugins/reviewing-gate.ts";
+import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.types.ts";
+import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
+import { diagnose } from "./diagnose.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
 import type { Answer, ExecOptions, FailedPluginInstall, GraphqlBody, MergeFlow, PluginsAsOptions, RecordedSeams, RepositoryStacks, RowExpectation } from "./fake-machine-fixture.types.ts";
-import type { ReviewerHelpers } from "../../plugins/manifest.types.ts";
-import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.types.ts";
-import assert from "node:assert/strict";
+import { report } from "./report.ts";
+import type { Check } from "./rows/check-row.types.ts";
 
 export const NOW = Date.parse("2026-10-18T10:00:00.000Z");
 /** Where a herdr server runs on a host that has moved it (A11-169): its own service. */
@@ -221,10 +222,10 @@ export function assertRow(checks: Record<string, Check>, name: string, expected:
  */
 export const linesOf = (checks: Check[]): string[] => report(checks).split("\n");
 
-export const web = (ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/p/devswha.herdr-web-ui-1", source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref === null ? {} : { requested_ref: ref }), resolved_commit: "35bf28fa1234567890" } }]);
+export const web = (ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/p/devswha.herdr-web-ui-1", source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref !== null && { requested_ref: ref }), resolved_commit: "35bf28fa1234567890" } }]);
 
 export const newestSeen = (newest: string, failed?: FailedPluginInstall): HerdrStatusFile => ({
-  kind: "status", status: { checkedAt: "2026-10-25T09:50:00.000Z", herdr: { newest: "0.9.5" }, plugins: [{ repo: "devswha/herdr-web-ui", newest, ...(failed === undefined ? {} : { failed }) }] },
+  kind: "status", status: { checkedAt: "2026-10-25T09:50:00.000Z", herdr: { newest: "0.9.5" }, plugins: [{ repo: "devswha/herdr-web-ui", newest, ...(failed !== undefined && { failed }) }] },
 });
 
 export const OLD_ALIAS = { kind: "alias", said: "node ~/old/agent-org/src/bin.ts", launcher: null, copyRoot: "/home/me/old/agent-org", defined: { file: "/home/me/.zshrc", line: 42 }, comparison: { kind: "older", copy: "v0.276.0", installed: "v0.304.1" }, noInstall: false } as const satisfies ShellReading;

@@ -1,23 +1,24 @@
 /**
  * The drift of the installed units as one list: `hostUnitDrift` asks every check and keeps their findings, with the install a held checkout waits for and the project's units directory when it is empty.
  */
-import { rowReviewSkillDrift } from "./row-review-skill.ts";
-import { unclassifiedInLiveTree, projectUnitsDirectoryOf } from "./unit-writes.ts";
-import { missingUnitNodes, missingUnitPrograms } from "./missing-program-findings.ts";
-import { modelEffortDrift, permissionModeDrift } from "./host-settings-drift.ts";
 import { readdirSync } from "node:fs";
-import { LATEST } from "../lib/versions/release-tag.ts";
-import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
-import { installPendingFindings } from "../update-tool-program.ts";
-import { pnpmDrift } from "../host/host-pnpm.ts";
+
 import { codexClientDaemonDrift } from "../agents/codex-drift.ts";
 import { homeHostConfig } from "../host/host-config.ts";
-import { INSTALLED_DIR, REPO_ROOT, isUnit, shippedUnitNames, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { pnpmDrift } from "../host/host-pnpm.ts";
+import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
+import { LATEST } from "../lib/versions/release-tag.ts";
+import { installPendingFindings } from "../update-tool-program.ts";
 import { reviewerDoorDrift } from "./gh-wrapper-and-notes.ts";
-import { codexTrustDrift, defaultSystemctl, failedUnits, hostIdentityDrift, humanLoginOnHost, identityDrift, orphanedUnits, supersededHostScripts, systemdUserAvailable, unitDrift, unitState } from "./host-drift-findings-and-notes.ts";
 import type { Finding } from "./host-drift-findings-and-notes.ts";
-import { unitsWithoutHostEnvironment } from "./unit-host-variable.ts";
+import { codexTrustDrift, defaultSystemctl, failedUnits, hostIdentityDrift, humanLoginOnHost, identityDrift, orphanedUnits, supersededHostScripts, systemdUserAvailable, unitDrift, unitState } from "./host-drift-findings-and-notes.ts";
+import { modelEffortDrift, permissionModeDrift } from "./host-settings-drift.ts";
 import type { EmptyProjectUnitsSeams, HostInstallPendingSeams, HostUnitDriftOptions, NamesOrError, UnitNamePredicate } from "./installed-unit-drift.types.ts";
+import { missingUnitNodes, missingUnitPrograms } from "./missing-program-findings.ts";
+import { rowReviewSkillDrift } from "./row-review-skill.ts";
+import { INSTALLED_DIR, isUnit, REPO_ROOT, shippedUnitNames, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { unitsWithoutHostEnvironment } from "./unit-host-variable.ts";
+import { projectUnitsDirectoryOf,unclassifiedInLiveTree } from "./unit-writes.ts";
 
 /**
  * Every shipped unit's drift, in one call -- what both the CLI and the gate ask for. An empty list on a

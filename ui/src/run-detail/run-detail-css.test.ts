@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { UI_ROOT } from "../../test/site.ts";
 
 const SRC = join(UI_ROOT, "src");

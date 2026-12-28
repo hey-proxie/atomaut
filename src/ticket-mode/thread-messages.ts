@@ -1,9 +1,9 @@
 // @ts-check
 /** Everything here crosses a `postMessage`, which structured-clones it, so it stays plain data with no functions. */
-import type { ReadPaths } from "./read-routes.types.ts";
-import type { BoardSnapshot, Known, KnownCopies } from "./thread-messages.types.ts";
 import type { Json } from "./board-routes/local-http.types.ts";
+import type { ReadPaths } from "./read-routes.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
+import type { BoardSnapshot, Known, KnownCopies } from "./thread-messages.types.ts";
 
 /** The code a request thread exits with when it cannot listen (the port is taken): the instance then refuses to start, and stops at once. */
 export const LISTEN_FAILED = 3;

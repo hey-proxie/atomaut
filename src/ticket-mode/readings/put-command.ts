@@ -9,10 +9,11 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { flagValue, refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { readTicketSettings } from "../settings/settings.ts";
-import { parseReadingText, READINGS_DIRECTORY } from "./reading.ts";
 import type { PutFiles, PutResult, QueueRequest, ReadTextResult } from "./put-command.types.ts";
+import { parseReadingText, READINGS_DIRECTORY } from "./reading.ts";
 
 const USAGE = "usage: reading:put --file=<path to a reading.json>";
 

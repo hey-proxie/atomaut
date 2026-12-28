@@ -1,8 +1,8 @@
 /**
  * Types of `release-world.ts`: the world a test builds its releases in, with git, `tar` and `curl` and the remote that cuts releases.
  */
-import type { Exec } from "../tool-copy/tool-install.types.ts";
 import type { ReleaseServer } from "../fixtures/release-server.types.ts";
+import type { Exec } from "../tool-copy/tool-install.types.ts";
 import type { PublishedUiAsset } from "./release-server-memory.types.ts";
 
 /** The world a test builds its releases in: the programs it runs, and the repositories and servers it makes. */

@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { after, test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { installPreload } from "./place.ts";
-import type { Act, ActLater, Answered, DisposableFolder, LinkCalls, MakeNow, MadeCallback, Preload, RoomReads, StandInGiven } from "./preload.types.ts";
+import type { Act, ActLater, Answered, DisposableFolder, LinkCalls, MadeCallback, MakeNow, Preload, RoomReads, StandInGiven } from "./preload.types.ts";
 
 const state = temporaryDirectory("memory-preload-state-");
 after(() => rmSync(state, { recursive: true, force: true }));

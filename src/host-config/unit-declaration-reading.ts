@@ -4,10 +4,11 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
+import { HostConfigRefusal, parseDeclarationJson, readDeclaration, requiredList, requiredObject, requiredString } from "./declaration-fields.ts";
 import type { ReadDeclarationFile } from "./declaration-fields.types.ts";
 import type { UnitsDeclaration } from "./unit-declaration-reading.types.ts";
-import { HostConfigRefusal, parseDeclarationJson, readDeclaration, requiredList, requiredObject, requiredString } from "./declaration-fields.ts";
 
 /**
  * @param root the project's settings root

@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { followUpRead, followUpWritten, isFollowUpDecided } from "./follow-up.ts";
-import { decideFollowUp } from "./checks.ts";
-import { loadChecks, saveChecks } from "./store.ts";
 import type { ChecksFile } from "./check-record.types.ts";
+import { decideFollowUp } from "./checks.ts";
+import { followUpRead, followUpWritten, isFollowUpDecided } from "./follow-up.ts";
+import { loadChecks, saveChecks } from "./store.ts";
 
 const failed = (id: string, more: object = {}) => ({ id, state: "failed", ...more });
 

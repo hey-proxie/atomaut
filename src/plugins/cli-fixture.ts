@@ -1,13 +1,14 @@
 /** Scratch host files and the plugin a command leaves, shared by the `plugin` command's tests in `cli*.test.ts`. */
-import { after } from "node:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { after } from "node:test";
+
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { runPlugin } from "./cli.ts";
 import type { Outgoing } from "./cli.types.ts";
+import type { Left, OutgoingFactory, OutgoingOf, Place,Run } from "./cli-fixture.types.ts";
 import { buildCatalog } from "./registry.ts";
-import type { Run, Left, OutgoingFactory, OutgoingOf, Place } from "./cli-fixture.types.ts";
 
 export const RUN = "post {prs} into {dir}";
 export const NOTE = "a note the person wrote, which a write keeps";
@@ -65,7 +66,7 @@ export const settingsOf = (text: string) => parseTicketSettings(JSON.parse(text)
 export const TOKEN = join(homedir(), ".config", "agent-org", "telegram-token");
 export const CHAIRMAN = join(homedir(), ".config", "agent-org", "telegram-chairman.json");
 export const MESSAGING = { provider: "telegram", tokenFile: TOKEN, chairmanFile: CHAIRMAN, summary: { at: "08:00" } };
-export const projectOf = (messaging?: Record<string, unknown>) => `${JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 1 } }], code: [{ key: "", repo: "a11ign/agent-org" }], ...(messaging === undefined ? {} : { messaging }) }, null, 2)}\n`;
+export const projectOf = (messaging?: Record<string, unknown>) => `${JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 1 } }], code: [{ key: "", repo: "a11ign/agent-org" }], ...(messaging !== undefined && { messaging }) }, null, 2)}\n`;
 
 /** Re-exported for a held test that still imports it from here; the type lives in cli-fixture.types.ts. */
 export type { Scratch } from "./cli-fixture.types.ts";

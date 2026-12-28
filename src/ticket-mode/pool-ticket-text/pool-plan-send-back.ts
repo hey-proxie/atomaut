@@ -4,16 +4,17 @@
  */
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { levelLine } from "../../lib/text/level-line.ts";
-import { afterMergeLines } from "../brief-text/done-when.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
-import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
+import { afterMergeLines } from "../brief-text/done-when.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { log, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-state.ts";
-import { notSeenWorking } from "../pool-settle/pool-outcome-send-back.ts";
+import { isSameRun, log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
+import { notSeenWorking } from "../pool-settle/pool-outcome-send-back.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { Move } from "./after-merge-move.types.ts";
 import type { FormatRefusal, Round, SentBack } from "./pool-plan-send-back.types.ts";
 

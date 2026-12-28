@@ -1,12 +1,12 @@
 {
   "name": "@agent-org/plugin-linear",
+  "version": "0.0.0",
   "private": true,
+  "description": "Linear as the tracker: tickets are read and written through Linear's GraphQL API with a personal key, and workers read them through Linear's MCP.",
+  "type": "module",
   "engines": {
     "node": ">=24"
   },
-  "version": "0.0.0",
-  "description": "Linear as the tracker: tickets are read and written through Linear's GraphQL API with a personal key, and workers read them through Linear's MCP.",
-  "type": "module",
   "agentOrg": {
     "concern": "tracker",
     "contract": "1.16",
@@ -156,24 +156,66 @@
       ],
       "skills": [],
       "renamedTools": {
-        "mcp__linear__RetrieveEntities": { "as": "mcp__linear__get_issue" },
-        "mcp__linear__DescribeEntityTypes": { "as": "mcp__linear__get_issue" },
-        "mcp__linear__SearchEntities": { "as": "mcp__linear__list_issues" },
-        "mcp__linear__ListIssues": { "as": "mcp__linear__list_issues" },
-        "mcp__linear__QueryIssueActivity": { "as": "mcp__linear__list_comments" },
-        "mcp__linear__ListIssueLabels": { "as": "mcp__linear__list_issue_labels" },
-        "mcp__linear__ListTeams": { "as": "mcp__linear__list_teams" },
-        "mcp__linear__ListProjects": { "as": "mcp__linear__list_projects" },
-        "mcp__linear__ListUsers": { "as": "mcp__linear__list_users" },
-        "mcp__linear__ListCycles": { "as": "mcp__linear__list_cycles" },
-        "mcp__linear__ListDocuments": { "as": "mcp__linear__list_documents" },
-        "mcp__linear__ReadFile": { "as": "mcp__linear__get_attachment" },
-        "mcp__linear__ExtractImages": { "as": "mcp__linear__extract_images" },
-        "mcp__linear__SearchDocumentation": { "as": "mcp__linear__search_documentation" },
-        "mcp__linear__PostComment": { "as": "mcp__linear__save_comment", "only": { "target.type": ["Issue", "Comment"] } },
-        "mcp__linear__CreateIssue": { "as": "mcp__linear__save_issue" },
-        "mcp__linear__PrepareFileUpload": { "as": "mcp__linear__prepare_attachment_upload" },
-        "mcp__linear__CreateAttachmentFromUpload": { "as": "mcp__linear__create_attachment_from_upload" }
+        "mcp__linear__RetrieveEntities": {
+          "as": "mcp__linear__get_issue"
+        },
+        "mcp__linear__DescribeEntityTypes": {
+          "as": "mcp__linear__get_issue"
+        },
+        "mcp__linear__SearchEntities": {
+          "as": "mcp__linear__list_issues"
+        },
+        "mcp__linear__ListIssues": {
+          "as": "mcp__linear__list_issues"
+        },
+        "mcp__linear__QueryIssueActivity": {
+          "as": "mcp__linear__list_comments"
+        },
+        "mcp__linear__ListIssueLabels": {
+          "as": "mcp__linear__list_issue_labels"
+        },
+        "mcp__linear__ListTeams": {
+          "as": "mcp__linear__list_teams"
+        },
+        "mcp__linear__ListProjects": {
+          "as": "mcp__linear__list_projects"
+        },
+        "mcp__linear__ListUsers": {
+          "as": "mcp__linear__list_users"
+        },
+        "mcp__linear__ListCycles": {
+          "as": "mcp__linear__list_cycles"
+        },
+        "mcp__linear__ListDocuments": {
+          "as": "mcp__linear__list_documents"
+        },
+        "mcp__linear__ReadFile": {
+          "as": "mcp__linear__get_attachment"
+        },
+        "mcp__linear__ExtractImages": {
+          "as": "mcp__linear__extract_images"
+        },
+        "mcp__linear__SearchDocumentation": {
+          "as": "mcp__linear__search_documentation"
+        },
+        "mcp__linear__PostComment": {
+          "as": "mcp__linear__save_comment",
+          "only": {
+            "target.type": [
+              "Issue",
+              "Comment"
+            ]
+          }
+        },
+        "mcp__linear__CreateIssue": {
+          "as": "mcp__linear__save_issue"
+        },
+        "mcp__linear__PrepareFileUpload": {
+          "as": "mcp__linear__prepare_attachment_upload"
+        },
+        "mcp__linear__CreateAttachmentFromUpload": {
+          "as": "mcp__linear__create_attachment_from_upload"
+        }
       },
       "writer": {
         "label": "Linear",

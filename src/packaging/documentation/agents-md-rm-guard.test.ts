@@ -1,7 +1,8 @@
 /** HEY-139: an `rm` on a variable path that could be empty stops an unattended run on a safety prompt, so the guard rule is in the worker brief and in the guidance a session outside the board reads. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { STALLING_COMMANDS } from "../../ticket-mode/brief-text/brief-common.ts";
 
 test("HEY-139: AGENTS.md says to guard a variable rm target, and names the warnings the rule prevents", () => {

@@ -1,25 +1,26 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { createBoard } from "../server.ts";
-import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
 import { enqueue, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
-import { MAX_RESULT_CHARS, loadAnswers, resultOf, sessionAnswersPath } from "./session-answers.ts";
+import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
+import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import { loadAnswers, MAX_RESULT_CHARS, resultOf, sessionAnswersPath } from "./session-answers.ts";
 import type { AnswerReply, ErrorBody } from "./session-answers.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 
 const KEY = "a".repeat(48);
 const ASK = "On the person's Mac run `atomaut update` and quote its last line; a pass reads 'installed 0.312.0'";
-const AT = 5_000;
+const AT = 5000;
 const noop = () => {};
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 
@@ -34,7 +35,7 @@ async function assertEndedWaitRefused(ended: Partial<WorkingNote>) {
 /** A queue holding the runs `keys` name, each with `note` as its working note. */
 function queueWith(keys: readonly string[], note: WorkingNote | undefined): Queue {
   const queued = enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 });
-  return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, ...(note === undefined ? {} : { working: note }) })) };
+  return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, ...(note !== undefined && { working: note }) })) };
 }
 
 const waiting = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "needs the Mac", at: AT, waits: [{ kind: "session", ask: ASK }], ...over });
@@ -46,7 +47,7 @@ const waiting = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "ne
  */
 function board(queue: Queue, port = 4747) {
   const directory = temporaryDirectory("session-answers-");
-  const clock = { at: 9_000 };
+  const clock = { at: 9000 };
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: { port } });
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };
@@ -60,7 +61,7 @@ function board(queue: Queue, port = 4747) {
 test("A11-275: the session's answer is recorded for the run's declaration, and finds it again by ticket, ask and the declaration's time", async () => {
   const { answer, answers, dir } = board(queueWith(["A11-1"], waiting()));
   assert.deepEqual(await answer("A11-1", { ask: ASK, result: "  installed 0.312.0\n" }), [200, { key: "A11-1", ask: ASK, result: "installed 0.312.0", run: "at-work" }]);
-  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "installed 0.312.0", answeredAt: 9_000, isUntold: true, escalation: "" }]);
+  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "installed 0.312.0", answeredAt: 9000, isUntold: true, escalation: "" }]);
   assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT, since: AT }), "installed 0.312.0");
   assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT + 1, since: AT + 1 }), null, "an answer given before this run started does not finish its wait");
   assert.equal(resultOf(answers(), ["A11-1"], { ask: `${ASK}!`, at: AT, since: AT }), null);
@@ -84,7 +85,7 @@ test("A11-275: an unknown run is a 404, and a run that is not waiting on exactly
 });
 
 test("A11-275: a wait that has ended is not answered: the worker was woken, and declares it again", async () => {
-  for (const ended of [{ woke: { at: 6_000, why: "late" as const } }, { woke: { at: 6_000, why: "finished" as const } }, { stalled: true }]) {
+  for (const ended of [{ woke: { at: 6000, why: "late" as const } }, { woke: { at: 6000, why: "finished" as const } }, { stalled: true }]) {
     await assertEndedWaitRefused(ended);
   }
 });
@@ -105,7 +106,7 @@ test("A11-275: the same answer again is accepted and changes nothing; a differen
   await answer("A11-1", { ask: ASK, result: "installed 0.312.0" });
   clock.at = 20_000;
   assert.deepEqual(await answer("A11-1", { ask: ASK, result: "installed 0.312.0" }), [200, { key: "A11-1", ask: ASK, result: "installed 0.312.0", run: "at-work" }]);
-  assert.deepEqual(answers().answers.map(({ answeredAt }) => answeredAt), [9_000], "the second post wrote nothing");
+  assert.deepEqual(answers().answers.map(({ answeredAt }) => answeredAt), [9000], "the second post wrote nothing");
   const [status, body] = await answer("A11-1", { ask: ASK, result: "failed" });
   assert.equal(status, 409);
   assert.equal((body as ErrorBody).error, "A11-1 was already answered for that ask");
@@ -117,7 +118,7 @@ test("HEY-282: an ask sent with needs_attention's words in front is recorded as 
   const sent = { ask: `${SESSION_ASK_PREFIX}${ASK}`, result: "ok" };
   assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok", run: "at-work" }]);
   assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok", run: "at-work" }]);
-  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "ok", answeredAt: 9_000, isUntold: true, escalation: "" }]);
+  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "ok", answeredAt: 9000, isUntold: true, escalation: "" }]);
 });
 
 test("HEY-282: an ask declared with those words is matched as it is", async () => {
@@ -141,7 +142,7 @@ test("HEY-405: the reply says whether the run waits now, is at work, or was alre
   };
   assert.equal(await reply(), "waiting");
   const path = sessionAnswersPath(waitingNow.dir);
-  writeFileSync(path, JSON.stringify({ answers: waitingNow.answers().answers.map((record) => ({ ...withoutKeys(record, "isUntold"), toldAt: 9_500 })) }));
+  writeFileSync(path, JSON.stringify({ answers: waitingNow.answers().answers.map((record) => ({ ...withoutKeys(record, "isUntold"), toldAt: 9500 })) }));
   assert.equal(await reply(), "told");
   const atWork = board(queueWith(["A11-1"], waiting()));
   const [, atWorkBody] = await atWork.answer("A11-1", { ask: ASK, result: "ok" });

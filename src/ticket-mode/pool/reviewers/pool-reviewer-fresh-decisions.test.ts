@@ -2,20 +2,21 @@
  * module: a reviewer is briefed with the ticket's Decisions as the tracker holds them now (HEY-207): several sections, added while the run was running, by `add_decision` or by hand in the tracker.
  * Built on `pool-fixture.ts` with a fake tracker as the pool's source and `decisionRoute` writing to it, as the board serves `add_decision`. The run's copy of its ticket is what the reviewer's brief reads.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { boardLogOf } from "../../board-log/board-log-capture.ts";
 import { decisionRoute } from "../../decisions/decision-route.ts";
 import { decisionLanded } from "../../pool-ticket-text/pool-decisions-change.ts";
-import { herdrName } from "../pool.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { ticketTextRead } from "../../queue/queue-held-text.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
+import { ticketTextRead } from "../../queue/queue-held-text.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const MINUTE = 60_000;

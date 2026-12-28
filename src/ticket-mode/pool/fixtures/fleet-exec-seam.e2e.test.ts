@@ -2,22 +2,23 @@
  * module: A11-245, HEY-248 -- the real exec seam of the two fleet reads a wait is made of. The scripts are run, so these start programs; what a wait does with an answer is unit tested in `pool-wait.test.ts` and
  * `pool-wait-lease.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../../board-view/update-banner.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { fleetJobStatusVia, fleetLeasesVia } from "../../wait-on/wait-read.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";
 import type { UntilDone, UntilStep } from "./fleet-exec-seam.e2e.types.ts";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

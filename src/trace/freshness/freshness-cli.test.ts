@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { DEFERRAL_LOG_FILE } from "../../queue/deferral-log.ts";
 import { readStore } from "../store.ts";
-import { forgetActivation } from "../../plugins/active.ts";
+import { blockRecord,GH_BIN, GH_CALLS, HOST_FILE, PROJECT, wakeRecord } from "./freshness-cli.test.support.ts";
 import type { UnreadableSource } from "./freshness-cli.types.ts";
-import { MINUTE, turn, writeStore, message, setMtime } from "./freshness-fixture.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { PROJECT, HOST_FILE, GH_BIN, GH_CALLS, wakeRecord, blockRecord } from "./freshness-cli.test.support.ts";
+import { message, MINUTE, setMtime,turn, writeStore } from "./freshness-fixture.ts";
 
 afterEach(() => forgetActivation());
 

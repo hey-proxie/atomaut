@@ -1,8 +1,9 @@
 /**
  * Only the planner can change a decision, so a worker's dispute of one is what these tests cover.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { DISPUTE_PHRASES, disputedDecision } from "./standoff-dispute.ts";
 
 const PLAN = "## Key decisions\n\n- The pages poll a list of what they draw, and a run is read in full on demand.\n- The bundle stays under 200 KB.\n";

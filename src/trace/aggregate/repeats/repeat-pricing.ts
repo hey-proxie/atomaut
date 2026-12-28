@@ -1,9 +1,9 @@
 /** Pricing of the repeat classes: each turn is priced once, by the first class that claims it, and a class whose turns cannot be priced says so rather than reading zero. */
-import { costOf } from "../../store.ts";
 import type { Tokens, TraceEvent } from "../../store.ts";
-import { allTokens, inputSide } from "../tallies.ts";
+import { costOf } from "../../store.ts";
 import { NOT_DERIVABLE } from "../constants.ts";
 import type { RepeatClass, Share, Split } from "../index.types.ts";
+import { allTokens, inputSide } from "../tallies.ts";
 import type { ClaimAndPriceOptions, ClassHead, Part, Priced } from "./repeat-pricing.types.ts";
 
 /**

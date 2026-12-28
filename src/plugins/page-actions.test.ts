@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { baseOf } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { PluginCliDependencies } from "./cli.types.ts";
 import { actionRequestOf, runAction } from "./page-actions.ts";
-import { defaultCatalog } from "./registry.ts";
 import type { ActionRequestOptions, OpenedMessagingOptions } from "./page-actions.types.ts";
+import { defaultCatalog } from "./registry.ts";
 
 const BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };
 const STALE = "the file changed since you looked: read it again";
@@ -91,9 +92,9 @@ const VOICE = { provider: "voice", enabled: true, ...CORE };
 const HOSTS = [{ where: "a host with a project", ticketOnly: false, core: CORE }, { where: "a ticket-only host", ticketOnly: true, core: { summary: CORE.summary, liveDelivery: CORE.liveDelivery } }];
 type Host = (typeof HOSTS)[number];
 const voiceOn = ({ core }: Host, over: Record<string, unknown> = {}) => ({ provider: "voice", enabled: true, ...core, ...over });
-const PROJECT = (messaging?: Record<string, unknown>) => `${JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 1 } }], code: [{ key: "", repo: "a11ign/agent-org" }], ...(messaging === undefined ? {} : { messaging }) }, null, 2)}\n`;
+const PROJECT = (messaging?: Record<string, unknown>) => `${JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 1 } }], code: [{ key: "", repo: "a11ign/agent-org" }], ...(messaging !== undefined && { messaging }) }, null, 2)}\n`;
 
-const install = (base: string, settings?: unknown) => actionRequestOf({ action: "install", name: "telegram", base, confirmed: true, ...(settings === undefined ? {} : { settings }) });
+const install = (base: string, settings?: unknown) => actionRequestOf({ action: "install", name: "telegram", base, confirmed: true, ...(settings !== undefined && { settings }) });
 
 const INSTALL_CASES = [
   ["over voice writes both files and core's own settings and drops voice's, and the reader accepts it", installsOverVoice],
@@ -172,11 +173,11 @@ async function openedMessaging(messaging: Record<string, unknown> | undefined, {
   const directory = temporaryDirectory("page-actions-messaging-");
   const hostPath = join(directory, "host.json");
   const projectPath = join(directory, "project.json");
-  const host = { clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...(ticketOnly && messaging !== undefined ? { messaging } : {}) } };
+  const host = { clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...(ticketOnly && messaging !== undefined && { messaging }) } };
   writeFileSync(hostPath, `${JSON.stringify(host, null, 2)}\n`);
   if (!ticketOnly) writeFileSync(projectPath, PROJECT(messaging));
   const released: string[] = [];
-  const dependencies: PluginCliDependencies = { hostPath, catalog: defaultCatalog(), log: () => undefined, error: () => undefined, ...(ticketOnly ? {} : { projectPath }),
+  const dependencies: PluginCliDependencies = { hostPath, catalog: defaultCatalog(), log: () => undefined, error: () => undefined, ...(!ticketOnly && { projectPath }),
     outgoing: async (plugin) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }) };
   const file = ticketOnly ? "host.json" : "project.json";
   const messagingNow = () => (ticketOnly ? JSON.parse(readFileSync(hostPath, "utf8")).tickets.messaging : JSON.parse(readFileSync(projectPath, "utf8")).messaging);

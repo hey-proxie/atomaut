@@ -4,11 +4,12 @@
  * HEY-101 made a host file with `tickets` and no `primary` valid for every command, so `host:check` loaded and then died on the blank project (`HostConfigRefusal: ... projects it is missing`),
  * and the interactive install had nothing to stop it writing. Each test runs the real program with `ATOMAUT_TICKET` out of its environment and `HOME` in a temporary directory.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ticketOnlyHostLine } from "../../host-units/ticket-only-host-line.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { TICKET_ONLY, WHY, assertSaysAndTouchesNothing, freshDirectory, hostFile, isEmpty } from "./ticket-only-host-host-check.test.support.ts";
+import { assertSaysAndTouchesNothing, freshDirectory, hostFile, isEmpty,TICKET_ONLY, WHY } from "./ticket-only-host-host-check.test.support.ts";
 import type { Run } from "./ticket-only-host-host-check.test.support.types.ts";
 import type { HostCheckReport } from "./ticket-only-host-host-check.types.ts";
 

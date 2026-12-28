@@ -1,11 +1,11 @@
 /** The week's spend as the report counts it: each turn's dollars and tokens by where it is placed, on a row, on an unplaced pull request, as a standing seat's overhead, or unmeasured. */
 import type { TraceEvent } from "../store.ts";
 import { UNPRICED_LISTED } from "./constants.ts";
-import { isStanding } from "./pull-keys.ts";
-import { emptyTally, inputSide, withTurn } from "./tallies.ts";
 import type { Tally, TrackerClass } from "./index.types.ts";
-import type { Placed } from "./turn-index.types.ts";
+import { isStanding } from "./pull-keys.ts";
 import type { StandingSeatTally } from "./spend.types.ts";
+import { emptyTally, inputSide, withTurn } from "./tallies.ts";
+import type { Placed } from "./turn-index.types.ts";
 
 /**
  * `unreadable` is the transcripts the ingest could not read: no turn of theirs is in the store, so they are listed, not folded in.

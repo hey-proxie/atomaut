@@ -8,7 +8,8 @@
  *
  * IT LOADS THE RUN'S `gh` GUARD TOO (HEY-178, `test-run-gh-setup.ts`): every entry that loads this file has the guard, and the config lists this file first.
  */
-import { preloadTestHost } from "./test-host.ts";
 import "./test-run-gh-setup.ts";
+
+import { preloadTestHost } from "./test-host.ts";
 
 await preloadTestHost();

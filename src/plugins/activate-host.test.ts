@@ -1,7 +1,9 @@
 /** `host-units-project.ts` is imported first: it names the fixture project the tool resolves at import. */
 import "../packaging/host-units-project.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { wrapperOf } from "../host-units/host-drift-findings-and-notes.ts";
 import { activateCodeHost } from "./activate-host.ts";
 import { activeCodeHost, forgetActivation, PluginActivationRefusal } from "./active.ts";

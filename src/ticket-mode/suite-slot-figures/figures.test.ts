@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { lockFileOf } from "../../suite-slots/suite-slot-record.ts";
+import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import { idleEndLine, slotSamples } from "./figures.ts";
 import { readSlots } from "./reads.ts";
-import type { Sample } from "../failure-alerts/remote-write.types.ts";
 
 const scratch = temporaryDirectoryForFile("slot-figures-");
 const made = { count: 0 };

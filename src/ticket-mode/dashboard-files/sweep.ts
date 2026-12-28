@@ -5,9 +5,10 @@
  */
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+
+import type { Place } from "../../monitoring/install.types.ts";
 import { defaultPlace } from "../../monitoring/place.ts";
 import { PROBLEMS_FILE, problemsIn } from "../../monitoring/project-dashboards/problem-record.ts";
-import type { Place } from "../../monitoring/install.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

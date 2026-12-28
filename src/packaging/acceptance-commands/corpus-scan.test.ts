@@ -2,13 +2,14 @@
  * Which files the corpus scan charges: code and not text, and the note when no parser is available.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deriveClosureRequirements, closureRequirementMessage, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, spell, temporaryFixture, CORPUS_FN } from "./acceptance-commands-fixture.ts";
+import { after, test } from "node:test";
+
+import { closureRequirementMessage, createClosureMemo,deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { CORPUS_FN,spell, startFixtureProject, temporaryFixture } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

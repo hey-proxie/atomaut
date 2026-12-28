@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import type { RowRef } from "../answers.types.ts";
-import { checkMessage, runCommand } from "../ledger/record-program.ts";
 import type { Outcome } from "../ledger/record.types.ts";
+import { checkMessage, runCommand } from "../ledger/record-program.ts";
 import type { AskCeoMainDependencies, AskerDependencies, AskRequest, Invocation, OrderTextFields, ParseWaits, Ran, WaitCondition } from "./ask-ceo.types.ts";
 
 /** The only session a ruling is asked of: no flag, field of the text or configuration names another. Changing it is changing what the liaison may ask, and the test pins it. */
@@ -53,7 +53,7 @@ function runPnpm(invocation: Invocation): Ran {
 function spawnPnpm({ args, input, cwd, env }: Invocation): Ran {
   const pnpm = pnpmCliInvocation(args);
   const { status, stdout, stderr, error } = spawnSync(pnpm.command, pnpm.args, { input, cwd, env, encoding: "utf8" });
-  return { status, stdout, stderr, ...(error ? { error } : {}) };
+  return { status, stdout, stderr, ...(error && { error }) };
 }
 
 /**

@@ -3,20 +3,20 @@
  * Split from `pull-status-and-notes.ts`, whose public API is at the 50 members a module may export. Like the rest of `board-view/`, it is sent to the browser as one script with its relative imports dropped.
  */
 import { SCAFFOLD_DIRS } from "../../host/scaffold-directories.ts";
-import { currentStepOf, currentStepPaths } from "./plan-steps.ts";
-import { blockingHits } from "./overlap-stack.ts";
-import { isSmallReviewOverlap } from "./small-review-overlap.ts";
-import { parsePull } from "./pull-url.ts";
-import { otherTicketFolder } from "./other-ticket-folder.ts";
-import { openPulls } from "./view-types-and-filters.ts";
-import type { ViewEntry } from "./view-types-and-filters.ts";
-import { sequencedBlockers, waitersOn, repositoryOf } from "./waits-on.ts";
-import { isMergeHarmless } from "./merges-without-harm.ts";
-import { isNeverHeld } from "./never-holds.ts";
-import { isWaitingOnPerson } from "./person-wait.ts";
-import { throughMoves } from "./moved-paths.ts";
-import type { Claim, HitQuery, HolderTest, MeetingQuery, Overlap, OverlapHit, OverlapWait, Overlapping, Pair } from "./overlap-hold.types.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
+import { isMergeHarmless } from "./merges-without-harm.ts";
+import { throughMoves } from "./moved-paths.ts";
+import { isNeverHeld } from "./never-holds.ts";
+import { otherTicketFolder } from "./other-ticket-folder.ts";
+import type { Claim, HitQuery, HolderTest, MeetingQuery, Overlap, OverlapHit, Overlapping, OverlapWait, Pair } from "./overlap-hold.types.ts";
+import { blockingHits } from "./overlap-stack.ts";
+import { isWaitingOnPerson } from "./person-wait.ts";
+import { currentStepOf, currentStepPaths } from "./plan-steps.ts";
+import { parsePull } from "./pull-url.ts";
+import { isSmallReviewOverlap } from "./small-review-overlap.ts";
+import type { ViewEntry } from "./view-types-and-filters.ts";
+import { openPulls } from "./view-types-and-filters.ts";
+import { repositoryOf,sequencedBlockers, waitersOn } from "./waits-on.ts";
 
 /**
  * Split a repository-prefixed path, `<repo>:<path>`, into its repository and its path within it. PURE.

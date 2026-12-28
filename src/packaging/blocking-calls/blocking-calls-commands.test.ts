@@ -5,10 +5,11 @@
  * `src/commands.ts` starts the file and no other module of `src/` or `plugins/` imports it: another importer would run its calls in its own process, the board's among them.
  * So each named command is held to both, with its reason. `blocking-calls-ratchet.test.ts` holds the rest of the baseline; this reads the whole tree, so it is a file of its own.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
 import { judgedRoot } from "../gh-calls/gh-call-inventory-program.ts";
 import type { BlockingBaseline } from "./blocking-calls-growth-fixture.types.ts";

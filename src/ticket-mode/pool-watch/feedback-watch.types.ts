@@ -1,12 +1,12 @@
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { StaleBlock } from "../board-view/stale-block.types.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { UrlRead } from "./index.types.ts";
-import type { ApprovedPull } from "../queue/run-log.types.ts";
+import type { StaleBlock } from "../board-view/stale-block.types.ts";
 import type { CheckAnswer } from "../pool-checks/pool-checks.types.ts";
-import type { QueueAnswer } from "../pool-merge-queue/pool-merge-queue.types.ts";
-import type { Mend } from "../review-blocks/ask-worker.types.ts";
 import type { ForeignReds } from "../pool-checks/pool-foreign-checks.types.ts";
+import type { QueueAnswer } from "../pool-merge-queue/pool-merge-queue.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { ApprovedPull } from "../queue/run-log.types.ts";
+import type { Mend } from "../review-blocks/ask-worker.types.ts";
+import type { UrlRead } from "./index.types.ts";
 
 /** What a feedback pass reads of the finished runs before it answers them: every finished run's pull request reads, and the red checks that fail on another run's pull request too (A11-179). */
 export type FeedbackReads = Readonly<{ reads: { entry: Entry; reads: { url: string; read: PullFeedback | null }[] }[]; foreign: ForeignReds }>;

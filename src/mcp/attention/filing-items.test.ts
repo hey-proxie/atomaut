@@ -3,12 +3,13 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { groupHeld } from "../../ticket-mode/board-filing/held.ts";
 import type { HeldEntry } from "../../ticket-mode/board-filing/held.types.ts";
 import { REAL_HELD } from "../../ticket-mode/board-filing/held-titles.test.support.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
-import { withGroupedFilings } from "./filing-items.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
+import { withGroupedFilings } from "./filing-items.ts";
 
 const viewOf = (entries: readonly HeldEntry[]): FilingsView => ({ at: 0, state: "held", groups: groupHeld(entries).map((group): FilingGroupView => ({ ...group, state: "held" })) });
 const raw = (target: string): AttentionItem => ({ kind: "filing-held", key: null, target, reason: "held by the daily cap", since: null, act: "no board action" });

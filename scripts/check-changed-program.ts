@@ -1,26 +1,27 @@
-import { spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { statSync, writeSync } from "node:fs";
 import { join } from "node:path";
+
 import { scanFiles } from "../.github/scripts/leak-scan.ts";
-import { changesetPackageProblems } from "../src/lib/versions/changeset-packages.ts";
 import { settleStamp, treeOfWorkingCopy } from "../src/lib/test-runs/check-stamp.ts";
-import { isInsideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots-program.ts";
-import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
-import { startLeased } from "../src/suite-slots/leased-start.ts";
-import type { CheckArguments, ChecksInput, ExecuteBy, PlanOptions, RstestSpawn, RunActs, RunOptions, SettleInput } from "./check-changed.types.ts";
 import type { CheckedRun } from "../src/lib/test-runs/check-stamp.types.ts";
+import { changesetPackageProblems } from "../src/lib/versions/changeset-packages.ts";
+import { startLeased } from "../src/suite-slots/leased-start.ts";
+import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
+import { isInsideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots-program.ts";
+import { SPAWN_LIMIT_ENV } from "../src/test-host/test-spawn-count-preload.ts";
+import type { CheckArguments, ChecksInput, ExecuteBy, PlanOptions, RstestSpawn, RunActs, RunOptions, SettleInput } from "./check-changed.types.ts";
+import type { CheckPlan } from "./check-plan.types.ts";
 import { describeRun, failedStages, recordRun, runStages } from "./check-stages.ts";
 import type { Stage, StagedRun } from "./check-stages.types.ts";
 import { eslintArguments, eslintEntryOf, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
-import { SPAWN_LIMIT_ENV } from "../src/test-host/test-spawn-count-preload.ts";
-import type { CheckPlan } from "./check-plan.types.ts";
 import type { Fallback, LintScope, SelectedTest, TestSelection } from "./rstest/index.types.ts";
-import { publishCaches, seedCaches } from "./warm-caches.ts";
 import { describeReuse, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 import type { ReusePlan } from "./test-reuse.types.ts";
 import { workerArguments } from "./test-workers.ts";
 import { describeTypedLint, typedLintStage } from "./typed-lint.ts";
+import { publishCaches, seedCaches } from "./warm-caches.ts";
 export type { RunActs } from "./check-changed.types.ts";
 
 const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
@@ -77,7 +78,7 @@ export function parseArguments(argv: readonly string[]): CheckArguments | null {
     else if (argv[at] === "--base" && argv[at + 1] !== undefined) base = argv[++at];
     else return null;
   }
-  return { plan: flags.has("--plan"), base, ...(flags.has("--fresh") ? { fresh: true as const } : {}) };
+  return { plan: flags.has("--plan"), base, ...(flags.has("--fresh") && { fresh: true as const }) };
 }
 
 /** {@link runInSlot} in the checkout at `root`, under a lease of the board that is asked for first when this run has none (HEY-546): a slot is never held by a run that waits for cores. */

@@ -2,8 +2,9 @@
  * The forms of a synchronous call the board's guard counts (HEY-490). They are in a file of their own because they name `node:child_process`: in a file that does, the spawn census (`src/packaging/git-spawn/spawn-census.ts`) reads every spawn-shaped text
  * as a spawn, the listed calls of `board-thread-sync-guard.test.ts` among them.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { synchronousCalls } from "./synchronous-calls.test.support.ts";
 
 /** Each way a synchronous call is written, with how many it is. */

@@ -1,9 +1,9 @@
 import type { MergeFlow } from "../../../plugins/contracts/code-host.types.ts";
 import type { FakePull } from "../../../plugins/fakes/code-host.ts";
-import { clock, MINUTE, REPO, settled } from "./pool-standoff-fixture.ts";
-import type { HasHappened, HostCall, HostMethod, Standing, Step } from "./pool-second-pull-fixture.types.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { respond } from "../../queue/queue-transitions.ts";
+import type { HasHappened, HostCall, HostMethod, Standing, Step } from "./pool-second-pull-fixture.types.ts";
+import { clock, MINUTE, REPO, settled } from "./pool-standoff-fixture.ts";
 
 export const HEAD_2 = "h2";
 export const PAST_ARM_WAIT_MINUTES = 16;

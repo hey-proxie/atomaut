@@ -1,19 +1,20 @@
 // @ts-check
-import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
-import type { Stats } from "node:fs";
 import { randomBytes } from "node:crypto";
+import type { Stats } from "node:fs";
+import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import type { Secret } from "../../messaging/providers/secret.types.ts";
+
 import { createSecret } from "../../messaging/providers/secret.ts";
+import type { Secret } from "../../messaging/providers/secret.types.ts";
 import { planContextOf, writePlan } from "../../plugins/cli.ts";
 import { blockOf } from "../../plugins/concerns.ts";
 import { messagingReport, planConfig } from "../../plugins/manage.ts";
 import type { Plan, PlanContext } from "../../plugins/manage.types.ts";
 import { isPlace, pointerOf, secretPlace } from "../../plugins/secret-place.ts";
 import type { SecretPlace } from "../../plugins/secret-place.types.ts";
-import { previewEdit } from "./settings-edit.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
-import type { PointerPlanOptions, PointerWrite, PluginTarget, SecretDependencies, SecretPut, SecretRequest, Stored } from "./secrets.types.ts";
+import type { PluginTarget, PointerPlanOptions, PointerWrite, SecretDependencies, SecretPut, SecretRequest, Stored } from "./secrets.types.ts";
+import { previewEdit } from "./settings-edit.ts";
 
 /**
  * A sentence with the value cut out of it, and nothing else changed. `Secret.scrub` also redacts every token-shaped string, which would cut paths and names a person needs out of
@@ -26,7 +27,7 @@ export const withoutValue = (value: Secret) => (text: string): string => text.sp
 export class SecretRefusal extends Error {}
 
 /** One line of printable ASCII with no space, quote or backslash: what an API token is, and what `security -i` reads inside double quotes as it is. */
-const TOKEN = /^[\u{21}\u{23}-\u{5b}\u{5d}-\u{7e}]+$/u;
+const TOKEN = /^[\u{21}\u{23}-\u{5B}\u{5D}-\u{7E}]+$/u;
 /** The longest value taken. Longer is no token. */
 export const TOKEN_MAX = 4096;
 /** A Keychain service or account name, as `security -i` reads it inside double quotes. */

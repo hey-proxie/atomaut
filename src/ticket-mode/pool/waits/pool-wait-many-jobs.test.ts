@@ -1,17 +1,18 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { workingNote } from "../../board-view/pull-status-and-notes.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
-import type { Release, StderrAct } from "../index.types.ts";
-import type { WaitingOutcome } from "./pool-wait-many-jobs.types.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { workingNote } from "../../board-view/pull-status-and-notes.ts";
 import { until } from "../../pool-settle/pool-settled-fixture.ts";
 import type { Named } from "../../pool-settle/pool-settled-fixture.types.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import type { Release, StderrAct } from "../index.types.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { WaitingOutcome } from "./pool-wait-many-jobs.types.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 const MIN = 60_000;

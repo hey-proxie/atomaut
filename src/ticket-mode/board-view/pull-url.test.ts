@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canonicalPull, isSamePull } from "./pull-url.ts";
+import { test } from "node:test";
+
 import { settledByPulls } from "./pull-settled.ts";
+import { canonicalPull, isSamePull } from "./pull-url.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 const PULL = "https://github.com/hey-proxie/atomaut/pull/2311";

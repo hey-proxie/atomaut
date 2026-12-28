@@ -3,6 +3,7 @@
  */
 import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { pruneTemporary as pruneTemporaryWithClaims, SCRATCHPAD_ROOT } from "../../prune-tmp-program.ts";
 import type { RootWithDeadScratchpad } from "./prune-temporary-fixture.types.ts";

@@ -2,8 +2,8 @@
  * What a setting's value says in words for the Settings page: a secret as its path and whether the file is there, or its service, never what it holds; any other value as its text.
  */
 import type { SchemaEntry } from "../config-schema/config-schema.types.ts";
-import { isObject } from "./json-value.ts";
 import type { PathExists } from "./index.types.ts";
+import { isObject } from "./json-value.ts";
 import type { SecretWordRequest, ShownValue } from "./value-words.types.ts";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

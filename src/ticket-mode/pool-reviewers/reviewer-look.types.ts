@@ -1,7 +1,7 @@
+import type { ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import type { ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import type { StartAnswer } from "./reviewer-start-attempts.types.ts";
 
 /** A dialog a reviewer is stopped on (A11-496): its first line, and whether one fresh reviewer may be tried in its place. */

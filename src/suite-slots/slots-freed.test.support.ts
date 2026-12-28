@@ -1,6 +1,7 @@
 /** What the tests of suite slots ask once a slot was given up. */
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { lockedSlots } from "./suite-slot-record.ts";
 
 /**

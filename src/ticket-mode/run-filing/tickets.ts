@@ -7,10 +7,11 @@
  */
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
+
 import { PRIORITIES, type Priority } from "../../plugins/contracts/tracker.ts";
-import { MAX_CREATED } from "./writer-limits.ts";
 import type { WrittenTicket } from "./tickets.types.ts";
 import type { NextTickets } from "./tickets.types.ts";
+import { MAX_CREATED } from "./writer-limits.ts";
 
 /** The folder in a run's folder that holds the markdown files its tickets name under `attach`. */
 export const ATTACH_DIR = "attach";

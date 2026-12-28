@@ -9,12 +9,13 @@
  * the positive control (a cleared standing seat DOES get the preamble) sits in the same file: a header given to
  * everybody would pass the follow-up half by removing the preamble altogether.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../../sessions/prompt-session-program.ts";
+import { test } from "node:test";
+
 import { sessionOf } from "../../accounts/token-audit.ts";
+import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../../sessions/prompt-session-program.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import type { ClearThenPromptCall } from "./wake-followup-header.types.ts";
 

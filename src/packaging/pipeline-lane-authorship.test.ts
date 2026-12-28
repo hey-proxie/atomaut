@@ -1,22 +1,23 @@
 /**
  * Every `gh` call in this file is a fixture on the fake code host: nothing here may run a real `gh`.
  */
-import { afterEach, test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { laneLabelsFor } from "../row-file/title-kind-and-label-refusals.ts";
-import { laneAuthorshipRefusal, ownsReviewOnlyLane, reviewOnlyPathsIn, authorshipVerdict, ROLE_LOGIN, APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
-import { GITHUB_ROLES } from "../host/host-config.ts";
-import { runArmPr, EXIT, deliberateMarker } from "../pulls/arm-pr-program.ts";
+import { afterEach, beforeEach,test } from "node:test";
+
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
-import { mergeSafetyVerdict } from "../pulls/merge-guard.ts";
+import { GITHUB_ROLES } from "../host/host-config.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { testEach } from "../lib/test-each.ts";
+import { APP_ROLE_LANE_OWNER,authorshipVerdict, laneAuthorshipRefusal, ownsReviewOnlyLane, reviewOnlyPathsIn, ROLE_LOGIN } from "../ownership/lane-ownership.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../plugins/fakes/pulls/code-host-pulls.ts";
-import { main, EXIT_NOTHING_SENT, loginThrough } from "../pulls/pr-open.ts";
-import { testEach } from "../lib/test-each.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import type { ArmedControl, FakeHostHolder, LoginReadingCase, LoginReader, CannotSayVerdict } from "./pipeline-lane-authorship.types.ts";
+import { deliberateMarker,EXIT, runArmPr } from "../pulls/arm-pr-program.ts";
+import { mergeSafetyVerdict } from "../pulls/merge-guard.ts";
+import { EXIT_NOTHING_SENT, loginThrough,main } from "../pulls/pr-open.ts";
+import { laneLabelsFor } from "../row-file/title-kind-and-label-refusals.ts";
+import type { ArmedControl, CannotSayVerdict,FakeHostHolder, LoginReader, LoginReadingCase } from "./pipeline-lane-authorship.types.ts";
 
 /** The fake code host the current test answers from; a new one is made before each test. */
 const fakeHost: FakeHostHolder = { current: createFakeCodeHost() };

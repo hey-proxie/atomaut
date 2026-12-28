@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { contract } from "./worktree-git-contract-fixture.ts";
+
 import type { ErrorWithStderr } from "./index.types.ts";
+import { contract } from "./worktree-git-contract-fixture.ts";
 import type { Scene } from "./worktree-git-contract-fixture.types.ts";
 
 function arrange(scene: Scene) {

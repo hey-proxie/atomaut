@@ -2,23 +2,24 @@
  * HEY-161: a run's writer-request.json is handed to the ticket writer by the filing pass, once, within the daily cap and the tracker-full hold
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { agentFilingHold } from "./agent-hold.ts";
 import { agentRequestsToday } from "./agent-requests.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger, utcDay } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";
-import { MAX_REQUESTS, parseWriterRequests, REQUEST_CHARS, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
 import type { QueueSlot } from "./writer-requests.test.types.ts";
+import { MAX_REQUESTS, parseWriterRequests, REQUEST_CHARS, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
 
 const T0 = Date.UTC(2026, 11, 17, 8);
 const WRITER = { run: "Run the skill for: {request}, in {dir}.", model: "sonnet", effort: "medium" };

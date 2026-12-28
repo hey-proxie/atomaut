@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { planStepCount } from "./plan-step-count.ts";
 
 test("A11-173: a plan's steps are counted from Step headings and from a numbered Steps list or table; a plan with none counts 0", () => {

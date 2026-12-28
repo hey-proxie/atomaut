@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { observeIncidents, trunkRedEvents } from "./incidents.ts";
-import { MINUTE, HOUR, NOW, messenger, trunkRun, unresolved, green } from "./incidents-fixture.ts";
+import { green,HOUR, messenger, MINUTE, NOW, trunkRun, unresolved } from "./incidents-fixture.ts";
 
 const IMPACTS = new Map<string, string>([
   ["incident:trunk-red", "Impact: Nothing can merge."],

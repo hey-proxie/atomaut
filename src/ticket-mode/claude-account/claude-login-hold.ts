@@ -9,21 +9,22 @@
  * THE READS ARE MADE BESIDE THE PASS, NOT IN IT, as the host's alerts are: the tick does not wait for a command. `fill()` waits for one, within `context.readMs`, only when a start is due and the last read is old. A read that cannot
  * be made or parsed changes nothing and is said once: a flaky command is not proof the login is gone.
  */
-import { endingWith } from "../../lib/running-work.ts";
 import { hostname } from "node:os";
+
 import { withinTime } from "../../install/time-limit.ts";
-import { readKept, forgetIfLost } from "../../lib/state-files/kept-writes.ts";
+import { endingWith } from "../../lib/running-work.ts";
+import { forgetIfLost,readKept } from "../../lib/state-files/kept-writes.ts";
 import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, isLoginHoldChanging, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
-import type { ClaudeLoginReads, LoginRead } from "./claude-login.types.ts";
-import { closeReplaced } from "../pool-resume/pool-fresh-agent.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { readScreen } from "../pool-resume/pool-resume.ts";
 import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ClaudeLoginState, DueStarts, Raise } from "./claude-login-hold.types.ts";
+import { closeReplaced } from "../pool-resume/pool-fresh-agent.ts";
+import { readScreen } from "../pool-resume/pool-resume.ts";
 import { isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { dropLoginHeld, holdLogin, holdRunOnLogin, isLoginHoldChanging, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, loginAct, loginFromStatus, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
+import type { ClaudeLoginReads, LoginRead } from "./claude-login.types.ts";
+import type { ClaudeLoginState, DueStarts, Raise } from "./claude-login-hold.types.ts";
 
 /** A pool's login state before anything has been read. */
 export const newClaudeLoginState = (): ClaudeLoginState => ({ at: null, probedAt: null, pending: null, said: new Set(), signalled: null });

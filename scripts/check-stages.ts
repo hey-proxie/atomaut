@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { format } from "node:util";
-import type { ChildStage, InlineStage, LineWriter, OutputOf, RestoreConsole, RunRecord, Stage, StageResult, StagedRun, StatusHandler, Work } from "./check-stages.types.ts";
+
 import { numberIn } from "../src/lib/values/number-in.ts";
+import type { ChildStage, InlineStage, LineWriter, OutputOf, RestoreConsole, RunRecord, Stage, StagedRun, StageResult, StatusHandler, Work } from "./check-stages.types.ts";
 export type { Stage } from "./check-stages.types.ts";
 
 /**

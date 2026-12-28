@@ -1,18 +1,18 @@
 // @ts-check
-import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { isCompletedEarly, settledByPulls } from "../board-view/pull-settled.ts";
-import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, recordedBefore, rangeCounting, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed } from "../board-view/plan-steps.ts";
-import { planReadOf } from "./queue-ticket-text.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, rangeCounting, recordedBefore, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed } from "../board-view/plan-steps.ts";
 import type { MergedStep, PlanStep } from "../board-view/plan-steps.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
+import { isCompletedEarly, settledByPulls } from "../board-view/pull-settled.ts";
+import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { find, replace, SETTLED } from "./queue-entries-and-outcomes.ts";
+import { pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
 import type { Continues, Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { find, replace, SETTLED } from "./queue-entries-and-outcomes.ts";
+import type { Continuation, CountedStep, MergedStepRef, MergedWork,NextPartRun, NextStepRun, NextStepStart, QueuedContinuation, QueuedNextStep } from "./queue-next-step.types.ts";
 import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
+import { planReadOf } from "./queue-ticket-text.ts";
 import { logEvent } from "./run-log.ts";
-import type { Continuation, NextStepRun, NextPartRun, CountedStep, MergedStepRef, QueuedContinuation, QueuedNextStep, NextStepStart, MergedWork } from "./queue-next-step.types.ts";
 
 /**
  * The finished runs whose partial pull requests merged and whose next plan step the board queues itself: declared partial, with the merged bodies read, not parked (a parked `needs-human` run is released first), whose pull requests have all
@@ -53,7 +53,7 @@ const partContinuation = (entry: ViewEntry, words: string, part: PlanStep): Cont
  */
 export const mergedStepOf = (entry: ViewEntry, next: PlanStep & CountedStep): MergedStep => {
   const isCleared = entry.outcome?.kind === "needs-human";
-  return { step: next.step - 1, of: next.of, prs: loopPullsOf(entry), ...(next.counted ? { counted: true as const } : {}), ...(isCleared ? { cleared: true as const } : {}) };
+  return { step: next.step - 1, of: next.of, prs: loopPullsOf(entry), ...(next.counted && { counted: true as const }), ...(isCleared && { cleared: true as const }) };
 };
 
 /**
@@ -194,8 +194,8 @@ function nextStepRun(entry: Entry, next: NextStepStart, now: number): Entry {
   const { ticket: own, repos, model, effort, planned, paths, stepPaths, plannedRepo, projectRepo, hasNoProjectRepo, planSteps, brokenBlockers } = entry;
   const steps = step === null ? (entry.steps ?? []) : withStepRecorded(entry.steps ?? [], step);
   const ticket = base === undefined || step === null ? own : { ...own, branch: stepBranchOf(base.branch, step.step + 1) };
-  return { ticket, repos, model, effort, ...(base === undefined ? {} : { stepBase: base }), ...(planned ? { planned } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo === undefined ? {} : { plannedRepo }),
-    ...(projectRepo === undefined ? {} : { projectRepo }), ...(hasNoProjectRepo ? { hasNoProjectRepo } : {}), ...(planSteps === undefined ? {} : { planSteps }), ...planReadOf(entry), steps, phase: "queued", queuedAt: now };
+  return { ticket, repos, model, effort, ...(base !== undefined && { stepBase: base }), ...(planned && { planned }), ...(brokenBlockers && { brokenBlockers }), ...(paths && { paths }), ...(stepPaths && { stepPaths }), ...(plannedRepo !== undefined && { plannedRepo }),
+    ...(projectRepo !== undefined && { projectRepo }), ...(hasNoProjectRepo && { hasNoProjectRepo }), ...(planSteps !== undefined && { planSteps }), ...planReadOf(entry), steps, phase: "queued", queuedAt: now };
 }
 
 /**

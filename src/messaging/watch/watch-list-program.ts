@@ -3,21 +3,21 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs, promisify } from "node:util";
 
+import { hostFilePath } from "../../install/paths.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { completionPath } from "../../lib/state-files/tick-completion.ts";
-import { hostFilePath } from "../../install/paths.ts";
+import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
+import { rows } from "../../plugins/rows.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
-import { stateFingerprint } from "./event.ts";
-import { STATUS, createLedger, describeError } from "../ledger/ledger.ts";
-import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, Watch, WatchFold, WatchListing, WatchReadersOptions, WatchThing, WatchThingRef, WatchableKind } from "./watch-list.types.ts";
-import type { ReadDependencies } from "./walk.types.ts";
+import { createLedger, describeError,STATUS } from "../ledger/ledger.ts";
+import { checkMessage } from "../ledger/record-program.ts";
+import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "../ledger/state.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import type { Readers } from "../placeholders.types.ts";
 import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli-program.ts";
-import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
-import { rows } from "../../plugins/rows.ts";
-import { checkMessage } from "../ledger/record-program.ts";
-import { isAccountDeclared, defaultLedgerPath, trackerRepository } from "../ledger/state.ts";
+import { stateFingerprint } from "./event.ts";
+import type { ReadDependencies } from "./walk.types.ts";
+import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, Watch, WatchableKind,WatchFold, WatchListing, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
 
 /**
  * The exit codes: 0 done (or already so), 2 refused (usage, config, a ref or a thing that cannot be used; nothing was written), 1 an unexpected failure. As `chairman:record`'s.

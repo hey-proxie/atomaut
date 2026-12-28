@@ -6,8 +6,9 @@
  * off-board query the tick was sending anyway, which is never charged. THE FRACTION IS WRITTEN OUT AS 20% HERE, never as `POOL_LOW_FRACTION`.
  * The `teamAccess` stub in the last test keeps a project that declares `teamAccess` from making the live `gh api` read.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { poolFromRateLimitField } from "../../gh/api-pool.ts";
 import { openItemsQuery } from "../../ticket-port/github-adapter.ts";
 

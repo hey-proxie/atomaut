@@ -10,13 +10,14 @@
  * to one, so an empty or one-sided one cannot pass; a package WITH `next` and a version with no Release is still `unknown` (the new branch has not swallowed the old
  * refusal); and a dist-tags read that is refused, by throwing or by answering `null`, is `unknown` and names the registry, never `undefined`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dora, measureRepository, renderDora } from "./dora.ts";
+import { test } from "node:test";
+
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import type { UntypedFixture } from "./index.types.ts";
+import { dora, measureRepository, renderDora } from "./dora.ts";
 import type { DistributionTagsRead, MeasureFakes } from "./dora-direct-to-latest-has-no-channels.types.ts";
+import type { UntypedFixture } from "./index.types.ts";
 
 const NOW = Date.parse("2026-10-08T00:00:00Z");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -60,7 +61,7 @@ function readersOf(options: MeasureFakes) {
       options.calls?.push(`promotions ${repository.repo}`);
       return options.promotions ?? { latest: null, notes: {} };
     },
-    ...(options.distTags === undefined ? {} : { distTags: (repository: UntypedFixture) => {
+    ...(options.distTags !== undefined && { distTags: (repository: UntypedFixture) => {
       options.calls?.push(`distTags ${repository.repo}`);
       if (Error.isError(options.distTags)) throw options.distTags;
       return typeof options.distTags === "function" ? options.distTags(repository) : options.distTags;

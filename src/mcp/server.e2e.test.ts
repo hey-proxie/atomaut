@@ -1,16 +1,17 @@
 /** The one real start of `atomaut mcp`: through `bin.ts`, reading its stdin. The rest is in `server.test.ts`, run in process. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
 import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { A11_256_ASK, healthOf, NOW, queueOf, REAL_CASES } from "./board/board-cases.test.support.ts";
 import { serveFakeBoard } from "./board/fake-board.test.support.ts";
+import type { McpOutcome, McpReply, NamedTool, ServerInfo, TextBlock } from "./server.e2e.types.ts";
 import { closingAfter, hostFileOn, rpc } from "./server.test.support.ts";
 import { MCP_TOOL_NAMES } from "./tool-names.ts";
-import type { McpOutcome, McpReply, NamedTool, ServerInfo, TextBlock } from "./server.e2e.types.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 

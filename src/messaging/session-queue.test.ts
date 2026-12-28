@@ -5,15 +5,15 @@ import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
 import { after, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { classifyText } from "./classify.ts";
 import { createLedger } from "./ledger/ledger.ts";
-import { formatReport, measure } from "./selftest/measure-program.ts";
-import { ASK_FIELDS, createSessionQueue, defaultQueuePath, EXIT, FORME_STEP, main, readAsks, statusLine } from "./session-queue-program.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
+import { formatReport, measure } from "./selftest/measure-program.ts";
 import type { CommandPlace, FreshQueueOptions, PlaceOptions, ScanResult, SecretRefusalCase } from "./session-queue.types.ts";
+import { ASK_FIELDS, createSessionQueue, defaultQueuePath, EXIT, FORME_STEP, main, readAsks, statusLine } from "./session-queue-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-session-queue-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -275,7 +275,7 @@ function place({ messaging = true }: PlaceOptions = {}): CommandPlace {
   const [root, home] = [join(base, "root"), join(base, "home")];
   mkdirSync(join(root, ".agent-org"), { recursive: true });
   const key = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
-  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: "a11ign/a11ign" }], ...(messaging ? { messaging: key } : {}) }));
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: "a11ign/a11ign" }], ...(messaging && { messaging: key }) }));
   const ledger = createLedger({ path: defaultLedgerPath(home), now: () => START });
   ledger.append({ direction: "in", updateId: 1, verdict: "forward", reason: null, kind: "message", sha256: WORDS_SHA256 });
   ledger.append({ direction: "in", origin: "converse", updateId: 1, messageRef: MESSAGE, verdict: "queued" });

@@ -1,5 +1,5 @@
-import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 
 /** The worker's `done` outcome, which the board completes a ticket on. */
 export type DoneOutcome = Extract<Outcome, { kind: "done" }>;

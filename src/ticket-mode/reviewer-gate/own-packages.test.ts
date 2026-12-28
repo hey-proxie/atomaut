@@ -4,15 +4,16 @@
  * A review tree's packages were links into the shared clone, which the reviewer may only read: an acceptance that starts with `pnpm install` died at EROFS there, and a changed lockfile was reviewed on the clone's packages. These tests
  * give the install as a stand-in; `own-packages.e2e.test.ts` runs the real `pnpm`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { hasOwnPackages, isOwnPackagesNeeded } from "./own-packages.ts";
+import { test } from "node:test";
+
 import { emptyWorld, giveDependencies, refuseInstall, SESSION, stateOf, STORE, write } from "./own-packages.test.support.ts";
-import type { TreeInstallAsync, InstallNote } from "./review-install.types.ts";
-import { reviewerEnvironment } from "./reviewer-environment.ts";
+import { hasOwnPackages, isOwnPackagesNeeded } from "./own-packages.ts";
 import type { FailingWorldOptions, LockfileOptions, World } from "./own-packages.types.ts";
+import type { InstallNote,TreeInstallAsync } from "./review-install.types.ts";
+import { reviewerEnvironment } from "./reviewer-environment.ts";
 
 const DECISIONS: [string, Parameters<typeof lockfiles>[0], boolean][] = [
   ["the clone's install is of the same lockfile", { tree: "a", installed: "a", treeUi: "u", cloneUi: "u" }, false],

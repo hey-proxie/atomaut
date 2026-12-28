@@ -1,16 +1,17 @@
 /** HEY-448's Done-when: a short GitHub outage over three runs writes no error, a long one writes one and a line at its end, and `check_in`'s "Errors since" says the same. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { checkInTools } from "../../mcp/check-in/check-in-tool.ts";
 import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
+import { checkInTools } from "../../mcp/check-in/check-in-tool.ts";
 import { JournalTally } from "../../monitoring/own-journal/tally.ts";
 import { watchCiSpend } from "../ci-spend/watch.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { GitHubOutageLines } from "../outside-calls/outage-lines.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { releaseReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { readsOf } from "./board-reads.ts";
 import { RepeatedReads } from "./repeated-reads.ts";

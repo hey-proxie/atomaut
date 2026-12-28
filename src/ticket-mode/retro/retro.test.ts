@@ -1,20 +1,21 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { retroEvidence } from "./evidence.ts";
 import { LESSON_TTL_MS, LESSONS_MAX, lessonsDirectory, lessonsPath, mergeLessons, readLessons, writeLessons } from "./lessons-store.ts";
-import { PERSONS_STEPS, proposalsOf, retroPrompt } from "./retro-prompt.ts";
-import { askClaude, RETRO_ENV, retroStatePath, retroSweep, claudeArguments } from "./retro-job.ts";
-import type { OutcomeRecord } from "../outcomes/index.types.ts";
-import type { RunEvent } from "../queue/run-log.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Lesson } from "./lessons-store.types.ts";
-import type { RetroDependencies } from "./retro-job.types.ts";
 import type { Board, BoardOptions, LessonSpec, PromptReply } from "./retro.types.ts";
-import assert from "node:assert/strict";
+import { askClaude, claudeArguments,RETRO_ENV, retroStatePath, retroSweep } from "./retro-job.ts";
+import type { RetroDependencies } from "./retro-job.types.ts";
+import { PERSONS_STEPS, proposalsOf, retroPrompt } from "./retro-prompt.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 14, 6);

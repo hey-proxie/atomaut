@@ -5,15 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
-import { COMPLETION_FILE, writeCompletion } from "../lib/state-files/tick-completion.ts";
-import { createFakeProvider } from "./providers/fake-provider.ts";
-import { createLedger } from "./ledger/ledger.ts";
-import { PLACEHOLDER_NAMES, createGhReaders, parsePlaceholders } from "./placeholders.ts";
-import type { Readers, RunStatus, WorldRefusal } from "./placeholders.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { createReply } from "./replies/reply.ts";
+import { COMPLETION_FILE, writeCompletion } from "../lib/state-files/tick-completion.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { fakeRow, fakeRowPull, messagingHost, noGh } from "../plugins/fakes/messages/messaging-world.test.support.ts";
+import { createLedger } from "./ledger/ledger.ts";
+import { createGhReaders, parsePlaceholders,PLACEHOLDER_NAMES } from "./placeholders.ts";
+import type { Readers, RunStatus, WorldRefusal } from "./placeholders.types.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
+import { createReply } from "./replies/reply.ts";
 
 const NOW = Date.parse("2026-10-04T14:05:30Z");
 const STAMP = "as of 14:05Z";

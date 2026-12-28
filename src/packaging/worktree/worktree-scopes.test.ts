@@ -1,12 +1,13 @@
-import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync,rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { afterEach,test } from "node:test";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { presentScopes } from "../../worktree/worktree-scopes.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../worktree/worktree-owner-program.ts";
+import { presentScopes } from "../../worktree/worktree-scopes.ts";
 
 const scratch: string[] = [];
 afterEach(() => {

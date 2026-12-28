@@ -1,8 +1,9 @@
 // @ts-check
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, type Dirent } from "node:fs";
+import { type Dirent,existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { browsersPath } from "../../lib/test-runs/playwright-browsers-path.ts";
 import { TOOL_ROOT } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";

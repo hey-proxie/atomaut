@@ -1,11 +1,12 @@
 // @ts-check
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+
+import { currentLink } from "../tool-copy/tool-versions.ts";
 import { shimTextFor, writeLauncher } from "./launcher.ts";
 import { tilde } from "./shell-command.ts";
 import type { ShellReading } from "./shell-command.types.ts";
 import type { CommentedLinesInput, DefinedReading, DefinitionToComment, Edit, FixDependencies, FixResult, LineSpan } from "./shell-command-fix.types.ts";
-import { currentLink } from "../tool-copy/tool-versions.ts";
 
 const FILE_MODE = 0o644;
 /** An alias that is a statement of its own: nothing before it on the line, its value closed, at most a comment after it. */

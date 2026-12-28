@@ -2,9 +2,10 @@
  * HEY-171: a ticket the board saw blocked is queued by itself once its last blocker is done, unless a person parked it; a refusal is logged once and the ticket is listed after 15 minutes; a ticket on the board is not queued again; and what
  * the sweep saw survives a restart.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { EMPTY_LEDGER, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { loadSignals } from "../board-signals/store.ts";
@@ -16,8 +17,8 @@ import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.t
 import { logEvent, logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
-import { unblockedPath } from "./store.ts";
 import { READ_EVERY_MS, UNBLOCKED_IDLE_MS } from "./detect.ts";
+import { unblockedPath } from "./store.ts";
 import { syncUnblocked } from "./sweep.ts";
 import type { BoardOver, Parking, QueueCall, SourceSlot, TicketOptions, WantedCheck } from "./sweep.types.ts";
 

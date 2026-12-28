@@ -1,4 +1,5 @@
 import type { ChildProcess } from "node:child_process";
+
 import type { CommandStopped } from "./watch.types.ts";
 
 /** A stand-in command: the shell it runs under. */

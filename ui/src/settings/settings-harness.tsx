@@ -1,11 +1,12 @@
 import { render, screen, waitFor } from "@testing-library/react";
+
+import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 import { HERE, queueOf } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { modelsConfig, settingsFetch, standOf as settingsOf } from "../../test/settings/settings-stand.ts";
 import type { QueueView } from "../api/types.ts";
-import { SettingsApp } from "./SettingsApp.tsx";
-import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
-import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import type { PageOptions } from "./settings-harness.types.ts";
+import { SettingsApp } from "./SettingsApp.tsx";
 export { config, PERSONAL } from "../../test/fixtures.ts";
 export { fireEvent, screen, waitFor, within } from "@testing-library/react";
 beforeEach(() => {

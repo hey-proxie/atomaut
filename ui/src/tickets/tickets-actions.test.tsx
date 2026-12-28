@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { queueingConfig, ticket, standInTab } from "../../test/fixtures.ts";
+
+import { queueingConfig, standInTab,ticket } from "../../test/fixtures.ts";
 import { answers, openPage, posts, rowOf, standOf, textOf } from "./tickets-harness.tsx";
 
 const postQueuedChildren = (path: string) => (path === "/api/queue-children" ? { queue: { entries: [], paused: false }, keys: ["A11-6", "A11-7"], note: "ordered by identifier" } : undefined);

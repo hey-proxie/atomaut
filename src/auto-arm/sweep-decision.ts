@@ -1,15 +1,15 @@
 /**
  * The arm decision the auto-arm sweep makes for one open pull request: the pure rule over its labels and check runs, and the API refusals asked before it arms.
  */
-import { armabilityOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
-import { authorshipVerdict, loadLanes } from "../ownership/lane-ownership.ts";
-import { PARITY } from "../review/review-attribution.ts";
-import { SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
-import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
-import { announceBlocked, blockerVerdict } from "../pulls/arm-pr-program.ts";
-import { runOrOwn } from "../plugins/rows.ts";
-import { crossRepositoryRedVerdict } from "../pulls/cross-repository-red.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
+import { authorshipVerdict, loadLanes } from "../ownership/lane-ownership.ts";
+import { runOrOwn } from "../plugins/rows.ts";
+import { BLOCKED_LABEL,SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { announceBlocked, blockerVerdict } from "../pulls/arm-pr-program.ts";
+import { crossRepositoryRedVerdict } from "../pulls/cross-repository-red.ts";
+import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
+import { armabilityOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
+import { PARITY } from "../review/review-attribution.ts";
 import type { Armability } from "./arm-verdicts.types.ts";
 import type { AfterAuthorshipInput, DecideAndWarnInput, DecideWarnSeams, ParityViolationInput, Refusal, RefusalBeforeArmingInput, ReportRefusalInput, SkipIfHeldInput, SweepDecisionInput } from "./sweep-decision.types.ts";
 

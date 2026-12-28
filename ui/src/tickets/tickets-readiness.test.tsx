@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { queueingConfig, ticket } from "../../test/fixtures.ts";
+
 import type { ReadinessAnswer, ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
+import { queueingConfig, ticket } from "../../test/fixtures.ts";
 import { answers, BACKLOG, openPage, posts, rowOf, standOf, textOf } from "./tickets-harness.tsx";
 import type { QueuedKeysBody } from "./tickets-readiness.types.ts";
 

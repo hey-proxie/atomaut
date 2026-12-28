@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { createMessenger } from "./messaging/core.ts";
-import type { MessagingOff, MessagingOn } from "./messaging/config.types.ts";
-import { createLedger } from "./messaging/ledger/ledger.ts";
-import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
-import { confidenceReading, DEFAULT_WINDOW_MS } from "./decisions/provider-confidence-program.ts";
-import { rows } from "./plugins/rows.ts";
+
 import type { Delivery, ErrnoLike, MessengerDeliveryInput, PostInput, PostResult, PostThroughMessengerInput, PostToTrackerInput } from "./decision-confidence-post.types.ts";
 import type { ConfidenceReading } from "./decisions/provider-confidence.types.ts";
+import { confidenceReading, DEFAULT_WINDOW_MS } from "./decisions/provider-confidence-program.ts";
+import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
+import type { MessagingOff, MessagingOn } from "./messaging/config.types.ts";
+import { createMessenger } from "./messaging/core.ts";
+import { createLedger } from "./messaging/ledger/ledger.ts";
+import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
+import { rows } from "./plugins/rows.ts";
 
 /** The epic the reading is posted on while no messaging is configured. */
 export const TRACKER_EPIC = 4627;
@@ -44,7 +45,7 @@ const EXIT = { POSTED_OR_NOTHING_TO_DO: 0, NOT_SENT: 1, CANNOT_POST: 2 };
  * Host modules are imported only when they are needed: imported up front, the reading and its test would refuse on a machine with no `ATOMAUT_HOST`.
  */
 export async function main(): Promise<void> {
-  refuseUnknownFlags(["--log="], { entry: new URL("./decision-confidence-post.ts", import.meta.url).href, command: "node src/decision-confidence-post.ts" });
+  refuseUnknownFlags(["--log="], { entry: new URL("decision-confidence-post.ts", import.meta.url).href, command: "node src/decision-confidence-post.ts" });
   if (!await isProviderDeclared()) process.exit(EXIT.POSTED_OR_NOTHING_TO_DO);
   const now = Date.now();
   const reading = confidenceReading(readLog(await logPath()), { now, windowMs: DEFAULT_WINDOW_MS });

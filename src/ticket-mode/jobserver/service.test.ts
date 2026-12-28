@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
+import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import { admit } from "../host-pressure/admission.ts";
 import { loadPeaks } from "../host-pressure/peaks.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import { shareOf } from "./budget-share.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
 import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B, until } from "./desk.test.support.ts";
+import { isProcessLive, Jobserver, serviceOfProcess, unitOfProcess } from "./service.ts";
 import type { Alive, Host } from "./service.types.ts";
-import { Jobserver, isProcessLive, serviceOfProcess, unitOfProcess } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
 
 const ENTRY = { phase: "running", ticket: { key: "HEY-1", description: "", projectSummary: "github.com/me/atomaut", labels: [{ name: "Feature" }] } } as unknown as Entry;
@@ -191,7 +192,7 @@ test("HEY-143: each look is handed on once judged, and the host's view has the s
   closedAfter(() => jobserver.close());
   await jobserver.tick();
   bookctx = 1024 ** 3;
-  host.clock = 5_000;
+  host.clock = 5000;
   await jobserver.tick();
   assert.deepEqual(looks, ["pressure", "pressure"]);
   const { sample } = jobserver.hostView();
@@ -301,7 +302,7 @@ test("HEY-446: the jobserver works out what each scope used over its looks, and 
   closedAfter(() => jobserver.close());
   await jobserver.tick();
   const unread = jobserver.view().runCores;
-  host.clock = 5_000;
+  host.clock = 5000;
   used = 15_000_000;
   await jobserver.tick();
   assert.deepEqual([unread, jobserver.view().runs, jobserver.view().runCores], [1, 1, 3]);
@@ -315,7 +316,7 @@ test("HEY-467: a run's peak is learnt, and a second run of the same command unde
 /** A jobserver over `host` that keeps each look handed to the limits, settling for 5 s. */
 function withLimits(host: Host) {
   const looks: LimitsLook[] = [];
-  const jobserver = new Jobserver({ stateDir: socketStateDirectory(), keys: keysOfQueue, log: () => {}, seams: seams(host), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 5_000,
+  const jobserver = new Jobserver({ stateDir: socketStateDirectory(), keys: keysOfQueue, log: () => {}, seams: seams(host), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 5000,
     limits: async (look) => void looks.push(look) });
   closedAfter(() => jobserver.close());
   return { jobserver, looks };
@@ -326,12 +327,12 @@ test("HEY-477: once settled, a look hands the leases, the waiting asks and the s
   const { jobserver, looks } = withLimits(host);
   await jobserver.tick();
   await jobserver.start();
-  host.clock = 4_999;
+  host.clock = 4999;
   await jobserver.tick();
   assert.equal(looks.length, 0);
-  host.clock = 5_000;
+  host.clock = 5000;
   await jobserver.tick();
-  assert.deepEqual(looks.map(({ leases, waiting, sample }) => [leases.length, waiting, sample.at]), [[0, 0, 5_000]]);
+  assert.deepEqual(looks.map(({ leases, waiting, sample }) => [leases.length, waiting, sample.at]), [[0, 0, 5000]]);
 });
 
 test("HEY-477: nothing is handed to the limits for a host that cannot be read", async () => {

@@ -4,9 +4,9 @@
  */
 
 import type { LedgerEntry } from "./index.types.ts";
-import { settle, points, readCost } from "./settle-points.ts";
-import type { CallerRow } from "./top-callers.types.ts";
 import type { LedgerScope } from "./index.types.ts";
+import { points, readCost,settle } from "./settle-points.ts";
+import type { CallerRow } from "./top-callers.types.ts";
 import type { CallerReportScope, CallTally } from "./top-callers.types.ts";
 
 export const DEFAULT_TOP = 15;

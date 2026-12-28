@@ -1,7 +1,8 @@
 import type { RefObject } from "react";
+
 import type { ConfigView } from "../api/types.ts";
-import type { CloseDialog } from "./NewTicket.types.ts";
 import type { ManualOptions } from "./new-ticket-model.types.ts";
+import type { CloseDialog } from "./NewTicket.types.ts";
 import type { NewTicketRequest } from "./use-new-ticket-request.types.ts";
 
 /** The props of the New ticket dialog: the request, the config, whether it is paused, the manual choices, and what closes it. */

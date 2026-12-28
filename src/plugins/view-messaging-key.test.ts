@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { HOST_MESSAGING, messagingKeyAt, PROJECT_MESSAGING } from "./view.ts";
 
 test("HEY-176: a messaging key is named at the place the host reads it", () => {

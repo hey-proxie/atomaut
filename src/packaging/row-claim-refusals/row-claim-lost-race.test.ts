@@ -2,14 +2,15 @@
  * A LOST RACE IS SEEN: another session's label lands between the claim's own write and its re-read, since GitHub has no compare-and-swap for labels.
  * The claim takes back only what it added, and writes no claim record.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { claimRow } from "../../row-claim-program.ts";
-import type { ReasonRecord } from "../../row-claim.types.ts";
-import { REPO } from "../../project/project-identity.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
+import { REPO } from "../../project/project-identity.ts";
+import type { ReasonRecord } from "../../row-claim.types.ts";
+import { claimRow } from "../../row-claim-program.ts";
 
 const ROW = 2378;
 const MINE = "worker-4";

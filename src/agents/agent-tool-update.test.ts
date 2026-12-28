@@ -1,17 +1,18 @@
 /** An incident is one standing event per episode: the same day, versions and screen write one ledger line. The roads the row does not name are tested too, because a wrong revert would strand reviewers on them. A healthy pane that prints `working directory clean` is not a picker. A Claude target the registry does not answer with a version, or cannot be asked, is no target, never a guess. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { Tool, Versions } from "../agent-tool-update/index.types.ts";
+import { productOfSeat, toolsHeldBy } from "../agent-tool-update/seat-holds.ts";
 import { TRUST } from "../agent-tool-update/trust-fixture.ts";
-import { codexClientDaemonDrift } from "./codex-drift.ts";
 import { COMMANDS } from "../commands.ts";
 import { parseFailureLedger, recordFailures } from "../failures/failure-ledger.ts";
-import { TOOL_DRIFT_KIND, judgeSmoke, plainDialogOnScreen, updateAgentTools } from "./agent-tool-update.ts";
-import { productOfSeat, toolsHeldBy } from "../agent-tool-update/seat-holds.ts";
-import type { Tool, Versions } from "../agent-tool-update/index.types.ts";
+import { judgeSmoke, plainDialogOnScreen, TOOL_DRIFT_KIND, updateAgentTools } from "./agent-tool-update.ts";
 import type { Dependencies, HostGiven, HostLog, Options } from "./agent-tool-update.types.ts";
+import { codexClientDaemonDrift } from "./codex-drift.ts";
 
 const OLD: Versions = { "codex-cli": "0.157.0", "codex-daemon": "0.162.1", "claude-code": "2.1.296" };
 const NEW = { "codex-cli": "0.162.1", "codex-daemon": "0.162.1", "claude-code": "2.1.296" } as const;

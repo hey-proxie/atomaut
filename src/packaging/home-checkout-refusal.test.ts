@@ -12,11 +12,12 @@
  * the functions with explicit arguments. Nothing here reaches the network or a real `gh`, since every host, project and unit directory is a temp directory.
  * The code host is the fake one, because `hostUnitDrift` also compares the routing wrapper, which belongs to the code host plugin.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { HostDirectoryInput } from "./home-checkout-refusal.types.ts";

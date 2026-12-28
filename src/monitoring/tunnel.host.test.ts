@@ -2,19 +2,20 @@
  * The monitoring tunnel (HEY-295) against throwaway sshds of this user's own on 127.0.0.x: the real scripts, ssh settings and `authorized_keys` line. A loop stands in for systemd, and a sender
  * for Vector. Run with ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd: CI runs it where a change reaches it, and each night. It takes about 5 minutes, and it searches 127.0.0.0/24 only.
  */
-import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { type ChildProcess,execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { connect, createServer as createListener, type AddressInfo } from "node:net";
+import { type AddressInfo,connect, createServer as createListener } from "node:net";
 import { userInfo } from "node:os";
 import { join } from "node:path";
+import { after, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
-import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
 import type { Cleanup, Holds, LineEdit, LineFor, LoginArguments, Ports, RecordedAs, Sender, Sshd, Supervision, World } from "./tunnel.host.types.ts";
+import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
 
 const skip = process.env.ATOMAUT_HOST_TESTS === "1" && existsSync("/usr/sbin/sshd") ? false : "set ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd";
 

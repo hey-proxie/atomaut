@@ -1,5 +1,5 @@
-import type { providerBlocksOf } from "./onboard-profile.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
+import type { providerBlocksOf } from "./onboard-profile.ts";
 
 /** The provider blocks a profile names, as onboard reads them. */
 export type PlannedBlocks = ReturnType<typeof providerBlocksOf>;

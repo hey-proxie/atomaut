@@ -1,20 +1,21 @@
 // @ts-check
-import { execFile, spawnSync, type ExecFileOptionsWithStringEncoding } from "node:child_process";
+import { execFile, type ExecFileOptionsWithStringEncoding,spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { basename } from "node:path";
+
 import { RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
 import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
 import { blankRepositoryIn, blankRepositoryRefusal } from "./blank-repository.ts";
-import type { SignalField } from "./real-seams.types.ts";
-import { refuseServiceManager } from "./service-manager-under-tests.ts";
 import type { ProbeRequest } from "./manifest.types.ts";
 import type { HostPlaceReading } from "./manifest.types.ts";
 import type { ExecResult } from "./manifest.types.ts";
 import type { ExecOptions } from "./manifest.types.ts";
-import type { ElsewhereRun, ExecAsyncOutcome, ExecFailure } from "./real-seams.types.ts";
 import { askProgramThread, hasProgramThread } from "./program-thread.ts";
+import type { SignalField } from "./real-seams.types.ts";
+import type { ElsewhereRun, ExecAsyncOutcome, ExecFailure } from "./real-seams.types.ts";
+import { refuseServiceManager } from "./service-manager-under-tests.ts";
 
 /** How long a program may run when its caller names no limit: a Keychain prompt a person is reading, or a marketplace add, takes minutes. */
 const DEFAULT_EXEC_MS = 600_000;
@@ -71,8 +72,8 @@ function execOnce(file: string, commandArguments: readonly string[], options: Ex
   if (refused !== null) return notStarted(refused);
   const result = spawnSync(file, [...commandArguments], options.inherit === true
     ? { stdio: "inherit", encoding: "utf8", env: environment, cwd: options.cwd }
-    : { encoding: "utf8", timeout, env: environment, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.input === undefined ? {} : { input: options.input }),
-      ...(options.cwd === undefined ? {} : { cwd: options.cwd }), ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }) });
+    : { encoding: "utf8", timeout, env: environment, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.input !== undefined && { input: options.input }),
+      ...(options.cwd !== undefined && { cwd: options.cwd }), ...(options.killSignal !== undefined && { killSignal: options.killSignal }) });
   if (result.error !== undefined) return { status: null, stdout: "", stderr: result.error.message, spawnError: result.error.message, ...signalFields(result.signal) };
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "", ...signalFields(result.signal) };
 }
@@ -148,14 +149,14 @@ function execAsyncOnce(file: string, commandArguments: readonly string[], option
  */
 async function execElsewhere({ file, commandArguments, options, environment }: ElsewhereRun): Promise<ExecResult> {
   const { signal, ...passed } = execAsyncOptionsOf(options, environment);
-  const request = { file, commandArguments: [...commandArguments], options: { ...passed, env: { ...environment } }, ...(options.input === undefined ? {} : { input: options.input }) };
+  const request = { file, commandArguments: [...commandArguments], options: { ...passed, env: { ...environment } }, ...(options.input !== undefined && { input: options.input }) };
   const { error, stdout, stderr } = await askProgramThread(request, signal);
   return execAsyncAnswer({ file, error: error === null ? null : Object.assign(new Error(error.message), error), stdout, stderr });
 }
 
 function execAsyncOptionsOf(options: ExecOptions, environment: NodeJS.ProcessEnv): ExecFileOptionsWithStringEncoding {
-  return { encoding: "utf8", timeout: options.timeoutMs ?? DEFAULT_EXEC_MS, env: environment, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-    ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }), ...(options.signal === undefined ? {} : { signal: options.signal }) };
+  return { encoding: "utf8", timeout: options.timeoutMs ?? DEFAULT_EXEC_MS, env: environment, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, ...(options.cwd !== undefined && { cwd: options.cwd }),
+    ...(options.killSignal !== undefined && { killSignal: options.killSignal }), ...(options.signal !== undefined && { signal: options.signal }) };
 }
 
 function execAsyncAnswer({ file, error, stdout, stderr }: ExecAsyncOutcome): ExecResult {
@@ -194,7 +195,7 @@ export function realMode(path: string): number | null {
  */
 export function realProbe({ host, port, tls, servername, hostHeader, timeoutMs }: ProbeRequest): Promise<number | null> {
   return new Promise((done) => {
-    const options = { host, port, path: "/", method: "GET", timeout: timeoutMs, ...(servername === undefined ? {} : { servername }), ...(hostHeader === undefined ? {} : { headers: { Host: hostHeader } }) };
+    const options = { host, port, path: "/", method: "GET", timeout: timeoutMs, ...(servername !== undefined && { servername }), ...(hostHeader !== undefined && { headers: { Host: hostHeader } }) };
     const call = (tls ? httpsRequest : httpRequest)(options, (response) => {
       response.resume();
       done(response.statusCode ?? null);

@@ -1,8 +1,9 @@
 // @ts-check
 
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { join } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 
 /**

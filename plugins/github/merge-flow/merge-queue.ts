@@ -1,9 +1,9 @@
+import type { QueueFailure, QueueFailureJob } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { AsyncGh, FailedCall, Gh } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
+import type { ArmState, AsyncHoldChange, ChangeAddress, GroupRun, HoldChange, JobsRun,JobStep } from "./merge-queue.types.ts";
 import { hasNoOwnStep, isCutShort, withCauses } from "./unstarted-jobs.ts";
 import type { AnnotatedRun, RunJobs } from "./unstarted-jobs.types.ts";
-import type { AsyncGh, FailedCall, Gh } from "../index.types.ts";
-import type { ArmState, AsyncHoldChange, ChangeAddress, GroupRun, HoldChange, JobStep, JobsRun } from "./merge-queue.types.ts";
-import type { QueueFailure, QueueFailureJob } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The label the board puts on a pull request it holds back from the arm bot: every arm bot in the org skips a pull request with a label that starts `hold:` (core's `HOLD_PREFIX`). */
 export const HOLD_LABEL = "hold:board";

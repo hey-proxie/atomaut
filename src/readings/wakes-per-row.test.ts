@@ -10,13 +10,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import {
-  dailyMeans, isWake, keyInstanceRows, matchLedger, measure, parseLedger, parseTranscript, readInstances, reviewerTarget, rowsClosedBy, workerRowFor,
-} from "./wakes-per-row.ts";
-import * as everyTracker from "./wakes-per-row.ts";
+
 import { testEach } from "../lib/test-each.ts";
 import { at, WINDOW } from "../wakes-per-row/wakes-per-row-fixture.ts";
 import type { ParsedTranscript, SpareCheck, WorkedCheck } from "./wakes-per-row.test.types.ts";
+import * as everyTracker from "./wakes-per-row.ts";
+import {
+  dailyMeans, isWake, keyInstanceRows, matchLedger, measure, parseLedger, parseTranscript, readInstances, reviewerTarget, rowsClosedBy, workerRowFor,
+} from "./wakes-per-row.ts";
 
 
 const user = (timestamp: any, content: any, extra = {}) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content }, ...extra });

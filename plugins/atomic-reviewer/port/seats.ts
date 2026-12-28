@@ -1,11 +1,11 @@
 /**
  * Which reviewer seat a pull request has, and the repository, clone key, environment and checkout root that seat's reviewer is run with.
  */
+import { listedOf } from "./herdr-reads.ts";
 import { boardOf, gateOf } from "./port-context.ts";
 import type { Context, Seat } from "./port-context.types.ts";
 import type { PortRefusal } from "./review-start.types.ts";
 import type { ClonedSeat, ClonedSeatOptions, PullAddress, RepositoryRootOverride } from "./seats.types.ts";
-import { listedOf } from "./herdr-reads.ts";
 
 /**
  * The reviewer's seat for a pull request: `reviewer-<n>` in the primary, `reviewer-<key>-<n>` elsewhere, or a refusal naming why it has none. `context` is the port's, and `url` the pull request's url.

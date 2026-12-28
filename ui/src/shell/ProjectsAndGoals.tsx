@@ -1,7 +1,7 @@
 import { SidebarSkeleton } from "../lifecycle/Skeleton.tsx";
-import { useShell } from "./ShellProvider.tsx";
-import { projectLabel } from "./shell-model.ts";
 import type { ChoiceButtonProps } from "./index.types.ts";
+import { projectLabel } from "./shell-model.ts";
+import { useShell } from "./ShellProvider.tsx";
 
 /**
  * The Tickets page's middle section: the projects the tickets are in, then the goals of the chosen project, read from the tracker through the API. While the tickets load it is

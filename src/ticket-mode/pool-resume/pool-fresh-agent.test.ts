@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { FallbackSite } from "../outside-calls/fallback-once.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { logOf } from "../queue/run-log.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import { logOf } from "../queue/run-log.ts";
-import type { FallbackSite } from "../outside-calls/fallback-once.types.ts";
 
 const KEY = "A11-510";
 const BASE = { key: "A11-509", repo: "agent-org", branch: "admin/a11-509", sha: "1".repeat(40) };
@@ -24,7 +25,7 @@ const git = async (_cwd: string, arguments_: readonly string[]): Promise<string>
 async function heldMergeRound(fallbacks?: readonly FallbackSite[]) {
   const fixture = poolFixture({ keys: [KEY], clones: { "agent-org": "/repos/agent-org" } });
   fixture.store.set({ ...fixture.store.get(), entries: fixture.store.get().entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: Date.now(), stackBase: BASE, feedback: FEEDBACK,
-    review: [{ repo: "agent-org", url: "https://github.com/a11ign/agent-org/pull/1" }], ...(fallbacks === undefined ? {} : { fallbacks }) })) });
+    review: [{ repo: "agent-org", url: "https://github.com/a11ign/agent-org/pull/1" }], ...(fallbacks !== undefined && { fallbacks }) })) });
   const pool = fixture.restart({ git });
   await pool.tick();
   return { ...fixture, entry: () => fixture.entry(KEY) };

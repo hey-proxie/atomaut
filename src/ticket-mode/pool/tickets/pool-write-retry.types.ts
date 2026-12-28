@@ -1,7 +1,7 @@
 // @ts-check
 
-import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import type { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
+import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** What one try of a write does: it fails when it throws, or it answers with a text. */
 export type WriteAttempt = (tryNumber: number) => string | undefined | Promise<string | undefined>;

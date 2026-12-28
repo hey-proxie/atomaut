@@ -1,12 +1,12 @@
 // @ts-check
-import { recordDecision } from "../decisions/decision-route.ts";
 import { WHO_CHARS } from "../decisions/answer-decision.ts";
-import { describedEntry, previewEdit, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
+import { recordDecision } from "../decisions/decision-route.ts";
 import { isBadName } from "../pool/pool-answer.ts";
-import type { ChangeShown, EditFile, EditOptions, Preview } from "./settings-edit.types.ts";
-import type { Row, View } from "./settings-view.types.ts";
 import type { PathExists } from "./index.types.ts";
+import { describedEntry, previewEdit, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
+import type { ChangeShown, EditFile, EditOptions, Preview } from "./settings-edit.types.ts";
 import type { Answer, Body, DecisionRecord, DecisionTextRequest, ErrorBody, KeyAnswer, KeyRow, KeySet, KeysRead, RecordThenSaveRequest, SaveAfterDecisionRequest, SettingChange, SettingsKeyDependencies, SettingsKeyRequest } from "./settings-key-route.types.ts";
+import type { Row, View } from "./settings-view.types.ts";
 
 /** A key's last segment that names a secret or the path to one, whatever its schema says: a plugin's `key` object holds the path to its key file. */
 const SECRET_NAME = /^key$|(keyPath|secretPath|token|secret|password)$/i;
@@ -15,7 +15,7 @@ const PLUGIN_ONLY = /^tickets\.providers\.(?:[A-Za-z]+(?:\.(?:provider|enabled))
 /** How many near keys a path that matches nothing is answered with. */
 const NEAR = 5;
 /** The most characters of the reason a set is recorded with: a Decisions entry's limit. */
-const REASON_CHARS = 4_000;
+const REASON_CHARS = 4000;
 const TICKET_KEY = /^[A-Za-z0-9_-]+$/;
 /** The words a secret path's value ends with on the page and in a preview: whether its file exists, from a stat. */
 const FILE_WORDS = /\(the file (exists|is missing)\)$/;
@@ -64,7 +64,7 @@ const decisionText = (request: DecisionTextRequest): string =>
  * @param dependencies the host file and the queue file the routes use
  */
 const optionsOf = (dependencies: SettingsKeyDependencies): EditOptions =>
-  ({ hostPath: dependencies.hostPath, plugins: true, ...(dependencies.queuePath === undefined ? {} : { queuePath: dependencies.queuePath }), ...(dependencies.fs === undefined ? {} : { fs: dependencies.fs }) });
+  ({ hostPath: dependencies.hostPath, plugins: true, ...(dependencies.queuePath !== undefined && { queuePath: dependencies.queuePath }), ...(dependencies.fs !== undefined && { fs: dependencies.fs }) });
 
 /**
  * The setting routes, or undefined for any other request: `GET /api/settings/keys?path=` reads, `POST /api/settings/set` sets. A malformed or refused set is a 400, a decision that cannot be recorded the decision route's own status.
@@ -152,7 +152,7 @@ function answerOf(shown: ChangeShown, ticket: string, exists: PathExists): KeyAn
  */
 async function recordThenSave(request: RecordThenSaveRequest): Promise<Answer> {
   const { dependencies, body, change, base, answer } = request;
-  const decision = { text: decisionText({ key: answer.key, old: answer.old, now: answer.new, reason: body.reason as string | undefined }), ...(typeof body.who === "string" ? { who: body.who } : {}), recordOnly: true as const };
+  const decision = { text: decisionText({ key: answer.key, old: answer.old, now: answer.new, reason: body.reason as string | undefined }), ...((typeof body.who === "string") && { who: body.who }), recordOnly: true as const };
   const [status, written] = await recordDecision(dependencies.decision, answer.ticket, decision);
   if (status !== 200) return refuse(status, `${(written as ErrorBody).error}; host.json was not changed`);
   const { heading } = written as DecisionRecord;

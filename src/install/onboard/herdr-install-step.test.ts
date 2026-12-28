@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { HerdrInstallRefusal } from "../herdr/herdr-install.ts";
-import { onboard, OnboardRefusal, type OnboardDependencies } from "../onboard.ts";
-import { options, onboardWorld } from "./onboard-world-fixture.ts";
+import { onboard, type OnboardDependencies,OnboardRefusal } from "../onboard.ts";
 import type { InstallHerdr } from "./herdr-install-step.types.ts";
+import { onboardWorld,options } from "./onboard-world-fixture.ts";
 
 /**
  * A machine with no herdr until `installHerdr` has run; then it is found, as a PATH that holds its directory finds it.

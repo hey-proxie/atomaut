@@ -1,9 +1,11 @@
 /** Faults of the tool's checkout mover that no test caught: each would leave a server running a tree it cannot run. */
 import "../packaging/host-units-project.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { dependencyDrift, installDependencies, updateTool } from "../update-tool-program.ts";
 

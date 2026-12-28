@@ -1,6 +1,7 @@
 // @ts-check
 import { readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, join, posix, resolve, sep } from "node:path";
+
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";

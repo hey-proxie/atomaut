@@ -1,4 +1,5 @@
 import type { Node } from "typescript";
+
 import type { PinGit } from "../../lib/git/pin-git.types.ts";
 
 /** Each module's synchronous calls, by its path from the root. */

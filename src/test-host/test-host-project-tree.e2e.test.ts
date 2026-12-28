@@ -1,18 +1,19 @@
 /**
  * HEY-76: the clone a test run is given of a checkout named on purpose, made by real git. The decisions are in `test-host-project-tree.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { withEnvironment } from "../lib/stand-ins/environment-fixture.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { fixtureGit } from "../lib/git/git-fixture.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { cloneProjectTree } from "./test-host-project-tree.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { withEnvironment } from "../lib/stand-ins/environment-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { cloneProjectTree } from "./test-host-project-tree.ts";
 
 test("the clone holds the named checkout's committed HEAD, detached, and leaves the checkout as it was", () => {
   const checkout = checkoutWithOneCommit();

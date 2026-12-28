@@ -1,6 +1,6 @@
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { RunRead } from "../queue-returns/queue-returns.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { RunRead } from "../queue-returns/queue-returns.types.ts";
 import type { FollowedRead } from "./problem.types.ts";
 import type { QueueLook, QueueWatch } from "./queue-removal.types.ts";
 

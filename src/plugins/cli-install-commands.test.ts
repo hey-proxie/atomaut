@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HOST, MESSAGING, projectOf, RUN, type Scratch, scratch, settingsOf } from "./cli-fixture.ts";
+import { test } from "node:test";
+
 import { planContextOf } from "./cli.ts";
+import { HOST, MESSAGING, projectOf, RUN, type Scratch, scratch, settingsOf } from "./cli-fixture.ts";
 import { pluginHealth } from "./health.ts";
 import { buildCatalog } from "./registry.ts";
 import { shellWords } from "./shell-words.test.support.ts";

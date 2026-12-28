@@ -10,19 +10,20 @@
  * every "does not wake" test below), a `reviewer-<n>` still gets an undeclared re-review request at once, and the same FYI that is held with
  * nothing to ride DOES arrive when a real order comes.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { existsSync,readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FYI_STALE_MS, isLeadSeat, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
-import { foldFyis, holdsAsFyi } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
-import { EXIT, STANCE, directRecordPath, promptOrQueue } from "../../sessions/prompt-session-program.ts";
-import { startedPanes } from "../started-programs/started-pane.ts";
+import { after, test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { directRecordPath, EXIT, promptOrQueue,STANCE } from "../../sessions/prompt-session-program.ts";
+import { foldFyis, holdsAsFyi } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
+import { FYI_STALE_MS, isLeadSeat, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { StderrCapture } from "../index.types.ts";
+import { startedPanes } from "../started-programs/started-pane.ts";
 import type { InDirectoryBody, QuietBody, SavedWrites, SendOptions } from "./fyi-does-not-wake-a-seat.types.ts";
 /** A delivery from this process fetches before it types; the fetch succeeds and says nothing. */
 const quietGit = standInForFile(({ file }) => (file === "git" ? {} : undefined));

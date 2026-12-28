@@ -1,9 +1,8 @@
 // @ts-check
 import { diffLines } from "../board-view/ticket-change.ts";
 import { diffText } from "../brief-text/brief-ticket-text.ts";
-import { decisionsOf } from "./ticket-decisions.ts";
-
 import type { ChangedLines, DecisionsChange } from "./decisions-change.types.ts";
+import { decisionsOf } from "./ticket-decisions.ts";
 
 /** The words a brief opens with when the Decisions changed (A11-305): make the pull requests meet them, or reply quoting why they already do. */
 export const DECISIONS_CHANGED = "The ticket's Decisions changed: make the pull requests meet them, or reply quoting why they already do.";

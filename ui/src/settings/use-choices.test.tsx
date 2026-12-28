@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
-import type { Client } from "../api/client.ts";
+
 import { modelsConfig } from "../../test/settings/settings-stand.ts";
+import type { Client } from "../api/client.ts";
 import { useChoices } from "./use-choices.ts";
 import type { ChoiceHookProps, PendingAnswer } from "./use-choices.types.ts";
 

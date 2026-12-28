@@ -24,9 +24,10 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, relative } from "node:path";
+
 import { RUN_ROOT_ENV } from "./private-temporary.ts";
-import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "./test-run-markers.ts";
 import type { FileCalls, LaidGuard, LayFiles, RemoveGuard, Teardown } from "./test-run-gh.types.ts";
+import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "./test-run-markers.ts";
 export { TEST_GH_GUARD_ENV } from "./test-run-markers.ts";
 /** The variables `gh` takes a credential from. The run carries none of them. */
 export const GH_CREDENTIAL_ENV = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"] as const;

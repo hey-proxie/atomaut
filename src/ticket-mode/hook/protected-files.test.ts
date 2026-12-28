@@ -2,11 +2,12 @@
  * The host's programs in the bin directory that a worker may not write, by a file tool or a command, and the pool's protected-paths file that names them.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, protectedFiles, resolveWritePath, toolVerdict } from "../hook.ts";
 import { PROTECTED_FILE } from "../worker-files/worker-files.ts";

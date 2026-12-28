@@ -4,11 +4,11 @@
  * asked `unparseableConstruct` about the UNSTRIPPED line, so the `&&` it had just declared fine was the
  * thing it refused (found on #3593, measured on a11ign/agent-org#212).
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";

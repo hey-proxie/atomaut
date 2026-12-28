@@ -1,19 +1,20 @@
 /** module: a run follows the priority its ticket has in the tracker now (HEY-312) -- on a pool over the fake tracker, through the board's refresh */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { TicketText } from "../../plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { PLANNER, settled } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketText } from "../../plugins/contracts/tracker.ts";
-import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { startPlaces } from "./start-place.ts";
 import { withTicketPriorities } from "./ticket-priority.ts";
 import type { Act, Setup } from "./ticket-priority.types.ts";
-import assert from "node:assert/strict";
 
 const [URGENT, HIGH, LOW, NONE] = [1, 2, 4, 0];
 const PULL = { repo: "atomaut", url: "https://github.com/hey-proxie/atomaut/pull/1" };

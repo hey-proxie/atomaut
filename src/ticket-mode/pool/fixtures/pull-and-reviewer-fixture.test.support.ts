@@ -1,30 +1,31 @@
 /** The pull requests, feedback reads, ready and draft runs, publishing and reviewer fakes the watch and sweep tests share. */
-import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { copiedRepository } from "../../../lib/test-runs/copied-repository-fixture.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
-import { stackBaseFile, writeStackBase } from "../../stacked-pulls/stack-rebase.ts";
-import { worktreePath } from "../../worktree-ready/worktree.ts";
-import { createPool, herdrName, ticketDirectory, publishDirectory } from "../pool.ts";
-import { approve, queuePublish, pauseQueue } from "../../queue/queue-transitions.ts";
-import { recordPullHeads } from "../../queue/queue-pull-heads.ts";
-import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
-import type { ReviewerPort, ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { identity, setup, approvedPr, spendNoOutcomeFallback, SWEPT_REPO, source, settled } from "./run-setup-fixture.test.support.ts";
-import { gitIn } from "./real-git.test.support.ts";
-import { feedbackOfDescribed } from "./pull-feedback-fixture.test.support.ts";
-import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
-import type { World } from "./run-setup-fixture.types.ts";
-import type { ApprovedRunGiven, CommitGiven, CopiedRepository, DescribedOf, FinishRoundGiven, GitWrap, HoldOf, Holds, KeyStep, ReadyRunGiven } from "./pull-and-reviewer-fixture.test.support.types.ts";
-import type { Described } from "./pull-feedback-fixture.test.support.types.ts";
-import assert from "node:assert/strict";
+import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { recordPullHeads } from "../../queue/queue-pull-heads.ts";
+import { approve, pauseQueue,queuePublish } from "../../queue/queue-transitions.ts";
+import type { ReviewerPort, ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
+import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
+import { stackBaseFile, writeStackBase } from "../../stacked-pulls/stack-rebase.ts";
+import type { TicketSource } from "../../ticket-source/source.ts";
+import { worktreePath } from "../../worktree-ready/worktree.ts";
+import { createPool, herdrName, publishDirectory,ticketDirectory } from "../pool.ts";
+import type { ApprovedRunGiven, CommitGiven, CopiedRepository, DescribedOf, FinishRoundGiven, GitWrap, HoldOf, Holds, KeyStep, ReadyRunGiven } from "./pull-and-reviewer-fixture.test.support.types.ts";
+import { feedbackOfDescribed } from "./pull-feedback-fixture.test.support.ts";
+import type { Described } from "./pull-feedback-fixture.test.support.types.ts";
+import { gitIn } from "./real-git.test.support.ts";
+import { approvedPr, identity, settled,setup, source, spendNoOutcomeFallback, SWEPT_REPO } from "./run-setup-fixture.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
+import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
 
 /**
  * Commit `text` to `file` in `cwd` as the test's committer, and return the new head.
@@ -179,7 +180,7 @@ const FB_DEFAULTS = { state: "OPEN", head: "h1", reviews: [] as unknown[], comme
   mergeStateStatus: "CLEAN", base: "main", files: [] as string[], more: false, body: undefined as string | undefined, reviewDecision: undefined as PullFeedback["reviewDecision"] };
 export const feedbackPull = (given: Partial<typeof FB_DEFAULTS> = {}) => {
   const { state, head, reviews, comments, checks, mergeable, mergeStateStatus, base, files, more, body, reviewDecision } = { ...FB_DEFAULTS, ...given };
-  return { ...(body === undefined ? {} : { body }), ...(reviewDecision === undefined ? {} : { reviewDecision }), state, headRefOid: head, mergeable, mergeStateStatus, baseRefName: base, files: { pageInfo: { hasNextPage: more, endCursor: more ? "c1" : null }, nodes: files.map((path) => ({ path })) },
+  return { ...(body !== undefined && { body }), ...(reviewDecision !== undefined && { reviewDecision }), state, headRefOid: head, mergeable, mergeStateStatus, baseRefName: base, files: { pageInfo: { hasNextPage: more, endCursor: more ? "c1" : null }, nodes: files.map((path) => ({ path })) },
     reviews: { nodes: reviews },
     comments: { nodes: comments }, reviewThreads: { nodes: [] }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: checks } } } }] } };
 };
@@ -317,7 +318,7 @@ function holdOn(host: ReturnType<typeof createFakeCodeHost>, described: Describe
 function seededPullOf(pull: Described, feedback: Partial<PullFeedback>) {
   const rollup = [GATE_GREEN, ...pull.commits.nodes[0].commit.statusCheckRollup.contexts.nodes];
   return {
-    ...(pull.body === undefined ? {} : { body: pull.body }), head: pull.headRefOid, base: pull.baseRefName, state: pull.state.toLowerCase() as "open" | "merged" | "closed", settled: rollup.every((check) => check.conclusion === "SUCCESS"), feedback,
+    ...(pull.body !== undefined && { body: pull.body }), head: pull.headRefOid, base: pull.baseRefName, state: pull.state.toLowerCase() as "open" | "merged" | "closed", settled: rollup.every((check) => check.conclusion === "SUCCESS"), feedback,
     reviews: pull.reviews.nodes.map((r) => ({ author: r.author?.login ?? "", state: String(r.state), commit: r.commit?.oid ?? "", at: Date.parse(r.submittedAt ?? "") || 0 })),
     replies: pull.comments.nodes.filter((c) => typeof c.body === "string" && c.body !== "").map((c) => ({ author: c.author?.login ?? "", at: Date.parse(c.createdAt ?? "") || 0, url: c.url ?? "", text: c.body! })),
   };

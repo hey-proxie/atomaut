@@ -3,12 +3,13 @@
  * host's, and a ceiling of seconds. HEY-244: the teardown sends `SIGKILL` to every process of this file's slot directories. The process that holds a slot for itself is in `suite-slot-ceiling.e2e.test.ts`.
  */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { OVERRUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { MAX_HOLD_MS, runUnderSlot } from "../../suite-slots/suite-slots-program.ts";

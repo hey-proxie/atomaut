@@ -19,39 +19,39 @@
  * A LEASE ENDS when it is released, when the connection that holds it closes, or when its holder is gone at a sweep. A DETACHED lease (`budget acquire`, whose process ends at once) is held by its run, and ends
  * with the run's last scope; a person's shell has no run, so one of theirs ends after `DETACHED_IDLE_MS` (`desk-lapsed.ts`) with no heartbeat.
  */
-import { asOneProcess, narrowest, sizedByAsk, underLeast } from "./desk-whole.ts";
-import { noteStop } from "./desk-stop.ts";
-import { isLapsed } from "./desk-lapsed.ts";
-import { heldLease, leaseOf, madeAgain } from "./desk-leases.ts";
-import { cutAsk, isAnyShort, owedBy, resizable, wideResized, wideSized } from "./wide.ts";
-import type { Maker } from "./desk-leases.types.ts";
-import { behindWords, claimantsOn, heldBehind, byWhoTheyGiveTo, inServingOrder, isKeptFromGrowing, withoutGrowth } from "./gives-way.ts";
-import type { Asks } from "./gives-way.types.ts";
 import { elasticOf, isElasticAsk } from "./booking.ts";
+import { budgetFor, gigabytes, neverFits, shortOfMemory, tokensFor, waitReason } from "./budget.ts";
 import { calledBy, givingBackOf, NONE_CALLED } from "./called-back.ts";
 import type { CalledBack, GivingBack } from "./called-back.types.ts";
-import { budgetFor, gigabytes, neverFits, shortOfMemory, tokensFor, waitReason } from "./budget.ts";
-import type { Budget, Look, Wanted } from "./index.types.ts";
-import type { ElasticLease, ShareNow } from "./elastic.types.ts";
+import type { Bounds, DeskSeams, LeaseFigure, LeaseTest } from "./desk.types.ts";
+import type { Pending, Reply, Reservation,Waiter } from "./desk.types.ts";
+import { isLapsed } from "./desk-lapsed.ts";
+import { heldLease, leaseOf, madeAgain } from "./desk-leases.ts";
+import type { Maker } from "./desk-leases.types.ts";
+import { noteStop } from "./desk-stop.ts";
+import { asOneProcess, narrowest, sizedByAsk, underLeast } from "./desk-whole.ts";
 import { CALM_BEFORE_GROWTH_MS, isElastic, resizedTo, shareNow, smallLeases, withMost } from "./elastic.ts";
-import type { SmallLease } from "./index.types.ts";
+import type { ElasticLease, ShareNow } from "./elastic.types.ts";
 import { shortReason } from "./floor.ts";
+import { behindWords, byWhoTheyGiveTo, claimantsOn, heldBehind, inServingOrder, isKeptFromGrowing, withoutGrowth } from "./gives-way.ts";
+import type { Asks } from "./gives-way.types.ts";
 import { heldBackLeases } from "./held-back.ts";
-import { watchedUse } from "./idle-cores.ts";
 import type { HeldBack } from "./held-back.types.ts";
-import { holderOf, isWide, loansReturned } from "./ledger.ts";
+import { watchedUse } from "./idle-cores.ts";
+import type { Budget, Look, Wanted } from "./index.types.ts";
+import type { SmallLease } from "./index.types.ts";
 import type { Lease, Ledger } from "./index.types.ts";
-import { isShortOfCpu, queueWords, waitingReason } from "./queue-words.ts";
 import type { QueueWords } from "./index.types.ts";
-import { runCores } from "./run-cores.ts";
-import { capacityOf, isOneJob, countShortage, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
-import { keptWords, namedAsk } from "./waiting.ts";
+import type { WaitingAsk } from "./index.types.ts";
+import type { Ask, Held, HoldAnswer, HoldAsk, ShareAnswer, ShareAsk, StoppedAnswer,StoppedAsk } from "./index.types.ts";
+import { holderOf, isWide, loansReturned } from "./ledger.ts";
 import { capFigure, givingBack, restartedWhenGrown, returnedMemory, returnKept, unusedWhenShort } from "./memory-return.ts";
 import { answeredAsSettled, bookResumed, parkedShare, Parking, resumingWaiter } from "./parking.ts";
-import type { WaitingAsk } from "./index.types.ts";
-import type { Bounds, DeskSeams, LeaseFigure, LeaseTest } from "./desk.types.ts";
-import type { Held, Ask, ShareAsk, HoldAsk, HoldAnswer, ShareAnswer, StoppedAsk, StoppedAnswer } from "./index.types.ts";
-import type { Reply, Pending, Waiter, Reservation } from "./desk.types.ts";
+import { isShortOfCpu, queueWords, waitingReason } from "./queue-words.ts";
+import { capacityOf, countShortage, isOneJob, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
+import { runCores } from "./run-cores.ts";
+import { keptWords, namedAsk } from "./waiting.ts";
+import { cutAsk, isAnyShort, owedBy, resizable, wideResized, wideSized } from "./wide.ts";
 
 /** Why an ask that nothing holds back is still listed: it fits, and is given at the next look. */
 const NEXT_LOOK = "waits for the next look at the host";
@@ -91,7 +91,7 @@ export class Desk {
     const ask = asOneProcess(request);
     const unit = this.#seams.unitOf(ask.pid);
     const since = this.#seams.now();
-    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid, ...(ask.single === true ? { single: true as const } : {}) }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
+    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid, ...((ask.single === true) && { single: true as const }) }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
     this.#answer(waiter);
     return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
   }
@@ -425,9 +425,9 @@ export class Desk {
     const free = this.#freeWhenShort(waiter, short);
     const words = this.#queueWords(waiter);
     return {
-      ...namedAsk(waiter, this.#seams.now()), ...(least === null || least === waiter.ask.jobs ? {} : { least }), reason: short ?? this.#heldBack(waiter) ?? NEXT_LOOK,
-      ...(free === null ? {} : { freeJobs: free }), ...(waiter === kept ? { reserved: true as const } : {}),
-      ...(words === null || words.stuck === null ? {} : { cannotStart: words.sentence }),
+      ...namedAsk(waiter, this.#seams.now()), ...(!(least === null || least === waiter.ask.jobs) && { least }), reason: short ?? this.#heldBack(waiter) ?? NEXT_LOOK,
+      ...(free !== null && { freeJobs: free }), ...((waiter === kept) && { reserved: true as const }),
+      ...(!(words === null || words.stuck === null) && { cannotStart: words.sentence }),
       ...unusedWhenShort(short, this.#ledger),
     };
   }

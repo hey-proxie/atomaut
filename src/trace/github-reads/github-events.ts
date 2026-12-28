@@ -58,7 +58,7 @@ function eventsOfSubject({ subject, repo, gh }: SubjectRead) {
   const issue = gh([`repos/${repo}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`]);
   const timeline = readPages(gh, `repos/${repo}/issues/${subject.number}/timeline`, (reply) => reply);
   const born = record({ subject, repo, kind: subject.isPull ? "opened" : "filed", key: "once", fields: { at: timeOf(issue?.created_at, `#${subject.number}`), actor: issue?.user?.login ?? undefined,
-    ...(subject.isPull ? { draft: openedAsDraft({ pull: issue, timeline }) ?? undefined } : {}) } });
+    ...(subject.isPull && { draft: openedAsDraft({ pull: issue, timeline }) ?? undefined }) } });
   const events = [born, ...eventsOfTimeline({ subject, repo, timeline })];
   if (!subject.isPull) return events;
   for (const sha of headsOf(timeline)) {
@@ -123,7 +123,7 @@ export function eventsOfTimeline({ subject, repo, timeline }: TimelineInput) {
   const mergedAt = merged ? timeOf(merged.created_at, "a merge") : null;
   return timeline.flatMap((raw) => {
     const made = fromTimeline(raw, { mergedAt });
-    return made ? [record({ subject, repo, kind: made.kind, key: made.key, fields: { ...made.fields, ...(Number.isSafeInteger(raw.id) ? { seq: raw.id } : {}) } })] : [];
+    return made ? [record({ subject, repo, kind: made.kind, key: made.key, fields: { ...made.fields, ...(Number.isSafeInteger(raw.id) && { seq: raw.id }) } })] : [];
   });
 }
 
@@ -146,12 +146,18 @@ function fromTimeline(raw: any, { mergedAt }: MergeContext): MadeRecord | null {
  */
 function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor?: string): MadeRecord | null {
   switch (raw.event) {
-    case "reviewed": return reviewedRecord(raw);
-    case "committed": return committedRecord(raw);
-    case "head_ref_force_pushed": return forcePushRecord(raw, actor);
-    case "labeled": case "unlabeled": return waitLabelRecord(raw, actor);
-    case "commented": return fromComment(raw);
-    default: return null;
+    case "reviewed": { return reviewedRecord(raw);
+    }
+    case "committed": { return committedRecord(raw);
+    }
+    case "head_ref_force_pushed": { return forcePushRecord(raw, actor);
+    }
+    case "labeled": case "unlabeled": { return waitLabelRecord(raw, actor);
+ }
+    case "commented": { return fromComment(raw);
+    }
+    default: { return null;
+    }
   }
 }
 
@@ -163,9 +169,12 @@ function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor?: string)
  */
 function fromMergeEvent(raw: Readonly<Record<string, unknown>>, actor: string | undefined, mergedAt: number | null): MadeRecord | null {
   switch (raw.event) {
-    case "merged": return mergedRecord(raw, actor);
-    case "removed_from_merge_queue": return removedRecord(raw, mergedAt, actor);
-    default: return null;
+    case "merged": { return mergedRecord(raw, actor);
+    }
+    case "removed_from_merge_queue": { return removedRecord(raw, mergedAt, actor);
+    }
+    default: { return null;
+    }
   }
 }
 

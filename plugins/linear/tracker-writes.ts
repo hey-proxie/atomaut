@@ -4,10 +4,11 @@
  * Every value is a GraphQL variable, never written into a query's text.
  */
 import { randomUUID } from "node:crypto";
+
 import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove } from "../../src/plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
-import type { LinearCalls, Filing, Team, Stateful, Related, Filed, RelationTarget, RelationRemoval, RelationAddition, IssueRef, RelationDeleted, RelationCreated, RelationRef, IssueCreated, IssueRead, IssueCreation, TeamsLookup, IssueLabelsLookup, Placement, ParentIssue } from "./tracker-writes.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
+import type { Filed, Filing, IssueCreated, IssueCreation, IssueLabelsLookup, IssueRead, IssueRef, LinearCalls, ParentIssue,Placement, Related, RelationAddition, RelationCreated, RelationDeleted, RelationRef, RelationRemoval, RelationTarget, Stateful, Team, TeamsLookup } from "./tracker-writes.types.ts";
 
 
 
@@ -128,7 +129,7 @@ export async function createTicketIn(calls: LinearCalls, input: NewTicket, filin
   const label = filing.ticketLabel;
   if (label === null) throw new Error(`${LABEL_SETTING} is not set, so the ticket would have no ticket label: set it to the label tickets are filed with, such as Ticket mode`);
   const { team, parentId } = await teamFor(calls, input.parent, filing.pick);
-  const issue = await createIssue(calls, input, { teamId: team.id, labelIds: [await labelFor(calls, label, team)], ...(parentId === null ? {} : { parentId }) });
+  const issue = await createIssue(calls, input, { teamId: team.id, labelIds: [await labelFor(calls, label, team)], ...(parentId !== null && { parentId }) });
   return { key: issue.identifier, url: issue.url, team: team.key, label };
 }
 

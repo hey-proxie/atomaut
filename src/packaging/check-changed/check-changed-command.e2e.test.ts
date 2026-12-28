@@ -1,14 +1,15 @@
 /**
  * END TO END: the command's own acts over a real repository. What the run keeps and records is in `check-changed-stages.test.ts`, which starts no program.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { main } from "../../../scripts/check-changed-program.ts";
 import { CHECK_LOG } from "../../../scripts/check-stages.ts";
-import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
 
 /**

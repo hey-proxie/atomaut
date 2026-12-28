@@ -1,19 +1,20 @@
 // @ts-check
 import { dirname } from "node:path";
-import { GONE, postOnTicket } from "../missing-tickets/post.ts";
-import { missingTicketsPath } from "../missing-tickets/record.ts";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { mergesIn } from "../after-merge/installed.ts";
 import { loadState as loadDependencyState } from "../dependency-updates/filed.ts";
 import type { TicketRequest } from "../dependency-updates/request.types.ts";
+import { GONE, postOnTicket } from "../missing-tickets/post.ts";
+import { missingTicketsPath } from "../missing-tickets/record.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, type WaitKind } from "./detect.ts";
 import type { FiringWait } from "./detect.types.ts";
 import { caseComment, waitTicketRequest } from "./request.ts";
+import type { CaseCommentInput, KindTicket, PullsRead, RequestForInput, Settling, TicketRead } from "./settle.types.ts";
 import { loadWaitsState, saveWaitsState } from "./state.ts";
 import type { KindRecord } from "./state.types.ts";
 import type { KindSettler, WaitSweepDependencies } from "./sweep.types.ts";
-import type { CaseCommentInput, KindTicket, PullsRead, RequestForInput, Settling, TicketRead } from "./settle.types.ts";
-import { mergesIn } from "../after-merge/installed.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 /**
  * The key a kind's ticket is recorded under in the dependency sweep's file, for its generation.

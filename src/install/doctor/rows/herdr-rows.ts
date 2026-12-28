@@ -3,25 +3,25 @@
  * CHECK HERDR: installed, version, where it runs, integrations and plugins.
  */
 
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { ok, withRepair, failed, warned } from "./check-row.ts";
-import type { Check } from "./check-row.types.ts";
-import type { FailedStepPlugin, HerdrScopeSession, PluginRowDependencies, PluginStatusRow, RecordedFailure, RecordedStep, UnbuiltPlugin } from "./herdr-rows.types.ts";
-import { TOOL_HERDR_VERSION, handInstallCommand } from "../../herdr/herdr-install.ts";
-import { guardedRepair, programRepair } from "../doctor-repair.ts";
-import type { Runnable } from "../doctor-repair.types.ts";
-import type { ServiceState } from "../../service.ts";
-import type { HerdrPlace } from "../../herdr/herdr-place.types.ts";
-import { registeredCheck } from "./service-rows.ts";
-import { startRepair, toolRepair, updateRepair } from "../atomaut-repairs.ts";
+import type { Repair,RepairResult } from "../../../plugins/manifest.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { herdrCopiesChecks } from "../../herdr/herdr-copies.ts";
+import { handInstallCommand,TOOL_HERDR_VERSION } from "../../herdr/herdr-install.ts";
 import { wantedIntegrations } from "../../herdr/herdr-integrations-wanted.ts";
-import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates, herdrVersionOf, isHerdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, isInstallCommand, describeMissing, pluginUninstallCommand } from "../../herdr-upkeep.ts";
-import type { HerdrIntegration, HerdrStatusFile } from "../../herdr-upkeep.ts";
+import type { HerdrPlace } from "../../herdr/herdr-place.types.ts";
 import type { InstalledPlugin } from "../../herdr/herdr-plugins.types.ts";
 import { isUnknownToHerdr } from "../../herdr/herdr-status.ts";
-import type { RepairResult, Repair } from "../../../plugins/manifest.types.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
+import type { HerdrIntegration, HerdrStatusFile } from "../../herdr-upkeep.ts";
+import { describeInstalled, describeMissing, HERDR_INTEGRATIONS, HERDR_PLUGINS, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, isHerdrBehind, isInstallCommand, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand } from "../../herdr-upkeep.ts";
+import type { ServiceState } from "../../service.ts";
+import { startRepair, toolRepair, updateRepair } from "../atomaut-repairs.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { guardedRepair, programRepair } from "../doctor-repair.ts";
+import type { Runnable } from "../doctor-repair.types.ts";
+import { failed, ok, warned,withRepair } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
+import type { FailedStepPlugin, HerdrScopeSession, PluginRowDependencies, PluginStatusRow, RecordedFailure, RecordedStep, UnbuiltPlugin } from "./herdr-rows.types.ts";
+import { registeredCheck } from "./service-rows.ts";
 
 /**
  * The `herdr` row and the `herdr version` row, read the way `diagnose` reads them and with no status file (HEY-19): what the rest of the report says of herdr is not asked. A herdr that is not on PATH is

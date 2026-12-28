@@ -1,6 +1,6 @@
 import { ANSWER_PREFIX } from "../holds/waiting-condition.ts";
-import { prName, rowName } from "./row-names.ts";
 import type { ClosingCommentParts, MergedRowRef, OpeningSentenceInput } from "./closing-comment.types.ts";
+import { prName, rowName } from "./row-names.ts";
 
 /**
  * The whole closing comment, PURE so a test reads the words a row will carry. The `github` basis is the comment

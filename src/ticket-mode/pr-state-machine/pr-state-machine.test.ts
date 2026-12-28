@@ -1,18 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { cancelledStep, checkStep, MAX_CANCELLED_RERUNS, RED_RERUNS_PER_HEAD, takenRerun, type CancelledTries, type CheckStep, type ReadCheck } from "./pr-state-machine.ts";
-import type { CheckHead } from "../board-view/view-types-and-filters.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { Random, Restore } from "./index.types.ts";
+import { cancelledStep, type CancelledTries, type CheckStep, checkStep, MAX_CANCELLED_RERUNS, type ReadCheck,RED_RERUNS_PER_HEAD, takenRerun } from "./pr-state-machine.ts";
 import type { Check } from "./pr-state-machine.types.ts";
 
 const MINUTE = 60_000;
 const TICKET_MODE = fileURLToPath(new URL("../", import.meta.url));
 const MODULE_FOLDER = fileURLToPath(new URL("./", import.meta.url));
-const ORIGINAL_FILE = fileURLToPath(new URL("./pr-state-machine.ts", import.meta.url));
+const ORIGINAL_FILE = fileURLToPath(new URL("pr-state-machine.ts", import.meta.url));
 const IMPORT_FROM = /\b(?:import|export)\b[^;"]*?\bfrom\s*"([^"]+)"|^\s*import\s*"([^"]+)"/gmu;
 const CHECK = "suite";
 const JOB = "https://github.com/a11ign/agent-org/actions/runs/1/job/2";
@@ -265,7 +266,7 @@ function assertEventWithinBounds(world: CheckWorld, random: Random, where: strin
 function generator(seed: number): Random {
   let state = seed >>> 0;
   return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
+    state = (state + 0x6d_2b_79_f5) >>> 0;
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
     mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;

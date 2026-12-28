@@ -1,6 +1,7 @@
 /** What the pane reader takes for a menu waiting for a choice, and what it does not: the board reads every run's pane with it. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { readDialog } from "./pane-dialog-read.ts";
 
 /** The escape that starts a terminal colour code. */

@@ -3,6 +3,7 @@
  * module: one play under way at a test's fake voice helper (HEY-72)
  */
 import type { Socket } from "node:net";
+
 import type { SoundOptions } from "./fake-helper-sound.types.ts";
 
 /** One play under way at the fake helper: it ends `done` after `playMs` once its request (a file) or its stream (the client's half-close) is complete, or `stopped` when it is stopped or its client goes. */

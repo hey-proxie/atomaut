@@ -4,9 +4,10 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { readingsDeclared, readingsPosted } from "./reading-schedule.ts";
-import type { Declaration, Measured, Measurement, MeasureAndPostArguments, ReadingCommentInput, ReadingRun, RefusedDeclaration, RunCommand, ScheduledRow, TakeDueReadingDependencies, ExpectVerdict, OwedReading } from "./scheduled-reading.types.ts";
+import type { Declaration, ExpectVerdict, MeasureAndPostArguments, Measured, Measurement, OwedReading,ReadingCommentInput, ReadingRun, RefusedDeclaration, RunCommand, ScheduledRow, TakeDueReadingDependencies } from "./scheduled-reading.types.ts";
 
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 30_000;

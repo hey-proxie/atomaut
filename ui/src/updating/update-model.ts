@@ -5,7 +5,7 @@ import type { Back, Outage, Read, Track, Underway, UpdateInfo, UpdateView } from
 export const SLOW_AFTER_MS = 60_000;
 
 /** How long Back stays before the page reloads itself onto the new version's code. */
-export const BACK_AFTER_MS = 5_000;
+export const BACK_AFTER_MS = 5000;
 
 export const IDLE: Track = { outage: null, back: null };
 

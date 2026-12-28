@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { startTimeOf } from "../../suite-slots/suite-slot-record.ts";
-import { main } from "./budget-command.ts";
 import { command } from "./budget-command.test.support.ts";
+import { main } from "./budget-command.ts";
 import { liveDependencies } from "./budget-host.ts";
 
 test("a run's wait for its lease is named from before the ask until it is answered, not while the command runs", async () => {

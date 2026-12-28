@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { createInbound, DROP_REASON, isAccepted, optionData } from "./inbound.ts";
-import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { CHAIRMAN, freshLedgerPath, PASSWORD_LINE, scratchDirectory, update } from "./inbound-fixture.ts";
 import type { VoiceIdentity } from "./inbound-events.types.ts";
+import { CHAIRMAN, freshLedgerPath, PASSWORD_LINE, scratchDirectory, update } from "./inbound-fixture.ts";
+import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 
 const ROOM_IDENTITY: VoiceIdentity = { from: "room" };
 const event = (id: number, over: Record<string, unknown> = {}) => ({ id, from: "room", kind: "message" as const, text: "what is ready", ...over });

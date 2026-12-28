@@ -1,7 +1,7 @@
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 export type World = Readonly<{ rollup?: unknown[]; log?: string | "unreadable"; unrequiredRed?: string[]; checksCut?: string }>;
 

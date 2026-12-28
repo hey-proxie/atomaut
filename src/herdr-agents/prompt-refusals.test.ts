@@ -1,6 +1,7 @@
 /** HEY-426: the level of every code herdr refuses `agent prompt` with, for a sender that sends the text again and one that does not. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { shapeOf } from "../monitoring/own-journal/rules.ts";
 import { boardLogOf } from "../ticket-mode/board-log/board-log-capture.ts";
 import { herdrAnswer } from "./herdr-runner.ts";

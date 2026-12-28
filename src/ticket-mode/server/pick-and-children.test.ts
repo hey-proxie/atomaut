@@ -1,11 +1,12 @@
 /**
  * Tests of the Pick view's list and its assignee default, the queue's de-duplication, and queueing a parent's children.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { test } from "node:test";
+
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { ticket, board, overHttp, keyed, epicBoard } from "./board-fixture.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { board, epicBoard,keyed, overHttp, ticket } from "./board-fixture.ts";
 import type { PickConfig, PickEmpty } from "./pick-and-children.types.ts";
 
 test("A11-69: the board says which tickets the Pick view lists, and why it is empty, naming the key's person only when it lists theirs", async () => {

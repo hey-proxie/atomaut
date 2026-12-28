@@ -1,20 +1,21 @@
 /** HEY-440: `GET /api/retro` and `GET /api/retro/news`: the reading of the code host, its cache and its deadline, and what `check_in` is told. */
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { MergedPull, MergedPullsWindow } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import { appendSendBack } from "../paperwork/send-backs.ts";
-import { isNews, newsPath, shownNews } from "./news.ts";
-import { retroRoute } from "./route.ts";
-import { readOwnSources } from "./sources.ts";
-import type { Answered, RefusedCase } from "./route.test.types.ts";
-import type { NewsItem } from "./news.types.ts";
 import type { Tally } from "./figures.types.ts";
+import { isNews, newsPath, shownNews } from "./news.ts";
+import type { NewsItem } from "./news.types.ts";
+import type { Answered, RefusedCase } from "./route.test.types.ts";
+import { retroRoute } from "./route.ts";
 import type { RetroRouteDependencies } from "./route.types.ts";
+import { readOwnSources } from "./sources.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-27T12:00:00Z");

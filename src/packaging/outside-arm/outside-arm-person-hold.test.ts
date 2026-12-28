@@ -3,18 +3,19 @@
  *
  * A person drafted and dequeued an approved pull request, and the gate marked it ready and queued it again. Each case here has its control: the same pull request with no hold is readied or armed, so a refusal cannot pass by never being reached.
  */
-import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runArmPr } from "../../pulls/arm-pr-program.ts";
+import { after, afterEach, test } from "node:test";
+
+import { AT_2328, HEAD, PERSON_READIED } from "../../holds/person-hold.fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { AT_2328, HEAD, PERSON_READIED } from "../../holds/person-hold.fixtures.ts";
-import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
+import { runArmPr } from "../../pulls/arm-pr-program.ts";
 
 const REPO = "a11ign/a11ign";
 const directory = mkdtempSync(join(tmpdir(), "person-hold-"));

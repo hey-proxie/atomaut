@@ -3,6 +3,7 @@
  * @module
  */
 import { posix } from "node:path";
+
 import type { SourceText } from "./index.types.ts";
 
 const COMMAND_TABLE = "src/commands.ts";

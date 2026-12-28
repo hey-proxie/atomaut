@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { reasonOf, updateLines } from "../board-view/run-reason.ts";
+import { herdrName, ticketDirectory, ticketFolder } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { pluginCopiesOf } from "../pool-prepare/pool-pin.ts";
-import { herdrName, ticketDirectory, ticketFolder } from "../pool/pool.ts";
-import { approve } from "../queue/queue-transitions.ts";
 import { runVersions, toolRootsInUse } from "../queue/queue-pins.ts";
-import { reasonOf, updateLines } from "../board-view/run-reason.ts";
+import { approve } from "../queue/queue-transitions.ts";
 
 test("A11-169: a start records the conventions plugin's install path and commit, and none when the record cannot be read", async () => {
   const directory = temporaryDirectory("ticket-plugin-");

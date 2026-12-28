@@ -1,7 +1,7 @@
-import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
-import type { RestackBelow, RestackDone } from "../stacked-pulls/stack-restack.types.ts";
 import type { FoundMember, StackMember } from "../pool-base-merge/pool-found-stack.types.ts";
+import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
+import type { RestackBelow, RestackDone } from "../stacked-pulls/stack-restack.types.ts";
 
 /** What {@link sweepRestacks} decided for a run: the note of each pull request, the pull requests whose branch it moved, found conflicting or has closed (or is to close), and the feedback of the conflict round to start. */
 export type RestackSweep = Readonly<{ notes: Record<string, string>; moved: ReadonlySet<string>; feedback: readonly string[]; conflicts: ConflictOn }>;

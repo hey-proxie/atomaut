@@ -11,9 +11,10 @@
  * MUTATION, run by hand 2026-10-08 and recorded on the row, each restored byte-identical (`diff` of a copy): `waitFieldsOf` never reporting `parked` turns the naming tests
  * red and leaves the quiet ones green; `fieldsNeedingAReason` never excusing a park turns every "correct park is quiet" test red and leaves the naming ones green.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PARKED_LABEL, WAIT_FIELDS, bareWaits, staleWaits, waitFieldsOf, waitItemOf } from "../../holds/wait-condition.ts";
+import { test } from "node:test";
+
+import { bareWaits, PARKED_LABEL, staleWaits, WAIT_FIELDS, waitFieldsOf, waitItemOf } from "../../holds/wait-condition.ts";
 
 const HOUR_MS = 3_600_000;
 const EARLY_CLOCK = Date.parse("2026-10-08T09:37:00Z");

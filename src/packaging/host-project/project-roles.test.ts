@@ -17,18 +17,19 @@
  * lost it (moved to the plugin but never wired back in) cannot equal the recorded lists.
  * A brief is a file in the declared roles directory, and the gate copies the checkout's `docs/` into the tool's directory, so `docs/messaging.md` is there but is not a brief.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf, profilesOf } from "../../failures/cause-shape.ts";
-import { CAUSES, PROFILES, TOOL_CAUSE_DECLARATIONS, parseProjectCauseModule } from "../../failures/cause-declaration.ts";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../../project/project-config.ts";
-import { parseRolesDirectory, homeRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
+import { CAUSES, parseProjectCauseModule,PROFILES, TOOL_CAUSE_DECLARATIONS } from "../../failures/cause-declaration.ts";
+import { CauseDeclarationRefusal, causesOf, declareCause, declaredCauses, GROUPS, profilesOf } from "../../failures/cause-shape.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../../project/project-config.ts";
+import { homeRolesDirectory, parseRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { Loose } from "./project-roles.types.ts";
 
 /** #1650: these subtests compare the cause lists with a11ign's project-declared causes (docs/project-tree-dependency.md, row 1650). The fixture declares no cause module, so the list is the tool's own and lacks those causes (`fleet-batch-due` among them); the fixture test above pins the tool's 30. */

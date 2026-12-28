@@ -1,7 +1,7 @@
 /** What break-check prints: Markdown that can be pasted into a pull request body. PURE. */
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
 import type { RunWait } from "./copy-watch.types.ts";
-import type { Broken, Outcome, ResultOf, ResultWords, Skipping, StoppedAt, Tried, TrialResults } from "./index.types.ts";
+import type { Broken, Outcome, ResultOf, ResultWords, Skipping, StoppedAt, TrialResults,Tried } from "./index.types.ts";
 
 /** The runs with the longest waits that the line names. */
 const NAMED_WAITS = 3;

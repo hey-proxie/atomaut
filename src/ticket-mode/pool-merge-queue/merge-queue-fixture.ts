@@ -2,25 +2,26 @@
  * The pool-merge-queue tests share: the code host, the pool, a finished run that holds pull request 18, and what a queue removal looks like on it.
  */
 import assert from "node:assert/strict";
-import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { flakesView } from "../pull-reading/flakes.ts";
+import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import { flakesView } from "../pull-reading/flakes.ts";
+import type { Flake } from "../pull-reading/flakes.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Act, FakeHost, FinishedRunOptions, WatchablePool, WorldOptions } from "./merge-queue-fixture.types.ts";
-import type { Flake } from "../pull-reading/flakes.types.ts";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 export const REPO = "a11ign/announcement-emulator";
 export const URL = `https://github.com/${REPO}/pull/18`;
 export const HEAD = "c3f2b457e09fb02e0e46763028d538694c498674";
 export const PUSHED = "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3";
 export const GROUPS = ["3a79176dacf2b6c34571d8c490daf1cb946dee88", "a2aa4d8cc7e64b33c6946186251f6c881f8bced8", "79fda13836b308534d7d3672e7cc859d75bad1f3"];
-export const RUN = 40192667644;
+export const RUN = 40_192_667_644;
 export const RUN_URL = `https://github.com/${REPO}/actions/runs/${RUN}`;
 export const MIDDLEWARE = `${RUN_URL}/job/121166812239`;
 export const GATE = `${RUN_URL}/job/121166918201`;
@@ -46,10 +47,10 @@ export const failure = (jobs: QueueFailure["jobs"] = [{ name: "middleware", step
  */
 export const feedback = (queue: PullFeedback["queue"], over: Partial<PullFeedback> = {}): PullFeedback => ({
   state: "open", feedbackAt: null, authors: [], failing: [], failures: [], failedAt: null, conflicting: false, mergeable: true, head: HEAD, approvedAtHead: true, base: "main",
-  files: ["emu/a.py"], filesComplete: true, ...(queue === undefined ? {} : { queue }), ...over,
+  files: ["emu/a.py"], filesComplete: true, ...(queue !== undefined && { queue }), ...over,
 });
 export const removedFrom = (...removals: QueueRemoval[]) => ({ queued: false, removals });
-export const entryWith = (queueHeads?: Record<string, QueueHead>): Entry => ({ ticket: { key: "A11-232" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "announcement-emulator", url: URL }] }, ...(queueHeads === undefined ? {} : { queueHeads }) }) as unknown as Entry;
+export const entryWith = (queueHeads?: Record<string, QueueHead>): Entry => ({ ticket: { key: "A11-232" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "announcement-emulator", url: URL }] }, ...(queueHeads !== undefined && { queueHeads }) }) as unknown as Entry;
 
 export const asked = (host: ReturnType<typeof createFakeCodeHost>, operation: string) => host.calls.filter((call) => call.startsWith(operation));
 

@@ -4,8 +4,10 @@
  */
 import * as childProcess from "node:child_process";
 import * as fs from "node:fs";
+
 import ts from "typescript";
-import type { CallCounts, CountJudgement, ReadBase, NodeVisit, ReadModule } from "./synchronous-calls.types.ts";
+
+import type { CallCounts, CountJudgement, NodeVisit, ReadBase, ReadModule } from "./synchronous-calls.types.ts";
 
 /** Every synchronous function of `node:fs` and `node:child_process`, and the class that opens a SQLite database. */
 const SYNCHRONOUS: ReadonlySet<string> = new Set([...[fs, childProcess].flatMap((module) => Object.keys(module)).filter((name) => name.endsWith("Sync")), "DatabaseSync"]);

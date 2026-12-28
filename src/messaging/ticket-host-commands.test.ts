@@ -12,14 +12,14 @@ import { after, test } from "node:test";
 
 import { deliveryFromHost as confidenceDelivery } from "../decision-confidence-post-program.ts";
 import { deliveryFromHost as routeGuardDelivery } from "../routes/route-guard-program.ts";
-import { runMessagingCheck } from "./selftest/check-program.ts";
 import { messagingOffPlace, messagingSiteOf, TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } from "./config.ts";
-import { main as pair } from "./providers/pair-program.ts";
 import { main as record } from "./ledger/record-program.ts";
+import { main as pair } from "./providers/pair-program.ts";
 import { main as reply } from "./replies/reply-cli-program.ts";
+import { runMessagingCheck } from "./selftest/check-program.ts";
 import { main as queue } from "./session-queue-program.ts";
-import { main as watch } from "./watch/watch-list-program.ts";
 import type { CommandOutcome, ExitCodeError, ExitOutcome, Host, Restore, StreamedCommand, TicketHostOptions, TrapExit, Work } from "./ticket-host-commands.types.ts";
+import { main as watch } from "./watch/watch-list-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-commands-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -47,7 +47,7 @@ function ticketHost(messaging: unknown, { named = true }: TicketHostOptions = {}
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(join(cwd, ".agent-org", "project.json"), JSON.stringify(DECOY));
   const hostPath = join(directory, "host.json");
-  writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, ...(messaging === undefined ? {} : { messaging }) } }));
+  writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, ...(messaging !== undefined && { messaging }) } }));
   if (!named) writeFileSync(join(home, ".atomaut", "host-file"), hostPath);
   return { cwd, hostPath, home, env: named ? { ATOMAUT_HOST: hostPath } : {} };
 }

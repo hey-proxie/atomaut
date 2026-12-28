@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { sayingOnStderr } from "../server/board-fixture.ts";
 import { duringBoardStop, isBoardStopping, markBoardStopping, stopLine, takingStopBack, untilStop } from "./board-stop.ts";
 import { log } from "./pool-state.ts";
-import { sayingOnStderr } from "../server/board-fixture.ts";
 
 test("HEY-410: a loop over untilStop takes no further item once the board is stopping", async () => {
   const taken: number[] = [];

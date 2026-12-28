@@ -1,9 +1,9 @@
 // @ts-check
-import { GITHUB_ROLES, HostConfigRefusal, homeHostConfig, roleIdentity, stateEntryPath } from "../host/host-config.ts";
+import { GITHUB_ROLES, homeHostConfig, HostConfigRefusal, roleIdentity, stateEntryPath } from "../host/host-config.ts";
 import type { HostConfig } from "../host/host-config.types.ts";
 import type { HostPlace, RoleIdentity, WrapperInputs } from "./contracts/code-host.ts";
-import type { HostPlaceReading } from "./manifest.types.ts";
 import type { HostConfigReader } from "./host-place.types.ts";
+import type { HostPlaceReading } from "./manifest.types.ts";
 
 /**
  * What the wrapper is rendered from for a host: its place, its accounts' folders and every role's identity.

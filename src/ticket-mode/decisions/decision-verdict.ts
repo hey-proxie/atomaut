@@ -7,11 +7,11 @@
  * verdict stands.
  */
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
-import { DECISION_ASK_OPENING } from "./escalation.ts";
+import { openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { ANSWERED_WAIT_MS } from "./answered-question.ts";
 import type { Late } from "./answered-question.types.ts";
 import type { NotedVerdict } from "./decision-verdict.types.ts";
-import { openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { DECISION_ASK_OPENING } from "./escalation.ts";
 
 /** The most of a verdict the note quotes, in characters: a decision and two short readings. The whole verdict is on the pull request. */
 export const DECISION_NOTE_CHARS = 1200;

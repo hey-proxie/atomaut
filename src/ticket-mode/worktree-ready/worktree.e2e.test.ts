@@ -1,10 +1,11 @@
 /**
  * A ticket's worktree with real git and the real `git` seam: made, then reattached after its folder was deleted. `worktree.test.ts` holds every case.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { addWorktree, defaultGit, excludeFromGit, worktreePath } from "./worktree.ts";

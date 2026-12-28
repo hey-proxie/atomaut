@@ -10,12 +10,12 @@
  * queue's number of workers and the plugin install record. This module imports no reader, so a ticket-only machine with no project loads it.
  */
 import type { Group } from "../config-schema/config-schema.ts";
-import type { ChoicePart, SchemaEntry } from "../config-schema/config-schema.types.ts";
 import { inForceOf } from "../config-schema/config-schema.ts";
+import type { ChoicePart, SchemaEntry } from "../config-schema/config-schema.types.ts";
 import { isObject, valueAt } from "./json-value.ts";
 import { pluginLines, wordsOf } from "./plugin-and-connector-words.ts";
+import type { ElementRowRequest, ElementRowsParent, InUseRequest, ParentAbsentRequest, ReadOfRequest, Row, RowOfKeyRequest, RowsOfKeyRequest, Section, SettingsPage, ShownOfRequest, Source, SourceRequest, State, StateRequest, Unplaced, View, ViewInput } from "./settings-view.types.ts";
 import { rawOf, showValue } from "./value-words.ts";
-import type { ParentAbsentRequest, ElementRowRequest, ElementRowsParent, InUseRequest, ReadOfRequest, RowOfKeyRequest, RowsOfKeyRequest, Row, SettingsPage, ShownOfRequest, SourceRequest, StateRequest, Section, Source, State, Unplaced, View, ViewInput } from "./settings-view.types.ts";
 export type { PluginLine } from "./plugin-and-connector-words.types.ts";
 /** The order the page draws its sections in: the three providers the chairman sees first, then the rest, with the machine's plumbing last (A11-146). */
 export const PAGE_ORDER: readonly Group[] = ["Tracker", "Exposure", "Code host", "Publisher", "Reviewer", "Conventions plugin", "Workers", "Events", "Project", "Machine"];

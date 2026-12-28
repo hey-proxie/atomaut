@@ -1,7 +1,8 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { recordingHerdr } from "../packaging/wake/stand-ins-fixture.ts";
 import { closedNote, closedNoteAsync, herdrRun, herdrRunAsync, openPane, openPaneAsync, readAgents, readAgentsAsync } from "./herdr-agents.ts";
@@ -118,7 +119,7 @@ function scripted(answer: HerdrRun) {
 
 const PANE_GONE = Object.assign(new Error("Command failed: herdr pane read"), { stderr: '{"error":{"code":"pane_not_found"}}\n' });
 
-const listing = (...workspaces: ListingWorkspace[]) => JSON.stringify({ result: { workspaces: workspaces.map((w) => ({ label: w.label, agent_status: w.status, ...(w.id === undefined ? {} : { workspace_id: w.id }) })) } });
+const listing = (...workspaces: ListingWorkspace[]) => JSON.stringify({ result: { workspaces: workspaces.map((w) => ({ label: w.label, agent_status: w.status, ...(w.id !== undefined && { workspace_id: w.id }) })) } });
 
 /**
  * The org's listing with `worker-2` unknown and its pane refused, as the paneless line test reads it.
@@ -193,7 +194,7 @@ test("readAgentsAsync says the paneless line once per change in the set, through
   assert.deepEqual(said, ["treated 1 listed agents with no pane as ended: worker-2"]);
 });
 
-const OPEN_ANSWER = (workspace: string | undefined, pane: string | undefined) => JSON.stringify({ result: { ...(pane === undefined ? {} : { root_pane: { pane_id: pane } }), ...(workspace === undefined ? {} : { workspace: { workspace_id: workspace } }) } });
+const OPEN_ANSWER = (workspace: string | undefined, pane: string | undefined) => JSON.stringify({ result: { ...(pane !== undefined && { root_pane: { pane_id: pane } }), ...(workspace !== undefined && { workspace: { workspace_id: workspace } }) } });
 
 const OPEN_CASES: [string, HerdrRun][] = [
   ["a pane opened", () => OPEN_ANSWER("w7", "w7:p1")],
@@ -232,7 +233,7 @@ test("HEY-513: a session started again under its label has both its folders made
     mkdirSync(folder, { mode: 0o700 });
     utimesSync(folder, new Date(0), new Date(0));
   }
-  const before = Date.now() - 1_000;
+  const before = Date.now() - 1000;
   const youngAtCreate: boolean[] = [];
   await openPaneAsync(async () => {
     youngAtCreate.push(...folders.map((folder) => statSync(folder).mtimeMs >= before));

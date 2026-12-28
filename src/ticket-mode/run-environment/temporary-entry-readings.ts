@@ -11,8 +11,9 @@
  */
 import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { log } from "../pool/pool-state.ts";
-import type { TemporaryRead, TemporaryDay, Reading } from "./temporary-entry-readings.types.ts";
+import type { Reading,TemporaryDay, TemporaryRead } from "./temporary-entry-readings.types.ts";
 import type { ReadingFields } from "./temporary-entry-readings.types.ts";
 
 /** The history's name in the host's state directory. */

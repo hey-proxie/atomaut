@@ -2,20 +2,21 @@
  * The cases of `private-temporary.test.ts` that run a real rstest child over fixture files.
  * The children run under this file's own private TMPDIR through `A11Y_PRIVATE_TMP_BASE`, so the test never touches `~/.cache/atomaut/tmp`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { BASE_ENV, LEAK_POLICY_ENV, RUN_ROOT_ENV } from "./private-temporary.ts";
-import { isRunRefused, markPathOf, SUMMARY_REPORT_ENV } from "./run-refusal.ts";
 import type { SharedRun, SpawnedRun } from "./private-temporary.types.ts";
+import { isRunRefused, markPathOf, SUMMARY_REPORT_ENV } from "./run-refusal.ts";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
-const SETUP = fileURLToPath(new URL("./private-temporary.ts", import.meta.url));
-const FILE_SETUP = fileURLToPath(new URL("./private-temporary-setup.ts", import.meta.url));
+const SETUP = fileURLToPath(new URL("private-temporary.ts", import.meta.url));
+const FILE_SETUP = fileURLToPath(new URL("private-temporary-setup.ts", import.meta.url));
 
 /**
  * The nearest node_modules/.bin/rstest above the package: CI checks the tool out inside a monorepo whose node_modules is at the root, not beside src/.

@@ -4,13 +4,14 @@
  * run's log remembers across a restart of the board.
  */
 import { readFile } from "node:fs/promises";
+
 import { rootPaneOf } from "../../agents/herdr-agents.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { transcriptOf } from "../claude-account/allowance.ts";
 import { liveBackgroundWork } from "../background-work/background-work.ts";
+import { transcriptOf } from "../claude-account/allowance.ts";
 import { entryOfUnit } from "../host-pressure/pool-fit.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { hasLogEvent } from "../queue/run-log.ts";

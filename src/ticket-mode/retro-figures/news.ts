@@ -3,11 +3,12 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
-import { NOT_SAID, TEST_NOT_READ } from "./marks.ts";
-import { DAY_MS } from "./record.ts";
 import type { RetroAnswer, Tally, TallySection } from "./figures.types.ts";
+import { NOT_SAID, TEST_NOT_READ } from "./marks.ts";
 import type { NewsItem, Since, WorkedOut } from "./news.types.ts";
+import { DAY_MS } from "./record.ts";
 
 /** The most items shown. */
 const SHOWN = 3;
@@ -44,7 +45,7 @@ export const newsPath = (stateDirectory: string): string => join(stateDirectory,
  */
 export function shownNews(stateDirectory: string, { items, isWhole }: WorkedOut, now: number): string[] {
   const held = loadSince(stateDirectory);
-  const since = { ...(isWhole ? {} : held), ...Object.fromEntries(items.map(({ id }) => [id, held[id] ?? now])) };
+  const since = { ...(!isWhole && held), ...Object.fromEntries(items.map(({ id }) => [id, held[id] ?? now])) };
   attempt(() => saveSince(stateDirectory, since));
   return items.filter(({ id }) => now - since[id] < DAY_MS).toSorted((one, two) => since[two.id] - since[one.id]).slice(0, SHOWN).map(({ words }) => words);
 }

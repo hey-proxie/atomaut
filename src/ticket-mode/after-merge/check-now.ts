@@ -2,11 +2,11 @@
 /**
  * The operator's `check_now` (HEY-469): an open `agent` check that waits for its `dueAt` becomes due now. Its count of reads stays, so `MAX_READS_AGAIN` holds. PURE.
  */
-import { closedSentence } from "./checks.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { CheckRecord, ChecksFile } from "./check-record.types.ts";
-import type { Transition } from "./checks.types.ts";
 import type { CheckNow } from "./check-now.types.ts";
+import type { CheckRecord, ChecksFile } from "./check-record.types.ts";
+import { closedSentence } from "./checks.ts";
+import type { Transition } from "./checks.types.ts";
 
 /** `file` with check `id` due at `now` and no longer waiting for an event, with `who` asked when given; or the refusal, which changes nothing. */
 export function checkNow(file: ChecksFile, id: string, { now, who }: CheckNow): Transition {
@@ -14,7 +14,7 @@ export function checkNow(file: ChecksFile, id: string, { now, who }: CheckNow): 
   if (check === undefined) return { ok: false, status: 404, error: `no After-merge check ${id}` };
   const refusal = refusalOf(check, now);
   if (refusal !== null) return { ok: false, status: 409, error: refusal };
-  const due: CheckRecord = { ...withoutKeys(check, "waitsFor"), dueAt: now, calledNow: { at: now, ...(who === undefined ? {} : { who }) } };
+  const due: CheckRecord = { ...withoutKeys(check, "waitsFor"), dueAt: now, calledNow: { at: now, ...(who !== undefined && { who }) } };
   return { ok: true, file: { checks: { ...file.checks, [id]: due } }, check: due };
 }
 

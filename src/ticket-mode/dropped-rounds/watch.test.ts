@@ -1,9 +1,10 @@
 /** HEY-305: the watch says which of the rounds it queues answer nobody's words, so a merge that drops one of them leaves nothing undone. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
-import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
+
+import { createFakeCodeHost, type FakePull,fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 
 const REPOSITORY = "a11ign/agent-org";

@@ -28,14 +28,15 @@
  * skips it and an attribution status cannot disturb the gate's read of the checks.
  */
 /** This file spawns no `gh` and declares no capability: the only `gh` is the fake shim `fakeGh` writes first on `PATH`, and the module under test spawns nothing. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, readFileSync, chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync,mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { attributionContext } from "../../review/review-attribution.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { attributionContext } from "../../review/review-attribution.ts";
 import { DOOR } from "./review-attribution.test.support.ts";
 import type { DoorRunOptions } from "./review-attribution.types.ts";
 

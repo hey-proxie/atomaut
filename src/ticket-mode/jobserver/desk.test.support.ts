@@ -1,13 +1,14 @@
 /** A desk over a host that is made up: processes in runs the test names, and a clock and a state it moves. */
 import assert from "node:assert/strict";
 import { afterEach } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withPeak } from "../host-pressure/peaks.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
+import type { AskedDesk, CloseLater, HoldsTest, MadeDesk, NextLeaseId, World } from "./desk.test.support.types.ts";
 import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";
 import type { Answer, Ask } from "./index.types.ts";
-import type { AskedDesk, CloseLater, HoldsTest, MadeDesk, NextLeaseId, World } from "./desk.test.support.types.ts";
 import { jobserverSocket } from "./socket.ts";
 
 export const UNIT_A = "agent-org-run-HEY_1";

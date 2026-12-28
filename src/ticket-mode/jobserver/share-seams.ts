@@ -1,13 +1,14 @@
 // @ts-check
 /** This machine's way to a share: the jobserver's socket and, for a board that does not answer, its own estimate, which it writes in the journal. It loads no ticket-mode setting (HEY-249). */
 import { spawn } from "node:child_process";
+
 import { liveSampleSeams, takeSample } from "../host-pressure/sample.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import { budgetFor } from "./budget.ts";
+import { connectJobserver } from "./client.ts";
 import type { Budget } from "./index.types.ts";
 import type { ShareSeams } from "./index.types.ts";
 import type { StateDirectory } from "./share-seams.types.ts";
-import { connectJobserver } from "./client.ts";
 import { jobserverSocket } from "./socket.ts";
 
 /** The live runs a caller that cannot ask the board counts: itself. */

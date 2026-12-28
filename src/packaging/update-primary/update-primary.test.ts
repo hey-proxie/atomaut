@@ -6,16 +6,17 @@
  * The argv text checks exist because two copies of one fact are the defect, and no behavioural test can see the difference between one constant and two identical ones.
  * Git is a stub here. The drift read and the CLI over real repositories are `update-primary.e2e.test.ts`, and the lockfile question through real git is `update-primary-lockfile.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import type { GitRunner } from "../../update-primary.types.ts";
 import { updatePrimary } from "../../update-primary-program.ts";
+import type { ChangedQuestion, NpmAnswer } from "./update-primary.test.types.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
 import { buildablePrimary, inTemporaryDirectory } from "./update-primary-fixture.ts";
-import type { GitRunner } from "../../update-primary.types.ts";
-import type { ChangedQuestion, NpmAnswer } from "./update-primary.test.types.ts";
 
 test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and dist must follow", () => {
   const calls: string[][] = [];

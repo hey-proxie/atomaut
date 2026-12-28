@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { criticalPathNote, criticalPaths } from "./critical-path.ts";
 import { stackedOn, waitsOn } from "./pull-status-and-notes.ts";

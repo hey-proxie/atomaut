@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeComment, closeNote, isEmptyMember, isClosedMemberNote, isCloseNote, isEmptyMemberNote, isRestackedNote, isRestackNote, isRestackProblemNote, isLikelyEmpty, restackedAfter, restackStep } from "./stack-restack.ts";
+import { test } from "node:test";
+
+import { closeComment, closeNote, isClosedMemberNote, isCloseNote, isEmptyMember, isEmptyMemberNote, isLikelyEmpty, isRestackedNote, isRestackNote, isRestackProblemNote, restackedAfter, restackStep } from "./stack-restack.ts";
 import type { CloseOutcome, RestackDone } from "./stack-restack.types.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/2";

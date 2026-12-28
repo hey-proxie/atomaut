@@ -1,6 +1,7 @@
 /** How a Codex reviewer is started: read-only for an outside pull request (#1311), with a writable memory folder for an inside one (HEY-487). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { paneEnvironment, startInvocation } from "./reviewer-invocation.ts";
 import type { StartOrder } from "./reviewer-invocation.types.ts";

@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { KeyedChange } from "./manage-reviewer.types.ts";
+import { test } from "node:test";
+
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { planEnable, planInstall, replacementOf } from "./manage.ts";
 import type { PlanContext } from "./manage.types.ts";
+import type { KeyedChange } from "./manage-reviewer.types.ts";
 import { buildCatalog } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";
 

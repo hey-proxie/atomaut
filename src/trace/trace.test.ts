@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfTranscript, openStore, readStore, readStoreLight, subjectOf } from "./store.ts";
-import { NOT_HELD, render, waterfallsOf } from "./trace.ts";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { LEDGER, ROW_REPO, WORKER, at, block, orchestrator, read, readPm, turns, usage, wake } from "./trace-fixture.ts";
-import type { GithubExtra, IdentifiedEvent, LeadTurn, WakeTurn } from "./trace.types.ts";
+import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfTranscript, openStore, readStore, readStoreLight, subjectOf } from "./store.ts";
 import { storedFormOf } from "./store/stored-form.ts";
+import { NOT_HELD, render, waterfallsOf } from "./trace.ts";
+import type { GithubExtra, IdentifiedEvent, LeadTurn, WakeTurn } from "./trace.types.ts";
+import { at, block, LEDGER, orchestrator, read, readPm, ROW_REPO, turns, usage, wake,WORKER } from "./trace-fixture.ts";
 
 const worker = () => read(WORKER, "w.jsonl");
 
@@ -17,7 +18,7 @@ const followUp = (timestamp: string, session: string) => JSON.stringify({
 
 const nameless = (timestamp: string) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content: '\n\n<pasted_content id="3">\nan order that names nobody.\n</pasted_content>' } });
 
-const NAMING_BLOCK = block({ timestamp: "2026-10-04T10:00:04.000Z", id: "msg_n", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 6448, write1h: 20554 }) });
+const NAMING_BLOCK = block({ timestamp: "2026-10-04T10:00:04.000Z", id: "msg_n", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 6448, write1h: 20_554 }) });
 
 /**
  * The session a transcript is named for, as the reader names it.
@@ -49,7 +50,7 @@ test("TURNS: one per message id, from its LAST block (a transcript writes a mess
   const first = found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_1");
   assert.equal(first?.tokens?.output, 246, "the final block's output_tokens, not the first's 20");
   assert.equal(first?.wallClockMs, 8000, "from the order at :00 to the last block at :08");
-  assert.equal(found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_2")?.wallClockMs, 10000, "from the tool result at :20 to the block at :30");
+  assert.equal(found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_2")?.wallClockMs, 10_000, "from the tool result at :20 to the block at :30");
   assert.equal(first?.costUsd, costOf("claude-sonnet-5-5", first.tokens));
   const unpriced = found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_3");
   assert.equal(unpriced && storedFormOf(unpriced).costUsd, null);

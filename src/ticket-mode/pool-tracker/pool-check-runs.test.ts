@@ -1,20 +1,21 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
+import { test } from "node:test";
+
 import type { CheckRecord } from "../after-merge/checks.ts";
+import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
 import { MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, MIGRATION_BATCH } from "../after-merge/verify.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { writersViewOf } from "../read-routes.ts";
-import { ticketChecks } from "../queue-view/board-view.ts";
-import { writerDirectory } from "../ticket-source/ticket-paths.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import type { WorldOptions } from "./pool-check-runs.types.ts";
+import { ticketChecks } from "../queue-view/board-view.ts";
+import { writersViewOf } from "../read-routes.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
-import assert from "node:assert/strict";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import type { WorldOptions } from "./pool-check-runs.types.ts";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";
@@ -23,7 +24,7 @@ const EVIDENCE = "run the doctor on the host and quote the version line";
 const settledAll = async (): Promise<void> => poolWorkSettled();
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#", 1)[0], url: `https://linear.app/a11ign/issue/${id.split("#", 1)[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open", ...over,
+  id, key: id.split("#", 1)[0], url: `https://linear.app/a11ign/issue/${id.split("#", 1)[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1000, state: "open", ...over,
 });
 
 /**
@@ -251,7 +252,7 @@ test("A11-302: a migration pass that does not answer a check, or ends with a bad
 });
 
 test("A11-302: a migration pass is given at most ten checks, and its entries are held to the plan check's rules", async () => {
-  const many = Array.from({ length: MIGRATION_BATCH + 3 }, (_, index) => legacy(`A11-4${String(index).padStart(2, "0")}#1`, { listedAt: 1_000 + index }));
+  const many = Array.from({ length: MIGRATION_BATCH + 3 }, (_, index) => legacy(`A11-4${String(index).padStart(2, "0")}#1`, { listedAt: 1000 + index }));
   const board = world(many);
   await board.sweep();
   assert.deepEqual(board.writers().map((one) => one.checks?.length), [MIGRATION_BATCH, 3]);
@@ -287,7 +288,7 @@ test("A11-302: a verifier run that ended for the board's own reasons (no agent s
 
 function finishQueuedRunWith(board: ReturnType<typeof world>, failure: string): void {
   const live = board.writers().find((one) => one.phase === "queued")!;
-  board.store.set({ ...board.store.get(), writers: board.writers().map((one) => (one.id === live.id ? { ...one, phase: "finished" as const, finishedAt: 10 * HOUR, failure, ...(failure.startsWith("herdr") ? {} : { workspace: "w9" }) } : one)) });
+  board.store.set({ ...board.store.get(), writers: board.writers().map((one) => (one.id === live.id ? { ...one, phase: "finished" as const, finishedAt: 10 * HOUR, failure, ...(!failure.startsWith("herdr") && { workspace: "w9" }) } : one)) });
 }
 
 test("A11-302: workers paused hold the board's own check runs back, and a person's new-ticket request is not held", async () => {
@@ -336,8 +337,8 @@ test("HEY-25: when a verifier run finishes, the next is for the check listed lon
 });
 
 test("HEY-25: a migration pass does not take a place ahead of an agent check listed before its oldest check, and does ahead of a younger one", async () => {
-  const stale = [1, 2].map((n) => check(`A11-${400 + n}#1`, { runner: "session", listedAt: 2_500 + n }));
-  const agents = [1_000, 2_000, 3_000].map((listedAt) => check(`A11-${listedAt}#1`, { listedAt }));
+  const stale = [1, 2].map((n) => check(`A11-${400 + n}#1`, { runner: "session", listedAt: 2500 + n }));
+  const agents = [1000, 2000, 3000].map((listedAt) => check(`A11-${listedAt}#1`, { listedAt }));
   const board = world([...stale, ...agents]);
   await startedRuns(board);
   assert.deepEqual(held(board), [["A11-1000#1"], ["A11-2000#1"]], "the two oldest are agent checks");

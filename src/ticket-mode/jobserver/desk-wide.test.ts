@@ -1,11 +1,12 @@
 /** HEY-528: a wide lease starts all its workers on the cores that are free, the board resizes it at each look, and its memory never follows its cores */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { admit } from "../host-pressure/admission.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import type { Desk } from "./desk.ts";
 import { asked, madeUpDesk, UNIT_A, UNIT_B } from "./desk.test.support.ts";
 import type { MadeDesk, World } from "./desk.test.support.types.ts";
+import type { Desk } from "./desk.ts";
 import type { Started } from "./desk-wide.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
 

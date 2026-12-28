@@ -4,11 +4,11 @@
  *
  * A PARKED LEASE STAYS ON THE LEDGER with 0 jobs and 0 bytes booked, and remembers what it had, which is what it is given again. Only {@link Parking} keeps anything: who has each lease parked.
  */
-import type { Lease, Ledger, ShareAnswer } from "./index.types.ts";
 import type { Reply, Waiter } from "./desk.types.ts";
+import type { Lease, Ledger, ShareAnswer } from "./index.types.ts";
 import { isWide } from "./ledger.ts";
-import { PASSED_OVER_MS } from "./reservation.ts";
 import type { ParkedWords } from "./parking.types.ts";
+import { PASSED_OVER_MS } from "./reservation.ts";
 
 /** `lease` with nothing booked; one already parked is itself. A wide one that has grown remembers what it started with, so it does not wait for all it had (HEY-528). PURE. */
 export function parkedLease(lease: Lease): Lease {

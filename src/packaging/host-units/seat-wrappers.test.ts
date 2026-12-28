@@ -2,19 +2,21 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { after, test } from "node:test";
-import assert from "node:assert/strict";
-import { readFileSync, mkdirSync, rmSync, writeFileSync, statSync, existsSync } from "node:fs";
-import { join } from "node:path";
 import "../host-units-project.ts";
-import { SHIPPED_DIR, shippedScriptText, TOOL_ENTRIES, autoMemorySeatLabels } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { hostIdentityDrift, ownedIdentityFiles, seatWrapperNotes } from "../../host-units/host-drift-findings-and-notes.ts";
-import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
+
+import assert from "node:assert/strict";
+import { existsSync,mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { homeHostConfig } from "../../host/host-config.ts";
+import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
+import { hostIdentityDrift, ownedIdentityFiles, seatWrapperNotes } from "../../host-units/host-drift-findings-and-notes.ts";
+import { autoMemorySeatLabels,SHIPPED_DIR, shippedScriptText, TOOL_ENTRIES } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { UnitProblemEntry } from "./index.types.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 
 after(standInForFile(hostProbes));
 

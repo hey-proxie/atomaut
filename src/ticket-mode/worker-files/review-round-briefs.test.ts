@@ -1,11 +1,12 @@
 /** The briefs of a review round: the feedback or approval it answers, the conflict it merges first, the checks it never waits for, and the review of its diff before the push. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
-import { CONFLICT_LINE, briefText, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "./worker-files.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { ticket, clones, reviewed, review, PR_REVIEW, briefWith, REVIEWED_PR } from "./brief-fixture.ts";
+import { briefWith, clones, PR_REVIEW, review, reviewed, REVIEWED_PR,ticket } from "./brief-fixture.ts";
 import type { PrReviewText } from "./review-round-briefs.types.ts";
+import { briefText, CONFLICT_LINE, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "./worker-files.ts";
 
 test("A11-306: a review round waits on its own processes in the foreground, each call under 10 minutes, and never ends its turn or a background task to wait; it waits on neither CI nor the review", () => {
   for (const brief of [review(), review("New review feedback on https://github.com/x/nbl-ui-netbox/pull/806, the newest from alice.")]) {
@@ -188,7 +189,7 @@ test("A11-86: every review round runs the skill on the whole diff before its pus
   ];
   for (const [name, over] of rounds) {
     const roundWith = (prReview?: string) => reviewBriefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", prs: reviewed,
-      resumed: true, ...over, ...(prReview === undefined ? {} : { prReview }) });
+      resumed: true, ...over, ...(prReview !== undefined && { prReview }) });
     assertReviewsBeforePush(name, roundWith);
   }
 });

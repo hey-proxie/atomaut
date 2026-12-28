@@ -4,10 +4,11 @@
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { linkReviewTreeAsync } from "./reviewer-start-async.ts";
-import type { TreeInstallAsync } from "./review-install.types.ts";
 import type { World } from "./own-packages.types.ts";
+import type { TreeInstallAsync } from "./review-install.types.ts";
+import { linkReviewTreeAsync } from "./reviewer-start-async.ts";
 
 export const SESSION = "reviewer-7";
 export const STORE = "node_modules/.cache/pnpm-store";

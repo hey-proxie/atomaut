@@ -4,17 +4,18 @@
  * Built on `pool-standoff-fixture.ts`, a pool over `pool-fixture.ts` and the in-memory code host and reviewer: the run NBF-1 holds a pull request the reviewer blocked, and the worker's reply has had the head re-reviewed. A verdict
  * file is a real file whose time of writing is set against the fixture's clock, since that time is what tells the re-review's file from the first review's.
  */
+import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
 import { BODY, clock, HEAD, MINUTE, refusedFile, settled, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import type { Run, StageDecision } from "./pool-rereview-unposted.types.ts";
-import assert from "node:assert/strict";
+import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
 
 /** What the worker's reply says, which summons the re-review. */
 const REPLY = "That is not a defect in this diff: the bundle was 340 KB before it.";

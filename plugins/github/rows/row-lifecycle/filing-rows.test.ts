@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addLabelsToRowIn, argumentsRunOf, blockerRowOf, bodyTextOfRowIn, fileRowFromArguments, milestoneTitleOfRow, milestoneTitlesOf, milestonesOf, newestOpenRowsText, roadmapFieldOf, roadmapItemsOf, setBoardItemOption } from "./filing-rows.ts";
-import { setRowLabels } from "./claim-ops.ts";
-import { ensureLabelIn } from "../rules/rules-writes.ts";
+import { test } from "node:test";
+
 import { recording } from "../recording-run.test.support.ts";
+import { ensureLabelIn } from "../rules/rules-writes.ts";
+import { setRowLabels } from "./claim-ops.ts";
+import { addLabelsToRowIn, argumentsRunOf, blockerRowOf, bodyTextOfRowIn, fileRowFromArguments, milestonesOf, milestoneTitleOfRow, milestoneTitlesOf, newestOpenRowsText, roadmapFieldOf, roadmapItemsOf, setBoardItemOption } from "./filing-rows.ts";
 import type { ItemArguments } from "./filing-rows.types.ts";
 
 test("the runner made of a program runner hands it `gh` and the arguments unchanged", () => {

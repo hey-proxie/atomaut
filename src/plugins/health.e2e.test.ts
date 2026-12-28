@@ -1,9 +1,10 @@
 /**
  * The commands the page shows, put to the real shells: a suggested value reaches the command line as one word, and every secret command parses.
  */
-import { test } from "node:test";
-import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { pluginHealth } from "./health.ts";
 import { defaultCatalog } from "./registry.ts";

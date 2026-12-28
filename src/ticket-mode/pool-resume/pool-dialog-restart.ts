@@ -15,15 +15,15 @@
  * answer. The agent is replaced only when the watch finds such a dialog in the same workspace on the pass before too, with no dialog answered or declined between: a dialog the start path is about to answer is gone
  * by then. Its first line is not compared, since a dialog with a clock or a counter in it would never match.
  */
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { forgetDeadline, isLeftToBlock } from "./pool-dialog-self-block.ts";
 import { isFallbackLeft } from "../outside-calls/fallback-once.ts";
-import { freshAgentOnce, isReplaceable } from "./pool-fresh-agent.ts";
+import { redactForLog } from "../pane-screen/pane-redact.ts";
+import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runPlace } from "../pool/pool-state.ts";
 import { type Entry, find } from "../queue/queue-entries-and-outcomes.ts";
-import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
-import { redactForLog } from "../pane-screen/pane-redact.ts";
 import type { Seen, UnrecognisedPrompt } from "./pool-dialog-restart.types.ts";
+import { forgetDeadline, isLeftToBlock } from "./pool-dialog-self-block.ts";
+import { freshAgentOnce, isReplaceable } from "./pool-fresh-agent.ts";
 
 /** The site of this fallback in `Entry.fallbacks`. */
 const SITE = "unknown-dialog";

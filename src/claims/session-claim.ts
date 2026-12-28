@@ -1,9 +1,10 @@
 // @ts-check
 import { execFileSync } from "node:child_process";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { originRepositoryOf } from "../pulls/pr-open.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { INTERACTIVE_SESSION, OWNER_FILE, stampWorktree, worktreeOwner } from "../worktree/worktree-owner-program.ts";

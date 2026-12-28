@@ -1,16 +1,16 @@
 /**
  * How the port reads a seat's reviewer from herdr: whether it is live, whether its turn has ended (confirmed over time), whether its pane shows progress, and whether it is working.
  */
-import type { Unreadable } from "../../../src/lib/unreadable.types.ts";
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
+import type { Unreadable } from "../../../src/lib/unreadable.types.ts";
 import type { ReviewerProgress, ReviewerRef, ReviewerSettled } from "../../../src/plugins/contracts/reviewer.types.ts";
+import type { SeatLabelHead } from "../index.types.ts";
 import { paneProgress, showsWorkingRow } from "../progress.ts";
-import { listedOf, readPane } from "./herdr-reads.ts";
 import { holdSpentEngine, seatEngineOf } from "./engines.ts";
-import { seatOf } from "./seats.ts";
+import { listedOf, readPane } from "./herdr-reads.ts";
 import { boardOf, nowOf } from "./port-context.ts";
 import type { Context } from "./port-context.types.ts";
-import type { SeatLabelHead } from "../index.types.ts";
+import { seatOf } from "./seats.ts";
 
 /**
  * The statuses herdr shows for a reviewer between turns: idle or done. A pane shows `idle` between the steps of a turn too (a long test command, say), so neither ends a reviewer on one read: only once it has held for
@@ -100,7 +100,7 @@ async function readProgress(context: Context, { label, head }: SeatLabelHead, ho
   const engine = seatEngineOf(context, label, head)?.engine ?? "codex";
   const { limited, ...seen } = paneProgress(pane, engine);
   const restartable = limited === true && await holdSpentEngine(context, engine, { label, head });
-  return { ...seen, ...(restartable ? { limited: true as const } : {}), ...(isIdle ? { idle: true as const } : {}) };
+  return { ...seen, ...(restartable && { limited: true as const }), ...(isIdle && { idle: true as const }) };
 }
 
 /** Whether herdr, asked through `context`, says the seat `label` is working, or that herdr lists nothing it can read. */

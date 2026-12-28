@@ -1,7 +1,7 @@
 import type { PullRecord, PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.types.ts";
+import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import type { Holds } from "../merge-holds/decide.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import type { Body, PullRef, PullRouteDependencies } from "./index.types.ts";
 
 /** What the route reads and writes beside {@link PullRouteDependencies}: the board's state directory and its queue, both absent on a board that serves none. */

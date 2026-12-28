@@ -4,11 +4,12 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { groupHeld, heldPath, loadHeld, saveHeld, tokensOf } from "./held.ts";
 import type { HeldEntry } from "./held.types.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const entry = (id: string, title: string, extra: Partial<HeldEntry> = {}): HeldEntry => ({ id, title, runKey: `HEY-${id}`, why: "cap", escalation: null, since: null, ...extra });
 const PNPM = ["HEY-28", "HEY-110", "HEY-128", "HEY-130"];

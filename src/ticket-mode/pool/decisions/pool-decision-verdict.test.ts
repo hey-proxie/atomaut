@@ -1,20 +1,21 @@
 /** module: HEY-82 -- a pull request that departs from a plan decision whose premise it shows is false gets `needs a decision`, and the board asks a person with both readings instead of looping on a block (A11-583, three rounds) */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { decisionRoute } from "../../decisions/decision-route.ts";
-import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { reasonOf } from "../../board-view/run-reason.ts";
+import { decisionRoute } from "../../decisions/decision-route.ts";
 import { isDecisionVerdictNote } from "../../decisions/decision-verdict.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../../queue/queue-transitions.ts";
-import { reasonOf } from "../../board-view/run-reason.ts";
 import { logOf } from "../../queue/run-log.ts";
-import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, reviewVerdict, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { sessionAnswersPath } from "../../session-asks/session-answers.ts";
-import type { BriefWithDecisions, PullReviews, SessionFixture, SessionAnswer, PoolSweeps } from "./pool-decision-verdict.types.ts";
+import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
+import type { BriefWithDecisions, PoolSweeps,PullReviews, SessionAnswer, SessionFixture } from "./pool-decision-verdict.types.ts";
 
 const PLAN = "# Plan\n\n## Decisions made without a person\n\n- Technical: no new fleet capture is needed; the round-1 fleet records already hold the speech.\n";
 

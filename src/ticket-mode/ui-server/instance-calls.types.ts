@@ -1,4 +1,3 @@
-
 /** A fixture that closes. */
 export type Closable = { close(): Promise<void> };
 

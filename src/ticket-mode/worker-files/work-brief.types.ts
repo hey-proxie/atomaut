@@ -1,15 +1,15 @@
-import { type Ticket, type Blocker, type Keywords } from "../ticket-source/source.ts";
-import type { ParentTicket } from "./brief-sections.types.ts";
-import { type StackBase } from "../board-view/pull-status-and-notes.ts";
 import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
 import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
-import { type Continues } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import type { CommentsRead } from "../ticket-source/ticket-comments.types.ts";
+import { type StackBase } from "../board-view/pull-status-and-notes.ts";
 import type { Finding, OpenedPull } from "../brief-text/brief-ticket-text.types.ts";
 import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.types.ts";
+import { type Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
+import { type Blocker, type Keywords,type Ticket } from "../ticket-source/source.ts";
+import type { CommentsRead } from "../ticket-source/ticket-comments.types.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
+import type { ParentTicket } from "./brief-sections.types.ts";
 
 /** The inputs of the work brief of one ticket. */
 export type WorkBriefInputs = {

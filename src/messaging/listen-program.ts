@@ -30,36 +30,37 @@
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+
 import { hostFilePath } from "../install/paths.ts";
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
+import { attemptAsync } from "../lib/attempt.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
+import { interruptSession } from "../sessions/interrupt-session-program.ts";
 import { createAnswers } from "./answers.ts";
 import type { GithubWriter } from "./answers.types.ts";
-import { interruptSession } from "../sessions/interrupt-session-program.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, TICKET_HOST_SETS_MESSAGING, doesTicketHostSetMessaging } from "./config.ts";
-import type { MessagingOn } from "./config.types.ts";
+import { speaking } from "./answers/spoken.ts";
 import type { LineSink } from "./chats.types.ts";
-import type { AcceptedConsumer, AcceptedHandler, AnswerWiring, Chairman, ClearKeyboard, ConversePorts, ForwarderPorts, ListenerWiringSite, MainDependencies, NotWrittenFailure, NotWrittenPorts, OutgoingMessage, PollingStart, ProjectSite, QueuedDelivery, QueuedRetry, RefusalMarked, StopFunction, Streams, TellPorts } from "./listen.types.ts";
+import { doesTicketHostSetMessaging,hostMessagingConfig, MessagingConfigRefusal, TICKET_HOST_SETS_MESSAGING } from "./config.ts";
+import type { MessagingOn } from "./config.types.ts";
 import { converseFor, heardFrom, inboundRef, RECIPIENT } from "./converse.ts";
-import { createGithubWriter } from "./replies/github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";
+import { defaultLedgerPath, isAccountDeclared,readChairman, trackerRepository } from "./ledger/state.ts";
+import type { AcceptedConsumer, AcceptedHandler, AnswerWiring, Chairman, ClearKeyboard, ConversePorts, ForwarderPorts, ListenerWiringSite, MainDependencies, NotWrittenFailure, NotWrittenPorts, OutgoingMessage, PollingStart, ProjectSite, QueuedDelivery, QueuedRetry, RefusalMarked, StopFunction, Streams, TellPorts } from "./listen.types.ts";
+import { sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
 import { acquireLock, ListenerLockHeld } from "./listener-lock.ts";
 import { createOffsetStore } from "./offsets.ts";
-import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
-import { sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
-import { messagingListener } from "./providers/plugin.ts";
-import { SecretFileRefusal } from "./providers/secret.ts";
-import { speaking } from "./answers/spoken.ts";
-import { defaultLedgerPath, readChairman, trackerRepository, isAccountDeclared } from "./ledger/state.ts";
 import type { Readers } from "./placeholders.types.ts";
-import { createWatchReaders, hostFiles } from "./watch/watch-list-program.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import { messagingListener } from "./providers/plugin.ts";
 import type { MessagingProvider } from "./providers/provider-contract.types.ts";
-export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
+import { SecretFileRefusal } from "./providers/secret.ts";
+import { createGithubWriter } from "./replies/github-writer.ts";
+import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
+import { createWatchReaders, hostFiles } from "./watch/watch-list-program.ts";
 export { NOTICE_MAX_AGE_MS, NOTICE_MAX_TRIES, NOTICE_RETRY_EVERY_MS, retryUndeliveredNotices, startNoticeRetries, undeliveredNotices } from "./listen/notice-retries.ts";
+export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: REFUSED_EXIT });
 
@@ -304,7 +305,7 @@ async function forwardAccepted(accepted: Readonly<Record<string, any>>, ports: F
   const result = answered.value;
   if (result.action !== "reply") return ports.converse(accepted);
   if (result.clearKeyboard !== null) await takeKeyboardOff(ports, result.clearKeyboard);
-  const sent = await ports.send({ text: result.text, ...(result.actions === undefined ? {} : { actions: result.actions }) });
+  const sent = await ports.send({ text: result.text, ...(result.actions !== undefined && { actions: result.actions }) });
   result.recordSent?.(String(sent?.messageRef));
 }
 

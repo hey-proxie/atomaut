@@ -3,10 +3,10 @@
  * Those tests seed this world rather than answer `gh`'s arguments, because the doors they drive read and write through the code host.
  * A read that cannot be made is an `Error` in the map that holds it (`world.ci`), or an operation named in `world.failures`.
  */
+import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { substituteCodeHost } from "../../plugins/active.ts";
 import type { CiSeed, LabOptions, RowsWorld } from "./cross-repository-red-world.types.ts";
 
 export const LAB = "a11ign/lab";
@@ -15,7 +15,7 @@ export const LEG = "checks (cross-repo)";
 export const STEP = "The tests of this leg";
 export const PR_HEAD = "e929f712";
 export const PR_RUN = "38150000001";
-export const TRUNK_RUN = 38151939490;
+export const TRUNK_RUN = 38_151_939_490;
 export const FILES = ["packages/lab/src/packaging/every-test-file-is-run.test.ts", "packages/lab/src/packaging/layer-edges.test.ts"];
 export const BODY = "Closes a11ign/a11ign#5078\n\nADR 0045 cut 1.";
 export const DECLARED_BODY = `${BODY}\nCross-repo-red: A11-123\n`;
@@ -92,7 +92,7 @@ function seedPrChecks(ci: RowsWorld["ci"], prLeg: string | null, totalCount: num
 function seedTrunkRuns(ci: RowsWorld["ci"], trunkLeg: string | null): void {
   const common = { head_sha: "77283f6e", status: "completed", html_url: `https://github.com/${LAB}/actions/runs/${TRUNK_RUN}` };
   ci.runs.set("ci.yml|event=push", [{ ...common, id: TRUNK_RUN, conclusion: "success", created_at: "2026-10-11T15:35:54Z", event: "push" }]);
-  ci.runs.set("ci.yml|event=schedule", [{ ...common, id: 38133429541, conclusion: "success", created_at: "2026-10-11T10:51:00Z", event: "schedule" }]);
+  ci.runs.set("ci.yml|event=schedule", [{ ...common, id: 38_133_429_541, conclusion: "success", created_at: "2026-10-11T10:51:00Z", event: "schedule" }]);
   ci.jobs.set(String(TRUNK_RUN), [{ name: "gate", conclusion: "success" }, ...(trunkLeg === null ? [] : [{ name: LEG, conclusion: trunkLeg }])]);
 }
 

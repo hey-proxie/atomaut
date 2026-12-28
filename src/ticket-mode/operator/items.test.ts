@@ -3,11 +3,12 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { allowedFor, sortItems } from "./items.ts";
-import { EMPTY_LEDGER } from "./ledger.ts";
 import type { OperatorItem, RunRecord, Taken } from "./index.types.ts";
+import { allowedFor, sortItems } from "./items.ts";
 import type { Sorting } from "./items.types.ts";
+import { EMPTY_LEDGER } from "./ledger.ts";
 
 const item = (kind: OperatorItem["kind"], over: Partial<OperatorItem> = {}): OperatorItem => ({ kind, key: "A11-1", reason: "why", since: null, act: "no board action: a person decides", ...over });
 const PLAIN = { botPull: false, redPulls: 0 };

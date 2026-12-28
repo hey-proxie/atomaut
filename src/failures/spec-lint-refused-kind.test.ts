@@ -1,8 +1,9 @@
-import { test } from "node:test";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { readdirSync,readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { SPEC_LINT_REFUSED_KIND } from "./failure-ledger.ts";
 
 test("SPEC_LINT_REFUSED_KIND is DEFINED in failure-ledger.ts and nowhere else in the source", () => {

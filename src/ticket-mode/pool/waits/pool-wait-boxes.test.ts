@@ -1,15 +1,16 @@
 /** module: HEY-532 -- a run that waits for free boxes is woken with boxes no other run is given */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes.ts";
-import type { FleetShape, ReadFleet, WaitingOptions } from "./pool-wait-boxes.types.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { FleetShape, ReadFleet, WaitingOptions } from "./pool-wait-boxes.types.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 28, 5, 0, 0);
@@ -116,8 +117,8 @@ async function waiting(waits: Readonly<Record<string, number>>, fleet: ReadFleet
   let clock = T0;
   const keys = Object.keys(waits);
   const made = poolFixture({ keys, now: () => clock });
-  const codeHost = { ...createFakeCodeHost(), ...(pullState === undefined ? {} : { readPullState: async () => pullState() }) };
-  const restart = () => made.restart({ codeHost, ...(refuse ? { herdr: refusingPrompts } : {}), waitSeams: { fleetLeases: async () => listing(fleet()), fleetJobStatus: async () => JSON.stringify({ state: "running" }) } });
+  const codeHost = { ...createFakeCodeHost(), ...(pullState !== undefined && { readPullState: async () => pullState() }) };
+  const restart = () => made.restart({ codeHost, ...(refuse && { herdr: refusingPrompts }), waitSeams: { fleetLeases: async () => listing(fleet()), fleetJobStatus: async () => JSON.stringify({ state: "running" }) } });
   const refusingPrompts = (arguments_: string[]) => {
     if (arguments_.includes("prompt")) throw new Error("the pane is busy");
     return made.herdr.run(arguments_);

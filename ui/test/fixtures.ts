@@ -3,7 +3,7 @@
  */
 import type { Fetch } from "../src/api/request.types.ts";
 import type { CiWeeksView, ConfigView, ConnectionsView, QueueView, SuggestionView, TicketView, ViewConnection } from "../src/api/types.ts";
-import type { Failure, InstanceAnswers, Request, RouteAnswer, RecordingFetch, SentRequest, LogEvent, QueueWithRunLog, TicketsBoardOptions, FillerOptions, Stand, StandAnswerer, TicketFields } from "./fixtures.types.ts";
+import type { Failure, FillerOptions, InstanceAnswers, LogEvent, QueueWithRunLog, RecordingFetch, Request, RouteAnswer, SentRequest, Stand, StandAnswerer, TicketFields,TicketsBoardOptions } from "./fixtures.types.ts";
 
 export const HERE: ViewConnection = { name: "here", kind: "local" };
 export const PERSONAL: ViewConnection = { name: "personal", kind: "ssh" };
@@ -48,7 +48,7 @@ const json = (body: unknown, status = 200): RouteAnswer => ({ status, body: JSON
  * @param failure.error the sentence the answer carries
  * @param failure.lastKnown the last answer the instance kept, when it has one
  */
-const failed = ({ status, error, lastKnown }: Failure): RouteAnswer => json({ error, ...(lastKnown === undefined ? {} : { lastKnown }) }, status);
+const failed = ({ status, error, lastKnown }: Failure): RouteAnswer => json({ error, ...(lastKnown !== undefined && { lastKnown }) }, status);
 
 /**
  * The query string of a path, as parameters.
@@ -167,14 +167,18 @@ function answersOf(stand: Stand, name: string | undefined): InstanceAnswers {
  */
 function mainReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): RouteAnswer | null {
   switch (route) {
-    case "/api/config":
+    case "/api/config": {
       return answers.configFail === undefined ? json(answers.config ?? config()) : failed(answers.configFail);
-    case "/api/tickets":
+    }
+    case "/api/tickets": {
       if (answers.ticketsFail !== undefined) return failed(answers.ticketsFail);
       return pageAnswer(answers, queryOf(path)) ?? json(answers.tickets ?? []);
-    case "/api/queue":
+    }
+    case "/api/queue": {
       return answers.queueFails === undefined ? json(listOf(answers.queue ?? queueOf())) : failed(answers.queueFails);
-    default: return null;
+    }
+    default: { return null;
+    }
   }
 }
 
@@ -186,13 +190,17 @@ function mainReadAnswer(answers: InstanceAnswers, route: string | undefined, pat
  */
 function plainReadAnswer(answers: InstanceAnswers, route: string | undefined): RouteAnswer | null {
   switch (route) {
-    case "/api/parents":
+    case "/api/parents": {
       return json(answers.parents ?? []);
-    case "/api/ci-weeks":
+    }
+    case "/api/ci-weeks": {
       return json(CI_WEEKS);
-    case "/api/people":
+    }
+    case "/api/people": {
       return answers.people === undefined ? null : json(answers.people);
-    default: return null;
+    }
+    default: { return null;
+    }
   }
 }
 
@@ -205,13 +213,17 @@ function plainReadAnswer(answers: InstanceAnswers, route: string | undefined): R
  */
 function scopeReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): RouteAnswer | null {
   switch (route) {
-    case "/api/projects":
+    case "/api/projects": {
       return answers.projects === undefined ? null : json(answers.projects);
-    case "/api/search":
+    }
+    case "/api/search": {
       return answers.search === undefined ? null : searchAnswer(answers.search(parameterOf(path, "q")));
-    case "/api/pick":
+    }
+    case "/api/pick": {
       return answers.pick === undefined ? null : json(answers.pick);
-    default: return null;
+    }
+    default: { return null;
+    }
   }
 }
 
@@ -224,13 +236,17 @@ function scopeReadAnswer(answers: InstanceAnswers, route: string | undefined, pa
  */
 function lateReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): RouteAnswer | null {
   switch (route) {
-    case "/api/writer":
+    case "/api/writer": {
       return answers.writer === undefined ? null : json(answers.writer);
-    case "/api/filings":
+    }
+    case "/api/filings": {
       return answers.filings === undefined ? null : (isFailure(answers.filings) ? failed(answers.filings) : json(answers.filings));
-    case "/api/suggestion":
+    }
+    case "/api/suggestion": {
       return answers.suggestion === undefined ? null : suggestionAnswer(answers.suggestion(parameterOf(path, "keys").split(",")));
-    default: return null;
+    }
+    default: { return null;
+    }
   }
 }
 
@@ -259,7 +275,7 @@ function listOf(queue: QueueView): QueueView {
   const { runLog = {}, ...rest } = queue as QueueWithRunLog;
   const entries = queue.entries.map((entry) => Object.fromEntries(Object.entries(entry).filter(([field]) => !(DETAIL_ONLY as readonly string[]).includes(field))));
   const logs = Object.entries(runLog as Readonly<Record<string, readonly LogEvent[]>>).flatMap(([key, events]) => (events.some(({ kind }) => kind === "pr-opened") ? [[key, events.filter(({ kind }) => kind === "pr-opened")]] : []));
-  return { ...rest, entries, ...(logs.length === 0 ? {} : { openedPullLog: Object.fromEntries(logs) }) } as unknown as QueueView;
+  return { ...rest, entries, ...(logs.length > 0 && { openedPullLog: Object.fromEntries(logs) }) } as unknown as QueueView;
 }
 
 /**
@@ -271,7 +287,7 @@ function runAnswer(answers: InstanceAnswers, key: string): RouteAnswer {
   if (answers.queueFails !== undefined) return failed(answers.queueFails);
   const queue = (answers.queue ?? queueOf()) as QueueWithRunLog;
   const entry = queue.entries.find((candidate) => candidate.ticket.key === key);
-  return entry === undefined ? json({ error: `no run ${key} on the queue` }, 404) : json({ entry, runLog: queue.runLog?.[key] ?? [], ...(answers.ticketChecks?.[key] === undefined ? {} : { afterMergeChecks: answers.ticketChecks[key] }), ...(answers.ticketChecksUnreadable === undefined ? {} : { afterMergeUnreadable: answers.ticketChecksUnreadable }) });
+  return entry === undefined ? json({ error: `no run ${key} on the queue` }, 404) : json({ entry, runLog: queue.runLog?.[key] ?? [], ...(answers.ticketChecks?.[key] !== undefined && { afterMergeChecks: answers.ticketChecks[key] }), ...(answers.ticketChecksUnreadable !== undefined && { afterMergeUnreadable: answers.ticketChecksUnreadable }) });
 }
 
 /**
@@ -378,7 +394,7 @@ export function ticketsBoardStand({ paused = false, assigned = true }: TicketsBo
 function boardRowTickets(owner: TicketFields["assignee"]) {
   return BOARD_ROWS.map(([key, title, goal]) => ticket({
     key, title, goals: goal === null ? [] : [goal], assignee: owner, url: `https://linear.app/a11ign/issue/${key}`,
-    ...(key === "A11-24" ? { children: TEN_SUB_ISSUES } : {}),
-    ...(key === "A11-53" ? { needsDecision: { kind: "open", reason: "Two readings of the ticket" } } : {}),
+    ...((key === "A11-24") && { children: TEN_SUB_ISSUES }),
+    ...((key === "A11-53") && { needsDecision: { kind: "open", reason: "Two readings of the ticket" } }),
   } as never));
 }

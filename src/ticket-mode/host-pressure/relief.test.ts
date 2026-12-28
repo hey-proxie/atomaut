@@ -1,19 +1,20 @@
 /** HEY-143: under memory pressure the largest run that is not the board's own is frozen, one at a time, and thawed once the host is calm */
-import { keptIdle, keptLanded, startBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
-import { endBackgroundWrites } from "../../lib/state-files/kept-writes.test.support.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+
+import { endBackgroundWrites } from "../../lib/state-files/kept-writes.test.support.ts";
+import { keptIdle, keptLanded, startBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { FROZEN_FILE, frozenMatcher, Relief } from "./relief.ts";
 import type { ReliefSeams } from "./relief.types.ts";
+import type { DrivingUnits } from "./relief.types.ts";
 import type { HostSample, ScopeSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { pressureState } from "./state.ts";
 import type { PressureState } from "./state.types.ts";
-import type { DrivingUnits } from "./relief.types.ts";
 
 const OWN = "agent-org-run-HEY_1";
 const BIG = "agent-org-run-HEY_2";
@@ -159,7 +160,7 @@ function reliefOver() {
   };
   let at = 0;
   const look = async (relief: Relief, over: Partial<HostSample> = {}): Promise<void> => {
-    const sample = hostSample({ scopes: SCOPES, ...over, at: at += 5_000 });
+    const sample = hostSample({ scopes: SCOPES, ...over, at: at += 5000 });
     await relief.onSample(sample, pressureState(sample, null) satisfies PressureState);
   };
   const looks = async (relief: Relief, count: number, over: Partial<HostSample> = {}): Promise<void> => {

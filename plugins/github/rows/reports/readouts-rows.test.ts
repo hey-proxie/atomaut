@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRows } from "../index.ts";
+import { test } from "node:test";
+
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { createRows } from "../index.ts";
+import { recording } from "../recording-run.test.support.ts";
 import {
   commitAssociatedPullsOf, commitFilesOf, commitPullsOf, issueProjectionOf, openPullHeadRefsOf, pathCommitsPageOf, publishedReleasesOf, pullDepthFactsOf, pullFilenamesOf, pullFilenamesPageOf,
   rawFileTextOf, reportCommentBodiesOf, restRowBodyOf, rowTimelineEventsOf, scheduledRunsOf, treeFilesOf, workflowDefinitionOf,
 } from "./readouts-reads.ts";
-import { recording } from "../recording-run.test.support.ts";
 
 test("the tree of a repository is its default branch's recursive tree, the blobs' paths one per line; a truncated tree is the jq's own error, thrown", () => {
   const { run, asked } = recording("src/a.ts\nsrc/b.ts\n");

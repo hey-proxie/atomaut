@@ -2,15 +2,16 @@
  * What `doctor` reports of the herdr plugin copies a reinstall left on disk (HEY-87).
  * @module
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { formatBytes, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDependencies } from "./herdr-copies.ts";
 import type { Folders, GenerationOptions, HerdrCopies, HerdrCopiesDependencies } from "./herdr-copies.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 
 /** A `du` that answers four kibibytes for every folder it is asked about. */
 const smallDisk = standInForFile(({ file, args }) => (file === "du" ? { stdout: args.slice(2).map((path) => `4\t${path}\n`).join("") } : undefined));

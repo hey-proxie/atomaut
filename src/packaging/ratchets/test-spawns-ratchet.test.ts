@@ -2,8 +2,9 @@
  * A file added to `test-spawns.baseline.json` is refused against its base, over a repository in memory. The checks of the ban itself, and of the real list against its real base, start ESLint or git and are in
  * `test-spawns-ratchet.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { branchOffMemoryList } from "./branch-off-memory-list.test.support.ts";
 import { BASELINE_FILE, growth } from "./test-spawns-ratchet.test.support.ts";
 

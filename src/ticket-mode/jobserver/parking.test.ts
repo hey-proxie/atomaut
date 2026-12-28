@@ -1,6 +1,7 @@
 /** The desk parks a lease whose run waits for a suite slot, and books it again (HEY-506). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Answer } from "./index.types.ts";
 import { parkedIn, parkedWords } from "./parking.ts";

@@ -1,21 +1,22 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FROZEN_FILE } from "../host-pressure/relief.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
+import { FROZEN_FILE } from "../host-pressure/relief.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
-import { HOUR, MINUTE, NOW, pullState, queueOf, queuedEvent, run } from "./stall-cases.test.support.ts";
-import type { BoardSetup, World } from "./sweep.types.ts";
+import { HOUR, MINUTE, NOW, pullState, queuedEvent, queueOf, run } from "./stall-cases.test.support.ts";
 import { syncStalls } from "./sweep.ts";
-import type { BoardSignal } from "../board-signals/store.types.ts";
-import assert from "node:assert/strict";
+import type { BoardSetup, World } from "./sweep.types.ts";
 
 const REPOSITORY = "a11ign/a11ign";
 const FREE = "https://github.com/a11ign/a11ign/pull/5755";
@@ -35,7 +36,7 @@ function boardOf(world: World): BoardSetup {
     readReviewState: async (url: string) => world.states[url] ?? null,
     readPullFeedback: async (url: string) => world.feedback?.[url] ?? null,
   };
-  const queue = { ...queueOf(world.entries), ...(world.moves === undefined ? {} : { repoMoves: world.moves }) };
+  const queue = { ...queueOf(world.entries), ...(world.moves !== undefined && { repoMoves: world.moves }) };
   const context = { settings: { stateDir: stateDirectory, filing: { dailyCap: 10 }, stallTimeoutHours: world.timeouts ?? { run: 3, pull: 3 } }, source: {}, deps: {}, get reviewer() { return world.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => queue }, now: () => NOW } as unknown as PoolContext;
   return { ctx: context, stateDir: stateDirectory };
 }

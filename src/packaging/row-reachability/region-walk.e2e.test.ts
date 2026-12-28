@@ -1,23 +1,25 @@
 /**
  * The cases of the row walk that need the real thing: this checkout's own `origin/main` and refs, and a `gh` that would be spawned. The decisions of the walk are `region-walk.test.ts`'s.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { subjectAndRegionFacts, symbolOnMain, refsCarryingSymbol } from "../../row-reachability-program.ts";
-import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { ABSENT_FIXTURE_SYMBOLS } from "@hey-proxie/toolchain/lib/fixture-symbols";
+
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { skipsWithoutOriginMain } from "./row-reachability-fixture.ts";
-import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
-import { refFloorSkipped, refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";
+import { refsCarryingSymbol,subjectAndRegionFacts, symbolOnMain } from "../../row-reachability-program.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { ExitStatusError } from "./index.types.ts";
+import { refFloorSkipped, refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";
 import type { CarrierCommit, CarrierFixture, GhWalk, GitEnvironment, RecordedWalk } from "./region-walk.e2e.types.ts";
+import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
+import { skipsWithoutOriginMain } from "./row-reachability-fixture.ts";
 
 test("#719 REGRESSION: #687's real body, whose Region misses environmentKey's actual file", () => {
   if (skipsWithoutOriginMain()) return;

@@ -1,17 +1,18 @@
 /**
  * The removal log and the claims that refuse a removal: a removal is logged before its delete, and a scratchpad holding a claimed row's worktree is refused whole.
  */
-import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { claimRefusal, recordRemoval, REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { claimRefusal, recordRemoval, REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import { age, DEAD_SESSION, makeRoot, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
 import type { PlantedWorktree } from "./removal-log-and-claims.types.ts";
-import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
 

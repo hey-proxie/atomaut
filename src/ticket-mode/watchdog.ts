@@ -1,18 +1,19 @@
 // @ts-check
-import { receivedFigures } from "./instance-health/received-figures.ts";
 import { uptime } from "node:os";
-import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
-import { attempt } from "../lib/attempt.ts";
+
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
-import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
-import type { TicketSettings } from "./settings/index.types.ts";
+import { attempt } from "../lib/attempt.ts";
+import { levelLine } from "../lib/text/level-line.ts";
 import { reportPressure } from "./host-memory/report.ts";
 import { liveSampleSeams, takeSample } from "./host-pressure/sample.ts";
-import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, emptyRecord } from "./instance-health/watchdog-record.ts";
-import type { AnsweredHealth, CommandSeams, FillBody, FiguresBody, ErrorWithCause, HealthBody, LineLog, NoneVerdict, Observation, Probe, ProbeOptions, ReadKey, ReadSettings, RestartVerdict, RunVerdict, UnansweredContext, UnansweredProbe, Verdict, WatchdogDependencies } from "./watchdog.types.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
+import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
+import { receivedFigures } from "./instance-health/received-figures.ts";
+import { DEFECT_RESTARTS, emptyRecord,hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import type { WatchdogRecord } from "./instance-health/watchdog-record.types.ts";
-import { levelLine } from "../lib/text/level-line.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
+import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
+import type { AnsweredHealth, CommandSeams, ErrorWithCause, FiguresBody, FillBody, HealthBody, LineLog, NoneVerdict, Observation, Probe, ProbeOptions, ReadKey, ReadSettings, RestartVerdict, RunVerdict, UnansweredContext, UnansweredProbe, Verdict, WatchdogDependencies } from "./watchdog.types.ts";
 /** Queued runs could start and nothing has started for this long, in ms. Defined with the stall (`no-start.ts`), and still exported from here. */
 export { NO_START_MS } from "./instance-health/no-start.ts";
 
@@ -137,7 +138,7 @@ function keyOf(read: ReadKey, log: LineLog): string | null {
 export async function probeHealth(port: number, timeoutMs: number, options: ProbeOptions = {}): Promise<Probe> {
   const { fetchImpl = fetch, key } = options;
   try {
-    const response = await fetchImpl(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs), ...(key === undefined ? {} : { headers: { "x-ticket-token": key } }) });
+    const response = await fetchImpl(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs), ...(key !== undefined && { headers: { "x-ticket-token": key } }) });
     return await probeOfResponse(response);
   } catch (error) {
     return { kind: "unanswered", why: whyOf(error, timeoutMs) };

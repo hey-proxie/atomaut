@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { GATE_VALIDATORS_DIR, KEPT_READS_STORE, ageText, main, readBoard, readOpenPrs, readOpenRows, renderRead, renderRowsJson } from "./gate-snapshot-read-program.ts";
+import { test } from "node:test";
+
 import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { REPO, NOW, gateState } from "./gate-snapshot-read.test.support.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { gateState,NOW, REPO } from "./gate-snapshot-read.test.support.ts";
+import { ageText, GATE_VALIDATORS_DIR, KEPT_READS_STORE, main, readBoard, readOpenPrs, readOpenRows, renderRead, renderRowsJson } from "./gate-snapshot-read-program.ts";
 
 test("(f) the header says the age of the read, from the stored instant, and the items follow it", () => {
   const state = gateState();
@@ -17,7 +18,7 @@ test("(f) the header says the age of the read, from the stored instant, and the 
   const rows = readOpenRows({ path: join(state, GATE_VALIDATORS_DIR, "kept-reads.json"), repo: REPO });
   assert.match(renderRead("rows", rows, NOW)[0], /, 30 s ago, 1 item\(s\)$/);
   assert.equal(ageText(59_999), "59 s");
-  assert.equal(ageText(-5_000), "0 s", "a read after this instant is said to be 0 s old, never a negative age");
+  assert.equal(ageText(-5000), "0 s", "a read after this instant is said to be 0 s old, never a negative age");
 });
 
 test("(f) a missing, unreadable or unnamed store is said with its reason and is never an empty list", () => {

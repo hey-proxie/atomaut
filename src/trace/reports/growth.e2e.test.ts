@@ -4,9 +4,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { SHELL,stamp } from "./growth.test.support.ts";
 import { main } from "./growth-program.ts";
-import { stamp, SHELL } from "./growth.test.support.ts";
 
 test("the command refuses a flag it does not know and names --by-command as one it does", async () => {
   const root = mkdtempSync(join(tmpdir(), "growth-cli-"));
@@ -24,7 +25,7 @@ function writeShellTranscript(project: string) {
 }
 
 async function assertFlagsGuarded(root: string) {
-  const entry = new URL("./growth.ts", import.meta.url);
+  const entry = new URL("growth.ts", import.meta.url);
   const argumentsOf = (flags: string[]) => [`--from=${stamp(0)}`, `--to=${stamp(100)}`, `--root=${root}`, ...flags];
   const run = (...flags: string[]) => inProcess(asProgram(entry, argumentsOf(flags), () => main()));
   const split = await run("--by-command");

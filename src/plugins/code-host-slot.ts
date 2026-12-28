@@ -1,17 +1,18 @@
 // @ts-check
 import { readFileSync } from "node:fs";
+
 import { freshFetch } from "../checkout/fresh-fetch.ts";
 import { attempt } from "../lib/attempt.ts";
+import { countedFetch } from "../ticket-mode/outside-calls/call-outcomes.ts";
+import { quietRefusedRead } from "../ticket-mode/outside-calls/outage-lines.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
+import type { ActivatedHost, HostFileReader, LightPluginDependenciesOptions, RowsProjectSource, RowsReadSource, SlotState } from "./code-host-slot.types.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { RowsHelpers, RowsProjectHelpers } from "./contracts/code-host-rows.ts";
-import type { ReviewerHelpers, PublishingHelpers, PluginDependencies, MessagingHelpers } from "./manifest.types.ts";
-import { countedFetch } from "../ticket-mode/outside-calls/call-outcomes.ts";
+import type { RefusalOptions } from "./index.types.ts";
+import type { MessagingHelpers,PluginDependencies, PublishingHelpers, ReviewerHelpers } from "./manifest.types.ts";
 import { corePolicy } from "./policy.ts";
 import { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
-import { quietRefusedRead } from "../ticket-mode/outside-calls/outage-lines.ts";
-import type { ActivatedHost, HostFileReader, LightPluginDependenciesOptions, RowsProjectSource, RowsReadSource, SlotState } from "./code-host-slot.types.ts";
-import type { RefusalOptions } from "./index.types.ts";
 
 /** A plugin that cannot run the host, or a concern with nothing to run it: the start is refused with the reason, naming the concern and the plugin. */
 export class PluginActivationRefusal extends Error {
@@ -158,6 +159,6 @@ export function loadedCodeHost(environment: NodeJS.ProcessEnv = process.env): Co
  * @param options.recordCalls whether the fetch records its calls, when set
  */
 export function lightPluginDependencies({ env: environment, stateDir, pick, clones = {}, review, recordCalls }: LightPluginDependenciesOptions): Omit<PluginDependencies, "reviewing" | "messaging" | "publishing"> {
-  return { env: environment, stateDir, pick, clones, policy: corePolicy(review), log: (line) => process.stderr.write(`${quietRefusedRead(line)}\n`), fetch: countedFetch((input, init) => fetch(input, init)), freshFetch, ...(recordCalls === true ? { recordCalls } : {}), exec: realExec, execAsync: realExecAsync, readFile: (path) => readFileSync(path, "utf8"), mode: realMode,
+  return { env: environment, stateDir, pick, clones, policy: corePolicy(review), log: (line) => process.stderr.write(`${quietRefusedRead(line)}\n`), fetch: countedFetch((input, init) => fetch(input, init)), freshFetch, ...((recordCalls === true) && { recordCalls }), exec: realExec, execAsync: realExecAsync, readFile: (path) => readFileSync(path, "utf8"), mode: realMode,
     probe: realProbe, rows: coreRowsHelpers, place: realPlace };
 }

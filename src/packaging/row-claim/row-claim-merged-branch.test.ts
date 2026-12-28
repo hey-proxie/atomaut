@@ -1,20 +1,21 @@
 /**
  * The fixture is the in-memory git, which `claim-git.e2e.test.ts` holds to real git: the merge question is git's own, so a `run` written for one case would answer the code's own guess.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimWithWorktree, claimLineFor, worktreeTargetReason } from "../../row-claim-program.ts";
+import { afterEach, test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import { claimLineFor, claimWithWorktree, worktreeTargetReason } from "../../row-claim-program.ts";
 import type { RefusedClaim } from "../index.types.ts";
 import type { Probe, ProbeBody, ReplacedTipClaim } from "./row-claim-merged-branch.types.ts";
-import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 
 const ROW = 9;
 const memory = memoryClaimGit();

@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import config from "../astro.config.ts";
+
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
+import config from "../astro.config.ts";
 import { BASE } from "../src/shell/routes.ts";
 import { UI_ROOT } from "./site.ts";
 

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { decide } from "../decisions/decision-provider.ts";
-import { JEV, ON, reply, rig, QUESTIONS, STATE } from "./engineer-route-fixture.ts";
+import { JEV, ON, QUESTIONS, reply, rig, STATE } from "./engineer-route-fixture.ts";
 
 /**
  * Asks the model routing for the answers to a reply whose mechanical and score answers are the given ones.

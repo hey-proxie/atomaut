@@ -3,18 +3,19 @@ import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { ANSWERED_WAIT_MS } from "../../decisions/answered-question.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
-import { logOf } from "../../queue/run-log.ts";
-import { recordAnswer } from "../../queue/queue-answer.ts";
-import { readReviewerMemory, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
+import { ANSWERED_WAIT_MS } from "../../decisions/answered-question.ts";
 import { judgeQuestion } from "../../pool-reviewers/pool-answered-question.ts";
-import { decisionAskedOf } from "../standoff/pool-standoff.ts";
-import type { PoolContext } from "../pool-context.types.ts";
+import { recordAnswer } from "../../queue/queue-answer.ts";
+import { logOf } from "../../queue/run-log.ts";
 import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
+import { readReviewerMemory, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import { sessionAnswersPath } from "../../session-asks/session-answers.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import { decisionAskedOf } from "../standoff/pool-standoff.ts";
 import { clock, HEAD, MINUTE, refusedFile, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
 import type { AskedRun } from "./pool-answered-question.types.ts";
 

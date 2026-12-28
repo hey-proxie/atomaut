@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { holdCycleOf, holdCycleText, refKey } from "./hold-cycle.ts";
 import type { CycleOptions, CycleParty } from "./hold-cycle.types.ts";
 import { parseWaits } from "./wait-condition.ts";

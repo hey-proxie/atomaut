@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+
 import type { Client } from "../api/client.ts";
 import type { Found, TrackerAskInputs, TrackerSearchInputs, WorkspaceSearch } from "./use-workspace-search.types.ts";
 

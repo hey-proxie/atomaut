@@ -1,6 +1,7 @@
 /** The thread of {@link askProgramThread}: it runs each program it is sent under `execFile` and sends back what the callback was given (HEY-490). */
 import { execFile } from "node:child_process";
 import { parentPort } from "node:worker_threads";
+
 import type { ProgramAbort, ProgramFailure, ProgramRequest } from "./program-thread.types.ts";
 
 const running = new Map<number, AbortController>();

@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+
 import type { BoardClient } from "./board-client.types.ts";
 
 /** A request's JSON body, as a fake board reads it. */

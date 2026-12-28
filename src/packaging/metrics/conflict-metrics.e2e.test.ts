@@ -1,11 +1,12 @@
 /**
  * Whether real merge commits of this repository's history needed reconciliation, read with git.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergedPRNeededReconciliation, composeConflictMetrics, PR_WINDOW_LIMIT, REPO } from "../../board/board-data.ts";
+import { test } from "node:test";
+
+import { composeConflictMetrics, mergedPRNeededReconciliation, PR_WINDOW_LIMIT, REPO } from "../../board/board-data.ts";
+import { NO_RUN, SINCE, windowWorld } from "./conflict-metrics.test.support.ts";
 import type { Seed } from "./conflict-metrics.types.ts";
-import { SINCE, NO_RUN, windowWorld } from "./conflict-metrics.test.support.ts";
 
 /**
  * Asserts `true` unless the checkout could not inspect the history, which is an honest skip.

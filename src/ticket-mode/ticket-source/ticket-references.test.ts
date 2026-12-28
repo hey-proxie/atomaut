@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { blockedByIn, ownerOfRed } from "./ticket-references.ts";
 
 test("A11-179: a body's Blocked-by lines name their tickets in the order written, each once, with a list marker, bold or a list around them, and a word that is no ticket's key names none", () => {

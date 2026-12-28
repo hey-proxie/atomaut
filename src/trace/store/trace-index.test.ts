@@ -4,14 +4,15 @@ import { appendFileSync, closeSync, openSync, readFileSync, writeFileSync, write
 import { join } from "node:path";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../store.ts";
 import type { TraceEvent } from "./event-types.ts";
 import { indexPathOf, openIndexDatabase } from "./index-database.ts";
 import { keepAsked } from "./index-queries.ts";
 import { duplicateIds, eventOfLine } from "./store-reading.ts";
-import type { AskedCount, BlankedLineCase, OpenedIndexWork } from "./trace-index.types.ts";
 import { openTraceIndex } from "./trace-index.ts";
+import type { AskedCount, BlankedLineCase, OpenedIndexWork } from "./trace-index.types.ts";
 
 const event = (id: string, extra: Record<string, unknown> = {}) => ({ id, kind: "turn", source: "transcript", at: 1, session: "s", row: null, ...extra }) as unknown as TraceEvent;
 const lineOf = (one: TraceEvent) => `${JSON.stringify(one)}\n`;

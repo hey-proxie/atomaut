@@ -1,30 +1,31 @@
 // @ts-check
 
 /** What an attached plan writes: the Before-merge lines it moves to After merge in the ticket, the lines it narrows in the ticket's Decisions, the stamp it is written with, and its attach to the tracker. */
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { recordStampedPlan } from "../queue/queue-ticket-text.ts";
-import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
-import { isTransient } from "../outside-calls/attach-retry.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
+
+import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
+import { heldNarrowings, withNarrowings } from "../narrowed-lines/narrowing-entry.ts";
+import { isTransient } from "../outside-calls/attach-retry.ts";
 import { stampedPlan, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
 import type { PlanStamp } from "../plan-claims/plan-stamp.types.ts";
-import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
-import { heldNarrowings, withNarrowings } from "../narrowed-lines/narrowing-entry.ts";
 import { dateOf } from "../pool/pool-answer.ts";
-import { recordAnswer } from "../queue/queue-answer.ts";
-import { blockersOfPlan, writePlanBlockers } from "../pool-ticket-text/pool-plan-blockers.ts";
-import { recordPlanBlockers } from "../queue/queue-plan-blockers.ts";
-import { planDone } from "../queue/queue-transitions.ts";
-import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { reportedUnread, appendOutcomes } from "./round-records.ts";
+import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
+import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
+import { blockersOfPlan, writePlanBlockers } from "../pool-ticket-text/pool-plan-blockers.ts";
+import { recordAnswer } from "../queue/queue-answer.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { recordPlanBlockers } from "../queue/queue-plan-blockers.ts";
+import { recordStampedPlan } from "../queue/queue-ticket-text.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
-import type { Stamping, AttachedRecord, Moving, PlanWrite, PlanFilesRequest, QueueChange, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
+import { planDone } from "../queue/queue-transitions.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
+import type { AttachedRecord, Moving, PlanFilesRequest, PlanWrite, QueueChange, Stamping, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
+import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
+import { appendOutcomes,reportedUnread } from "./round-records.ts";
 
 /**
  * The run's copy of ticket `key` moved on to `stamped`, the text its plan was stamped with, when that is the board's own rewrite and not the text the run was briefed with (`briefed`). What the run was briefed
@@ -191,7 +192,7 @@ function stampPlan(context: PoolContext, files: readonly string[], { read, movin
 export function movedFieldsOf(context: PoolContext, { key, briefed }: Moving, read: TicketRead): Pick<PlanStamp, "ticketRead" | "told"> {
   const entry = context.store.get().entries.find((each) => each.ticket.key === key);
   const told = entry?.movedTold ?? entry?.plannedAgainst?.told;
-  return { ticketRead: new Date((briefed ?? read).readAt).toISOString(), ...(told === undefined ? {} : { told }) };
+  return { ticketRead: new Date((briefed ?? read).readAt).toISOString(), ...(told !== undefined && { told }) };
 }
 
 /**

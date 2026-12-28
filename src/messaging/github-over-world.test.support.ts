@@ -1,7 +1,7 @@
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { RestDocuments, WorldSeed } from "./github-over-world.test.support.types.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { RestDocuments, WorldSeed } from "./github-over-world.test.support.types.ts";
 import { createGhReader } from "./watch-program.ts";
 
 /**

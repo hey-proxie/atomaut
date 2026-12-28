@@ -1,13 +1,14 @@
 /** #744, #775: the summary's command as it is run, and what git itself does with `origin/main` in the two ways a re-check can pin a tree. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, realpathSync,rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { testEach } from "../../lib/test-each.ts";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import type { TemporaryLogScene, TemporaryRootScene } from "./parent-recheck-summary.types.ts";
 

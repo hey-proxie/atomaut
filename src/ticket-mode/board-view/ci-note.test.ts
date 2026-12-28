@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ciNote } from "./ci-note.ts";
 import type { CiView } from "./ci-note.types.ts";
 

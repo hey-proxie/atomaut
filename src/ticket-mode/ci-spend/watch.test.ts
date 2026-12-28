@@ -2,22 +2,23 @@
  * A11-261: the sweep reads what a ticket's pushes cost in CI from the code host, keeps it on the queue, warns the worker once past the budget, and holds the run at twice it: a live run is stopped and queued again, its next round starts on the
  * board's next pass with the reason in its brief. The board is `watch.test.support.ts`'s.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
+import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { herdrName } from "../pool/pool.ts";
 import { logOf } from "../queue/run-log.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
-import { FINISHED_READ_MS } from "./watch.ts";
-import { ciViewOf } from "./view.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";
 import { PUSH_ONCE_RULE } from "./rules.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { runsOf } from "./store.ts";
-import type { RequeuedEvent, RoundEvent } from "./watch.types.ts";
+import { ciViewOf } from "./view.ts";
 import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, T0 } from "./watch.test.support.ts";
+import { FINISHED_READ_MS } from "./watch.ts";
+import type { RequeuedEvent, RoundEvent } from "./watch.types.ts";
 
 test("A11-261: the sweep reads the workflow runs of the ticket's branch in the clone's repository, even before a pull request exists, and keeps them on the queue", async () => {
   const rig = await board({ runs: [run(2, [job(["ubuntu-latest"], 3)], { status: "in_progress" }), run(1, [job(["macos-14"], 1), job(["ubuntu-latest"], 2)])] });
@@ -64,7 +65,7 @@ test("HEY-198: the hold sees the minutes of an attempt that started and finished
 });
 
 test("A11-261: the run's figures count from its first start and the ticket's count every push of the branch", async () => {
-  const before = run(1, [job(["ubuntu-latest"], 5)], { createdAt: new Date(T0 - 3600_000).toISOString() });
+  const before = run(1, [job(["ubuntu-latest"], 5)], { createdAt: new Date(T0 - 3_600_000).toISOString() });
   const rig = await board({ budget: 0, runs: [run(2, [job(["macos-14"], 1)], { createdAt: new Date(T0 + 2 * MINUTE).toISOString() }), before] });
   await rig.sweep();
   assert.equal(rig.entry(KEY).ciSince, T0 + MINUTE, "recorded once, when the run first started");

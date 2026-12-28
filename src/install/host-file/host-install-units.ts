@@ -4,10 +4,11 @@
  */
 import { readdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+
 import { hostVariableAsRun } from "../../host-units/host-variable-as-run.ts";
 import { UNIT_MODES } from "../../host-units/unit-asks.ts";
-import type { ReadOrNull } from "../paths.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { ReadOrNull } from "../paths.types.ts";
 
 const TEMPLATE_SUFFIX = ".in";
 const SHIPPED_SERVICES = Object.keys(UNIT_MODES).filter((template) => template.endsWith(`.service${TEMPLATE_SUFFIX}`)).map((template) => template.slice(0, -TEMPLATE_SUFFIX.length));

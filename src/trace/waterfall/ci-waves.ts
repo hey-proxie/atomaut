@@ -2,9 +2,9 @@
  * The check-runs of a pull request grouped into the waves each head ran them in.
  */
 import type { TraceEvent } from "../store.ts";
-import { MS_PER_SECOND } from "./time-text.ts";
-import type { Pull } from "./index.types.ts";
 import type { ShaWaves } from "./ci-waves.types.ts";
+import type { Pull } from "./index.types.ts";
+import { MS_PER_SECOND } from "./time-text.ts";
 
 /** A check-run starting within a minute of the last one finishing is a job that needed it, not a retrigger. */
 const WAVE_GAP_MS = 60 * MS_PER_SECOND;

@@ -1,6 +1,7 @@
 /** module: HEY-369 -- a followed pull request red on its description alone: needs you until it is edited, then watched */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { laneOf } from "../../mcp/attention/lanes.ts";
 import { BODY_RERUN_START_MS } from "../body-checks/body-rerun.ts";
 import { failedJob, LIST_TEXT, redFeedback, seedBodyRun } from "../body-checks/fixture.ts";

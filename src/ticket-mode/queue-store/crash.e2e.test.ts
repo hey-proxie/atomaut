@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readQueueAt } from "./read.ts";
 
-const CHILD = fileURLToPath(new URL("./crash-child-fixture.ts", import.meta.url));
+const CHILD = fileURLToPath(new URL("crash-child-fixture.ts", import.meta.url));
 
 /** Runs the child in `mode`, sends it `signal` as soon as it says it is there, and answers each run the saved queue holds once it has ended, with its tracker state. */
 async function leftBy(mode: "answered" | "waiting", signal: NodeJS.Signals): Promise<[string, string | undefined][]> {

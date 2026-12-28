@@ -12,12 +12,13 @@
  *       directory is recognised from A. The positive control that the census marker notices the remedy is in
  *       `git-reads-name-their-checkout.test.ts`.
  */
-import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { withGitSandbox, type GitSandbox } from "../../lib/git/git-sandbox.ts";
+import { after, before, test } from "node:test";
+
+import { type GitSandbox,withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { WorkingDirectoryRead } from "./region-paths-checkout.types.ts";
 

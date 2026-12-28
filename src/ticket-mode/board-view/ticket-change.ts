@@ -1,7 +1,7 @@
 // @ts-check
 /** This file imports nothing, so the page runs it as it is. */
-import { clockOf } from "./update-banner.ts";
 import type { DiffLine, DiffWalk, DiffWalkStep, LearnedText, TicketChangeOf, TicketChangeView } from "./ticket-change.types.ts";
+import { clockOf } from "./update-banner.ts";
 
 
 

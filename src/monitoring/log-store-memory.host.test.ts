@@ -2,17 +2,19 @@
  * The log store's memory (HEY-322): a throwaway VictoriaLogs started from the installed compose file, holding a made-up day, is asked every query of the alert rules and the dashboard and ten `atomaut errors`
  * at once, five times. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI runs it where a change reaches it, and each night. It takes under a minute.
  */
-import { after, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test, type TestContext } from "node:test";
+
 import { parse } from "yaml";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { writeStoreFiles } from "./install-program.ts";
-import type { Line } from "./replay-fixture.types.ts";
 import type { AlertRuleFile, DashboardFile, LogStore, Query, StoreState } from "./log-store-memory.host.types.ts";
+import type { Line } from "./replay-fixture.types.ts";
 import { freePort, load, skip, until, WAIT_MS } from "./store-fixture.ts";
 
 const DAY_MS = 24 * 3_600_000;
@@ -89,7 +91,7 @@ function dashboardQueries(directory: string): Query[] {
   return panels
     .filter((panel) => panel.datasource?.uid === "victorialogs")
     .flatMap((panel) => panel.targets ?? [])
-    .map(({ queryType = "instant", expr }) => ({ path: paths[queryType] ?? "query", query: expr.replaceAll("host:in($host)", "*"), from: DAY_MS, ...(queryType === "statsRange" ? { step: "5m" } : {}) }));
+    .map(({ queryType = "instant", expr }) => ({ path: paths[queryType] ?? "query", query: expr.replaceAll("host:in($host)", "*"), from: DAY_MS, ...((queryType === "statsRange") && { step: "5m" }) }));
 }
 
 /** What the store at `logs` refuses when `queries` and ten `atomaut errors` over a day are asked at once, as the test of `context` sees it. */
@@ -104,7 +106,7 @@ async function refusalsOfARound(context: TestContext, logs: string, queries: rea
 
 async function ask(logs: string, { path, query, from, step }: Query): Promise<void> {
   const now = Date.now();
-  const body = new URLSearchParams({ query, start: new Date(now - from).toISOString(), end: new Date(now).toISOString(), time: new Date(now).toISOString(), ...(step === undefined ? {} : { step }) });
+  const body = new URLSearchParams({ query, start: new Date(now - from).toISOString(), end: new Date(now).toISOString(), time: new Date(now).toISOString(), ...(step !== undefined && { step }) });
   const response = await fetch(`${logs}/select/logsql/${path}`, { method: "POST", body });
   await response.text();
 }

@@ -6,8 +6,9 @@
  * ==== end of copy header ====
  */
 // @ts-check
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+
 import type { ClassifiedPath, PackageNameField, RealpathOptions, ResolutionDependencies, ScopeEntry, SuiteStartOptions, SuiteStartVerdict, WorktreeResolution } from "./worktree-resolution.types.ts";
 
 /**

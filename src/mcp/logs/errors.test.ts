@@ -1,17 +1,18 @@
 /** HEY-289: `atomaut errors` and the MCP's `errors` list failed units and repeated errors through the board's route, which reads the store */
-import { after, test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { CODE_KIND, errorsText, readErrors } from "../../ticket-mode/failure-alerts/errors.ts";
-import { errorsRoute } from "../../ticket-mode/board-routes/errors-route.ts";
+import { after, test } from "node:test";
+
 import { journalReader } from "../../monitoring/own-journal/reader.ts";
+import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
+import { errorsRoute } from "../../ticket-mode/board-routes/errors-route.ts";
+import { CODE_KIND, errorsText, readErrors } from "../../ticket-mode/failure-alerts/errors.ts";
 import { BoardRefusal } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { ClosableServer, ErrorSentence, ErrorsJson, JournalOptions, ListeningAddress } from "./errors.types.ts";
 import { errorsAnswer, failureText } from "./errors-command.ts";
 import { errorTools } from "./errors-tool.ts";
-import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
-import assert from "node:assert/strict";
 
 const NOW = Date.parse("2026-12-23T03:00:00Z");
 const servers: ClosableServer[] = [];
@@ -98,7 +99,7 @@ async function failureOf(call: Promise<unknown>): Promise<unknown> {
 
 test("a board with no store lists its own host's journal, and says so in the first line", async () => {
   const { asked, own } = journal();
-  const text = await errorsAnswer(["--host=agents", "--since=24h"], boardOver(undefined, own), NOW - 2_000);
+  const text = await errorsAnswer(["--host=agents", "--since=24h"], boardOver(undefined, own), NOW - 2000);
   assert.match(text, /^Since 2026-12-22T02:59Z, from agents's own journal only\.\n/);
   assert.match(text, /agents atomaut-terminal\.service: failed 4, restarted 3/);
   assert.match(text, /7× agents atomaut-instance\.service: HEY-1 crashed/);
@@ -143,7 +144,7 @@ test("a name that could add to the store's query is refused", async () => {
 
 test("30 days back, the limit, is answered although the board reads its clock a moment after the caller", async () => {
   const logs = await store();
-  assert.match(await errorsAnswer(["--since=30d"], boardOver(logs.url), NOW - 2_000), /atomaut-terminal/);
+  assert.match(await errorsAnswer(["--since=30d"], boardOver(logs.url), NOW - 2000), /atomaut-terminal/);
 });
 
 test("a query the store has no memory for is asked again, and the list is printed", async () => {

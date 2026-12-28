@@ -1,9 +1,9 @@
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import type { DeclaredWait, ReviewWait } from "../../review-waits/review-waits.types.ts";
 import type { FedTrouble } from "../../wait-on/index.types.ts";
 import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
 import type { PoolContext } from "../pool-context.ts";
-import type { DeclaredWait, ReviewWait } from "../../review-waits/review-waits.types.ts";
 
 /** What the troubles of the pull requests a run waits on were found to be: the troubles, the pull requests that could not be read and the feedback read. */
 export type Troubles = Readonly<{ found: ReadonlyMap<string, PullTrouble>; unread: ReadonlySet<string>; reads: ReadonlyMap<string, PullFeedback> }>;

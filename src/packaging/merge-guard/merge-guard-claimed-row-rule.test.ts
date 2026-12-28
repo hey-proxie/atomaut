@@ -3,11 +3,12 @@
  * `packages/agent-org/src/merge-guard/claimed-row-rule.ts`. Reuses `row-claim.ts`'s own `decideClaim` rather than
  * re-deriving "is this row somebody else's" a second time.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import {
-  closingClaimReasons, claimedCloseCoveredBy, applyAllowClaimedClose,
-} from "../../merge-guard/claimed-row-rule.ts";
+applyAllowClaimedClose,
+claimedCloseCoveredBy,   closingClaimReasons, } from "../../merge-guard/claimed-row-rule.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 
 const CLOSES_CLAIMED = [{ number: 237, title: "example row", labels: ["in-progress", "session:worker-judge", "started"] }];

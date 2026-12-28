@@ -4,25 +4,26 @@
  * THE LOOPS TOUCH NO REAL RUN: their scope is in a slice of the test's own, outside the runs' slice, and the jobserver under test reads that slice alone. They end by themselves after four minutes. A board on the host
  * that predates this rule may hold its starts meanwhile.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { Jobserver } from "../jobserver/service.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { choice, ticket } from "../queue/queue-fixture.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import type { Loops } from "./confined-load.host.types.ts";
 import { FULL_SHARE, percentOf } from "./processor-use.ts";
 import { liveSampleSeams, SAMPLE_MS } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
 import { CPU_SOME_MARK, cpuStall, heldLoad } from "./state.ts";
-import type { Loops } from "./confined-load.host.types.ts";
 
 const LOOPS = 50;
 const LOOP_SECONDS = 240;

@@ -3,6 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { ErrorWithCode } from "./index.types.ts";
 import type { AskedFacts, DayCount, DigestDay, DigestShare, PartialLine } from "./triage-route.types.ts";
@@ -30,7 +31,7 @@ const percent = (share: number): string => `${(share * PERCENT).toFixed(1)}%`;
  * The host config is imported inside this function and not at the top, because the modules that know the host resolve its checkout on import, which routing must not need.
  */
 export async function main(): Promise<void> {
-  refuseUnknownFlags(["--log="], { entry: new URL("./triage-route.ts", import.meta.url).href, command: "node src/routes/triage-route.ts" });
+  refuseUnknownFlags(["--log="], { entry: new URL("triage-route.ts", import.meta.url).href, command: "node src/routes/triage-route.ts" });
   let path = flagValue(process.argv, "log");
   if (path === undefined) {
     const { stateEntryPath } = await import("../host/host-config.ts");

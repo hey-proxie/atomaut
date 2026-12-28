@@ -1,8 +1,9 @@
 /** HEY-497: the figures of "How work flows" are those of `retro` for the same board state, and no other */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { flowFigures } from "./flow-figures.ts";
+
 import { answerOf, APP, PERIOD, valuesOf, WEB } from "./flow-figures.test.support.ts";
+import { flowFigures } from "./flow-figures.ts";
 import type { FlowReads } from "./flow-figures.types.ts";
 
 const HOUR = 3_600_000;

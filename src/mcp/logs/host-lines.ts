@@ -1,16 +1,16 @@
 // @ts-check
-import type { ServiceRow, HostRead, PressureRead, ProcessorRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import { gigabytes, megabytes } from "../../compile-cache/report.ts";
-import { checkedWords, isOldCheck, lastCheckOf } from "../../install/update/update-safety.ts";
-import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
-import { percentOf } from "../../ticket-mode/host-pressure/processor-use.ts";
-import { shareWords } from "../../ticket-mode/board-load/words.ts";
-import { amountWords, gbWords } from "../../ticket-mode/host-memory/words.ts";
-import { agoWords } from "../cap.ts";
-import type { StatusFile, UpdateStatus } from "../../install/update/update-safety.types.ts";
 import type { CompileCacheRead, CompileCacheStatus } from "../../compile-cache/status.types.ts";
-import type { FinishedRun, HostLinesOptions, ReadPressure } from "./host-lines.types.ts";
+import { checkedWords, isOldCheck, lastCheckOf } from "../../install/update/update-safety.ts";
+import type { StatusFile, UpdateStatus } from "../../install/update/update-safety.types.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
+import { shareWords } from "../../ticket-mode/board-load/words.ts";
+import type { HostRead, PressureRead, ProcessorRead,ServiceRow } from "../../ticket-mode/board-routes/host-route.types.ts";
+import { amountWords, gbWords } from "../../ticket-mode/host-memory/words.ts";
+import { percentOf } from "../../ticket-mode/host-pressure/processor-use.ts";
 import { claudeSaid, limitsSaid } from "../../ticket-mode/review-limits/limit-words.ts";
+import { agoWords } from "../cap.ts";
+import type { FinishedRun, HostLinesOptions, ReadPressure } from "./host-lines.types.ts";
 
 /** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now`. PURE. */
 export function hostLines(host: HostRead | null, failure: string | null, { now }: HostLinesOptions): string[] {

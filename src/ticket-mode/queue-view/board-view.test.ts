@@ -1,9 +1,10 @@
 /** A review run that ended needs-human keeps its pull requests in `review`, as `pullsOf` reads them for an outcome that is not a result. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NO_PROJECT, flatten, groupByStatus, parentKeys, parentTick, ticketCount, projectCounts, chosenProject, inProject, recall, remember, isSelectable, toggled, PRIORITY_NAMES, hasPlan, missingPlan, planChoiceOf, planCounts, priorityCounts, prioritiesOf, visibleTickets, workItems, childrenNote, isParentTicket, openChildCount, type ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { test } from "node:test";
+
+import { planned,TICKETS, viewTicket } from "../board-view/view-entries-fixture.ts";
+import { childrenNote, chosenProject, flatten, groupByStatus, hasPlan, inProject, isParentTicket, isSelectable, missingPlan, NO_PROJECT, openChildCount, parentKeys, parentTick, planChoiceOf, planCounts, prioritiesOf, PRIORITY_NAMES, priorityCounts, projectCounts, recall, remember, ticketCount, toggled, type ViewEntry,visibleTickets, workItems } from "../board-view/view-types-and-filters.ts";
 import type { ViewTicket } from "../board-view/view-types-and-filters.types.ts";
-import { viewTicket, TICKETS, planned } from "../board-view/view-entries-fixture.ts";
 
 const keys = (tickets: readonly ViewTicket[]) => tickets.map((x) => x.key);
 

@@ -1,10 +1,10 @@
 /**
  * The worker link's checks on the way to a worker's terminal: whether a link is the connection's own terminal address, whether an instance's answer is a run that has ended, and the run a link belongs to.
  */
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { proxy } from "../remote-access/remote-proxy.ts";
 import type { TerminalRun } from "../remote-access/terminal-pair.types.ts";
 import type { EndedRun } from "./index.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { TerminalLookup } from "./terminal-link.types.ts";
 
 /** The sorted, space-joined query names of `url`, for comparing two links' query shapes. */

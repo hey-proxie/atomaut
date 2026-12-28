@@ -2,15 +2,16 @@
  * HEY-171: the `ticket` tool no longer reads a merged pull request's run as "pull request open". Once every pull request of a `ready-pr` run has ended, its outcome reads `ready-pr, then merged #121 at 11:42Z (abc1234)`, and each pull
  * request line says `merged at <ISO> as <sha7>`, from the `merged` event of the run log, which holds the commit and the time.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { MergedEvent, StoppedRun } from "./ticket-merged.types.ts";
+
+import { mergedFields } from "../../ticket-mode/queue/run-log.ts";
+import type { RunEvent } from "../../ticket-mode/queue/run-log.types.ts";
+import { writtenForm } from "../../ticket-mode/queue-store/written-form.ts";
+import { NOW } from "../board/board-cases.test.support.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { readTools } from "../read-tools.ts";
-import { NOW } from "../board/board-cases.test.support.ts";
-import type { RunEvent } from "../../ticket-mode/queue/run-log.types.ts";
-import { mergedFields } from "../../ticket-mode/queue/run-log.ts";
-import { writtenForm } from "../../ticket-mode/queue-store/written-form.ts";
-import assert from "node:assert/strict";
+import type { MergedEvent, StoppedRun } from "./ticket-merged.types.ts";
 
 const FIRST_PULL = "https://github.com/a11ign/screenreader-worker/pull/121";
 const SECOND_PULL = "https://github.com/a11ign/screenreader-worker/pull/122";

@@ -1,5 +1,5 @@
 import type { LabelEvent, MarkedComment, TierFacts } from "../code-host-rows-facts.types.ts";
-import type { RowsRun, AimedRun, RequiredContexts, ActionsJob, ClosedLabelledRow } from "./record-shapes.types.ts";
+import type { ActionsJob, AimedRun, ClosedLabelledRow,RequiredContexts, RowsRun } from "./record-shapes.types.ts";
 
 /**
  * The row-mode writes to a tracker row (its comments, labels, body and project fields), and the pull request, branch and CI reads the row modules make beside them.

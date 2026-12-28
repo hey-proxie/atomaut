@@ -2,21 +2,22 @@
  * The alert rules over a replay of the ticket's 24 hours, in a throwaway store started from the installed files. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI runs it where a change reaches it, and each night.
  * It takes about 4 minutes, most of them waiting for Grafana's one-minute evaluations. The data source is downloaded from grafana.com, as on a real install.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { alertSignals, firingAlerts as boardAlerts } from "../ticket-mode/failure-alerts/grafana.ts";
-import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
-import { sendSamples } from "../ticket-mode/failure-alerts/remote-write.ts";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
+import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
+import { alertSignals, firingAlerts as boardAlerts } from "../ticket-mode/failure-alerts/grafana.ts";
+import { sendSamples } from "../ticket-mode/failure-alerts/remote-write.ts";
 import { MONITORING_DIR } from "./journal.ts";
-import { drill, finished, ticketDay } from "./replay-fixture.ts";
 import type { DashboardFile, FailingRow } from "./replay.host.types.ts";
-import { EVALUATION_MS, WAIT_MS, firesExactly, firing, firingAlerts, load, skip, startStore, until } from "./store-fixture.ts";
+import { drill, finished, ticketDay } from "./replay-fixture.ts";
+import { EVALUATION_MS, firesExactly, firing, firingAlerts, load, skip, startStore, until,WAIT_MS } from "./store-fixture.ts";
 import type { Store } from "./store-fixture.types.ts";
+import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 
 /** The rows of the dashboard's "failing now" panel, from its own query, asked of `store`. */
 async function failingNow(store: Store): Promise<FailingRow[]> {

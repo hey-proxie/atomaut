@@ -3,12 +3,13 @@
  * project, so on 2026-10-19 every worker's `pr:open` died loading the project (`host.json has no primary field`) and no ticket pull request opened.
  * These tests run the command for real; `pr-open-ticket-only-host.test.ts` holds the decisions.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { PrOpenRun } from "./pr-open-ticket-only-host.types.ts";

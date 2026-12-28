@@ -5,8 +5,8 @@
  * THE LOAD DOES NOT SAY IT: it counts every task that waits for a core, also one that is confined to a few and may not use the idle ones. `/proc/stat` counts the time each processor spent, so the share that was not idle
  * between two looks is what the host really does. One look counts time since the boot, so there is no share until the host has been seen twice.
  */
-import type { HostSample } from "./sample.types.ts";
 import type { ProcessorStat, ProcessorTicks, TicksAt, WatchProcessors } from "./processor-use.types.ts";
+import type { HostSample } from "./sample.types.ts";
 
 /** The share of the processors in use at which a host is full. */
 export const FULL_SHARE = 0.8;

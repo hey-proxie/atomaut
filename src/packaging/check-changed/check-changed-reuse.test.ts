@@ -11,22 +11,23 @@
  *   - another Node version, a record that cannot be read, `--fresh` and CI skip nothing;
  *   - a run that did not finish leaves the record as it was.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
+import { describePlan, parseArguments, readPlan, suiteEnvironment } from "../../../scripts/check-changed-program.ts";
+import { changedSince, type CheckPlan, mergeBaseOf, planChecksIn, planWithReuse, readTree, textsAt } from "../../../scripts/check-plan-program.ts";
+import { planReuse } from "../../../scripts/plan-reuse.ts";
+import { fallbackReasonFor } from "../../../scripts/rstest/select-tests.ts";
+import { changedBetween, describeReuse, hashFiles, readRecord, readReport, RECORD_FORMAT, recordPathOf, reuseDirectory, runWithReuse, SUMMARY_REPORT_ENV, writeRecord } from "../../../scripts/test-reuse.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { memoryPlanGit } from "../plan-git/plan-git-memory.test.support.ts";
-import { fallbackReasonFor } from "../../../scripts/rstest/select-tests.ts";
-import { describePlan, parseArguments, readPlan, suiteEnvironment } from "../../../scripts/check-changed-program.ts";
-import type { ExecuteResult, Outcome, OtherRecord, PlanSwitches, Repository, Tree } from "./check-changed-reuse.types.ts";
-import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
-import { type CheckPlan, changedSince, mergeBaseOf, planChecksIn, planWithReuse, readTree, textsAt } from "../../../scripts/check-plan-program.ts";
-import { changedBetween, describeReuse, hashFiles, readReport, readRecord, recordPathOf, RECORD_FORMAT, runWithReuse, reuseDirectory, SUMMARY_REPORT_ENV, writeRecord } from "../../../scripts/test-reuse.ts";
-import { planReuse } from "../../../scripts/plan-reuse.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { markPathOf, markRunRefused } from "../../test-host/run-refusal.ts";
+import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
+import { memoryPlanGit } from "../plan-git/plan-git-memory.test.support.ts";
+import type { ExecuteResult, OtherRecord, Outcome, PlanSwitches, Repository, Tree } from "./check-changed-reuse.types.ts";
 
 const NODE = "v24.0.0";
 const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { temporaryDirectory } from "../../lib/temporary-fixture.ts";\n';

@@ -9,11 +9,12 @@
  */
 import { readFileSync } from "node:fs";
 import { dirname, sep } from "node:path";
+
 import { TOOL_ROOT } from "../install/paths.ts";
 import { toolVersionAt, versionNameOf } from "../install/tool-copy/tool-versions.ts";
-import { findBuild, locate, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
-import { noBuildOf } from "./ui-server.ts";
 import type { Landing, ServedBuild, UiServed, UiServedRender, UiServedResult } from "./ui-served-command.types.ts";
+import { noBuildOf } from "./ui-server.ts";
+import { findBuild, locate, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
 
 const USAGE = "usage: atomaut ticket:ui-served [--json]";
 

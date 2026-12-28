@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { LINEAR_API, linearSource } from "./linear.ts";
 import type { QueryBody } from "./tracker-writes.types.ts";
 

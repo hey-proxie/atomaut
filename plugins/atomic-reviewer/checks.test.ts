@@ -1,13 +1,14 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
-import { secondEngineChecks, trustChecks, limitsCheck } from "./checks.ts";
-import type { CodexConfigOf, LimitLineOptions } from "./checks.types.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
 import type { LimitsSaid } from "../../src/ticket-mode/review-limits/limit-words.types.ts";
 import { codexLimitHelpers } from "../../src/ticket-mode/review-limits/review-limits.ts";
-import assert from "node:assert/strict";
+import { limitsCheck,secondEngineChecks, trustChecks } from "./checks.ts";
+import type { CodexConfigOf, LimitLineOptions } from "./checks.types.ts";
 
 /**
  * Two clones the host file names, and the config Codex holds.

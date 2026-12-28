@@ -4,11 +4,11 @@
  *
  * @module
  */
-import { selectTests } from "./rstest/select-tests.ts";
+import type { ReuseInputs, ReuseTree, UntouchedSince } from "./plan-reuse.types.ts";
 import type { TestSelection } from "./rstest/index.types.ts";
+import { selectTests } from "./rstest/select-tests.ts";
 import { changedBetween, namedBy } from "./test-reuse.ts";
 import type { ReusePlan } from "./test-reuse.types.ts";
-import type { ReuseInputs, ReuseTree, UntouchedSince } from "./plan-reuse.types.ts";
 
 /**
  * Which of the tests the `selection` of `inputs` holds this run may skip. Its `record` is what the last finished run left, its `hashes` the content of the tree now, and its `tree` the one the

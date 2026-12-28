@@ -1,10 +1,10 @@
 /**
  * Test support: `PlanGit` and `BenchGit` answered from a `MemoryRepository`, with no program started. `plan-git.e2e.test.ts` runs one list of cases against this and git.
  */
-import { differing, filesOfTree, type MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import type { BenchGit } from "../../../scripts/plan-git.ts";
-import type { HistoryQuestion, RepositoryAt, RepositoryQuestion, Repositories } from "./plan-git-memory.test.support.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { differing, filesOfTree, type MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+import type { HistoryQuestion, Repositories,RepositoryAt, RepositoryQuestion } from "./plan-git-memory.test.support.types.ts";
 
 /**
  * The stand-in over `repository`. A folder that is neither it nor a clone of it is refused.

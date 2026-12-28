@@ -1,8 +1,8 @@
 // @ts-check
 /** The asks that wait for a lease, as `atomaut budget` lists them (HEY-306), and their words. PURE. */
 import { gigabytes } from "./budget.ts";
-import { holderWords } from "./elastic.ts";
 import type { Waiter } from "./desk.types.ts";
+import { holderWords } from "./elastic.ts";
 import type { UnusedBooking, WaitingAsk } from "./index.types.ts";
 
 /**
@@ -43,5 +43,5 @@ const unusedWords = ({ name, bookedBytes, peakBytes }: UnusedBooking): string =>
 /** Who a waiter is by its `asker` and `service`, what its `ask` named, and how long before `now` it asked, by `since`. PURE. */
 export function namedAsk({ ask, asker, since, service }: Waiter, now: number): Omit<WaitingAsk, "reason"> {
   const { name, jobs, memoryBytes } = ask;
-  return { name, unit: asker.unit, ...(service === null ? {} : { service }), ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }), since, waitedMs: now - since };
+  return { name, unit: asker.unit, ...(service !== null && { service }), ...(jobs !== undefined && { jobs }), ...(memoryBytes !== undefined && { memoryBytes }), since, waitedMs: now - since };
 }

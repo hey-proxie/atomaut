@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
 
 const CI_YML = fileURLToPath(new URL("../../../.github/workflows/ci.yml", import.meta.url));

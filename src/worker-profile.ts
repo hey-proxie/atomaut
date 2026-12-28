@@ -1,8 +1,9 @@
 // @ts-check
 import { fileURLToPath } from "node:url";
-import { modelRefusal, OPENCODE_EFFORTS, codexArguments, opencodeArguments } from "./agents/agent-kinds.ts";
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
+
+import { codexArguments, modelRefusal, OPENCODE_EFFORTS, opencodeArguments } from "./agents/agent-kinds.ts";
 import { PROFILES } from "./failures/cause-declaration.ts";
+import { flagValue,refuseUnknownFlags } from "./lib/cli-flags.ts";
 import type { AgentLaunch, AgentProfile, HeadlessCaps, ProfileEntry, ProfileOverride, ProfileRefusal, ResolvedProfile } from "./worker-profile.types.ts";
 export { PROFILES } from "./failures/cause-declaration.ts";
 export type { TierProfile } from "./worker-profile.types.ts";
@@ -67,7 +68,7 @@ export const HAIKU_TIER_LABEL = "tier:haiku";
 export const HAIKU_MODEL_ID = "claude-haiku-5-5";
 /** The most tokens a Haiku 5.5 prompt may hold: the model refuses a larger one, while the Sonnet window is 200,000. */
 export const HAIKU_PROMPT_CEILING_TOKENS = 100_000;
-export const HAIKU_TRIGGER_HEADROOM_TOKENS = 5_000;
+export const HAIKU_TRIGGER_HEADROOM_TOKENS = 5000;
 /**
  * The Haiku window: the ceiling less a little headroom, plus the trigger margin, so the trigger lands at 95,000, inside the ceiling. A fresh worker's base leaves about 30,000 tokens of working room, so more than 10 compactions of one Haiku worker is a stop-rule hit on the row, not a number to tune.
  */
@@ -81,7 +82,7 @@ export const PER_ROW_DISALLOWED_TOOLS =
   Object.freeze(["AskUserQuestion", "Artifact", "SendFeedback", "Workflow", "ReportFindings", "ListAgents"]);
 
 /** `worker-settings.json`'s own absolute path, resolved from this file's rather than the caller's cwd. */
-export const WORKER_SETTINGS_PATH = fileURLToPath(new URL("./worker-settings.json", import.meta.url));
+export const WORKER_SETTINGS_PATH = fileURLToPath(new URL("worker-settings.json", import.meta.url));
 
 /** The two prompt arms of the calm-finish A/B (#4070, #4055 move 2). */
 export const ARM = Object.freeze({ CALM: "calm", CONTROL: "control" });
@@ -177,7 +178,7 @@ export function main() {
 
 function checkMainFlags() {
   refuseUnknownFlags(["--cause", "--model", "--effort"], {
-    entry: new URL("./commands/worker-profile-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/worker-profile-cli.ts",
+    entry: new URL("commands/worker-profile-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/worker-profile-cli.ts",
   });
 }
 

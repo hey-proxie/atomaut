@@ -1,12 +1,13 @@
-import { test } from "node:test";
-import { dependenciesFor } from "../../src/plugins/loader.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
-import { BREAKER_FAILURES, RETRY_WAITS_MS, ServiceUnavailable, createOutsideClient, isTransient } from "../../src/ticket-mode/outside-calls/outside-client.ts";
-import type { AttemptOptions, AttemptRun, EnvironmentOption, RecordedExec, RecordingAnswer, WithoutEnvironmentOption } from "./gh.types.ts";
-import { GH_TIMEOUT_MS, GhFailure, accountRunner, asyncAccountRunner, asyncGhRunner, ghRunner, isRead } from "./gh.ts";
-import type { ExecResult, ExecOptions } from "../../src/plugins/manifest.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import { dependenciesFor } from "../../src/plugins/loader.ts";
+import type { ExecOptions,ExecResult } from "../../src/plugins/manifest.types.ts";
+import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
+import { BREAKER_FAILURES, createOutsideClient, isTransient,RETRY_WAITS_MS, ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client.ts";
+import { accountRunner, asyncAccountRunner, asyncGhRunner, GH_TIMEOUT_MS, GhFailure, ghRunner, isRead } from "./gh.ts";
+import type { AttemptOptions, AttemptRun, EnvironmentOption, RecordedExec, RecordingAnswer, WithoutEnvironmentOption } from "./gh.types.ts";
 
 /** An `exec` that records what it was asked to run and answers `answer`. */
 function recording(answer: RecordingAnswer) {
@@ -92,7 +93,7 @@ test("an account's runner says why a call failed even when gh printed nothing, a
 
 /** The code host's dependencies as the board's loader makes them (`dependenciesFor`), over a client with its own ledger whose waits take no time, and an `execAsync` that answers `answers` in turn (the last one again). */
 function boardGh(...answers: Partial<ExecResult>[]) {
-  const ledger = createCallLedger(() => 1_000);
+  const ledger = createCallLedger(() => 1000);
   const waits: number[] = [];
   const runs: ExecOptions[] = [];
   const execAsync = async (_file: string, _arguments: readonly string[], options: ExecOptions = {}): Promise<ExecResult> => {

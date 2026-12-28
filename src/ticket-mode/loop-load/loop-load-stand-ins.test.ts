@@ -1,21 +1,22 @@
 /**
  * HEY-67: the throwaway instance's host passes the start-up check of the `gh` wrapper, so that its output holds no refusal to mistake for the cause of a failed start.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
+import { createWrapper } from "../../../plugins/github/wrapper.ts";
+import { controlsOf } from "../../../scripts/loop-load-program.ts";
+import { memoryBaseIn, removeEmptyMemoryBase, throwaway } from "../../../scripts/loop-load-stand-ins.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { startupGhWrapper } from "../../host-units/gh-wrapper-and-notes.ts";
-import { createWrapper } from "../../../plugins/github/wrapper.ts";
-import { memoryBaseIn, removeEmptyMemoryBase, throwaway } from "../../../scripts/loop-load-stand-ins.ts";
-import { controlsOf } from "../../../scripts/loop-load-program.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { BASE_ENV, privateBase } from "../../test-host/private-temporary.ts";
-import { LEGACY_TMP_ROOT_ENV, legacyRootOf } from "../run-environment/legacy-temporary.ts";
 import { accountMemoryBase } from "../memory-folder/place.ts";
+import { LEGACY_TMP_ROOT_ENV, legacyRootOf } from "../run-environment/legacy-temporary.ts";
 
-const throwawayIn = (directory: string) => throwaway({ dir: directory, port: 41001, uiPort: 41002, hold: { kind: "sleep" }, boardHold: null, quiet: false });
+const throwawayIn = (directory: string) => throwaway({ dir: directory, port: 41_001, uiPort: 41_002, hold: { kind: "sleep" }, boardHold: null, quiet: false });
 const wrapper = createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
 
 test("HEY-67: the throwaway host names its primary project, and the start-up gh wrapper check passes on it and says nothing", async () => {
@@ -37,7 +38,7 @@ test("HEY-67: the throwaway instance never sweeps its clones, which would check 
 
 test("HEY-539: a board whose passes are asked for makes none on a timer, and loads the preload that makes one when asked", async () => {
   const directory = temporaryDirectory("loop-load-stand-ins-asked-");
-  const { env } = await throwaway({ dir: directory, port: 41001, uiPort: 41002, hold: { kind: "sleep" }, boardHold: null, quiet: true, passes: "asked" });
+  const { env } = await throwaway({ dir: directory, port: 41_001, uiPort: 41_002, hold: { kind: "sleep" }, boardHold: null, quiet: true, passes: "asked" });
   assert.equal(env.ATOMAUT_TICK_MS, "2000000017");
   assert.match(env.NODE_OPTIONS ?? "", /loop-load-pass\.ts/);
   assert.equal(env.LOOP_LOAD_PASS_START, join(directory, "pass.start"));
@@ -45,7 +46,7 @@ test("HEY-539: a board whose passes are asked for makes none on a timer, and loa
 });
 
 test("HEY-539: a quiet board spaces the stall look and the review start as far apart as its sweeps, so none comes round on a slow host; another board keeps its own", async () => {
-  const { env } = await throwaway({ dir: temporaryDirectory("loop-load-stand-ins-looks-"), port: 41001, uiPort: 41002, hold: { kind: "sleep" }, boardHold: null, quiet: true });
+  const { env } = await throwaway({ dir: temporaryDirectory("loop-load-stand-ins-looks-"), port: 41_001, uiPort: 41_002, hold: { kind: "sleep" }, boardHold: null, quiet: true });
   assert.deepEqual([env.ATOMAUT_STALL_LOOK_MS, env.ATOMAUT_REVIEW_START_MS, env.ATOMAUT_TICK_MS], ["600000", "600000", "5000"]);
   const busy = await throwawayIn(temporaryDirectory("loop-load-stand-ins-busy-"));
   assert.deepEqual([busy.env.ATOMAUT_STALL_LOOK_MS, busy.env.ATOMAUT_TICK_MS], [process.env.ATOMAUT_STALL_LOOK_MS, "1000"]);

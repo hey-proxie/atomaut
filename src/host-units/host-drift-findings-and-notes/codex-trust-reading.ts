@@ -3,9 +3,10 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { homeHostConfig } from "../../host/host-config.ts";
-import type { Finding } from "./index.types.ts";
 import type { CodexConfigReader, CodexTrustDependencies, CodexTrustReading, UntrustedCloneInput } from "./codex-trust-reading.types.ts";
+import type { Finding } from "./index.types.ts";
 
 /**
  * DOES THE REVIEWER'S CODEX TRUST EVERY CLONE `host.json` DECLARES (#3702)? A keyed reviewer starts in `clones.<key>`, and a Codex that

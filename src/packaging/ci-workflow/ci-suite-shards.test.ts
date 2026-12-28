@@ -8,8 +8,9 @@
  *   - BEHAVIOUR, the "Every test file is run by rstest" step's own script, taken from the file and run by bash in a fixture project with a fake `rstest`
  *     whose shards are whole, then miss a file, then repeat one.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { CI, stepNamed, stepsOf } from "./ci-suite-shards.test.support.ts";
 import type { Step, Workflow, WorkflowChange } from "./ci-suite-shards.types.ts";
 

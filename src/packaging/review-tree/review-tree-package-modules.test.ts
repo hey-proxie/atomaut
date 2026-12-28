@@ -2,12 +2,13 @@
  * A workspace entry is THIS tree's package of that name, because a link that reaches the primary's package makes the tree measure `main`.
  * The links are real symlinks on a real disk, so "resolves to" is `realpathSync`, not a string compared with the string the code wrote.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, readdirSync, realpathSync, lstatSync, existsSync, readFileSync,
-  readlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
+  readlinkSync,realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { linkReviewDependencies } from "../../ticket-mode/reviewer-gate/review-links.ts";
 

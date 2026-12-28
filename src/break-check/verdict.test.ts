@@ -1,6 +1,7 @@
 /** HEY-439: what one run says beside another */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { observedOf, verdictOf } from "./verdict.ts";
 
 const ending = (...statuses: string[]) => observedOf({ tests: statuses.map((status) => ({ testPath: "a.test.ts", fullName: status, status })) });

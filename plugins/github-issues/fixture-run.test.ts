@@ -1,16 +1,17 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
+
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import { dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
 import { readyPr } from "../../src/ticket-mode/fault-injection/fault-pulls.ts";
-import { fixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
 import type { FixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
+import { fixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
+import type { FixtureTracker } from "../../src/ticket-mode/fault-injection/fixture-instance.types.ts";
 import { PASS_MS, SETTLE_MS } from "../../src/ticket-mode/fault-injection/scenarios.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
+import type { DoneCheck } from "./fixture-run.types.ts";
 import { create } from "./index.ts";
 import { numberOf } from "./mapping.ts";
-import type { DoneCheck } from "./fixture-run.types.ts";
-import type { FixtureTracker } from "../../src/ticket-mode/fault-injection/fixture-instance.types.ts";
-import assert from "node:assert/strict";
 
 const TOKEN_FILE = "/fixture/github-issues.token";
 const PREFIX = "GH";

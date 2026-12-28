@@ -1,6 +1,6 @@
+import type { FileState, IngestState } from "../ingest/ingest-state.types.ts";
 import type { TraceEvent } from "../store.ts";
 import type { TraceIndex } from "../store/trace-index.types.ts";
-import type { FileState, IngestState } from "../ingest/ingest-state.types.ts";
 
 /** What one ingest of the gh ledgers read, skipped, failed and added, and what it re-keyed. */
 export type GhCallsReport = { read: number; unchanged: number; absent: string[]; failed: string[]; calls: number; skippedLines: number; heldBack: number; bytes: number; reread: string[];

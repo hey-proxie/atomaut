@@ -3,15 +3,16 @@
  * A full open list may have been cut, so nothing is made from it. The rehearsal answers `[]`, which is no connection, and a reader turns that into `null` and not into a crash.
  * `--template` is left out: it is refused by the same `-*)` arm as `--paginate`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { oncePerInput } from "./lib/git/once-per-input.test.support.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { testEach } from "./lib/test-each.ts";
-import { oncePerInput } from "./lib/git/once-per-input.test.support.ts";
 import type { MissingReadCheck } from "./work-gate.e2e.types.ts";
 
 const WORKERS = "a11ign-ai-workers";

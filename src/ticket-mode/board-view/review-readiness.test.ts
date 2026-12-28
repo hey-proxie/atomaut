@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isSelectable, type ViewEntry, type PullHead } from "./view-types-and-filters.ts";
-import { runActions, runStatus, isWatched, isPublishable } from "./pull-status-and-notes.ts";
-import { isPullReadyToMerge, isReadyToMerge, mergeWaitLine } from "./pull-readiness.ts";
-import { checkNote, reasonOf } from "./run-reason.ts";
+import { test } from "node:test";
+
 import { reviewLinesOf, unlistedPulls } from "../queue-view/board-view.ts";
+import { isPullReadyToMerge, isReadyToMerge, mergeWaitLine } from "./pull-readiness.ts";
 import { claimWarning, pullReviewText } from "./pull-review-state.ts";
 import type { PullRead } from "./pull-review-state.types.ts";
-import { GREEN_HEAD, TICKETS, run, read } from "./view-entries-fixture.ts";
+import { isPublishable,isWatched, runActions, runStatus } from "./pull-status-and-notes.ts";
+import { checkNote, reasonOf } from "./run-reason.ts";
+import { GREEN_HEAD, read,run, TICKETS } from "./view-entries-fixture.ts";
+import { isSelectable, type PullHead,type ViewEntry } from "./view-types-and-filters.ts";
 
 const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
 
@@ -18,7 +19,7 @@ const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved:
  */
 function reviewedRun(head: Partial<PullHead> | null, fields: Partial<ViewEntry> = {}) {
   const url = "https://github.com/a11ign/a11ign/pull/5717";
-  const entry = run({ outcome: { kind: "reviewed", prs: [{ repo: "a11ign", url }] }, pullStates: { [url]: "open" }, ...(head === null ? {} : { pullHeads: { [url]: { ...GREEN_HEAD, head: "58848c34a1b2", ...head } } }), ...fields });
+  const entry = run({ outcome: { kind: "reviewed", prs: [{ repo: "a11ign", url }] }, pullStates: { [url]: "open" }, ...(head !== null && { pullHeads: { [url]: { ...GREEN_HEAD, head: "58848c34a1b2", ...head } } }), ...fields });
   return { entry, url, status: runStatus(entry), line: reasonOf(entry).line, kind: entry.outcome?.kind };
 }
 

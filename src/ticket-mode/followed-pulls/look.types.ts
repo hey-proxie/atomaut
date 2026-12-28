@@ -1,7 +1,7 @@
 import type { recordsOfPull } from "../unacquired-jobs/pull.ts";
 import type { FollowedRead } from "./problem.types.ts";
-import type { FollowedLook, FollowedProblem } from "./store.types.ts";
 import type { Told } from "./queue-removal.types.ts";
+import type { FollowedLook, FollowedProblem } from "./store.types.ts";
 
 /** What was asked of the reviewer at a head: kept in the look. */
 export type Asked = Pick<FollowedLook, "asked" | "askedBody" | "refused">;

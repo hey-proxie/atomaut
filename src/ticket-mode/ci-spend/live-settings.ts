@@ -5,11 +5,12 @@
  * the ones the board started with to begin with: a bad edit never turns the hold off.
  */
 import { readFileSync } from "node:fs";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { HostWithTickets, SaySettingsProblem } from "./live-settings.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ciLimitsOf, hostFilePath, ticketsBlock } from "../settings/settings.ts";
 import type { CiSettings } from "./index.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { HostWithTickets, SaySettingsProblem } from "./live-settings.types.ts";
 
 /** The last values read whole, by pool. */
 const lastGood = new WeakMap<PoolContext, CiSettings>();

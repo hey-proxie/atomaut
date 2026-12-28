@@ -1,5 +1,5 @@
-import type { CommentsRead } from "../ticket-source/ticket-comments.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import type { CommentsRead } from "../ticket-source/ticket-comments.types.ts";
 
 /** The ticket a worker's ticket is part of, and the paths of its downloaded files. */
 export type ParentTicket = Readonly<{ ticket: Ticket; attachments: readonly string[] }>;

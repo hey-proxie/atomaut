@@ -3,8 +3,9 @@
  * Imports region-paths.ts and claim-labels.ts and nothing else: the gate's tick cannot import row-claim.ts, since its rule-set graph, board snapshot and gh graph would make a tick that is only two reads and no model heavy. Anything heavier here is a cycle through the module this one was split out of.
  */
 import { createHash } from "node:crypto";
-import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
+
 import { extractLabeledSection } from "../specs/region-paths.ts";
+import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
 
 /** The claim record's line that names the scope the holder agreed to (#4739). */
 export const CLAIM_RECORD_SCOPE = "Claimed-scope:";

@@ -7,6 +7,7 @@
  * so the migration has to be a program of the release moved to. The host file is the one `ATOMAUT_HOST` names.
  */
 import { homedir } from "node:os";
+
 import { hostFilePath } from "../paths.ts";
 import { hostAfterMove } from "../tool-copy/tool-migrate.ts";
 import { toolDirectory } from "../tool-copy/tool-versions.ts";

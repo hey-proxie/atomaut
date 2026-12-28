@@ -1,18 +1,19 @@
 // @ts-check
 /** A secret's contents are never read: a key file is named by its path, and `exists` is a stat, not a read. */
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, fsyncSync, openSync, closeSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+
+import { defaultSchema } from "../../plugins/schema.ts";
 import { inForceOf } from "../config-schema/config-schema.ts";
 import type { Applies, SchemaEntry } from "../config-schema/config-schema.types.ts";
-import { defaultSchema } from "../../plugins/schema.ts";
 import { spliceJson } from "./json-edit.ts";
 import type { Edit as JsonEdit } from "./json-edit.types.ts";
+import { isObject, valueAt } from "./json-value.ts";
+import type { Change, ChangeShown, CheckedBackupRequest, DeclarationEdits, Editable, EditableEdit, EditFile, EditOptions, FileSystem, KeyPattern, Located, PlanRequest, Preview, Replacement, ResolvedEntry, RestoreDiff, RestoreResult, SaveRequest, SaveResult, VerdictRequest } from "./settings-edit.types.ts";
 import { projectPathOf } from "./settings-read.ts";
 import { hostLevelRefusal, messagingRefusal, projectRefusal, ticketHostMessagingRefusal, ticketsRefusal } from "./settings-verdict.ts";
-import { isObject, valueAt } from "./json-value.ts";
 import type { Json } from "./settings-verdict.types.ts";
-import type { Change, ChangeShown, CheckedBackupRequest, DeclarationEdits, EditableEdit, Editable, EditFile, EditOptions, FileSystem, KeyPattern, Located, PlanRequest, Preview, Replacement, RestoreDiff, RestoreResult, ResolvedEntry, SaveRequest, SaveResult, VerdictRequest } from "./settings-edit.types.ts";
 
 export const NODE_FS: FileSystem = {
   readFile: (path) => readFileSync(path, "utf8"),

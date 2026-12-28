@@ -1,6 +1,6 @@
 // @ts-check
 /** What one look at the store's containers adds to what the board remembers of them (HEY-511). PURE. */
-import type { Kept, KernelRead, Kill, Found, KnownLook, Look, Rise, Seen, StoreContainer, StoreRecord } from "./store-restarts.types.ts";
+import type { Found, Kept, KernelRead, Kill, KnownLook, Look, Rise, Seen, StoreContainer, StoreRecord } from "./store-restarts.types.ts";
 
 /** How long a rise is listed. */
 export const LISTED_MS = 24 * 60 * 60 * 1000;

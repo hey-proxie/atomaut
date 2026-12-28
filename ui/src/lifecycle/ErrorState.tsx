@@ -1,5 +1,5 @@
-import { AlertIcon } from "./icons.tsx";
 import type { AlertActionsProps, AlertTextProps, DismissButtonProps, ErrorStateProps } from "./ErrorState.types.ts";
+import { AlertIcon } from "./icons.tsx";
 
 /**
  * The boards' error banner: a `role="alert"` in the danger colours with the backend's own sentence, verbatim, and a Retry that reads again. Dismiss is for the pages whose

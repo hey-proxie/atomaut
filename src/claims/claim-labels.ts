@@ -1,5 +1,5 @@
 // @ts-check
-import type { LabelledRow, NowOption, OpenRow, StateLabelFinding, DatedRow } from "./claim-labels.types.ts";
+import type { DatedRow,LabelledRow, NowOption, OpenRow, StateLabelFinding } from "./claim-labels.types.ts";
 /**
  * A leaf that imports nothing, so nothing that depends on it can form a cycle through it. `close-rows-for-merged-pr.ts` runs with no `pnpm install` or build and imports it directly.
  */

@@ -3,12 +3,13 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
-import { moveTools } from "./move-tool.ts";
 import type { SchemaWithRequired } from "../tool-arguments.types.ts";
 import { OWN_TOOL_NAMES } from "../tool-names.ts";
+import { moveTools } from "./move-tool.ts";
 
 const FILED = { key: "B-9", url: "https://tracker.example.invalid/B-9", board: "atomaut" };
 const ROUTES: Routes = { "POST /api/tracker/X-1/move": { key: "X-1", filed: FILED, state: "Canceled", done: ["comment", "decision", "state", "remove"] } };

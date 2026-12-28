@@ -1,10 +1,11 @@
 /**
  * What `installDependencies` asks of pnpm and says of the answer, over a pnpm that is stubbed; `install.e2e.test.ts` runs the real one.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { installDependencies } from "./install.ts";
 import type { AskedCall, PnpmResult } from "./install.types.ts";

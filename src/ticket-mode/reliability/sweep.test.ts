@@ -1,20 +1,21 @@
-import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
-import { loadMissing, missingTicketsPath, saveMissing } from "../missing-tickets/record.ts";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import assert from "node:assert/strict";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { TOOL_REPOSITORY, toolRelease } from "../after-merge/tool-release-fixture.ts";
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
+import { loadMissing, missingTicketsPath, saveMissing } from "../missing-tickets/record.ts";
+import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { loadWatches, reliabilityWatchesPath } from "./store.ts";
 import { HAND_FIX_AFTER_MS, syncReliabilityWatches } from "./sweep.ts";
 import type { ServedHolder, ToolFolder, WithDependencies, WithHook, WithRestoreState, WithSource, WithStateTypes, WithStore, WorldOptions } from "./sweep.types.ts";
-import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import { TOOL_REPOSITORY, toolRelease } from "../after-merge/tool-release-fixture.ts";
 
 const DESCRIPTION = "## Done-when\n\n### After merge (who runs it)\n\n* Figure: synchronous holds under 10 an hour, for 7d\n";
 const LABELLED = { description: DESCRIPTION, labels: [{ name: "board-reliability", group: null }] };

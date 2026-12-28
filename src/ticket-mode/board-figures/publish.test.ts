@@ -2,17 +2,18 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
+
 import { hostSample } from "../host-pressure/samples.test.support.ts";
-import { ask, lease } from "./budget-figures.test.support.ts";
-import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { keepAnswer } from "../retro-figures/kept-answers.ts";
+import { ask, lease } from "./budget-figures.test.support.ts";
 import { answerOf } from "./flow-figures.test.support.ts";
 import { flowReadsSettled } from "./flow-reads.ts";
 import { publishBoardFigures } from "./publish.ts";
 import type { Listening, Run } from "./publish.types.ts";
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 
 /** A stand-in store that answers `status` and keeps each request's body. It holds the process open for nothing. */
 async function store(status = 204) {

@@ -1,13 +1,13 @@
 // @ts-check
 import type { Applies } from "../../ticket-mode/config-schema/config-schema.types.ts";
+import type { NamedRun } from "../../ticket-mode/settings-view/run-knowledge.types.ts";
+import type { KeyRow, KeySet, KeysRead } from "../../ticket-mode/settings-view/settings-key-route.types.ts";
 import { actionTool } from "../action-tools.ts";
-import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
-import type { ConfigDependencies } from "./config-tools.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import type { KeyRow, KeySet, KeysRead } from "../../ticket-mode/settings-view/settings-key-route.types.ts";
-import type { NamedRun } from "../../ticket-mode/settings-view/run-knowledge.types.ts";
+import { DETAIL_SCHEMA, isDetailWanted,KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { ConfigDependencies } from "./config-tools.types.ts";
 
 /** What a key read only when the board starts needs, as the concise answer says it. */
 export const BOARD_START = "read only when the board starts: restart_board puts a change in force";
@@ -56,7 +56,7 @@ async function setKey(dependencies: ConfigDependencies, toolArguments: Arguments
   const reason = optionalText(toolArguments, "reason");
   const who = optionalText(toolArguments, "who");
   const isConfirm = optionalFlag(toolArguments, "confirm") === true;
-  const set = (await dependencies.board.send("/api/settings/set", { key: key.trim(), value: toolArguments.set, ticket, ...(reason === undefined ? {} : { reason }), ...(who === undefined ? {} : { who }), confirm: isConfirm }, { accepts: true })) as KeySet;
+  const set = (await dependencies.board.send("/api/settings/set", { key: key.trim(), value: toolArguments.set, ticket, ...(reason !== undefined && { reason }), ...(who !== undefined && { who }), confirm: isConfirm }, { accepts: true })) as KeySet;
   return { text: isDetailWanted(toolArguments) ? detailText(set) : conciseSet(set) };
 }
 

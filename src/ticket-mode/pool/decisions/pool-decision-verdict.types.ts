@@ -1,4 +1,3 @@
-
 /** The brief's decisions a re-review left, as their text. */
 export type BriefWithDecisions = { rereview?: { decisions?: readonly { text: string }[] } };
 

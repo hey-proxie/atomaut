@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { onboard } from "../onboard.ts";
 import type { Prompts } from "../prompts.types.ts";
-import { hostOf, laptop, options, pressEnter, profileOf, seedProfile } from "./onboard-world-fixture.ts";
 import type { AskedQuestion, MachineChoices, ProfileAnswer } from "./clone-organisation-offer.types.ts";
+import { hostOf, laptop, options, pressEnter, profileOf, seedProfile } from "./onboard-world-fixture.ts";
 
 const OTHERS = ["a11ign/agent-org", "a11ign/documents", "a11ign/lab", "a11ign/plugin"];
 

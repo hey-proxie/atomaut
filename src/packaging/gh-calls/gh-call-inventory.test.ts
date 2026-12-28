@@ -8,16 +8,17 @@
  * THE FIXTURE TREES NAME THE COMMAND THROUGH `COMMAND`, never as a literal call in this file's own source: `acceptance-commands.ts` reads a spawn of
  * the quoted name as "this test needs a token", and nothing here spawns anything.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { blankComments } from "../../lib/blank-comments.ts";
 import { TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
 import { byText } from "../../lib/text/by-text.ts";
-import { buildInventory, judgedRoot, render, shellFiles, sourceFiles, REPO_ROOT } from "./gh-call-inventory-program.ts";
-import type { CauseLookup, ExtraSpawnerTrees, ListedTestFiles, OverlayTrees, SourceDirectoryTrees, TemporaryTree, Inventory } from "./gh-call-inventory.types.ts";
+import type { CauseLookup, ExtraSpawnerTrees, Inventory,ListedTestFiles, OverlayTrees, SourceDirectoryTrees, TemporaryTree } from "./gh-call-inventory.types.ts";
+import { buildInventory, judgedRoot, render, REPO_ROOT,shellFiles, sourceFiles } from "./gh-call-inventory-program.ts";
 
 const COMMAND = "gh";
 

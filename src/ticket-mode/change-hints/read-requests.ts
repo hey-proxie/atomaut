@@ -4,12 +4,12 @@
  *
  * AT MOST ONE HINTED READ OF A REPOSITORY EVERY 20 s: the first hint reads at once, and those that follow within the window join one read at its end. The read of a closed or reopened pull request is not held back.
  */
-import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
 import { canonicalPull, repositorySlugOf } from "../board-view/pull-url.ts";
 import type { ChangeHint } from "./hint.types.ts";
-import type { HeldPull, ReadRequestDependencies, Asking } from "./read-requests.types.ts";
-import type { HintsReport, TakenHint, NamedBy, FailureRead } from "./read-requests.types.ts";
+import type { Asking,HeldPull, ReadRequestDependencies } from "./read-requests.types.ts";
+import type { FailureRead,HintsReport, NamedBy, TakenHint } from "./read-requests.types.ts";
 
 /** How long after a hinted read of a repository the next one waits, in ms. */
 export const READ_WINDOW_MS = 20_000;

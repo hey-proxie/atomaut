@@ -1,9 +1,10 @@
 /** HEY-26: the weighted CI minutes of the settled runs, by UTC day and ISO week. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";

@@ -1,9 +1,10 @@
+import { type ReactNode } from "react";
+
+import type { QueueEntryView, QueueView, RunDetailEntry } from "../api/types.ts";
+import type { Poll } from "../api/use-poll.types.ts";
 import type { useShell } from "../shell/ShellProvider.tsx";
 import type { boardOf } from "./run-detail-model.ts";
 import type { useRunPresses } from "./RunDetailPage.tsx";
-import { type ReactNode } from "react";
-import type { Poll } from "../api/use-poll.types.ts";
-import type { QueueEntryView, QueueView, RunDetailEntry } from "../api/types.ts";
 /** The props of the Run detail page: the key of the run it shows. */
 export type RunKeyProps = Readonly<{ runKey: string }>;
 

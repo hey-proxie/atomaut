@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from "playwright-core";
+
 import type { serveInstance } from "../instance-routes.ts";
 
 export type Open = Readonly<{ page: Page; context: BrowserContext }>;

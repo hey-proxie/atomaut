@@ -1,7 +1,7 @@
+import type { SessionAnswer } from "../src/ticket-mode/auto-answers/past-cases.types.ts";
 import type { Source } from "../src/ticket-mode/decisions/auto-answer.types.ts";
 import type { Kind } from "../src/ticket-mode/decisions/auto-answer-replay.types.ts";
 import type { Ticket } from "../src/ticket-mode/ticket-source/source.ts";
-import type { SessionAnswer } from "../src/ticket-mode/auto-answers/past-cases.types.ts";
 
 /** What the sources of one past question are built from: the ticket, the day it was asked, and the repository asked about, when one is known. */
 export type SourcesAsked = Readonly<{ key: string; day: string; repository?: string }>;

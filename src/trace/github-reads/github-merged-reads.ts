@@ -1,19 +1,19 @@
 /**
  * What a run reads of GitHub for the merged rows and pull requests, the open rows, the moves and the subjects the wakes name, within the call budget.
  */
-import { MOVES } from "../aggregate.ts";
-import type { Move, TrackerClass } from "../aggregate.ts";
 import { toolRepositoryIn } from "../../project/project-config.ts";
+import type { ProjectDeclaration } from "../../project/project-config.types.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { rowsClosedBy } from "../../readings/wakes-per-row.ts";
+import { rowTracker } from "../../row-tracker.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
+import type { Move, TrackerClass } from "../aggregate.ts";
+import { MOVES } from "../aggregate.ts";
 import type { TraceEvent } from "../store.ts";
 import { subjectOf, subjectsOf as subjectsOfKey } from "../store.ts";
-import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { readGithubEvents } from "./github-events.ts";
-import { rowTracker } from "../../row-tracker.ts";
 import { BUDGET_SPENT, isSpent } from "./github-budget.ts";
-import type { ProjectDeclaration } from "../../project/project-config.types.ts";
-import type { KeptValidators, ListedRowsInput, PagedList, ListingsInput, ListingStop, MergedInput, MergedPullsInput, MergedReading, MovesInput, NamedEventsInput, NamedFailure, NamedFailureInput, NamedOutcome, NamedPath, NamedRead, Named, OpenRowsInput, PagedListInput, Pending, PendingPullInput, PendingRowsInput, PendingSink, PullEventsInput, PullRead, ReplayOptions, TrackersInput } from "./github-merged-reads.types.ts";
+import { readGithubEvents } from "./github-events.ts";
+import type { KeptValidators, ListedRowsInput, ListingsInput, ListingStop, MergedInput, MergedPullsInput, MergedReading, MovesInput, Named, NamedEventsInput, NamedFailure, NamedFailureInput, NamedOutcome, NamedPath, NamedRead, OpenRowsInput, PagedList, PagedListInput, Pending, PendingPullInput, PendingRowsInput, PendingSink, PullEventsInput, PullRead, ReplayOptions, TrackersInput } from "./github-merged-reads.types.ts";
 
 const LIST_PAGE = 100;
 export const LIST_MAX_PAGES = 30;

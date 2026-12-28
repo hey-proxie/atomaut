@@ -1,19 +1,20 @@
-import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { defectRequestsOf } from "../dependency-updates/board.ts";
 import { dependencyUpdateSweep } from "../dependency-updates/sweep.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { Callback } from "./index.types.ts";
 import { defectKey, defectRequest, defectRequests, WATCHDOG_BUCKET } from "./watchdog-defect.ts";
-import { HOUR_MS, withRestart, emptyRecord } from "./watchdog-record.ts";
+import { emptyRecord,HOUR_MS, withRestart } from "./watchdog-record.ts";
 import type { WatchdogRecord, WatchdogRestart } from "./watchdog-record.types.ts";
 
 const MINUTE = 60_000;

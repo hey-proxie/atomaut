@@ -2,6 +2,7 @@
  * How a git command line is read for the walk it may do: which options bound nothing away, and which pathspecs bound what a subcommand reads.
  */
 import { resolve } from "node:path";
+
 import type { GitOption, LeadingGitOptions } from "./git-command-line.types.ts";
 
 /**

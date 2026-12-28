@@ -1,11 +1,11 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { RowsClasses } from "../contracts/code-host-rows-classes.types.ts";
+import type { Repository } from "./rows-classes.types.ts";
+import { doesThrow, refused, withRows, withRunRows } from "./rows-support.ts";
+import type { DeferredCallTable, Subject } from "./rows-support.types.ts";
 import { expect } from "./suite.ts";
 import type { Conditional } from "./suite.types.ts";
-import { refused, doesThrow, withRows, withRunRows } from "./rows-support.ts";
-import type { DeferredCallTable, Subject } from "./rows-support.types.ts";
-import type { Repository } from "./rows-classes.types.ts";
 
 /** The operations of this section, each a function of the rows. */
 export const CLASSES_OPERATIONS = [

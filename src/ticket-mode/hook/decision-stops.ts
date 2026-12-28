@@ -2,19 +2,20 @@
  * The stops that wait on a decision file: a stand-off's planner or worker round, the round cap's planner, and a wait cycle's planner, each judged on what it wrote.
  */
 import { join } from "node:path";
+
+import { escalationList } from "../decisions/escalation.ts";
+import { parseCapDecision } from "../round-limits/cap-decision.ts";
+import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../round-limits/cap-files.ts";
+import { parseCycleDecision, parseCycleMark, relationsWords } from "../round-limits/cycle-decision.ts";
+import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
 import { bodyHash } from "../round-limits/standoff-body-hash.ts";
 import { parseStandoffDecision } from "../round-limits/standoff-decision.ts";
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../round-limits/standoff-files.ts";
-import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../round-limits/cap-files.ts";
-import { parseCapDecision } from "../round-limits/cap-decision.ts";
-import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
-import { parseCycleDecision, parseCycleMark, relationsWords } from "../round-limits/cycle-decision.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
-import { escalationList } from "../decisions/escalation.ts";
 import { PLAN_DIR } from "../worker-files/worker-files.ts";
+import type { DecisionFileCall, JudgedDecision, RoundPull, RoundPulls } from "./decision-stops.types.ts";
 import { firstLine } from "./refusal.ts";
 import type { Judgment, OutcomeRead, StopIo } from "./stop-types.types.ts";
-import type { RoundPull, DecisionFileCall, JudgedDecision, RoundPulls } from "./decision-stops.types.ts";
 
 /**
  * A STAND-OFF ROUND'S `reviewed` (A11-290). The planner's round (`standoff-planner-run`) must have written its decision (`standoff-decision.json`: amended or upheld, with a reason) and, for an amended one, the amended plan in its plan folder. The worker's round

@@ -1,9 +1,9 @@
 import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
-import { SettingRow } from "../settings/SettingRow.tsx";
 import type { Editing } from "../settings/HostFileSection.types.ts";
+import { SettingRow } from "../settings/SettingRow.tsx";
 import { idOf } from "../settings/settings-model.ts";
-import { usePage } from "./PageContext.ts";
 import type { ConcernSettingsProps } from "./ConcernSettings.types.ts";
+import { usePage } from "./PageContext.ts";
 
 /** A concern's own settings, as the boards draw them under its checks: a card of the host file's rows, each edited in place through the Settings flow (staged, reviewed, saved).
  * @param props the concern's groups of settings rows

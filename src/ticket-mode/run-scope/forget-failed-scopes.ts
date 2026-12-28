@@ -7,16 +7,16 @@
  *
  * NOTHING IS LOST BY CLEARING: a command stopped at its cap is first said on its run's log, or, for a run no longer live, in the board's own, unless `budget run` already told the board of it.
  */
+import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { noteCommandStopped } from "../host-pressure/pool-stopped.ts";
 import { gigabytes } from "../jobserver/budget.ts";
 import { isAtCap } from "../jobserver/command-cap.ts";
-import { noteCommandStopped } from "../host-pressure/pool-stopped.ts";
-import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
+import type { Clearing, FailedScope, Forgetting, Stopped, Sweep } from "./forget-failed-scopes.types.ts";
 import { runUnitName } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
-import type { Clearing, FailedScope, Forgetting, Stopped, Sweep } from "./forget-failed-scopes.types.ts";
 
 /** A command scope's name, not break-check's: its unit, then the time in ms it was made (13 digits) and the pid of its `budget run`. */
 const COMMAND_SCOPE = /^(agent-org-run-[^-]+)-cmd-(\d{13})(\d+)\.scope$/;

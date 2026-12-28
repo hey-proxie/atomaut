@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
 
 const compareCodeUnits = (left: string, right: string): number => (left < right ? -1 : Number(left > right));

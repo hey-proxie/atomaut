@@ -1,14 +1,15 @@
 // @ts-check
 import { execFileSync } from "node:child_process";
+
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { REPO } from "./project/project-identity.ts";
 import { sandboxGitEnvironment } from "./lib/git-environment.ts";
-import { rows } from "./plugins/rows.ts";
 import type { BranchedPullState, PullState } from "./plugins/contracts/code-host-rows-facts.types.ts";
-import { regionPathsFromBody, declaredRegionFiles, declaresNoCommit } from "./specs/region-paths.ts";
+import { rows } from "./plugins/rows.ts";
+import { REPO } from "./project/project-identity.ts";
 import { BLOCKED_LABEL } from "./project/project-vocabulary.ts";
-import { EXIT, contendedVerdict, examinedNothing, finishedRowVerdict, lookupFailedVerdict, obstructionLines, startableLines } from "./row-reachability/verdict-lines.ts";
 import type { ExaminedInput, ExecFailure, GitDependencies, GitRunner, HeldRegion, HeldRegionCheck, HeldRegionsCheck, RefState, RefStateReader, StartabilityFacts, StateOnly, SubjectMissing, SubjectReaders, SubjectsCheck, Verdict } from "./row-reachability.types.ts";
+import { contendedVerdict, examinedNothing, EXIT, finishedRowVerdict, lookupFailedVerdict, obstructionLines, startableLines } from "./row-reachability/verdict-lines.ts";
+import { declaredRegionFiles, declaresNoCommit,regionPathsFromBody } from "./specs/region-paths.ts";
 
 const git: GitRunner = (arguments_) => execFileSync("git", arguments_,
   { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
@@ -66,7 +67,7 @@ function assertOriginMainReadable({ run }: GitDependencies = {}) {
  * Refuses unknown flags here: the cli-flags census test cannot see top-level scripts/, so this file guards its own flags.
  */
 export function main() {
-  refuseUnknownFlags(["--row"], { entry: new URL("./row-reachability.ts", import.meta.url).href, command: "node packages/agent-org/src/row-reachability.ts" });
+  refuseUnknownFlags(["--row"], { entry: new URL("row-reachability.ts", import.meta.url).href, command: "node packages/agent-org/src/row-reachability.ts" });
   const row = rowFromArgv(process.argv.slice(2));
   if (!row) exitWithUsage();
   printVerdict(verdictOf(row));

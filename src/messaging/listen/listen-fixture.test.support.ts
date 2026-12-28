@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { after } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import type { QueuePort } from "../converse.types.ts";
 import type { Handled } from "../inbound.types.ts";
 import type { Accepted } from "./listen-fixture.test.support.types.ts";
@@ -52,7 +53,7 @@ const directoryCounter = { next: 0 };
  */
 export const messageUpdate = (id: number, text: string, replyTo?: number) => ({
   update_id: id,
-  message: { message_id: 900 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text, ...(replyTo === undefined ? {} : { reply_to_message: { message_id: replyTo } }) },
+  message: { message_id: 900 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text, ...(replyTo !== undefined && { reply_to_message: { message_id: replyTo } }) },
 });
 export const pressUpdate = (id: number) => ({
   update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data: "ans:A", message: { message_id: REQUEST_MESSAGE, chat: { id: CHAIRMAN.chatId, type: "private" } } },

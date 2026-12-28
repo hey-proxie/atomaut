@@ -5,10 +5,10 @@
  */
 
 import { MISSING_SKILL, quoted } from "../brief-text/brief-common.ts";
+import { DECISIONS_FILE } from "../run-filing/writer.ts";
 import { openDecisionOf, sectionsNeeded } from "../ticket-source/open-decisions.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { DECISIONS_FILE } from "../run-filing/writer.ts";
 import type { TicketFolder, TicketInput } from "./grill-brief.types.ts";
 
 /**

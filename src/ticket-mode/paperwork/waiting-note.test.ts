@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { newPoolContext } from "../pool/pool-context.ts";
-import type { PoolDependencies as PoolDependencies } from "../pool/pool-seams.types.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { PoolDependencies as PoolDependencies } from "../pool/pool-seams.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
@@ -19,7 +21,6 @@ import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import type { PaperworkAnswer } from "./command-read.types.ts";
 import { toldPath } from "./told.ts";
 import type { RestoreStderr, Work } from "./waiting-note.types.ts";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

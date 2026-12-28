@@ -3,10 +3,11 @@
  * call in one event log, and the stub `git` a test that runs the tick as a process puts on PATH.
  */
 import { join } from "node:path";
+
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { INSIDE } from "../review/review-trust.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
-import { startedPanes } from "../packaging/started-programs/started-pane.ts";
-import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { CheckoutLinkRequest, CheckoutState, Events, FakeCheckoutOptions } from "./reviewer-instance-fixture.types.ts";
 
 process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("review-removal-log-"), "worktree-removals");

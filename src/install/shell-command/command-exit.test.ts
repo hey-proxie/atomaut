@@ -1,8 +1,9 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { test } from "node:test";
+
 import { runCommand } from "./command-exit.ts";
 import type { CommandProcess, ExitRecord } from "./command-exit.types.ts";
-import assert from "node:assert/strict";
 
 function fakeProcess() {
   const written: string[] = [];

@@ -1,4 +1,5 @@
 import type ts from "typescript";
+
 import type { Home, Linked } from "./name-homes.types.ts";
 
 /** A source file the analysis reads: its repo-relative path and its text. */

@@ -1,5 +1,5 @@
-import type { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 
 /** A pull request a run waits on to merge, as it stands at the head the review is owed for. */
 export type OwedReview = Readonly<{ url: string; head: string }>;

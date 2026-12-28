@@ -6,23 +6,23 @@
  * `CONFLICTING` for a month with no line in the board's log. This pass asks the code host to merge the base in, as `mergeBaseInto` does, for a pull request inside the org's trust line. There is no run to put a round, a card or a run-log event
  * on: a real conflict is said in the board's log, once for each head, and a person decides what becomes of it.
  */
+import { attemptAsync } from "../../lib/attempt.ts";
 import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
-import { askUpdate } from "../pool-checks/pool-checks.ts";
-import { sayOnce } from "../pool-reviewers/pool-reviewers.ts";
-import { hasWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";
 import { baseMergeWords, unheldConflictWords } from "../board-view/base-merge-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf, runPlace } from "../pool/pool-state.ts";
+import { askUpdate } from "../pool-checks/pool-checks.ts";
+import { sayOnce } from "../pool-reviewers/pool-reviewers.ts";
 import { heldPullUrlsOf } from "../pull-reading/kept-pulls.ts";
 import { readOpenedPulls } from "../pull-reading/opened-record.ts";
-import { log, messageOf, runPlace } from "../pool/pool-state.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
-import { configuredUrl, reviewedRepositories } from "../ticketless-pulls/sweep.ts";
-import type { Listed, Need, Report } from "./pool-base-merge-unheld.types.ts";
-import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { configuredUrl, reviewedRepositories } from "../ticketless-pulls/sweep.ts";
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
+import { hasWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";
+import type { Listed, Need, Report } from "./pool-base-merge-unheld.types.ts";
 
 
 /** The key under which the pool remembers, among the lines it says once, that it said it cannot list. */
@@ -143,10 +143,14 @@ async function mergeBase(context: PoolContext, url: string, need: Need): Promise
 /** What `result`, the host's answer to the update of the pull request at `url`, read at `head`, of the branch `base` in the way `kind` says, comes to. Null for `up-to-date`: the read was stale, so nothing is recorded. PURE. */
 function reportOf(result: UpdateBranchResult, url: string, { head, base, kind }: Need): Report | null {
   switch (result.kind) {
-    case "updated": return { next: { head, step: kind }, line: baseMergeWords(url, base, kind) };
-    case "conflict": return { next: { head, step: "held" }, line: unheldConflictWords(url, base ?? undefined) };
-    case "refused": return { next: { head, step: "refused", reason: result.reason }, line: `${pullLabel(url)} could not be brought up to date with ${base ?? "its base"} (${result.reason}); the next watch asks again` };
-    case "up-to-date": return null;
+    case "updated": { return { next: { head, step: kind }, line: baseMergeWords(url, base, kind) };
+    }
+    case "conflict": { return { next: { head, step: "held" }, line: unheldConflictWords(url, base ?? undefined) };
+    }
+    case "refused": { return { next: { head, step: "refused", reason: result.reason }, line: `${pullLabel(url)} could not be brought up to date with ${base ?? "its base"} (${result.reason}); the next watch asks again` };
+    }
+    case "up-to-date": { return null;
+    }
   }
 }
 

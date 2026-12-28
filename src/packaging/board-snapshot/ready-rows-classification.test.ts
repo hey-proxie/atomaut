@@ -1,8 +1,9 @@
 /**
  * `ready-label-audit` prints `missingStatusRefusal`'s sentence verbatim, so the fixtures drive it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { classifyAbsentReadyRows, missingStatusRefusal, readyRowsMissingStatus } from "../../board/board-snapshot.ts";
 
 test("readyRowsMissingStatus: a ready row with a Status is reported under NEITHER cause", () => {

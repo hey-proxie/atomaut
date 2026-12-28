@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+
 import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
-import { memoryLimit } from "./memory-limit.ts";
-import type { DeclaredManifest, InstalledManifest, LintResult, LintRun } from "./lint-cache.types.ts";
 import { isStartedAs } from "../src/suite-slots/suite-slots-program.ts";
+import type { DeclaredManifest, InstalledManifest, LintResult, LintRun } from "./lint-cache.types.ts";
+import { memoryLimit } from "./memory-limit.ts";
 
 /** Whether the module at `metaUrl` is the script node was started on. */
 export const isEntryScript = isStartedAs;

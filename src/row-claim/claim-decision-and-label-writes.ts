@@ -1,33 +1,33 @@
 /**
  * Decides whether a claim may proceed, runs the checks before its first write, and writes the claim labels and the record comment that follow.
  */
-import { REPO } from "../project/project-identity.ts";
-import { READY_LABEL, DECLINED_FROM_READY_LABEL } from "../queue/ready-label-audit.ts";
-import { testsFirstOf } from "../pulls/merge-guard.ts";
-import { runnerReason, laneReason, drainReason, oneRowReason } from "./runner-rule.ts";
-import { readStandIns } from "./lane-stand-in.ts";
-import { readWaitRef } from "../work-gate/org-health/wait-reads-and-hold-lifts.ts";
-import { EMERGENCY_PRIORITY_LABEL } from "../work-gate/causes/rows-offer.ts";
-import { CHAIRMAN_PRIORITY_LABEL } from "../work-gate/vocabulary.ts";
 import { unmetWaitingFor } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
-import { resolveBlockedByOverride, blockedByExceptionNote } from "./blocked-by-rule.ts";
-import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
-import { isRowsByLabelRead } from "../ticket-port/rows-by-label.ts";
-import { recordOverrunRefusal } from "../readings/sweep-window.ts";
-import { templateFieldsReason, lookupIssueBody } from "./template-fields-rule.ts";
-import { scopeHash } from "../claims/claim-scope.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { rows } from "../plugins/rows.ts";
+import { scopeHash } from "../claims/claim-scope.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
-import { NOTHING_REASON, claimGh } from "./claim-runners-and-vocabulary.ts";
-import type { IssueClaim } from "./claim-runners-and-vocabulary.types.ts";
-import { claimStatus } from "./claim-record-reading.ts";
-import { ensureLabelsExist, fetchLabels, claimRecordComment } from "./claim-release-and-decline.ts";
+import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { testsFirstOf } from "../pulls/merge-guard.ts";
+import { DECLINED_FROM_READY_LABEL,READY_LABEL } from "../queue/ready-label-audit.ts";
+import { recordOverrunRefusal } from "../readings/sweep-window.ts";
+import { isRowsByLabelRead } from "../ticket-port/rows-by-label.ts";
+import { EMERGENCY_PRIORITY_LABEL } from "../work-gate/causes/rows-offer.ts";
+import { readWaitRef } from "../work-gate/org-health/wait-reads-and-hold-lifts.ts";
+import { CHAIRMAN_PRIORITY_LABEL } from "../work-gate/vocabulary.ts";
+import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
+import { blockedByExceptionNote,resolveBlockedByOverride } from "./blocked-by-rule.ts";
 import { sessionEligibility, walkedNames } from "./claim-b4-eligibility.ts";
 import type { WalkedPast } from "./claim-b4-eligibility.types.ts";
-import type { ClaimDecision, ClaimLabelsInput, ClaimLabelsOutcome, ClaimLane, ClaimRecordWriteInput, BlockedByEligibility, EligibilityDependencies, EligibilityInput, HeldRowsRead, LaneStandIns, PersistentFlag, PreWriteInputs, PreWriteVerdict, RowOutcome, RowOutcomeInput, SetClaimLabelsInput, TestsFirstSetting } from "./claim-decision-and-label-writes.types.ts";
+import type { BlockedByEligibility, ClaimDecision, ClaimLabelsInput, ClaimLabelsOutcome, ClaimLane, ClaimRecordWriteInput, EligibilityDependencies, EligibilityInput, HeldRowsRead, LaneStandIns, PersistentFlag, PreWriteInputs, PreWriteVerdict, RowOutcome, RowOutcomeInput, SetClaimLabelsInput, TestsFirstSetting } from "./claim-decision-and-label-writes.types.ts";
+import { claimStatus } from "./claim-record-reading.ts";
+import { claimRecordComment,ensureLabelsExist, fetchLabels } from "./claim-release-and-decline.ts";
+import { claimGh,NOTHING_REASON } from "./claim-runners-and-vocabulary.ts";
+import type { IssueClaim } from "./claim-runners-and-vocabulary.types.ts";
+import { readStandIns } from "./lane-stand-in.ts";
+import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
+import { drainReason, laneReason, oneRowReason,runnerReason } from "./runner-rule.ts";
+import { lookupIssueBody,templateFieldsReason } from "./template-fields-rule.ts";
 
 /**
  * Posts the claim record: the branch and worktree, in a comment, because neither fits in a label.

@@ -10,19 +10,20 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { runStatus, waitNote } from "../../board-view/pull-status-and-notes.ts";
-import { herdrName, publishDirectory, publishResult, ticketDirectory } from "../pool.ts";
-import { finish, queuePublish, respond, pauseQueue } from "../../queue/queue-transitions.ts";
+import { finish, pauseQueue,queuePublish, respond } from "../../queue/queue-transitions.ts";
 import { READ_RETRY_MS } from "../../queue/start-reads.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
-import { setup, approvedPr, captureStderr, closes, agentIs } from "../fixtures/run-setup-fixture.test.support.ts";
-import { planFiles, feedbackPull, ghFor, publishing, PUBLISH, parkedReview, readyRun, readRatherReady } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
+import { feedbackPull, ghFor, parkedReview, planFiles, PUBLISH, publishing, readRatherReady,readyRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { agentIs,approvedPr, captureStderr, closes, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { herdrName, publishDirectory, publishResult, ticketDirectory } from "../pool.ts";
 
 /**
  * A tracker whose download writes each ticket's plan file, which declares the paths `paths` gives it as its `## Paths` section. `refuse` runs

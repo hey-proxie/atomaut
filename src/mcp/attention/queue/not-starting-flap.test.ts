@@ -1,9 +1,10 @@
 /** HEY-271: a stall in starting where a run is startable only now and then is listed once runs could start for 20 minutes in all */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { FillLog } from "../../../ticket-mode/instance-health/fill-log.ts";
 import { noStartForMs } from "../../../ticket-mode/instance-health/no-start.ts";
-import { HOUR, MINUTE, NOW, healthOf, queueOf } from "../../board/board-cases.test.support.ts";
+import { healthOf, HOUR, MINUTE, NOW, queueOf } from "../../board/board-cases.test.support.ts";
 import type { HealthRead } from "../../board/board-reads.types.ts";
 import { attentionItems } from "../../needs-attention.ts";
 import type { Runs } from "./not-starting-flap.types.ts";

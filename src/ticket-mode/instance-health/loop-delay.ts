@@ -1,8 +1,9 @@
 // @ts-check
-import { createHistogram, monitorEventLoopDelay } from "node:perf_hooks";
 import type { RecordableHistogram } from "node:perf_hooks";
+import { createHistogram, monitorEventLoopDelay } from "node:perf_hooks";
+
 import type { Callback } from "./index.types.ts";
-import type { LoopReading, DelayHistogram, LoopSpan, LoopMonitorDependencies, LoopMonitor, WindowsOptions, FinishedWindow, WithRecord } from "./loop-delay.types.ts";
+import type { DelayHistogram, FinishedWindow, LoopMonitor, LoopMonitorDependencies, LoopReading, LoopSpan, WindowsOptions, WithRecord } from "./loop-delay.types.ts";
 
 /** How often the loop is sampled, in ms: the histogram's resolution, and the least delay it can tell from none. */
 const RESOLUTION_MS = 10;

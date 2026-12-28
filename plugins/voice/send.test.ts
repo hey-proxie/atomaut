@@ -1,25 +1,26 @@
 // @ts-check
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { speaking, writtenFormProblems } from "../../src/messaging/answers/spoken.ts";
 import { ACKNOWLEDGEMENT } from "../../src/messaging/converse.ts";
 import { AUDIENCES } from "../../src/messaging/providers/provider-contract.ts";
-import { speaking, writtenFormProblems } from "../../src/messaging/answers/spoken.ts";
 import * as copies from "./contract-constants.ts";
 import { FakeProcesses } from "./fakes/fake-processes.ts";
 import { fakeServers } from "./fakes/fake-servers.ts";
 import { createVoiceProvider } from "./index.ts";
 import type { Condition } from "./index.types.ts";
+import { TURN_TIMEOUT_MS } from "./listening/turn.ts";
+import { SpeechQueue } from "./queue/queue.ts";
 import { realProcesses, realSleep } from "./seams.ts";
 import type { Processes } from "./seams.types.ts";
-import { firstSentenceOf, LEAD_IN_MS } from "./speech/tts.ts";
 import { ACK_PHRASES, SLEEP_WORDS, Speaker, spokenWords, WAKE_PHRASES } from "./send.ts";
 import type { FrontSpeakerOptions, SignalInit, SpokenMessage, VoiceSetup } from "./send.types.ts";
-import { SpeechQueue } from "./queue/queue.ts";
 import { voiceSettings } from "./settings.ts";
-import { TURN_TIMEOUT_MS } from "./listening/turn.ts";
+import { firstSentenceOf, LEAD_IN_MS } from "./speech/tts.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-send-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -311,7 +312,7 @@ test("an interrupt while Kokoro is still answering cancels the reply", async () 
 });
 
 test("a queue that does not free is a failed send after 5 minutes, not a wait for ever", async () => {
-  const clock = { now: 1_000 };
+  const clock = { now: 1000 };
   const { provider, another, processes } = voice({ playMs: () => Infinity, over: { now: () => clock.now, sleep: async (ms) => { clock.now += ms * 100; await realSleep(1); } } });
   const first = provider.send({ text: "first" });
   await until(() => processes.started.length === 1);

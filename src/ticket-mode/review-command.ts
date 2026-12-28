@@ -3,22 +3,22 @@
  * It changes nothing on GitHub itself: the reviewer posts. Only the code host and the reviewer are built, since the tracker's key is not read for a command run from a shell with no Keychain.
  * The state is read before `reviewOnDemand` judges it, since the code host answers a promise (contract 2.0) and only this command waits for it.
  */
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { herdrRun } from "../agents/herdr-agents.ts";
-import { privateBase } from "../test-host/private-temporary.ts";
-import { memoryPlaceOf } from "./memory-folder/place.ts";
-import type { ActivationSeams } from "./server/instance.types.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
-import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import type { Catalog } from "../plugins/manifest.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
+import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
+import { privateBase } from "../test-host/private-temporary.ts";
+import { memoryPlaceOf } from "./memory-folder/place.ts";
 import type { Providers } from "./providers/providers.types.ts";
-import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";
-import { gateReviewJudge, readReviewerMemory, reviewerMemoryPath, reviewWordAt, startedWords, writeReviewerMemory, isReviewPostedAt } from "./reviewer-port/reviewer-port.ts";
-import { claimantOf, readTicketSettings } from "./settings/settings.ts";
 import type { HeldGiven, OnDemandGiven, PostedReviewGiven, ReviewAnswer, ReviewCommandArguments, ReviewerChoice, StartGiven } from "./review-command.types.ts";
+import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";
 import type { ReviewerMemory } from "./reviewer-port/reviewer-memory-file.types.ts";
+import { gateReviewJudge, isReviewPostedAt,readReviewerMemory, reviewerMemoryPath, reviewWordAt, startedWords, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
+import type { ActivationSeams } from "./server/instance.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
+import { claimantOf, readTicketSettings } from "./settings/settings.ts";
 
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;

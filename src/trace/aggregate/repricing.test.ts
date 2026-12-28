@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { aggregate, renderAggregate } from "../aggregate.ts";
 import { PRICES, type TraceEvent } from "../store.ts";
-import { ROW_REPO, WEEK_A, NOW, HELD_FROM, assertNear, turn, pull, weekOf, present } from "./aggregate-fixture.ts";
+import { assertNear, HELD_FROM, NOW, present,pull, ROW_REPO, turn, WEEK_A, weekOf } from "./aggregate-fixture.ts";
 import type { StoredTurnFields } from "./repricing.types.ts";
 
 /** A report prices a turn from `PRICES` as it stands and ignores the stored figure: an unchanged transcript is not read again, so a price added later reached none of the turns stored before it.

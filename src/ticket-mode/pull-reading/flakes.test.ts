@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { FLAKE_LIMIT, flakesPath, flakesView, flakesViewOf, readFlakes, recordFlakes } from "./flakes.ts";
 import type { Flake, StateUse, UnreadableCase, UnreadableOnly } from "./flakes.types.ts";
 

@@ -1,13 +1,14 @@
 /** One run of some test files (HEY-441): the suite's runner under the slow-core config, on one core beside a busy process for the slow run, and what it wrote of each file. */
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess,spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import type { Forget, Prepared, ReportedFile, RunReadings, RunRequest } from "./run.types.ts";
 
-const CONFIG = fileURLToPath(new URL("./rstest.config.ts", import.meta.url));
+const CONFIG = fileURLToPath(new URL("rstest.config.ts", import.meta.url));
 const COUNTS = join(".rstest", "spawn-counts.json");
 const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 const INTERRUPTED = 130;

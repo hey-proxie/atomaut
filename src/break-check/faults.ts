@@ -5,6 +5,7 @@
  * caught from one whose tests never ran, which must never be reported as caught. No built-in mutator of it drops an optional argument at a call or moves a number by one. `typescript` is already a dependency.
  */
 import ts from "typescript";
+
 import type { Breaking, Edit, Fault, Hunk } from "./index.types.ts";
 import { argumentEdits, bindingDefaultEdits, comparisonEdits, conditionEdits, guardEdits, literalEdits, memberEdits, operandEdits, parameterDefaultEdits } from "./operators.ts";
 
@@ -75,7 +76,7 @@ function standsIn(old: string, text: string): boolean {
 }
 
 const faultOf = (tree: ts.SourceFile, { anchor, from, to, text, words, isData }: Edit): Fault =>
-  ({ file: tree.fileName, line: lineAt(tree, anchor.getStart()), words, start: from, end: to, text, ...(isData ? { isData } : {}) });
+  ({ file: tree.fileName, line: lineAt(tree, anchor.getStart()), words, start: from, end: to, text, ...(isData && { isData }) });
 
 /** Whether `text` of `path` still parses: an edit that does not is no fault to try. */
 export function parses(path: string, text: string): boolean {

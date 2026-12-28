@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rerunFailedJobsOf } from "../../../src/ticket-port/ci-reads.ts";
+import { test } from "node:test";
+
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
-import { create } from "../index.ts";
-import { jobOfDetails, readCheckLog, rerunFailedChecks } from "./check-runs.ts";
-import { rerunRuns, runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
+import { rerunFailedJobsOf } from "../../../src/ticket-port/ci-reads.ts";
 import { GhFailure } from "../gh.ts";
+import { create } from "../index.ts";
+import { rerunRuns, runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
+import { jobOfDetails, readCheckLog, rerunFailedChecks } from "./check-runs.ts";
 import type { ListedRun, RecordedCommand } from "./check-runs.types.ts";
 
 const JOB = "https://github.com/a11ign/agent-org/actions/runs/38391781529/job/112233";
@@ -14,7 +15,7 @@ const OTHER_RUN = "https://github.com/a11ign/other/actions/runs/7/job/8";
 const failure = (arguments_: string[]) => new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 403\n" });
 
 test("A11-154: an Actions job's page names its repository, run and job, and any other address names none", () => {
-  assert.deepEqual(jobOfDetails(JOB), { repo: "a11ign/agent-org", runId: 38391781529, jobId: 112233 });
+  assert.deepEqual(jobOfDetails(JOB), { repo: "a11ign/agent-org", runId: 38_391_781_529, jobId: 112_233 });
   for (const other of ["https://github.com/a11ign/agent-org/runs/112233", "https://ci.example/job/1", "https://github.com/a11ign/agent-org/pull/1"]) assert.equal(jobOfDetails(other), null, other);
 });
 
@@ -59,7 +60,7 @@ test("the code host the plugin makes runs both through its one gh, as the proces
 
 test("the plugin's rerun is one spelling with core's `rerunFailedJobsOf`, which wake still calls until step 7 moves it, so the two cannot drift", () => {
   const core: string[][] = [];
-  rerunFailedJobsOf("a11ign/agent-org", 38391781529, (arguments_) => { core.push(arguments_); return ""; });
+  rerunFailedJobsOf("a11ign/agent-org", 38_391_781_529, (arguments_) => { core.push(arguments_); return ""; });
   const plugin: string[][] = [];
   rerunFailedChecks([JOB], (arguments_) => { plugin.push(arguments_); return ""; });
   assert.equal(core.length, 1, "POSITIVE CONTROL: core's helper made its call");
@@ -84,20 +85,20 @@ test("A11-403: runsInProgress lists the runs at the head, and a run of the cance
   const asked: string[][] = [];
   const over = (list: string) => async (arguments_: string[]) => { asked.push(arguments_); return list; };
   for (const status of ["queued", "in_progress", "waiting", "pending", "requested"]) {
-    const runs = listOf({ id: 38391781529, workflow_id: 11, status: "completed" }, { id: 41399933489, workflow_id: 11, status });
+    const runs = listOf({ id: 38_391_781_529, workflow_id: 11, status: "completed" }, { id: 41_399_933_489, workflow_id: 11, status });
     assert.equal(await runsInProgressAsync([JOB], "2f3f57e1", over(runs)), true, status);
   }
   assert.deepEqual(asked[0], ["api", "-H", "Cache-Control: no-cache", "repos/a11ign/agent-org/actions/runs?head_sha=2f3f57e1&per_page=100", "--jq", "[.workflow_runs[] | {id, workflow_id, status}]"], "one read of the repository's runs at the head");
-  const bothCompleted = listOf({ id: 38391781529, workflow_id: 11, status: "completed" }, { id: 41399933489, workflow_id: 11, status: "completed" });
+  const bothCompleted = listOf({ id: 38_391_781_529, workflow_id: 11, status: "completed" }, { id: 41_399_933_489, workflow_id: 11, status: "completed" });
   assert.equal(await runsInProgressAsync([JOB], "2f3f57e1", over(bothCompleted)), false, "every run completed");
 });
 
 const overList = (list: string) => async () => list;
 
 test("A11-403: a run of another workflow at the head holds nothing, and the cancelled run itself, rerun and queued, is a run that has not completed", async () => {
-  const otherWorkflow = listOf({ id: 38391781529, workflow_id: 11, status: "completed" }, { id: 5, workflow_id: 12, status: "in_progress" });
+  const otherWorkflow = listOf({ id: 38_391_781_529, workflow_id: 11, status: "completed" }, { id: 5, workflow_id: 12, status: "in_progress" });
   assert.equal(await runsInProgressAsync([JOB], "h", overList(otherWorkflow)), false, "another workflow");
-  const queued = listOf({ id: 38391781529, workflow_id: 11, status: "queued" });
+  const queued = listOf({ id: 38_391_781_529, workflow_id: 11, status: "queued" });
   assert.equal(await runsInProgressAsync([JOB], "h", overList(queued)), true, "the run itself, queued after a rerun");
 });
 
@@ -105,7 +106,7 @@ test("A11-403: the runs of each repository an address names are listed once, and
   const asked: string[] = [];
   const answer = async (arguments_: string[]) => {
     asked.push(arguments_[3]);
-    const run = arguments_[3].includes("a11ign/other") ? { id: 7, workflow_id: 3, status: "in_progress" } : { id: 38391781529, workflow_id: 11, status: "completed" };
+    const run = arguments_[3].includes("a11ign/other") ? { id: 7, workflow_id: 3, status: "in_progress" } : { id: 38_391_781_529, workflow_id: 11, status: "completed" };
     return listOf(run);
   };
   assert.equal(await runsInProgressAsync([JOB, OTHER_JOB_SAME_RUN, OTHER_RUN], "h", answer), true);

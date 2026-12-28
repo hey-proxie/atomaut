@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { Fault, JournalParts, Outcome } from "./index.types.ts";
 import { journalName, openJournal } from "./journal.ts";

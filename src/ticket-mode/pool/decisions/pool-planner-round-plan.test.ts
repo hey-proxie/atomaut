@@ -2,21 +2,22 @@
  * HEY-253: a planner's round (round cap, stand-off) does not brief the worker (HEY-195), so the plan it amends is checked and stamped against the text its own agent read, not the one the worker was last briefed with. Built on
  * `pool-standoff-fixture.ts`: a finished run NBF-1 whose worker was briefed with `BEFORE`, over a tracker whose ticket a test then changes.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CAP_DECISION_FILE } from "../../round-limits/cap-files.ts";
+import { test } from "node:test";
+
 import { DECISIONS_CHANGED } from "../../decisions/decisions-change.ts";
-import { herdrName } from "../pool-herdr.ts";
-import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
 import { capPlannerRound } from "../../queue/queue-cap.ts";
 import { isPlannersRound, planReadOf } from "../../queue/queue-decisions.ts";
-import { talkRound, type Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { type Entry,talkRound } from "../../queue/queue-entries-and-outcomes.ts";
 import { standoffRound } from "../../queue/queue-standoff.ts";
+import { CAP_DECISION_FILE } from "../../round-limits/cap-files.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
-import { descriptionHash, ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { descriptionHash, ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import { herdrName } from "../pool-herdr.ts";
+import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
 import type { PlannerRoundKind } from "./pool-planner-round-plan.types.ts";
 
 const MOVED_LINE = "A real release is installed.";

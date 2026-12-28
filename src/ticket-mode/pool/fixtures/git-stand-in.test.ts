@@ -1,6 +1,7 @@
 /** The pool tests' stand-in for git: what it answers from a repository's data, and that it refuses what it does not know. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { gitStandIn } from "./git-stand-in.test.support.ts";
 
 const HEAD = "a".repeat(40);

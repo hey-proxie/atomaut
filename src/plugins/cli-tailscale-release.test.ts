@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { loadOutgoing } from "./cli.ts";
 import type { Outgoing } from "./cli.types.ts";
 import { HOST, scratch, settingsOf, statusOf } from "./cli-fixture.ts";

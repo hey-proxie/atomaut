@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool-fixture.ts";
+import { test } from "node:test";
+
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { batchPlanBriefText } from "../../worker-files/worker-files.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { batchPlanBriefText } from "../../worker-files/worker-files.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const KEY = "ABC-7";
 const THEORY = "Maybe the two services share one database.";

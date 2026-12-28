@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { repairAll } from "../../src/install/doctor/doctor-repair.ts";
+import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
-import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
+import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
 import { loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
-import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
-import { repairAll } from "../../src/install/doctor/doctor-repair.ts";
 import { trackerRows } from "./checks.ts";
 import type { TrackerPreflight } from "./checks.types.ts";
 import { create, doctorChecks, onboardSteps } from "./index.ts";

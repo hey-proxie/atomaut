@@ -2,9 +2,10 @@
  * Where a worker's declarations live on disk: one `<session>.json` per worker in the worker-state directory, read back as a whole and written atomically.
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+
 import { DECLARED_STATES } from "./declaration-shapes.ts";
-import type { Declaration } from "./index.types.ts";
 import type { DeclarationFileArguments, DeclarationsOnDisk, ListedDirectory } from "./declaration-store.types.ts";
+import type { Declaration } from "./index.types.ts";
 
 /** The directory, under the host's state directory, holding one `<session>.json` per worker. One file per session, so two workers never race a write. */
 export const WORKER_STATE_DIR = "worker-state";

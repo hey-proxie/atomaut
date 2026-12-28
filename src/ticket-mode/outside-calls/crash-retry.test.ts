@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { CRASH_RETRIES, crashRetryAfter, RECOVERY_RESTARTS, RECOVERY_WINDOW_MS, restartFreeAt } from "./crash-retry.ts";
 
 const NOW = 1_000_000_000;

@@ -28,10 +28,11 @@
  * skips it and an attribution status cannot disturb the gate's read of the checks.
  */
 /** This file spawns no `gh` and declares no capability: the only `gh` is the fake shim `fakeGh` writes first on `PATH`, and the module under test spawns nothing. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ATTRIBUTION_CONTEXT_PREFIX, PARITY, PER_PR_REVIEWERS_FROM, RETIRED_REVIEWERS, attributionContext, attributedSession, parityOfReview, parityOwner, parityViolationsOnCommit, reviewingSession } from "../../review/review-attribution.ts";
+import { test } from "node:test";
+
+import { attributedSession, ATTRIBUTION_CONTEXT_PREFIX, attributionContext, PARITY, parityOfReview, parityOwner, parityViolationsOnCommit, PER_PR_REVIEWERS_FROM, RETIRED_REVIEWERS, reviewingSession } from "../../review/review-attribution.ts";
 import { DOOR } from "./review-attribution.test.support.ts";
 
 /** A review on #2105, whose owner is `reviewer-2105` (#2401); `reviewer-2` posted it under the old odd/even rule. */

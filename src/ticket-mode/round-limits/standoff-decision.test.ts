@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { parseStandoffDecision, STANDOFF_DECISIONS } from "./standoff-decision.ts";
 
 const FILE = "/t/standoff-decision.json";

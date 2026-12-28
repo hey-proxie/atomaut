@@ -1,16 +1,17 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { attemptAsync } from "../../lib/attempt.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
-import { RETRO_DAYS, retroEvidence } from "./evidence.ts";
-import { mergeLessons, readLessons, reposWithLessons, writeLessons } from "./lessons-store.ts";
-import { proposalsOf, replyOf, retroPrompt } from "./retro-prompt.ts";
 import { askHeadless, headlessArguments } from "../readiness/headless-claude.ts";
 import type { ClaudeBounds, HeadlessExec } from "../readiness/headless-claude.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { RETRO_DAYS, retroEvidence } from "./evidence.ts";
+import { mergeLessons, readLessons, reposWithLessons, writeLessons } from "./lessons-store.ts";
 import type { Proposal } from "./lessons-store.types.ts";
 import type { RepositoryRetroInput, RetroAsk, RetroDependencies, RetroPromptInput, RetroStateFile, RetroSweep } from "./retro-job.types.ts";
+import { proposalsOf, replyOf, retroPrompt } from "./retro-prompt.ts";
 export { HEADLESS_ENV as RETRO_ENV } from "../readiness/headless-claude.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

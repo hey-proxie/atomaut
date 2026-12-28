@@ -3,11 +3,12 @@
  * own defaults. `carry-branch.test.ts` holds every decision of the carry over the in-memory git.
  * `sandboxGitEnvironment` scrubs `GIT_*` throughout, since `cwd` is not isolation for a spawned git process, `GIT_DIR` is.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { carryBranch } from "../../worktree/carry-branch.ts";

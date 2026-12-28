@@ -14,8 +14,9 @@
  *
  * HAND-RUN: the pair needs a clone of a11ign on the host (`HOST_CLONE`), which CI's `gate` job here has none of, so the file skips there and says why.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { differences, parseTap } from "./live-tree-independence.test.support.ts";
 
 test("#3233: the comparison flags a verdict that moves and a test that exists at one commit only, and agrees on two equal runs", () => {

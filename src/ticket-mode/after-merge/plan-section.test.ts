@@ -1,19 +1,20 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { afterMergeLines } from "../brief-text/done-when.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { afterMergeLines } from "../brief-text/done-when.ts";
-import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
+import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";
 import { doesNameLine, seedChecks } from "./checks.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING, AFTER_MERGE_CHECKS_RULE, afterMergeChecksRefusal, plannedChecks, plannedChecksLeniently } from "./plan-section.ts";
-import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const OWNERLESS = "The next major arrives as a ticket.";
 const OWNED = "Chairman session: the next stacked step merges with no person.";
@@ -279,7 +280,7 @@ test("HEY-354: the planner is told a verifier run posts nothing and only its one
   const words = "A verifier run posts nothing: only its one evidence line, of at most 300 characters, reaches the ticket, so an `agent` check's `Evidence:` asks for no more than that line can hold.";
   assert.ok(AFTER_MERGE_CHECKS_RULE.includes(words), "the planner brief's rule");
   assert.ok(AFTER_MERGE_CHECKS_FORMAT.includes(words), "the format the board sends a refused plan back with");
-  const example = /  - Runner: agent\n  - Evidence: (.*)/.exec(AFTER_MERGE_CHECKS_FORMAT)?.[1] ?? "";
+  const example = / {2}- Runner: agent\n {2}- Evidence: (.*)/.exec(AFTER_MERGE_CHECKS_FORMAT)?.[1] ?? "";
   assert.ok(example.endsWith("in your evidence line"), example);
   assert.doesNotMatch(example, /screenshot|comment/);
 });

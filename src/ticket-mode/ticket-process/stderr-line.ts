@@ -3,7 +3,7 @@
 import { StringDecoder } from "node:string_decoder";
 
 /** How much of one line is kept: its start. A word this cuts is left out, so that no half of a token, which would not be redacted, is kept. */
-const KEPT_CHARS = 4_096;
+const KEPT_CHARS = 4096;
 
 /** Takes the chunks of a command's stderr, which may split a line or a character, and says the last line that says something, or an empty string. */
 export class LastLine {

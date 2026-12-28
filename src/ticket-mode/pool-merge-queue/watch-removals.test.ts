@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { type QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import { queueNote } from "../board-view/run-reason.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
+import { queueNote } from "../board-view/run-reason.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { URL, HEAD, PUSHED, RUN_URL, removal, PR, watching, seedQueue, readyPr, needsHuman, afterRound, finishedRun } from "./merge-queue-fixture.ts";
+import { afterRound, finishedRun,HEAD, needsHuman, PR, PUSHED, readyPr, removal, RUN_URL, seedQueue, URL, watching } from "./merge-queue-fixture.ts";
 
 test("A11-264: a run Ready to merge whose pull request the queue removed gets a round that names the merge_group run's errors, and the head is recorded as answered", async () => {
   const run = finishedRun({ outcome: readyPr, over: {}, seed: seedQueue([removal(0)]) });
@@ -13,7 +14,7 @@ test("A11-264: a run Ready to merge whose pull request the queue removed gets a 
   assert.equal(entry.rounds, 1, "one round");
   assert.deepEqual(entry.review, [PR], "for the pull request");
   assert.match(entry.feedback ?? "", new RegExp(String.raw`^${URL} was removed from the merge queue at 2026-10-25T11:59:08Z because its merge_group run failed \(${RUN_URL}\)\.`));
-  assert.match(entry.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n  dependabot-config: FAIL /m);
+  assert.match(entry.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n {2}dependabot-config: FAIL /m);
   assert.deepEqual(entry.queueHeads, { [URL]: { head: HEAD, step: "round", removals: 1, jobs: ["middleware"], roundStarted: true } }, "carried into the round, so the same removal is not answered again");
 });
 

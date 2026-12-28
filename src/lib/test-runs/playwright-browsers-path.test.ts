@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { browsersPath } from "./playwright-browsers-path.ts";
 
 const CORE = "/repo/node_modules/.pnpm/playwright-core@1.65/node_modules/playwright-core";

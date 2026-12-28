@@ -4,6 +4,7 @@
  */
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import type { ReadyCheckout, ReadyRecord, ReadyStore, Say } from "./checkout-ready.types.ts";
 
 const recordOf = (stateDirectory: string, label: string): string => join(stateDirectory, "review-checkouts", `${label}.json`);

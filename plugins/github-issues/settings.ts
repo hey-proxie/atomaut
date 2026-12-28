@@ -1,9 +1,10 @@
 // @ts-check
 import { isAbsolute } from "node:path";
+
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { IssuesSettings } from "./index.types.ts";
 import type { FileSource, KeychainSource, TokenSource } from "./settings.types.ts";
-import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 
 /** The Keychain service the token is read from when the block names none. */
 export const DEFAULT_KEYCHAIN_SERVICE = "agent-org-github-issues";

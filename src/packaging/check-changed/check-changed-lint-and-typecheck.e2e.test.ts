@@ -9,17 +9,18 @@
  * And the cache is used when nothing changed. The typecheck cases run `package.json`'s own `typecheck` flags: the build info lands under `node_modules/.cache/tsc`, and a change to one file makes
  * `tsc` fail on a file that did not change.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
 import { eslintEntryOf, lintCacheDirectory, lintCacheKey, runKeyedEslint } from "../../../scripts/lint-cache.ts";
-import { lintProject, configWith, write } from "./check-changed-lint-and-typecheck.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Tree } from "./check-changed-checkout.test.support.types.ts";
 import type { PackageScripts, PluginSwitch, TypecheckScript } from "./check-changed-lint-and-typecheck.e2e.test.types.ts";
+import { configWith, lintProject, write } from "./check-changed-lint-and-typecheck.test.support.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 

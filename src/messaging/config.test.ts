@@ -55,7 +55,7 @@ describe("absent reads as OFF, and a present key reads ON (the pair is the posit
 
 describe("milestones is opt-in, a path inside the project (a11ign/a11ign#3414)", () => {
   const ROOT = join(scratch, "milestone-root");
-  const parseIn = (milestones: unknown) => parseMessagingConfig(documentWith({ ...VALID, ...(milestones === undefined ? {} : { milestones }) }), { home: HOME, root: ROOT });
+  const parseIn = (milestones: unknown) => parseMessagingConfig(documentWith({ ...VALID, ...(milestones !== undefined && { milestones }) }), { home: HOME, root: ROOT });
 
   test("no `milestones` key reads back null: the source is opt-in and constructs nothing", () => {
     const config = parseIn(undefined);

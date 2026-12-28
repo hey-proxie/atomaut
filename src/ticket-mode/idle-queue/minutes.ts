@@ -5,10 +5,11 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+
 import { queueFileOf } from "../../install/instance-queue.ts";
-import { readQueueAt } from "../queue-store/read.ts";
+import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { readQueueAt } from "../queue-store/read.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
 import { DAYS_FLAG, idleMinutes } from "./minutes-table.ts";
 import type { MinutesResult } from "./minutes-table.types.ts";

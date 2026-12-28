@@ -1,11 +1,12 @@
 /** HEY-339: a share is kept told to the board until it is closed */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Share, ShareSeams } from "./index.types.ts";
+
 import { connectJobserver } from "./client.ts";
 import { closedAfter, madeUpDesk, socketPath, until } from "./desk.test.support.ts";
-import type { Connect, Quiet } from "./share-hold.types.ts";
+import type { Share, ShareSeams } from "./index.types.ts";
 import { keptHeld } from "./share-hold.ts";
+import type { Connect, Quiet } from "./share-hold.types.ts";
 import { serveJobserver } from "./socket.ts";
 
 const HELD = { pid: 1, name: "replay", jobs: 2, memoryBytes: 10, at: 0 };

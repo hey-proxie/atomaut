@@ -1,10 +1,11 @@
 /**
  * A11-519: the reviewer restarts the board counts per head over the last hour. A restart is a fresh reviewer for a head (A11-459) or its retry (A11-485), never a first review or a re-review.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { noReviewerMemory, readReviewerMemory, writeReviewerMemory } from "./reviewer-port.ts";
 import { recordStart, RESTART_WINDOW_MS, reviewerRestartFigures } from "./reviewer-restarts.ts";

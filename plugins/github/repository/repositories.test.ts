@@ -1,11 +1,12 @@
-import { test } from "node:test";
-import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
-import { CLONE_TIMEOUT_MS, REPOSITORY_LIST_LIMIT, cloneCommand, createRepositories, repositoryOfRemote } from "./repositories.ts";
-import type { AskedCall, ExecAnswer, RecordedCallOptions, RecordedExecCall } from "./repositories.types.ts";
-import type { ExecOptions } from "../../../src/plugins/manifest.ts";
-import { create } from "../index.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
+import { create } from "../index.ts";
+import { CLONE_TIMEOUT_MS, cloneCommand, createRepositories, REPOSITORY_LIST_LIMIT, repositoryOfRemote } from "./repositories.ts";
+import type { AskedCall, ExecAnswer, RecordedCallOptions, RecordedExecCall } from "./repositories.types.ts";
 
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: "" });
 

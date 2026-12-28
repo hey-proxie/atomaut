@@ -1,18 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runStatus, workingNote } from "../../board-view/pull-status-and-notes.ts";
-import { herdrName } from "../pool.ts";
-import { doneComment } from "../../pool-settle/pool-outcome.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { logOf } from "../../queue/run-log.ts";
-import { WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, isRetryableWrite, writeWait } from "../../outside-calls/result-write-retry.ts";
+import { test } from "node:test";
+
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import type { DoneOutcome, DoneRunGiven, EscalationRead, NeedsHumanOutcome, WriteAttempt } from "./pool-write-retry.types.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
+import { runStatus, workingNote } from "../../board-view/pull-status-and-notes.ts";
+import { isRetryableWrite, WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, writeWait } from "../../outside-calls/result-write-retry.ts";
+import { doneComment } from "../../pool-settle/pool-outcome.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { logOf } from "../../queue/run-log.ts";
+import type { TicketSource } from "../../ticket-source/source.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { DoneOutcome, DoneRunGiven, EscalationRead, NeedsHumanOutcome, WriteAttempt } from "./pool-write-retry.types.ts";
 
 const KEY = "NBF-1";
 const DONE = { kind: "done", reason: "Dependabot's update had merged; every Done-when line holds on main", evidence: ["npm test: 12 pass"] };

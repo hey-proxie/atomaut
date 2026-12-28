@@ -1,13 +1,14 @@
 /** What only a real node process shows of a version folder: it resolves the `current` link to the folder. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { didUpdate } from "../update.ts";
-import { toolEntryOf, toolVersionAt, versionNameOf } from "./tool-versions.ts";
-import { updateFixture } from "../update/update-fixture.ts";
 import { runNodeScript } from "../update/release-world-real.ts";
+import { updateFixture } from "../update/update-fixture.ts";
+import { toolEntryOf, toolVersionAt, versionNameOf } from "./tool-versions.ts";
 
 /** An install at v0.1.0 in version folders, with the process running from it, and v0.2.0 cut since. */
 function installedAtFirst() {

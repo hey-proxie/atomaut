@@ -1,6 +1,7 @@
 /** `ticket:serve` on ticket-only hosts, as a process: which hosts it starts on and which it refuses. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { serveFreshHost, STACK, WRITER_HOST } from "./serve-ticket-only-host.test.support.ts";
 
 test("ticket:serve starts on a host file with only clones and tickets, and no tickets.reviewer", async () => {

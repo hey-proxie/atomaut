@@ -1,5 +1,6 @@
 /** HEY-505: where corepack does not run `pnpm`, the version it switches to is found in the pnpm home */
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { written } from "./break-check.e2e.test.support.ts";
 import { assertTried, onPath, PNPM, restoreHomeAfterEach, VERSION } from "./break-check-pnpm.e2e.test.support.ts";

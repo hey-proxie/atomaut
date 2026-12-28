@@ -1,14 +1,15 @@
 /** Do not import `engineer-route.ts` at the top of this file: it resolves the host's checkout when imported, so this reading and its test would refuse on a machine with no `ATOMAUT_HOST`, for a question that is only about the lines it is handed. */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { ErrorWithCode } from "./index.types.ts";
 import type {
-  AccuracyOptions, AccuracyReading, AnswerScore, Bucket, BucketOptions, Criteria, CriteriaData, CriteriaExample, DecisionsAndRepos, ExampleSize, Given, JoinedRows, JoinInput,
-  LatestDecisions, LogLineReading, MergedDiff, MergeEntryPr, MergesOptions, NearestLevel, NumstatEntry, Outcome, OutcomeInput, ParsedDecision, QuestionReading, QuestionReadingInput,
-  ReadQuestionInput, RoutingDecision, Run, Scored, SummaryInput, Tally, NamedRow, DecisionsRead, AnsweredLine, MergeTotals,
-} from "./route-accuracy.types.ts";
+  AccuracyOptions, AccuracyReading, AnsweredLine, AnswerScore, Bucket, BucketOptions, Criteria, CriteriaData, CriteriaExample, DecisionsAndRepos, DecisionsRead, ExampleSize, Given, JoinedRows, JoinInput,
+  LatestDecisions, LogLineReading, MergedDiff, MergeEntryPr, MergesOptions, MergeTotals,
+NamedRow, NearestLevel, NumstatEntry, Outcome, OutcomeInput, ParsedDecision, QuestionReading, QuestionReadingInput,
+  ReadQuestionInput, RoutingDecision, Run, Scored, SummaryInput, Tally, } from "./route-accuracy.types.ts";
 
 /** The confidence buckets' inner edges: under 0.4, 0.4 to 0.55, 0.55 to 0.7, 0.7 and over. The last is the floor the host runs at (`minConfidence`), so "under 0.7 against 0.7 and over" is the floor's own question. */
 export const FLOOR = 0.7;
@@ -73,7 +74,7 @@ const gitIn: Run = (repository, commandArguments) => execFileSync("git", ["-C", 
 const EXIT = { REPORTED: 0, CANNOT_READ: 2 };
 
 export async function main(): Promise<void> {
-  refuseUnknownFlags(["--log=", "--repos=", "--ref="], { entry: new URL("./route-accuracy.ts", import.meta.url).href, command: "node src/routes/route-accuracy.ts" });
+  refuseUnknownFlags(["--log=", "--repos=", "--ref="], { entry: new URL("route-accuracy.ts", import.meta.url).href, command: "node src/routes/route-accuracy.ts" });
   const logPath = flagValue(process.argv, "log") ?? await decisionLogPathOrExit();
   const repos = (flagValue(process.argv, "repos") ?? "").split(",").filter((repository) => repository !== "");
   const { decisions, unreadable } = routingDecisionsIn(readLog(logPath));

@@ -1,8 +1,9 @@
 /** HEY-454: a board says which of its own host's failed units are gone, and says nothing of them when it could not read */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MONITORING_DIR } from "../../monitoring/journal.ts";
 import { syncFailureAlerts } from "../failure-alerts/sweep.ts";

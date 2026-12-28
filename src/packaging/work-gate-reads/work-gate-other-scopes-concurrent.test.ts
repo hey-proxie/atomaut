@@ -12,16 +12,17 @@
  * THE POPULATION IS THE DECLARATION'S: one list per other declared code repository, so a third repository is covered the day it is declared.
  * A read asked only after a non-empty answer is never rehearsed, because the rehearsal's `[]` never reaches it.
  */
-import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, afterEach, beforeEach, test } from "node:test";
+
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../../host/host-config.ts";
-import { readWithFirstWaveTogether } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";
-import { STATE, SHADOW_BEFORE, OTHER_CODE, giveOtherWorkflowsNoRuns } from "./work-gate-other-scopes-concurrent.test.support.ts";
+import { readWithFirstWaveTogether } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
+import { giveOtherWorkflowsNoRuns,OTHER_CODE, SHADOW_BEFORE, STATE } from "./work-gate-other-scopes-concurrent.test.support.ts";
 import type { Answer, Call, RefusalOf, RunFunction, ThrownGhError } from "./work-gate-other-scopes-concurrent.types.ts";
 
 /** The fake code host the reads are served by: `beforeEach` gives each test a new one. */

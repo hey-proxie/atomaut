@@ -1,24 +1,25 @@
 // @ts-check
 
 /** The checks a planning run's plan is held to before it is attached: the files it may hold, its text against the ticket, its folder claims, and the refusals the board gives for them. */
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { join } from "node:path";
-import { messageOf } from "../pool/pool-state.ts";
-import { FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { findingsMiss, findingsRefusal, retriedUrls } from "../plan-claims/blocker-findings-check.ts";
-import { accountRefusal } from "../brief-text/closed-work-account.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
-import { plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
-import { plannedNarrowings } from "../narrowed-lines/narrowed-lines.ts";
-import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
-import { formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";
-import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
-import { missingBehaviour } from "../ticket-source/open-decisions.ts";
-import { ticketDecisionsDefect, isConflictDefect } from "../plan-claims/plan-ticket-decisions.ts";
-import type { ChecksOptions, ClaimsRungChecks, MovesRungChecks, PlanChecks, PlanRungs, PlannedFiles, Refused, TextRungChecks } from "./plan-file-checks.types.ts";
+import { join } from "node:path";
+
 import { byText } from "../../lib/text/by-text.ts";
+import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
+import { accountRefusal } from "../brief-text/closed-work-account.ts";
+import { plannedNarrowings } from "../narrowed-lines/narrowed-lines.ts";
+import { findingsMiss, findingsRefusal, retriedUrls } from "../plan-claims/blocker-findings-check.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
+import { isConflictDefect,ticketDecisionsDefect } from "../plan-claims/plan-ticket-decisions.ts";
+import { messageOf } from "../pool/pool-state.ts";
+import { plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
+import { formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { missingBehaviour } from "../ticket-source/open-decisions.ts";
+import { FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";
+import type { ChecksOptions, ClaimsRungChecks, MovesRungChecks, PlanChecks, PlannedFiles, PlanRungs, Refused, TextRungChecks } from "./plan-file-checks.types.ts";
+import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 
 
 
@@ -52,7 +53,7 @@ export const sentBackRefusal = (entry: Entry, { refusal, planner }: Refused): Fo
  */
 export const checksFor = (runDirectory: string, key: string, options: ChecksOptions): PlanChecks => {
   const { given, read, ticket, closed } = options;
-  return ({ key, closed, ...(given === undefined ? {} : { given }), retried: retriedFor(runDirectory, key), ...claimsFor(runDirectory), claimsRetried: existsSync(join(runDirectory, CLAIMS_RETRIED_FILE)), ...(read === undefined ? {} : { description: read.description }),
+  return ({ key, closed, ...(given !== undefined && { given }), retried: retriedFor(runDirectory, key), ...claimsFor(runDirectory), claimsRetried: existsSync(join(runDirectory, CLAIMS_RETRIED_FILE)), ...(read !== undefined && { description: read.description }),
     screen: { description: read?.description ?? ticket.description, labels: ticket.labels } });
 };
 

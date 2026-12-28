@@ -4,6 +4,7 @@
  */
 import { rmSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+
 import type { WriteTarget } from "./directory-command.types.ts";
 
 /**

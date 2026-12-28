@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { HOUR, MINUTE, START, harness, incident, request } from "./core-fixture.ts";
 import type { FullHour } from "./core-digest.types.ts";
+import { harness, HOUR, incident, MINUTE, request,START } from "./core-fixture.ts";
 
 async function tickThenWait(run: ReturnType<typeof harness>, events: unknown[]) {
   await run.tick(events);
@@ -109,7 +109,7 @@ describe("thirteen events in an hour send 12 messages and ONE digest naming the 
 
 /** A harness with two destinations whose hour holds `cap` messages, and that many already sent. A `maxText` shortens what its provider takes. */
 async function fullHour({ cap = 1, maxText }: FullHour = {}) {
-  const run = harness({ config: { rate: { hourlyCap: cap } }, capabilities: { destinations: 2, ...(maxText === undefined ? {} : { maxText }) } });
+  const run = harness({ config: { rate: { hourlyCap: cap } }, capabilities: { destinations: 2, ...(maxText !== undefined && { maxText }) } });
   const filler = Array.from({ length: cap }, (_, index) => request(900 + index));
   await run.tick(filler);
   run.clock.advance(MINUTE);

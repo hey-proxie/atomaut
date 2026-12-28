@@ -4,7 +4,7 @@ import type { TraceEvent } from "./event-types.ts";
 export type Send = { from: string | null; at: number };
 
 /** What a logged record says of a send, from either log's shape: none, or who sent it and when. `from` is `null` for a caller the log could not name. */
-export type SenderOf = { isSend: false } | SentBy;
+export type SenderOf = SentBy | { isSend: false };
 
 /** Who sent a logged record, and when. */
 export type SentBy = { isSend: true; from: string | null; at: unknown };

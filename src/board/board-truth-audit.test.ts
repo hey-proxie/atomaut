@@ -1,6 +1,7 @@
 /** The tick's own repository is the only one read for open rows, since a second declared tracker is read beside it, with its own open-list read. */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+
 import { closesOf } from "../board-truth-audit/row-readings.ts";
 import { declaredRowsFromBody } from "../close-rows-for-merged-pr.ts";
 import { forgetActivation } from "../plugins/active.ts";

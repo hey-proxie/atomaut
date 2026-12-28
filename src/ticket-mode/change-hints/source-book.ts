@@ -4,11 +4,12 @@
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { repositoryOfClone } from "../../project/declared-clone.ts";
+
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { repositoryOfClone } from "../../project/declared-clone.ts";
 import { eventSourceRow } from "./event-source.ts";
 import type { EventSourceRow, EventSourceSetting, Listening, SourceFacts } from "./event-source.types.ts";
-import type { Delivered, SourceBook, SourceBookDependencies, Memory, Identities, DeliveryNote } from "./source-book.types.ts";
+import type { Delivered, DeliveryNote,Identities, Memory, SourceBook, SourceBookDependencies } from "./source-book.types.ts";
 
 /** What the last delivery of each repository is kept in, under the board's state directory. */
 export const DELIVERED_ENTRY = "tickets/github-events.delivered.json";

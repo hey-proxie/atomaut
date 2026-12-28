@@ -1,6 +1,7 @@
 /** HEY-274: each minute keeps what the board's threads wrote in it and the longest its loop was held */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { BoardLoad, KEPT_MINUTES } from "./board-load.ts";
 import type { UsageSeams } from "./usage.types.ts";
 
@@ -23,21 +24,21 @@ function measured() {
 
 test("a minute has the bytes the threads wrote since the minute before, not those of programs the board ran", async () => {
   const { host, load } = measured();
-  Object.assign(host, { threads: 3_000, disk: 512_000_000 });
+  Object.assign(host, { threads: 3000, disk: 512_000_000 });
   await load.look();
   load.endMinute({ at: 60_000, maxMs: 140 });
-  host.threads = 5_000;
+  host.threads = 5000;
   await load.look();
   load.endMinute({ at: 120_000, maxMs: 7 });
-  assert.deepEqual(load.view().minutes, [{ endedAt: 60_000, writtenBytes: 3_000, blockMs: 140 }, { endedAt: 120_000, writtenBytes: 2_000, blockMs: 7 }]);
+  assert.deepEqual(load.view().minutes, [{ endedAt: 60_000, writtenBytes: 3000, blockMs: 140 }, { endedAt: 120_000, writtenBytes: 2000, blockMs: 7 }]);
 });
 
 test("a thread that ended takes its count with it, and the minute reads none rather than less", async () => {
   const { host, load } = measured();
-  host.threads = 5_000;
+  host.threads = 5000;
   await load.look();
   load.endMinute({ at: 1, maxMs: 0 });
-  host.threads = 4_000;
+  host.threads = 4000;
   await load.look();
   load.endMinute({ at: 2, maxMs: 0 });
   assert.equal(load.view().minutes.at(-1)?.writtenBytes, 0);
@@ -55,8 +56,8 @@ test("the last five minutes are kept, and a host that cannot be read has the loo
 test("a look says that the board causes a disk stall, and a stall that is noted keeps its share", async () => {
   const { host, load } = measured();
   await load.look();
-  Object.assign(host, { at: 5_000, disk: 51_200_000 });
+  Object.assign(host, { at: 5000, disk: 51_200_000 });
   assert.deepEqual(await load.look(), ["io"]);
-  load.noteSetAside(["io", "load"], 5_000);
-  assert.deepEqual(load.view().ownStalls, [{ at: 5_000, on: "io", share: 1 }]);
+  load.noteSetAside(["io", "load"], 5000);
+  assert.deepEqual(load.view().ownStalls, [{ at: 5000, on: "io", share: 1 }]);
 });

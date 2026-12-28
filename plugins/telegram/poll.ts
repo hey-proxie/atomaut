@@ -1,11 +1,11 @@
-import type { LinePrinter } from "./index.types.ts";
-import type { AnswererOptions, Answerer, Batch, BackOffOptions, CallerOptions, Caller, CallMethodInput, Clock, Cursor, DeleteTarget, HandlerParts, Hearing, Heard, LoopState, LostPoll, PartsOptions, PerformerOptions, Performer, PollingProviderOptions, PollRequest, Polling, ReplyOptions, RunListenerOptions, SayIt, Step, UpdateIdCarrier } from "./poll.types.ts";
-import { createTelegramProvider, TELEGRAM_API } from "./send.ts";
-import { TelegramApiError } from "./telegram-api-error.ts";
-import { TelegramCallError } from "./telegram-call-error.ts";
 import type { Handled } from "../../src/messaging/inbound.types.ts";
 import type { ListenOptions } from "../../src/messaging/providers/provider-contract.types.ts";
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
+import type { LinePrinter } from "./index.types.ts";
+import type { Answerer, AnswererOptions, BackOffOptions, Batch, Caller, CallerOptions, CallMethodInput, Clock, Cursor, DeleteTarget, HandlerParts, Heard, Hearing, LoopState, LostPoll, PartsOptions, Performer, PerformerOptions, Polling, PollingProviderOptions, PollRequest, ReplyOptions, RunListenerOptions, SayIt, Step, UpdateIdCarrier } from "./poll.types.ts";
+import { createTelegramProvider, TELEGRAM_API } from "./send.ts";
+import { TelegramApiError } from "./telegram-api-error.ts";
+import { TelegramCallError } from "./telegram-call-error.ts";
 export { TelegramApiError } from "./telegram-api-error.ts";
 
 
@@ -108,7 +108,7 @@ async function deleteMessageIn(call: ReturnType<typeof callerFor>, { chatId, mes
  * @param listenSeconds how long Telegram holds the poll open
  */
 async function longPoll(call: ReturnType<typeof callerFor>, { cursor, signal }: PollRequest, listenSeconds: number): Promise<Batch> {
-  const payload = { timeout: listenSeconds, allowed_updates: ALLOWED_UPDATES, ...(cursor === undefined ? {} : { offset: cursor }) };
+  const payload = { timeout: listenSeconds, allowed_updates: ALLOWED_UPDATES, ...(cursor !== undefined && { offset: cursor }) };
   try {
     const updates = await call("getUpdates", payload, { signal, timeoutMs: listenSeconds * MS_PER_SECOND + REQUEST_SLACK_MS });
     return { updates: Array.isArray(updates) ? updates : [], cursor: nextCursor(Array.isArray(updates) ? updates : [], cursor) };

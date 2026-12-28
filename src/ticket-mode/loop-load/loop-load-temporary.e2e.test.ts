@@ -2,15 +2,16 @@
  * HEY-518: a started throwaway board sweeps temporary folders of its own, not the host's. It has one temp base and one legacy root, so sweeping these means it does not sweep the host's.
  * Never run this file outside a sandbox against code that lacks the fix: such a board sweeps the real `/tmp` and the real run folders.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { haveHostReadsBegun } from "./host-reads.test.support.ts";
+import { test } from "node:test";
+
+import type { Condition, Stopper } from "../../../scripts/loop-load.types.ts";
 import { startThrowawayInstance, waitFor } from "../../../scripts/loop-load-program.ts";
 import { memoryBaseIn } from "../../../scripts/loop-load-stand-ins.ts";
-import type { Condition, Stopper } from "../../../scripts/loop-load.types.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { haveHostReadsBegun } from "./host-reads.test.support.ts";
 
 const IDLE_MS = 72 * 60 * 60_000;
 

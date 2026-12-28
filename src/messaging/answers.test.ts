@@ -2,11 +2,12 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { ACTION_LABELS, buttonData, requestActions, STEPS } from "./answers.ts";
+import { ANSWER_LABEL, harness, harnessFailingOn, lastCommentOf,press, REMINDER_REF, reply, stepsDone } from "./answers/answers-fixture.test.support.ts";
 import { parseButtonData } from "./inbound.ts";
 import { NEEDS_CHAIRMAN, parseChairmanOptions } from "./sources/requests.ts";
-import { ANSWER_LABEL, REMINDER_REF, harness, harnessFailingOn, press, reply, stepsDone, lastCommentOf } from "./answers/answers-fixture.test.support.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 describe("a button press (done-whens 1 and 4)", () => {
   test("writes ONE provenance comment, removes needs:chairman, sets answer:ceo, in that order: the positive control", async () => {

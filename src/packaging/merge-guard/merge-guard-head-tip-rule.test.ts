@@ -7,8 +7,9 @@
  * check GitHub reports belongs to that older commit: `gh api .../commits/ac306fe9/check-runs` shows 9
  * green runs, `gh api .../commits/7c2e16fc/check-runs` shows 0 -- never tested at all.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { headTipMismatchReason } from "../../merge-guard/head-tip-rule.ts";
 
 test("branchTip === headRefOid raises no reason -- the common case", () => {

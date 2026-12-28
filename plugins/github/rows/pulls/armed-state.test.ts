@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EJECTION_QUERY, armedFromApi, armedNodeOf, armedQueryArguments, armedReason, ejectionQueryArguments, queueEjectionOf, readQueueEjection } from "./armed-state.ts";
+import { test } from "node:test";
+
+import { armedFromApi, armedNodeOf, armedQueryArguments, armedReason, EJECTION_QUERY, ejectionQueryArguments, queueEjectionOf, readQueueEjection } from "./armed-state.ts";
 
 const COMMIT = { __typename: "PullRequestCommit" };
 const added = (createdAt: string) => ({ __typename: "AddedToMergeQueueEvent", createdAt });

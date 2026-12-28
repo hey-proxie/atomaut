@@ -26,7 +26,7 @@ function heldBackLease(lease: Lease, scopes: readonly ScopeSample[]): HeldBack[]
   const held = scopes.filter((each) => isOfLease(each.scope, scope) && isHeld(each));
   if (held.length === 0) return [];
   const own = held.find((each) => each.scope === scope);
-  return [{ name, unit, ...(service === undefined ? {} : { service }), cores: own?.quota ?? jobs }];
+  return [{ name, unit, ...(service !== undefined && { service }), cores: own?.quota ?? jobs }];
 }
 
 /** The line `atomaut budget` prints for the lease `name`, held to `cores` by its quota, and its `holder`. PURE. */

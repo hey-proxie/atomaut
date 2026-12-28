@@ -1,27 +1,27 @@
 // @ts-check
 
-import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, ProposedEdit, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { close, end, restoreWorkingState } from "../pool-settle/pool-settle.ts";
-import { stopWriter, writerOf } from "../queue-store/queue.ts";
-import { filedOf } from "../pool-tracker/pool-board-runs.ts";
-import { forgetRun, log, messageOf, runPlace, update, writerPlace } from "./pool-state.ts";
-import { worktreesIn } from "./pool-paths.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { heldWorkIn } from "../plan-stops/held-work.ts";
 import { isStoppedAtPlan } from "../plan-stops/stopped-at-plan.ts";
-import { closeWorkspaceLater } from "./pool-close.ts";
-import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
-import { recordRepos, respond as respondQueued, unpark } from "../queue/queue-transitions.ts";
-import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 import { cloneOnDemand, organisationRepositoryNamed } from "../pool-prepare/pool-org-repos.ts";
-import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
+import { close, end, restoreWorkingState } from "../pool-settle/pool-settle.ts";
+import { filedOf } from "../pool-tracker/pool-board-runs.ts";
 import { openPullsFound } from "../pull-reading/opened-pulls.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "./pool-context.types.ts";
+import type { Entry, ProposedEdit, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued } from "../queue/queue-entries-and-outcomes.ts";
+import { retryRefusal } from "../queue/queue-retry-refusal.ts";
+import { recordRepos, respond as respondQueued, unpark } from "../queue/queue-transitions.ts";
+import { stopWriter, writerOf } from "../queue-store/queue.ts";
 import { syncRepositoryMoves } from "../repo-holds/moved-signals.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import type { Release } from "./index.types.ts";
+import { closeWorkspaceLater } from "./pool-close.ts";
+import type { PoolContext } from "./pool-context.types.ts";
+import { worktreesIn } from "./pool-paths.ts";
+import { forgetRun, log, messageOf, runPlace, update, writerPlace } from "./pool-state.ts";
 
 /**
  * Stop a live run: close its workspace and keep its worktrees.
@@ -156,7 +156,7 @@ export async function applyEdit(context: PoolContext, key: string): Promise<void
   const fresh = await source.read(key);
   if (fresh === null) throw new Error(`the tracker has no ticket ${key}`);
   refuseIfTicketChanged(edit, fresh, key);
-  await source.updateTicketText(key, { ...(edit.title === undefined ? {} : { title: edit.title }), ...(edit.description === undefined ? {} : { description: edit.description }) });
+  await source.updateTicketText(key, { ...(edit.title !== undefined && { title: edit.title }), ...(edit.description !== undefined && { description: edit.description }) });
   update(context, (queue) => clearEdit(queue, key));
 }
 

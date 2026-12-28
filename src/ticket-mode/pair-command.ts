@@ -6,22 +6,23 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { findBun } from "../install/programs/bun.ts";
-import { isWholeRelease, pluginRelease, stagedReleaseDirectory } from "../install/terminal-holder/terminal-release.ts";
+
 import { readOrNull } from "../install/paths.ts";
+import { findBun } from "../install/programs/bun.ts";
 import { servicePath } from "../install/service.ts";
 import { herdrConfigDirectory, localTerminalPort, pluginRoot, terminalPairProgram } from "../install/terminal.ts";
 import type { TerminalProgram } from "../install/terminal.types.ts";
-import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
+import type { PluginRelease } from "../install/terminal-holder/index.types.ts";
+import { isWholeRelease, pluginRelease, stagedReleaseDirectory } from "../install/terminal-holder/terminal-release.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { readTicketSettings } from "./settings/settings.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
-import type { PluginRelease } from "../install/terminal-holder/index.types.ts";
 import type { Exposed, ExposedReader, PairDependencies, PairingCode, PairMode, TerminalCodeOptions, TerminalDependencies, TextWriter, UnservedStatusOptions } from "./pair-command.types.ts";
+import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
+import { readTicketSettings } from "./settings/settings.ts";
 
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;

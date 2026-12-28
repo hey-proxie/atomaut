@@ -6,9 +6,9 @@
  * `isInstalled` (`../after-merge/installed.ts`) is not proof here: it answers true for a ticket with no known merges, and an hour after a merge into any other repository. This asks for the pull request's own ticket in the run log, and
  * for that ticket's change in this tool's installed release.
  */
-import { mergesIn, ownRepositoryOf, hasAcceptanceFile } from "../after-merge/installed.ts";
+import { hasAcceptanceFile,mergesIn, ownRepositoryOf } from "../after-merge/installed.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { repositorySlugOf, isSamePull } from "../board-view/pull-url.ts";
+import { isSamePull,repositorySlugOf } from "../board-view/pull-url.ts";
 import type { Finding, Step } from "./found.types.ts";
 import type { StepReads } from "./happened-step.types.ts";
 

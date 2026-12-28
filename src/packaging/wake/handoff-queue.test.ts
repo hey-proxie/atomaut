@@ -1,14 +1,15 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync,rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handoffId, handoffQueuePath, ledgerPathFrom, readHandoffs, queueHandoff, dropHandoffs, HANDOFF_QUEUE_FILE } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
-import { handoffOrder } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
+import { afterEach, test } from "node:test";
+
 import { homeHostConfig } from "../../host/host-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { HANDOFF } from "./stand-ins-fixture.ts";
+import { handoffOrder } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
+import { dropHandoffs, HANDOFF_QUEUE_FILE,handoffId, handoffQueuePath, ledgerPathFrom, queueHandoff, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { WrittenFile } from "./handoff-queue.types.ts";
+import { HANDOFF } from "./stand-ins-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,22 +30,22 @@ test("the queue sits beside the ledger, under the SAME --ledger both halves are 
 test("queueing APPENDS -- two authors at once both land, with no lock between them", () => {
   const writes: WrittenFile[] = [];
   const entry = queueHandoff("/q/handoffs", {
-    session: "reviewer", prompt: "Draft #1963", now: 1_000,
+    session: "reviewer", prompt: "Draft #1963", now: 1000,
     write: ((p: string, d: string, o: unknown) => { writes.push({ path: p, data: d, opts: o }); }) as never,
     mkdir: (() => undefined) as never,
   });
   assert.equal(writes.length, 1);
   assert.deepEqual(writes[0].opts, { flag: "a" }, "O_APPEND, not read-modify-write: there is no lock");
   assert.equal(JSON.parse(writes[0].data).id, entry.id);
-  assert.equal(entry.queuedAt, 1_000, "and the entry carries when it started waiting");
+  assert.equal(entry.queuedAt, 1000, "and the entry carries when it started waiting");
 });
 
 test("a duplicate collapses on READ, and the FIRST queuedAt survives", () => {
-  const raw = [JSON.stringify({ ...HANDOFF, queuedAt: 1_000 }),
-    JSON.stringify({ ...HANDOFF, queuedAt: 9_000 })].join("\n");
+  const raw = [JSON.stringify({ ...HANDOFF, queuedAt: 1000 }),
+    JSON.stringify({ ...HANDOFF, queuedAt: 9000 })].join("\n");
   const got = readHandoffs("q", (() => raw) as never);
   assert.equal(got.length, 1);
-  assert.equal(got[0].queuedAt, 1_000);
+  assert.equal(got[0].queuedAt, 1000);
 });
 
 test("a missing queue is empty; an unreadable one is NOT, and a malformed line THROWS", () => {
@@ -68,18 +69,18 @@ test("a delivered order tells its reader HOW LONG it waited", () => {
 
 test("DELIVERY APPENDS, so nothing a concurrent author wrote can be collateral of it", () => {
   const writes: Omit<WrittenFile, "path">[] = [];
-  dropHandoffs("/q", [HANDOFF.id], { now: 5_000,
+  dropHandoffs("/q", [HANDOFF.id], { now: 5000,
     write: ((_p: string, d: string, o: unknown) => { writes.push({ data: d, opts: o }); }) as never });
 
   assert.equal(writes.length, 1, "one short write, which is what makes O_APPEND atomic");
   assert.deepEqual(writes[0].opts, { flag: "a" },
     "THE ASSERTION THE FIX IS: no truncating write exists on this path at all");
-  assert.deepEqual(JSON.parse(writes[0].data.trim()), { delivered: HANDOFF.id, at: 5_000 });
+  assert.deepEqual(JSON.parse(writes[0].data.trim()), { delivered: HANDOFF.id, at: 5000 });
 });
 
 test("the reviewer's own reproduction: an append DURING the drop survives it", () => {
   const onDisk: string[] = [JSON.stringify(HANDOFF)];
-  const racer = { id: "handoff/ceo/deadbeef", session: "ceo", prompt: "later", queuedAt: 2_000 };
+  const racer = { id: "handoff/ceo/deadbeef", session: "ceo", prompt: "later", queuedAt: 2000 };
   dropHandoffs("/q", [HANDOFF.id], {
     write: ((_p: string, data: string) => {
       onDisk.push(JSON.stringify(racer), data.trim());
@@ -92,13 +93,13 @@ test("the reviewer's own reproduction: an append DURING the drop survives it", (
 });
 
 test("a delivered line retires only what PRECEDES it -- the same order sent again is live", () => {
-  const again = { ...HANDOFF, queuedAt: 9_000 };
-  const raw = [JSON.stringify(HANDOFF), JSON.stringify({ delivered: HANDOFF.id, at: 5_000 }),
+  const again = { ...HANDOFF, queuedAt: 9000 };
+  const raw = [JSON.stringify(HANDOFF), JSON.stringify({ delivered: HANDOFF.id, at: 5000 }),
     JSON.stringify(again)].join("\n");
   assert.deepEqual(readHandoffs("q", (() => raw) as never), [again],
     "and it carries the SECOND queuedAt -- this is a new wait, not a resumed one");
 
-  const done = [JSON.stringify(HANDOFF), JSON.stringify({ delivered: HANDOFF.id, at: 5_000 })].join("\n");
+  const done = [JSON.stringify(HANDOFF), JSON.stringify({ delivered: HANDOFF.id, at: 5000 })].join("\n");
   assert.deepEqual(readHandoffs("q", (() => done) as never), [],
     "the control: delivered and not re-sent reads as an empty queue");
 });
@@ -110,9 +111,9 @@ test("dropping nothing writes nothing -- an empty delivery never touches the que
 });
 
 function assertQueuedDuringTickSurvives(path: string) {
-  const first = queueHandoff(path, { session: "reviewer", prompt: "Draft #1963", now: 1_000 });
+  const first = queueHandoff(path, { session: "reviewer", prompt: "Draft #1963", now: 1000 });
   const beingDelivered = readHandoffs(path);
-  const second = queueHandoff(path, { session: "ceo", prompt: "later", now: 2_000 });
+  const second = queueHandoff(path, { session: "ceo", prompt: "later", now: 2000 });
   dropHandoffs(path, beingDelivered.map((h) => h.id));
 
   assert.deepEqual(readHandoffs(path).map((h) => h.id), [second.id],

@@ -1,21 +1,21 @@
 /**
  * Jev's reading of a promoted row's spec: the reading itself, the decision seams it asks through, and the warning it raises on the row when the spec scores low.
  */
-import { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath } from "../../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../../decisions/decision-provider.types.ts";
+import { homeHostConfig, primarySettingsOf, stateEntryPath } from "../../host/host-config.ts";
+import { answerLabelRefusal } from "../../ownership/answer-label-guard.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
-import type { DecisionDependencies } from "../../decisions/decision-provider.types.ts";
-import { decide, decisionLogPathFrom, decisionSwitchesPath } from "../../decisions/decision-provider.ts";
-import { homeHostConfig, primarySettingsOf, stateEntryPath } from "../../host/host-config.ts";
-import { answerLabelRefusal } from "../../ownership/answer-label-guard.ts";
+import { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
+import { reviewSpec, SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE, specBlocksOf } from "../../specs/spec-lint.ts";
+import type { ReviewVerdict } from "../../specs/spec-lint.types.ts";
 import { githubTicketAdapter, TRACKER as TICKET_TRACKER } from "../../ticket-port/github-adapter.ts";
-import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE, reviewSpec, specBlocksOf } from "../../specs/spec-lint.ts";
 import { defaultRun } from "../issue-body-and-region-checks.ts";
 import { ensureLabelsOn, writeLabelSet } from "./board-writes.ts";
-import { promoteFromArgv, promoteRow } from "./promotion-write.ts";
 import { readSpecLintFlag, rowBodyOf } from "./promotion-gate.ts";
-import type { ReviewVerdict } from "../../specs/spec-lint.types.ts";
+import { promoteFromArgv, promoteRow } from "./promotion-write.ts";
 import type { PromoteAndReviewDependencies, ScoredSpec, SpecReviewDependencies, SpecReviewWrites } from "./spec-review.types.ts";
 
 /**

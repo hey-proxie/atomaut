@@ -1,6 +1,7 @@
 /** Test support: a branch off a committed list in a repository held in memory, for the ratchets' unit tests. It starts no program. */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

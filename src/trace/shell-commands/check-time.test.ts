@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { checkKindOf } from "./check-kind.ts";
-import { checkTime, renderCheckTime, main } from "./check-time-program.ts";
-import type { TraceEvent } from "../store.ts";
+
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TraceEvent } from "../store.ts";
+import { checkKindOf } from "./check-kind.ts";
+import { checkTime, main,renderCheckTime } from "./check-time-program.ts";
 
 const AT = Date.parse("2026-10-04T10:00:00Z");
 const turnCount = { value: 0 };
@@ -19,9 +20,9 @@ const noCall = (session: string) => turn(session, { toolMs: "none", toolCall: "n
 /** Two measured runs and one stored before the field. */
 const STORE = [
   noCall("worker-1"), ran("worker-1", 60_000, "pnpm run check:changed"), ran("worker-1", 10_000, "npm test"), ran("worker-1", 500, "git status"),
-  ran("worker-2", 20_000, "npm test"), ran("worker-2", 30_000, "npm run lint", "npm test"), ran("worker-2", 5_000, "npx tsc --noEmit"),
+  ran("worker-2", 20_000, "npm test"), ran("worker-2", 30_000, "npm run lint", "npm test"), ran("worker-2", 5000, "npx tsc --noEmit"),
   { ...ran("worker-2", 999_000, "npm test"), sidechain: true },
-  ran("worker-3", 40_000, "npm test"), turn("worker-3", { toolMs: 7_000 }),
+  ran("worker-3", 40_000, "npm test"), turn("worker-3", { toolMs: 7000 }),
 ];
 
 const kinds = (heads: string[]) => heads.map(checkKindOf);
@@ -40,7 +41,7 @@ test("the medians are per measured run, a turn counts once toward its first chec
   assert.deepEqual(report.kinds["check-changed"], { runsWithTime: 1, medianMs: 0, p90Ms: 60_000, totalMs: 60_000 });
   assert.deepEqual(report.kinds.test, { runsWithTime: 2, medianMs: 10_000, p90Ms: 20_000, totalMs: 30_000 });
   assert.deepEqual(report.kinds.lint, { runsWithTime: 1, medianMs: 0, p90Ms: 30_000, totalMs: 30_000 });
-  assert.deepEqual(report.kinds.typecheck, { runsWithTime: 1, medianMs: 0, p90Ms: 5_000, totalMs: 5_000 });
+  assert.deepEqual(report.kinds.typecheck, { runsWithTime: 1, medianMs: 0, p90Ms: 5000, totalMs: 5000 });
   assert.deepEqual(report.kinds.all, { runsWithTime: 2, medianMs: 55_000, p90Ms: 70_000, totalMs: 125_000 });
 });
 
@@ -53,8 +54,8 @@ test("a run none of whose turns was stored with the field is unmeasured, though 
 });
 
 test("a window keeps only its own turns", () => {
-  const later = { ...ran("worker-4", 1_000, "npm test"), at: AT + 1000 };
-  assert.equal(checkTime([...STORE, later], { since: AT + 1 }).kinds.all.totalMs, 1_000);
+  const later = { ...ran("worker-4", 1000, "npm test"), at: AT + 1000 };
+  assert.equal(checkTime([...STORE, later], { since: AT + 1 }).kinds.all.totalMs, 1000);
   assert.equal(checkTime([...STORE, later], { until: AT + 1 }).kinds.all.totalMs, 125_000);
 });
 

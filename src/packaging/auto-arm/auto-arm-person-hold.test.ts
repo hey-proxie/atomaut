@@ -2,8 +2,9 @@
  * HEY-305: THE ARM JOB MUST NOT ARM A PULL REQUEST A PERSON HOLDS. A dispatch can wait minutes for a runner (23:29:50 to 23:32:51 on #2603) and act on a pull request a person has drafted meanwhile, before the board's `hold:board`
  * label is on it. The job checks out no code, so the rule of `src/holds/person-hold.ts` is written in its `jq`: this file runs the step's own `run:` text, with `gh` replaced by a stub, against the same table of cases.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { BOARD } from "../../holds/person-hold.fixtures.ts";
 import { armStep } from "./auto-arm-person-hold.test.support.ts";
 

@@ -1,12 +1,13 @@
 import type { Page } from "playwright-core";
+
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { overflowProblem } from "../screenshots.ts";
 import { launchBrowser, startSite } from "../site.ts";
+import type { SharedSite } from "../site.types.ts";
 import { compareWithBaseline } from "./baselines.ts";
 import { fitOf, FRAMES, hitProblems } from "./layout.ts";
-import { openScreenOf, SCREENS } from "./screens.ts";
-import type { SharedSite } from "../site.types.ts";
 import type { FramedScreen } from "./responsive-captures.page.types.ts";
+import { openScreenOf, SCREENS } from "./screens.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { parseWaits, conditionHolds, isItemWait } from "../holds/wait-condition.ts";
+
+import { conditionHolds, isItemWait,parseWaits } from "../holds/wait-condition.ts";
 import type { ItemReader } from "./stall-causes-and-claim-readings.types.ts";
-export type { CloneAnswer } from "../project/clone-of-key.types.ts";
 export { cloneOfKey } from "../project/clone-of-key.ts";
+export type { CloneAnswer } from "../project/clone-of-key.types.ts";
 
 /**
  * #1281 (class `row-not-finishable`): THE `Waiting-for:` A CLAIM WOULD BE TAKEN ON, read as `waitingForOf` reads it for a holder -- a line of the row's body whose

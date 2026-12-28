@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { configDirectory, createConnections, parseConnections, readConnections, via } from "./connections.ts";
-import type { Remotes } from "./remote.ts";
 import type { Connection, HttpsConnection } from "./connections.types.ts";
+import type { Remotes } from "./remote.ts";
 
 const KEY = "d".repeat(48);
 const ON_THIS_MACHINE: Connection[] = [{ name: "local", kind: "local" }];
@@ -143,7 +144,7 @@ test("a key file other users can read, or that is missing, makes its connection 
 test("an ssh connection is reached through its tunnel, as its own host on the remote's loopback, and only it is forgotten when its key is refused", async () => {
   const forgot: string[] = [];
   const remotes = {
-    reach: async () => ({ port: 4747, key: KEY, terminal: null, socket: "/private/board.sock", terminalLocal: 50001 }),
+    reach: async () => ({ port: 4747, key: KEY, terminal: null, socket: "/private/board.sock", terminalLocal: 50_001 }),
     forget: (name: string) => { forgot.push(name); },
     close: () => {},
   } as unknown as Remotes;
@@ -161,8 +162,8 @@ test("an ssh connection is reached through its tunnel, as its own host on the re
 test("A11-270: restart opens only an ssh connection's tunnel again, from the one the request failed on, and reaches any other as it is", async () => {
   const restarted: [string, string][] = [];
   const remotes = {
-    reach: async () => ({ port: 4747, key: KEY, terminal: null, socket: "/private/s1/board.sock", terminalLocal: 50001 }),
-    restart: async (name: string, socket: string) => { restarted.push([name, socket]); return { port: 4747, key: KEY, terminal: null, socket: "/private/s2/board.sock", terminalLocal: 50009 }; },
+    reach: async () => ({ port: 4747, key: KEY, terminal: null, socket: "/private/s1/board.sock", terminalLocal: 50_001 }),
+    restart: async (name: string, socket: string) => { restarted.push([name, socket]); return { port: 4747, key: KEY, terminal: null, socket: "/private/s2/board.sock", terminalLocal: 50_009 }; },
     forget: () => {},
     close: () => {},
   } as unknown as Remotes;

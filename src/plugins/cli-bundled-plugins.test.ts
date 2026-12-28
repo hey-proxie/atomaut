@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { HOST, NOTE, outOf, RUN, scratch, settingsOf } from "./cli-fixture.ts";
 
 const WITH_REVIEWER = HOST.replace('"exposure"', '"reviewer": { "provider": "atomic" },\n      "exposure"');
@@ -27,7 +28,7 @@ test("A11-161: the publisher is switched off and on, keeping its settings, and e
 });
 
 test("A11-161: slack is installed with its run and its connectors, and refused by the reader without them, naming the setting", async () => {
-  const host = scratch(HOST.replace(/\n      "publish": \{[^\n]*\},/, ""));
+  const host = scratch(HOST.replace(/\n {6}"publish": \{[^\n]*\},/, ""));
   const refused = await host.run("install", "slack");
   assert.equal(refused.status, 1);
   assert.match(refused.err, /tickets\.providers\.publish\.run/);

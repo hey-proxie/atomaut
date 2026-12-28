@@ -19,19 +19,19 @@
  * use leaves idle beyond the reserve, and must fit in it whole: one lease that takes everything would else stop the whole line. A reviewer is never the one: it waits until it fits.
  */
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
-import { gigabytes, BYTES_PER_GB, reserveOf, reserveWords } from "../jobserver/budget.ts";
+import { BYTES_PER_GB, gigabytes, reserveOf, reserveWords } from "../jobserver/budget.ts";
 import { floorOf, shortReason } from "../jobserver/floor.ts";
+import type { Ledger } from "../jobserver/index.types.ts";
 import { freeMemory, freeTokens, heldFirm } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
-import type { Ledger } from "../jobserver/index.types.ts";
+import type { Admission, Candidate, Claim, Free, HostView, Need, ReadHost, Standing,UnderWay } from "./admission.types.ts";
+import type { FigureOf,PressedWait } from "./admission.types.ts";
 import { expectedPeak } from "./peaks.ts";
 import type { Expected, Peaks } from "./peaks.types.ts";
 import type { HostSample, Resource } from "./sample.types.ts";
 import { serviceMemory, unleasedServices } from "./services.ts";
 import { isOverloaded } from "./state.ts";
 import type { PressureState } from "./state.types.ts";
-import type { HostView, Candidate, Claim, UnderWay, Admission, Need, Free, ReadHost, Standing } from "./admission.types.ts";
-import type { PressedWait, FigureOf } from "./admission.types.ts";
 
 
 

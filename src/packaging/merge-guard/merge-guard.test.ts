@@ -1,14 +1,14 @@
 /**
  * An empty lookup must never read as the safest verdict, so `[]` and `null` stay different answers. Timestamps are not a sound containment check: a seven-second clock gap happened to land on the right side. The #165 values are fixed because that branch is deleted and main has moved on. `mergeSafetyVerdict` composes head-vs-tip only, because a required CI job runs mid-workflow and a version with ancestry and claims refused the normal case. A guard that read `mergeStateStatus` would share the failure it checks, and no behavioural test can see a field read just to cross-check, so the source is scanned. Every `behindBy` fixture is injected, so a reversed compare in the real fetch would pass them all.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 
-import { mergeReadiness, mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
-import { reasonKind } from "../../merge-guard/reason-kind.ts";
-import { LIVE_SHAPE } from "../check-changed/check-run-fixtures.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { reasonKind } from "../../merge-guard/reason-kind.ts";
+import { mergeReadiness, mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
+import { LIVE_SHAPE } from "../check-changed/check-run-fixtures.ts";
 
 const REQUIRED = ["changed", "ts", "python", "ansible", "docs", "changeset"];
 const MAIN_TIP = "2026-09-07T00:41:07Z";

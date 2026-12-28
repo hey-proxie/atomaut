@@ -1,12 +1,12 @@
 /**
  * The run's agent reached by its pane: the herdr target it is asked at, a read of its screen, and the prompt the board sends it.
  */
-import { herdrReason, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import { herdrReason, type ListedAgent,readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
-import type { Prompting, Sender } from "./agent-pane.types.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { Prompting, Sender } from "./agent-pane.types.ts";
 
 /**
  * The arguments of the prompt that sends `text` to the agent at `target`, in the board's session. PURE.

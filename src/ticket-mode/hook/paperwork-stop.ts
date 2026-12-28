@@ -2,15 +2,15 @@
  * A `ready-pr` stop with paperwork missing is refused with all of it (HEY-375), counted like every refusal, so after {@link MAX_STOP_REFUSALS} the run ends and the board's own look holds the reviewer.
  * A pull request that cannot be read is let through, and said.
  */
-import { checkOutcome } from "../ticket-source/outcome.ts";
 import { HOOK_READ_MS } from "../paperwork/command-read.ts";
 import type { PaperworkAnswer } from "../paperwork/command-read.types.ts";
 import { missEntries, missList } from "../paperwork/list.ts";
-import type { Judgment, OutcomeRead, StopIo } from "./stop-types.types.ts";
+import { checkOutcome } from "../ticket-source/outcome.ts";
 import type { PaperworkLists } from "./paperwork-stop.types.ts";
+import type { Judgment, OutcomeRead, StopIo } from "./stop-types.types.ts";
 
 /** A read given less than this cannot answer, so it is not started. */
-const LEAST_READ_MS = 3_000;
+const LEAST_READ_MS = 3000;
 
 /**
  * The refusal the paperwork of a `ready-pr` outcome's pull requests earns, an allowance that says what could not be read, or null when there is nothing to say.

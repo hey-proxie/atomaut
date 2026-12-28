@@ -9,17 +9,17 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { firstLine } from "../dependency-updates/context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { claimantOf } from "../settings/settings.ts";
 import { takenState } from "../ticket-picking/pick-taken.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { claimantOf } from "../settings/settings.ts";
 import { READ_EVERY_MS } from "../unblocked/detect.ts";
 import { DEAD_BLOCKER_TARGET, walkWaits } from "./detect.ts";
 import type { Root, Walk } from "./detect.types.ts";
 import { load, save } from "./store.ts";
 import type { FirstSeen } from "./store.types.ts";
 import type { Memory, ReadStep } from "./sweep.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How long a blocker may be dead before it is listed: the ticket's 30 minutes. */
 export const DEAD_AFTER_MS = 30 * 60_000;

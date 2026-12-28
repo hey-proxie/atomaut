@@ -3,6 +3,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import type { LogLine } from "../index.types.ts";
 import type { Episode, SendEffect } from "./episode-record.types.ts";
 

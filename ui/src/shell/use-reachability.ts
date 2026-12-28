@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+
 import type { OnRecover, Reachability } from "./use-reachability.types.ts";
 
 /**

@@ -10,12 +10,14 @@
  * A kind named in REPORTED_KINDS with no directory is a phantom: it adds an empty list to every count, and nothing says why it is empty.
  */
 import { declareWalkScope } from "../../lib/walk-scope.ts";
-import type { OrderedEntry } from "./board-reported-data-integrity.types.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { test } from "node:test";
+
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import type { OrderedEntry } from "./board-reported-data-integrity.types.ts";
 
 /**
  * This guard reads only `docs` and `.agent-org`, so a diff that cannot reach them need not run this file. Undeclared means unbounded: the selector runs an undeclared guard on every pull request.

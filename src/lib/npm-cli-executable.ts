@@ -6,7 +6,8 @@
  */
 // @ts-check
 import { existsSync, realpathSync } from "node:fs";
-import { join, dirname, delimiter } from "node:path";
+import { delimiter,dirname, join } from "node:path";
+
 import type { CommandInvocation, ExecutableLookup } from "./npm-cli-executable.types.ts";
 
 /**

@@ -3,11 +3,12 @@
  * now (core's tests run on the fake code host's rows). The argument lists are copied from the code they were moved from. The reads of a merged pull request's closing references are in `closing-pull-reads.test.ts`, the
  * claim checks' in `closing-claim-reads.test.ts`, `worker:state`'s and the removers' in `closing-worker-reads.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addBlockedByEdge, addSubIssueTo, closeCompletedRow, closingRowsOf, fileRowInMilestone, rateLimitDumpOf } from "./closing-rows.ts";
+import { test } from "node:test";
+
 import type { RowsRunners } from "../index.types.ts";
 import type { CommandRunner } from "../index.types.ts";
+import { addBlockedByEdge, addSubIssueTo, closeCompletedRow, closingRowsOf, fileRowInMilestone, rateLimitDumpOf } from "./closing-rows.ts";
 
 /** A `run` that records the argument list it was given and answers what `answer` makes of it. */
 const recording = (answer: CommandRunner = () => "") => {

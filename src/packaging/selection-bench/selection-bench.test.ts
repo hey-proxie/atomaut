@@ -2,14 +2,15 @@
  * `scripts/selection-bench.ts` MEASURES WHAT `check:changed` SELECTS WITHOUT RUNNING A TEST (HEY-54): its arithmetic, the spread over every module of a small tree changed alone, and the
  * selection for a branch read over that branch's own tree. It reads and writes temporary directories only, over a repository in memory; the checkout left as it was, which a real clone shows, is in `selection-bench.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
-import { testEach } from "../../lib/test-each.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { describeMerges, describeSpread, main, measureMerges, measureModules, measureMustSelect, parseBenchArguments, quantile, spreadOf } from "../../../scripts/selection-bench-program.ts";
+import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { memoryPlanGit } from "../plan-git/plan-git-memory.test.support.ts";
 import { BENCH_FILES as FILES, buildMerges } from "./selection-bench.test.support.ts";
 import type { BenchRepository } from "./selection-bench.test.support.types.ts";

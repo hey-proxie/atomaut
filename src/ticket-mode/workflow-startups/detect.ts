@@ -5,8 +5,9 @@
  * one workflow can have a trigger that starts and one that never does: `dependabot-auto.yml` ran on `workflow_run` beside its failing `pull_request_target`, and the runs of the one hid the other's. PURE.
  */
 import { parse } from "yaml";
+
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
-import type { StuckWorkflow, DeclaredEvents } from "./detect.types.ts";
+import type { DeclaredEvents,StuckWorkflow } from "./detect.types.ts";
 import type { WorkflowTrigger } from "./detect.types.ts";
 
 /** How many newest completed runs on one event must all have ended `startup_failure`: the ticket's "N≈3". One run that started among them clears it. */

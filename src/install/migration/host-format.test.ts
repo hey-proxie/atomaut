@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { installedHome } from "../tool-copy/host-tool.test.support.ts";
 import { FORMAT_VERSION, formatOf, HOST_MIGRATIONS, migrateHostFormat } from "./host-format.ts";
 import type { HostFormatMove, HostMigration, RanHost } from "./host-format.types.ts";
-import { planHostFix } from "./migrate-host.ts";
 import { WORK_HOST } from "./host-shapes.test.support.ts";
+import { planHostFix } from "./migrate-host.ts";
 
 const NOW = new Date("2026-12-25T10:00:00.000Z");
 const HELD = "/t/versions/v0.200.0";

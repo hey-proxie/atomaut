@@ -15,15 +15,16 @@
  * What it does NOT read: a11ign's `atomaut <subcommand>` calls (the `bin`'s own pin, `DECLARED_COMMANDS`, is the public-interface test's) and a path under `src/` (the import
  * guard of #4407 c refuses those). On 2026-10-09 a11ign imports NOTHING by name yet, so the real reading is "scanned N files, found no use" until its migration rows land.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 import { parse } from "yaml";
+
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Declared, Excusable, Job, JobChange, ProblemsOfTree, Step, StepChange, StepMatcher, TreeScan, Use, Workflow, WorkflowChange } from "./release-consumer-check.types.ts";
 

@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { createMessenger } from "../core.ts";
-import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { SUMMARY_LIST_LIMIT, localClock, observeSummary, summaryDue, summaryKey } from "./summary.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { localClock, observeSummary, SUMMARY_LIST_LIMIT, summaryDue, summaryKey } from "./summary.ts";
 import type { CallRecord, NextNumber, ReadOverrides } from "./summary.types.ts";
 
 const REPO = "a11ign/a11ign";

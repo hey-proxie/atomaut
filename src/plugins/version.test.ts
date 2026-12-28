@@ -1,8 +1,9 @@
-import { test } from "node:test";
-import { CONCERNS } from "./concerns.ts";
-import { CONTRACT_VERSION, majorOf, READ_MAJORS, doesReadConcernContract, doesReadMajor, unreadMajorRefusal } from "./version.ts";
-import { READ_CONTRACT_MAJORS, isReadContract } from "../ticket-mode/plugin-settings/plugin-contract.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { isReadContract,READ_CONTRACT_MAJORS } from "../ticket-mode/plugin-settings/plugin-contract.ts";
+import { CONCERNS } from "./concerns.ts";
+import { CONTRACT_VERSION, doesReadConcernContract, doesReadMajor, majorOf, READ_MAJORS, unreadMajorRefusal } from "./version.ts";
 
 const contract = (version: string) => ({ contract: version, agentOrg: ">=0.1.0 <1.0.0", provides: {}, needs: { connectors: [], commands: [] } });
 

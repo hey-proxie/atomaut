@@ -8,7 +8,7 @@ import type { FakeRowsWorld } from "../code-host-rows.ts";
  */
 export type FakeCi = {
   /** The check runs of a head commit, and how many exist (`total`, more than `checks.length` when a page was not read). */
-  checks: Map<string, { checks: CiJob[]; total?: number } | Error>;
+  checks: Map<string, Error | { checks: CiJob[]; total?: number }>;
   /** The runs of a workflow on `main`, by `<workflow>|<event filter>` (`ci.yml|event=push`), newest first. */
   runs: Map<string, any[] | Error>;
   /** The jobs of a workflow run, and its failed log, by run id. */

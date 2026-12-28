@@ -2,10 +2,10 @@
  * The classifier: one path in, one verdict and one reason out, from the authorities each one read. Every branch that cannot answer refuses.
  */
 import { isSetAsideByBoard } from "../lib/state-files/set-aside.ts";
-import { agedFamilyOf, familyOf, relativeUnder } from "./family-names.ts";
 import { newestMtimeMs, statusOf } from "./entry-age-and-owner.ts";
+import { agedFamilyOf, familyOf, relativeUnder } from "./family-names.ts";
+import type { Authorities, Family, Verdict } from "./index.types.ts";
 import { ACTIVITY_WINDOW_MS, FIXTURE_WINDOW_MS, MS_PER_HOUR } from "./run-options.ts";
-import type { Family, Authorities, Verdict } from "./index.types.ts";
 import type { ColdnessTiming, OwnerRequest } from "./verdicts.types.ts";
 
 

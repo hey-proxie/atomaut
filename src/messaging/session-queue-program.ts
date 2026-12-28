@@ -4,13 +4,13 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { classifyText, VERDICT } from "./classify.ts";
-import type { Ask, ApprovalCheck, ApprovalResult, AskState, Closing, Desk, FoundAsk, LineWriter, NewAsk, PerformInput, PerformResult, RefusalInput, Reply, SessionQueueDependencies, StatusInput } from "./session-queue.types.ts";
 import { hostFilePath } from "../install/paths.ts";
+import { classifyText, VERDICT } from "./classify.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";
 import { checkMessage } from "./ledger/record-program.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
+import type { ApprovalCheck, ApprovalResult, Ask, AskState, Closing, Desk, FoundAsk, LineWriter, NewAsk, PerformInput, PerformResult, RefusalInput, Reply, SessionQueueDependencies, StatusInput } from "./session-queue.types.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 export const QUEUE_FILE = "chairman-session-queue.jsonl";

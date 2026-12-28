@@ -6,16 +6,17 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+
 import { testEach } from "../../lib/test-each.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
+import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { QUIET_MS } from "../reviewer-stall/decide.ts";
+import { sessionAnswersPath } from "../session-asks/session-answers.ts";
+import type { MovedPull, RetireHow, ReviewGateField } from "./pull-review-route.types.ts";
 import { askedBoard, blockedBoard, board, copyMoved, HEAD, NAMED, NAMES, SHA } from "./pull-review-route-fixture.ts";
 import type { Said } from "./pull-review-route-fixture.types.ts";
-import type { MovedPull, RetireHow, ReviewGateField } from "./pull-review-route.types.ts";
 import { pullRoute } from "./pull-route.ts";
-import { QUIET_MS } from "../reviewer-stall/decide.ts";
-import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import { sessionAnswersPath } from "../session-asks/session-answers.ts";
 
 /**
  * Moves the pull request on while its reviewer is retired.

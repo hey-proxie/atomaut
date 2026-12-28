@@ -3,17 +3,19 @@
  * this host's journal, a second one is the other host and sends with the shipped `logs` sink, and a stand-in store refuses or takes what arrives. Run with ATOMAUT_HOST_TESTS=1 and
  * ATOMAUT_VECTOR_BIN=<a Vector 0.64.0 binary> where `logger` writes to a journal this user reads: CI runs it where a change reaches it, and each night. It takes about 2 minutes.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, request, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
+
 import { parse, stringify } from "yaml";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { OtherHost, PostedLine, Receiver, Restarted, RunningCollector, Serving, ShippedSinks, StandInStore, World } from "./collector-restart.host.types.ts";
 import { binary, end, stopAll, vector, writeToJournal } from "./collector-restart-fixture.ts";
-import type { RunningCollector, OtherHost, PostedLine, Receiver, Restarted, Serving, ShippedSinks, StandInStore, World } from "./collector-restart.host.types.ts";
 import { secretPatterns } from "./journal.ts";
 import { receiveConfig, vectorConfig } from "./render.ts";
 import type { Ports } from "./render.types.ts";
@@ -24,7 +26,7 @@ const skip = binary !== undefined && process.env.ATOMAUT_HOST_TESTS === "1" ? fa
 /** The lines of one kind that are inside the collector when it ends. */
 const LINES = 200;
 /** What `agents` wrote in the ten seconds before the kill. */
-const BURST = 9_687;
+const BURST = 9687;
 const TAG = `hey542-${process.pid}-${Date.now()}`;
 
 const servers: Server[] = [];

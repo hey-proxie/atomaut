@@ -6,8 +6,8 @@
  */
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { TicketCi } from "./store.types.ts";
+import type { CiFigures, CiTotal, CountedRun, RunIsDone } from "./total.types.ts";
 import { runsSince, startedAfter, totalsOf } from "./weigh.ts";
-import type { CiFigures, CountedRun, CiTotal, RunIsDone } from "./total.types.ts";
 
 /**
  * `record` with the runs that `isDone` says nothing reads moved into its total, or `record` itself when there are none. PURE.

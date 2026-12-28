@@ -12,9 +12,10 @@
  * THE CONTROLS ARE THE POINT. A door that refuses everything passes every refusal case, and one that refuses nothing passes every posting
  * case, so each refusal has a posting case beside it that differs by exactly one fact (the patch, the state, the word).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { DOOR, EXIT_MALFORMED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED } from "../door-second-review/second-review-fixture.ts";
 
 test("A11-482: the door names no `product-manager` anywhere, a seat ticket mode does not have", () => {

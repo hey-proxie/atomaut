@@ -1,8 +1,9 @@
 /** What `break-check` was asked. PURE. */
 import { parseArgs } from "node:util";
+
 import { attempt, messageOf } from "../lib/attempt.ts";
-import { parseSize } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { BYTES_PER_GB } from "../ticket-mode/jobserver/budget.ts";
+import { parseSize } from "../ticket-mode/jobserver/budget-arguments.ts";
 import type { Options } from "./index.types.ts";
 
 const DEFAULT_MINUTES = 5;

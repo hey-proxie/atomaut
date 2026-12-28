@@ -1,20 +1,21 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import { withAnswer } from "../../decisions/answer-decision.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { doorRefusedCopy } from "../standoff/pool-standoff-fixture.ts";
-import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
+import { decisionsOf } from "../../decisions/ticket-decisions.ts";
 import { recordAnswer } from "../../queue/queue-answer.ts";
+import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../../queue/queue-transitions.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
-import { decisionsOf } from "../../decisions/ticket-decisions.ts";
-import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
+import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { doorRefusedCopy } from "../standoff/pool-standoff-fixture.ts";
 import type { BlockedRunGiven } from "./pool-rereview-decisions.types.ts";
-import { withoutKeys } from "../../../lib/values/without-keys.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -41,14 +42,14 @@ const clock = { ms: 0 };
 async function blockedRun({ described = PLAIN, rounds = 0, tracker, held = true }: BlockedRunGiven = {}) {
   await loadReviewerGate();
   clock.ms = 10 * MINUTE;
-  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms, descriptions: { "NBF-1": described }, ...(tracker === undefined ? {} : { source: tracker }) });
+  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms, descriptions: { "NBF-1": described }, ...(tracker !== undefined && { source: tracker }) });
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(REPO, 1, { head: HEAD, body: BODY, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const queue = fixture.store.get();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
-  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds, ...(held ? { outcome } : {}) }] });
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds, ...(held && { outcome }) }] });
   const pool = fixture.restart({ codeHost: host, reviewer });
   const pull = host.pullAt(url)!;
   const ref = { pr: url, head: HEAD };

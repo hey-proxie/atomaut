@@ -1,6 +1,7 @@
 /** HEY-48: every wording of "has no run on the board" opens a span, and a ticket with a run opens none. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { holderMove } from "../board-view/long-waits.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

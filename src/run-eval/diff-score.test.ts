@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { comparedPath, filesOutside, readDiff, similarity } from "./diff-score.ts";
 
 /** The unified diff of `files`: each path with the changed lines it gets. */

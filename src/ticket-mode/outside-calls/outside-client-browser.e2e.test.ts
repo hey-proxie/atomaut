@@ -14,7 +14,7 @@ registerHooks({
 });`;
 
 test("HEY-272: the outside client loads where node:async_hooks is empty, as in the pages' bundle", () => {
-  const client = new URL("./outside-client.ts", import.meta.url).href;
+  const client = new URL("outside-client.ts", import.meta.url).href;
   const load = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(AS_A_BROWSER)}`, "--input-type=module", "--eval", `await import(${JSON.stringify(client)});`], { encoding: "utf8" });
   assert.equal(load.status, 0, load.stderr);
 });

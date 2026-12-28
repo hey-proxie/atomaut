@@ -1,17 +1,18 @@
 /**
  * HEY-101: the commands of a ticket-only host, run.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { main } from "../service.ts";
 import { defaultServiceDependencies } from "../service.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
-import { numbered, hostFile, withEnvironment } from "./ticket-only-host-commands.test.support.ts";
+import { hostFile, numbered, withEnvironment } from "./ticket-only-host-commands.test.support.ts";
 
 const CHECKOUT = fileURLToPath(new URL("../../..", import.meta.url));
 

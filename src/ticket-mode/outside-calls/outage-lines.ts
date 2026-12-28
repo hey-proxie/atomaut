@@ -5,12 +5,12 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { Level } from "../../lib/text/level-line.types.ts";
-import type { BreakerOutage, BreakerState, OutageLines, OutageSinks, OutageClock, RefusedCall } from "./outage-lines.types.ts";
+import type { BreakerOutage, BreakerState, OutageClock, OutageLines, OutageSinks, RefusedCall } from "./outage-lines.types.ts";
 
 /** How long an outage lasts, from its first failed attempt, before it is an error. */
 export const OUTAGE_ERROR_MS = 10 * 60_000;
 
-const MS_PER_SECOND = 1_000;
+const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 
 const HELD_OFF = "so it is not asked again until";

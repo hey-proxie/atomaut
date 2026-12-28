@@ -2,11 +2,12 @@
  * Whoever writes a pool order cannot know who takes it, so it carries the launch placeholder, which `addressed` fills in at delivery.
  * A directory path under a regular file is refused with ENOTDIR on any host and as any user, as `mkdirSync` reports it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LAUNCH_PLACEHOLDER } from "../../work-gate/vocabulary.ts";
-import { addressed, launchAdvice, engineerRoles } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { test } from "node:test";
+
 import { SPARE_FAMILIES } from "../../pulls/arm-pr-program.ts";
+import { addressed, engineerRoles,launchAdvice } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { LAUNCH_PLACEHOLDER } from "../../work-gate/vocabulary.ts";
 
 /** An order for one Ready row as it is handed to `addressed`: whoever writes it cannot know who takes it, so it carries the placeholder. */
 const readyRowOrder = { prompt: `Ready row #9001 is unclaimed: t. Claim it and build it there. ${LAUNCH_PLACEHOLDER}` };

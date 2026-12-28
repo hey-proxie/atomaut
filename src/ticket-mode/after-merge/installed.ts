@@ -1,11 +1,12 @@
 // @ts-check
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { log } from "../pool/pool-state.ts";
-import { hasAcceptanceFile } from "./acceptance-file.ts";
-import { commitsHeld } from "../unrouted-waits/running.ts";
-import type { InstalledReads, Merge, MergedRunEvent, PackageManifestRepository } from "./installed.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import { commitsHeld } from "../unrouted-waits/running.ts";
+import { hasAcceptanceFile } from "./acceptance-file.ts";
+import type { InstalledReads, Merge, MergedRunEvent, PackageManifestRepository } from "./installed.types.ts";
 export { hasAcceptanceFile } from "./acceptance-file.ts";
 
 
@@ -20,7 +21,7 @@ const PULL = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/\d+$/;
  */
 export const mergesIn = (events: readonly RunEvent[] = []): Merge[] => events
   .filter((event): event is MergedRunEvent => event.kind === "merged")
-  .map((event) => ({ url: event.url, at: event.at, ...(typeof event.commit === "string" ? { commit: event.commit } : {}) }));
+  .map((event) => ({ url: event.url, at: event.at, ...((typeof event.commit === "string") && { commit: event.commit }) }));
 
 /**
  * Whether ticket `key`'s change is in a release installed on this host. A verifier run sent at merge would look at the old build.

@@ -3,9 +3,10 @@
  * @module
  */
 import { dirname } from "node:path";
+
+import { unitEnvironment } from "../../install/service/unit-environment.ts";
 import { portHolder } from "../../install/terminal-holder/holder.ts";
 import type { PortHolder } from "../../install/terminal-holder/index.types.ts";
-import { unitEnvironment } from "../../install/service/unit-environment.ts";
 import { TERMINAL_UNIT } from "./items.ts";
 import type { DownUnit } from "./items.types.ts";
 import type { OwnUnit, Shown, UnitsDownSeams } from "./own-host.types.ts";
@@ -27,7 +28,7 @@ export async function failedUnits(seams: UnitsDownSeams): Promise<OwnUnit[]> {
   const prefixes = [...OURS, seams.prefix].filter((prefix) => prefix !== "");
   const ours = shown.split(/\n\n+/).map(propertiesOf).filter((unit) => isOurFailed(unit, prefixes, seams.installedDir));
   const timed = await timedUnits(seams, ours);
-  return ours.filter((unit) => isEnabled(unit) || timed.has(unit.Id)).map((unit) => ({ ...ownUnitOf(unit), ...(timed.has(unit.Id) ? { timer: true as const } : {}) }));
+  return ours.filter((unit) => isEnabled(unit) || timed.has(unit.Id)).map((unit) => ({ ...ownUnitOf(unit), ...(timed.has(unit.Id) && { timer: true as const }) }));
 }
 
 const isEnabled = ({ UnitFileState = "" }: Shown): boolean => ENABLED.has(UnitFileState);
@@ -82,5 +83,5 @@ function portOf(path: string, seams: UnitsDownSeams): number | null {
 function heldBy(holder: PortHolder, uid: number): Pick<DownUnit, "holder" | "pid"> {
   const { unit, pid } = holder;
   const isOurs = holder.uid === uid && pid !== null && (unit === null || holder.isUserUnit);
-  return { ...(unit === null ? {} : { holder: unit }), ...(isOurs ? { pid } : {}) };
+  return { ...(unit !== null && { holder: unit }), ...(isOurs && { pid }) };
 }

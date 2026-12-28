@@ -1,12 +1,13 @@
 /** HEY-244: the waiter and holder records against real processes and the kernel's lock. */
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess,spawn } from "node:child_process";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { holdersIn, waitersIn, WAITING_PREFIX } from "../../suite-slots/suite-slot-record.ts";
-import { runUnderSlot, SLOT_ENV, SLOT_DIR_ENV, waitReport } from "../../suite-slots/suite-slots-program.ts";
+import { runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, waitReport } from "../../suite-slots/suite-slots-program.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 const scratch = temporaryDirectoryForFile("suite-waiting-");

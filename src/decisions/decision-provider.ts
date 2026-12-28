@@ -6,12 +6,13 @@
  */
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
+
+import { OUTCOME_ASKED } from "../decision-provider/decision-log-reading.ts";
 import { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "../host/host-config.ts";
+import { projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
 import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE } from "../routes/triage-provider.ts";
 import type { ProviderQuestion } from "../routes/triage-provider.types.ts";
-import { OUTCOME_ASKED } from "../decision-provider/decision-log-reading.ts";
-import type { WithEnvironment, AnswerCall, DecideCall, DecisionDependencies, Decision, Environment, Floors, JsonFile, Question, Switches, WarningSink, Answer, SwitchesReading, ErrorWithCode, LoggedCall, DecisionRequest, WriteIfAskedCall, SettleCall, ReadAnswer, RawAnswer, OutcomeCall, Diagnostic } from "./decision-provider.types.ts";
+import type { Answer, AnswerCall, DecideCall, Decision, DecisionDependencies, DecisionRequest, Diagnostic,Environment, ErrorWithCode, Floors, JsonFile, LoggedCall, OutcomeCall, Question, RawAnswer, ReadAnswer, SettleCall, Switches, SwitchesReading, WarningSink, WithEnvironment, WriteIfAskedCall } from "./decision-provider.types.ts";
 export { OUTCOME_ASKED } from "../decision-provider/decision-log-reading.ts";
 
 export const DECISION_USES = Object.freeze(["model-routing", "wake-triage", "ci-failure-class", "failure-class-match", "duplicate-row", "review-depth", "spec-review", "orders-verifiable"] as const);
@@ -140,13 +141,13 @@ const PROBABILITY_SLACK = 0.05;
  */
 const logged = ({ decision, state, dependencies, at }: LoggedCall) => ({
   use: decision.use,
-  ...(dependencies.id === undefined ? {} : { id: dependencies.id }),
+  ...(dependencies.id !== undefined && { id: dependencies.id }),
   fields: Object.keys(state),
   questions: Object.keys(decision.answers),
   answers: decision.answers,
   via: decision.via,
   fellBack: decision.fellBack,
-  ...(decision.reason === undefined ? {} : { reason: decision.reason }),
+  ...(decision.reason !== undefined && { reason: decision.reason }),
   outcome: OUTCOME_ASKED,
   at,
 });
@@ -411,5 +412,5 @@ function writeLine(path: string, line: object, diagnostic: Diagnostic): void {
  */
 export function recordOutcome(use: DecisionUse, id: string, { outcome, deps: dependencies, reason }: OutcomeCall): void {
   if (dependencies.logPath === undefined) return;
-  writeLine(dependencies.logPath, { use, id, outcome, ...(reason === undefined ? {} : { reason }), at: (dependencies.now ?? Date.now)() }, dependencies.diagnostic ?? printDiagnostic);
+  writeLine(dependencies.logPath, { use, id, outcome, ...(reason !== undefined && { reason }), at: (dependencies.now ?? Date.now)() }, dependencies.diagnostic ?? printDiagnostic);
 }

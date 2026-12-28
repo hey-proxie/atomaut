@@ -1,8 +1,9 @@
 /** The host alerts' two live reads that are about a real program: journalctl's exit codes, and git over a checkout that is no repository. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { liveHostAlertReads, softLockupInJournal } from "./host-alerts.ts";
 
@@ -16,7 +17,7 @@ function journalctl(stdout: string, code: number, stderr = ""): NodeJS.ProcessEn
 }
 
 test("A11-279: the kernel log read answers the first soft lockup's time, none when journalctl finds no line, and an error when it fails", async () => {
-  assert.equal(await softLockupInJournal(journalctl("1792941622.5 agents kernel: watchdog: BUG: soft lockup - CPU#8 stuck for 26s!\n", 0)), 1792941622500);
+  assert.equal(await softLockupInJournal(journalctl("1792941622.5 agents kernel: watchdog: BUG: soft lockup - CPU#8 stuck for 26s!\n", 0)), 1_792_941_622_500);
   assert.equal(await softLockupInJournal(journalctl("", 1)), undefined, "journalctl exits 1 with nothing printed when no entry matches");
   await assert.rejects(softLockupInJournal(journalctl("", 1, "Failed to open journal")), "an exit 1 that says something is a failure, not 'none'");
   await assert.rejects(softLockupInJournal(journalctl("", 2)));

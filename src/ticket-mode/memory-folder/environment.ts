@@ -2,6 +2,7 @@
  * The variables that give a session its memory folder (HEY-487): the folder, the `TMPDIR` whose small folders go to it, and the preload in `NODE_OPTIONS`.
  */
 import { join } from "node:path";
+
 import type { MemorySessionGiven } from "./environment.types.ts";
 
 /** The session's memory folder. */

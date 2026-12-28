@@ -1,6 +1,7 @@
 /** HEY-291: a lease is listed as holding too little only when every condition holds */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { smallLeases } from "./elastic.ts";
 import type { SeenOptions, SmallSeen } from "./elastic.types.ts";

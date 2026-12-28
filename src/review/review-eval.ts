@@ -22,12 +22,13 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decisionsOf } from "../ticket-mode/decisions/ticket-decisions.ts";
-import { contractOf } from "../ticket-mode/brief-text/done-when.ts";
+
 import { homeProjectDeclaration } from "../project/project-config.ts";
+import { contractOf } from "../ticket-mode/brief-text/done-when.ts";
+import { decisionsOf } from "../ticket-mode/decisions/ticket-decisions.ts";
 import type {
-  ClosedRow, EvalDependencies, EvalPr, EvaluateOptions, FixtureCommits, FlagSeams, Label, MainIo, ParsedRequest, Plan, PooledWork, PromptInputs, RecordedCase, RequireAsk, Requirement,
-  ReportRun, ReviewInputs, ReviewRequest, Result, Row, RunIo, ScratchPlace, Score, TextSink, WrittenInputs, WrittenPaths,
+  ClosedRow, EvalDependencies, EvalPr, EvaluateOptions, FixtureCommits, FlagSeams, Label, MainIo, ParsedRequest, Plan, PooledWork, PromptInputs, RecordedCase,   ReportRun, RequireAsk, Requirement,
+Result, ReviewInputs, ReviewRequest, Row, RunIo, Score, ScratchPlace, TextSink, WrittenInputs, WrittenPaths,
 } from "./review-eval.types.ts";
 
 /** Where the recorded pull requests are: `pull-request.md` and `ticket.md`, each opening `# <title>`, `fixture.json` with the two commits, and, where a case is also replayed with one, the `decision.md` the board would write on the ticket. */
@@ -308,7 +309,7 @@ const inputsOf = (pr: EvalPr, dependencies: EvalDependencies): ReviewInputs | nu
 function reviewerWordsFor(pr: EvalPr, { pull, row }: ReviewInputs, { reviewerWords }: EvalDependencies): string {
   if (reviewerWords === undefined) throw new Error("this set needs the reviewer's own words, and the run was given none");
   const decisions = decisionsOf(row.body);
-  return reviewerWords({ number: pr.number, head: pull.headRefOid, doneWhen: contractOf(row.body), ...(decisions === null ? {} : { decisions }) });
+  return reviewerWords({ number: pr.number, head: pull.headRefOid, doneWhen: contractOf(row.body), ...(decisions !== null && { decisions }) });
 }
 
 function scratchOf(pr: EvalPr, workDirectory: string): ScratchPlace {

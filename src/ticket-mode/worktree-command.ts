@@ -1,14 +1,15 @@
 // @ts-check
 import { existsSync } from "node:fs";
-import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
-import type { TicketSettings } from "./settings/index.types.ts";
-import { stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
-import { installDependencies } from "./worktree-ready/install.ts";
+
 import { stepBranchOf } from "./board-view/plan-steps.ts";
-import type { Prepared } from "./worktree-ready/worktree.types.ts";
-import { addWorktree, defaultGit, reuseWorktree, worktreePath } from "./worktree-ready/worktree.ts";
+import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
+import { stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
 import type { CommandResult, MakeWorktreeOptions, Seams, TicketOptions, WorktreeRun } from "./worktree-command.types.ts";
+import { installDependencies } from "./worktree-ready/install.ts";
+import { addWorktree, defaultGit, reuseWorktree, worktreePath } from "./worktree-ready/worktree.ts";
+import type { Prepared } from "./worktree-ready/worktree.types.ts";
 
 /**
  * The variables the pool starts a worker with: its ticket, the ticket's branch, and the host file. The host file has its own name rather than
@@ -68,7 +69,7 @@ async function reportWorktree(run: WorktreeRun): Promise<CommandResult> {
 async function makeInstallReport({ settings, install, git, repository, key, options }: WorktreeRun, branch: string): Promise<CommandResult> {
   const { from } = options;
   const current = settings();
-  const made = await makeWorktree(repository, { settings: current, key, branch, git, ...(from ? { from } : {}) });
+  const made = await makeWorktree(repository, { settings: current, key, branch, git, ...(from && { from }) });
   if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo: repository, branch: from, sha: made.sha });
   const installed = await install(made.path);
   return { code: 0, out: [reportOf(made, branch), ...(installed === null ? [] : [installed])].join("\n") };
@@ -134,5 +135,5 @@ export async function makeWorktree(repository: string, { settings, key, branch, 
       + "If the fix belongs in another repository, write a wrong-repo outcome naming it as owner/repo: the board moves you to a repository it has, or may clone, and otherwise asks a person.");
   }
   const where = { repo: repository, clone, path: worktreePath(settings.worktreeRoot, key, repository), branch };
-  return existsSync(where.path) ? reuseWorktree({ ...where, ...(from ? { from } : {}) }, git) : addWorktree({ ...where, ...(from ? { from } : {}) }, git);
+  return existsSync(where.path) ? reuseWorktree({ ...where, ...(from && { from }) }, git) : addWorktree({ ...where, ...(from && { from }) }, git);
 }

@@ -1,8 +1,9 @@
 /**
  * Every case passes its own declaration, since a read of the host's declaration would answer with the host's trackers.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { rowTracker, trackerNamed } from "./row-tracker.ts";
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
 import { adopterRowKind } from "./work-gate/org-health/milestone-clock-rows.ts";

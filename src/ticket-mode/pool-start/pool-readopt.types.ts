@@ -1,5 +1,5 @@
-import type { poolFixture } from "../pool/pool-fixture.ts";
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
+import type { poolFixture } from "../pool/pool-fixture.ts";
 
 /** Looks up the listed agent whose pane herdr still has, by its run's name. */
 export type AgentLookup = (name: string) => ListedAgent | undefined;

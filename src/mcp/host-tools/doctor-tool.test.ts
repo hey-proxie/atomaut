@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { DoctorLine } from "../../ticket-mode/after-merge/observe.ts";
-import type { BoardClient } from "../board/board-client.types.ts";
 import { CALL_MS } from "../board/board-client.ts";
-import { DOCTOR_READ_MS, doctorTools } from "./doctor-tool.ts";
+import type { BoardClient } from "../board/board-client.types.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { fieldOf } from "../field-of.test.support.ts";
 import type { ReadCall } from "./doctor-tool.test.types.ts";
+import { DOCTOR_READ_MS, doctorTools } from "./doctor-tool.ts";
 
 const LINES: readonly DoctorLine[] = [
   { name: "instance", ok: true, detail: "running", fix: null },

@@ -10,24 +10,25 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { reasonOf } from "../../board-view/run-reason.ts";
-import { herdrName, ticketDirectory } from "../pool.ts";
-import { ticketDirectory as ticketDirectoryFor } from "../../ticket-source/ticket-paths.ts";
+import { learnsFrom, learnsLine } from "../../board-view/ticket-change.ts";
+import { withBoardRecord } from "../../decisions/board-records.ts";
+import { parsePaths } from "../../plan-claims/overlap.ts";
+import { parseStamp, stampedPlan } from "../../plan-claims/plan-stamp.ts";
 import { approve, pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
+import { ticketDirectory as ticketDirectoryFor } from "../../ticket-source/ticket-paths.ts";
 import { descriptionHash, ticketReadOf } from "../../ticket-source/ticket-read.ts";
-import { parseStamp, stampedPlan } from "../../plan-claims/plan-stamp.ts";
-import { parsePaths } from "../../plan-claims/overlap.ts";
-import { learnsFrom, learnsLine } from "../../board-view/ticket-change.ts";
-import { followed, FIT_AND_REPLAY, T11, PLAN_NAME, PLAN_BODY, T09, FIT, attachStamped, queuedBehind, freeTheSlot, editedBehind, clock, blockedByMerged, ANNOUNCEMENT_PULL, plannedWithFindings, NAMES_PULL } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { startedRun, PLANNER, setup, settled, approvedPr, captureStderr, blocks } from "../fixtures/run-setup-fixture.test.support.ts";
-import { endWith, sentBackWords } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
-import { withBoardRecord } from "../../decisions/board-records.ts";
-import assert from "node:assert/strict";
+import { ANNOUNCEMENT_PULL, attachStamped, blockedByMerged, clock, editedBehind, FIT, FIT_AND_REPLAY, followed, freeTheSlot, NAMES_PULL,PLAN_BODY, PLAN_NAME, plannedWithFindings, queuedBehind, T09, T11 } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { approvedPr, blocks,captureStderr, PLANNER, settled, setup, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
+import { endWith, sentBackWords } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { herdrName, ticketDirectory } from "../pool.ts";
 
 /**
  * Plans a run over the blocker findings given, and ends it.

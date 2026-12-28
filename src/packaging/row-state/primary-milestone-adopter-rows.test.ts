@@ -1,15 +1,16 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
-import { createIssue, primaryMilestoneRefusal, primaryMilestoneTitles } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { adopterRowKind, isAdopterFacingDeclared } from "../../work-gate/org-health/milestone-clock-rows.ts";
-import { parseProjectDeclaration } from "../../project/project-config.ts";
-import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import type { CapturedWork, DoraDeclaration, StderrCapture } from "./primary-milestone-adopter-rows.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { parseProjectDeclaration } from "../../project/project-config.ts";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { createIssue, primaryMilestoneRefusal, primaryMilestoneTitles } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
+import { adopterRowKind, isAdopterFacingDeclared } from "../../work-gate/org-health/milestone-clock-rows.ts";
+import type { CapturedWork, DoraDeclaration, StderrCapture } from "./primary-milestone-adopter-rows.types.ts";
+import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
 
 afterEach(() => forgetActivation());
 

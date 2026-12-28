@@ -1,12 +1,14 @@
 /**
  * A page check reads the build, not the source, so it refuses before anything starts when `dist/` is missing, and says which command makes it.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess,spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser } from "playwright-core";
+
+import { type Browser,chromium } from "playwright-core";
+
 import type { Site, TextReader } from "./site.types.ts";
 
 /** The package's directory, `ui/`. */
@@ -16,7 +18,7 @@ const STARTUP_MS = 30_000;
 /** Under the 30 seconds a test has (`testTimeout` in `rstest.config.ts`), so a page wait fails first, with Playwright's message, which names the selector or the address. */
 const PAGE_WAIT_MS = 20_000;
 const POLL_MS = 100;
-const STOP_MS = 5_000;
+const STOP_MS = 5000;
 const MS_PER_SECOND = 1000;
 
 /** Serves `dist/` with `astro preview` on a free port. REFUSES, before it starts anything, when there is no build. */

@@ -1,16 +1,17 @@
 /**
  * HEY-429: the `/tmp` prune finishes the directories the board's sweep set aside, and states the level of what it reports. It imports nothing of the janitor's shared fixture, which needs the repository's history.
  */
-import { test } from "node:test";
-import type { ModeStep } from "./aged-family.types.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { formatAppliedReport, pruneTemporary } from "../../prune-tmp-program.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
+import type { ModeStep } from "./aged-family.types.ts";
 
 const ME = process.getuid?.() ?? 0;
 const HOUR_MS = 3_600_000;

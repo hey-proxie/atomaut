@@ -1,12 +1,14 @@
 /**
  * #4620 against real git: a dirty tree is salvaged to a ref that is read back, and only then removed.
  */
+import { addTree, buildPrimary, commitFile, git, QUIET, sha } from "./prune-worktrees-e2e-fixture.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { formatAppliedReport, pruneWorktrees, SALVAGE_REF_PREFIX } from "../prune-worktrees-program.ts";
-import { addTree, buildPrimary, commitFile, git, QUIET, sha } from "./prune-worktrees-e2e-fixture.ts";
 import type { AtRemoval, RemovalGitArgument } from "./prune-worktrees-salvage.types.ts";
 
 const NOBODY_CLAIMS = () => ({ refused: false as const });

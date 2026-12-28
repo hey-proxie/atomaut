@@ -1,10 +1,11 @@
 /** HEY-141: `/proc/meminfo` is parsed, the runs' cgroup is read where a test names it, and a run is called by its key */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { liveMemorySeams, parseMeminfo, RUNS_CGROUP_ENV } from "./reading.ts";
 import { runLabel } from "./words.ts";
 
@@ -31,7 +32,7 @@ function host(scopes: Readonly<Record<string, string | null>>, meminfo: string =
 }
 
 test("HEY-141: the host's figures are read from meminfo, in bytes", () => {
-  assert.deepEqual(parseMeminfo(MEMINFO), { totalBytes: 31457280 * 1024, availableBytes: 11953766 * 1024, swapTotalBytes: 8388608 * 1024, swapFreeBytes: 8283750 * 1024 });
+  assert.deepEqual(parseMeminfo(MEMINFO), { totalBytes: 31_457_280 * 1024, availableBytes: 11_953_766 * 1024, swapTotalBytes: 8_388_608 * 1024, swapFreeBytes: 8_283_750 * 1024 });
   for (const line of ["MemTotal", "MemAvailable", "SwapTotal", "SwapFree"]) assert.equal(parseMeminfo(MEMINFO.replace(line, () => `No${line}`)), null, line);
 });
 

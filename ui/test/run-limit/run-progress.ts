@@ -1,7 +1,9 @@
 /** What a `ui:test` run is doing right now, kept from the reporter's events, and the summary printed when the run is stopped at its limit. */
 import { relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+
 import type { TestCaseInfo, TestFileResult, TestResult } from "@rstest/core";
+
 import { UI_ROOT } from "../site.ts";
 import type { FailureGroup, InFile, RunningTest } from "./run-progress.types.ts";
 

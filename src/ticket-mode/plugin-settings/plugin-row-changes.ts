@@ -1,5 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { CheckNote, LineLog, PluginRows, RowChanges, Said } from "./plugin-row-changes.types.ts";
 
 /** The file, in the board's state folder, that keeps the failing rows the board has said. */

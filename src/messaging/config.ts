@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
+
 import { folderOf, settingsRootOf } from "../lib/state-files/settings-root.ts";
 import type { DeclaredFolders } from "../lib/state-files/settings-root.types.ts";
 import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
@@ -8,7 +9,7 @@ import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/setting
 export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 export type { MessagingOff, MessagingOn, MessagingSite } from "./config.types.ts";
 import { blockSettings, defaultCatalog, pluginNamed, pluginsOfConcern } from "../plugins/registry.ts";
-import type { KeyContext, MessagingOff, MessagingOn, MessagingSite, ParseOptions, Place, ConfigReadOptions, HostMessagingOptions, MessagingRootOptions, MessagingSiteOptions, ReadMessagingOptions, RefusalOptions, SecretAnchor, SummaryConfig, TicketSetsOptions, UnknownKeysCheck } from "./config.types.ts";
+import type { ConfigReadOptions, HostMessagingOptions, KeyContext, MessagingOff, MessagingOn, MessagingRootOptions, MessagingSite, MessagingSiteOptions, ParseOptions, Place, ReadMessagingOptions, RefusalOptions, SecretAnchor, SummaryConfig, TicketSetsOptions, UnknownKeysCheck } from "./config.types.ts";
 
 /**
  * This module is a leaf: it imports nothing from the tool, so it states its own refusal and its own read rather than using `ProjectDeclarationRefusal`.

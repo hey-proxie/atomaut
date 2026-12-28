@@ -1,6 +1,7 @@
 /** HEY-19: running onboard's herdr step on a scratch machine is let through for a worker and a verifier run. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { toolVerdict } from "../hook.ts";
 
 /** A ticket's worker and the board's own verifier run, which the hook holds as a writer run. */

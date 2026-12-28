@@ -7,9 +7,9 @@
 import type { Ticket } from "../ticket-source/source.ts";
 import { coveredBy } from "./covering.ts";
 import type { Covering, SayLine, Tracker } from "./covering.types.ts";
+import type { Text } from "./descent/subject.types.ts";
 import { doesJoin, tokensOf, weightsOf } from "./held.ts";
 import type { Likeness } from "./held.types.ts";
-import type { Text } from "./descent/subject.types.ts";
 import type { Commenting, Compared, Found } from "./same-defect.types.ts";
 
 /** What an open ticket's title and a finding's must have in common. No title of the 51 a host held on 2026-12-17 covers another, but within the one known group (`same-defect.test.ts`): raise it if one ever does, never lower it. */

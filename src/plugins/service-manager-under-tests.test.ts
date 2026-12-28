@@ -1,12 +1,13 @@
 /** HEY-373: in a test run, what `launchctl` and `systemctl` may be asked. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { accountMemoryBase } from "../ticket-mode/memory-folder/place.ts";
 import { BASE_ENV, RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
 import { TEST_GH_GUARD_ENV } from "../test-host/test-run-markers.ts";
+import { accountMemoryBase } from "../ticket-mode/memory-folder/place.ts";
 import { assertServiceManagerAllowed, refuseServiceManager, SERVICE_UNITS_ENV } from "./service-manager-under-tests.ts";
 import type { ServiceManagerAsk } from "./service-manager-under-tests.types.ts";
 

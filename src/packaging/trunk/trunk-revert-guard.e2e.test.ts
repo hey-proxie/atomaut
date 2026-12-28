@@ -22,19 +22,21 @@
  * A red run whose only failed job is `trunkGate` is this merge's own, since `trunkRecheck` records `pass` for that job: a question about this merge's own two parents cannot be inherited.
  * Reverting one `cwd` changes nothing a type or lint check sees, so only a check on the text can catch it; a spawn on the real checkout would fetch into the shared `.git`, and the flag-refusal spawns are pinned too, because a statement's position is the property nothing else notices moving.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { after,test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { buildSandbox } from "@hey-proxie/toolchain/lib/sandbox-exhaustion";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import {
-  mergeParents, deletedPaths, EXIT,
-} from "../../trunk/trunk-revert-guard.ts";
-import { thrownBy } from "../../lib/processes/thrown-by.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { thrownBy } from "../../lib/processes/thrown-by.ts";
+import {
+deletedPaths, EXIT,
+  mergeParents, } from "../../trunk/trunk-revert-guard.ts";
 import type { ScriptFailure, ScriptOutput, ScriptRun, ScriptRunner } from "./trunk-revert-guard.e2e.types.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../commands/trunk/trunk-revert-guard-cli.ts", import.meta.url));

@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { boardClientOf } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";

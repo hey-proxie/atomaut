@@ -11,21 +11,22 @@
  * hand-written second fixture: `item-add` puts it on the board, `moveStatus` sets the Status, and
  * `gh issue edit --add-label` adds to the labels it already had.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { boardArgvRefusal, boardFromArgv, createIssue, ensureLabelsOn, moveTrackerStatus } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { boardRow } from "../../row-file.ts";
-import { unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals.ts";
+import { afterEach, test } from "node:test";
+
 import { PROJECT_NUMBER } from "../../board/board-snapshot-scope.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
-import { REPO } from "../../project/project-identity.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow as worldRow, type FakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { CapturedWork } from "./row-file-roadmap.types.ts";
+import { type FakeRow,fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { boardRow } from "../../row-file.ts";
+import { boardArgvRefusal, boardFromArgv, createIssue, ensureLabelsOn, moveTrackerStatus } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals.ts";
+import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { BoardSnapshot, Captured, FakeGitHubOptions, FakeRowOptions, ItemAdd, LabelEdit, RedirectedStreams, RepositoryOnly, RepositoryScope } from "./row-file-board.types.ts";
+import type { CapturedWork } from "./row-file-roadmap.types.ts";
 
 afterEach(() => forgetActivation());
 

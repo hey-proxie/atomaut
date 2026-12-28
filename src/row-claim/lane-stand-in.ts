@@ -1,5 +1,6 @@
 // @ts-check
 import { existsSync, readFileSync } from "node:fs";
+
 import { stateEntryPath } from "../host/host-config.ts";
 import type { LaneStandIn } from "./index.types.ts";
 import type { StandInQuery } from "./lane-stand-in.types.ts";

@@ -1,6 +1,7 @@
 // @ts-check
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { Entries, Held, LastKnown, LastKnownOptions, Remembered } from "./last-known.types.ts";
 
 /** The most paths kept for one connection, oldest dropped first. */
@@ -8,7 +9,7 @@ export const MOST_PATHS = 16;
 /** A saved answer that did not change is written again only when the file's copy is this old, so a poll every 5s does not rewrite the file every time. */
 export const REWRITE_AFTER_MS = 60_000;
 /** The fewest milliseconds between two writes of one connection's file: the queue is polled every 5s and changes with every run. A change inside the gap is written when it ends. */
-export const WRITE_GAP_MS = 5_000;
+export const WRITE_GAP_MS = 5000;
 
 const CONNECTION_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 

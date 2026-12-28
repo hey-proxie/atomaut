@@ -1,16 +1,17 @@
 /**
  * The scheduled reading's default runner, against real git.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { AFTER_R1, body, R1, recorder,row, SCRIPT } from "./scheduled-reading.test.support.ts";
 import { takeDueReading } from "./scheduled-reading.ts";
 import type { RootCheck, ValuedResult } from "./scheduled-reading.types.ts";
-import { SCRIPT, R1, AFTER_R1, body, row, recorder } from "./scheduled-reading.test.support.ts";
 
 test("the default runner against real git: a repository with one linked worktree counts 2, the same as `git worktree list | wc -l`", async () => {
   await inTemporaryRoot(async (root) => {

@@ -1,6 +1,7 @@
 /** HEY-274: the board is the main cause of a stall from half of the disk's writes, or of the CPU used, over the last half minute */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { CAUSE_BYTES_PER_SECOND, causedBy, SHARE_WINDOW_MS, ShareWindow } from "./share.ts";
 import type { BoardShare } from "./share.types.ts";
@@ -36,13 +37,13 @@ test("the share is of what was done since the oldest look of the last half minut
 test("writes counted for the board before they reach the disk are no more than all of it", () => {
   const window = new ShareWindow();
   window.add(written(0, 0, 0));
-  assert.equal(window.add(written(5_000, 40 * MB, 10 * MB))?.disk?.ofWrites, 1);
+  assert.equal(window.add(written(5000, 40 * MB, 10 * MB))?.disk?.ofWrites, 1);
 });
 
 test("counters that cannot be read give no share of their own, and leave the other", () => {
   const window = new ShareWindow();
   window.add({ at: 0, disk: null, threadsWritten: null, cpu: { boardUsec: 0, hostUsec: 0 } });
-  assert.deepEqual(window.add({ at: 5_000, disk: null, threadsWritten: null, cpu: { boardUsec: 30, hostUsec: 40 } }), { disk: null, cpu: 0.75 });
+  assert.deepEqual(window.add({ at: 5000, disk: null, threadsWritten: null, cpu: { boardUsec: 30, hostUsec: 40 } }), { disk: null, cpu: 0.75 });
 });
 
 test("a look that comes late, as a held board's does, is compared with the one before it", () => {

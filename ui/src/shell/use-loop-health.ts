@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { send } from "../api/request.ts";
+
 import { receivedFigures } from "../../../src/ticket-mode/instance-health/received-figures.ts";
-import type { ViewConnection } from "../api/types.ts";
+import { send } from "../api/request.ts";
 import type { Fetch } from "../api/request.types.ts";
+import type { ViewConnection } from "../api/types.ts";
 import type { LoopHealth } from "./loop-line.types.ts";
 import type { HealthAnswer, PendingRead, ReadParts, SetLoopHealth, StopLoopPolling } from "./use-loop-health.types.ts";
 
@@ -49,7 +50,7 @@ function onePendingRead({ connection, fetch, reading, setHealth }: ReadParts): P
 async function fetchHealth(connection: ViewConnection | null, fetch: Fetch, signal: AbortSignal): Promise<LoopHealth> {
   const call = { method: "GET", path: "/api/health", signal } as const;
   const [instance, page] = await Promise.all([send<HealthAnswer>({ connection, fetch }, call), send<HealthAnswer>({ connection, fetch, atRoot: true }, call)]);
-  return { ...(instance.ok ? shownOf(instance.data) : {}), ...(page.ok && page.data.loop?.page ? { page: page.data.loop.page } : {}) };
+  return { ...(instance.ok && shownOf(instance.data)), ...(page.ok && page.data.loop?.page && { page: page.data.loop.page }) };
 }
 
 /** What the instance's `answer` gives the line: each part it has, and none for one it has not worked out yet, which it writes as null and an older instance leaves out: the filter leaves both out. PURE. */

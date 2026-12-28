@@ -1,5 +1,5 @@
-import type { cutFigures } from "./row-figures.ts";
 import type { Split } from "./index.types.ts";
+import type { cutFigures } from "./row-figures.ts";
 
 /** The options of a dollar figure: whether it is a floor, a lower bound. */
 export type DollarsOptions = { floor?: boolean; };

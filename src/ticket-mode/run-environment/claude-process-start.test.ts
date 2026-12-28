@@ -1,6 +1,7 @@
 /** HEY-182: when a pane's Claude process started, from `/proc/<pid>/stat` and `/proc/stat`'s `btime`, so work of an earlier process is not read as live. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { claudeStartedAt, livePaneClaudeStart } from "./claude-process-start.ts";
 
 /** A real-shaped `/proc/<pid>/stat` line whose command name holds spaces and parentheses, and whose start time is `started` ticks after boot (field 22). */

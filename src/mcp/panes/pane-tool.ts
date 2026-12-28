@@ -1,8 +1,7 @@
 // @ts-check
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "../../ticket-mode/pane-screen/pane-lines.ts";
-import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalPositive, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
+import type { PaneRead } from "../../ticket-mode/pane-screen/pane-route.types.ts";
 import { entryOf, readPane, readQueue } from "../board/board-reads.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "../cap.ts";
@@ -10,7 +9,8 @@ import type { TrimmableList } from "../cap.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { readTool } from "../read-tools.ts";
 import type { ReadDependencies } from "../read-tools.types.ts";
-import type { PaneRead } from "../../ticket-mode/pane-screen/pane-route.types.ts";
+import { DETAIL_SCHEMA, isDetailWanted,KEY_SCHEMA, keyArgument, objectSchema, optionalPositive } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
 
 /** The most characters of one pane line the concise answer shows. */
 const LINE_CHARS = 240;

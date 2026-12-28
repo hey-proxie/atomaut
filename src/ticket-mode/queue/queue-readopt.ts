@@ -1,13 +1,13 @@
 // @ts-check
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
-import { find, replace, retry } from "./queue-entries-and-outcomes.ts";
-import type { Entry, Outcome, Queue } from "./queue-entries-and-outcomes.ts";
-import { requeueStopped } from "./queue-pins.ts";
 import { FAILED_RETRY, isFallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
+import type { Entry, Outcome, Queue } from "./queue-entries-and-outcomes.ts";
+import { find, replace, retry } from "./queue-entries-and-outcomes.ts";
+import { requeueStopped } from "./queue-pins.ts";
+import type { AdoptedPane, CrashedEntry,LostRequeue } from "./queue-readopt.types.ts";
 import { finish, markRunning } from "./queue-transitions.ts";
 import { logEvent } from "./run-log.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { LostRequeue, AdoptedPane, CrashedEntry } from "./queue-readopt.types.ts";
 
 /** How a run is ended when its herdr workspace is gone after a restart. */
 export const LOST_IN_RESTART: Outcome = { kind: "crashed", reason: "lost in a restart: its herdr workspace is gone" };
@@ -83,7 +83,7 @@ export const isAgentNotOpened = (entry: Entry): boolean => entry.phase === "star
 export function requeueStarting(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined || !isAgentNotOpened(entry)) return queue;
-  const record = { ...(entry.lostInRestart === undefined ? {} : { lostInRestart: { at: now } }), ...freshAgentAgain(entry, now) };
+  const record = { ...(entry.lostInRestart !== undefined && { lostInRestart: { at: now } }), ...freshAgentAgain(entry, now) };
   return requeueStopped(queue, key, { now: now, why: "restart", record, drops: startRecords(entry) });
 }
 
@@ -118,7 +118,7 @@ export const doesRequeueOnSecondLoss = (entry: Entry): boolean =>
 /** The `ended` queue with the run `lost` names queued again at the front, marked lost at its time, with the fallbacks it keeps. PURE. */
 function requeueLost(ended: Queue, lost: LostRequeue): Queue {
   const { key, now, why, fallbacks } = lost;
-  const queued = replace(retry(ended, key, { now, why }), key, (entry) => (entry.phase === "queued" ? { ...entry, ...(fallbacks === undefined ? {} : { fallbacks }), lostInRestart: { at: now }, interruptedAt: now } : entry));
+  const queued = replace(retry(ended, key, { now, why }), key, (entry) => (entry.phase === "queued" ? { ...entry, ...(fallbacks !== undefined && { fallbacks }), lostInRestart: { at: now }, interruptedAt: now } : entry));
   return toFront(queued, key, now);
 }
 

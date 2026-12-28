@@ -1,25 +1,25 @@
 /**
  * The run of `host:check` and `host:install`: the flags each mode reads, the refusals for a ticket-only host or an unattended run without install, the `--fix` repairs, and the `--json` report the gate reads.
  */
+import { homeHostConfig, hostConfigPath } from "../host/host-config.ts";
+import { kernelFindings } from "../host-kernel-program.ts";
+import { TOOL_ROOT } from "../install/paths.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { activateCodeHost } from "../plugins/activate-host.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
+import { hostIdentityInstall, hostNotes, reviewerDoorInstall, tickAppRoleSilent, tickRerenderGhWrapper, toolVersionNotes } from "./gh-wrapper-and-notes.ts";
+import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check-report.ts";
+import type { FixRun, SystemdAsked } from "./host-check-run.types.ts";
+import { wrapperOf } from "./host-drift-findings-and-notes.ts";
+import { readToolVersionAgreement, systemdUserAvailable, toolVersionFindings } from "./host-drift-findings-and-notes.ts";
+import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";
+import { hostUnitDrift } from "./installed-unit-drift.ts";
 import { rowReviewSkillInstall } from "./row-review-skill.ts";
+import { persistentSeatDrift, sessionModelDrift } from "./session-and-seat-drift.ts";
+import { ticketOnlyHostLine } from "./ticket-only-host-line.ts";
 import { hostInstallUnattended, hostUnitsInstallWithNode } from "./unit-install-passes.ts";
 import { projectUnitsDirectoryOf } from "./unit-writes.ts";
-import { hostUnitDrift } from "./installed-unit-drift.ts";
-import { persistentSeatDrift, sessionModelDrift } from "./session-and-seat-drift.ts";
-import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check-report.ts";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-import { kernelFindings } from "../host-kernel-program.ts";
-import { homeHostConfig, hostConfigPath } from "../host/host-config.ts";
-import { TOOL_ROOT } from "../install/paths.ts";
-import { wrapperOf } from "./host-drift-findings-and-notes.ts";
 import { wrapperToolRefusal } from "./wrapper-tool-rule.ts";
-import { ticketOnlyHostLine } from "./ticket-only-host-line.ts";
-import { activateCodeHost } from "../plugins/activate-host.ts";
-import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";
-import { hostIdentityInstall, hostNotes, reviewerDoorInstall, tickAppRoleSilent, tickRerenderGhWrapper, toolVersionNotes } from "./gh-wrapper-and-notes.ts";
-import { readToolVersionAgreement, systemdUserAvailable, toolVersionFindings } from "./host-drift-findings-and-notes.ts";
-import type { FixRun, SystemdAsked } from "./host-check-run.types.ts";
 
 export async function main(entry: string) {
   refuseUnknownFlags(["--install", "--json", "--allow-no-apps", "--unattended", "--fix", "--dry-run", "--help"], { entry, command: "pnpm run host:check" });

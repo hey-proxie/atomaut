@@ -7,7 +7,7 @@
  * to have the rest of that most on its way back, and one CPU token. So a start does not take the memory a spike has just given back and will take again.
  */
 import type { ServiceSample } from "./sample.types.ts";
-import type { WatchSample, BytesAt, ServiceLease } from "./services.types.ts";
+import type { BytesAt, ServiceLease,WatchSample } from "./services.types.ts";
 
 export const SERVICE_WINDOW_MS = 10 * 60_000;
 export const HEAVY_SERVICE_BYTES = 1024 ** 3;

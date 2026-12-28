@@ -1,8 +1,9 @@
 /** HEY-534: what the last update could not install is listed on the board of the store host. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../../monitoring/install-program.ts";
 import { PROBLEMS_FILE } from "../../monitoring/project-dashboards/problem-record.ts";

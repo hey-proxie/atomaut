@@ -1,20 +1,21 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runStatus, workingNote } from "../board-view/pull-status-and-notes.ts";
-import { herdrName } from "../pool/pool.ts";
-import { resultComment } from "./pool-outcome.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { NOT_COMPLETED_NOTE } from "./pool-settle.ts";
-import { logOf } from "../queue/run-log.ts";
-import { WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { test } from "node:test";
+
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { CapturedAct } from "./pool-settled-drop.types.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { runStatus, workingNote } from "../board-view/pull-status-and-notes.ts";
+import { WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
+import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { logOf } from "../queue/run-log.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { resultComment } from "./pool-outcome.ts";
+import { NOT_COMPLETED_NOTE } from "./pool-settle.ts";
 import type { NoCompleteOptions } from "./pool-settle-no-complete.types.ts";
+import type { CapturedAct } from "./pool-settled-drop.types.ts";
 import type { Restore } from "./pool-settled-drop.types.ts";
 import { poolWorkSettled } from "./pool-settled-fixture.ts";
 

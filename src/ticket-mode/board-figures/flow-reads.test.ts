@@ -4,21 +4,22 @@ import { existsSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync }
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { LIMITS_FILE } from "../claude-limits/status-line.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { queueOf, statusText } from "../claude-limits/reading.test.support.ts";
-import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { LIMITS_FILE } from "../claude-limits/status-line.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { keepAnswer } from "../retro-figures/kept-answers.ts";
 import { retroEventsPath } from "../retro-figures/record.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
-import { flowFigures } from "./flow-figures.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { answerOf, valuesOf } from "./flow-figures.test.support.ts";
-import { allFlowReadsSettled, flowReadsOf, flowReadsSettled } from "./flow-reads.ts";
+import { flowFigures } from "./flow-figures.ts";
 import type { ClockedRead, PartRead, TestClock } from "./flow-figures.types.ts";
+import { allFlowReadsSettled, flowReadsOf, flowReadsSettled } from "./flow-reads.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-12-27T12:00:00Z");

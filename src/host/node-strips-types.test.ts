@@ -1,6 +1,7 @@
 /** The `node` binaries that a unit's `Exec*` lines name, which `missing-program-findings.ts` checks are installed. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { unitNodeBinaries } from "./node-strips-types.ts";
 
 test("unitNodeBinaries reads node from any Exec line, expands %h, and leaves bash and pnpm to the PATH node", () => {

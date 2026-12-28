@@ -1,12 +1,13 @@
 /**
  * The temp root is resolved with realpath, because on macOS `tmpdir()` is a symlink that the scripts resolve before naming the checkout they refused.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync as mkdirOnDisk, realpathSync, writeFileSync as writeOnDisk } from "node:fs";
 import { join as joinPath } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath as pathOf } from "node:url";
+
 import { POLICY_LAUNCH_REASON_ENV } from "../../board/board-snapshot-scope.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

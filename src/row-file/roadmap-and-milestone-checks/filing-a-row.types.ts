@@ -1,12 +1,12 @@
+import type { loadLanes } from "../../ownership/lane-ownership.ts";
 import type { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import type { rowTracker } from "../../row-tracker.ts";
-import type { loadLanes } from "../../ownership/lane-ownership.ts";
 import type { BlastVerdict } from "../../trunk/blast-radius.types.ts";
 import type { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
-import type { TrackerDeclaration } from "./index.types.ts";
 import type { fetchIssueBoardStatus, roadmapFieldOf, roadmapItemsOf } from "../title-kind-and-label-refusals.ts";
 import type { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";
+import type { TrackerDeclaration } from "./index.types.ts";
 import type { RoadmapSet } from "./roadmap-value.types.ts";
 
 /** The seams `createIssue` is given: each one not given is the real one. */

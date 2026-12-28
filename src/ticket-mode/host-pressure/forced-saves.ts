@@ -7,13 +7,14 @@
  */
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { runLabel } from "../host-memory/words.ts";
-import { IO_FULL_MARK } from "./io-full-mark.ts";
 import type { Counted, ForcedSaveSeams, ForcedSavesRead, KeptScan, ProcessLook, ProgramThreads, Scan, ThreadRead, Waiter } from "./forced-saves.types.ts";
-import type { Sample } from "./sample.types.ts";
+import { IO_FULL_MARK } from "./io-full-mark.ts";
 import { SAMPLE_MS } from "./sample.ts";
+import type { Sample } from "./sample.types.ts";
 
 /** How far back the scans are kept: 12 looks, one minute. */
 const KEPT_MS = 12 * SAMPLE_MS;

@@ -5,8 +5,8 @@
  * It applies to a run's first start only, while its ticket has no priority: a priority somebody set is their choice, and a round or a step is work already begun.
  */
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logOf } from "../queue/run-log.ts";
 import { runOf } from "../queue/queue-transitions.ts";
+import { logOf } from "../queue/run-log.ts";
 import { priorityRank, startKindOf } from "../start-order/order.ts";
 
 const NO_PRIORITY = priorityRank(0);

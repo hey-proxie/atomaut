@@ -8,6 +8,7 @@
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { stateEntryPath } from "../host/host-config.ts";
 import { worktreeOwner } from "./worktree-owner-file.ts";
 import type { DetachedTree, NoOwner, RemovalLogDependencies, RemovalRecord } from "./worktree-removal-log.types.ts";
@@ -38,7 +39,7 @@ export function recordRemoval(record: RemovalRecord, { env: environment = proces
   const file = removalLogPath(environment);
   mkdirSync(dirname(file), { recursive: true });
   const line = { at: now().toISOString(), pid: process.pid, ...record,
-    ...(record.branch === undefined ? {} : { branch: writtenBranch(record.branch) }),
+    ...(record.branch !== undefined && { branch: writtenBranch(record.branch) }),
     owner: record.owner === undefined ? safeOwner(record.path, owner) : writtenOwner(record.owner) };
   append(file, `${JSON.stringify(line)}\n`);
 }

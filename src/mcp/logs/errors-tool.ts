@@ -5,15 +5,15 @@
  * @module
  */
 import { errorsText } from "../../ticket-mode/failure-alerts/errors.ts";
-import { DETAIL_SCHEMA, objectSchema, optionalText, timeArgument, timeSchema, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
-import type { ErrorsQuery } from "./errors-tool.types.ts";
+import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { readTool } from "../read-tools.ts";
 import type { ReadDependencies } from "../read-tools.types.ts";
-import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
+import { DETAIL_SCHEMA, isDetailWanted,objectSchema, optionalText, timeArgument, timeSchema } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { ErrorsQuery } from "./errors-tool.types.ts";
 
 const HOUR_MS = 3_600_000;
 
@@ -41,6 +41,6 @@ async function errors(dependencies: ReadDependencies, toolArguments: Arguments):
 
 /** The list since `sinceMs`, of `host` and `unit` when given, as `board` answers it. */
 export async function askErrors(board: BoardClient, { sinceMs, host, unit }: ErrorsQuery): Promise<ErrorsRead> {
-  const query = new URLSearchParams({ since: String(sinceMs), ...(host === undefined ? {} : { host }), ...(unit === undefined ? {} : { unit }) });
+  const query = new URLSearchParams({ since: String(sinceMs), ...(host !== undefined && { host }), ...(unit !== undefined && { unit }) });
   return (await board.read(`/api/monitoring/errors?${query}`)) as ErrorsRead;
 }

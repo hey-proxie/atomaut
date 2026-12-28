@@ -1,7 +1,8 @@
-import { test } from "node:test";
-import { isArmedPull, forkStateOf, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
-import { recording } from "./recording-run.test.support.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { recording } from "./recording-run.test.support.ts";
+import { forkStateOf, isArmedPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
 
 /** A `gh` runner that is refused with a 502. */
 const refusingRun = () => recording(new Error("HTTP 502")).run;

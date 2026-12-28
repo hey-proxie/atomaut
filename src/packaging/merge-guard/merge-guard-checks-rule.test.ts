@@ -4,17 +4,16 @@
  * The reporter is pinned to tap because node's default reporter differs by version.
  * Do not import mergeReadiness here: it puts gh in this file's import closure, and the acceptance job that runs this file has no token.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkReasons, newestPerName, SATISFIED } from "../../merge-guard/checks-rule.ts";
+import { test } from "node:test";
 
-import { reasonKind } from "../../merge-guard/reason-kind.ts";
+import { checkReasons, newestPerName, SATISFIED } from "../../merge-guard/checks-rule.ts";
 import { lookupCheckRuns } from "../../merge-guard/lookups.ts";
+import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { CheckRunWithOptionalId } from "./merge-guard-checks-rule.types.ts";
-
 import { LIVE_SHAPE } from "../check-changed/check-run-fixtures.ts";
+import type { CheckRunWithOptionalId } from "./merge-guard-checks-rule.types.ts";
 
 const REQUIRED = ["changed", "ts", "python", "ansible", "docs", "changeset"];
 const pr = { headRefOid: "d5c2436601abcdef" };
@@ -157,10 +156,10 @@ test("#902 MUTATION TARGET: the fix is in the RULE, and `lookupCheckRuns` must c
  * is the one naming what to do about both.
  */
 const LIVE_1005 = [
-  { id: 103452318218, name: "gate", status: "completed", conclusion: "cancelled" },
-  { id: 103452318300, name: "ts / run", status: "in_progress", conclusion: null },
-  { id: 103452318301, name: "changed", status: "completed", conclusion: "success" },
-  { id: 103452318302, name: "docs", status: "completed", conclusion: "skipped" },
+  { id: 103_452_318_218, name: "gate", status: "completed", conclusion: "cancelled" },
+  { id: 103_452_318_300, name: "ts / run", status: "in_progress", conclusion: null },
+  { id: 103_452_318_301, name: "changed", status: "completed", conclusion: "success" },
+  { id: 103_452_318_302, name: "docs", status: "completed", conclusion: "skipped" },
 ];
 
 test("#1007: a required context whose newest run is CANCELLED is a WAIT, naming it, never FAILING", () => {

@@ -2,10 +2,10 @@
 /**
  * The After-merge checks that need work before anyone can read them (HEY-470): a verifier run only reads, so a check that needs something made, switched, captured or deployed waits on a follow-up ticket. Its functions are PURE.
  */
-import { closeCheck, lineKey, EVIDENCE_CHARS } from "./checks.ts";
-import type { CheckRecord, ChecksFile } from "./checks.ts";
-import type { BoardClose, CheckWork, SendToWork, SettledAt, TicketStates, WaitingCheck } from "./work.types.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { closeCheck, EVIDENCE_CHARS,lineKey } from "./checks.ts";
+import type { BoardClose, CheckWork, SendToWork, SettledAt, TicketStates, WaitingCheck } from "./work.types.ts";
 
 /** The longest a work title may be. */
 export const WORK_TITLE_CHARS = 80;
@@ -96,7 +96,7 @@ export function shareWork(file: ChecksFile): ChecksFile {
  * @param held the work of the check that filed
  */
 const joined = (check: WaitingCheck, held: CheckWork): WaitingCheck =>
-  ({ ...check, work: { ...check.work, ...(held.request === undefined ? {} : { request: held.request }), ...(held.tickets === undefined ? {} : { tickets: held.tickets }) } });
+  ({ ...check, work: { ...check.work, ...(held.request !== undefined && { request: held.request }), ...(held.tickets !== undefined && { tickets: held.tickets }) } });
 
 /**
  * The checks no ticket is asked for yet, grouped by the work they need: one request is filed for each group.

@@ -1,7 +1,7 @@
 import type { closurePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
 import type { ClosesNonePlan, ClosureBasis } from "./close-rows-for-merged-pr/closure-plan.types.ts";
-import type { Refusal, SettleOutcome } from "./settle-closed-status.types.ts";
 import type { LabelledRow, LeftoverRow, OwedAnswer } from "./index.types.ts";
+import type { Refusal, SettleOutcome } from "./settle-closed-status.types.ts";
 
 /** The repository and the pull request number, both as the command line gives them. */
 export type RepositoryAndNumber = { repo: string; number: string; };

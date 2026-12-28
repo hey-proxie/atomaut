@@ -1,8 +1,8 @@
-import type { PersonalQueue } from "./publish-model.types.ts";
 import { PUBLISHER_REASON, selectOf } from "../../test/publish/publish-stand.ts";
 import type { QueueView } from "../api/types.ts";
-import { failedPublishSentence, hasPublisher, prunePicked, publishState, toggled } from "./publish-model.ts";
 import type { RunEntry } from "./index.types.ts";
+import { failedPublishSentence, hasPublisher, prunePicked, publishState, toggled } from "./publish-model.ts";
+import type { PersonalQueue } from "./publish-model.types.ts";
 
 const queue = (): QueueView => (selectOf().instances?.personal as PersonalQueue).queue;
 const entryOf = (view: Pick<QueueView, "entries">, key: string): RunEntry => {

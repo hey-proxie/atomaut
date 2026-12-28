@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { KeyRow, KeysRead } from "../../ticket-mode/settings-view/settings-key-route.types.ts";
-import { settingsKeyRoute } from "../../ticket-mode/settings-view/settings-key-route.ts";
-import type { TicketSource } from "../../ticket-mode/ticket-source/source.ts";
 import { decisionsOf } from "../../ticket-mode/decisions/ticket-decisions.ts";
-import { CONCISE_BYTES } from "../cap.ts";
-import { BOARD_START, configTools } from "./config-tools.ts";
+import { settingsKeyRoute } from "../../ticket-mode/settings-view/settings-key-route.ts";
+import type { KeyRow, KeysRead } from "../../ticket-mode/settings-view/settings-key-route.types.ts";
+import type { TicketSource } from "../../ticket-mode/ticket-source/source.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
+import { CONCISE_BYTES } from "../cap.ts";
+import { BOARD_START, configTools } from "./config-tools.ts";
 
 const LABEL = "tickets.providers.tracker.ticketLabel";
 const row = (over: Partial<KeyRow> & Pick<KeyRow, "key">): KeyRow =>

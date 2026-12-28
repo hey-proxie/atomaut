@@ -1,11 +1,12 @@
 /** HEY-353: a merged pull request that was one part of a plan step queued nothing. Every test runs the real pool over the contract's in-memory tracker and code host, through `refreshTracker`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { logged, run, seedMerged, world, type World } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
-import { queueOnChoice } from "../../queue/queue-rechoose.ts";
+import { test } from "node:test";
+
 import { reasonOf } from "../../board-view/run-reason.ts";
+import { logged, run, seedMerged, type World,world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { queueOnChoice } from "../../queue/queue-rechoose.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 
 const [FIRST, SECOND, THIRD] = [1, 2, 3].map((n) => `https://github.com/a11ign/agent-org/pull/188${n}`);

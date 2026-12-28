@@ -1,5 +1,6 @@
-import type { SpareInstance } from "./exit-and-limits.types.ts";
 import { readFileSync } from "node:fs";
+
+import type { SpareInstance } from "./exit-and-limits.types.ts";
 
 export function readSpareRegistry(path: string, read: typeof readFileSync = readFileSync): Record<string, SpareInstance> {
   try {

@@ -1,4 +1,3 @@
-
 export type ReconcileInput = {
   prNumber: number; recordedVerdict: { code: number; reasonKinds: string[]; at: string; } | null;
   realOutcome: "ACCEPTED" | "REFUSED" | null; resolvedAt: string | null;

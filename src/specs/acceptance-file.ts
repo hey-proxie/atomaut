@@ -1,4 +1,3 @@
-
 /**
  * It is a leaf: it imports nothing from this package but `scaffold-directories.ts` and the code-unit order, so the Region check, `ownedPaths` and B4 can name the directory without dragging the parser in.
  * The `Closes` declaration stays in the body, because GitHub acts on it at merge, so an edit to it still runs the checks.
@@ -6,6 +5,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { ACCEPTANCE_SCAFFOLD } from "../host/scaffold-directories.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { AcceptanceSource, AcceptanceSourceInput } from "./acceptance-file.types.ts";

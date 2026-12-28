@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import type { MajorUpdate } from "./classify.types.ts";
 import { changelogOf, majorRequest, quotable, redGroupRequest } from "./ticket-request.ts";
@@ -24,9 +25,9 @@ test("A11-255: a changelog link from the body is used only whole and short: a ba
   const own = "https://www.npmjs.com/package/@x/y?activeTab=versions";
   assert.equal(changelogOf({ body: "[x](https://github.com/a/b/releases/v2`$(id)`)", update, repository: "o/r" }), own);
   assert.equal(changelogOf({ body: "https://github.com/a/b/releases/v2$(id)", update, repository: "o/r" }), own);
-  assert.equal(changelogOf({ body: `https://github.com/a/b/releases/${"z".repeat(20000)}`, update, repository: "o/r" }), own);
+  assert.equal(changelogOf({ body: `https://github.com/a/b/releases/${"z".repeat(20_000)}`, update, repository: "o/r" }), own);
   assert.equal(changelogOf({ body: "[x](https://github.com/a/b/releases/tag/v2.0.0).", update, repository: "o/r" }), "https://github.com/a/b/releases/tag/v2.0.0", "POSITIVE CONTROL: a plain link is used");
-  assert.ok(majorRequest({ ...facts, body: `https://github.com/a/b/releases/${"z".repeat(20000)}` }).length < 2000);
+  assert.ok(majorRequest({ ...facts, body: `https://github.com/a/b/releases/${"z".repeat(20_000)}` }).length < 2000);
 });
 
 test("A11-255: a major's request names the package, from, to, the repository, the pull request and the changelog, and asks for the change and its review", () => {

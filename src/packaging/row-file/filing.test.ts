@@ -3,13 +3,15 @@
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
 import "./declared-project.test.support.ts";
-import { afterEach, test } from "node:test";
+
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { COMPLETE_BODY, DOCS_LANE, FILED_URL, PIPELINE_LANE, RELEASE, afterRun, capturingWrites, filed, filingReportingStderr, happyDependencies } from "./row-file-fixture.ts";
+import { afterRun, capturingWrites, COMPLETE_BODY, DOCS_LANE, filed, FILED_URL, filingReportingStderr, happyDependencies,PIPELINE_LANE, RELEASE } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 

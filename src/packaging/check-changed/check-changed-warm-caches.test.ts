@@ -6,11 +6,12 @@
  * Each case is a clone in a temporary directory with a linked worktree of it. The lint cases use a rule that records every file it is asked to lint, so a result served from the cache is one
  * the rule never saw.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { main } from "../../../scripts/check-changed-program.ts";
 import { lintCacheFile, lintCacheKey } from "../../../scripts/lint-cache.ts";
 import { KEPT_LINT_SEEDS, publishCaches, seedCaches, standInGitCommonDirectory, TSC_CACHE } from "../../../scripts/warm-caches.ts";

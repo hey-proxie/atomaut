@@ -2,12 +2,13 @@
  * Reads the git state of a row's branch and worktree, so a claim can tell whether it may take them or must refuse, and what remedy the refusal names.
  */
 import { existsSync } from "node:fs";
-import { LS_REMOTE_ARGS, branchesForRow } from "./row-branch-rule.ts";
-import { worktreeOwner, OWNER_FILE } from "../worktree/worktree-owner-program.ts";
+
+import { OWNER_FILE,worktreeOwner } from "../worktree/worktree-owner-program.ts";
+import { claimedBranchesOf,claimRecordFrom, claimRecordSession, fetchClaimComments } from "./claim-record-reading.ts";
 import { defaultRun, WORKTREE_CAP } from "./claim-runners-and-vocabulary.ts";
-import { fetchClaimComments, claimRecordFrom, claimRecordSession, claimedBranchesOf } from "./claim-record-reading.ts";
+import { branchesForRow,LS_REMOTE_ARGS } from "./row-branch-rule.ts";
 import type { RowBranchHead } from "./row-branch-rule.types.ts";
-import type { AdoptionReads, AdoptionTarget, BranchTaking, Cleanliness, ExistingTree, ExitStatusCarrier, GitReader, Holding, HolderListing, LocalBranchReading, MergeReading, OwnTreeFacts, RefExistsOptions, TakenLocalBranch, TreeOnBranch, TreeToJudge, UnpushedReads, WorktreeRunOptions, WorktreeStatus, WorktreeTarget, WorktreeTargetReads, WrongStamp } from "./worktree-git-readings.types.ts";
+import type { AdoptionReads, AdoptionTarget, BranchTaking, Cleanliness, ExistingTree, ExitStatusCarrier, GitReader, HolderListing, Holding, LocalBranchReading, MergeReading, OwnTreeFacts, RefExistsOptions, TakenLocalBranch, TreeOnBranch, TreeToJudge, UnpushedReads, WorktreeRunOptions, WorktreeStatus, WorktreeTarget, WorktreeTargetReads, WrongStamp } from "./worktree-git-readings.types.ts";
 
 /**
  * #665: Is `worktreePath` clean (no uncommitted changes)? `{ clean: false }` names every dirty path --

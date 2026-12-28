@@ -19,16 +19,17 @@
  * started only where the door refuses it. A head the pool gave up on keeps its scheduled retry (A11-485), unless its restored pane reads `working`, which would hold the retry off for good.
  */
 import { statSync } from "node:fs";
+
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
-import { adoptRememberedReviewers, keepUnseenBlock, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import { log } from "../pool/pool-state.ts";
-import { answerableReview, earlierBlock, splitHeadKey, startOfLook, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
+import { adoptRememberedReviewers, isRefusedOverEarlier, keepUnseenBlock, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import type { ReviewerRef, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import type { RestartRead, RestartSeams, Pass, Lost } from "./restart-reviewers.types.ts";
+import { answerableReview, earlierBlock, isReviewPostedAt,splitHeadKey, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import type { Lost,Pass, RestartRead, RestartSeams } from "./restart-reviewers.types.ts";
 
 /** How long the board waits for herdr's listing, in ms, as the resume of the runs does. */
 const LISTING_MS = 30_000;

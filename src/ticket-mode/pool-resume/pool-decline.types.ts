@@ -1,7 +1,7 @@
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
-import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** What the board got from the pane of the run's agent: herdr's refusal, or the text it returned and the dialog the board read in it (null when it shows none it knows). */
 export type PaneRead =

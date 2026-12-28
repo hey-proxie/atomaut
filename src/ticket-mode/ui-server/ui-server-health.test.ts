@@ -1,27 +1,28 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import type { HealthView } from "../health-route.types.ts";
+import { measuredOver } from "../instance-health/health-fixture.ts";
+import type { LoopReading } from "../instance-health/loop-delay.types.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
 import { createConnections } from "../remote-access/connections.ts";
-import { measuredOver } from "../instance-health/health-fixture.ts";
-import type { HealthView } from "../health-route.types.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
+import { isPassedOn } from "../remote-access/remote-proxy.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { createUi } from "../ui-server.ts";
 import type { ListeningPort } from "../ui-server.types.ts";
 import type { ListenHandler, LoopReader } from "./ui-server-health.types.ts";
-import type { LoopReading } from "../instance-health/loop-delay.types.ts";
-import type { ConnectionsRead } from "../remote-access/connections.types.ts";
-import { isPassedOn } from "../remote-access/remote-proxy.ts";
-import assert from "node:assert/strict";
 
 const PAGE: LoopReading = { p50Ms: 0, p99Ms: 1.2, maxMs: 3, windowMs: 60_000, sinceStartMaxMs: 9, at: 1_761_400_000_000 };
-const BOARD_LOOP: LoopReading = { ...PAGE, p99Ms: 2_013 };
-const BOARD: HealthView = { loop: { board: BOARD_LOOP }, blocking: [{ site: "plugins/github/pulls/pull-feedback.ts:74", program: "gh", count: 4, totalMs: 8_040, maxMs: 2_016 }], measured: measuredOver(BOARD_LOOP), githubCalls: null };
+const BOARD_LOOP: LoopReading = { ...PAGE, p99Ms: 2013 };
+const BOARD: HealthView = { loop: { board: BOARD_LOOP }, blocking: [{ site: "plugins/github/pulls/pull-feedback.ts:74", program: "gh", count: 4, totalMs: 8040, maxMs: 2016 }], measured: measuredOver(BOARD_LOOP), githubCalls: null };
 
 async function assertPageServesBoardHealth(): Promise<void> {
   const { get, close } = await services(() => PAGE);
@@ -46,7 +47,7 @@ async function services(loop?: LoopReader) {
   const sessions = browserSessions(browserSessionsPath(stateDirectory));
   const read: ConnectionsRead = { connections: [{ name: "local", kind: "local" }], refusal: null, migrated: null };
   const connections = createConnections(read.connections, { local: { port: instancePort, keyPath: boardKeyPath(stateDirectory) } });
-  const page = await listen((port) => createUi({ port, key, sessions, read, connections, ...(loop === undefined ? {} : { loop }) }).handle);
+  const page = await listen((port) => createUi({ port, key, sessions, read, connections, ...(loop !== undefined && { loop }) }).handle);
   const cookie = `ticket_session=${sessions.open()}`;
   const get = async (path: string, headers?: Record<string, string>) => {
     const response = await fetch(`${page.base}${path}`, { headers: headers ?? { cookie } });

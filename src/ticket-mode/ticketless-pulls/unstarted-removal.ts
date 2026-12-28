@@ -18,7 +18,7 @@ export async function answerUnstartedRemoval(context: PoolContext, pull: PullSna
   const { entry } = await judgeRemoval(context, { url, head: feedback.head!, removal }, () => readRemovalFailure(context, url, removal));
   if (entry?.unstarted === undefined) return;
   const barred = entry.returned === undefined ? await unarmedWords(context, url) : null;
-  await returnToQueue({ context, url, read: feedback, entry, lead: "ticketless:", ...(barred === null ? {} : { barred }) });
+  await returnToQueue({ context, url, read: feedback, entry, lead: "ticketless:", ...(barred !== null && { barred }) });
 }
 
 /** The removal the sweep answers: none for a fork's (`fromFork`), or when the `queue` and the `state` were read at different heads than `head`. PURE. */

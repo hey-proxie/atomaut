@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { walkImports } from "./import-walk.test.support.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 /** A synchronous spawn: one in a module the request thread runs holds every request on that thread again. */

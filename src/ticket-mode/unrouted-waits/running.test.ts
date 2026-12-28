@@ -2,12 +2,13 @@
  * A11-516, HEY-355: whether the board's version holds a merge. Over the in-memory git (`claim-git-history.e2e.test.ts` holds it to real git);
  * `running.e2e.test.ts` asks real git with the module's own seam.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { commitsHeld as heldBy, fixRunning as runningBy, pullOf } from "./running.ts";
 import type { ExitError, Git, GitAnswer } from "./running.types.ts";
 

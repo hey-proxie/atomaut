@@ -1,10 +1,11 @@
 /**
  * The ready-row floor is read independently of the snapshot, so it catches a narrowed Status read that the response's own counts would pass.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { testEach } from "../../lib/test-each.ts";
+import { afterEach, test } from "node:test";
+
 import { fetchBoardItems } from "../../board/board-snapshot.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { board, failedProcess, onBoard, readyOffBoard } from "./board-snapshot-fixture.ts";
 

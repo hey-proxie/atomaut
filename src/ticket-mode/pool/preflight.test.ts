@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createGate, firstLine, reasonOf, runPreflights, REASON_CHARS } from "./preflight.ts";
+import { test } from "node:test";
+
+import { createGate, firstLine, REASON_CHARS,reasonOf, runPreflights } from "./preflight.ts";
 import type { ExitTable, Preflight, PreflightExec } from "./preflight.types.ts";
 
 const ESCAPE = "\u{1B}";

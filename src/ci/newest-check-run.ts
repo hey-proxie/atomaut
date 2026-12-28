@@ -1,6 +1,6 @@
 // @ts-check
 
-import type { RunAddress, CancellableCheck, CheckRollup, CheckRunEntry, NamedCheckRun, NewestRun, RunStamp, StampedTimes } from "./newest-check-run.types.ts";
+import type { CancellableCheck, CheckRollup, CheckRunEntry, NamedCheckRun, NewestRun, RunAddress, RunStamp, StampedTimes } from "./newest-check-run.types.ts";
 
 /** A run still in flight reports this rather than null, so it must not be read as a completion time. */
 export const ZERO_DATE = "0001-01-01T00:00:00Z";

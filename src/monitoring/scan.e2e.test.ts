@@ -1,10 +1,11 @@
 /**
  * The journal scan reads a real child's output.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { scanJournal, SecretScan } from "./scan-program.ts";
 

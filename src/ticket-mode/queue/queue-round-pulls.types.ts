@@ -1,7 +1,6 @@
+import type { PullState } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { ApprovedPull, RoundCause, RunEvent } from "./run-log.types.ts";
-
-import type { PullState } from "../ticket-source/source.ts";
 
 /** What the board did about the round of a ticket: the pull requests that left it, and whether the round went with them. */
 export type RoundSettled = Readonly<{ left: readonly string[]; dropped: boolean }>;

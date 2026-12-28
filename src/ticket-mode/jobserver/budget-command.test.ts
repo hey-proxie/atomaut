@@ -1,18 +1,19 @@
 /** HEY-143: `atomaut budget` prints what may be used, takes and gives back leases, and runs a command under one; a board that does not answer never blocks it */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { FLOOR, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, MEMORY_ENV, parseSize, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
+import { command, GB, silentBoard } from "./budget-command.test.support.ts";
+import type { Host, Run } from "./budget-command.test.support.types.ts";
 import { main } from "./budget-command.ts";
-import type { CommandDependencies } from "./index.types.ts";
+import type { CappedOptions, CouldHoldLease, JobsAnswer, Made, OnRaise } from "./budget-command.types.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
-import { command, GB, silentBoard } from "./budget-command.test.support.ts";
-import type { CappedOptions, CouldHoldLease, JobsAnswer, Made, OnRaise } from "./budget-command.types.ts";
-import type { Host, Run } from "./budget-command.test.support.types.ts";
-import { HOLD_RETRY_MS } from "./share-hold.ts";
-import { FLOOR, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, UNIT_A, until } from "./desk.test.support.ts";
+import type { CommandDependencies } from "./index.types.ts";
+import { HOLD_RETRY_MS } from "./share-hold.ts";
 
 const LOCAL = new RegExp(String.raw`^budget: ${NOT_ANSWERING} \(.+\)$`);
 

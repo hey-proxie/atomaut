@@ -1,14 +1,16 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { BrowserContext } from "playwright-core";
-import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
+
 import { lessonsRoute } from "../../../src/ticket-mode/retro/lessons-route.ts";
+import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { boardSizedStand } from "../fixtures.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { CHANGESET, lessonsState } from "./lessons-stand.ts";
 import type { SharedSite } from "../site.types.ts";
+import { CHANGESET, lessonsState } from "./lessons-stand.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

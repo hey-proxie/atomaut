@@ -1,4 +1,4 @@
-import type { RowsRunners, RowsHelpersOf } from "../index.types.ts";
+import type { RowsHelpersOf,RowsRunners } from "../index.types.ts";
 import { blockedByAddedAtOf, closedAtOf, closingIssueReferencesOf, closingReferencesOf, issueListingOf, latestReopenedAtOf, mergedClosersOf, milestoneDescriptionOf, newestCommentAtOf, newestLabeledAtOf, pullListingOf, reportedOpenIssueNumbersOf, rowLabelsAndStateOf, stockTimelineEventsOf, writeHeartbeatVariable } from "./audit-reads.ts";
 import type { AuditRows } from "./audit-rows.types.ts";
 

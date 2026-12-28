@@ -1,14 +1,15 @@
 /**
  * The stand-in's program is named by its literal path, so the spawn is shown not to be git.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { codexTokensOf } from "./codex-reviewer.ts";
 import { hostFilePath } from "../ticket-mode/settings/settings.ts";
+import { codexTokensOf } from "./codex-reviewer.ts";
 import { countingReview, LOCAL_REVIEW_TOKENS_FILE, localReviewsOf, reviewerProgram } from "./local-review.ts";
 import { offlineEnvironment } from "./sandbox.ts";
 
@@ -43,7 +44,7 @@ test("a review killed before it answered (the worker's command timed out) is cou
 
 test("codex's tokens are every completed turn's input (cached included) and output (reasoning included), and unknown when no turn completed", () => {
   const turn = (input: number, output: number) => JSON.stringify({ type: "turn.completed", usage: { input_tokens: input, cached_input_tokens: input - 1, output_tokens: output, reasoning_output_tokens: 1 } });
-  assert.equal(codexTokensOf([JSON.stringify({ type: "thread.started" }), turn(11890, 5), "Reading additional input from stdin...", turn(100, 20), ""].join("\n")), 12015);
+  assert.equal(codexTokensOf([JSON.stringify({ type: "thread.started" }), turn(11_890, 5), "Reading additional input from stdin...", turn(100, 20), ""].join("\n")), 12_015);
   assert.equal(codexTokensOf(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "ok" } })), null);
   assert.equal(codexTokensOf(""), null);
   assert.equal(codexTokensOf([turn(100, 20), JSON.stringify({ type: "turn.completed", usage: {} })].join("\n")), null, "a turn whose usage does not say is unknown, never 0");

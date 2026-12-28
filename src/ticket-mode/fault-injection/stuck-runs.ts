@@ -1,21 +1,21 @@
 // @ts-check
-import { checkNote, promptNote, queueNote, reasonOf } from "../board-view/run-reason.ts";
-import { isParked, overrideNote, rebaseNote, releasedNote, retargetNote, runStatus, stackedOn, stackNote, verdictNote, waitNote, workingNote } from "../board-view/pull-status-and-notes.ts";
 import { waitingOnCrashed, waitsOnLine } from "../board-view/card-note.ts";
 import { crashedHoldsNote } from "../board-view/crashed-blockers.ts";
+import { cutListNote } from "../board-view/overlap-hold.ts";
+import { conflictNote } from "../board-view/pull-conflict.ts";
+import { isParked, overrideNote, rebaseNote, releasedNote, retargetNote, runStatus, stackedOn, stackNote, verdictNote, waitNote, workingNote } from "../board-view/pull-status-and-notes.ts";
+import { readoptNote } from "../board-view/readopt-note.ts";
+import { checkNote, promptNote, queueNote, reasonOf } from "../board-view/run-reason.ts";
 import { sharedRunNote } from "../board-view/run-terminal.ts";
 import { stackedOnItNote, stackWaitNote } from "../board-view/stack-wait.ts";
-import { cycleNote } from "../board-view/wait-cycles.ts";
-import { readoptNote } from "../board-view/readopt-note.ts";
-import { cutListNote } from "../board-view/overlap-hold.ts";
 import { learnsLine } from "../board-view/ticket-change.ts";
-import { conflictNote } from "../board-view/pull-conflict.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { RunStatus } from "../board-view/view-types-and-filters.types.ts";
+import { cycleNote } from "../board-view/wait-cycles.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { RunVerdict, ScenarioResult } from "./stuck-runs.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import type { RunVerdict, ScenarioResult } from "./stuck-runs.types.ts";
 
 /** The statuses that say by themselves where a run is: settled, or waiting on a review or a merge. */
 export const SELF_EXPLAINED: ReadonlySet<RunStatus> = new Set<RunStatus>(["completed", "checked", "cancelled", "awaiting-review", "not-merging", "ready-to-merge", "published"]);

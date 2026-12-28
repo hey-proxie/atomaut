@@ -2,30 +2,32 @@
  * It needs `pnpm ui:build` first, since the install stand-in copies the page from `ui/dist`.
  * Nothing here touches a real instance, key, port, systemd unit or herdr.
  */
-import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
+
 import type { Browser, Page } from "playwright-core";
-import { withoutKeys } from "../src/lib/values/without-keys.ts";
-import { buildVersion, fetchMirror, mirrorGit, didSeedMirror, swapCurrent, withUpdateLock } from "../src/install/tool-copy/tool-install.ts";
+import { chromium } from "playwright-core";
+
+import { buildVersion, didSeedMirror, fetchMirror, mirrorGit, swapCurrent, withUpdateLock } from "../src/install/tool-copy/tool-install.ts";
 import type { Exec } from "../src/install/tool-copy/tool-install.types.ts";
-import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update/update-drain.ts";
-import { didUpdate } from "../src/install/update.ts";
 import type { UpdateDependencies } from "../src/install/update.ts";
-import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
+import { didUpdate } from "../src/install/update.ts";
+import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update/update-drain.ts";
+import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
+import { withoutKeys } from "../src/lib/values/without-keys.ts";
 import type { PageReport } from "../src/ticket-mode/page-reports/page-reports.types.ts";
 import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports/page-reports-file.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
-import { freePort, layoutOf, liveRuns, portsOf, startServices, stopServices, servicesEnvironment } from "./board-update-check-run.ts";
+import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
+import type { BreakingUpdateInput, CwdOptions, Holds, PageReportsAnswer, QueueAnswer, Release, ReleaseCut, RestartHook,Running } from "./board-update-check.types.ts";
 import type { Layout } from "./board-update-check-run.ts";
-import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
+import { freePort, layoutOf, liveRuns, portsOf, servicesEnvironment,startServices, stopServices } from "./board-update-check-run.ts";
 import type { ServicePorts } from "./board-update-check-run.types.ts";
-import type { BreakingUpdateInput, CwdOptions, Holds, PageReportsAnswer, QueueAnswer, Release, ReleaseCut, Running, RestartHook } from "./board-update-check.types.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BOARD_KEY = "0123456789abcdef".repeat(3);

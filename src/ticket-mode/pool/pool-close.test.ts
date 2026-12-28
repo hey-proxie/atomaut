@@ -1,15 +1,16 @@
-import { test } from "node:test";
-import type { Release } from "./index.types.ts";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "./pool-fixture.ts";
-import { herdrName } from "./pool.ts";
+import { test } from "node:test";
+
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { newPoolContext } from "./pool-context.ts";
-import { closesSettled, closesSettledWithin, closeWorkspaceLater } from "./pool-close.ts";
-import type { PoolDependencies } from "./pool-seams.types.ts";
 import { programStandIns } from "./fixtures/program-stand-ins.test.support.ts";
+import type { Release } from "./index.types.ts";
+import { herdrName } from "./pool.ts";
+import { closesSettled, closesSettledWithin, closeWorkspaceLater } from "./pool-close.ts";
+import { newPoolContext } from "./pool-context.ts";
+import { poolFixture } from "./pool-fixture.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };
 
@@ -89,6 +90,6 @@ test("A11-282: an ending instance waits for the closes it asked, and no longer t
   assert.ok(Date.now() - started >= 30, "it waited for the close that herdr had not answered");
   assert.equal(context.workspaceCloses.size, 1, "and gave up on it at the limit, the close still out");
   held.release();
-  await closesSettledWithin(context, 5_000);
+  await closesSettledWithin(context, 5000);
   assert.equal(context.workspaceCloses.size, 0);
 });

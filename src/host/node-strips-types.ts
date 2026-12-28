@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { basename } from "node:path";
+
 import type { NodeBinary, Unit } from "./node-strips-types.types.ts";
 
 const NODE_NAME = "node";

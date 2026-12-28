@@ -5,6 +5,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { RedWorkflow, RedWorkflowEntry, ScheduledRunsRecord, WorkflowRecord } from "./state.types.ts";
 
 /** The file the record is kept in, in the board's state directory `stateDirectory`. */

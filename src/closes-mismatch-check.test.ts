@@ -1,28 +1,29 @@
 /**
  * Nothing here reaches GitHub: the command cases run its entry here over a `gh` answered in this process; the one that reads two trackers from a host file of its own is in the end-to-end file. A claimed row's own pull request cannot declare `Closes: none` to keep the row open, since one row is one deliverable.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
+import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
+import type { ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
+import { AT, BRANCH, claim, comment, FIXTURE, FIXTURE_DECLARATION,OTHER, OTHER_BRANCH, OTHER_ROWS, row, ROWS } from "./closes-mismatch-check.test.support.ts";
+import type { CliVerdictOptions, ClosesFacts, HeadFixtureOptions, LinesVerdict, RunCheckWorld } from "./closes-mismatch-check.types.ts";
 import {
   claimedBranchReport, claimedBranchStep, claimedBranchVerdict, closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead,
   main, trackerReposFor,
 } from "./closes-mismatch-check-program.ts";
-import type { CliVerdictOptions, ClosesFacts, HeadFixtureOptions, LinesVerdict, RunCheckWorld } from "./closes-mismatch-check.types.ts";
-import type { ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
+import { asProgram, inProcess } from "./lib/stand-ins/in-process-command.test.support.ts";
+import { answeringPrograms } from "./lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "./lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
-import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
-import { claimRecordComment } from "./row-claim-program.ts";
 import { REPO } from "./project/project-identity.ts";
-import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
-import { temporaryDirectory } from "./lib/temporary-fixture.ts";
-import { answeringPrograms } from "./lib/stand-ins/stand-in-programs.test.support.ts";
-import type { StandIn } from "./lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { asProgram, inProcess } from "./lib/stand-ins/in-process-command.test.support.ts";
-import { BRANCH, AT, comment, claim, row, OTHER, OTHER_BRANCH, OTHER_ROWS, ROWS, FIXTURE, FIXTURE_DECLARATION } from "./closes-mismatch-check.test.support.ts";
+import { claimRecordComment } from "./row-claim-program.ts";
 
 const NONE: ClosesDeclaration = { kind: "none", reason: "the follow-up is another row" };
 const CLOSES: ClosesDeclaration = { kind: "closes", numbers: [4770] };
@@ -350,7 +351,7 @@ test("#744 comparison on the code host: an unreadable other tracker is skipped w
   assert.ok(linesOf(verdict).includes(`skipped the claimed-branch comparison -- could not read the open claimed rows of ${FIXTURE.other}`), linesOf(verdict));
 });
 
-const CHECK_CLI = new URL("./closes-mismatch-check.ts", import.meta.url);
+const CHECK_CLI = new URL("closes-mismatch-check.ts", import.meta.url);
 
 /** A `gh` that answers only what the command must read about a pull request on `headRef` with the claimed `rows`, and no `git` repository. */
 const claimedGh = (headRef: string, rows: ClaimedRow[] | "fail"): StandIn => ({ file, args }) => {

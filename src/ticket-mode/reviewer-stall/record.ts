@@ -4,6 +4,7 @@
  * reviewer twice nor forgets that it did. A file of its own, since a restart of a reviewer erases what the pool remembers of the pull request. It imports nothing of the pool, which reads it.
  */
 import { join } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import type { StallRecord, StallRecords } from "./record.types.ts";

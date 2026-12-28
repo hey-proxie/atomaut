@@ -1,9 +1,10 @@
 /** A11-431: an eval set is read from its JSON list and refused by name when it is malformed or holds more than ten tickets. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { MAX_SET_SIZE, parseSet } from "./set.ts";
 
 const SHA = "0d450e9".padEnd(40, "0");

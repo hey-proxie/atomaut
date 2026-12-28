@@ -1,6 +1,7 @@
 /** HEY-525: what `budget run` caps and says of a command that names no memory */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { FLOOR, hostSample } from "../host-pressure/samples.test.support.ts";
 import { MEMORY_ENV } from "./budget-arguments.ts";
 import { command, GB } from "./budget-command.test.support.ts";

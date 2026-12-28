@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { searchGroups } from "./settings-search.ts";
 import type { KeyedGroups } from "./settings-search.types.ts";
 

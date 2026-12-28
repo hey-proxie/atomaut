@@ -1,5 +1,5 @@
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { poolFixture } from "../pool/pool-fixture.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { HerdrEvents } from "./subscription.types.ts";
 
 /** How long after the first event a look starts, and how far apart two looks start at least. */

@@ -1,20 +1,21 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { captureHost, captureName, CaptureRefusal, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseTicketSettings, readTicketSettings } from "../settings/settings.ts";
 import { readSettingsView } from "../settings-view/settings-read.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { captureHost, captureName, CaptureRefusal, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
 
 /** The facts the throwaway host file is built from. The tests read it with the reader the instance uses, so a key renamed on either side breaks them rather than a capture. */
-const FACTS = { checkout: "/work/agent-org", stateDir: "/tmp/cap/state", binDir: "/tmp/cap/bin", port: 47901, uiPort: 47902, keyPath: "/tmp/cap/linear-key" };
+const FACTS = { checkout: "/work/agent-org", stateDir: "/tmp/cap/state", binDir: "/tmp/cap/bin", port: 47_901, uiPort: 47_902, keyPath: "/tmp/cap/linear-key" };
 
 test("the throwaway host file loads through the settings reader, with the two ports, a local exposure and the state folder it names", () => {
   const host = captureHost(FACTS);
   const settings = parseTicketSettings(host, { home: "/home/me" });
-  assert.equal(settings.port, 47901);
-  assert.equal(settings.uiPort, 47902);
+  assert.equal(settings.port, 47_901);
+  assert.equal(settings.uiPort, 47_902);
   assert.equal(settings.stateDir, "/tmp/cap/state");
   assert.equal(settings.binDir, "/tmp/cap/bin", "no gh wrapper is written to the real bin folder");
   assert.deepEqual(settings.clones, { "agent-org": "/work/agent-org" });
@@ -26,7 +27,7 @@ test("the throwaway host file loads through the settings reader, with the two po
 test("the throwaway host file is read by readTicketSettings from the path the environment names", () => {
   const text = JSON.stringify(captureHost(FACTS));
   const settings = readTicketSettings({ ATOMAUT_HOST: "/tmp/cap/host.json" }, () => text, "/home/me");
-  assert.equal(settings.uiPort, 47902);
+  assert.equal(settings.uiPort, 47_902);
 });
 
 test("the two ports the throwaway host uses must differ, and the reader refuses the host file when they do not", () => {

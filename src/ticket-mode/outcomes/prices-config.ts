@@ -1,7 +1,7 @@
 // @ts-check
-import { PRICES } from "./prices.ts";
-import type { PriceRow } from "./index.types.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import type { PriceRow } from "./index.types.ts";
+import { PRICES } from "./prices.ts";
 
 /** The key the prices are read from. */
 export const PRICES_KEY = "tickets.prices";
@@ -25,7 +25,7 @@ const isWholeTokens = (value: unknown): value is number => typeof value === "num
  * Prices live in config, not code: a published price changes, and a stale one in code would look measured. This default is the published prices on the day the trace was read, so a machine that names no prices still has figures.
  */
 const DEFAULT_PRICES: readonly PriceRow[] = PRICES.map(({ prefix, model, input, output, cacheRead, maxPrompt }) => ({
-  ...(prefix === undefined ? {} : { prefix }), ...(model === undefined ? {} : { model }), input, output, cacheRead, ...(maxPrompt === undefined ? {} : { maxPrompt }),
+  ...(prefix !== undefined && { prefix }), ...(model !== undefined && { model }), input, output, cacheRead, ...(maxPrompt !== undefined && { maxPrompt }),
 }));
 
 /**
@@ -53,8 +53,8 @@ function priceRowOf(value: unknown, at: string): PriceRow {
   refuseBadRate(value, at);
   const maxPrompt = maxPromptOf(value.maxPrompt, at);
   return {
-    ...(prefix === undefined ? {} : { prefix: prefix as string }), ...(model === undefined ? {} : { model: model as string }),
-    input: value.input as number, output: value.output as number, cacheRead: value.cacheRead as number, ...(maxPrompt === undefined ? {} : { maxPrompt }),
+    ...(prefix !== undefined && { prefix: prefix as string }), ...(model !== undefined && { model: model as string }),
+    input: value.input as number, output: value.output as number, cacheRead: value.cacheRead as number, ...(maxPrompt !== undefined && { maxPrompt }),
   };
 }
 

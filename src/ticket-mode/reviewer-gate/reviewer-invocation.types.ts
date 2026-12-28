@@ -1,8 +1,8 @@
-import type { TierProfile } from "../../worker-profile.ts";
-import type { ReviewTrust } from "../../review/review-trust.ts";
 import type { Depth } from "../../review/review-depth.types.ts";
-import type { ReviewerSearchHook } from "./search-hook.types.ts";
+import type { ReviewTrust } from "../../review/review-trust.ts";
+import type { TierProfile } from "../../worker-profile.ts";
 import type { ReviewRefusal } from "./review-checkout.types.ts";
+import type { ReviewerSearchHook } from "./search-hook.types.ts";
 
 /** What the reviewer registry records about a started reviewer. `trust` is written ONLY for an OUTSIDE one (#1311), so an inside entry keeps
  * the bytes it always had; an entry with no `trust` is an inside reviewer, which is what every entry written before #1311 is.
@@ -22,7 +22,7 @@ export type CodexConfigRead = () => string | null;
 export type InvocationProfile = { kind: string; model: string; effort: string; };
 
 /** A started worker's invocation: its arguments and profile, or the refusal to start it. */
-export type InvocationResult = { args: string[]; profile: InvocationProfile; } | ReviewRefusal;
+export type InvocationResult = ReviewRefusal | { args: string[]; profile: InvocationProfile; };
 
 /** The order a reviewer's start is read from, with the review depth and model it may ask for. */
 export type StartOrder = { cause?: string; reviewDepth?: Depth; model?: string; session: string; causeKey?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; searchHook?: ReviewerSearchHook; memoryFolder?: string | undefined; };
@@ -52,4 +52,4 @@ export type AgentStatusHolder = { status?: string; };
 export type StartedReviewer = { spawnedAt: number; };
 
 /** A reviewer's start: the session to start, or the refusal. */
-export type ReviewerStartAnswer = { session: string; } | ReviewRefusal;
+export type ReviewerStartAnswer = ReviewRefusal | { session: string; };

@@ -1,8 +1,9 @@
 /**
  * The appendix's background section: the tool's claims counted from the source, the throughput programme, and the rename's cost.
  */
-import path from "node:path";
 import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 import { ROOT } from "../board/board-data.ts";
 import { numberWord, STAGES } from "./edition-body-sections.ts";
 

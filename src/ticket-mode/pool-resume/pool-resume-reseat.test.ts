@@ -1,18 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { test } from "node:test";
+
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import { herdrThroughClient } from "../pool/pool-herdr.ts";
 import type { ExecAsync } from "../pool/pool-herdr.types.ts";
-import { createOutsideClient } from "../outside-calls/outside-client.ts";
-import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import { T0, createdWith, restartIdle, liveRuns } from "./pool-resume-fixture.ts";
-import type { FakeHerdr, CreateAnswer, ExecFailure } from "./pool-resume-reseat.types.ts";
+import { type Entry,replace } from "../queue/queue-entries-and-outcomes.ts";
+import { createdWith, liveRuns,restartIdle, T0 } from "./pool-resume-fixture.ts";
+import type { CreateAnswer, ExecFailure,FakeHerdr } from "./pool-resume-reseat.types.ts";
 
 /** The board's wait before its first retry of a run that crashed on a transient failure (`crash-retry.ts`). */
 const FIRST_RETRY_MS = 30_000;
 
 /** A pass after the one that queued the retry: the queued run is started in it. */
-const NEXT_PASS_MS = 1_000;
+const NEXT_PASS_MS = 1000;
 
 /**
  * One live run whose herdr calls go through the one outside client, over the fixture's fake herdr, with each `workspace create` answered as `create.answer` says: by the fake, cut at its bound as a herdr that

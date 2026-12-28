@@ -3,8 +3,9 @@
  * failing log of the run a red streak began at -- and DECIDES from them: an unreadable `main`, an empty list and a list that stopped are none of them green (#912, #1154), a red streak is measured from the first failure after the
  * last success, and the first failing assertion comes from that run's own log. The argument lists those reads send are `plugins/github/rows/gate/queue-rows.test.ts`'s.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { mainColour, watchReport } from "../../org-watch.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

@@ -1,11 +1,12 @@
 /** HEY-477: `atomaut budget run` starts a fixed command's scope with a CPU quota of one core a job */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { main } from "./budget-command.ts";
-import type { CommandDependencies } from "./index.types.ts";
 import { command } from "./budget-command.test.support.ts";
 import type { Host, Run } from "./budget-command.test.support.types.ts";
+import { main } from "./budget-command.ts";
+import type { CommandDependencies } from "./index.types.ts";
 
 /** What `budget run` with `flags`, on the host `over` describes, starts: its program, its quota arguments and the `PYTHON_CPU_COUNT` it is told. */
 async function started(flags: readonly string[], over: Host = {}) {

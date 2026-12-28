@@ -2,18 +2,20 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { after, test } from "node:test";
+import "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import "../host-units-project.ts";
-import { hostUnitDrift, rowReviewSkillInstall, rowReviewSkillDrift, rowReviewSkillPath, rowReviewSkillState } from "../../host-units.ts";
+import { after, test } from "node:test";
+
+import { hostUnitDrift, rowReviewSkillDrift, rowReviewSkillInstall, rowReviewSkillPath, rowReviewSkillState } from "../../host-units.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
+import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { UnitProblemEntry } from "./index.types.ts";
 import type { SkillHomeBody } from "./row-review-skill.types.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 
 after(standInForFile(hostProbes));
 

@@ -1,7 +1,7 @@
-import type { standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
 
 export type Run = Awaited<ReturnType<typeof standoffRun>>;

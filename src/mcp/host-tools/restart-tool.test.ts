@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
+
 import type { ServiceState } from "../../install/service.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { liveRunsOf } from "../../ticket-mode/queue/live-runs.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
@@ -9,7 +10,7 @@ import type { Routes } from "../board/fake-board.test.support.types.ts";
 import { HEALTH_EVERY_MS, HEALTH_WAIT_MS, restartTools } from "./restart-tool.ts";
 import type { RecordingServices, ServiceControl } from "./restart-tool.types.ts";
 
-const entry = (key: string, phase: string, batch?: string): Entry => ({ ticket: { key }, phase, ...(batch === undefined ? {} : { batch }) } as unknown as Entry);
+const entry = (key: string, phase: string, batch?: string): Entry => ({ ticket: { key }, phase, ...(batch !== undefined && { batch }) } as unknown as Entry);
 const writer = (id: string, phase: string, mode = "check"): WriterRun => ({ id, phase, mode } as unknown as WriterRun);
 
 const queue = (...entries: Entry[]) => queueRead(entries);
@@ -80,12 +81,12 @@ testEach("a board whose live runs cannot be told refuses the restart, and restar
 
 test("with no live run it restarts the instance, then the page, and waits for the board to answer again", async () => {
   const host = services();
-  const { tool, board } = restartWith({ "GET /api/queue": queue(entry("A11-3", "queued")) }, host, 7_000);
+  const { tool, board } = restartWith({ "GET /api/queue": queue(entry("A11-3", "queued")) }, host, 7000);
   const { text, isError } = await tool.call({ confirm: true });
   assert.equal(isError, undefined);
   assert.equal(text, "restarted the instance and the page; the board answers again after 9 s");
   assert.deepEqual(host.restarted, ["instance", "ui"]);
-  assert.equal(board.calls.filter(({ path }) => path === "/api/health").length, 1 + Math.ceil(7_000 / HEALTH_EVERY_MS));
+  assert.equal(board.calls.filter(({ path }) => path === "/api/health").length, 1 + Math.ceil(7000 / HEALTH_EVERY_MS));
 });
 
 test("a page that is not running is left as it is, and said", async () => {

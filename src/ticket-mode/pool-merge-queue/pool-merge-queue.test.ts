@@ -1,16 +1,17 @@
-import { test } from "node:test";
-import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { answerQueue, HOLD_AFTER } from "./pool-merge-queue.ts";
-import { URL, HEAD, PUSHED, GROUPS, RUN_URL, MIDDLEWARE, GATE, STEP, DRIFT, RUNNER_LOST, removal, failure, feedback, removedFrom, entryWith, asked, world } from "./merge-queue-fixture.ts";
-import type { ReasonNamedCase } from "./pool-merge-queue.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import assert from "node:assert/strict";
-import { writeHolds } from "../merge-holds/store.ts";
-import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
+import { writeHolds } from "../merge-holds/store.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
 import { logOf, recordedFailure, WORDS } from "../queue-returns/fixture.ts";
+import { asked, DRIFT, entryWith, failure, feedback, GATE, GROUPS, HEAD, MIDDLEWARE, PUSHED, removal, removedFrom, RUN_URL, RUNNER_LOST, STEP, URL, world } from "./merge-queue-fixture.ts";
+import { answerQueue, HOLD_AFTER } from "./pool-merge-queue.ts";
+import type { ReasonNamedCase } from "./pool-merge-queue.types.ts";
 
 const removedRead = (...removals: QueueRemoval[]) => feedback(removedFrom(...removals));
 

@@ -3,9 +3,9 @@
  */
 import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { readyCallsOf } from "../shell-reading/git-commands.ts";
+import type { ReadyCall } from "../shell-reading/git-commands.types.ts";
 import type { ReadyAllowance } from "./ready-refusals.types.ts";
 import type { Refusal } from "./refusal.types.ts";
-import type { ReadyCall } from "../shell-reading/git-commands.types.ts";
 
 /** The end of a `gh pr ready` that names no pull request: only white space follows it up to the end of the command or the next one. */
 const NO_ARGUMENT = String.raw`(?!\s*(?:$|[\n;&|]))`;

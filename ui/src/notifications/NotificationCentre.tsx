@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { ConfigView, QueueView } from "../api/types.ts";
 import { CloseIcon } from "../new-ticket/icons.tsx";
 import { ticketHrefOf } from "../new-ticket/new-ticket-model.ts";
 import { ALL_FINISHED } from "../new-ticket/use-writer-runs.ts";
 import { BellIcon } from "../shell/icons.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { agoOf, bellLabelOf, clearLabelOf, countsOf, emptyOf, FILTERS, filtered, notificationsOf } from "./notifications-model.ts";
-import type { NotificationFilter, QueueReading } from "./notifications-model.types.ts";
-import type { ConfigView, QueueView } from "../api/types.ts";
-import { useArrivals } from "./use-arrivals.ts";
 import type { CentreViewProps, CloseAndFocusArguments, CloseOnEscapeArguments, EmptyNoticeProps, EscapeCloseArguments, FiledRowProps, FiledTicketsProps, FilterTabsProps, ItemProps, NotificationStatusProps, PanelFiltersProps, PanelHeadProps, PanelListProps, PanelProps, PanelRefusalProps, QueueingNoteProps, SendQueueArguments } from "./NotificationCentre.types.ts";
+import { agoOf, bellLabelOf, clearLabelOf, countsOf, emptyOf, filtered, FILTERS, notificationsOf } from "./notifications-model.ts";
+import type { NotificationFilter, QueueReading } from "./notifications-model.types.ts";
+import { useArrivals } from "./use-arrivals.ts";
 
 /** The time the ages are counted to, read again every half minute while the panel is open. */
 const AGE_REFRESH_MS = 30_000;

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { descriptionHash, isSameDescription, ticketReadOf } from "./ticket-read.ts";
 
 test("a description hashes to the same value whatever line ends or trailing whitespace the tracker stores it with, and a changed word hashes differently", () => {

@@ -8,17 +8,18 @@
 import { existsSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
 import { ticketStateDirectoryOf } from "../jobserver/ticket-state-directory.ts";
+import type { Call, ProcessDependencies, Startable, Stopping, Task, UnitArgumentsOptions, Verb } from "./command.types.ts";
 import { KILLED } from "./end-others.ts";
 import { liveMachine } from "./machine.ts";
 import type { Lock, ProcessMachine } from "./machine.types.ts";
 import { lastLines, moveLogAside } from "./output-log.ts";
 import { ownedBy } from "./owner.ts";
 import type { Owned } from "./owner.types.ts";
-import type { Call, ProcessDependencies, Startable, Stopping, Task, UnitArgumentsOptions, Verb } from "./command.types.ts";
 import { allRecords, isLiveStatus, processDirectory, processUnit, readState, recordsOf, UnreadableRecord, writeSpec, writeState } from "./record.ts";
 import type { ProcessRecord, ProcessSpec, ProcessState } from "./record.types.ts";
 import { linesOf, ownArguments, PASSED_ENV, startRequestOf, valueOf } from "./request.ts";
@@ -42,16 +43,16 @@ const MAX_LIVE = 8;
 const READY_MS = 60_000;
 const READY_LOOK_MS = 500;
 /** How long a command with nothing to ask it must have run to be called started. */
-const SETTLED_MS = 1_000;
+const SETTLED_MS = 1000;
 const FAILED_LOG_LINES = 20;
 /** How long a call waits for another that starts or stops a process of the same ticket: longer than a unit takes to end. */
 const LOCK_MS = 25_000;
 const LOCK_LOOK_MS = 200;
 /** How long after its limit systemd itself ends a unit whose supervisor hangs. */
 const BACKSTOP_MS = 60_000;
-const MS_PER_SECOND = 1_000;
+const MS_PER_SECOND = 1000;
 
-const SUPERVISOR = fileURLToPath(new URL("./supervise-main.ts", import.meta.url));
+const SUPERVISOR = fileURLToPath(new URL("supervise-main.ts", import.meta.url));
 
 /** Nothing was done, for the reason it gives; `main` says it and exits with `code`. */
 class Refusal extends Error {

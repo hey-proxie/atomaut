@@ -27,7 +27,8 @@
 import { createSign } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { AnswerRun, AppAsk, AppIdentity, AppTokenDependencies, AppTokenOptions, AsTheApp, FailureOptions, Fetch, GithubRequest, GrantReply, InstallationForOptions, InstallationGrant, InstallationListEntry, InstallationReply, InstallationToken, JwtOptions, KeyReader, MinterQuery, MintAndCacheOptions, MintInstallationOptions, MintStage, OwnerInstallation, OwnerQuery, OwnerReply, PrintTokenOptions, ReadIfThereOptions, Reply, RepositoryInstallations, ReposQuery, SlugOptions, SlugReply, SourcedToken, SuspensionReply, TokenAppOptions, TokenRefreshCheck } from "./app-token.types.ts";
+
+import type { AnswerRun, AppAsk, AppIdentity, AppTokenDependencies, AppTokenOptions, AsTheApp, FailureOptions, Fetch, GithubRequest, GrantReply, InstallationForOptions, InstallationGrant, InstallationListEntry, InstallationReply, InstallationToken, JwtOptions, KeyReader, MintAndCacheOptions, MinterQuery, MintInstallationOptions, MintStage, OwnerInstallation, OwnerQuery, OwnerReply, PrintTokenOptions, ReadIfThereOptions, Reply, RepositoryInstallations, ReposQuery, SlugOptions, SlugReply, SourcedToken, SuspensionReply, TokenAppOptions, TokenRefreshCheck } from "./app-token.types.ts";
 
 export const GITHUB_API = "https://api.github.com";
 /** A token with less than this left is replaced: an hour-long token that dies under a `git push` already running is the failure this margin is for. */
@@ -150,7 +151,7 @@ async function tokenAppMain({ role, environment, dependencies }: TokenAppOptions
     console.error("app token: A11Y_APP_ID, A11Y_APP_KEY_PATH and A11Y_APP_TOKEN_DIR must all be set; the wrapper sets them from the host's declaration");
     return 2;
   }
-  const app = { appId, keyPath, ...(installationId ? { installationId } : {}) };
+  const app = { appId, keyPath, ...(installationId && { installationId }) };
   return printToken({ role, app, cacheDirectory, dependencies });
 }
 
@@ -363,7 +364,7 @@ async function queryMain({ mode, role, env: environment, needs }: MinterQuery, a
     console.error("app token: A11Y_APP_ID and A11Y_APP_KEY_PATH must both be set; doctor sets them from the host's declaration");
     return 2;
   }
-  return printAnswer(() => ask({ appId, keyPath, ...(installationId ? { installationId } : {}) }));
+  return printAnswer(() => ask({ appId, keyPath, ...(installationId && { installationId }) }));
 }
 
 /** Prints what `answer` answers as JSON and answers 0, or says why not on stderr and answers 1. */

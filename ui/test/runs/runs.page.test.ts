@@ -1,15 +1,17 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { Page } from "playwright-core";
+
 import { PERSONAL } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import type { Serving } from "../instance-routes.types.ts";
-import type { BoardCase, OpenedRuns } from "./runs.page.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { boardRuns, queueWith, runsStand } from "./runs-stand.ts";
 import type { SharedSite } from "../site.types.ts";
+import type { BoardCase, OpenedRuns } from "./runs.page.types.ts";
+import { boardRuns, queueWith, runsStand } from "./runs-stand.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

@@ -3,6 +3,7 @@
  * This module knows no tool: the command is the host's, run by `sh -c`, and the first line it prints is the reason shown.
  */
 import { execFile } from "node:child_process";
+
 import { stripAnsi } from "../../lib/text/strip-ansi.ts";
 import type { Clock } from "./index.types.ts";
 import type { ChildFailure, Held, Preflight, PreflightExec, PreflightFailure, PreflightOutcome, PreflightResult, PreflightRun, SettledPass } from "./preflight.types.ts";

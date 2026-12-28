@@ -1,15 +1,16 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { CallAttempt, Milestone, MissingTicketFailure, SourceWithFake } from "./source.types.ts";
-import type { FakeIssue } from "./fake-github.types.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
+import type { FakeIssue } from "./fake-github.types.ts";
 import { create, doctorChecks } from "./index.ts";
 import { numberOf, priorityOf, stateOf, ticketLabelsOf } from "./mapping.ts";
-import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
-import assert from "node:assert/strict";
+import type { CallAttempt, Milestone, MissingTicketFailure, SourceWithFake } from "./source.types.ts";
 
 const TOKEN_FILE = "/k/token";
 const PLAN = "/plans/A-0001-plan-x.md";

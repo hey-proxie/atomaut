@@ -1,8 +1,9 @@
 /** HEY-483: a command `budget run` started that ends with 137 is always told something, and a rise of its slice's `oom` count reaches the line and the board */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { main } from "./budget-command.ts";
+
 import { command, GB } from "./budget-command.test.support.ts";
+import { main } from "./budget-command.ts";
 import { liveDependencies } from "./budget-host.ts";
 import { sliceOf } from "./command-cap.ts";
 import { UNIT_A } from "./desk.test.support.ts";
@@ -130,6 +131,6 @@ async function endedWith(exit: number, result: string | null, scoping?: CommandD
     if (result === null) throw new Error("no bus");
     return `LoadState=loaded\nActiveState=failed\nResult=${result}\nMemoryPeak=${4 * GB}\nMemoryMax=${4 * GB}\n`;
   } });
-  const code = await main(RUN, { ...made.deps, ...(scoping === undefined ? {} : { canScope: scoping }) });
+  const code = await main(RUN, { ...made.deps, ...(scoping !== undefined && { canScope: scoping }) });
   return { code, said: made.err.at(-1)!, asked };
 }

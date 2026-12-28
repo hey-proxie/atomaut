@@ -7,14 +7,15 @@ import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { AddressInfo } from "node:net";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+
 import type { QueueLine } from "../../event-receiver.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ReceiverUnderTest, SentDelivery, WaitCondition } from "./event-receiver-restart.e2e.types.ts";
 
 const SECRET = "restart-secret";
@@ -107,7 +108,7 @@ function deliver(deliveryId: string, secret = SECRET): Promise<number | string> 
 /** The delivery `deliveryId`, signed with `secret`, whose body the caller sends: a new connection each time, as GitHub's are. */
 function open(deliveryId: string, secret = SECRET) {
   const signature = `sha256=${createHmac("sha256", secret).update(BODY).digest("hex")}`;
-  const sent = request({ host: "127.0.0.1", port: receiver.port, method: "POST", agent: false, timeout: 8_000,
+  const sent = request({ host: "127.0.0.1", port: receiver.port, method: "POST", agent: false, timeout: 8000,
     headers: { "x-hub-signature-256": signature, "x-github-delivery": deliveryId, "x-github-event": "pull_request", "content-length": Buffer.byteLength(BODY) } });
   const status = new Promise<number | string>((resolve) => {
     sent.on("response", (response) => { response.resume(); response.on("end", () => resolve(response.statusCode!)); });
@@ -136,7 +137,7 @@ async function until(what: string, isMet: WaitCondition): Promise<void> {
 }
 
 async function waitOnce(what: string, waited: number): Promise<void> {
-  assert.ok(waited < 5_000, `timed out waiting for ${what}; the receivers said:\n${receiver.output}`);
+  assert.ok(waited < 5000, `timed out waiting for ${what}; the receivers said:\n${receiver.output}`);
   await pause(10);
 }
 
@@ -178,8 +179,8 @@ test("HEY-414: a request that never finishes does not keep a stopped receiver pa
   assert.equal(await deliver("after-stuck"), 200);
   const at = Date.now();
   await restart();
-  assert.ok(Date.now() - at >= 2_900, "it waited for the request");
-  assert.ok(Date.now() - at < 4_800, "and no longer");
+  assert.ok(Date.now() - at >= 2900, "it waited for the request");
+  assert.ok(Date.now() - at < 4800, "and no longer");
   assert.notEqual(await stuck.status, 200);
   stuck.sent.destroy();
 });

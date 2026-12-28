@@ -6,21 +6,22 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+
 import { A11_231, healthOf, HOUR, MINUTE, NOW, queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
 import type { Routes } from "../../mcp/board/fake-board.test.support.types.ts";
-import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { DEFAULT_OPERATOR } from "../settings/settings.ts";
+import { shapeOf } from "../../monitoring/own-journal/rules.ts";
+import { EMPTY_LEDGER as EMPTY_FILING, ledgerPath as filingLedgerPath, saveLedger as saveFilingLedger, withFiled } from "../board-filing/ledger.ts";
 import { kindsOf } from "../board-log/board-log-kinds.ts";
-import { saveLedger as saveFilingLedger, EMPTY_LEDGER as EMPTY_FILING, ledgerPath as filingLedgerPath, withFiled } from "../board-filing/ledger.ts";
-import { operatorSweep } from "./sweep.ts";
-import { ledgerPath } from "./ledger.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
+import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { QueueDatabase } from "../queue-store/database.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { DEFAULT_OPERATOR } from "../settings/settings.ts";
 import type { Entry, RunRecord } from "./index.types.ts";
+import { ledgerPath } from "./ledger.ts";
+import { operatorSweep } from "./sweep.ts";
 import type { AskedPrompt, ExecOutcome, OperatorDependencies, Setup } from "./sweep.types.ts";
-import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 
 const directories: string[] = [];
 afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });

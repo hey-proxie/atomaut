@@ -2,10 +2,10 @@
  * The freshness reading as a type and as the words it is told in: the one line `trace -- --freshness` prints, and the comment and order an incident sends, with the window the reading counts against.
  */
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import type { Deferral } from "./freshness-run.types.ts";
-import type { Freshness } from "./freshness-reading.types.ts";
-import { INCIDENT_ROW } from "./freshness-effects.ts";
 import { QUIET_MS } from "../store.ts";
+import { INCIDENT_ROW } from "./freshness-effects.ts";
+import type { Freshness } from "./freshness-reading.types.ts";
+import type { Deferral } from "./freshness-run.types.ts";
 
 /** The chairman's number: how old a message may be, and still be the one a `turn` is owed for, and how recent a transcript's newest message must be to count as working. */
 export const STALE_AFTER_MS = 10 * 60 * 1000;

@@ -6,11 +6,13 @@
  *     patterns accept the schedule and dispatch runs of main's copy of this workflow and refuse the ones that are not. Octo STS matches every pattern against the WHOLE claim, which `isFullMatch` reproduces.
  *   - the WORKFLOW: `permissions: {}` at the top, `id-token: write` on the one job only, a token minted before it is used and never replaced by `GITHUB_TOKEN`, no repository code run, and a daily off-the-hour schedule.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { MintClaims } from "./changeset-sweep-workflow.types.ts";
 

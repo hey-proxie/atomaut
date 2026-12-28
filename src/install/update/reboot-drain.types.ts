@@ -1,6 +1,6 @@
 import type { readAgents } from "../../agents/herdr-agents.ts";
-import type { HoldStore } from "./reboot-hold.types.ts";
 import type { HostMode } from "../../host/host-config.ts";
+import type { HoldStore } from "./reboot-hold.types.ts";
 
 /** What the reboot has to know of its host: the prefix its unit names carry, whether it runs an org of standing sessions, and whether it serves tickets. */
 export type RebootHost = Readonly<{ prefix: string; mode: HostMode; servesTickets: boolean }>;

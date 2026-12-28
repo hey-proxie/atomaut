@@ -4,18 +4,19 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+
+import type { Answer, ChatOptions, Delivery, MessengerDelivery, PostResult, TrackerDelivery } from "./decision-confidence-post.types.ts";
+import {
+  CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, postConfidenceReading, questionsOverTheLine, renderConfidencePost,
+TRACKER_EPIC, } from "./decision-confidence-post-program.ts";
+import { confidenceReading } from "./decisions/provider-confidence-program.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
+import { createLedger } from "./messaging/ledger/ledger.ts";
+import { createFakeProvider } from "./messaging/providers/fake-provider.ts";
+import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { createFakeProvider } from "./messaging/providers/fake-provider.ts";
-import { createLedger } from "./messaging/ledger/ledger.ts";
-import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
-import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
-import { confidenceReading } from "./decisions/provider-confidence-program.ts";
-import {
-  CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, TRACKER_EPIC, postConfidenceReading, questionsOverTheLine, renderConfidencePost,
-} from "./decision-confidence-post-program.ts";
-import type { Answer, ChatOptions, Delivery, MessengerDelivery, PostResult, TrackerDelivery } from "./decision-confidence-post.types.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -69,7 +70,7 @@ function trackerWorld({ marked = false } = {}) {
   const host = createFakeCodeHost();
   substituteCodeHost(host);
   const epic = fakeRow(host.rowsWorld, TRACKER_EPIC, { title: "the provider epic" });
-  if (marked) epic.comments.push({ id: 6100000001, body: `${DAYS_MARKER}\nthe reading of earlier today`, createdAt: new Date(NOW).toISOString() });
+  if (marked) epic.comments.push({ id: 6_100_000_001, body: `${DAYS_MARKER}\nthe reading of earlier today`, createdAt: new Date(NOW).toISOString() });
   host.rowsWorld.rows.set(TRACKER_EPIC, epic);
   return { delivery: { via: "tracker", repo: host.rowsWorld.repo, run } as TrackerDelivery, epic, world: host.rowsWorld };
 }
@@ -148,7 +149,7 @@ test("one post per day on the epic: a day whose marker comment is there posts no
   posted(await post(absent.delivery));
   assert.equal(absent.epic.comments.length, 1);
   const yesterday = trackerWorld();
-  yesterday.epic.comments.push({ id: 6100000002, body: "<!-- decision-confidence-post: 2026-10-09 -->\nyesterday", createdAt: new Date(NOW - DAY).toISOString() });
+  yesterday.epic.comments.push({ id: 6_100_000_002, body: "<!-- decision-confidence-post: 2026-10-09 -->\nyesterday", createdAt: new Date(NOW - DAY).toISOString() });
   posted(await post(yesterday.delivery));
   assert.equal(yesterday.epic.comments.length, 2);
 });

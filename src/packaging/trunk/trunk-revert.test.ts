@@ -20,13 +20,14 @@
  * a gate on action: 13 of 19 PRs read red on one bad commit and none was at fault (#316), and a parent
  * measured green sixty-one minutes earlier failed a wall-clock assertion when asked again (#616).
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { newestVerdictRun } from "../../trunk/trunk-red.ts";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { newestVerdictRun } from "../../trunk/trunk-red.ts";
 
 afterEach(() => forgetActivation());
 

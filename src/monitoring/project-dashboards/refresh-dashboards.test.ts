@@ -1,15 +1,16 @@
 /** HEY-497: the dashboards of the repositories `tickets.monitoring.dashboards` names reach Grafana's folder, and atomaut's own are the release's. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { marksFor } from "./annotations.ts";
 import { PROBLEMS_FILE, problemsIn } from "./problem-record.ts";
+import type { Act, Broken, DashboardCode, DashboardName, Listing, ListingRun, Marked, World } from "./project-dashboards.types.ts";
 import { refreshDashboards } from "./refresh-dashboards.ts";
-import type { DashboardCode, Act, DashboardName, Broken, Listing, ListingRun, Marked, World } from "./project-dashboards.types.ts";
 
 const SHOP = "example/shop";
 const BLOG = "example/blog";

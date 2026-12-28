@@ -7,14 +7,14 @@
  * THE CLOCK IS GITHUB'S, so a restart of the board does not reset it. Only where no check says when it completed is it counted from the first sweep that saw the head, in memory. A state that could not be read keeps the last signal.
  */
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { pullLabel } from "../board-view/pull-label.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
-import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
 import { isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
 import type { CheckEventRead, Held, Looked } from "./sweep.types.ts";
 

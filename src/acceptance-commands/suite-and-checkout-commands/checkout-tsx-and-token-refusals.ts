@@ -1,12 +1,12 @@
 /**
  * The Acceptance refusals for a `cd` into a checkout, for a `tsx` loader, and for a command that needs a credential the job does not have.
  */
-import { HostConfigRefusal, homeHostConfig } from "../../host/host-config.ts";
-import { handRunDeclaration, doesNeedToken } from "../command-classes-and-declarations.ts";
-import { extractAcceptanceSection, stripTrailingCommentary } from "./pr-body-section-reading.ts";
+import { homeHostConfig,HostConfigRefusal } from "../../host/host-config.ts";
 import { readOrNull } from "../../lib/unreadable.ts";
 import type { Unreadable } from "../../lib/unreadable.types.ts";
+import { doesNeedToken,handRunDeclaration } from "../command-classes-and-declarations.ts";
 import type { CheckoutDependencies } from "./checkout-tsx-and-token-refusals.types.ts";
+import { extractAcceptanceSection, stripTrailingCommentary } from "./pr-body-section-reading.ts";
 
 /**
  * `cd <dir>` at a command's own position: the start of the line, after `&&` `||` `;` `|` `(`, or opening a

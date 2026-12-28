@@ -5,6 +5,7 @@
  * @module
  */
 import { setTimeout as sleep } from "node:timers/promises";
+
 import type { AskedResponse, ErrorsAsk, ErrorsRead, FailedUnit, QueryPair, Reading, RepeatedError } from "./errors.types.ts";
 
 /** A line that ends with an error code (`error-line.ts`) is counted under `error=<code>`, not under its words. The rules and the dashboard hold this same text. */

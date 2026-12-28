@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { logOf } from "../../queue/run-log.ts";
+import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE } from "../../round-limits/standoff-files.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName } from "../pool-herdr.ts";
 import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
-import { logOf } from "../../queue/run-log.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { AttachedPlan } from "./pool-standoff-planner.types.ts";
-import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE } from "../../round-limits/standoff-files.ts";
 
 const OLD_PLAN = "# Plan\n\n## Key decisions\n\n- The bundle stays under 200 KB.\n";
 const NEW_PLAN = "# Plan\n\n## Key decisions\n\n- The bundle stays under 400 KB, the entry point's own size.\n\n## Decisions made without a person\n\n- Technical: the limit is 400 KB. Reason: the entry point is 300 KB.\n";

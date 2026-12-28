@@ -1,10 +1,10 @@
-import type { defaultRun } from "./open-pull-requests.ts";
 import type { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
+import type { defaultRun } from "./open-pull-requests.ts";
 import type { RemovalBudget } from "./run-options.ts";
 /** What family a name belongs to, and what it says about it. */
 export type Family = { family: "review", pr: number } | { family: "scratchpad", session: string, project: string } | { family: "fixture", prefix: string } | { family: "doomed" } | { family: "aged" } | { family: "unknown" };
 /** Whose a path is and which filesystem it is on, or `"unknown"`. */
-export type PathStatus = { uid: number, dev: number } | "unknown";
+export type PathStatus = "unknown" | { uid: number, dev: number };
 /** `agedOwner`: the user whose entries the aged family may sweep (A11-348); without it a name from no family is unrecognised. `owner`: whose a path is. */
 export type Authorities = { openPrs: Set<number> | "unknown", held: Set<string> | "unknown", selfSessions: Set<string>, now: number, windowMs?: number, fixtureWindowMs?: number, mtime?: (path: string) => number | "unknown", agedOwner?: number, owner?: (path: string) => PathStatus };
 /** What the janitor decided about one path: remove it or refuse it, with the family it belongs to and the reason. */

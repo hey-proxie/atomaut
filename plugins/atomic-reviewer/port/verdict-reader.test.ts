@@ -1,9 +1,10 @@
 /** HEY-535: the reader's memory is by checkout, and its looks at one checkout take turns. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { statSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { verdictReader } from "./verdict-reader.ts";
 

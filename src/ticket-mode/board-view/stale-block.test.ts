@@ -1,19 +1,20 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { recordPullHeads, recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
-import { recordPullHeads, recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { runStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
 import { blockRoundLine, blocksToAnswer, isStaleBlockNote, STALE_BLOCK_MINUTES, staleBlockNote, stampedBlocks } from "./stale-block.ts";
-import type { PullHead, ViewEntry } from "./view-types-and-filters.ts";
 import type { BlockedPoolOptions, SettledState } from "./stale-block.types.ts";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import type { PullHead, ViewEntry } from "./view-types-and-filters.ts";
 
 const MINUTE = 60_000;
 const PR = "https://github.com/a11ign/control/pull/132";

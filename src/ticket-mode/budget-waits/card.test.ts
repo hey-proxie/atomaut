@@ -1,8 +1,9 @@
 /** HEY-306: the card of a run whose command waits for a lease says what it waits for, and that it has not started */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { reasonOf } from "../board-view/run-reason.ts";
+
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
@@ -15,7 +16,7 @@ const PARKED: WorkingNote = { reason: "still doing the two re-reads", at: 0, wai
 const ask = (over: Partial<WaitingAsk> = {}): WaitingAsk => ({ name: "replay", unit: UNIT, jobs: 6, freeJobs: 4, since: 0, waitedMs: 30 * MINUTE, reason: "waits for CPU: asks for 6 jobs, 4 free", ...over });
 
 const running = (working?: WorkingNote): Entry =>
-  ({ ticket: { key: "A11-865" }, phase: "running", ...(working === undefined ? {} : { working }) }) as Entry;
+  ({ ticket: { key: "A11-865" }, phase: "running", ...(working !== undefined && { working }) }) as Entry;
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries }) as unknown as Queue;
 

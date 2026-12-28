@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { releaseRuleFailures } from "./release-rule.ts";
 import type { ReleaseFacts } from "./release-rule.types.ts";
 

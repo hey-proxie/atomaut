@@ -1,8 +1,8 @@
 import { MESSAGING_AUDIENCE_MISUSE_KIND } from "../../failures/failure-ledger.ts";
 import type { FailureEvent } from "../../failures/failure-ledger.types.ts";
 import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
-import { redact } from "./ledger.ts";
 import type { MisuseEntry } from "./audit.types.ts";
+import { redact } from "./ledger.ts";
 
 /** A text is an ask in an announcement's clothes when it carries any of these (case-insensitive): the project's own labels, read from its vocabulary and not spelled here. */
 export const REQUEST_MARKERS: readonly string[] = Object.freeze([NEEDS_CHAIRMAN_LABEL, ANSWER_PREFIX]);
@@ -49,7 +49,7 @@ export function refusalEventOf(key: string, text: string): FailureEvent {
  */
 export function eventOf({ misuse, at }: MisuseEntry): FailureEvent {
   const ref = `${misuse.messageRef} ${misuse.half} ${JSON.stringify(misuse.excerpt)}`.replaceAll(/[\t\r\n]/g, " ");
-  return { classKey: MESSAGING_AUDIENCE_MISUSE_KIND, ref, ...(at === undefined ? {} : { at }) };
+  return { classKey: MESSAGING_AUDIENCE_MISUSE_KIND, ref, ...(at !== undefined && { at }) };
 }
 
 /**

@@ -4,15 +4,16 @@
  * The stages here run in this process, and the plan, the tree and the stages of the command are stand-ins, so no program is started. That stages run side by side as children, in order of the list and not of
  * their ends, is in `check-changed-stages.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkChangesets, checkLeaks, main, stagesOf, type RunActs } from "../../../scripts/check-changed-program.ts";
+import { test } from "node:test";
+
+import { checkChangesets, checkLeaks, main, type RunActs,stagesOf } from "../../../scripts/check-changed-program.ts";
 import type { CheckPlan } from "../../../scripts/check-plan-program.ts";
-import type { InlineStageRun } from "./check-changed-stages.types.ts";
 import { CHECK_LOG, describeRun, failedStages, recordRun, runStages, type Stage } from "../../../scripts/check-stages.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { InlineStageRun } from "./check-changed-stages.types.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
 
 /** A plan for a change that selects no test and lints no file. */

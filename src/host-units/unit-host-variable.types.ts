@@ -1,5 +1,6 @@
-import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 import type { readdirSync, readFileSync } from "node:fs";
+
+import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 
 /** The seams the host variable check reads the units with: the shipped and installed directories and the reads. */
 export type HostVariableSeams = ShippedDependencies & { installedDir?: string; };

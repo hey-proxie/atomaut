@@ -1,11 +1,12 @@
-import { test } from "node:test";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixture.ts";
-import type { RemovedCheckout } from "./reviewer-teardown.types.ts";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import assert from "node:assert/strict";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
+import { atomicReviewerPort,claiming, ghFor, herdr, PR_URL } from "./port-fixture.ts";
+import type { RemovedCheckout } from "./reviewer-teardown.types.ts";
 
 /**
  * A port over a herdr that lists `status`, for the close and the teardown. Its checkout's uncommitted paths are `paths`, or the read fails, and its
@@ -23,7 +24,7 @@ function teardownPort(status: Map<string, string>, { paths = [] as string[], pat
   const removed: RemovedCheckout[] = [];
   const heads = new Map([["reviewer-7", "h1"]]);
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: (arguments_) => { if (arguments_.includes("close")) events.push("close"); return herd.run(arguments_); },
-    ...claiming(ghFor({ head: "h1" })), heads, exists: () => true, ...(tree === undefined ? {} : { checkoutOf: () => tree }),
+    ...claiming(ghFor({ head: "h1" })), heads, exists: () => true, ...(tree !== undefined && { checkoutOf: () => tree }),
     uncommittedPaths: async () => { events.push("read"); if (pathsFail) throw new Error("fatal: not a git repository"); return paths; },
     removeCheckout: async ({ pr, session, key }) => { events.push("removed"); removed.push({ pr, session: String(session), key: String(key) }); return removal; } });
   return { port, herd, events, removed, heads };

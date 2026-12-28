@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { request, type IncomingMessage, type ServerResponse } from "node:http";
+import { type IncomingMessage, request, type ServerResponse } from "node:http";
+
 import type { Answer, AnswerDone, Call, CallFail, Instance, InstanceProxy, PassOnRequest, ReadRemoteInfo, RemoteInfoFields } from "./instance-proxy.types.ts";
 
 const FORWARD_MS = 30_000;
@@ -123,7 +124,7 @@ export function instanceHeaders(instance: Instance, incoming: IncomingMessage["h
     host: `${LOCALHOST}:${instance.port}`,
     "x-ticket-token": instance.key,
     accept: "application/json",
-    ...(contentType === undefined || body.length === 0 ? {} : { "content-type": contentType, "content-length": String(body.length) }),
+    ...(!(contentType === undefined || body.length === 0) && { "content-type": contentType, "content-length": String(body.length) }),
   };
 }
 

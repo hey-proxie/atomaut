@@ -1,6 +1,7 @@
 /** HEY-356: what the check reads as a test title, in the ways this repository writes one. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../lib/test-each.ts";
 import { parseSource, readTitles } from "./read-titles.ts";
 

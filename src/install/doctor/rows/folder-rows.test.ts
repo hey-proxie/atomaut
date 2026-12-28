@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { standingFolderChecks } from "./folder-rows.ts";
 
 test("HEY-364: doctor warns of each pair of folders that both stand, names both, and repairs nothing", () => {

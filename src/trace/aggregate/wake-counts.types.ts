@@ -1,5 +1,5 @@
-import type { TraceEvent } from "../store.ts";
 import type { PullRequest, RowReading } from "../../readings/wakes-per-row.ts";
+import type { TraceEvent } from "../store.ts";
 import type { MergedRow } from "./index.types.ts";
 import type { Keys } from "./pull-keys.types.ts";
 

@@ -2,19 +2,20 @@
  * HEY-374: A HOST FILE THAT DECLARES NOTHING (`schema`, `home`, `clones`) IS A HOST WITH NO PROJECT. Its `listener` service was started again every ten seconds, because
  * resolving the project refused as the program loaded. `messaging:listen` and `messaging:watch` now say OFF and exit 0 there, and on a ticket-only host with no messaging.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { attempt } from "../lib/attempt.ts";
 import { resolveHomeProject, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-import { hasBareShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { startExitCode } from "../ticket-mode/server/start-exit.ts";
 import { readTicketSettings } from "../ticket-mode/settings/host-file-reading.ts";
-import { attempt } from "../lib/attempt.ts";
+import { hasBareShape } from "../ticket-mode/settings/ticket-only-shape.ts";
+import type { HostFile } from "./bare-host.types.ts";
 import { main as listen } from "./listen-program.ts";
 import { main as watch } from "./watch-program.ts";
-import type { HostFile } from "./bare-host.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "bare-host-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

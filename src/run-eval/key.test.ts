@@ -1,8 +1,9 @@
 /** A11-431, step 2 of 2: one switch of the host file turned on or off for an eval run, in the eval's own read of the file, never a name the worker is not handed. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseKey, switchesOf, withKey } from "./key.ts";
+import { test } from "node:test";
+
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
+import { parseKey, switchesOf, withKey } from "./key.ts";
 
 test("the switches a run may set are the host file's switches the eval hands its worker, and no other key", () => {
   assert.deepEqual(switchesOf(SCHEMA), ["tickets.drafts", "tickets.lessons", "tickets.localReview"], "tickets.capture is a switch, but the eval's brief offers no screenshot whatever it says");

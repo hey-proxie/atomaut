@@ -1,7 +1,7 @@
-import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
-import type { PassReader } from "../pool-tracker/merged-description.types.ts";
+import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { PassReader } from "../pool-tracker/merged-description.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 

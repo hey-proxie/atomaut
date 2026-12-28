@@ -1,8 +1,9 @@
-import type { OrgStand } from "./org-checks.types.ts";
 import { render, screen, waitFor } from "@testing-library/react";
+
 import { standFetch } from "../../test/fixtures.ts";
 import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
 import { completed, queueWith } from "../../test/runs/runs-stand.ts";
+import type { OrgStand } from "./org-checks.types.ts";
 import { RunsApp } from "./RunsApp.tsx";
 
 beforeEach(() => {
@@ -15,7 +16,7 @@ const MINUTE = 60_000;
 const run = { ...completed({ key: "A11-70", title: "A merged run", startedAgo: 40 * MINUTE }), afterMerge: [{ line: "The chairman chooses the name.", owner: null }] };
 
 const standOf = (org?: OrgStand, unreadable?: string) =>
-  ({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: { ...queueWith([run], { org }), ...(unreadable === undefined ? {} : { afterMergeChecks: undefined, afterMergeUnreadable: unreadable }) } as never } } });
+  ({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: { ...queueWith([run], { org }), ...(unreadable !== undefined && { afterMergeChecks: undefined, afterMergeUnreadable: unreadable }) } as never } } });
 
 const poolBar = async (): Promise<HTMLElement> => {
   await waitFor(() => expect(document.querySelector(".pool-bar")).not.toBeNull());

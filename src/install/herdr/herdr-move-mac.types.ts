@@ -1,6 +1,6 @@
-import type { HerdrPlace } from "./herdr-place.types.ts";
-import type { MoveDependencies } from "./herdr-move.types.ts";
 import type { RunResult } from "../service.ts";
+import type { MoveDependencies } from "./herdr-move.types.ts";
+import type { HerdrPlace } from "./herdr-place.types.ts";
 
 /** A Mac that answers the herdr move from memory: its HOME, where the server runs, and the answers and start it gives. */
 export type MacStandIn = Readonly<{

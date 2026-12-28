@@ -1,13 +1,13 @@
 // @ts-check
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
+import { emptyTrace, traceOperations } from "../checks/code-host-trace.ts";
+import type { FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
+import { emptyMessaging, messagingOperations } from "../messages/code-host-messaging.ts";
 import { boardOperations, emptyBoard } from "./code-host-board.ts";
 import { doraOperations, emptyDora } from "./code-host-dora.ts";
 import { emptyHealth, healthOperations } from "./code-host-health.ts";
-import { emptyMessaging, messagingOperations } from "../messages/code-host-messaging.ts";
-import type { FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
-import { emptySnapshot, snapshotOperations } from "./code-host-snapshot.ts";
-import { emptyTrace, traceOperations } from "../checks/code-host-trace.ts";
 import type { FakeReports } from "./code-host-reports.types.ts";
+import { emptySnapshot, snapshotOperations } from "./code-host-snapshot.ts";
 
 export const emptyReports = (): FakeReports => ({ board: emptyBoard(), health: emptyHealth(), dora: emptyDora(), trace: emptyTrace(), messaging: emptyMessaging(), snapshot: emptySnapshot() });
 

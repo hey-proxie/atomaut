@@ -1,6 +1,7 @@
 // @ts-check
 /** Node's own sampled CPU profile of the thread that asks for it. */
 import { Session } from "node:inspector/promises";
+
 import type { CpuProfile, Sampler } from "./loop-holds.types.ts";
 
 /** How often the profile samples the thread, in µs. */

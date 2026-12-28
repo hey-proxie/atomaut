@@ -1,11 +1,12 @@
 /** HEY-356: the check over revisions held in memory, and each row of the verdict table. The command over real git is in `test-titles-cli.e2e.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../lib/test-each.ts";
-import { readSides, runCli } from "./test-titles-cli-program.ts";
 import { memoryTitles } from "../packaging/titles-git-memory/titles-git-memory.test.support.ts";
 import type { TitlesRepository } from "../packaging/titles-git-memory/titles-git-memory.test.support.types.ts";
 import type { CheckResult } from "./index.types.ts";
+import { readSides, runCli } from "./test-titles-cli-program.ts";
 
 const repository = memoryTitles;
 

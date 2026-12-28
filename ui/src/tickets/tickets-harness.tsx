@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
 import { HERE, queueingConfig, queueOf, standFetch, ticket } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import type { QueueView } from "../api/types.ts";

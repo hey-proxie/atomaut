@@ -1,20 +1,21 @@
 /** HEY-141: after a restart, every reviewer whose pane is gone is started again at once, and only the reviewer of a pull request's current head */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
 import { loadReviewerGate, noReviewerMemory, REVIEWER_LOGIN, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { restartReviewersAfter } from "./restart-reviewers.ts";
-import type { RestartRead, RestartSeams, LostPull } from "./restart-reviewers.types.ts";
-import type { Turn, Started } from "./restart-reviewers.types.ts";
+import type { LostPull,RestartRead, RestartSeams } from "./restart-reviewers.types.ts";
+import type { Started,Turn } from "./restart-reviewers.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "c0ffee00aaaaaaaa";

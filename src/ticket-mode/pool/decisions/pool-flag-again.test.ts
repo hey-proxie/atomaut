@@ -1,6 +1,7 @@
 /** module: HEY-535 -- the note flagged again once the answerer lets go is started with nobody awaiting it */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { HEAD, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
 import type { Body, Restore, Writable } from "./pool-flag-again.types.ts";
 

@@ -3,14 +3,15 @@
  */
 import { existsSync, lstatSync, readdirSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
 import { BOARD_SET_ASIDE_PREFIX } from "../lib/state-files/set-aside.ts";
+import type { BeforeListing } from "../lib/state-files/set-aside.types.ts";
 import { worktreeOwner } from "../worktree/worktree-owner-program.ts";
 import { claimRefusal, nestedWorktrees, NO_OWNER, recordRemoval, worktreeBranch } from "../worktree/worktree-removal.ts";
 import { DOOMED_PREFIX, relativeUnder } from "./family-names.ts";
+import type { Family, Pause,TreeRemover } from "./index.types.ts";
 import { PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./run-options.ts";
-import type { Family, TreeRemover, Pause } from "./index.types.ts";
-import type { BeforeListing } from "../lib/state-files/set-aside.types.ts";
-import type { RemoveRecordedOptions, ClaimCheck, RemovingLine, PathTaker, RemoveTreeRequest, RemovalChild, RemovalCall, RemovalWalk, RemovalOutcome } from "./tree-removal.types.ts";
+import type { ClaimCheck, PathTaker, RemovalCall, RemovalChild, RemovalOutcome,RemovalWalk, RemoveRecordedOptions, RemoveTreeRequest, RemovingLine } from "./tree-removal.types.ts";
 
 /** What the removal log names as the asker. */
 const CALLER = "prune-tmp.ts";

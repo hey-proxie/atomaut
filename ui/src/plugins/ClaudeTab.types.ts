@@ -1,6 +1,6 @@
-import type { PageValue } from "./PageContext.types.ts";
 import type { SkillJob } from "./claude-model.ts";
 import type { ClaudePlugin, HealthLine, Need } from "./claude-model.types.ts";
+import type { PageValue } from "./PageContext.types.ts";
 import type { Status } from "./plugins-model.types.ts";
 /** Removes a Claude plugin from the workers' list. */
 export type RemoveClaudePlugin = () => void;

@@ -1,22 +1,23 @@
 /**
  * HEY-109: the pure rules of the board's hold on a repository.
  */
-import { test } from "node:test";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import { resumeQueue } from "../queue/queue-transitions.ts";
-import { heldRepositoryOf, holdWords, releaseRepos, releaseSettledPushHolds, reposOfEntry, holdRepository, releaseRepository, repositoryHoldReason } from "./holds.ts";
-import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
+import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import { resumeQueue } from "../queue/queue-transitions.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { heldRepositoryOf, holdRepository, holdWords, releaseRepos, releaseRepository, releaseSettledPushHolds, repositoryHoldReason,reposOfEntry } from "./holds.ts";
 
 const PUSH: RepositoryHold = { kind: "push", reason: "remote: denied", since: 10, by: "NBF-1" };
 const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 20, configured: "a/x", movedTo: "b/y" };
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const queueOf = (keys: readonly string[], over: Partial<Entry> = {}, held?: Queue["repoHolds"]): Queue => {
   const queue = resumeQueue(enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 }));
-  return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: 100, paths: [], ...over })), ...(held === undefined ? {} : { repoHolds: held }) };
+  return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: 100, paths: [], ...over })), ...(held !== undefined && { repoHolds: held }) };
 };
 
 test("holdRepository records a hold by clone key, and keeps the first `since` while a hold of the same kind stands", () => {

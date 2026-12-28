@@ -1,8 +1,9 @@
 import { render, waitFor } from "@testing-library/react";
+
 import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
-import { PAGE_NAMES } from "../../../src/ticket-mode/page-reports/page-reports.ts";
-import { SIDEBAR_PAGE_READS } from "../../../src/ticket-mode/after-merge/sidebar-reads.ts";
 import type { SidebarPage } from "../../../src/ticket-mode/after-merge/index.types.ts";
+import { SIDEBAR_PAGE_READS } from "../../../src/ticket-mode/after-merge/sidebar-reads.ts";
+import { PAGE_NAMES } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { HERE, standFetch } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";

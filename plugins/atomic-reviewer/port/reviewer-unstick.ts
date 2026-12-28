@@ -1,16 +1,16 @@
 /**
  * How the port gets a seat's reviewer moving again: answering the trust dialog that blocks it, and continuing a reviewer by interrupting its turn when it is working and telling it to go on.
  */
-import { answerDialog, readPaneDialog } from "../reviewer-dialog.ts";
-import { listedOf, readPane } from "./herdr-reads.ts";
-import { seatEngineOf } from "./engines.ts";
-import { BLOCKED_STATUS, forgetIdle, seatWork } from "./reviewer-status.ts";
-import { seatOf } from "./seats.ts";
-import { boardOf, sleepOf } from "./port-context.ts";
-import type { Context, Seat } from "./port-context.types.ts";
-import type { DialogAnswerOptions } from "./reviewer-unstick.types.ts";
 import type { PromptAnswer, ReviewerDialog, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
+import { answerDialog, readPaneDialog } from "../reviewer-dialog.ts";
+import { seatEngineOf } from "./engines.ts";
+import { listedOf, readPane } from "./herdr-reads.ts";
+import { boardOf, sleepOf } from "./port-context.ts";
+import type { Context, Seat } from "./port-context.types.ts";
+import { BLOCKED_STATUS, forgetIdle, seatWork } from "./reviewer-status.ts";
+import type { DialogAnswerOptions } from "./reviewer-unstick.types.ts";
+import { seatOf } from "./seats.ts";
 
 /** What the reviewer a stalled one is continued with is told (HEY-260). */
 export const CONTINUE_WORDS = "Continue the review of this head from where you stopped, in the same checkout. Run a long command so that it prints progress while it runs. Post your verdict through the door as you were first asked.";
@@ -41,7 +41,7 @@ export async function unblockReviewer(context: Context, { pr, head }: ReviewerRe
 async function judgeDialog(context: Context, dialog: DialogAnswerOptions): Promise<ReviewerDialog> {
   const { label, head, seen } = dialog;
   if (seatEngineOf(context, label, head)?.engine !== "claude") return answerSeenDialog(context, dialog);
-  return { stuck: seen.first, text: seen.text, ...(seen.trust === null ? {} : { trust: true as const }) };
+  return { stuck: seen.first, text: seen.text, ...(seen.trust !== null && { trust: true as const }) };
 }
 
 /**

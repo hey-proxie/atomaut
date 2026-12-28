@@ -1,19 +1,19 @@
 // @ts-check
+import { attemptAsync } from "../../lib/attempt.ts";
 import { holdWhileRunning } from "../../lib/running-work.ts";
 import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import { repositoryOf } from "../board-view/pull-status-and-notes.ts";
+import { untilStop } from "../pool/board-stop.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { isPlanning, log, messageOf } from "../pool/pool-state.ts";
+import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import { isCapPlanner } from "../queue/queue-cap.ts";
-import { repositoryOf } from "../board-view/pull-status-and-notes.ts";
 import { hostFilePath } from "../settings/settings.ts";
-import { isPlanning, log, messageOf } from "../pool/pool-state.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
 import { canCloneOrganisation, NOT_PICKED_WORDS } from "../worktree-ready/clone-organisation.ts";
-import type { OrgReading } from "../worktree-ready/org-repos.types.ts";
 import { cloneKeyOf, ensureCloned, namedIn, readOrganisationAsync, unclonedOf } from "../worktree-ready/org-repos.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { OrgReading } from "../worktree-ready/org-repos.types.ts";
 import type { SweptOrganisation } from "./pool-org-repos.types.ts";
-import { untilStop } from "../pool/board-stop.ts";
 
 /** How much of a worker's `where` the log quotes. */
 const LOGGED_WHERE_CHARS = 80;

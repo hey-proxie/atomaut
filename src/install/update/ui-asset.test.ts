@@ -1,17 +1,18 @@
 /** The stand-in's `curl` and `tar` are held to the real ones in `release-server-memory.e2e.test.ts`, and whole fetches with the real ones are in `ui-asset.e2e.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { assetName } from "../../../scripts/ui-asset-program.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import { bsdtarLikeExec, tarFailure } from "../fixtures/release-server.ts";
 import type { ReleaseServer } from "../fixtures/release-server.types.ts";
+import { swapCurrent } from "../tool-copy/tool-install.ts";
 import { memoryExec, publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import { doesDeclareUiBuild, doesDeclareUiBuildIn, ensureUiBuild, hasUiBuild, releasesUrl, uiAssetName, uiBuildAttached } from "./ui-asset.ts";
-import { byText } from "../../lib/text/by-text.ts";
 import type { FailureReason, SetUpOptions, UiSource, VersionFolderOptions } from "./ui-asset.types.ts";
-import { swapCurrent } from "../tool-copy/tool-install.ts";
 
 /**
  * A built UI as `astro build` leaves it: a page and a hashed file.
@@ -59,7 +60,7 @@ async function setUp(name: string, { shipsUiBuild = true }: SetUpOptions = {}) {
 function versionFolder(root: string, name: string, { shipsUiBuild }: VersionFolderOptions): string {
   const folder = join(root, "versions", name);
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "atomaut", ...(shipsUiBuild ? { atomaut: { shipsUiBuild: true } } : {}) })}\n`);
+  writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "atomaut", ...(shipsUiBuild && { atomaut: { shipsUiBuild: true } }) })}\n`);
   return folder;
 }
 

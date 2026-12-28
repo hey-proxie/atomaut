@@ -1,10 +1,11 @@
 // @ts-check
 /** Enrolment: the recording cut into lines, and the voiceprint made of the sentences among them. The embedder is a stand-in that tells two voices by their loudness. */
-import { test } from "node:test";
-import { ENROL_SECONDS, enrolSourceOf, enrolmentOf, framesFor, recordingOf, segmentsOf } from "./enrol.ts";
-import { SAMPLE_RATE } from "../listening/levels.ts";
-import type { Embed } from "./voiceprint.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { SAMPLE_RATE } from "../listening/levels.ts";
+import { ENROL_SECONDS, enrolmentOf, enrolSourceOf, framesFor, recordingOf, segmentsOf } from "./enrol.ts";
+import type { Embed } from "./voiceprint.types.ts";
 
 const OWNER = 8000;
 const OTHER = 3000;

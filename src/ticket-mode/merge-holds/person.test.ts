@@ -2,19 +2,20 @@
  * HEY-305: A PERSON'S HOLD ON THE BOARD. #2603 as it stood at 23:28: a person had made it a draft and taken it out of the merge queue. The board keeps the label on it, says so on the card, asks the arm bot for nothing, and lets go only once a
  * person marks it ready or queues it, or a new commit is reviewed.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { AT_2328, HEAD, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, push, review } from "../../holds/person-hold.fixtures.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { finish } from "../queue/queue-transitions.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
+import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { finish } from "../queue/queue-transitions.ts";
 import { askRefusal, holdNoteOf, watchPersonHolds } from "./person.ts";
 import type { FinishedOptions, Pulls } from "./person.types.ts";
 import { mergeHoldsPath, readHolds } from "./store.ts";
@@ -30,7 +31,7 @@ const openRead = { url: URL, read: { state: "open", head: HEAD, queue: { queued:
 
 function world(entry: Entry = finished()) {
   const host = createFakeCodeHost();
-  const seed = (events: readonly HoldEvent[] | undefined, head = HEAD) => host.seedPull(REPO, 2603, { record: { head, ...(events === undefined ? {} : { holdEvents: events }) } });
+  const seed = (events: readonly HoldEvent[] | undefined, head = HEAD) => host.seedPull(REPO, 2603, { record: { head, ...(events !== undefined && { holdEvents: events }) } });
   seed(AT_2328);
   let entries = [entry];
   const stateDirectory = temporaryDirectory("person-holds-");

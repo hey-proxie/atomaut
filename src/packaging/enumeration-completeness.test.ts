@@ -37,17 +37,17 @@
  * the reason and what the absence would cost").
  * Nothing here calls the real gh or git: the fetchers read the fake code host or an injected run.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { existsSync,readFileSync } from "node:fs";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { fetchOpenIssuesChecked, fetchReportedOpenIssueNumbers, labellessRows, openRowsAbsentFromBoard }
-  from "../queue/ready-label-audit.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
+import { fetchOpenIssuesChecked, fetchReportedOpenIssueNumbers, labellessRows, openRowsAbsentFromBoard }
+  from "../queue/ready-label-audit.ts";
 
 afterEach(() => forgetActivation());
 
@@ -57,7 +57,7 @@ test("#790: every 'already fixed' or 'already the model' row on this file's own 
   assert.equal(typeof fetchReportedOpenIssueNumbers, "function");
   assert.equal(typeof labellessRows, "function");
   assert.equal(typeof openRowsAbsentFromBoard, "function");
-  assert.ok(existsSync(new URL("./board/board-reported-data-integrity.test.ts", import.meta.url)),
+  assert.ok(existsSync(new URL("board/board-reported-data-integrity.test.ts", import.meta.url)),
     "the 'reported/ kinds' row cites board-reported-data-integrity.test.ts as the model -- it must still exist");
 });
 

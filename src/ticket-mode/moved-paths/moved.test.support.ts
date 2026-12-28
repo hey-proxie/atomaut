@@ -1,8 +1,9 @@
 /** A stand-in clone and a pool over it, shared by the tests of moved paths (HEY-444). No program is started. */
 import { readFileSync } from "node:fs";
+
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -16,7 +17,7 @@ export const PREDICT = "middleware/runtime/predict.py";
 export const FROM_THE_TOP = "middleware/runtime/test_a11_1004_from_the_top.py";
 
 /** The file list of announcement-emulator #343, as `git diff --name-status` gives it. */
-export const PULL_343: readonly DiffRow[] = readFileSync(new URL("./fixtures/pull-343.name-status.txt", import.meta.url), "utf8").trimEnd().split("\n")
+export const PULL_343: readonly DiffRow[] = readFileSync(new URL("fixtures/pull-343.name-status.txt", import.meta.url), "utf8").trimEnd().split("\n")
   .map(rowOfLine);
 
 /** The commit that merged #343. */

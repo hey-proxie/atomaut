@@ -4,11 +4,13 @@
  *
  * THE CHECK IS A FUNCTION OVER THE PARSED FILES, returning what is wrong, and is also run on a copy with exactly the thing it checks broken, as `ci-ui-job.test.ts` does.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import { limitOf } from "../../../ui/test/run-limit/run-limit.ts";
 import type { Job, JobPlace, Workflow, Workflows } from "./ci-job-limits.types.ts";
 

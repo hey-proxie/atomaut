@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { board, ticket } from "../server/board-fixture.ts";
 import { runChangesRoute } from "../board-routes/run-changes-route.ts";
 import type { RunChangesServed, StateReads } from "../board-routes/run-changes-route.types.ts";
 import { decisionWritingRoute } from "../decisions/decision-writing-route.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { board, ticket } from "../server/board-fixture.ts";
 import { personsDecisionLanded } from "./person-decision.ts";
 import { keepingAutoAnswers, markOverruled, readAutoAnswers, recordPath } from "./record.ts";
 
@@ -23,7 +24,7 @@ const answered = (at: number, more: object = {}) =>
   ({ question: "Which repository?", answer: "agent-org", confidence: 0.97, sources: [{ label: "the parent ticket K-9", url: "u" }], at, ...more });
 
 const queueWith = (...entries: [string, object?][]): Queue =>
-  ({ entries: entries.map(([key, autoAnswer]) => ({ ticket: { key }, phase: "running", ...(autoAnswer === undefined ? {} : { autoAnswer }) })) }) as unknown as Queue;
+  ({ entries: entries.map(([key, autoAnswer]) => ({ ticket: { key }, phase: "running", ...(autoAnswer !== undefined && { autoAnswer }) })) }) as unknown as Queue;
 
 const broken = (directory: string, text = "{ half"): void => {
   mkdirSync(dirname(recordPath(directory)), { recursive: true });
@@ -214,7 +215,7 @@ testEach("another decision, and one that is not recorded, mark nothing", [{ name
 
 test("a refused decision that overrules marks nothing", async () => {
   const { post, overruledAt } = decided();
-  const [status] = await post(`Overrules the automatic answer: ${"a".repeat(4_000)}`);
+  const [status] = await post(`Overrules the automatic answer: ${"a".repeat(4000)}`);
   assert.deepEqual([status, overruledAt()], [400, undefined]);
 });
 

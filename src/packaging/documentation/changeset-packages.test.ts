@@ -1,13 +1,14 @@
 /**
  * EVERY PENDING CHANGESET NAMES THIS REPOSITORY'S PACKAGE (HEY-303). The last test is the check itself: it runs under `gate`, on a pull request and in the merge queue.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { changesetPackageProblems } from "../../lib/versions/changeset-packages.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { changesetPackageProblems } from "../../lib/versions/changeset-packages.ts";
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 

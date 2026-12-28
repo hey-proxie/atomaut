@@ -1,24 +1,17 @@
 /**
  * The claim-stall gate's readings of a claim that names no branch or worktree: evaluated, nudged, and never released by the clock.
  */
+import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import assert from "node:assert/strict";
-import { claimRow } from "../../row-claim-program.ts";
-
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
-
 import { claimRecordOf } from "../../claims/claim-record.ts";
-
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-
 import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";
-
-import { BRANCH, WORKTREE, ago, claim, claimNothing, iso, released } from "./claim-stalled-fixture.ts";
+import { claimRow } from "../../row-claim-program.ts";
+import { ago, BRANCH, claim, claimNothing, iso, released,WORKTREE } from "./claim-stalled-fixture.ts";
 import type { ClaimTargets } from "./nothing-claim.types.ts";
 
 afterEach(() => forgetActivation());

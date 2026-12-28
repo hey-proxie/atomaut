@@ -1,11 +1,12 @@
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { byName, dependencies, integrationsSaying, web, newestSeen } from "../fake-machine-fixture.ts";
-import { diagnose } from "../diagnose.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { HerdrStatusFile } from "../../herdr-upkeep.ts";
-import { report } from "../report.ts";
 import { releaseLink } from "../../terminal-holder/terminal-release-fixture.ts";
+import { diagnose } from "../diagnose.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { byName, dependencies, integrationsSaying, newestSeen,web } from "../fake-machine-fixture.ts";
+import { report } from "../report.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 

@@ -1,13 +1,14 @@
-import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { SOURCES } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";
+import { SOURCES } from "../board-signals/sweep.ts";
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
+import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ACT, READ_EVERY_MS, syncReleaseRuns, UNREAD_LINE } from "./sweep.ts";
 import type { ReasonOptions } from "./sweep.types.ts";

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { runExposureConformance } from "../conformance/exposure.ts";
 import { ContractError } from "../conformance/suite.ts";
 import type { Exposure } from "../contracts/exposure.types.ts";

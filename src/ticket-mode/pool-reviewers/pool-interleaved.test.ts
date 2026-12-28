@@ -1,15 +1,16 @@
 /** module: HEY-535 -- what was read before the verdict search's await is not written over what arrived during it */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { SESSION_AUTHOR } from "../decisions/answered-question.ts";
-import { judgedReads, judgeQuestion } from "./pool-answered-question.ts";
-import { flagRecorded } from "../pool-watch/feedback-flags.ts";
-import { attemptFirstPost } from "./unposted-verdicts.ts";
-import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { During } from "./pool-interleaved.types.ts";
+import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
+import { flagRecorded } from "../pool-watch/feedback-flags.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import { judgedReads, judgeQuestion } from "./pool-answered-question.ts";
+import type { During } from "./pool-interleaved.types.ts";
+import { attemptFirstPost } from "./unposted-verdicts.ts";
 
 const URL = "https://github.com/a11ign/a11ign/pull/7";
 const HEAD = "h1";

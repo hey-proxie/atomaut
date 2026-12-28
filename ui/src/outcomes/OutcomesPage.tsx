@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+
 import { usePoll } from "../api/use-poll.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
@@ -6,10 +7,10 @@ import { ListSkeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
 import { outcomesHref } from "../shell/routes.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { OutcomeRuns } from "./OutcomeRuns.tsx";
-import { OutcomeTable } from "./OutcomeTable.tsx";
 import { countText, isSameChoice, outcomesQueryOf, TABLES, weekAfter, weekBefore, windowQuery, windowText } from "./outcomes-model.ts";
 import type { Choice } from "./outcomes-model.types.ts";
 import type { HeaderProps, LoadedProps, OutcomesLifecycleProps, OutcomesTitleProps, WindowNavProps } from "./OutcomesPage.types.ts";
+import { OutcomeTable } from "./OutcomeTable.tsx";
 
 /**
  * The Outcomes page (A11-430): what the runs of a window cost and how they went, by model and effort, by repository and by label, from `/api/outcomes`. The window is the page's own `?from=&to=`,

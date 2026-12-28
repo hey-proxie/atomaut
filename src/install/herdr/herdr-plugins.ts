@@ -1,5 +1,6 @@
 // @ts-check
 import { isAbsolute } from "node:path";
+
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import type { Candidate, InstalledPlugin, PluginEntries } from "./herdr-plugins.types.ts";
 

@@ -14,7 +14,7 @@ import type { ChildProcess } from "node:child_process";
 /** How often `isGroupStopped` looks whether the group is gone. */
 const GROUP_POLL_MS = 20;
 /** How long `isGroupStopped` waits for a killed group to be gone (reaped) before it says what is left. */
-const GROUP_GONE_MS = 5_000;
+const GROUP_GONE_MS = 5000;
 
 /**
  * Stops `child`, which leads a process group of its own (started with `detached: true`), and every process of that group: the child as `stopChild` does, so

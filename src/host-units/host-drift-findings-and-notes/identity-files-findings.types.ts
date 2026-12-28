@@ -1,7 +1,8 @@
-import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
-import type { defaultGitConfig } from "./git-identity-notes.ts";
-import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 import type { readFileSync } from "node:fs";
+
+import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
+import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
+import type { defaultGitConfig } from "./git-identity-notes.ts";
 
 /** The options of `ownedIdentityFiles`: the host, the folders the files go in, and the readers, for tests. */
 export type OwnedIdentityDependencies = ShippedDependencies & {

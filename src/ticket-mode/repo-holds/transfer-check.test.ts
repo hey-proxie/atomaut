@@ -1,22 +1,23 @@
 /**
  * HEY-109: after a11ign/agent-org moved to hey-proxie/atomaut the a11ign board kept starting its tickets, each of which failed its push. The board now asks the code host what a clone's origin is called today, and holds a clone whose origin names another repository, saying where it went.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { heldRuns } from "../pool-start/pool-figures.ts";
-import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
-import { stillMovedWords, repositoryHoldRoute } from "./release-route.ts";
-import { releaseRepository } from "./holds.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import type { WhileLogged, StderrCapture } from "./push-hold.types.ts";
+import { heldRuns } from "../pool-start/pool-figures.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { releaseRepository } from "./holds.ts";
+import type { StderrCapture,WhileLogged } from "./push-hold.types.ts";
+import { repositoryHoldRoute,stillMovedWords } from "./release-route.ts";
+import { CLONE, NEW,OLD } from "./transfer-check.test.support.ts";
+import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import type { NamedHost, RunWithStore } from "./transfer-check.types.ts";
-import assert from "node:assert/strict";
-import { CLONE, OLD, NEW } from "./transfer-check.test.support.ts";
 
 const HELD_SENTENCE = `${CLONE} is held: its origin ${OLD} now redirects to ${NEW}; move its tickets to the board that owns ${NEW}, or point the clone's origin at it`;
 
@@ -26,7 +27,7 @@ const HELD_SENTENCE = `${CLONE} is held: its origin ${OLD} now redirects to ${NE
  * @param host the code host the pool asks
  */
 function context(host = createFakeCodeHost()) {
-  const at = { now: 1_000 };
+  const at = { now: 1000 };
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` }, now: () => at.now });
   const poolContext: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDependencies);
   return { ...made, ctx: poolContext, host, at };
@@ -62,10 +63,10 @@ test("HEY-109: an origin whose current name differs from it is reported, and its
   const run = context(host);
   const lines = await loggedBy(() => checkTransfers(run.ctx, originOf(`https://github.com/${OLD}.git`)));
   assert.ok(lines.some((line) => line.includes(`${CLONE}: its origin ${OLD} now redirects to ${NEW}; held`)), `the board logs where it went: ${lines.join("")}`);
-  assert.deepEqual(run.store.get().repoHolds, { [CLONE]: { kind: "transfer", reason: `${OLD} now redirects to ${NEW}`, since: 1_000, configured: OLD, movedTo: NEW } });
+  assert.deepEqual(run.store.get().repoHolds, { [CLONE]: { kind: "transfer", reason: `${OLD} now redirects to ${NEW}`, since: 1000, configured: OLD, movedTo: NEW } });
   assert.deepEqual(host.calls.filter((call) => call.startsWith("currentRepositoryName")), [`currentRepositoryName ${OLD}`]);
-  const queued = run.store.get().entries.map((entry) => ({ ...entry, plannedRepo: CLONE, blockers: [], blockersReadAt: 1_000, paths: [] }));
-  assert.deepEqual(heldRuns({ ...run.store.get(), entries: queued }, 1_000), [{ key: "NBF-1", reason: HELD_SENTENCE }], "a queued run of the clone says where it went");
+  const queued = run.store.get().entries.map((entry) => ({ ...entry, plannedRepo: CLONE, blockers: [], blockersReadAt: 1000, paths: [] }));
+  assert.deepEqual(heldRuns({ ...run.store.get(), entries: queued }, 1000), [{ key: "NBF-1", reason: HELD_SENTENCE }], "a queued run of the clone says where it went");
 });
 
 test("HEY-109: an equal name in another case holds nothing, and a host that does not answer changes nothing", async () => {

@@ -1,4 +1,5 @@
 import type { appendFileSync } from "node:fs";
+
 import type { worktreeOwner } from "./worktree-owner-file.ts";
 
 /** A tree with no branch checked out, a detached HEAD: the line writes `branch` as `null`. */

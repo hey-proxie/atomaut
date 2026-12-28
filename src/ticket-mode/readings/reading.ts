@@ -124,7 +124,7 @@ const isMiss = (value: unknown): value is Miss => isObject(value) && MISS_FIELDS
 /** The reading of `fields`, which {@link problemWith} found nothing wrong with: the contract's own fields and no others. PURE. */
 function readingOf(fields: Fields): Reading {
   const { name, title, period, cadenceDays, text, misses } = fields as Record<string, any>;
-  return { schema: READING_SCHEMA, name, ...(title === undefined ? {} : { title }), period, cadenceDays, text, misses: misses.map(({ id, label, value, target }: Miss) => ({ id, label, value, target })) };
+  return { schema: READING_SCHEMA, name, ...(title !== undefined && { title }), period, cadenceDays, text, misses: misses.map(({ id, label, value, target }: Miss) => ({ id, label, value, target })) };
 }
 
 /** How many whole days `later` comes after `earlier` (two periods), or null when either is not a date. PURE. */

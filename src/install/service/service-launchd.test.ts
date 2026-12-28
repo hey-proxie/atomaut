@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { main, reloadService, restartService, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDependencies, type ServiceName } from "../service.ts";
+import { main, reloadService, restartService, runAutoUpdateNow, type RunResult, SERVICE_NAMES, type ServiceDependencies, type ServiceName,ServiceRefusal, startService, stopService, unitFor } from "../service.ts";
 import type { LaunchdStandIn } from "./service-launchd.types.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
@@ -58,13 +59,18 @@ function mac({ loaded = false, lag = 0, answers = {} }: LaunchdStandIn = {}, pla
   };
   const launchctl = (arguments_: string[]): RunResult => {
     switch (arguments_[0]) {
-      case "print": return printOf();
-      case "bootout": return bootoutOf();
-      case "bootstrap": return bootstrapOf();
-      case "kickstart":
+      case "print": { return printOf();
+      }
+      case "bootout": { return bootoutOf();
+      }
+      case "bootstrap": { return bootstrapOf();
+      }
+      case "kickstart": {
         return answers.kickstart ?? (domain.loaded ? done() : absent);
-      default:
+      }
+      default: {
         return answers[arguments_[0]] ?? done();
+      }
     }
   };
   const services: ServiceDependencies = {

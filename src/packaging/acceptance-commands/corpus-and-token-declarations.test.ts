@@ -2,13 +2,14 @@
  * The corpus a module reads through its imports, and the login a module's `gh` spawn is found by.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { deriveClosureRequirements, closureRequirementMessage } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { closureRequirementMessage,deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, writeSyntheticMixedModule } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();

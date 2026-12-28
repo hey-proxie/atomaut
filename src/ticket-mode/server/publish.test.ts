@@ -1,10 +1,11 @@
 /**
  * Tests of publishing: the publish gate the machine's settings set, when a run may be published, and the queue's publish workspace.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { markPublishRunning, markPublishStarting } from "../queue/queue-transitions.ts";
-import { queueFinished, board } from "./board-fixture.ts";
+import { board,queueFinished } from "./board-fixture.ts";
 import type { PublishBlock, PublishConfig, PublishQueueView, PublishRunView, PublishWhenView } from "./publish.types.ts";
 
 async function assertPublishGate(publish: PublishBlock | undefined, outcome: "queued" | "refused") {
@@ -61,7 +62,7 @@ test("A11-161: /api/config says whether the publisher is on, off (installed and 
 async function assertPublishFollowsWhen(when: string | undefined, outcome: "queued" | "refused") {
   const publishing = { provider: "slack", run: "Post {prs}, then write {dir}/published.json" };
   const pr = { repo: "app", url: "https://github.com/x/app/pull/1" };
-  const served = board({ port: 4747, ticketSettings: { providers: { publish: { ...publishing, ...(when === undefined ? {} : { when }) } } } });
+  const served = board({ port: 4747, ticketSettings: { providers: { publish: { ...publishing, ...(when !== undefined && { when }) } } } });
   await queueFinished(served, { kind: "reviewed", prs: [pr] });
   served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((entry) => ({ ...entry, pullHeads: { [pr.url]: { head: "h1", approved: false, review: "none" as const, red: [], pending: [] } } })) });
   const [, view] = await served.api("GET", "/api/queue", { body: {} }) as [number, PublishWhenView];

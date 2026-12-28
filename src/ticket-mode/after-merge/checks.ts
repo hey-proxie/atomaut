@@ -1,14 +1,14 @@
 // @ts-check
-import { followUpOf, isFollowUpDecided } from "./follow-up.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ownerOf, RUNNER_PREFIX } from "../brief-text/done-when.ts";
 import { escalationItem } from "../decisions/escalation.ts";
 import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move.ts";
-import { windowEnd } from "./observe.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CheckRecord, ChecksFile, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
 import type { CheckAudit, CloseOptions, ListedRun, OrgCounts, PlannedCheck, PlannedSeeding, Seeding, Transition } from "./checks.types.ts";
+import { followUpOf, isFollowUpDecided } from "./follow-up.ts";
+import { windowEnd } from "./observe.ts";
 
-export type { CheckRecord, ChecksFile, CheckResult, CheckState, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
+export type { CheckRecord, CheckResult, ChecksFile, CheckState, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
 
 const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", ticket: "answered by a follow-up ticket", person: "run by the person", session: "run by the session (retired)" };
 /**
@@ -102,7 +102,7 @@ const plannedFor = (line: string, planned: readonly PlannedCheck[]): PlannedChec
  * @param now the time the board starts to watch
  */
 const plannedFields = ({ runner, escalation, observe, evidence, window, ticket }: PlannedCheck, now: number): Pick<CheckRecord, "runner" | "escalation" | "observe" | "evidence" | "windowMs" | "work"> =>
-  ({ runner, ...(ticket === undefined ? {} : { work: { title: ticket, from: "plan" as const } }), ...(escalation === undefined ? {} : { escalation }), ...(observe === undefined ? {} : { observe: { spec: observe, from: now } }), evidence, ...(window === undefined ? {} : { windowMs: window }) });
+  ({ runner, ...(ticket !== undefined && { work: { title: ticket, from: "plan" as const } }), ...(escalation !== undefined && { escalation }), ...(observe !== undefined && { observe: { spec: observe, from: now } }), evidence, ...(window !== undefined && { windowMs: window }) });
 
 /**
  * Whether the check `existing` was closed before `run` finished, so its record is an earlier run's and not this run's line. PURE.
@@ -216,7 +216,7 @@ export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], seeding
  */
 function recordOf({ id, line }: ListedLine, run: ListedRun, { now, planned }: PlannedSeeding): CheckRecord {
   const plan = plannedFor(line, planned.get(run.ticket.key) ?? []);
-  return { id, key: run.ticket.key, url: run.ticket.url ?? null, line, owner: ownerOf(line), runner: UNPLANNED_RUNNER, ...(plan === undefined ? {} : plannedFields(plan, now)), listedAt: run.finishedAt ?? now, state: "open" };
+  return { id, key: run.ticket.key, url: run.ticket.url ?? null, line, owner: ownerOf(line), runner: UNPLANNED_RUNNER, ...(plan !== undefined && plannedFields(plan, now)), listedAt: run.finishedAt ?? now, state: "open" };
 }
 
 /**
@@ -253,7 +253,7 @@ export function closeCheck(file: ChecksFile, id: string, options: CloseOptions):
   if (check.state !== "open") return refused(409, closedSentence(check));
   const refusal = evidenceRefusal(evidence);
   if (refusal !== null) return refused(400, refusal);
-  const closed: CheckRecord = { ...check, state: result, result: evidence.trim(), closedBy: by, closedAt: now, ...(who === undefined ? {} : { closedWho: who }) };
+  const closed: CheckRecord = { ...check, state: result, result: evidence.trim(), closedBy: by, closedAt: now, ...(who !== undefined && { closedWho: who }) };
   return { ok: true, file: { checks: { ...file.checks, [id]: closed } }, check: closed };
 }
 

@@ -1,4 +1,3 @@
-
 /**
  * What a pane's dialog is. An `unrecognised` one carries its `text` (A11-496): its own lines above the question, the question and the choices, cut to `DIALOG_TEXT_CHARS`, for the board's log. A `trust` prompt is never answered here:
  * trusting a directory is a person's call. An `unrecognised` one also carries `dialog`, which tells it from another, and `blocksInMs` when it says Claude Code will block the request by itself (HEY-471). A `resume-menu` is answered by the board (`pool-resume/resume-menu.ts`, HEY-398). An `unrecognised` prompt is not pressed either: the pool restarts the agent once (`pool-dialog-restart.ts`, A11-496), then leaves it for a person.

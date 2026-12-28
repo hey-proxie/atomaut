@@ -3,20 +3,21 @@
  * CHECK THE HOST FILE, AND FIX ITS OLD KEYS.
  */
 
-import { parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { withRepair, failed, ok } from "./check-row.ts";
-import type { Check } from "./check-row.types.ts";
-import type { AliasMoveRun, HostFixOptions, HostFixReport, HostReading, UnplannedHostFix } from "./host-file-rows.types.ts";
-import { hostFilePath, readOrNull } from "../../paths.ts";
+import { statSync } from "node:fs";
+
 import type { Repair } from "../../../plugins/manifest.types.ts";
 import type { ProviderBlock } from "../../../ticket-mode/providers/providers.ts";
-import { hasTicketOnlyShape } from "../../../ticket-mode/settings/ticket-only-shape.ts";
-import { describeMoves, writeHostFix, planHostFix } from "../../migration/migrate-host.ts";
-import type { HostFix } from "../../migration/migrate-host.types.ts";
-import { statSync } from "node:fs";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
+import { parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import { hasTicketOnlyShape } from "../../../ticket-mode/settings/ticket-only-shape.ts";
 import { knownHostFile } from "../../../ticket-mode/settings/unknown-settings.ts";
+import { describeMoves, planHostFix,writeHostFix } from "../../migration/migrate-host.ts";
+import type { HostFix } from "../../migration/migrate-host.types.ts";
+import { hostFilePath, readOrNull } from "../../paths.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { failed, ok,withRepair } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
+import type { AliasMoveRun, HostFixOptions, HostFixReport, HostReading, UnplannedHostFix } from "./host-file-rows.types.ts";
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 

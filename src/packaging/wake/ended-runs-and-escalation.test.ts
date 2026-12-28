@@ -1,7 +1,8 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 
 function assertEscalationNamesOther(order: Parameters<typeof addressed>[0], label: string) {
   const text = addressed(order, label);

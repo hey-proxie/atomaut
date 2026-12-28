@@ -1,13 +1,14 @@
-import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome } from "./decisions/decision-provider.ts";
-import { printDiagnostic, processState } from "./routes/triage-provider.ts";
 import { readFileSync } from "node:fs";
+
 import { DUPLICATE_SIMILARITY } from "./board-truth-audit/board-truth-shapes.ts";
-import { similarity, wordsOf, doesNameDifferRepos } from "./board-truth-audit/duplicate-questions.ts";
-import { rows } from "./plugins/rows.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import type { Candidate, CandidateOptions, CandidateVerdict, ChoiceAnswer, DistinctFromFlags, DuplicateCheck, DuplicateInput, RefusalTextInput, RowRef, Verdict } from "./duplicate-row.types.ts";
-import { extractRegionSection, regionPathsFromBody } from "./specs/region-paths.ts";
+import { doesNameDifferRepos,similarity, wordsOf } from "./board-truth-audit/duplicate-questions.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome } from "./decisions/decision-provider.ts";
 import type { Question } from "./decisions/decision-provider.types.ts";
+import type { Candidate, CandidateOptions, CandidateVerdict, ChoiceAnswer, DistinctFromFlags, DuplicateCheck, DuplicateInput, RefusalTextInput, RowRef, Verdict } from "./duplicate-row.types.ts";
+import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import { rows } from "./plugins/rows.ts";
+import { printDiagnostic, processState } from "./routes/triage-provider.ts";
+import { extractRegionSection, regionPathsFromBody } from "./specs/region-paths.ts";
 
 export const DISTINCT_FROM_FLAG = "--distinct-from=";
 /** At most this many candidates are asked about: each costs three questions and a row read. */
@@ -84,7 +85,7 @@ function refusalFromVerdicts(input: DuplicateInput, verdicts: CandidateVerdict[]
   const same = verdicts.find(({ verdict }) => verdict.sameChange || verdict.sameDefect);
   const warnings = verdicts.filter(({ verdict }) => verdict.supersedes && !verdict.sameChange && !verdict.sameDefect).map(({ candidate }) => supersedeWarning(candidate));
   if (same === undefined) return { refusal: null, warnings };
-  recordOutcome(USE, pairId(input.title, same.candidate.number), { outcome: REFUSED, deps: { ...input.deps, ...(input.ledgerPath === undefined ? {} : { logPath: decisionLogPathFrom(input.ledgerPath) }) } });
+  recordOutcome(USE, pairId(input.title, same.candidate.number), { outcome: REFUSED, deps: { ...input.deps, ...(input.ledgerPath !== undefined && { logPath: decisionLogPathFrom(input.ledgerPath) }) } });
   return { refusal: refusalText({ title: input.title, found: same.candidate, verdict: same.verdict, repo: input.repo }), warnings };
 }
 
@@ -120,8 +121,8 @@ async function askPair(input: DuplicateInput, candidate: Candidate): Promise<Ver
   const { title, host, projectDir, ledgerPath, deps } = input;
   const decision = await decide(USE, { state: pairStateOf(input, candidate), questions: QUESTIONS, deps: {
     ...deps, host, id: pairId(title, candidate.number),
-    ...(projectDir === undefined ? {} : { switchesPath: decisionSwitchesPath(projectDir) }),
-    ...(ledgerPath === undefined ? {} : { logPath: decisionLogPathFrom(ledgerPath) }),
+    ...(projectDir !== undefined && { switchesPath: decisionSwitchesPath(projectDir) }),
+    ...(ledgerPath !== undefined && { logPath: decisionLogPathFrom(ledgerPath) }),
   } });
   return { sameChange: isYes(decision.answers.sameChange), sameDefect: isYes(decision.answers.sameDefect), supersedes: isYes(decision.answers.supersedes) };
 }

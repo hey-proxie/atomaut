@@ -1,6 +1,7 @@
 /** HEY-324: what parks a finding of a later generation: the same file, or the same symptom, as its parent. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { chainBoard, IN_HEAD } from "./chain.test.support.ts";
 import { isSameSubject, pathsIn } from "./subject.ts";
 

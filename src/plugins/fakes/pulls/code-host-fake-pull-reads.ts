@@ -1,7 +1,7 @@
 /**
  * The reads of the fake code host's pull requests: what the fake answers about a pull request's state, feedback, merge and reviews, as a test seeded them.
  */
-import { DEPENDENCY_PULL_AUTHOR, type ChangeRef, type PullFeedback } from "../../contracts/code-host.ts";
+import { type ChangeRef, DEPENDENCY_PULL_AUTHOR, type PullFeedback } from "../../contracts/code-host.ts";
 import type { CodeHost, ReviewState } from "../../contracts/code-host.types.ts";
 import { HOST } from "../repository/code-host-fake-state.ts";
 import type { FakePull } from "../repository/code-host-fake-state.types.ts";
@@ -12,7 +12,7 @@ import type { AuthorFilter, ReadsState } from "./code-host-fake-pull-reads.types
  * @param pull the pull request the fake holds, if it holds it
  */
 const reviewStateOf = (pull: FakePull | undefined): ReviewState | null => (pull === undefined ? null : { head: pull.head, trust: pull.trust, reviews: pull.reviews, settled: pull.settled,
-  ...(pull.unrequiredRed === undefined ? {} : { unrequiredRed: pull.unrequiredRed }), view: { number: pull.number, ...(pull.body === undefined ? {} : { body: pull.body }), ...pull.view } });
+  ...(pull.unrequiredRed !== undefined && { unrequiredRed: pull.unrequiredRed }), view: { number: pull.number, ...(pull.body !== undefined && { body: pull.body }), ...pull.view } });
 
 /**
  * The seeded feedback without its review comment (contract 4.2): what a caller that names no review comments is answered, since a host says nothing of one it was not told how to find.
@@ -93,7 +93,7 @@ function pullFeedbackReadOf({ pulls, calls }: ReadsState): Pick<CodeHost, "readP
       const pull = pulls.get(url);
       if (pull === undefined) return null;
       const isIgnored = (author: string): boolean => author === self || alsoIgnore.includes(author);
-      return { ...feedbackBaseOf(pull, self, isIgnored), ...(pull.queue === undefined ? {} : { queue: pull.queue }), ...(reviewComments.length === 0 ? withoutCommentReview(pull.feedback) : pull.feedback), authors: authorsBut(pull, isIgnored) };
+      return { ...feedbackBaseOf(pull, self, isIgnored), ...(pull.queue !== undefined && { queue: pull.queue }), ...(reviewComments.length === 0 ? withoutCommentReview(pull.feedback) : pull.feedback), authors: authorsBut(pull, isIgnored) };
     },
   };
 }

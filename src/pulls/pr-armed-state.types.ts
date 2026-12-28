@@ -7,7 +7,7 @@ export type ArmedAsk = { number: string | number; repo: string; run?: (ghArgumen
 export type ArmRefusal = { kind: "ejected" | "held" | "cannot-ask"; why: string };
 
 /** The outcome of an arming check: clear to go on, or a refusal. */
-export type ArmVerdict = { kind: "clear" } | ArmRefusal;
+export type ArmVerdict = ArmRefusal | { kind: "clear" };
 
 /** A pull request's merge-queue ejection history, as it was read. */
 export type EjectionRead = { ejection: QueueEjection };

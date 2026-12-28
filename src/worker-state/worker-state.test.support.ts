@@ -4,15 +4,16 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { main, parseDeclaration, resolveBlockedRow, resolveDone } from "../agents/worker-state.ts";
+
 import type { RowFact, RowLook } from "../agents/worker-state.ts";
+import { main, parseDeclaration, resolveBlockedRow, resolveDone } from "../agents/worker-state.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import type { BlockerWriter } from "../ticket-port/port.types.ts";
 import type { EdgeAttempt } from "./index.types.ts";
 import type { Asked, HostOperation, RecordedRequest, RefusalNamed, RunResult, StderrStream, TextSink } from "./worker-state.types.ts";
-import type { BlockerWriter } from "../ticket-port/port.types.ts";
 
 /** What `blocked` writes goes to the code host, whose fake acts on its own state: the executor handed to `applyBlocked` is never run. */
 export const NO_RUN = (): string => {

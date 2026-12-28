@@ -3,11 +3,13 @@
  * tests of the tool read them. The shared fixtures live in packaging/prune-tmp/janitor-fixture.ts; the aged family, the timer and the rules are split
  * out beside it.
  */
-import { test } from "node:test";
+import { BASE, classifyEntry, familyOf, fixture, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, fixturePaths, formatAppliedReport,formatDryRunReport, fresh, HOUR_MS, MAX_REMOVALS_PER_RUN, NOW, procHolding, run } from "../prune-tmp/janitor-fixture.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BASE, HOUR_MS, NOW, fresh, run, procHolding, fixture, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, MAX_REMOVALS_PER_RUN, classifyEntry, familyOf, fixturePaths, formatDryRunReport, formatAppliedReport } from "../prune-tmp/janitor-fixture.ts";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 
 test("#3849: a directory carrying a fixture prefix is the `fixture` family, and a near miss is not", () => {

@@ -4,12 +4,13 @@
  * (`src/pulls/pr-open.test.ts`, `src/pulls/pr-hold.test.ts`, `src/packaging/stranded-branches/stranded-branches.test.ts`, ... held them over a stubbed `gh` before). The cases were moved out of those core tests, each with
  * the assertion it had; the argument lists are copied from the callers they were moved from.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { CommandRunner } from "../index.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
+import type { CommandRunner } from "../index.types.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/a11ign";

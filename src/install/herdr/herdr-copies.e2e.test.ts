@@ -1,8 +1,9 @@
 /** HEY-87: the real `du`, over folders this file makes. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readHerdrCopies, realHerdrCopiesDependencies } from "./herdr-copies.ts";
 import type { GenerationOptions, HerdrCopies, HerdrCopiesDependencies } from "./herdr-copies.types.ts";

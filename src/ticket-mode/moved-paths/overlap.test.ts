@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { claimOf, footprintOf, holderClaimOf, overlapWait } from "../board-view/overlap-hold.ts";
 import { waitedFiles } from "../board-view/overlap-reserve.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
+import { branchWith, FROM_THE_TOP, land, movedPool, PREDICT, REPO, SPLIT } from "./moved.test.support.ts";
 import type { Pool } from "./moved.test.support.types.ts";
 import { MOVED_TTL_MS, readMoved, takeMovedToRead } from "./read.ts";
-import { branchWith, FROM_THE_TOP, land, movedPool, PREDICT, REPO, SPLIT } from "./moved.test.support.ts";
 
 const KEPT = "middleware/runtime/cdp.py";
 const PLANS = { "A11-1004": [PREDICT, FROM_THE_TOP, KEPT], "A11-999": [PREDICT] };

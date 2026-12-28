@@ -3,8 +3,9 @@
  *
  * The pool over the fake code host, and real git in repositories this file builds in its own temporary directories; nothing reaches a network remote.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
 import { BEHIND_LINE, CONFLICT_LINE, KEY, LONE, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
 

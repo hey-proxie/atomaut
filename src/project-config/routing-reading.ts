@@ -4,7 +4,7 @@
  * It reads only the field-reads module, so the router can import the route names from `project-config.ts` without a cycle.
  */
 
-import { ProjectDeclarationRefusal, describe, isObject, requiredField, requiredString } from "./declaration-field-reads.ts";
+import { describe, isObject, ProjectDeclarationRefusal, requiredField, requiredString } from "./declaration-field-reads.ts";
 import type { RouteGuidance, RoutingDeclaration } from "./routing-reading.types.ts";
 
 /**

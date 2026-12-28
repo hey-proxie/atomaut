@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { runTrackerConformance } from "../../plugins/conformance/tracker.ts";
 import { createFakeTracker, FAKE_TRACKER_WRITING, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { isTransient } from "../outside-calls/attach-retry.ts";

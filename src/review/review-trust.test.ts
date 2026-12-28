@@ -12,19 +12,20 @@
  * The door test reads `host-units.ts` as text, because that module reads git history and this test does not import it (the history ratchet
  * in `src/packaging/work-gate-orders/work-gate.test.ts`).
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import type { HostConfig } from "../host/host-config.types.ts";
-import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
-import { AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, declaredIdentities, isDeclaredLogin, workersAppLogin, outsideReviewerEnvironment, reviewTrustOf, outsideReviewArguments } from "./review-trust.ts";
+import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import type { ReviewTrust } from "./review-trust.ts";
-import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
+import { AUTOMATION_WRITER_LOGIN, declaredIdentities, INSIDE, isDeclaredLogin, OUTSIDE, outsideReviewArguments,outsideReviewerEnvironment, reviewTrustOf, workersAppLogin } from "./review-trust.ts";
 import type { DeclaredIdentities, TrustedPullRequest } from "./review-trust.types.ts";
-import assert from "node:assert/strict";
 const DECLARED: DeclaredIdentities = { exact: ["worker-1"], pattern: [DEPENDENCY_BOT_LOGIN, AUTOMATION_WRITER_LOGIN] };
 
 test("#1311: INSIDE only when the pull request is not from a fork AND its author is declared; everything else is OUTSIDE", () => {

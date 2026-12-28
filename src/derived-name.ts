@@ -1,5 +1,6 @@
 // @ts-check
 import { createHash } from "node:crypto";
+
 import type { NameRule } from "./derived-name.types.ts";
 
 /** herdr 0.9.3's rule for an agent's name (measured 2026-10-25, `invalid_agent_name ... (1-32 characters)`): `^[a-z][a-z0-9_-]{0,31}$`. A name is only cleaned, never tidied. */

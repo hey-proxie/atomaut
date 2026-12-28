@@ -2,6 +2,7 @@
  * THE CONTRACT OF THE IN-MEMORY GIT for worktrees and the branches they hold. `claim-git-contract.test.support.ts` runs the list against real git and the in-memory one.
  */
 import { test } from "node:test";
+
 import { assertAsGit, gone } from "./claim-git-contract.test.support.ts";
 import type { Step } from "./claim-git-contract.test.support.types.ts";
 

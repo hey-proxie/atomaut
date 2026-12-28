@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { MINUTE, settled, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
-import type { DuringRun } from "./pool-watch-stale-run.types.ts";
 import type { HostCall } from "./index.types.ts";
+import type { DuringRun } from "./pool-watch-stale-run.types.ts";
 
 test("A11-356: a run with new review feedback is handed a round by the watch (the control of the next test)", async () => {
   const run = await runWithFeedback(() => undefined);

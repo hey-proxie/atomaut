@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { saveQueue } from "./queue.ts";
 import { openQueueFiles } from "./files.ts";
+import { saveQueue } from "./queue.ts";
 import { queueOf, withFields } from "./queue-fixture.ts";
 
 const LIVE = 22;
@@ -22,7 +23,7 @@ function a11ignSized(): Queue {
   const entries = queue.entries.map((entry, n): Entry => ({ ...entry, phase: n < TICKETS - LIVE ? "finished" : "queued", ticket: { ...entry.ticket, description: text(10 * KIB) } }));
   const job = { labels: [text(100)], startedAt: "2026-12-22T10:00:00Z", completedAt: "2026-12-22T10:01:00Z" };
   const runs = { 1: { id: 1, headSha: "a", createdAt: "2026-12-22T10:00:00Z", status: "completed" as const, jobs: Array.from({ length: 45 }, () => job) } };
-  return { ...queue, entries, runLog: Object.fromEntries(keys.map((key) => [key, [{ at: 1, kind: "needs-you", reason: text(1_800) }]])), ciSpend: Object.fromEntries(keys.slice(0, 396).map((key) => [key, { runs, readAt: 1 }])) };
+  return { ...queue, entries, runLog: Object.fromEntries(keys.map((key) => [key, [{ at: 1, kind: "needs-you", reason: text(1800) }]])), ciSpend: Object.fromEntries(keys.slice(0, 396).map((key) => [key, { runs, readAt: 1 }])) };
 }
 
 /** What this process has asked the system to write, in bytes. */

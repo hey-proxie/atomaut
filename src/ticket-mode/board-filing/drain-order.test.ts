@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { inDrainOrder, mostSerious } from "./drain-order.ts";
 import type { Drainable, NamedFiling } from "./drain-order.types.ts";
 

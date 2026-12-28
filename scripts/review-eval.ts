@@ -3,6 +3,7 @@
  * Nothing here writes to GitHub: the reads are read-only, and the reviewer runs in a read-only sandbox with no network. It writes only under a fresh temporary directory it prints.
  */
 import { execFileSync } from "node:child_process";
+
 import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
 import { importPlugin } from "../src/plugins/loader.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
@@ -36,7 +37,7 @@ const dependencies: EvalDependencies = {
     git("checkout", "--quiet", "FETCH_HEAD");
   },
   review: codexReview,
-  reviewerWords: ({ number, head, doneWhen, decisions }) => reviewer.reviewWords(`Ready (not a draft) #${number} at \`${head.slice(0, 8)}\` has settled green checks and no verdict at that head.`, { doneWhen, ...(decisions === undefined ? {} : { decisions }) }),
+  reviewerWords: ({ number, head, doneWhen, decisions }) => reviewer.reviewWords(`Ready (not a draft) #${number} at \`${head.slice(0, 8)}\` has settled green checks and no verdict at that head.`, { doneWhen, ...(decisions !== undefined && { decisions }) }),
 };
 
 process.exitCode = await main(process.argv.slice(2), dependencies);

@@ -1,14 +1,14 @@
-import type { FrontAnswer } from "../front.types.ts";
 import type { ListenOptions } from "../../../src/messaging/providers/provider-contract.ts";
+import type { FrontAnswer } from "../front.types.ts";
 import type { IntentMatcher } from "../intent.types.ts";
+import type { Lane } from "../queue/lane.ts";
 import type { SpeechQueue } from "../queue/queue.ts";
 import type { Earcon } from "../send.ts";
 import type { VoiceSettings } from "../settings.types.ts";
+import type { Sounds } from "../speech/sounds.ts";
 import type { Transcriber } from "../speech/stt.types.ts";
 import type { FinishedTurn } from "./turn-ask.types.ts";
-import type { Lane } from "../queue/lane.ts";
 import type { Segment } from "./utterance.types.ts";
-import type { Sounds } from "../speech/sounds.ts";
 
 /** What was heard of an utterance and how it was heard: whether it cut a reply, how long it was voiced and how loud it was. Never its words. */
 export type Said = Readonly<{ overReply: boolean; voicedMs: number; level: number }>;

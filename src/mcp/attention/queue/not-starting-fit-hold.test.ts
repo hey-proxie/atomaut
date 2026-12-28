@@ -1,8 +1,9 @@
 /** HEY-172: the not-starting card says which ticket the host cannot take and how many GB it was asked for */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { attentionItems } from "../../needs-attention.ts";
+
 import type { ViewEntry } from "../../../ticket-mode/board-view/view-types-and-filters.ts";
+import { attentionItems } from "../../needs-attention.ts";
 
 const NOW = Date.parse("2026-12-17T13:41:00Z");
 const MINUTE = 60_000;

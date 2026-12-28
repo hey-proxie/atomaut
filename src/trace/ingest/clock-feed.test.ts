@@ -9,11 +9,12 @@ import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { readGithubEvents } from "../github-reads/github-events.ts";
 import { clockFeedOf, openMsOf } from "./clock-feed.ts";
 import type { ClaimFlags, FixtureItem, NumberedFixture } from "./clock-feed.types.ts";
-import { readGithubEvents } from "../github-reads/github-events.ts";
 
 /**
  * The tool reads its project from the host file when it loads, so the host file is set first and the tool is imported after it, as the org-health test does.

@@ -3,15 +3,15 @@
  * So the check asks for facts and their states: naming a fact without a state is an "I checked", and it is refused.
  * The check must stay silent on ordinary changes and pass a full sign-off, because a blanket refusal is routed around.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import test from "node:test";
 
-import { signoffVerdict, isOwned, loadFacts } from "../../ownership/owned-path-signoff.ts";
+import { isOwned, loadFacts,signoffVerdict } from "../../ownership/owned-path-signoff.ts";
+import type { FactEntry } from "../../ownership/owned-path-signoff.types.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import type { FactEntry } from "../../ownership/owned-path-signoff.types.ts";
 import type { BrokenSignoffLookup } from "./owned-path-signoff.types.ts";
 
 const FACTS = {

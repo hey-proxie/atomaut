@@ -4,18 +4,19 @@
  * `node_modules` is a directory with one link for each package, never a link to this repository's: `check:changed` removes stale caches under `node_modules/.cache/eslint`, and through a link it
  * would remove this checkout's.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { main } from "../../../scripts/check-changed-program.ts";
 import { runStages } from "../../../scripts/check-stages.ts";
 import { typedLintStage } from "../../../scripts/typed-lint.ts";
-import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { capture } from "./check-stages-capture.test.support.ts";
+import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import type { Manifest } from "./check-changed-typed-lint.types.ts";
+import { capture } from "./check-stages-capture.test.support.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const TIMEOUT_MS = 120_000;

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { testEach } from "../../lib/test-each.ts";
+import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { aggregate } from "../aggregate.ts";
+import type { TraceEvent } from "../store.ts";
+import { repriceEvents } from "../store.ts";
 import { buildMap, LOOPS, MAP_DEFINITIONS, PHASES, processMap, renderMap } from "./map.ts";
 import type { DrawnEdge, EventBase, MapFilter, MapModel, PrEventOptions, PullOptions, TurnOptions } from "./map.types.ts";
-import { repriceEvents } from "../store.ts";
-import type { TraceEvent } from "../store.ts";
-import type { PullRequest } from "../../readings/wakes-per-row.ts";
-import { testEach } from "../../lib/test-each.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const at = (iso: string): number => Date.parse(iso);
@@ -63,7 +64,7 @@ const REWORKED_ROW: TraceEvent[] = [
   wake("2026-09-22T08:00:00Z", 101, "ready-row-unclaimed"), wake("2026-09-22T12:00:00Z", 101, "pr-review-blocked"),
   turn("2026-09-21T07:00:00Z", "worker-101", { cost: 9, extra: { row: 101 } }),
   turn("2026-09-22T08:30:00Z", "worker-101", { cost: 1, extra: { row: 101 } }), turn("2026-09-22T09:30:00Z", "worker-101", { cost: 2, extra: { row: 101 } }), turn("2026-09-22T10:15:00Z", "worker-101", { cost: 0.5, extra: { row: 101 } }),
-  turn("2026-09-22T12:30:00Z", "worker-101", { cost: 4, extra: { row: 101, tokens: { input: 1000, output: 500, cacheRead: 100000, cacheWrite5m: 0, cacheWrite1h: 0 } } }),
+  turn("2026-09-22T12:30:00Z", "worker-101", { cost: 4, extra: { row: 101, tokens: { input: 1000, output: 500, cacheRead: 100_000, cacheWrite5m: 0, cacheWrite1h: 0 } } }),
   turn("2026-09-22T13:30:00Z", "reviewer-1101", { cost: 0.75, extra: { pr: 1101 } }),
   turn("2026-09-22T15:30:00Z", "worker-101", { cost: null, extra: { row: 101, model: "<synthetic>" } }), turn("2026-09-22T15:45:00Z", "worker-101", { cost: 0.25, extra: { row: 101 } }),
 ];
@@ -211,7 +212,7 @@ testEach("LOOPS: review -> rework -> review, queue -> eject -> queue and wake ->
 });
 
 test("LOOPS: a compaction is priced at the session's own next turn, never a subagent's (sidechain) turn between", () => {
-  const subagent = turn("2026-09-22T11:30:00Z", "worker-101", { cost: 1, extra: { row: 101, sidechain: true, tokens: { input: 1000000, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } } });
+  const subagent = turn("2026-09-22T11:30:00Z", "worker-101", { cost: 1, extra: { row: 101, sidechain: true, tokens: { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } } });
   const mapModel = model({}, [...EVENTS, subagent]);
   assert.equal(loop(mapModel, "compaction").count, 1);
   near(loop(mapModel, "compaction").dollars, 0.012);

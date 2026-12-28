@@ -6,13 +6,14 @@
  *
  * The three CAPTURED responses are what the touched-item query itself returned live on 2026-09-13/18 (gh 2.100.0), verbatim.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import { fakeRow } from "../../../src/plugins/fakes/code-host-rows.ts";
 import { boardItemsPageOf, touchedItemTextOf } from "./board-rows.ts";
-import { readRowsByLabel } from "./row-lifecycle/rows-by-label.ts";
 import type { RefusedStdout } from "./board-snapshot-rows.types.ts";
+import { readRowsByLabel } from "./row-lifecycle/rows-by-label.ts";
 
 const noRun = (): string => { throw new Error("the fake ignores the run it is handed"); };
 

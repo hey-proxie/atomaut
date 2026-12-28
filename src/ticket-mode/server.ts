@@ -1,66 +1,67 @@
 // @ts-check
-import type { IdleFillDependencies } from "./idle-fill/sweep.types.ts";
-import { keptLanding } from "../lib/state-files/kept-writes.ts";
 import { availableParallelism, constants, loadavg } from "node:os";
 import { Worker } from "node:worker_threads";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { loadReviewerGate, warmOrigins, realOriginRun } from "./reviewer-port/reviewer-port.ts";
-import { claimantOf, readTicketSettings } from "./settings/settings.ts";
-import { readChoice } from "./read-routes.ts";
+import { keptLanding } from "../lib/state-files/kept-writes.ts";
+import { toolVersionOf } from "../plugins/health-read.ts";
+import { realExecAsync } from "../plugins/real-seams.ts";
+import { parkedKeys } from "./board-filing/descent/chains.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
 import { liveUsageSeams } from "./board-load/usage.ts";
-import { liveIgnoreSeams, writeSearchIgnores } from "./server/search-ignore.ts";
+import { boardSignalsPath, setSignals } from "./board-signals/store.ts";
+import { startBoardThread } from "./board-thread.ts";
+import { declaredRepositories } from "./change-hints/declared.ts";
+import { sourceBook } from "./change-hints/source-book.ts";
+import type { SourceBook } from "./change-hints/source-book.types.ts";
+import { startChangeHints } from "./change-hints/start.ts";
 import { ciDaysPath } from "./ci-spend/ledger.ts";
 import { ciLedgerSweep } from "./ci-spend/ledger-sweep.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "./clone-install/sweep.ts";
 import { boardDependencySweep } from "./dependency-updates/board.ts";
-import { idleBlockerSweep } from "./ticket-picking/idle-blockers.ts";
-import { idleFillSweep } from "./idle-fill/sweep.ts";
-import { fileLedger } from "./idle-fill/ledger.ts";
-import { boardSignalsPath, setSignals } from "./board-signals/store.ts";
-import { askClaude, retroSweep } from "./retro/retro-job.ts";
-import { operatorOf } from "./operator/sweep.ts";
-import { realExecAsync } from "../plugins/real-seams.ts";
-import { parkedKeys } from "./board-filing/descent/chains.ts";
-import { boardUnroutedWaits } from "./unrouted-waits/board.ts";
-import type { WaitSweep } from "./unrouted-waits/sweep.types.ts";
 import { startHealth } from "./health-route.ts";
-import { CLOSES_WAIT_MS, STARTS_WAIT_MS, untilNoneStarting } from "./server/shutdown-wait.ts";
-import { startingRunCount } from "./queue/queue-readopt.ts";
-import { startBoardThread } from "./board-thread.ts";
-import { startChangeHints } from "./change-hints/start.ts";
-import { sourceBook } from "./change-hints/source-book.ts";
-import type { SourceBook } from "./change-hints/source-book.types.ts";
-import { declaredRepositories } from "./change-hints/declared.ts";
-import { historySweep } from "./queue-store/history.ts";
-import { REQUEST_THREAD } from "./thread-messages.ts";
-import { toolVersionOf } from "../plugins/health-read.ts";
+import { fileLedger } from "./idle-fill/ledger.ts";
+import { idleFillSweep } from "./idle-fill/sweep.ts";
+import type { IdleFillDependencies } from "./idle-fill/sweep.types.ts";
+import { operatorOf } from "./operator/sweep.ts";
 import { agentOrgVersionDefault } from "./plugin-settings/plugin-contract.ts";
-import type { IsStopping, ScheduledRun, StopHints, SweepRun } from "./server.types.ts";
-import { createBoard } from "./server/create-board.ts";
-import { makeInstance } from "./server/instance.ts";
-import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
-import { REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
-import { doesStartReviewers } from "./reviewer-port/concern-states.ts";
-import type { TicketSettings } from "./settings/index.types.ts";
-import type { BoardDependencies } from "./server/board-types.types.ts";
-import type { Instance } from "./server/instance.types.ts";
 import { markBoardStopping } from "./pool/board-stop.ts";
 import { log } from "./pool/pool-state.ts";
+import { startingRunCount } from "./queue/queue-readopt.ts";
+import { historySweep } from "./queue-store/history.ts";
+import { readChoice } from "./read-routes.ts";
 import { startOutageLines } from "./repeated-reads/board-reads.ts";
+import { askClaude, retroSweep } from "./retro/retro-job.ts";
+import { doesStartReviewers } from "./reviewer-port/concern-states.ts";
+import { loadReviewerGate, realOriginRun,warmOrigins } from "./reviewer-port/reviewer-port.ts";
+import type { IsStopping, ScheduledRun, StopHints, SweepRun } from "./server.types.ts";
+import type { BoardDependencies } from "./server/board-types.types.ts";
+import { createBoard } from "./server/create-board.ts";
+import { REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
+import { makeInstance } from "./server/instance.ts";
+import type { Instance } from "./server/instance.types.ts";
+import { liveIgnoreSeams, writeSearchIgnores } from "./server/search-ignore.ts";
+import { CLOSES_WAIT_MS, STARTS_WAIT_MS, untilNoneStarting } from "./server/shutdown-wait.ts";
+import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
+import { claimantOf, readTicketSettings } from "./settings/settings.ts";
+import { REQUEST_THREAD } from "./thread-messages.ts";
+import { idleBlockerSweep } from "./ticket-picking/idle-blockers.ts";
+import { boardUnroutedWaits } from "./unrouted-waits/board.ts";
+import type { WaitSweep } from "./unrouted-waits/sweep.types.ts";
 export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
-export { hasKey } from "./read-routes.ts";
+export type { HeldEntryView, QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
 export type { ConfigView, SavedChoice, WritersView } from "./read-routes.ts";
+export { hasKey } from "./read-routes.ts";
 export type { PickView, ProjectView, TicketsPageView, TicketView } from "./read-routes.types.ts";
-export { checkGhWrapperAtStart, runNodeProgram } from "./server/start-up-check.ts";
+export type { BoardDependencies } from "./server/board-types.types.ts";
 export { createBoard } from "./server/create-board.ts";
 export { FEEDBACK_MS, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
-export type { BoardDependencies } from "./server/board-types.types.ts";
-export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";
-export type { HeldEntryView, QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
-export type { ChoiceView } from "./server/saved-choice.types.ts";
-export type { QueueChildrenView } from "./server/queue-requests.types.ts";
 export type { Sweeping } from "./server/feedback-sweeps.types.ts";
+export type { QueueChildrenView } from "./server/queue-requests.types.ts";
+export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";
+export type { ChoiceView } from "./server/saved-choice.types.ts";
+export { checkGhWrapperAtStart, runNodeProgram } from "./server/start-up-check.ts";
 
 const TICK_MS = 30_000;
 
@@ -172,7 +173,7 @@ function startRequestThread({ settings, health, board, boardDeps, jobserver }: I
   return startBoardThread({
     board, health: health.view, terminal: settings.terminal, budgetWaits: () => jobserver.waiting(), eventSources: sources.rows,
     data: threadData(settings, boardDeps),
-    start: (workerData) => new Worker(new URL("./request-thread.ts", import.meta.url), { workerData }),
+    start: (workerData) => new Worker(new URL("request-thread.ts", import.meta.url), { workerData }),
     listening: (port) => {
       board.resumeWrites();
       announceListening(port, settings);
@@ -348,5 +349,5 @@ export function unroutedWaitsOf(board: Pick<ReturnType<typeof createBoard>, "sto
  */
 export function dependencyUpdatesOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets" | "wake">, dependencies: BoardDependencies, waits?: Pick<WaitSweep, "requests">): SweepRun {
   const { settings, source, codeHost, queuePath, repositories } = dependencies;
-  return boardDependencySweep({ settings, source, codeHost, queuePath, repositories, store: board.store, queueTickets: board.queueTickets, wake: board.wake, choice: () => readChoice(dependencies.choicePath), now: dependencies.now ?? Date.now, ...(waits === undefined ? {} : { moreRequests: waits.requests }) });
+  return boardDependencySweep({ settings, source, codeHost, queuePath, repositories, store: board.store, queueTickets: board.queueTickets, wake: board.wake, choice: () => readChoice(dependencies.choicePath), now: dependencies.now ?? Date.now, ...(waits !== undefined && { moreRequests: waits.requests }) });
 }

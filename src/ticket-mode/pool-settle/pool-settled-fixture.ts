@@ -1,9 +1,9 @@
 import { beforeRemoval } from "../../lib/temporary-fixture.ts";
 import { allFlowReadsSettled } from "../board-figures/flow-reads.ts";
-import { reviewsRecorded } from "../pool-reviewers/pool-reviewers.ts";
-import { createPool } from "../pool/pool.ts";
 import type { QueueStore } from "../pool/pool.ts";
+import { createPool } from "../pool/pool.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
+import { reviewsRecorded } from "../pool-reviewers/pool-reviewers.ts";
 import type { Named, Reached, Release, WhileHeld } from "./pool-settled-fixture.types.ts";
 
 /** What the pool reads a restart from when a test names none: the one boot and the one herdr start of `poolFixture`. */

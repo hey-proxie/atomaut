@@ -1,11 +1,12 @@
 /**
  * HEY-76: the two real test files that need a named checkout run with one, and skip without it. How a run is given the checkout is `named-project-tree.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PRELOAD, runNode, type ChildRun } from "../../lib/stand-ins/canary-run-fixture.ts";
+import { test } from "node:test";
+
+import { type ChildRun,PRELOAD, runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
-import { REPO, shellNaming, type Shell } from "./named-project-tree.test.support.ts";
+import { REPO, type Shell,shellNaming } from "./named-project-tree.test.support.ts";
 
 test("with a checkout named, both files' meta tests and the pin run and pass", () => {
   const { status, output } = runRealFiles(shellNaming("real-named"));

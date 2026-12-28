@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { test } from "node:test";
+
 import { ghSaid } from "../../row-claim/claim-record-reading.ts";
 
 test("the error a failed `gh` child really throws carries its stderr where the refusal reads it, under a `Command failed: ` first line", () => {

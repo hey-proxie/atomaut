@@ -1,20 +1,21 @@
 /** A run whose agent never opened has no work to lose, so a restart starts it again instead of ending it crashed. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { fakeHost } from "../run-scope/scope-fixture.ts";
-import { herdrName } from "../pool/pool.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { test } from "node:test";
+
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { readoptNote } from "../board-view/readopt-note.ts";
 import { clockOf } from "../board-view/update-banner.ts";
-import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { finish } from "../queue/queue-transitions.ts";
+import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { type Entry,replace } from "../queue/queue-entries-and-outcomes.ts";
 import { lostBeforeThisStart } from "../queue/queue-readopt.ts";
+import { finish } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
-import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { fakeHost } from "../run-scope/scope-fixture.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { ReadoptFixture } from "./pool-readopt.types.ts";
 
 const NAME = herdrName("NBF-1");

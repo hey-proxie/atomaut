@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, lstatSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { hostSeams } from "./host-seams.ts";
-import { TRUST } from "./trust-fixture.ts";
 import type { ScratchHomeBody, SmokeFailures } from "./host-seams.types.ts";
+import { TRUST } from "./trust-fixture.ts";
 
 test("hostSeams.pinDaemon writes updater.autoUpdateEnabled=false, keeps every other key, and is idempotent; --check writes nothing", () => {
   withScratchHome((home) => {

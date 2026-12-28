@@ -1,30 +1,31 @@
 // @ts-check
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import type { CodeHostEvent, CodeHostWrapper, WrapperInputs } from "../contracts/code-host.ts";
+import type { CodeHost, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor } from "../contracts/code-host.types.ts";
 import { branchCiOf, workflowRunsOf, workflowStandingsOf } from "./checks/code-host-ci.ts";
-import { stackSettlesOf } from "./pulls/code-host-stack-settles.ts";
+import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "./checks/code-host-ci.types.ts";
+import { checksAndClaimsOf } from "./checks/code-host-fake-checks.ts";
+import type { NoteRetargetScope, PushAccessSeat, Retarget, ReviewRequest, SweepPullArguments } from "./code-host.types.ts";
 import { createFakeRows, emptyRowsWorld } from "./code-host-rows.ts";
-import { pullRecordsOf } from "./pulls/code-host-pull-record.ts";
-import type { FakeQueuedHeads, FakeUnqueued } from "./pulls/code-host-unqueued.types.ts";
+import { equalPatchesOf } from "./pulls/code-host-fake-equal-patch.ts";
+import { actionsOf, branchUpdatesOf, closesOf, commentsOf, queuesOf, stackMergesOf } from "./pulls/code-host-fake-pull-actions.ts";
+import { readsOf } from "./pulls/code-host-fake-pull-reads.ts";
 import { mergedPullsOf } from "./pulls/code-host-merged-pulls.ts";
 import type { FakeMergedPulls } from "./pulls/code-host-merged-pulls.types.ts";
-import { queuedHeadsOf, unqueuedOf } from "./pulls/code-host-unqueued.ts";
-import { HOST } from "./repository/code-host-fake-state.ts";
-import { checksAndClaimsOf } from "./checks/code-host-fake-checks.ts";
-import { equalPatchesOf } from "./pulls/code-host-fake-equal-patch.ts";
-import { readsOf } from "./pulls/code-host-fake-pull-reads.ts";
-import { repositoriesOf } from "./repository/code-host-fake-repositories.ts";
-import { actionsOf, branchUpdatesOf, closesOf, commentsOf, queuesOf, stackMergesOf } from "./pulls/code-host-fake-pull-actions.ts";
-import type { CodeHostEvent, CodeHostWrapper, WrapperInputs } from "../contracts/code-host.ts";
-import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "./checks/code-host-ci.types.ts";
+import { pullRecordsOf } from "./pulls/code-host-pull-record.ts";
+import { stackSettlesOf } from "./pulls/code-host-stack-settles.ts";
 import type { FakeStackSettles } from "./pulls/code-host-stack-settles.types.ts";
-import type { FakeRepositoryPaths } from "./repository/code-host-repository-path.types.ts";
-import { repositoryPathsOf } from "./repository/code-host-repository-path.ts";
+import { queuedHeadsOf, unqueuedOf } from "./pulls/code-host-unqueued.ts";
+import type { FakeQueuedHeads, FakeUnqueued } from "./pulls/code-host-unqueued.types.ts";
+import { repositoriesOf } from "./repository/code-host-fake-repositories.ts";
+import { HOST } from "./repository/code-host-fake-state.ts";
+import type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState, Pulls, Subscriber } from "./repository/code-host-fake-state.types.ts";
 import { releasesOf } from "./repository/code-host-releases.ts";
 import type { FakeReleases } from "./repository/code-host-releases.types.ts";
-import type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState, Pulls, Subscriber } from "./repository/code-host-fake-state.types.ts";
-import type { CodeHost, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor } from "../contracts/code-host.types.ts";
-import type { NoteRetargetScope, PushAccessSeat, Retarget, ReviewRequest, SweepPullArguments } from "./code-host.types.ts";
+import { repositoryPathsOf } from "./repository/code-host-repository-path.ts";
+import type { FakeRepositoryPaths } from "./repository/code-host-repository-path.types.ts";
 export { equalPatchApprovalOf } from "./pulls/code-host-fake-equal-patch.ts";
 export { queueFailureKey } from "./pulls/code-host-fake-pull-actions.ts";
 export type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState } from "./repository/code-host-fake-state.types.ts";
@@ -34,8 +35,8 @@ export type FakeWorld = ReturnType<typeof fakeWorldOf>;
 
 /** The fake's verdict door and its installer: files that post nothing, beside this one. */
 const FAKE_DOOR: VerdictDoor = {
-  source: fileURLToPath(new URL("./verdict-door/pr-review-verdict.sh", import.meta.url)),
-  installer: fileURLToPath(new URL("./verdict-door/install-reviewer-bin.sh", import.meta.url)),
+  source: fileURLToPath(new URL("verdict-door/pr-review-verdict.sh", import.meta.url)),
+  installer: fileURLToPath(new URL("verdict-door/install-reviewer-bin.sh", import.meta.url)),
 };
 
 /**

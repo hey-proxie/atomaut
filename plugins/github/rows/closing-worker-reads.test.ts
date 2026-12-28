@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { rowNumberStateAndLabelsOf, rowStateAndLabelsOf, rowWithCommentsOf } from "./row-lifecycle/closing-rows.ts";
 
 /** A `run` that records the argument list it was given and answers `answer`, or throws it. */

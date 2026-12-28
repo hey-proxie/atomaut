@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { idleBlockerOf, idleBlockers, idleWords } from "./idle-blocker.ts";
 import { holderMove } from "./long-waits.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";

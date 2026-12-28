@@ -2,12 +2,13 @@
 /**
  * This module never changes a port another entry holds.
  */
+import { setTimeout as sleep } from "node:timers/promises";
+
 import type { ServeCheck } from "../../install/service.ts";
-import { log } from "./pool-state.ts";
+import { isBoardStopping } from "./board-stop.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import type { ExposureState, ServeCheckRead, ServeCheckSeams } from "./pool-exposure.types.ts";
-import { setTimeout as sleep } from "node:timers/promises";
-import { isBoardStopping } from "./board-stop.ts";
+import { log } from "./pool-state.ts";
 import { askServeCheckChild, serveCheckAnswerOf } from "./serve-check-child/serve-check-child.ts";
 
 /** The least time between two checks: the instance ticks every 30 s, and a request to the board wakes a tick sooner, so a check is not made for each. */

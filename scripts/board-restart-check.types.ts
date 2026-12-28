@@ -1,5 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import type { Server } from "node:http";
+
 import type { Browser } from "playwright-core";
 
 /** The browser, the board page's process and the stand-in instance one run is checked with. */

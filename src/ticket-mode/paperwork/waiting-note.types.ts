@@ -1,7 +1,7 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { Told, ToldSet } from "./told.types.ts";
 
 /** A set of gaps the worker is still to be told. */

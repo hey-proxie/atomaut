@@ -1,6 +1,7 @@
 /** HEY-462: the backticked path of a Region, read through `declaredRegionFiles` and the other Region readers. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { declaredRegionFiles, regionPathTokens, standInTrackedListing, unreadRegionItems, unrecognisedRegionPaths } from "../specs/region-paths.ts";
 import { quotedSection } from "./quoted-paths.ts";
 

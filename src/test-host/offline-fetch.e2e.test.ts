@@ -2,13 +2,14 @@
  * The suite's `fetch` stays off the network (`offline-fetch.ts`). The library is read with a fake real `fetch`. The LIVE tests read this worker's own
  * `fetch` and a Node process started from it, because "every test is offline" is a claim about the config and the setup, which no unit test makes.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import https from "node:https";
 import { existsSync } from "node:fs";
+import https from "node:https";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import type { OfflineSetupConfig } from "./offline-fetch.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));

@@ -8,12 +8,12 @@
 import { followedWords } from "../../ticket-mode/followed-pulls/words.ts";
 import { actionTool } from "../action-tools.ts";
 import type { ActionDependencies } from "../action-tools.types.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalFlag, optionalText } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
 import { CONCISE_BYTES, fitLines, oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import { PULL_SCHEMA, REVIEW_CALL_MS } from "./pull-tools.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalFlag, optionalText } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
 import type { FollowAnswer, FollowedPullsAnswer } from "./follow-tool.types.ts";
+import { PULL_SCHEMA, REVIEW_CALL_MS } from "./pull-tools.ts";
 
 /** A following starts reviewers on the code host's pull request, and stops nothing. */
 const WRITES_HOST = { readOnlyHint: false, destructiveHint: false, openWorldHint: true } as const;
@@ -46,7 +46,7 @@ async function followPull(dependencies: ActionDependencies, commandArguments: Ar
   if (pull === undefined || pull === "") throw new Error("pull must name the pull request");
   const unconfirmed = confirmRefusal(commandArguments, `${isStop ? "ending the following of" : "following"} ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const { said } = (await dependencies.board.send("/api/pulls/follow", { pull, ...(isStop ? { stop: isStop } : {}), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as FollowAnswer;
+  const { said } = (await dependencies.board.send("/api/pulls/follow", { pull, ...(isStop && { stop: isStop }), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as FollowAnswer;
   return { text: said };
 }
 

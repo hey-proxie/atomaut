@@ -1,8 +1,8 @@
 /**
  * a11ign/agent-org#859: AN ACCEPTANCE RUNS IN THE CLAIMED WORKTREE -- the decisions, over what git and bash would answer. The runner run for real is in `acceptance-runs-in-worktree.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { acceptanceTree, rewriteLeadingCd, runAcceptanceCommand } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import type { Directories, RanCommand } from "./acceptance-runs-in-worktree.types.ts";

@@ -1,7 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { PNG } from "pngjs";
+
 import { compareWithBaseline, DIFFERENCE_THRESHOLD, differingShare } from "./baselines.ts";
 
 /** A PNG `width` by `height`, grey, with the first `marked` pixels white. */

@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { callLog, CALLS_FILE, describeCounts, isFlagged, readCounts, WINDOW_MS } from "./call-log.ts";
@@ -40,14 +41,14 @@ const writtenCountsIn = (directory: string) => {
 
 test("the count is written to the state folder for doctor, a failure within a second of the last write waits for the next, and a state folder that cannot be written fails nothing", () => {
   const directory = temporaryDirectory("call-log-");
-  let clock = 5_000;
+  let clock = 5000;
   const log = callLog({ stateDir: directory, now: () => clock });
   log.record(true);
   assert.deepEqual(writtenCountsIn(directory), { calls: 1, failures: 1 });
   clock += 500;
   log.record(true);
   assert.deepEqual(writtenCountsIn(directory), { calls: 1, failures: 1 }, "written at most once a second after a failure");
-  clock += 1_000;
+  clock += 1000;
   log.record(true);
   assert.deepEqual(writtenCountsIn(directory), { calls: 3, failures: 3 });
   const broken = callLog({ stateDir: directory, now: () => clock, write: () => { throw new Error("EROFS"); } });

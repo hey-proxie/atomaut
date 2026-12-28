@@ -1,13 +1,14 @@
 /**
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { PR_OPEN_ENV } from "./pr-open.ts";
+
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { PR_OPEN_ENV } from "./pr-open.ts";
 
 /** The status the stub exits with: nothing else here returns it, so it can only have come from the stub. */
 const STUB_EXIT = 7;

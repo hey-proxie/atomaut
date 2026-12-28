@@ -4,12 +4,13 @@
  * The claim never says "no false positives": that phrase is about the web, and what was measured is a corpus.
  * Only the latest gate entry is checked, the one reported() picks as current: older entries are archival and predate this rule.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { REPO, claimBlockIn, SKIP_FIXTURE } from "./claim-fixture.ts";
+import { test } from "node:test";
+
 import type { CalibrationReadingCopies } from "./calibration-reading.types.ts";
+import { claimBlockIn, REPO, SKIP_FIXTURE } from "./claim-fixture.ts";
 
 /**
  * The README's copy is the anchor: CLAUDE.md and the record are compared to it, not to a literal, since a literal would enforce staleness.

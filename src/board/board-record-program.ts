@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { realpathSync } from "node:fs";
 import path from "node:path";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { bodyCapRefusal, document } from "./board-document.ts";
 import { collect, reported } from "./board-data.ts";
+import { bodyCapRefusal, document } from "./board-document.ts";
 import type { BoardSources, BoardWithRender, DraftFailure, ExistingRecord, LoadedDraft, OrderedRecord, ParsedDraft, RecordFileRef, RefusalInput, WrittenRecord } from "./board-record.types.ts";
 
 const HERE = path.dirname(realpathSync(new URL(import.meta.url).pathname));
@@ -24,7 +25,7 @@ const ORDER_STEP = 10;
  * Runs the refusal before the file exists, because a refusal that arrives after the merge cannot stop the merge. It writes nothing when it refuses: an exit code cannot tell "refused" from "wrote and then complained", and the second leaves the trunk as red as before.
  */
 export function main() {
-  refuseUnknownFlags(["--from="], { entry: new URL("./board-record.ts", import.meta.url).href, command: "board-record" });
+  refuseUnknownFlags(["--from="], { entry: new URL("board-record.ts", import.meta.url).href, command: "board-record" });
   const outcome = recordDraft(process.argv.slice(2));
   if ("failure" in outcome) {
     refuse(outcome.failure, outcome.exitCode);

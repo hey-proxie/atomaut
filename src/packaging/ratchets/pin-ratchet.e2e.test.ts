@@ -2,11 +2,12 @@
  * (#3232) The half of the ratchet's tests (`pin-ratchet.test.ts`) in which GIT'S OWN MERGE is the subject: two branches that each add one entry are merged in both orders, with no textual conflict,
  * and each merge result is judged against its first parent. The repository is built once; each order is merged in a copy of it, once, and the two forms read the same results.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judgePin } from "../../lib/test-runs/pin-ratchet.ts";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { judgePin } from "../../lib/test-runs/pin-ratchet.ts";
 import { declarationsIn, LEGACY_EXACT, QUEUE, scan, writeEntry, writeSeed } from "./pin-ratchet.test.support.ts";
 
 const commit = (directory: string, message: string): void => {

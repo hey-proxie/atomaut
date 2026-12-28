@@ -4,12 +4,13 @@
  *
  * #563: `gh api` PRINTS A WELL-FORMED, PARSEABLE ERROR DOCUMENT TO STDOUT AND EXITS NON-ZERO, so the answer is told to be a comment by its `body`, and an answer that is JSON and has none is NEVER a body.
  */
-import { test } from "node:test";
-import type { AnsweringOutcome, CalledCommand, FailedRunOutput, NotACommentReadSaid, NotACommentReadShown, NotJsonReadShown } from "./class-comment-ops.types.ts";
-import { commentBodyOf, commentOnCheckoutRowByInput, postMarkedIssueComment } from "./class-comment-ops.ts";
-import { recording } from "../recording-run.test.support.ts";
-import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
+import { recording } from "../recording-run.test.support.ts";
+import { commentBodyOf, commentOnCheckoutRowByInput, postMarkedIssueComment } from "./class-comment-ops.ts";
+import type { AnsweringOutcome, CalledCommand, FailedRunOutput, NotACommentReadSaid, NotACommentReadShown, NotJsonReadShown } from "./class-comment-ops.types.ts";
 
 const A_COMMENT = JSON.stringify({ id: 42, body: "the original text" });
 const A_404 = JSON.stringify({ message: "Not Found", documentation_url: "https://docs.github.com/rest" });

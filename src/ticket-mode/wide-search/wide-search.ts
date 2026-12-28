@@ -5,16 +5,17 @@
  * @module
  */
 import { join, resolve } from "node:path";
+
 import { followCommands } from "../shell-reading/git-commands.ts";
-import type { ShellCommand } from "../shell-reading/shell-script.types.ts";
+import type { Follower } from "../shell-reading/git-commands.types.ts";
 import { baseName, programAt } from "../shell-reading/shell-handoffs.ts";
+import type { ShellCommand } from "../shell-reading/shell-script.types.ts";
 import { hasGlob, isGuarded, wideFolder } from "./guarded-paths.ts";
 import { PROGRAMS, searchOf } from "./search-programs.ts";
 import { assign, braced, filled, LONGEST_VALUE, under } from "./shell-values.ts";
+import type { Filling } from "./shell-values.types.ts";
 import { Variables } from "./variables.ts";
 import type { CommandReader, IsGiven, Judged, Judging, Search, SearchCall, SearchHost, SearchJudgment, SearchRoots, Upstream, WideSearch } from "./wide-search.types.ts";
-import type { Filling } from "./shell-values.types.ts";
-import type { Follower } from "../shell-reading/git-commands.types.ts";
 
 /** The tools the rule judges. */
 export const SEARCH_TOOLS: ReadonlySet<string> = new Set(["Bash", "Grep", "Glob"]);

@@ -1,8 +1,10 @@
 /** What `auto-arm-workflow-honours-hold.test.ts` and `auto-arm-workflow-honours-hold.e2e.test.ts` both use. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parse as parseYaml } from "yaml";
 import { fileURLToPath } from "node:url";
+
+import { parse as parseYaml } from "yaml";
+
 import type { ArmWorkflow, Step } from "./auto-arm-workflow-honours-hold.test.support.types.ts";
 
 /** The workflow under test, found from this file and not the working directory, because HOME_CHECKOUT refuses anything outside a declared project. */

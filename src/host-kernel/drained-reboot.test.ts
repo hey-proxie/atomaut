@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { DRAIN_BOUND_MS, DRAIN_POLL_MS, REBOOT_ARGV, drainedReboot, rebootReport, rebootUnits, runPrivileged, type RebootHost } from "../host-kernel-program.ts";
 import { readUnitsDeclaration } from "../host/host-config.ts";
+import { DRAIN_BOUND_MS, DRAIN_POLL_MS, drainedReboot, REBOOT_ARGV, type RebootHost,rebootReport, rebootUnits, runPrivileged } from "../host-kernel-program.ts";
 import { shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
-import { HOUR, NOW, ORG, REBOOT_SERVICE, TICKETS, host, hostKernelSource, idleReads, liveQueue, sudoCalls, unitStateCalls } from "./fake-host.test.support.ts";
+import { host, hostKernelSource, HOUR, idleReads, liveQueue, NOW, ORG, REBOOT_SERVICE, sudoCalls, TICKETS, unitStateCalls } from "./fake-host.test.support.ts";
 
 /**
  * The outcome of one drained reboot try, as the try reports it.

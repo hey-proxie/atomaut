@@ -2,10 +2,11 @@
  * HEY-178: the suite as configured has the `gh` guard (`src/test-host/test-run-gh.ts`). Inside a real run, `gh` in a child process is the shim in the directory
  * `ATOMAUT_TEST_GH_GUARD` names, and the run carries no token variable. `scripts/rstest/rstest.config.ts` is what lays it, and a run that does not has nothing to name.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { TEST_GH_GUARD_ENV } from "../../test-host/test-run-gh.ts";
 

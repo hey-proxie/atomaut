@@ -12,19 +12,19 @@
  */
 import { loadSignals } from "../board-signals/store.ts";
 import { filingRoom, reserveOf } from "../tracker-upkeep/filing-room.ts";
+import type { TrackerUpkeep } from "../tracker-upkeep/index.types.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { chainsOf } from "./descent/chains.ts";
+import { declinedIn } from "./descent/declined.ts";
 import { inDrainOrder } from "./drain-order.ts";
+import { groupHeld, groupOf, isSeenOnce, loadHeld } from "./held.ts";
+import type { HeldEntry, HeldGroup } from "./held.types.ts";
 import { loadLedger } from "./ledger.ts";
 import type { FilingLedger } from "./ledger.types.ts";
 import { listedDetectors, settledWords } from "./listed-detectors.ts";
-import { groupHeld, groupOf, isSeenOnce, loadHeld } from "./held.ts";
-import type { HeldEntry, HeldGroup } from "./held.types.ts";
-import { declinedIn } from "./descent/declined.ts";
-import { isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
+import { isMarked, isTicketKey, loadMarks, releasedIds, saveMarks, withDismissed, withMerged, withReleased } from "./marks.ts";
 import type { FilingMarks } from "./marks.types.ts";
 import type { Answer, Body, DoneAction, FilingActionView, FilingGroupView, FilingsBoard, FilingsRequest, FilingsView, LimitHold, Merged, NamedGroup, NamedGroups, Read, Refusal, ReleasableIn, Resolved, ResolvedId, Unheld } from "./route.types.ts";
-import type { TrackerUpkeep } from "../tracker-upkeep/index.types.ts";
 
 /** The fewest characters of a prefix that names a held id. */
 export const PREFIX_CHARS = 12;
@@ -73,7 +73,7 @@ function act(board: FilingsBoard, path: string, body: Body): Answer | undefined 
 function list(board: FilingsBoard, state: string): Answer {
   if (!(FILING_STATES as readonly string[]).includes(state)) return refuse(400, `state must be one of ${FILING_STATES.join(", ")}`);
   const chains = chainsOf(loadLedger(board.stateDir), board.onBoard?.() ?? new Set());
-  return [200, { at: board.now(), state: state as FilingState, groups: groupsIn(readAll(board.stateDir), state as FilingState), ...(chains.length === 0 ? {} : { chains }) } satisfies FilingsView];
+  return [200, { at: board.now(), state: state as FilingState, groups: groupsIn(readAll(board.stateDir), state as FilingState), ...(chains.length > 0 && { chains }) } satisfies FilingsView];
 }
 
 /**

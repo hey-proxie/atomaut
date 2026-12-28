@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REVIEWER_LOGIN, loadReviewerGate, takeReviewerApp } from "../reviewer-port/reviewer-port.ts";
-import { answeredQuestions, answerToReview, asksOn, bodyAt, queuedQuestions, decisionSections, firstAsks, withoutDecisionsFrom } from "./past-cases.ts";
+import { test } from "node:test";
+
+import { loadReviewerGate, REVIEWER_LOGIN, takeReviewerApp } from "../reviewer-port/reviewer-port.ts";
+import { answeredQuestions, answerToReview, asksOn, bodyAt, decisionSections, firstAsks, queuedQuestions, withoutDecisionsFrom } from "./past-cases.ts";
 
 const description = [
   "Do the thing.",

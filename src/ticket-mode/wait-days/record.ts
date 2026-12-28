@@ -3,13 +3,13 @@
  *
  * `Entry.waitSince` holds only the wait a queued run is in now, so once a wait ends nothing else says it happened. `file.ts` keeps this record in `wait-days.json`, and `atomaut doctor` reads the week from it.
  */
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { LONG_WAIT_MS, waitTarget } from "../board-view/long-waits.ts";
-import { claimOf, isLive, doesPathsOverlap } from "../board-view/overlap-hold.ts";
+import { claimOf, doesPathsOverlap,isLive } from "../board-view/overlap-hold.ts";
 import type { Claim } from "../board-view/overlap-hold.types.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { HeldPull, HoldingOptions, Known, RecordedWait, WaitDay, WaitDays, WaitIdentity } from "./record.types.ts";
 export type { Known, RecordedWait, WaitDay, WaitDays } from "./record.types.ts";
 
@@ -65,7 +65,7 @@ function dayEntry(before: RecordedWait | undefined, wait: RecordedWait): Recorde
   if (before === undefined) return wait;
   if (before.since !== wait.since) return isWorse(wait, before) ? wait : before;
   const pull = before.merged ? before.pull : (wait.pull ?? before.pull);
-  const next = { ...wait, ...(pull === undefined ? {} : { pull }), merged: before.merged || wait.merged };
+  const next = { ...wait, ...(pull !== undefined && { pull }), merged: before.merged || wait.merged };
   return next.seen === before.seen && next.merged === before.merged && next.pull === before.pull ? before : next;
 }
 
@@ -85,7 +85,7 @@ export function heldWaits(queue: Queue, at: number, known: Known = {}): Recorded
     const wait = { key: entry.ticket.key, on: target.key, kind: target.kind, since: since.since, seen };
     const filesHolder = target.kind === "files" ? queue.entries.find(({ ticket }) => ticket.key === target.key) : undefined;
     const held = filesHolder === undefined ? null : holdingPull(entry, filesHolder, { confirmed: known.confirmed, before: namedBefore(known.record, wait) });
-    return [{ ...wait, ...(held === null ? {} : { pull: held.url }), merged: held?.merged ?? false }];
+    return [{ ...wait, ...(held !== null && { pull: held.url }), merged: held?.merged ?? false }];
   });
 }
 

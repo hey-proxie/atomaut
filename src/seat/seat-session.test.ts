@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ORG_SESSION as HERDR_ORG_SESSION } from "../agents/herdr-agents.ts";
-import { claudeProjectFolder, DEFAULT_HERDR_SESSION, homeSeatSession, liaisonTranscripts, ORG_SESSION, SeatSessionRefusal, seatSessionOf } from "./seat-session.ts";
+import { claudeProjectFolder, DEFAULT_HERDR_SESSION, homeSeatSession, liaisonTranscripts, ORG_SESSION, seatSessionOf,SeatSessionRefusal } from "./seat-session.ts";
 
 const TICKET_HOST = { tickets: { herdrSession: "board-x" } };
 const PROJECT_HOST = { primary: "app", projects: [{ name: "app" }], tickets: { herdrSession: "board-x" } };

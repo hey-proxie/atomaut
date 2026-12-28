@@ -1,6 +1,7 @@
 /** HEY-48: the span record, and the verdict decided from it. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { DAYS_KEPT, emptySpanRecord, observe, verdict } from "./record.ts";
 import type { Holding, HoldingsAt, Reading, SpanRecord } from "./record.types.ts";
 

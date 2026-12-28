@@ -4,6 +4,7 @@
  * @module
  */
 import { parseArgs } from "node:util";
+
 import { retroText } from "../../ticket-mode/retro-figures/text.ts";
 import { BoardRefusal, readBoardClients } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";

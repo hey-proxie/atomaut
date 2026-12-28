@@ -1,20 +1,21 @@
 /** HEY-42: a run without the board key reads how a ticket's After-merge checks stand, `atomaut ticket:checks <KEY>`. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { boardKeyPath } from "./remote-access/board-key.ts";
-import { loopMinutesPath } from "./instance-health/loop-minutes.ts";
-import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
-import { toolVerdict } from "./hook.ts";
-import type { CheckRecord } from "./after-merge/checks.ts";
-import { hourOf, NOW } from "./after-merge/loop-hour-fixture.ts";
-import type { LoopReadings } from "./after-merge/loop-hour.types.ts";
-import { main, runCommand } from "./checks-command.ts";
-import type { ChecksFixtureOptions, ChecksInstance } from "./checks-command.types.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import assert from "node:assert/strict";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { CheckRecord } from "./after-merge/checks.ts";
+import type { LoopReadings } from "./after-merge/loop-hour.types.ts";
+import { hourOf, NOW } from "./after-merge/loop-hour-fixture.ts";
+import { main, runCommand } from "./checks-command.ts";
+import type { ChecksFixtureOptions, ChecksInstance } from "./checks-command.types.ts";
+import { toolVerdict } from "./hook.ts";
+import { loopMinutesPath } from "./instance-health/loop-minutes.ts";
+import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
+import { boardKeyPath } from "./remote-access/board-key.ts";
 
 const EVIDENCE = "13:40Z to 14:40Z; loop passed: highest 1-hour event-loop p99 62 ms at 14:04Z";
 
@@ -64,7 +65,7 @@ test("a board that holds no record of an adopted check says so, and gives the ve
   const { out, code } = ask(instance({ readings: hourOf() }).host, "A11-282");
   assert.equal(code, 0);
   assert.match(out, /^A11-282#1: no record of it on this board\nover the last hour:\nverdict: passed\nhour: 13:40Z to 14:40Z\nloop half passed: highest 1-hour event-loop p99 30 ms at 14:40Z\nnavigation half passed: /);
-  assert.match(out, /\n  Plugins: \/api\/config p99 10 ms$/);
+  assert.match(out, /\n {2}Plugins: \/api\/config p99 10 ms$/);
 });
 
 test("an open watched check says what it watches for and why it is not decided", () => {

@@ -1,12 +1,13 @@
 /**
  * This file runs against a recorded project: the host file is set first, and the tool is imported after it, dynamically.
  */
-import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());

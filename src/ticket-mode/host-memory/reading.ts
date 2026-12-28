@@ -5,15 +5,16 @@
 import { execFile } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { RUNS_SLICE } from "../../install/service/service-memory.ts";
+
 import { MEMINFO_ENV, MEMINFO_PATH } from "../../host/spawn-memory-floor.ts";
+import { RUNS_SLICE } from "../../install/service/service-memory.ts";
 import type { HostMemory, MemorySeams, SliceDirectoryHolder } from "./reading.types.ts";
 
 /** A test may name the runs' cgroup directory here, which lets it read one without a slice. The host never sets it. */
 export const RUNS_CGROUP_ENV = "ATOMAUT_RUNS_CGROUP";
 
 const CGROUP_ROOT = "/sys/fs/cgroup";
-const SYSTEMCTL_MS = 5_000;
+const SYSTEMCTL_MS = 5000;
 const BYTES_PER_KB = 1024;
 
 /** A run's scope, or a heavy command's: the unit is what comes before the first `-` after `agent-org-run-`, which a run's id cannot hold. */

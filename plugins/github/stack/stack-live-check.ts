@@ -1,7 +1,7 @@
 /** Names no GitHub CLI command and spawns nothing: the `gh` it runs is handed in. */
 import type { AsyncGh } from "../index.types.ts";
-import { sweepRetargetsAsync } from "./stack-retarget.ts";
 import type { ChainArguments, CleanUpArguments, CloseOpenPullArguments, ClosePullOrSayArguments, ClosePullsArguments, CreateBranchArguments, DeleteBranchArguments, LiveCheckNames, MergeBaseArguments, OpenBaseArguments, OpenPullArguments, OpenStackedArguments, RequireBranchKeptArguments, RetargetHeldArguments, RunLiveCheckArguments, ViewOfResult } from "./stack-live-check.types.ts";
+import { sweepRetargetsAsync } from "./stack-retarget.ts";
 
 const firstLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];
 

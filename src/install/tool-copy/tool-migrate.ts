@@ -1,26 +1,27 @@
 // @ts-check
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, didReloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER } from "../service.ts";
-import type { Unit, ServiceDependencies } from "../service.ts";
-import { finishMove, isWaitingToMove, linkBackToOld, isMovedAndPresent } from "../migration/folder-move.ts";
-import type { MovableFolder, Warn } from "../migration/index.types.ts";
+
+import { attempt } from "../../lib/attempt.ts";
+import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
+import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "../host/host-file-paths.ts";
 import { readQueue } from "../instance-queue.ts";
-import { removeOldLauncher } from "../shell-command/old-launcher.ts";
+import { finishMove, isMovedAndPresent,isWaitingToMove, linkBackToOld } from "../migration/folder-move.ts";
+import type { MovableFolder, Warn } from "../migration/index.types.ts";
 import { migrateStateDirectories, stateFolders } from "../migration/state-directory-migration.ts";
-import { hostFileBeforeHomeMove, migrateToolHome, pathAfterHomeMove, toolHomeFolder, toolHomePaths, environmentAfterHomeMove } from "./tool-home-migration.ts";
 import { agentOrgHome } from "../paths.ts";
+import type { Environment } from "../paths.types.ts";
+import type { ServiceDependencies,Unit } from "../service.ts";
+import { didReloadRewrittenLaunchd, hasOldUnit, migrateRenamedUnits, oldUnitNames, prepareUnit, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER } from "../service.ts";
 import { unitEnvironment } from "../service/unit-environment.ts";
 import { repointUnitHomes } from "../service/unit-home-references.ts";
-import { currentLink, versionNameOf, installedToolLink } from "./tool-versions.ts";
-import { writeAtomic } from "../write-atomic.ts";
-import { attempt } from "../../lib/attempt.ts";
+import { removeOldLauncher } from "../shell-command/old-launcher.ts";
 import { replaceOldTerminal } from "../terminal-holder/after-update.ts";
-import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
-import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
-import type { Environment } from "../paths.types.ts";
+import { writeAtomic } from "../write-atomic.ts";
+import { environmentAfterHomeMove,hostFileBeforeHomeMove, migrateToolHome, pathAfterHomeMove, toolHomeFolder, toolHomePaths } from "./tool-home-migration.ts";
 import type { CheckoutSeams, FileRewrite, HostAfterMove, Install, LaunchdReloading, MigrateOptions, Rewriting, Rewritten } from "./tool-migrate.types.ts";
+import { currentLink, installedToolLink,versionNameOf } from "./tool-versions.ts";
 
 /** The services an update renames before its own, which is last: an update that fails or is killed on the way then leaves the one that finishes it. */
 const ALL_BUT_THE_UPDATER = SERVICE_NAMES.filter((name) => name !== UPDATER);

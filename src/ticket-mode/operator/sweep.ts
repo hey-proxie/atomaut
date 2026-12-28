@@ -12,27 +12,27 @@
  * NEVER HOLDS THE BOARD'S LOOP: the model runs under `execFile`, every read is an async call to the board's own API, and a `SweepGate` keeps a second run from starting while one is under way.
  */
 import { levelLine } from "../../lib/text/level-line.ts";
-import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardClientOf } from "../../mcp/board/board-client.ts";
 import type { BoardClient } from "../../mcp/board/board-client.types.ts";
 import { readAsks, readBoardSignals, readHealth, readQueue } from "../../mcp/board/board-reads.ts";
 import type { QueueRead } from "../../mcp/board/board-reads.types.ts";
+import { attentionItems } from "../../mcp/needs-attention.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { askHeadless } from "../readiness/headless-claude.ts";
-import { SweepGate } from "./sweep-gate.ts";
-import { carryOut, toolsOver } from "./carry-out.ts";
-import { filedUnqueued } from "./filed.ts";
-import { isBotAuthor, LOOP_WINDOW_MS, nameOf, sortItems } from "./items.ts";
+import { log } from "../pool/pool-state.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
-import { lastRunAt, runsOnDay } from "./ledger.ts";
-import { orderFor, readRun } from "./order.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
-import type { Carried, ItemRef, Offered, OperatorItem, OperatorLedger, Routed, RunRecord } from "./index.types.ts";
-import type { BotPullReader, Listed, LineMatcher, Memory, OperatorDependencies, OperatorOfDependencies, OperatorSweep, PullRecord, Start, Turn } from "./sweep.types.ts";
+import { askHeadless } from "../readiness/headless-claude.ts";
 import type { ClaudeBounds } from "../readiness/headless-claude.types.ts";
 import type { OperatorSettings } from "../settings/index.types.ts";
-import { log } from "../pool/pool-state.ts";
+import { carryOut, toolsOver } from "./carry-out.ts";
+import { filedUnqueued } from "./filed.ts";
+import type { Carried, ItemRef, Offered, OperatorItem, OperatorLedger, Routed, RunRecord } from "./index.types.ts";
+import { isBotAuthor, LOOP_WINDOW_MS, nameOf, sortItems } from "./items.ts";
+import { lastRunAt, runsOnDay } from "./ledger.ts";
+import { orderFor, readRun } from "./order.ts";
+import type { BotPullReader, LineMatcher, Listed, Memory, OperatorDependencies, OperatorOfDependencies, OperatorSweep, PullRecord, Start, Turn } from "./sweep.types.ts";
+import { SweepGate } from "./sweep-gate.ts";
 
 /** The least time between the starts of two runs. */
 export const RUN_EVERY_MS = 30 * 60 * 1000;

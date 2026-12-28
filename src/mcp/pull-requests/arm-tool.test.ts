@@ -4,18 +4,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
 import { REVIEWER_LOGIN } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
-import { armTools, POLL_EVERY_MS, POLLS } from "./arm-tool.ts";
 import { boardClientOf } from "../board/board-client.ts";
 import { fakeBoard, serveFakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
 import { boardTools } from "../server.ts";
 import type { ArmRun, Closable, RequiredSchema, Run, SchemaCarrier } from "./arm-tool.test.types.ts";
+import { armTools, POLL_EVERY_MS, POLLS } from "./arm-tool.ts";
 
 const KEY = "k".repeat(48);
 const NOW = new Date(2026, 11, 5, 12).getTime();

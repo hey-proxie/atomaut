@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.ts";
 import { realExec, realExecAsync } from "../../../src/plugins/real-seams.ts";
-import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { GhFailure } from "../gh.ts";
-import { asyncRunnerWith, answeringRunnerWith, runnerWith } from "./runners.ts";
+import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "./runners.ts";
 import type { NodeErrorCode, StubGhOptions } from "./runners.types.ts";
 
 const realDependencies = (environment: Record<string, string>) => ({ exec: (file: string, arguments_: readonly string[], options?: ExecOptions) => realExec(file, arguments_, { ...options, env: { ...environment, ...options?.env } }),

@@ -2,16 +2,17 @@ import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach } from "node:test";
-import { createFakeProvider } from "../../providers/fake-provider.ts";
-import { createLedger } from "../../ledger/ledger.ts";
-import { HOST_SOURCES, runWatch } from "../../watch-program.ts";
+
 import { COMPLETION_FILE, writeCompletion } from "../../../lib/state-files/tick-completion.ts";
-import { observeIncidents } from "../incidents.ts";
-import { createReaders } from "../readers.ts";
-import type { FleetFilePaths, HealthyAnswers, NextNumber, ReadersForOptions } from "./readers-fixture.test.support.types.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
 import { githubOverWorld } from "../../github-over-world.test.support.ts";
 import type { RestDocuments } from "../../github-over-world.test.support.types.ts";
+import { createLedger } from "../../ledger/ledger.ts";
+import { createFakeProvider } from "../../providers/fake-provider.ts";
+import { HOST_SOURCES, runWatch } from "../../watch-program.ts";
+import { observeIncidents } from "../incidents.ts";
+import { createReaders } from "../readers.ts";
+import type { FleetFilePaths, HealthyAnswers, NextNumber, ReadersForOptions } from "./readers-fixture.test.support.types.ts";
 
 /**
  * A failing call must throw, since the source turns that throw into `cannot-ask`.

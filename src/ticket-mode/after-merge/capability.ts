@@ -3,9 +3,9 @@
  * Its functions are PURE: they do no I/O, so a later edit must not add any.
  * A check this host cannot run is a routing problem, not a failure.
  */
-import type { CheckRecord, ChecksFile } from "./checks.ts";
-import type { CheckRunner, ParkRequest } from "./capability.types.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { CheckRunner, ParkRequest } from "./capability.types.ts";
+import type { CheckRecord, ChecksFile } from "./checks.ts";
 
 
 /**
@@ -69,7 +69,7 @@ export function parkCheck(file: ChecksFile, id: string, park: ParkRequest): Chec
   if (check === undefined || check.state !== "open") return file;
   const request = requestFor(file, capability);
   const routedTo = runnerWith(capability, runners);
-  const parked: CheckRecord = { ...check, verifier: { run: null, tries: check.verifier?.tries ?? 0 }, needs: { capability, why, ...(request === undefined ? {} : { request }), ...(routedTo === null ? {} : { routedTo }) } };
+  const parked: CheckRecord = { ...check, verifier: { run: null, tries: check.verifier?.tries ?? 0 }, needs: { capability, why, ...(request !== undefined && { request }), ...(routedTo !== null && { routedTo }) } };
   return { checks: { ...file.checks, [id]: parked } };
 }
 

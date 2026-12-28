@@ -1,16 +1,17 @@
 /**
  * HEY-109: the background start reads of a clone whose real origin names a moved repository.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import assert from "node:assert/strict";
-import { CLONE, OLD, NEW } from "./transfer-check.test.support.ts";
+import { CLONE, NEW,OLD } from "./transfer-check.test.support.ts";
 
 test("HEY-109: the board's background start reads make the check: a clone whose real origin names a moved repository is held on the next pass", async () => {
   const directory = temporaryDirectory("transfer-clone-");

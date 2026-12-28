@@ -1,7 +1,8 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Clock, WatchdogRecord, WatchdogRestart, WatchdogReason, WatchdogView, WatchdogViewKept, WatchdogViewReader } from "./watchdog-record.types.ts";
+
+import type { Clock, WatchdogReason, WatchdogRecord, WatchdogRestart, WatchdogView, WatchdogViewKept, WatchdogViewReader } from "./watchdog-record.types.ts";
 
 export const WATCHDOG_REASONS: readonly WatchdogReason[] = ["no-start", "no-fill", "no-answer"];
 
@@ -89,7 +90,7 @@ export const restartsInHour = (record: WatchdogRecord, hourStart: number): reado
 export const hourOf = (at: number): number => Math.floor(at / HOUR_MS) * HOUR_MS;
 
 /** How long the page's thread keeps the view it read, in ms: the record changes a few times a day, and `/api/health` is read every few seconds. */
-export const VIEW_CACHE_MS = 5_000;
+export const VIEW_CACHE_MS = 5000;
 
 /**
  * The view of the record at `path`, read at most every VIEW_CACHE_MS, and null when the record has no restart on it (so `/api/health` says nothing of a watchdog that never acted).

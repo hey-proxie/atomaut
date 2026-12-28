@@ -1,7 +1,7 @@
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { runHref } from "../shell/routes.ts";
-import { chosenRuns, dollarsFull, dollarsText, firstPassText, runsHeading } from "./outcomes-model.ts";
 import type { OutcomeRunsProps, RunFigureCellsProps, RunLineProps, RunsHeadProps, RunsTableProps } from "./OutcomeRuns.types.ts";
+import { chosenRuns, dollarsFull, dollarsText, firstPassText, runsHeading } from "./outcomes-model.ts";
 
 const endedText = (at: number): string => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 

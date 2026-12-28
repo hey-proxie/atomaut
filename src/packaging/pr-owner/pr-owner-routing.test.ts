@@ -1,9 +1,10 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OUTSIDE, INSIDE, reviewTrustOf } from "../../review/review-trust.ts";
+
+import { INSIDE, OUTSIDE, reviewTrustOf } from "../../review/review-trust.ts";
 import type { DeclaredIdentities } from "../../review/review-trust.types.ts";
 import { CHAIRMAN_LOGINS } from "../../work-gate/vocabulary.ts";
 import type { Pr } from "./dependency-bot-follow-up-routing.types.ts";
-import assert from "node:assert/strict";
 
 const HEAD = "ab698778cafe0000";
 /** The identities the org declares, passed in so the test does not read the host: the chairman and the shared worker account are inside. */

@@ -1,21 +1,22 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { unlistedPulls } from "../queue-view/board-view.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { boardPullsOf, keptPullsOf, unwatchedPullsOf } from "./kept-pulls.ts";
-import type { AddressedPull } from "./kept-pulls.types.ts";
-import { pullReviewsOf } from "../pool-reviewers/pool-reviewers.ts";
+import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
-import { finishedWith, ticketOf } from "./kept-pulls-fixture.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue, find, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { pullReviewsOf } from "../pool-reviewers/pool-reviewers.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, find, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
 import { finish, markRunning, markStarting, recordPullStates } from "../queue/queue-transitions.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import assert from "node:assert/strict";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { unlistedPulls } from "../queue-view/board-view.ts";
+import { boardPullsOf, keptPullsOf, unwatchedPullsOf } from "./kept-pulls.ts";
+import type { AddressedPull } from "./kept-pulls.types.ts";
+import { finishedWith, ticketOf } from "./kept-pulls-fixture.ts";
 
-const NOW = 1_000;
+const NOW = 1000;
 const NONE: ReadonlySet<string> = new Set();
 const STEP_ONE = fakePullUrl("a11ign/agent-org", 1921);
 const OTHER = fakePullUrl("a11ign/control", 7);

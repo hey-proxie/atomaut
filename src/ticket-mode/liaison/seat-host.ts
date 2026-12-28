@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
+
 import { MessagingConfigRefusal } from "../../messaging/config.ts";
 import { isMessagingOn } from "../../messaging/listener-wanted.ts";
 import { messageOf } from "../pool/pool-state.ts";

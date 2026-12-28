@@ -11,8 +11,9 @@
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { after, test } from "node:test";
-import { digestShareByDay, formatDigestShare } from "./triage-route-program.ts";
+
 import type { AskedFacts } from "./triage-route.types.ts";
+import { digestShareByDay, formatDigestShare } from "./triage-route-program.ts";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const made: string[] = [];

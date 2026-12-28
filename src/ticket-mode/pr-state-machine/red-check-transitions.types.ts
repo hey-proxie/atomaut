@@ -1,7 +1,7 @@
-import type { JobFailure } from "../check-failures/job-failure.types.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { FlakeCandidate, RerunRecord } from "../board-view/check-rerun-record.types.ts";
+import type { CheckHead } from "../board-view/view-types-and-filters.ts";
+import type { JobFailure } from "../check-failures/job-failure.types.ts";
 
 /** A failing check with what its job's log says of it: its name, the lines to quote, the refusals, the infrastructure's reason, whether its log was read, and its details page. */
 export type ReadCheck = Readonly<{ name: string; lines: readonly string[]; refusals: readonly string[]; infrastructure: string | null; readable: boolean; detailsUrl: string | null; failure?: JobFailure }>;

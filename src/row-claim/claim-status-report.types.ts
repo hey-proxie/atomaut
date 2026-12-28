@@ -1,7 +1,7 @@
-import type { ClaimedRows, B4Ask, PrClosesReading } from "./claim-b4-eligibility.types.ts";
+import type { SweepRow } from "../readings/sweep-window.types.ts";
+import type { B4Ask, ClaimedRows, PrClosesReading } from "./claim-b4-eligibility.types.ts";
 import type { ClaimedObjects, ClaimStatus } from "./claim-record-reading.types.ts";
 import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
-import type { SweepRow } from "../readings/sweep-window.types.ts";
 
 /** The tracker a key names, or the refusal that says why no tracker has it. */
 export type TrackerLookup = { ok: true; tracker: Tracker; } | { ok: false; reason: string; };

@@ -1,7 +1,8 @@
 // @ts-check
 /** The listener with the turn model on (`turn-ask.ts`): the model, not the last word, decides whether a pause ends the turn. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { listen } from "./room.test.support.ts";
 import { TURN_CHECK_MS } from "./turn-ask.ts";
 

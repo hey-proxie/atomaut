@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { readPrList, type PrEntry } from "../../pulls/pr-list-memory.ts";
+
+import { type PrEntry,readPrList } from "../../pulls/pr-list-memory.ts";
 
 const REPO = "a11ign/agent-org";
 const OTHER = "a11ign/a11y-witness";

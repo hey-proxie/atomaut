@@ -4,13 +4,14 @@
  * run whose review round was still to come. Every tree here is a folder of a primary held in memory; none of them can reach this checkout.
  * The command turning the hold on is `prune-worktrees/prune-worktrees-command.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { ACTIVITY_WINDOW_MS, formatAppliedReport, pruneWorktrees, ticketHoldFrom } from "../../prune-worktrees-program.ts";
 import { memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
+import { ACTIVITY_WINDOW_MS, formatAppliedReport, pruneWorktrees, ticketHoldFrom } from "../../prune-worktrees-program.ts";
 import { isLive, SETTLED } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { ticketWorktreeHold } from "../../ticket-mode/worktree-ready/worktree-hold.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";

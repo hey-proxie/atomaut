@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../lib/test-each.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import type { ActRun } from "./action-tools.test.types.ts";
 import { actionTools } from "./action-tools.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, NOW, PR_2017_RUN, queueOf } from "./board/board-cases.test.support.ts";
 import { fakeBoard } from "./board/fake-board.test.support.ts";
 import type { Call, Routes } from "./board/fake-board.test.support.types.ts";
 import { fieldOf } from "./field-of.test.support.ts";
-import type { ActRun } from "./action-tools.test.types.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0" };
 const QUEUED_AGAIN = queueOf([{ ...A11_231, phase: "queued", outcome: undefined }, A11_232]);
@@ -72,7 +73,7 @@ testEach("answer_session_ask says where the run is, from the board's reply", [
   { name: "already told", run: "told", says: "the run was already told this result" },
   { name: "an older board", run: undefined, says: "the board wakes the run with the result" },
 ], async ({ run, says }) => {
-  const routes: Routes = { ...ROUTES, "POST /api/session-asks/A11-256/answer": (body) => [200, { key: "A11-256", ask: body.ask, result: body.result, ...(run === undefined ? {} : { run }) }] };
+  const routes: Routes = { ...ROUTES, "POST /api/session-asks/A11-256/answer": (body) => [200, { key: "A11-256", ask: body.ask, result: body.result, ...(run !== undefined && { run }) }] };
   const { text } = await act("answer_session_ask", { key: "A11-256", result: "ok" }, routes);
   assert.ok(text.endsWith(`": ${says}`), text);
 });
@@ -220,7 +221,7 @@ test("HEY-207: add_decision answers an error when the board says the write did n
 });
 
 testEach("add_decision refuses in the board's words or its own", [
-  { name: "the board's refusal, passed through", toolArguments: { key: "A11-1", text: "x".repeat(4_001) }, text: "the decision is over 4000 characters", posted: 1 },
+  { name: "the board's refusal, passed through", toolArguments: { key: "A11-1", text: "x".repeat(4001) }, text: "the decision is over 4000 characters", posted: 1 },
   { name: "no text", toolArguments: { key: "A11-1" }, text: "text must be a non-empty string", posted: 0 },
   { name: "a who that is not a string", toolArguments: { key: "A11-1", text: "Yes.", who: 3 }, text: "who must be a string", posted: 0 },
   { name: "a key that is not one", toolArguments: { key: "A11 1", text: "Yes." }, text: "key must be a ticket's key, such as A11-467", posted: 0 },
@@ -236,7 +237,7 @@ test("stop, remove, dismiss, close and pause are marked destructive; the rest ar
 });
 
 /** A fake board whose `/api/queue` answers `choices`, as the board records them (A11-543). */
-const queueAnswering = (choices: unknown): Routes => ({ ...ROUTES, "POST /api/queue": { ...queueOf([A11_232]), ...(choices === undefined ? {} : { choices }) } });
+const queueAnswering = (choices: unknown): Routes => ({ ...ROUTES, "POST /api/queue": { ...queueOf([A11_232]), ...(choices !== undefined && { choices }) } });
 const QUEUED_ON = { key: "A11-232", outcome: "changed", model: "sonnet", effort: "high", from: { model: "opus", effort: "medium" } };
 
 test("A11-543: queue answers a change from the record: the old choice and the new", async () => {

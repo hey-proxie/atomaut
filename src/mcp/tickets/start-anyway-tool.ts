@@ -1,12 +1,12 @@
 // @ts-check
 /** module: `atomaut mcp`'s `start_anyway` (HEY-297): the card's Start anyway, with the person's reason recorded in the ticket's Decisions */
-import type { ActionDependencies } from "../action-tools.types.ts";
-import type { StartAnywayAnswer, StartAnywayBody } from "./start-anyway-tool.types.ts";
 import { actionTool, CHANGES, phaseAfter } from "../action-tools.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
+import type { ActionDependencies } from "../action-tools.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { StartAnywayAnswer, StartAnywayBody } from "./start-anyway-tool.types.ts";
 
 /** The tool, over `dependencies`. */
 export function startAnywayTools(dependencies: ActionDependencies): Tool[] {
@@ -30,5 +30,5 @@ async function startAnyway(board: BoardClient, arguments_: Arguments): Promise<T
 /** What the call of `arguments_` sends: the reason, and the name the entry is headed with when the call gives one. THROWS when either is not text. */
 function startBody(arguments_: Arguments): StartAnywayBody {
   const who = optionalText(arguments_, "who");
-  return { reason: textArgument(arguments_, "reason"), ...(who === undefined ? {} : { who }) };
+  return { reason: textArgument(arguments_, "reason"), ...(who !== undefined && { who }) };
 }

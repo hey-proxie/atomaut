@@ -2,10 +2,11 @@
  * The two settings a prune run reads from the host before it walks the trees: the ticket-mode hold, and the open-PR hold flag in the canary state.
  */
 import { existsSync, readFileSync } from "node:fs";
+
 import { stateEntryPath } from "../host/host-config.ts";
 import { OPEN_PR_HOLD_FLAG } from "../lib/state-files/open-pr-hold-flag.ts";
 import { ticketWorktreeHold } from "../ticket-mode/worktree-ready/worktree-hold.ts";
-import type { TicketHoldReading, CanaryContents } from "./run-settings.types.ts";
+import type { CanaryContents,TicketHoldReading } from "./run-settings.types.ts";
 
 /** The canary state file's name: `CANARY_STATE_FILE` in org-health.ts. The open-PR test writes that name and reads it back through `openPrHoldOn`. */
 const CANARY_FILE = "machinery-canary.json";

@@ -8,10 +8,11 @@
  * THE POSITIVE CONTROL is `VERSIONS`: each of the two classes must be non-empty before anything else is read. A reader that counts an overtaken version as a
  * wait fails the median, the max and the superseded count; one that orders by text puts `1.9.0` after `1.10.0` and fails the classification.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dora, measureRepository, renderDora, waitOf } from "../../readings/dora.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { dora, measureRepository, renderDora, waitOf } from "../../readings/dora.ts";
 import type { Any } from "../index.types.ts";
 
 const NOW = Date.parse("2026-10-07T00:00:00Z");

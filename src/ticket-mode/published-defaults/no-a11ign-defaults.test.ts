@@ -1,22 +1,23 @@
-import { test } from "node:test";
-import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../plugins/contracts/code-host.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { dependencyUpdateSweep } from "../dependency-updates/sweep.ts";
-import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { unroutedWaitSweep } from "../unrouted-waits/sweep.ts";
-import { waitsPathOf } from "../unrouted-waits/state.ts";
 import { defectRequests } from "../instance-health/watchdog-defect.ts";
 import { HOUR_MS } from "../instance-health/watchdog-record.ts";
 import type { WatchdogRecord } from "../instance-health/watchdog-record.types.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
+import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { waitsPathOf } from "../unrouted-waits/state.ts";
+import { unroutedWaitSweep } from "../unrouted-waits/sweep.ts";
 import { REPO } from "./no-a11ign-defaults.test.support.ts";
 
 const MINUTE = 60_000;

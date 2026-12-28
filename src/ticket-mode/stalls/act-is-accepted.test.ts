@@ -1,10 +1,11 @@
 /** HEY-519: for each state a stalled run or its pull request is in, each call the `stalled` item's `act` names is one the board takes. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { KEY, stoppedBoard } from "../plan-stops/stopped-board.test.support.ts";
-import { pullStall, runStall } from "./detect.ts";
 import type { Board, Holds, Named, State } from "./act-is-accepted.test.types.ts";
+import { pullStall, runStall } from "./detect.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/7";
 const NOW = 100 * 3_600_000;

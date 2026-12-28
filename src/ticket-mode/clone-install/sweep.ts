@@ -7,18 +7,19 @@
  *
  * BEFORE THE CLONES, the sweep runs `project-checkout/mover.ts`'s pass: a project's checkout whose declared `beforeTick` nothing runs is moved by the board (HEY-247), so the "a mover moves it" that stands the refresh aside is true.
  */
-import { untilStop } from "../pool/board-stop.ts";
 import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { messageOf } from "../../lib/attempt.ts";
-import { levelLine } from "../../lib/text/level-line.ts";
+import { realLocation } from "../../lib/git/real-location.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import { realLocation } from "../../lib/git/real-location.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { registryPublishedAt } from "../../release-age/release-age.ts";
+import { untilStop } from "../pool/board-stop.ts";
 import { log } from "../pool/pool-state.ts";
-import { defaultGit } from "../worktree-ready/worktree.ts";
 import { projectCheckoutPass } from "../project-checkout/mover.ts";
+import { defaultGit } from "../worktree-ready/worktree.ts";
 import { refreshClone } from "./refresh.ts";
 import type { Refresh, RefreshDependencies } from "./refresh.types.ts";
 import type { BoardStop, ChildFailure, CloneInstallDependencies, CloneInstallSweep, CloneRefreshInput, InstallRun, LineSink, OnceLineSink } from "./sweep.types.ts";

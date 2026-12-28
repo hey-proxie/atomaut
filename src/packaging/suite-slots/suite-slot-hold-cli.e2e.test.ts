@@ -3,7 +3,7 @@
  * folder (HEY-298). A file of its own, because the cases that hold slots in `suite-slot-hold.e2e.test.ts` use most of the 50 programs a file may start.
  */
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { type ChildProcess,spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -2,14 +2,15 @@
  * What the hook decides at a stop: the outcome file's shape and staleness, the refusal count, grill runs and their question, and `stop_hook_active`.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { MAX_STOP_REFUSALS, main, readOutcomeFile, stopVerdict, toolVerdict } from "./hook.ts";
-import { bash } from "./hook/tool-call-fixture.ts";
+import { main, MAX_STOP_REFUSALS, readOutcomeFile, stopVerdict, toolVerdict } from "./hook.ts";
 import type { OutcomeFile, WaitingRecord } from "./hook.types.ts";
+import { bash } from "./hook/tool-call-fixture.ts";
 
 test("A11-152: an outcome written at or before the board's stale mark is no outcome, and a newer one is judged as written", () => {
   const directory = temporaryDirectory("ticket-hook-stale-");

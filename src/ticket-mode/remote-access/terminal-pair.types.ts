@@ -40,7 +40,7 @@ export type CodeAnswer = { code?: unknown };
 export type ParsedAnswer = Readonly<{ body: unknown }>;
 
 /** A test's fake terminal answer: a status and a body, or a failure, or a call that hangs. */
-export type FakeTerminalAnswer = { status?: number; body?: string } | { fail: Error } | "hang";
+export type FakeTerminalAnswer = "hang" | { status?: number; body?: string } | { fail: Error };
 
 /** A call a fake terminal received: its URL and its request init. */
 export type TerminalCall = { url: string; init: RequestInit };

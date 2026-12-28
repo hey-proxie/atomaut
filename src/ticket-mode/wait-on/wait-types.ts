@@ -1,7 +1,7 @@
 /**
  * It imports a type or two and nothing else, so the outcome file's check, the board's watcher and the card all share one vocabulary.
  */
-import type { CiRunWait, FleetFreeWait, Wait, HeldLease } from "./index.types.ts";
+import type { CiRunWait, FleetFreeWait, HeldLease,Wait } from "./index.types.ts";
 
 /**
  * The job or artifact a CI run wait narrows to, as words (`job build`), or null for the whole run.
@@ -19,13 +19,20 @@ const narrowedTo = (wait: CiRunWait): string | null => {
  */
 export function waitKey(wait: Wait): string {
   switch (wait.kind) {
-    case "fleetJob": return `fleetJob:${wait.id}`;
-    case "ciRun": return `ciRun:${wait.repository}#${wait.runId}${wait.job === undefined ? "" : `:job:${wait.job}`}${wait.artifact === undefined ? "" : `:artifact:${wait.artifact}`}`;
-    case "pullRequest": return `pullRequest:${wait.url}:${wait.until}`;
-    case "ticket": return `ticket:${wait.key}:${wait.until}`;
-    case "session": return `${wait.kind}:${wait.ask}`;
-    case "fleetLease": return `fleetLease:${wait.name}`;
-    case "fleetFree": return wait.boxes === undefined ? "fleet:free" : `fleet:boxes:${JSON.stringify(wait.boxes)}`;
+    case "fleetJob": { return `fleetJob:${wait.id}`;
+    }
+    case "ciRun": { return `ciRun:${wait.repository}#${wait.runId}${wait.job === undefined ? "" : `:job:${wait.job}`}${wait.artifact === undefined ? "" : `:artifact:${wait.artifact}`}`;
+    }
+    case "pullRequest": { return `pullRequest:${wait.url}:${wait.until}`;
+    }
+    case "ticket": { return `ticket:${wait.key}:${wait.until}`;
+    }
+    case "session": { return `${wait.kind}:${wait.ask}`;
+    }
+    case "fleetLease": { return `fleetLease:${wait.name}`;
+    }
+    case "fleetFree": { return wait.boxes === undefined ? "fleet:free" : `fleet:boxes:${JSON.stringify(wait.boxes)}`;
+    }
   }
 }
 
@@ -59,13 +66,20 @@ export const askCut = (ask: string): string => {
  */
 export function subjectOf(wait: Wait): string {
   switch (wait.kind) {
-    case "fleetJob": return `fleet job ${wait.id}`;
-    case "ciRun": return ciSubject(wait);
-    case "pullRequest": return `pull request ${wait.url}`;
-    case "ticket": return `ticket ${wait.key}`;
-    case "session": return `the person's session: ${askCut(wait.ask)}`;
-    case "fleetLease": return `the fleet lease of ${wait.name}`;
-    case "fleetFree": return freeSubject(wait);
+    case "fleetJob": { return `fleet job ${wait.id}`;
+    }
+    case "ciRun": { return ciSubject(wait);
+    }
+    case "pullRequest": { return `pull request ${wait.url}`;
+    }
+    case "ticket": { return `ticket ${wait.key}`;
+    }
+    case "session": { return `the person's session: ${askCut(wait.ask)}`;
+    }
+    case "fleetLease": { return `the fleet lease of ${wait.name}`;
+    }
+    case "fleetFree": { return freeSubject(wait);
+    }
   }
 }
 
@@ -98,13 +112,20 @@ export const WAIT_ITEM_SEPARATOR = "; ";
  */
 export function waitLabel(wait: Wait): string {
   switch (wait.kind) {
-    case "fleetJob": return `${wait.kind} ${wait.id}`;
-    case "ciRun": return ciLabel(wait);
-    case "pullRequest": return `${wait.kind} ${wait.url}`;
-    case "ticket": return `${wait.kind} ${wait.key}`;
-    case "session": return `${wait.kind} ${askCut(wait.ask)}`;
-    case "fleetLease": return `${wait.kind} ${wait.name}`;
-    case "fleetFree": return wait.boxes === undefined ? wait.kind : `fleetBoxes ${[wait.boxes].flat().join(", ")}`;
+    case "fleetJob": { return `${wait.kind} ${wait.id}`;
+    }
+    case "ciRun": { return ciLabel(wait);
+    }
+    case "pullRequest": { return `${wait.kind} ${wait.url}`;
+    }
+    case "ticket": { return `${wait.kind} ${wait.key}`;
+    }
+    case "session": { return `${wait.kind} ${askCut(wait.ask)}`;
+    }
+    case "fleetLease": { return `${wait.kind} ${wait.name}`;
+    }
+    case "fleetFree": { return wait.boxes === undefined ? wait.kind : `fleetBoxes ${[wait.boxes].flat().join(", ")}`;
+    }
   }
 }
 

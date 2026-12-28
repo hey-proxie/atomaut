@@ -1,28 +1,29 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { crashRetryAfter } from "./crash-retry.ts";
-import { retryPublish, retryWriter, isPublishRetryable, isWriterRetryable } from "./failed-retry.ts";
-import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
-import { finishCrashed, retryClosedRun } from "../pool-resume/pool-crash-retry.ts";
-import { herdrName } from "../pool/pool.ts";
-import { emptyQueue, queueWriter, writerOf, writerToStart } from "../queue-store/queue.ts";
-import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
-import type { PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { finish, markStarting } from "../queue/queue-transitions.ts";
-import { LOST_IN_RESTART, loseInRestart } from "../queue/queue-readopt.ts";
-import { logOf } from "../queue/run-log.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { CREATED_FILE } from "../run-filing/writer.ts";
-import { PUBLISHED_FILE } from "../worker-files/worker-files.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { test } from "node:test";
+
 import type { DrainRecord } from "../../install/update/update-drain.types.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { herdrName } from "../pool/pool.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { writerDirectory } from "../ticket-source/ticket-paths.ts";
+import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { publishDirectory } from "../pool/pool-paths.ts";
-import type { FailureThrower, StderrRun } from "./failed-retry.types.ts";
-import assert from "node:assert/strict";
+import { finishCrashed, retryClosedRun } from "../pool-resume/pool-crash-retry.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import type { PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
+import { loseInRestart,LOST_IN_RESTART } from "../queue/queue-readopt.ts";
+import { finish, markStarting } from "../queue/queue-transitions.ts";
+import { logOf } from "../queue/run-log.ts";
+import { emptyQueue, queueWriter, writerOf, writerToStart } from "../queue-store/queue.ts";
+import { CREATED_FILE } from "../run-filing/writer.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
+import { PUBLISHED_FILE } from "../worker-files/worker-files.ts";
+import { crashRetryAfter } from "./crash-retry.ts";
+import { isPublishRetryable, isWriterRetryable,retryPublish, retryWriter } from "./failed-retry.ts";
+import type { FailureThrower, StderrRun } from "./failed-retry.types.ts";
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;
@@ -70,15 +71,15 @@ test("A11-494: a run that crashes while starting, on an error that is not transi
 
 test("A11-494: the one retry spends none of the transient retries, and a transient crash after it gets its usual wait", () => {
   const crashedAt = (error: unknown, fallbacks?: readonly "failed-retry"[], count = 0) => {
-    const queue = replace(starting(), KEY, (entry) => ({ ...entry, crashRetry: { count }, ...(fallbacks === undefined ? {} : { fallbacks }) }));
-    return find(finishCrashed(queue, KEY, { err: error, now: 1_000 }), KEY)?.crashRetry;
+    const queue = replace(starting(), KEY, (entry) => ({ ...entry, crashRetry: { count }, ...(fallbacks !== undefined && { fallbacks }) }));
+    return find(finishCrashed(queue, KEY, { err: error, now: 1000 }), KEY)?.crashRetry;
   };
-  assert.deepEqual(crashedAt(new Error("bad plan")), { count: 0, retryAt: 1_000 + FIRST_WAIT, fallback: true });
-  assert.deepEqual(crashedAt(new Error("bad plan"), undefined, 1), { count: 1, retryAt: 1_000 + FIRST_WAIT, fallback: true }, "the count is kept");
+  assert.deepEqual(crashedAt(new Error("bad plan")), { count: 0, retryAt: 1000 + FIRST_WAIT, fallback: true });
+  assert.deepEqual(crashedAt(new Error("bad plan"), undefined, 1), { count: 1, retryAt: 1000 + FIRST_WAIT, fallback: true }, "the count is kept");
   assert.deepEqual(crashedAt(new Error("bad plan"), ["failed-retry"], 1), { count: 1 }, "with the retry used: nothing scheduled, as before");
-  assert.deepEqual(crashedAt(staleSocket(), ["failed-retry"]), { count: 1, retryAt: 1_000 + FIRST_WAIT }, "a transient crash after it: the first of its two retries");
-  assert.deepEqual(crashedAt(staleSocket()), { count: 1, retryAt: 1_000 + FIRST_WAIT }, "a transient crash never spends the one retry");
-  assert.deepEqual(crashRetryAfter(new Error("bad plan"), { count: 1 }, 1_000), { count: 1 }, "crashRetryAfter alone is unchanged");
+  assert.deepEqual(crashedAt(staleSocket(), ["failed-retry"]), { count: 1, retryAt: 1000 + FIRST_WAIT }, "a transient crash after it: the first of its two retries");
+  assert.deepEqual(crashedAt(staleSocket()), { count: 1, retryAt: 1000 + FIRST_WAIT }, "a transient crash never spends the one retry");
+  assert.deepEqual(crashRetryAfter(new Error("bad plan"), { count: 1 }, 1000), { count: 1 }, "crashRetryAfter alone is unchanged");
 });
 
 test("A11-494: a batch's start crash gives each of its tickets the one retry, and a ticket that used it gets none", () => {

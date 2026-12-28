@@ -1,11 +1,12 @@
 /**
  * HEY-23: the board watches for a stacked pull request that a bot settles, and names the ones a person settled, so A11-238's After-merge check can be verified
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
-import { describeObserve, parseObserve, watchedStackMerges, watchStep, watchWindows, windowEnd, type ObserveFacts, type ObserveSpec } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { describeObserve, type ObserveFacts, type ObserveSpec,parseObserve, watchedStackMerges, watchStep, watchWindows, windowEnd } from "./observe.ts";
 
 const DAY = 24 * 60 * 60_000;
 const REPOSITORY = "a11ign/agent-org";
@@ -20,7 +21,7 @@ const spec = (observe = `stack-merge ${REPOSITORY}`): ObserveSpec => {
 };
 const watching = (over: Partial<NonNullable<CheckRecord["observe"]>> = {}, began: number | null = BEGAN): CheckRecord => ({
   id: "HEY-23#1", key: "HEY-23", url: null, line: "a line", owner: null, runner: "board", listedAt: BEGAN - DAY, state: "open",
-  observe: { spec: spec(), from: BEGAN - DAY, ...(began === null ? {} : { began }), ...over },
+  observe: { spec: spec(), from: BEGAN - DAY, ...(began !== null && { began }), ...over },
 });
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
 const settle = (over: Partial<StackSettle>): StackSettle => ({ number: 2001, url: `https://github.com/${REPOSITORY}/pull/2001`, how: "queued", actor: "arm-bot[bot]", bot: true, at: at("12:10"), ...over });

@@ -5,6 +5,7 @@
 import { accessSync, constants, existsSync, realpathSync } from "node:fs";
 import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
+
 import type { Trial } from "./hold-trial.types.ts";
 
 const HIDDEN = [".atomaut", ".ssh", ".cache/atomaut", ".cache/a11ign", ".local/state/atomaut", ".config", ".claude"];

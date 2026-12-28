@@ -4,14 +4,15 @@
  * The tests that read a11ign's reviewer recipe and `docs/known-gaps.md` are in `./reviewer-recipe.test.ts`. They assert on
  * a11ign's own project text, so they are not part of the fixture run (agent-org#1601).
  */
-import { test } from "node:test";
-import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { testEach } from "../lib/test-each.ts";
 import type { DoorRunResult } from "./reviewer-setup.types.ts";
 
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));

@@ -1,12 +1,11 @@
-
 /**
  * a11ign#3087: a code owner's scoped approval is not a verdict, so it does not refuse the door; a verdict-opening review beside it still does.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
-import { NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, SCOPED_APPROVAL, reviewAt, posted, runDoor } from "./second-review-fixture.ts";
 import type { Review } from "./index.types.ts";
+import { AFTER_MERGE_OF_MAIN, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, NEEDS_JQ, posted, reviewAt, runDoor,SCOPED_APPROVAL } from "./second-review-fixture.ts";
 
 test("3087: a code owner's scoped APPROVED at the head, which does not open as a verdict, lets the door post", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({

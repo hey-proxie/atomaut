@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { createdPullOf, doesCreatePull, readOpenedRecord, recordOpenedPull } from "./opened-record.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
+import { createdPullOf, doesCreatePull, readOpenedRecord, recordOpenedPull } from "./opened-record.ts";
 
 const LAB = { repo: "a11ign/lab", url: "https://github.com/a11ign/lab/pull/159" };
 const TOOLCHAIN = { repo: "a11ign/toolchain", url: "https://github.com/a11ign/toolchain/pull/60" };

@@ -1,5 +1,5 @@
-import { GRILL_NEEDS_TERMINAL, GRILL_TEXT } from "./new-ticket-model.ts";
 import type { ModeCardProps, ModeCardsProps } from "./ModeCards.types.ts";
+import { GRILL_NEEDS_TERMINAL, GRILL_TEXT } from "./new-ticket-model.ts";
 
 /**
  * Quick or Grill. Grill is disabled, with the reason in place of its words, on a machine that names no terminal for it.

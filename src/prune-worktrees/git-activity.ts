@@ -3,9 +3,10 @@
  */
 import { statSync } from "node:fs";
 import { join } from "node:path";
+
+import type { RecentActivityOptions } from "./git-activity.types.ts";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
-import type { RecentActivityOptions } from "./git-activity.types.ts";
 
 /**
  * Whether `worktreePath` shows GIT ACTIVITY within `windowMs` of `now` -- the mtime of its own PRIVATE

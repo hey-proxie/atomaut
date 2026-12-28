@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { plannedBlockers } from "./plan-blockers.ts";
 
 const plan = (middle: string) => `# Step 2 waits on a ticket\n\n${middle}## Paths\n\n- \`atomaut:src/fit.ts\`\n`;

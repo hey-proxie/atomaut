@@ -1,4 +1,3 @@
-
 /** Starts `gh` with its output piped. */
 export type ListenSpawn = (file: string, arguments_: readonly string[], environment: NodeJS.ProcessEnv) => ListenedChild;
 

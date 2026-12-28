@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { commandHead, MAX_WORD_LENGTH } from "./command-head.ts";
 
 const heads = (commands: string[]) => commands.map(commandHead);

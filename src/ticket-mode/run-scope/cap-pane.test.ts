@@ -1,13 +1,14 @@
 /** HEY-141, HEY-143: the pool puts each run's pane in a scope before its agent starts, and the panes it finds open when it starts up */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { test } from "node:test";
+
 import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
-import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
+import type { HerdrRun,PendingWork, RestoreStream, ScheduledRun } from "./cap-pane.types.ts";
 import { liftCapsArguments } from "./scope.ts";
 import type { IsLoaded } from "./scope.types.ts";
-import type { ScheduledRun, PendingWork, RestoreStream, HerdrRun } from "./cap-pane.types.ts";
+import { fakeHost, HERDR_CGROUP,inHerdr } from "./scope-fixture.ts";
 
 const SHELL = 4000;
 const REVIEWER_SHELL = 5000;
@@ -19,7 +20,7 @@ const created = (made: ReturnType<typeof capping>) => made.herdr.calls.find((com
 function capping(refusal?: string, isLoaded?: IsLoaded) {
   const made = poolFixture();
   const order: string[] = [];
-  const host = fakeHost({ [SHELL]: inHerdr(), [REVIEWER_SHELL]: inHerdr() }, { refuse: () => refusal, ...(isLoaded === undefined ? {} : { isLoaded }) });
+  const host = fakeHost({ [SHELL]: inHerdr(), [REVIEWER_SHELL]: inHerdr() }, { refuse: () => refusal, ...(isLoaded !== undefined && { isLoaded }) });
   const herdr = (commandArguments: string[]): string => {
     if (commandArguments.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: commandArguments.includes("reviewer:p1") ? REVIEWER_SHELL : SHELL } } });
     if (commandArguments.includes("pane") && commandArguments.includes("list")) return JSON.stringify({ result: { panes: [{ pane_id: "reviewer:p1" }] } });

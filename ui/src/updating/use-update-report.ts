@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
+
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
 import type { Client } from "../api/client.ts";
 import { forget, keep, keptReport } from "./kept-report.ts";
 import { IDLE_WATCH, reportAfter } from "./update-report.ts";
-import type { Reporting } from "./use-update-report.types.ts";
 import type { Watch } from "./update-report.types.ts";
+import type { Reporting } from "./use-update-report.types.ts";
 
 /**
  * Writes down, and sends, what this page showed of an update (HEY-22; see `update-report.ts`). The report is complete only at Back, so nothing is sent while the board is down; it is then kept in the tab's

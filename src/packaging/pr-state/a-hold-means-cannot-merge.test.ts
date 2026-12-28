@@ -44,17 +44,18 @@
  * And the ordinary case must be untouched. A hold that fires routinely is routed around; this
  * repository's own record of that is `A11Y_SKIP_VERIFY=1` reached for six times in one evening.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { armabilityOf, holdersOf, disarmVerdict, HOLD_PREFIX } from "../../pulls/pr-hold-state.ts";
+
 import { mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
+import { armabilityOf, disarmVerdict, HOLD_PREFIX,holdersOf } from "../../pulls/pr-hold-state.ts";
 
 /** A head sha that matches its branch tip -- the clean #294 case, so these tests isolate the hold. */
 const HEAD = "1c81c2076c750203a1b49b152736e1fa57269b68";
-import { sweepDecision } from "../../pulls/auto-arm-sweep-program.ts";
 import { armDecision } from "../../pulls/arm-pr-program.ts";
+import { sweepDecision } from "../../pulls/auto-arm-sweep-program.ts";
 
 /**
  * A file of the TOOL's own tree, `src` up one from here.

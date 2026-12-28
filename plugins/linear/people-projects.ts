@@ -2,12 +2,12 @@
  * Who holds the open tickets, the projects a workspace has, and the key's own person.
  */
 import type { Assignee, People, ScopePage, TrackerProject } from "../../src/plugins/contracts/tracker.ts";
-import type { Client } from "./index.types.ts";
 import { query } from "./graphql-requests.ts";
+import type { Client } from "./index.types.ts";
+import type { HeldTickets, OpenTicketsPage, PersonCount, ProjectsPage, ViewerAnswer } from "./people-projects.types.ts";
 import { OPEN } from "./setup.ts";
 import { pageOf } from "./ticket-fields.ts";
 import { pickQuery } from "./ticket-lists.ts";
-import type { HeldTickets, OpenTicketsPage, PersonCount, ProjectsPage, ViewerAnswer } from "./people-projects.types.ts";
 
 /** Pages of the people read, which carry only the assignee, so a page can be large. */
 const PEOPLE_PAGE = 250;

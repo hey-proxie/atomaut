@@ -1,6 +1,6 @@
 import type { ServeCheck } from "../../install/service.ts";
-import type { TemporaryHistory } from "./temporary-entry-readings.ts";
 import type { CheckoutAlert } from "../project-checkout/reading.types.ts";
+import type { TemporaryHistory } from "./temporary-entry-readings.ts";
 /** One condition of the host, as the board words it: a stable id, the sentence, and when it began (ms since the epoch). */
 export type HostAlert = Readonly<{ id: string; sentence: string; since: number }>;
 

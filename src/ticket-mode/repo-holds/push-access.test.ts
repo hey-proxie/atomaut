@@ -1,24 +1,25 @@
 /**
  * HEY-392: the board asks whether it can push where a run works before it starts it, and holds what it cannot push to.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import { heldRepositoryOf, holdWords, holdRepository } from "./holds.ts";
-import { recordPushCheck } from "./push-hold.ts";
-import { isAwaitingPushAnswer, isRefusalFresh, PUSH_CHECK_EVERY_MS, PUSH_CHECK_RETRY_MS, repositoriesDueForPushCheck } from "./push-access.ts";
-import { checkTransfers } from "./transfer-check.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
-import { repositoryHoldRoute } from "./release-route.ts";
-import { movedRepositoryNamed } from "./owning-board.ts";
-import type { PushQuestionAnswer } from "./push-access.types.ts";
-import assert from "node:assert/strict";
 import { createKnownPool } from "../pool-settle/pool-settled-fixture.ts";
+import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { heldRepositoryOf, holdRepository,holdWords } from "./holds.ts";
+import { movedRepositoryNamed } from "./owning-board.ts";
+import { isAwaitingPushAnswer, isRefusalFresh, PUSH_CHECK_EVERY_MS, PUSH_CHECK_RETRY_MS, repositoriesDueForPushCheck } from "./push-access.ts";
+import type { PushQuestionAnswer } from "./push-access.types.ts";
+import { recordPushCheck } from "./push-hold.ts";
+import { repositoryHoldRoute } from "./release-route.ts";
+import { checkTransfers } from "./transfer-check.ts";
 
 const CLONE = "agent-org";
 const OLD = "a11ign/agent-org";
@@ -35,7 +36,7 @@ function context(can: boolean | null, current: string = OLD) {
   const host = createFakeCodeHost();
   host.seedRepositoryName(OLD, current);
   host.seedPushAccess(current, can);
-  const at = { now: 1_000 };
+  const at = { now: 1000 };
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` }, now: () => at.now });
   const poolContext: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDependencies);
   const queueRun = (over: Partial<Entry>): Entry => {
@@ -79,7 +80,7 @@ test("HEY-392: a repository it cannot push to is held, and a run of it does not 
   const run = context(false);
   const entry = run.queueRun({});
   await run.check();
-  assert.deepEqual(run.holds(), { [CLONE]: { kind: "access", reason: `no push access to ${OLD}`, since: 1_000, configured: OLD } });
+  assert.deepEqual(run.holds(), { [CLONE]: { kind: "access", reason: `no push access to ${OLD}`, since: 1000, configured: OLD } });
   assert.equal(holdWords(CLONE, run.holds()![CLONE]), `${CLONE} is held: this board has no push access to ${OLD}`);
   assert.equal(heldRepositoryOf(entry, run.store.get())?.repo, CLONE);
   assert.equal(isRefusalFresh(run.ctx, CLONE), true);

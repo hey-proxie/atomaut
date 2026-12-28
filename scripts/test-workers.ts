@@ -4,6 +4,7 @@
  * rstest's own process takes 1 to 2 GB while the tests run, and a heavy test file's worker 0.8 to 1.5 GB, though few files are heavy. The toolchain starts half the cores, 8 on the agents host, which passed both 4 GiB and 5.7 GiB.
  */
 import { availableParallelism } from "node:os";
+
 import { JOBS_ENV } from "../src/ticket-mode/jobserver/budget-arguments.ts";
 import { memoryLimit } from "./memory-limit.ts";
 

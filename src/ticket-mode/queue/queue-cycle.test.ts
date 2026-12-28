@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue, find, talkRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { isPlanning } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { isPlanning } from "../pool/pool-state.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
+import { enqueue, type Entry, find, type Queue,talkRound } from "./queue-entries-and-outcomes.ts";
 import { logOf } from "./run-log.ts";
 
 const EDGES = [{ from: "NBF-1", to: "NBF-2" }, { from: "NBF-2", to: "NBF-1" }];

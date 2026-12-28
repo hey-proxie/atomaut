@@ -10,19 +10,20 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
-import type { ReviewerPort, ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
-import { corePolicy } from "../../../plugins/policy.ts";
+
 import { createCodeHost as createGithubCodeHost } from "../../../../plugins/github/code-host/code-host.ts";
 import { fakePluginDependencies } from "../../../plugins/fakes/dependencies.ts";
-import { unrequiredRedOf, isSettledGreenOf } from "../../reviewer-gate/verdict-orders.ts";
-import { approvedPr, setup, sweptPr, endedOn, at, SWEPT_REPO, SWEPT_OTHER_PR, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { corePolicy } from "../../../plugins/policy.ts";
+import { isSettledGreenOf,unrequiredRedOf } from "../../reviewer-gate/verdict-orders.ts";
+import type { ReviewerPort, ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
+import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
+import { fakeReviewer,feedbackPull, ghFor, readyRun, REVIEWING, roundStarted, startedFor, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { approvedPr, at, captureStderr,endedOn, setup, SWEPT_OTHER_PR, SWEPT_REPO, sweptPr } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
-import type { CheckRunTiming, ReviewStatePull } from "./reviewer-lifecycle.types.ts";
 import { reviewerWith, reviewOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { feedbackPull, readyRun, ghFor, REVIEWING, roundStarted, startedFor, watchRound, fakeReviewer } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import assert from "node:assert/strict";
+import type { CheckRunTiming, ReviewStatePull } from "./reviewer-lifecycle.types.ts";
 
 test("a reviewer is closed once its verdict on its head is posted, and is not started again for that head", async () => {
   const { port, starts, closes } = reviewerWith();

@@ -4,19 +4,19 @@
  * The work brief's sections on what a run is stacked on or waits for: the blockers, the stack of branches it builds on, the plan steps already merged, and the tickets whose work merged before it.
  */
 
-import { doesNeverFinish } from "../board-view/waits-on.ts";
 import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
 import { passOfRun } from "../board-view/plan-steps.ts";
 import type { MergedStep } from "../board-view/plan-steps.types.ts";
-import { isStackedOnOpenStep } from "../board-view/step-stack.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
-import { stackedStepText } from "../brief-text/stacked-step-text.ts";
-import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
-import type { Blocker } from "../ticket-source/source.ts";
+import { isStackedOnOpenStep } from "../board-view/step-stack.ts";
+import { doesNeverFinish } from "../board-view/waits-on.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { repeatingPassText } from "../brief-text/repeating-pass-text.ts";
+import { stackedStepText } from "../brief-text/stacked-step-text.ts";
 import { stepPartText } from "../brief-text/step-part-text.ts";
-import type { StackRepositoryInput, StackOverlapInput, StackBasesInput, StackStepInput } from "./work-stack-sections.types.ts";
+import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
+import type { Blocker } from "../ticket-source/source.ts";
+import type { StackBasesInput, StackOverlapInput, StackRepositoryInput, StackStepInput } from "./work-stack-sections.types.ts";
 
 /** How a later plan step stacked on an open one opens its pull request, on a machine that keeps drafts and on one that does not (A11-116): with no `--base`, since a pull request is based on the default branch (HEY-184). */
 export const STACK_OPENED_AS_DRAFT = "`gh pr create --draft`";

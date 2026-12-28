@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reasonOf } from "./run-reason.ts";
-import { runStatus, shownStatus, statusCounts, waitNote, workingNote } from "./pull-status-and-notes.ts";
-import { RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
-import { clockOf } from "./update-banner.ts";
-import { waitText } from "../wait-on/wait-text.ts";
+import { test } from "node:test";
+
 import type { Reading, Wait } from "../wait-on/index.types.ts";
+import { waitText } from "../wait-on/wait-text.ts";
+import { runStatus, shownStatus, statusCounts, waitNote, workingNote } from "./pull-status-and-notes.ts";
+import { reasonOf } from "./run-reason.ts";
+import { clockOf } from "./update-banner.ts";
+import { RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 
 const AT = Date.UTC(2026, 9, 25, 13, 30);
 const NOW = AT + 5 * 60_000;
@@ -18,11 +19,16 @@ const TICKET: Wait = { kind: "ticket", key: "A11-229", until: "done" };
 
 const reading = (wait: Wait): Reading => {
   switch (wait.kind) {
-    case "fleetJob": return { wait, status: "pending", job: { state: "running", reason: null, results: null, progress: { done: 4, total: 6 }, estimatedFinish: NOW + 20 * 60_000 } };
-    case "ciRun": return { wait, status: "pending", run: { status: "in_progress", conclusion: null, jobs: { done: 3, total: 5 } } as never };
-    case "pullRequest": return { wait, status: "pending", pull: { state: "OPEN", review: null } };
-    case "ticket": return { wait, status: "pending", stateType: "In Progress" };
-    default: throw new Error(`no reading for ${wait.kind}`);
+    case "fleetJob": { return { wait, status: "pending", job: { state: "running", reason: null, results: null, progress: { done: 4, total: 6 }, estimatedFinish: NOW + 20 * 60_000 } };
+    }
+    case "ciRun": { return { wait, status: "pending", run: { status: "in_progress", conclusion: null, jobs: { done: 3, total: 5 } } as never };
+    }
+    case "pullRequest": { return { wait, status: "pending", pull: { state: "OPEN", review: null } };
+    }
+    case "ticket": { return { wait, status: "pending", stateType: "In Progress" };
+    }
+    default: { throw new Error(`no reading for ${wait.kind}`);
+    }
   }
 };
 

@@ -1,16 +1,17 @@
 /** HEY-537: a pool test's folder is removed only after the work the pool started and does not wait for has ended. Each case holds that work open through a dependency of the real pool. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { poolWorkSettled, releasingAfter } from "./pool-settled-fixture.ts";
 import type { Gate, GateState, Held, Left, WhileHeld } from "./pool-settled-fixture.types.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { herdrName } from "../pool/pool.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/244";
 const NAME = herdrName("NBF-1");
@@ -164,8 +165,8 @@ for (const { work, name, held, outcome } of HELD_AT_A_RUNS_END) {
       herdrAsync: (arguments_) => (arguments_.includes(held) ? gate.through(() => made.herdr.run(arguments_)) : Promise.resolve(made.herdr.run(arguments_))),
       source: {
         ...source,
-        ...(held === "complete" ? { complete: (...given: Parameters<NonNullable<TicketSource["complete"]>>) => gate.through(() => source.complete!(...given)) } : {}),
-        ...(held === "restoreState" ? { restoreState: (...given: Parameters<NonNullable<TicketSource["restoreState"]>>) => gate.through(() => source.restoreState!(...given)) } : {}),
+        ...((held === "complete") && { complete: (...given: Parameters<NonNullable<TicketSource["complete"]>>) => gate.through(() => source.complete!(...given)) }),
+        ...((held === "restoreState") && { restoreState: (...given: Parameters<NonNullable<TicketSource["restoreState"]>>) => gate.through(() => source.restoreState!(...given)) }),
       },
     }));
     Object.assign(gate.state, { isShut: true });

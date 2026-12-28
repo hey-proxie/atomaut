@@ -8,16 +8,18 @@
  *   3. a delegate calls the code host's `rows`, and every operation of `rows` has one: a drift in either direction fails;
  *   4. `readRowsOffBoard` reads the tracker only through the port, and its facts are the ones it always returned.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import ts from "typescript";
-import { TRACKER } from "./github-adapter.ts";
-import { loadedCodeHost, forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+
+import { forgetActivation, loadedCodeHost, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { rows } from "../plugins/rows.ts";
+import { TRACKER } from "./github-adapter.ts";
 import type { CodeHostWork } from "./ticket-port.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

@@ -10,7 +10,8 @@ import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { basename } from "node:path";
 import { promisify } from "node:util";
-import type { AnsweringNow, Answering, Restore, Start, State } from "./program-front.types.ts";
+
+import type { Answering, AnsweringNow, Restore, Start, State } from "./program-front.types.ts";
 
 /** On `globalThis`, since a setup file and a test file are bundled apart and each gets its own copy of this module. */
 const STATE = Symbol.for("atomaut.program-front");

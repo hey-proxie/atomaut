@@ -1,5 +1,6 @@
 import type { ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
+
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 
 /** The child process a command runs as, with its output piped. */

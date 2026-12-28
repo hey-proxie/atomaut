@@ -3,15 +3,16 @@
  */
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
-import { ledgerPathFrom } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { primaryWorktreeOf } from "../lib/git/worktree-git.ts";
 import { unverifiedRecords } from "../lib/git/worktree-records.ts";
+import { ledgerPathFrom } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { claimRefusal, DETACHED_TREE, recordRemoval } from "../worktree/worktree-removal.ts";
 import { CALLER, defaultRun, PREDECESSOR_GONE_FILE } from "./claim-runners-and-vocabulary.ts";
-import { worktreeStatus } from "./worktree-git-readings.ts";
 import type { DeclineRefusal, DeclineWorktreeInputs, KeepWorktreeInputs, LoggedRemovalInputs, PredecessorGoneOptions, Removal, RemovalCheckInputs, RemovalLine, RemovalOptions } from "./claim-worktree-removal.types.ts";
+import { worktreeStatus } from "./worktree-git-readings.ts";
 
 /**
  * Takes the worktree off first, before any label is touched: a dirty one refuses the whole decline, so the claim record stays intact until an operator has dealt with the uncommitted work.

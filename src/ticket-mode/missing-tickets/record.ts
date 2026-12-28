@@ -3,6 +3,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { MissingFile, MissingFileShape, MissingTicketShape } from "./record.types.ts";
 
 /** The refusals after which a ticket counts as gone: a few, which allows for a tracker briefly behind its own writes. */

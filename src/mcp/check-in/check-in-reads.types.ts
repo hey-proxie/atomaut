@@ -1,9 +1,9 @@
 import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.types.ts";
-import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
-import type { NewsRead } from "../../ticket-mode/retro-figures/news.types.ts";
+import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import type { UnqueuedRead } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";
+import type { NewsRead } from "../../ticket-mode/retro-figures/news.types.ts";
 import type { readBoardSignals, readFilings } from "../board/board-reads.ts";
 import type { AsksRead, HealthRead, QueueRead } from "../board/board-reads.types.ts";
 

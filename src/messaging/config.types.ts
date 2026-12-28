@@ -1,5 +1,6 @@
-import type { DeclaredFolders } from "../lib/state-files/settings-root.types.ts";
 import type { readFileSync } from "node:fs";
+
+import type { DeclaredFolders } from "../lib/state-files/settings-root.types.ts";
 
 /**
  * `{ enabled: false }` carries no provider, path or timezone, so a caller that forgot to check `enabled` has nothing to send through or read.

@@ -1,5 +1,6 @@
 /** `git` in a checkout, answered with what it printed. */
 import { execFile } from "node:child_process";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 
 const MOST_OUTPUT = 512 * 1024 * 1024;

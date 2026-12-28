@@ -1,14 +1,15 @@
-import { test } from "node:test";
-import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
+import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { appRolesOf, appsOfSettings, createWrapper, inputsOfSettings, wrapperIdentity, wrapperRoles } from "./wrapper.ts";
 import type { CalledCommand, Exec, RefusalExtras, WrapperWithOptions } from "./wrapper.types.ts";
-import assert from "node:assert/strict";
 
 const PLACE: WrapperInputs["place"] = { binDir: "/opt/host/bin", tool: "/opt/agent-org", checkout: "/opt/project", stateEntry: (name: string) => `/opt/state/${name}` };
-const app = (role: string) => ({ mode: "github-apps" as const, appId: `id-${role}`, keyPath: `/opt/keys/${role}.pem`, ...(role === "workers" ? { installationId: "777", slug: "acme-workers" } : {}) });
+const app = (role: string) => ({ mode: "github-apps" as const, appId: `id-${role}`, keyPath: `/opt/keys/${role}.pem`, ...((role === "workers") && { installationId: "777", slug: "acme-workers" }) });
 const users = { mode: "user-accounts" as const };
 /**
  * Inputs whose declared Apps are `roles`, every other role on the person's account.
@@ -40,10 +41,10 @@ test("the wrapper is an owned file: installed as <binDir>/gh, executable, holdin
   assert.match(expected!, /^GH_REAL=\$\{A11Y_GH_REAL:-\/opt\/host\/bin\/gh-real\}$/m);
   assert.match(expected!, /^WORKERS_DIR=\$\{A11Y_WORKERS_DIR:-\/opt\/workers\}$/m);
   assert.match(expected!, /^LEADS_DIR=\$\{A11Y_LEADS_DIR:-\/opt\/leads\}$/m);
-  assert.match(expected!, /^  app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/opt\/state\/app-tokens\}$/m);
-  assert.match(expected!, /^  app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-\/opt\/agent-org\/plugins\/github\/app-token\.ts\}$/m, "the minter is the plugin's, in the installed tool");
+  assert.match(expected!, /^ {2}app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/opt\/state\/app-tokens\}$/m);
+  assert.match(expected!, /^ {2}app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-\/opt\/agent-org\/plugins\/github\/app-token\.ts\}$/m, "the minter is the plugin's, in the installed tool");
   assert.match(expected!, /"\$\{A11Y_GH_FLAG_SCRIPT:-\/opt\/agent-org\/plugins\/github\/author-flag\.ts\}" "\$\{A11Y_GH_CANARY_STATE:-\/opt\/state\/machinery-canary\.json\}"/, "the authoring switch's script and the canary state it reads");
-  assert.match(expected!, /^    workers\) app_id='id-workers'; app_key='\/opt\/keys\/workers\.pem'; app_inst='777'; app_slug='acme-workers' ;;$/m, "an App's arm, quoted for sh");
+  assert.match(expected!, /^ {4}workers\) app_id='id-workers'; app_key='\/opt\/keys\/workers\.pem'; app_inst='777'; app_slug='acme-workers' ;;$/m, "an App's arm, quoted for sh");
 });
 
 test("a host whose tool is not installed runs the programs from the primary project's own copy of the tool", () => {
@@ -54,7 +55,7 @@ test("a host whose tool is not installed runs the programs from the primary proj
 
 test("an App's id, key and slug are quoted for sh whatever they hold, and a role with none has an empty installation and slug", () => {
   const awkward: WrapperInputs = { ...inputsOf([]), identity: { ...inputsOf([]).identity, reviewer: { mode: "github-apps", appId: "4242", keyPath: "/home/h/it's here/reviewer.pem" } } };
-  assert.match(wrapperWith().file(awkward).expected!, /^    reviewer\) app_id='4242'; app_key='\/home\/h\/it'\\''s here\/reviewer\.pem'; app_inst=''; app_slug='' ;;$/m);
+  assert.match(wrapperWith().file(awkward).expected!, /^ {4}reviewer\) app_id='4242'; app_key='\/home\/h\/it'\\''s here\/reviewer\.pem'; app_inst=''; app_slug='' ;;$/m);
 });
 
 test("a template that cannot be read is no text (never the empty one), and one with a placeholder no value fills is refused by name", () => {

@@ -3,9 +3,9 @@
  *
  * @module
  */
+import type { Scope } from "./git-commands.types.ts";
 import { OPENERS } from "./shell-handoffs.ts";
 import type { ShellCommand } from "./shell-script.types.ts";
-import type { Scope } from "./git-commands.types.ts";
 
 /** A move to a directory the text does not tell. A later absolute one is told again. */
 export const UNREADABLE_MOVE = "-?";

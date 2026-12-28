@@ -1,18 +1,19 @@
-import { test } from "node:test";
-import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { herdrName } from "../pool/pool.ts";
+import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { RESTARTS_FILE } from "./pool-resume.ts";
-import { RESUME_PROMPT } from "./resume-prompt.ts";
-import { owedAfter, isStillOwed } from "./owed-runs.ts";
+import { isStillOwed,owedAfter } from "./owed-runs.ts";
 import type { OwedRuns } from "./owed-runs.types.ts";
-import { T0, MIN, PANES, createdWith, liveRuns } from "./pool-resume-fixture.ts";
+import { RESTARTS_FILE } from "./pool-resume.ts";
+import { createdWith, liveRuns,MIN, PANES, T0 } from "./pool-resume-fixture.ts";
 import type { Run } from "./pool-resume-owed.types.ts";
 import type { OwedFile } from "./pool-resume-owed.types.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
 
 const FOUR = ["NBF-1", "NBF-2", "NBF-3", "NBF-4"] as const;
 
@@ -241,7 +242,7 @@ test("HEY-357: an owed run that wrote an outcome file since the boot is not told
   await run.advance(30_000);
   assert.deepEqual([run.entry("NBF-1").phase, owedKeys(run)], ["running", ["NBF-1"]]);
   run.write("NBF-1", { kind: "working", reason: "a new build", waitingOn: "a new shell", until: UNTIL });
-  const later = new Date(run.now() + 1_000);
+  const later = new Date(run.now() + 1000);
   utimesSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"), later, later);
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);
@@ -256,7 +257,7 @@ test("HEY-357: an owed run that wrote since the boot and lost its environment is
   boot(run, ["NBF-1"], "unknown");
   await run.advance(30_000);
   run.write("NBF-1", { kind: "working", reason: "a new build", waitingOn: "a new shell", until: UNTIL });
-  const later = new Date(run.now() + 1_000);
+  const later = new Date(run.now() + 1000);
   utimesSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"), later, later);
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);

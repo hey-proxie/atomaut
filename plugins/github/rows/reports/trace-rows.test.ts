@@ -3,8 +3,9 @@
  * its core tests run on the fake code host's rows (or at the module's own seam over parsed answers). What only GitHub's words can assert is held here: the order of the arguments of the conditional GET, the body of a comment going
  * on standard input and not in an argument, the error text when the program cannot start, the view of a row, and how the window of closed rows the Haiku report reads (moved from `src/packaging/haiku-tier/haiku-tier.test.ts`) is paged.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import type { AnsweringRun, RunAnswer, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";

@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HANDED_BACK, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
-import { rebaseNote, isParked, runActions, runStatus, terminalLink, waitNote, unplannedCount } from "./pull-status-and-notes.ts";
-import { settledByPulls } from "./pull-settled.ts";
+import { test } from "node:test";
+
+import { runChoiceLabel, writerChoiceLabel } from "../queue-view/board-view.ts";
+import type { UrlHolder } from "./listed-pulls.types.ts";
 import { publishingOffLine } from "./publishing-off.ts";
 import { pullAnswer } from "./pull-answer.ts";
-import { checkNote, reasonOf } from "./run-reason.ts";
-import { runChoiceLabel, writerChoiceLabel } from "../queue-view/board-view.ts";
-import { AWAITING_PERSON_LINE, reviewerBanner, REVIEWER_OFF_BANNER, REVIEWER_OFF_LINE } from "./pull-review-state.ts";
-import { GREEN_HEAD, viewTicket, run, shipped } from "./view-entries-fixture.ts";
-import type { UrlHolder } from "./listed-pulls.types.ts";
+import { AWAITING_PERSON_LINE, REVIEWER_OFF_BANNER, REVIEWER_OFF_LINE,reviewerBanner } from "./pull-review-state.ts";
+import { settledByPulls } from "./pull-settled.ts";
+import { isParked, rebaseNote, runActions, runStatus, terminalLink, unplannedCount,waitNote } from "./pull-status-and-notes.ts";
 import type { ApprovedFlag } from "./run-outcome-cards.types.ts";
+import { checkNote, reasonOf } from "./run-reason.ts";
+import { GREEN_HEAD, run, shipped,viewTicket } from "./view-entries-fixture.ts";
+import { HANDED_BACK, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 
 function assertOutcomeFollowsItsPulls(outcome: NonNullable<ViewEntry["outcome"]>, url: string, review: UrlHolder[]) {
   const finished = run({ outcome, review, pullStates: { [url]: "open" } });

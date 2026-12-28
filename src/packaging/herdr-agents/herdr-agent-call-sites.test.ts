@@ -1,13 +1,14 @@
 /**
  * tidyRoster keeps its told-once memory in the state directory, so the test stands a shadow copy in for it and no run touches the real one.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { herdrAgentName, HERDR_AGENT_NAME } from "../../agents/herdr-agents.ts";
+import { after, test } from "node:test";
+
+import { hostSeams } from "../../agent-tool-update/host-seams.ts";
+import { HERDR_AGENT_NAME,herdrAgentName } from "../../agents/herdr-agents.ts";
 import { promptWithContext } from "../../sessions/prompt-session-program.ts";
 import { clearContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
-import { hostSeams } from "../../agent-tool-update/host-seams.ts";
 import { sessionAllowance } from "../../ticket-mode/seat-prompt/seat-allowance.ts";
 import type { HerdrRun, RestoreClock } from "./herdr-agent-call-sites.types.ts";
 

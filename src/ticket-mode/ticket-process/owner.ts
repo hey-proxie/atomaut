@@ -3,9 +3,10 @@
  * Whose processes a caller of `atomaut process` may touch (HEY-261): a run its own ticket's, and the Owner's shell, which is no run's, the ticket it names. It guards against a mistake, not against a hostile process of the same Unix user.
  */
 import { existsSync } from "node:fs";
+
 import { runUnitName } from "../run-scope/scope.ts";
-import { ticketFilesDirectory } from "./record.ts";
 import type { Caller, KeyOrRefusal, Owned } from "./owner.types.ts";
+import { ticketFilesDirectory } from "./record.ts";
 
 /** A ticket's key, which is also the name of its folder. */
 const KEY = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;

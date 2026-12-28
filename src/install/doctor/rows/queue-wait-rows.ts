@@ -3,13 +3,13 @@
  * REPORT THE RUNS THAT WAIT.
  */
 
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { warned } from "./check-row.ts";
-import type { Check } from "./check-row.types.ts";
-import { waitDayRows } from "../doctor-wait-days.ts";
-import { spanRows } from "../doctor-spans.ts";
 import { longWaitSentence } from "../../../ticket-mode/board-view/long-waits.ts";
 import type { LongWait } from "../../../ticket-mode/board-view/long-waits.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { spanRows } from "../doctor-spans.ts";
+import { waitDayRows } from "../doctor-wait-days.ts";
+import { warned } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
 
 /**
  * The rows for the wait days `dependencies` configures, dated by its `now`: none when it configures none.

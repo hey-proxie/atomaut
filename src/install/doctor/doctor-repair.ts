@@ -1,22 +1,23 @@
 // @ts-check
 import { readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
-import type { RepairRuns, RepairResult, Repair, ExecResult } from "../../plugins/manifest.types.ts";
+
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
+import type { ExecResult,Repair, RepairResult, RepairRuns } from "../../plugins/manifest.types.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { spliceJson } from "../../ticket-mode/settings-view/json-edit.ts";
 import { ensureCloned } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
-import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { reinstallPlugin } from "../herdr-upkeep.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";
+import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { defaultServiceDependencies } from "../service.ts";
 import { fetchMissingUiBuild } from "../tool-copy/tool-install.ts";
 import { writeAtomic } from "../write-atomic.ts";
-import type { HostFileEdits, HostFileLocation, RepairAttempt, Runnable, RepairableRow, RepairMachine, RepairOptions, RepairProgram, RepairSeams, RepairWork } from "./doctor-repair.types.ts";
+import type { HostFileEdits, HostFileLocation, RepairableRow, RepairAttempt, RepairMachine, RepairOptions, RepairProgram, RepairSeams, RepairWork,Runnable } from "./doctor-repair.types.ts";
 
 /**
  * A row that the runner looks at: one that failed, or one that warns.
@@ -39,7 +40,7 @@ export const messageOf = (error: unknown): string => String((error as Error)?.me
 export function agentOrgRepair(seams: RepairSeams, commandArguments: readonly string[], runs?: RepairRuns): Runnable {
   const command = `atomaut ${commandArguments.join(" ")}`;
   return {
-    says: `run \`${command}\``, ...(runs === undefined ? {} : { runs }),
+    says: `run \`${command}\``, ...(runs !== undefined && { runs }),
     run: async () => {
       const result = await seams.agentOrg(commandArguments);
       return result.status === 0 ? { ok: true, line: `\`${command}\` ran` } : { ok: false, line: `\`${command}\` failed: ${firstLineOf(result)}` };
@@ -211,7 +212,7 @@ function programSeams({ env, home, platform, arch }: RepairMachine): Pick<Repair
   const bin = join(TOOL_ROOT, "src", "bin.ts");
   return {
     agentOrg: (arguments_) => (isUnderTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(process.execPath, [bin, ...arguments_], { timeoutMs: REPAIR_TIMEOUT_MS })),
-    run: (file, arguments_, cwd) => (isUnderTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(file, arguments_, { timeoutMs: REPAIR_TIMEOUT_MS, ...(cwd === undefined ? {} : { cwd }) })),
+    run: (file, arguments_, cwd) => (isUnderTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(file, arguments_, { timeoutMs: REPAIR_TIMEOUT_MS, ...(cwd !== undefined && { cwd }) })),
     installHerdr: () => (isUnderTests(env) ? Promise.reject(new Error(UNDER_TESTS)) : installHerdr(realHerdrInstallDependencies({ home, env, platform, arch }))),
     fetchUiBuild: () => (isUnderTests(env) ? { line: UNDER_TESTS, failed: true } : fetchMissingUiBuild(TOOL_ROOT)),
   };

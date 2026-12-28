@@ -2,22 +2,23 @@
 /**
  * This file carries only what the Linear client uses of `fetch`: a method, headers, a string or bytes body, an abort signal and redirects.
  */
-import { request as httpRequest } from "node:http";
 import type { ClientRequest, IncomingMessage } from "node:http";
+import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { isIP } from "node:net";
 import type { LookupFunction } from "node:net";
+import { isIP } from "node:net";
+
 import { callClock } from "../ticks/call-phases.ts";
-import type { Answer, ArmCallInput, Connecting, Fail, Fetch, Hop, Hopped, RedirectedCall, RedirectInput, RequestOfInput, Succeed } from "./fresh-fetch.types.ts";
 import type { CallClock } from "../ticks/call-phases.types.ts";
+import type { Answer, ArmCallInput, Connecting, Fail, Fetch, Hop, Hopped, RedirectedCall, RedirectInput, RequestOfInput, Succeed } from "./fresh-fetch.types.ts";
 
 /** How long one call may take, from the start to the last byte read, when the caller names none: under the outside client's 10 s, so this call's error, which names the phase, is the one logged. */
-export const FRESH_FETCH_TIMEOUT_MS = 9_500;
+export const FRESH_FETCH_TIMEOUT_MS = 9500;
 /**
  * How long each of a host's addresses but the last has to accept the connection before the next is tried (A11-345). Node's own is 250 ms, which failed about 1 call in 40 to Linear from the board's host with
  * `ETIMEDOUT` at 500 ms (two IPv4 addresses): a lost SYN is sent again only after 1 s, so no connection that lost one could ever be made.
  */
-const CONNECT_ATTEMPT_MS = 2_500;
+const CONNECT_ATTEMPT_MS = 2500;
 /** {@link CONNECT_ATTEMPT_MS} as a request's options. Spread into them: Node hands it to the socket, and its types do not name it on a request. */
 const CONNECT_OPTIONS = { autoSelectFamilyAttemptTimeout: CONNECT_ATTEMPT_MS };
 /** The redirects a call follows before it is refused, as `fetch` does at 20: a download is redirected once. */
@@ -73,7 +74,7 @@ function redirectOf({ url, call, status, to }: RedirectInput): RedirectedCall {
   const headers = new Headers(call?.headers);
   if (isCrossOrigin(url, next)) headers.delete("authorization");
   const isSeeOther = status === 303 || ((status === 301 || status === 302) && call?.method === "POST");
-  return { url: next, call: { ...call, headers, ...(isSeeOther ? { method: "GET", body: undefined } : {}) } };
+  return { url: next, call: { ...call, headers, ...(isSeeOther && { method: "GET", body: undefined }) } };
 }
 
 function answerOf(response: IncomingMessage, body: Buffer, status: number): Response {
@@ -141,7 +142,7 @@ async function answerWhole(response: IncomingMessage, fail: Fail, answer: Succee
 function requestOf(url: URL, init: RequestInit | undefined, { bytes, lookup }: RequestOfInput): ClientRequest {
   const send = url.protocol === "http:" ? httpRequest : httpsRequest;
   const length = bytes === undefined ? {} : { "content-length": String(bytes.length) };
-  return send(url, { method: init?.method ?? "GET", headers: { ...headersOf(init), ...length }, agent: false, ...CONNECT_OPTIONS, ...(lookup === undefined ? {} : { lookup }) });
+  return send(url, { method: init?.method ?? "GET", headers: { ...headersOf(init), ...length }, agent: false, ...CONNECT_OPTIONS, ...(lookup !== undefined && { lookup }) });
 }
 
 /** Tells `clock` each phase `call` reaches. */

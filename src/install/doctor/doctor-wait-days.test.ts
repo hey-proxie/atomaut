@@ -1,8 +1,9 @@
 /** HEY-33: `atomaut doctor` says the week of queued waits the board recorded. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardKeyPath } from "../../ticket-mode/remote-access/board-key.ts";
 import { saveWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts";

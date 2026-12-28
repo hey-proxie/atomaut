@@ -2,9 +2,10 @@
  * The AST analysis behind the live default seam guard: every defaulted spawn seam of the tool's scripts, whether it is live, the carriers that reach a live seam, and every test call that reaches one uninjected.
  */
 import ts from "typescript";
+
 import { homeOf, linksOf, starsOf } from "./name-homes.ts";
 import type { Home, Links } from "./name-homes.types.ts";
-import type { Source, FunctionLike, Functions, Module, Modules, Seam, Carrier, Finding, ReachOf, TestScan, SeamSources, TestCallFindings, CallReach, HandOnQuery, FunctionAt, NodeVisitor, FunctionSeamInput, ParameterSeamInput, DestructuredSeamsInput, BindingElementSeamInput, BodyDeclarationInput, NullishSeamsInput, NullishDeclarationInput } from "./seam-analysis.types.ts";
+import type { BindingElementSeamInput, BodyDeclarationInput, CallReach, Carrier, DestructuredSeamsInput, Finding, FunctionAt, FunctionLike, Functions, FunctionSeamInput, HandOnQuery, Module, Modules, NodeVisitor, NullishDeclarationInput,NullishSeamsInput, ParameterSeamInput, ReachOf, Seam, SeamSources, Source, TestCallFindings, TestScan } from "./seam-analysis.types.ts";
 
 /** The one command name this guard is about, assembled so that this guard's own text never spells a spawn of it. */
 export const GH = ["g", "h"].join("");

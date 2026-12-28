@@ -2,6 +2,7 @@
  * The time limits every DORA read runs under: each child process, the list reads through the code host, and the budget of one repository.
  */
 import { execFileSync } from "node:child_process";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { rows } from "../plugins/rows.ts";
 import type { AttemptRead, ReadLimits, ReadLimitsInput, ReadOf, TimedStart } from "./read-budget.types.ts";
@@ -52,7 +53,7 @@ const durationOf = (ms: number): string => (ms < 1000 ? `${Math.round(ms)} ms` :
  * @returns what it wrote to stdout
  */
 export function run(command: string, arguments_: string[], environment?: Record<string, string | undefined>): string {
-  return bounded(command, arguments_, (timeout) => execFileSync(command, arguments_, { encoding: "utf8", maxBuffer: MAX_BUFFER, stdio: ["ignore", "pipe", "ignore"], timeout, ...(environment === undefined ? {} : { env: environment }) }));
+  return bounded(command, arguments_, (timeout) => execFileSync(command, arguments_, { encoding: "utf8", maxBuffer: MAX_BUFFER, stdio: ["ignore", "pipe", "ignore"], timeout, ...(environment !== undefined && { env: environment }) }));
 }
 
 /**

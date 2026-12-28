@@ -1,6 +1,7 @@
 // @ts-check
 /** What a brief says of the processes its ticket already has (HEY-261), so the next session of the ticket knows of them */
 import { appendFileSync } from "node:fs";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { ProcessesSectionOptions } from "./brief-section.types.ts";
 import { recordsOf } from "./record.ts";

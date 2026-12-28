@@ -1,11 +1,13 @@
 /**
  * a11ign#4620: a tracked-clean tree whose commits sit on a surviving branch is removed, and the branch still names the same commit; the control for each claim is the same tree with one fact changed.
  */
+import { BASE, buildPrimary, committedTree, editedTree, formatAppliedReport, NOBODY_CLAIMS, OPEN, pruneWorktrees, QUIET, REMOVE_BY_REF, SALVAGE_REF_PREFIX, salvageRefs, sha } from "../../prune-worktrees/prune-worktrees-fixture.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
 import { after, test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { BASE, NOBODY_CLAIMS, OPEN, QUIET, REMOVE_BY_REF, SALVAGE_REF_PREFIX, buildPrimary, committedTree, editedTree, formatAppliedReport, pruneWorktrees, salvageRefs, sha } from "../../prune-worktrees/prune-worktrees-fixture.ts";
 import type { Primary } from "../../prune-worktrees/prune-worktrees-fixture.types.ts";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });

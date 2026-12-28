@@ -8,10 +8,11 @@
  * CONVINCED on the setup refusal rather than on a defect. The role doc and the guard were each right on
  * their own; nothing compared them.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 

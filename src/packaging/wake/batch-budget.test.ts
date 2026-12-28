@@ -1,9 +1,10 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { fitBatch, BATCH_WRAPPER_BYTES, handoffOrder, handoffBatches, HANDOFF_BATCH_BYTES, targetLabelBytes } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
-import { ROSTER, HANDOFF, backlogOf } from "./stand-ins-fixture.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { BATCH_WRAPPER_BYTES, fitBatch, HANDOFF_BATCH_BYTES, handoffBatches, handoffOrder, targetLabelBytes } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
+import { backlogOf,HANDOFF, ROSTER } from "./stand-ins-fixture.ts";
 
 /** The most bytes Linux takes in one argument (`MAX_ARG_STRLEN`, 32 pages), which a prompt handed to `herdr` must fit in. */
 const PROMPT_ARG_MAX = 131_072;
@@ -24,7 +25,7 @@ test("A BATCH IS BOUNDED BY BYTES, AND THE KERNEL IS WHY", () => {
     "and the budget leaves the ceiling above it, because a single oversized order is taken anyway");
 
   const now = 10 * 60 * 60 * 1000;
-  const big = backlogOf("product-manager", 40, { now }).map((h) => ({ ...h, prompt: "x".repeat(4_000) }));
+  const big = backlogOf("product-manager", 40, { now }).map((h) => ({ ...h, prompt: "x".repeat(4000) }));
   const [batch] = handoffBatches(big, { now, budget: HANDOFF_BATCH_BYTES });
   assert.equal(batch.ids.length, 15, "64 KiB of 4,000-byte reports, less what the framing costs");
   assert.ok(Buffer.byteLength(addressed(batch, "product-manager"), "utf8") < PROMPT_ARG_MAX,
@@ -35,10 +36,10 @@ test("A BATCH IS BOUNDED BY BYTES, AND THE KERNEL IS WHY", () => {
 
 test("MANY TINY ORDERS OVERFLOW TOO, AND THE AUTHORED TEXT IS NOT WHAT THE KERNEL COUNTS", () => {
   const now = 10 * 60 * 60 * 1000;
-  const tiny = backlogOf("product-manager", 3_000, { now, gap: 1 }).map((h) => ({ ...h, prompt: "x" }));
+  const tiny = backlogOf("product-manager", 3000, { now, gap: 1 }).map((h) => ({ ...h, prompt: "x" }));
   const [batch] = handoffBatches(tiny, { now, budget: HANDOFF_BATCH_BYTES });
 
-  assert.equal(batch.ids.length, 1_280,
+  assert.equal(batch.ids.length, 1280,
     "the batch is bounded by what it RENDERS, not by the 3,000 bytes its senders typed -- and the "
     + "EXACT count is pinned because the reserve is deliberately generous: an uncharged TERM (the "
     + "blank line between orders, the widest `of N` the batch can print) is absorbed by that slack "
@@ -76,7 +77,7 @@ test("A BATCH RESERVES MORE THAN THE WRAPPER IT ACTUALLY RENDERS", () => {
 test("THE BUDGET COUNTS BYTES, AND AN EM DASH COSTS THREE OF THEM", () => {
   const now = 10 * 60 * 60 * 1000;
   const EM_DASH = "\u{2014}";
-  const wide = backlogOf("product-manager", 60, { now }).map((h) => ({ ...h, prompt: EM_DASH.repeat(4_000) }));
+  const wide = backlogOf("product-manager", 60, { now }).map((h) => ({ ...h, prompt: EM_DASH.repeat(4000) }));
   assert.equal(Buffer.byteLength(wide[0].prompt, "utf8"), 12_000, "4,000 characters, 12,000 bytes");
 
   const [batch] = handoffBatches(wide, { now, budget: HANDOFF_BATCH_BYTES });
@@ -88,7 +89,7 @@ test("THE BUDGET COUNTS BYTES, AND AN EM DASH COSTS THREE OF THEM", () => {
 
 test("THE NAME IS SUBSTITUTED AFTER THE BUDGET, SO THE BUDGET HAS TO KNOW HOW WIDE IT IS", () => {
   const now = 10 * 60 * 60 * 1000;
-  const withPlaceholder = backlogOf("engineers", 3_000, { now, gap: 1 })
+  const withPlaceholder = backlogOf("engineers", 3000, { now, gap: 1 })
     .map((h) => ({ ...h, prompt: "<you>".repeat(100) }));
   const [batch] = handoffBatches(withPlaceholder, { now, budget: HANDOFF_BATCH_BYTES, roster: ROSTER });
 

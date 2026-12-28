@@ -7,12 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { RECIPIENT, main, isWhatClearsItNamed, orderText } from "./ask-ceo-program.ts";
-import type { CommandRunOptions, GateLoad, Invocation, TestBody, WaitCondition } from "./ask-ceo.types.ts";
 import { VERBS } from "../answers/correct-program.ts";
 import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";
 import { EXIT } from "../ledger/record-program.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
+import type { CommandRunOptions, GateLoad, Invocation, TestBody, WaitCondition } from "./ask-ceo.types.ts";
+import { isWhatClearsItNamed, main, orderText,RECIPIENT } from "./ask-ceo-program.ts";
 
 const NOW = Date.parse("2026-10-04T15:00:00Z");
 const REPO = "a11ign/a11ign";
@@ -70,7 +70,7 @@ async function run(argv: string[], { messaging = true, env: environment = GH_ACC
   const [root, home] = [join(base, "root"), join(base, "home")];
   mkdirSync(join(root, ".agent-org"), { recursive: true });
   const messagingKey = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
-  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: REPO }], ...(messaging ? { messaging: messagingKey } : {}) }));
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: REPO }], ...(messaging && { messaging: messagingKey }) }));
   const ledgerPath = defaultLedgerPath(home);
   const ledger = createLedger({ path: ledgerPath, now: () => NOW });
   if (inbound) {
@@ -165,12 +165,12 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
   });
 
   hosted("4b. the source names ceo once, as the constant, and takes no target from argv", () => {
-    const code = readFileSync(new URL("./ask-ceo-program.ts", import.meta.url), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
+    const code = readFileSync(new URL("ask-ceo-program.ts", import.meta.url), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
     assert.match(code, /export const RECIPIENT = "ceo";/);
     assert.equal((code.match(/"ceo"/g) ?? []).length, 1, "the literal appears once");
     assert.match(code, /const commandArguments = \["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG\];/, "the invocation names the constant");
     assert.doesNotMatch(code, /process\.argv/, "the module reads no argv of its own");
-    assert.match(readFileSync(new URL("./ask-ceo.ts", import.meta.url), "utf8"), /await main\(process\.argv\.slice\(2\)\)/, "argv reaches only main, whose parseArgs is strict");
+    assert.match(readFileSync(new URL("ask-ceo.ts", import.meta.url), "utf8"), /await main\(process\.argv\.slice\(2\)\)/, "argv reaches only main, whose parseArgs is strict");
     assert.equal(/values\.(to|session|label|target)/.test(code), false, "no option is read as a target");
   });
 

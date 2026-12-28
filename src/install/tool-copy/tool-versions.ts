@@ -1,9 +1,10 @@
 // @ts-check
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { toolVersionAt, versionNameOf } from "../../lib/versions/version-folder-name.ts";
 import { agentOrgHome, TOOL_ROOT } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";
-import { toolVersionAt, versionNameOf } from "../../lib/versions/version-folder-name.ts";
 
 export { toolVersionAt, versionNameOf } from "../../lib/versions/version-folder-name.ts";
 

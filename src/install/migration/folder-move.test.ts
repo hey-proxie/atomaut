@@ -1,13 +1,14 @@
 /** HEY-280: a folder moves with a link left at its old path, is safe for a run that is live in it, and is finished by the next run when it was cut short. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { moveFolder } from "./folder-move.ts";
 import type { MovableFolder } from "./index.types.ts";
-import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
 function oldFolder() {

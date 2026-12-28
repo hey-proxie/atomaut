@@ -1,10 +1,10 @@
-import type { CheckFailure } from "../../ticket-mode/check-failures/read-failures.types.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { Unreadable } from "../../lib/unreadable.types.ts";
-import type { QueueRun } from "../../ticket-mode/pull-routes/queue-run.types.ts";
+import type { CheckFailure } from "../../ticket-mode/check-failures/read-failures.types.ts";
 import type { RecordHold } from "../../ticket-mode/pull-routes/pull-route.types.ts";
+import type { QueueRun } from "../../ticket-mode/pull-routes/queue-run.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { Call } from "../board/fake-board.test.support.types.ts";
 

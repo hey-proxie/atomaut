@@ -1,8 +1,8 @@
 /**
  * The reading of `main`'s colour: whether `main` is red now, since when, and every red window in the run list behind it, read from the trunk workflow's runs on main through the code host.
  */
-import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
 import type { ConcludedRun, FailingAssertionArguments, MainColour, MainColourArguments, MainRun, MainRunsArguments, MainRunsRead, MainWindow, RedColourArguments, RunsStoppedArguments, SequenceAndInFlight, StreakArguments, WindowSequence } from "./main-colour-reading.types.ts";
 
 /**

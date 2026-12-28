@@ -10,20 +10,21 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { rebaseNote, runStatus, waitNote } from "../../board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDirectory } from "../pool.ts";
 import { type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullState, TicketSource } from "../../ticket-source/source.ts";
-import { source, setup, closes, settled, PLANNER } from "../fixtures/run-setup-fixture.test.support.ts";
-import { planTracker, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { PLAN_BODY, PLAN_NAME } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { stackedRunOverStandIn, FINISHED_WATCHED, PULL } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { FINISHED_WATCHED, PULL,stackedRunOverStandIn } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { closes, PLANNER,settled, setup, source } from "../fixtures/run-setup-fixture.test.support.ts";
 import { stackedRepositoryStandIn } from "../fixtures/stacked-repository-stand-in.test.support.ts";
-import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import { endWith,planTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { herdrName, ticketDirectory } from "../pool.ts";
 
 test("HEY-529: a run whose blocker has an open pull request in its planned repository starts at the next pass, told to build on its branch; one with no planned repository waits for the merge", async () => {
   const draft = "https://github.com/acme/nbl-ui-netbox/pull/12";

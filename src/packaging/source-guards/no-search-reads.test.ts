@@ -1,23 +1,25 @@
 /**
  * A read the limit refused is not asked again by any other list read of the tick.
  */
-import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
-import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { afterEach,test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import ts from "typescript";
-import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule.ts";
+
 import { fetchReadyIssueNumbers } from "../../board/board-snapshot.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
+import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule.ts";
 import { readClosedRows } from "../../trace/reports/haiku-tier-report-program.ts";
+import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types.ts";
 
 const TRACKER = "a11ign/a11ign";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");

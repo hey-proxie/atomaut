@@ -2,9 +2,9 @@
 /**
  * This route is read only, and the ticket hook refuses it to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.
  */
-import { isLogKind, LOG_KINDS } from "./board-log-kinds.ts";
 import { LogReadFailure, readBoardLog } from "./board-log.ts";
 import type { BoardLogAsk } from "./board-log.types.ts";
+import { isLogKind, LOG_KINDS } from "./board-log-kinds.ts";
 import type { BoardLogRouteDependencies, LogAsk, LogAskRefusal, RouteAnswer, RouteRequest } from "./board-log-route.types.ts";
 
 /** The furthest back one read may start: 7 days. */

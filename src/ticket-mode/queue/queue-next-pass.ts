@@ -8,13 +8,13 @@
 import { isParked } from "../board-view/crashed-blockers.ts";
 import { isAwaitingNextPass, loopPullsOf, passOfRun } from "../board-view/plan-steps.ts";
 import type { RunPass } from "../board-view/plan-steps.types.ts";
-import { replace, SETTLED } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
+import { replace, SETTLED } from "./queue-entries-and-outcomes.ts";
+import type { HandedBackAt,PassDue } from "./queue-next-pass.types.ts";
 import { mergedStepOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
+import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
 import { logEvent, logOf, shortReason } from "./run-log.ts";
 import type { RunEvent } from "./run-log.types.ts";
-import type { PassDue, HandedBackAt } from "./queue-next-pass.types.ts";
 
 /** How many passes in a row may merge nothing before the board asks a person. */
 export const MAX_IDLE_PASSES = 3;

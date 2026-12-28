@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import type { WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.types.ts";
 import type { HostPlaceReading } from "../../../src/plugins/manifest.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
-import type { WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
-import { wrapperChecks } from "./identity-checks.ts";
 import { createWrapper, inputsOfSettings } from "../wrapper.ts";
+import { wrapperChecks } from "./identity-checks.ts";
 import type { ClaimDependenciesAsk, CommandCall, Minter } from "./identity-checks.types.ts";
 
 const PLACE = { binDir: "/opt/host/bin", tool: "/opt/agent-org", checkout: "/opt/project", stateEntry: (name: string) => `/opt/state/${name}` };

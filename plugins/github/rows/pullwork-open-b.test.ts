@@ -3,8 +3,9 @@
  * reasons no read could) and hold what `pr-open` DECIDES from it; these hold that a user token pays one call, that an empty answer of `api user` is a failure so the viewer is asked, and that a refusal of the
  * first leaves the second to answer. The failure wording is held beside the operation in `pullwork-rows.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";

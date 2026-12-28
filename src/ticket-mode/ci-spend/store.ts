@@ -1,9 +1,9 @@
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { AdvisoryFlag, BudgetStepRecord, RecordedRead, TicketCi } from "./store.types.ts";
 import { notInTotal } from "./total.ts";
 import type { CiTotal } from "./total.types.ts";
-import type { AdvisoryFlag, BudgetStepRecord, RecordedRead, TicketCi } from "./store.types.ts";
 
 /** The most tickets kept that are no longer on the queue (dismissed or removed): the ones read most recently. */
 export const GONE_TICKETS_MAX = 50;
@@ -30,7 +30,7 @@ export const settledAttempts = (queue: Queue, key: string): ReadonlyMap<number, 
 export function recordRuns(queue: Queue, key: string, { read, now, fullSince }: RecordedRead): Queue {
   const held = queue.ciSpend?.[key];
   const historyReadAt = held?.historyReadAt ?? fullSince;
-  const next: TicketCi = { ...held, runs: mergedRuns(held?.runs ?? {}, read, held?.total), readAt: now, ...(historyReadAt === undefined ? {} : { historyReadAt }) };
+  const next: TicketCi = { ...held, runs: mergedRuns(held?.runs ?? {}, read, held?.total), readAt: now, ...(historyReadAt !== undefined && { historyReadAt }) };
   return { ...queue, ciSpend: withoutOldGone(queue, { ...queue.ciSpend, [key]: next }) };
 }
 
@@ -57,7 +57,7 @@ export function recordBudgetStep(queue: Queue, key: string, step: BudgetStepReco
   const held = queue.ciSpend?.[key];
   if (held === undefined) return queue;
   const warned = held.warned ?? step.warned;
-  return { ...queue, ciSpend: { ...queue.ciSpend, [key]: { ...held, ...step, ...(warned === undefined ? {} : { warned }) } } };
+  return { ...queue, ciSpend: { ...queue.ciSpend, [key]: { ...held, ...step, ...(warned !== undefined && { warned }) } } };
 }
 
 /** Record in `queue` that the closing read of ticket `key` began at `at`: the first one stands, and a ticket the board holds no record of is left as it is. PURE. */

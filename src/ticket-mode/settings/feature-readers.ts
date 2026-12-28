@@ -1,8 +1,8 @@
 /** The `tickets` keys that each hold one switch, one name or the pick scope, each read with its default and refused by name when it has the wrong kind. */
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
-import { IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, DEFAULT_AUTO_ANSWER_THRESHOLD, IS_READINESS_ON_BY_DEFAULT } from "./setting-defaults.ts";
-import type { AutoAnswerSettings, PickScope } from "./index.types.ts";
 import type { ProjectPick, TeamPick } from "./feature-readers.types.ts";
+import type { AutoAnswerSettings, PickScope } from "./index.types.ts";
+import { DEFAULT_AUTO_ANSWER_THRESHOLD, IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, IS_READINESS_ON_BY_DEFAULT } from "./setting-defaults.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { isObject } from "./value-readers.ts";
 
 const PR_REVIEW_SHAPE = "must be a skill's name, `name` or `plugin:name`, such as \"a11ign:clean-code-review\"";

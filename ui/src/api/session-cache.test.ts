@@ -1,7 +1,8 @@
-import type { Assertions, StorageGetter } from "./session-cache.types.ts";
 import { act, renderHook } from "@testing-library/react";
+
 import { draftsKey, useDrafts } from "../settings/use-drafts.ts";
-import { cacheKey, clearCached, forgetMisses, wasMissedAtStart, readCached, writeCached } from "./session-cache.ts";
+import { cacheKey, clearCached, forgetMisses, readCached, wasMissedAtStart, writeCached } from "./session-cache.ts";
+import type { Assertions, StorageGetter } from "./session-cache.types.ts";
 import type { ViewConnection } from "./types.ts";
 
 const HERE: ViewConnection = { name: "here", kind: "local" };

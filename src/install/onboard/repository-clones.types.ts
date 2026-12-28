@@ -1,5 +1,5 @@
-import type { OnboardOptions, Session } from "./run-inputs.types.ts";
 import type { Profile } from "./onboard-profile.types.ts";
+import type { OnboardOptions, Session } from "./run-inputs.types.ts";
 
 /** What the clone map is read from: the command's options, the profile, the host file, and the session. */
 export type ClonesInput = Readonly<{ options: OnboardOptions; profile: Profile | null; host: Record<string, unknown>; deps: Session }>;

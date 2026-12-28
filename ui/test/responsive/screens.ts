@@ -1,4 +1,5 @@
 import type { Browser, Locator, Page } from "playwright-core";
+
 import { boxOf, isDrawn, openAt, PHONE } from "./layout.ts";
 import type { Opened } from "./layout.types.ts";
 import { DETAIL_KEY } from "./responsive-stand.ts";

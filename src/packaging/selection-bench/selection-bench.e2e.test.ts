@@ -1,11 +1,12 @@
 /** `selection-bench.ts` over a real repository: a ref is selected for in a scratch clone, and the checkout it came from is left as it was (HEY-54). */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
+import { describeRefs, measureRefs } from "../../../scripts/selection-bench-program.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { describeRefs, measureRefs } from "../../../scripts/selection-bench-program.ts";
 import { BENCH_FILES } from "./selection-bench.test.support.ts";
 
 /**

@@ -1,18 +1,18 @@
-import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
-import type { StartOrder } from "./reviewer-invocation.types.ts";
-import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import type { ReviewerSearchHook, SearchHookFor } from "./search-hook.types.ts";
-import type { ReviewTrust } from "../../review/review-trust.ts";
-import type { Depth } from "../../review/review-depth.types.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
+import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import type { Depth } from "../../review/review-depth.types.ts";
+import type { ReviewTrust } from "../../review/review-trust.ts";
 import type { recordRemoval } from "../../worktree/worktree-removal-log.ts";
-import type { ExpectedHead } from "./review-head-fetch.types.ts";
-import type { CheckoutDependencies, ReviewRefusal } from "./review-checkout.types.ts";
+import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 import type { LinkFs, LinkResult } from "./index.types.ts";
-import type { TreeInstallAsync } from "./review-install.types.ts";
+import type { CheckoutDependencies, ReviewRefusal } from "./review-checkout.types.ts";
 import type { ReviewDiff } from "./review-diff.types.ts";
+import type { ExpectedHead } from "./review-head-fetch.types.ts";
+import type { TreeInstallAsync } from "./review-install.types.ts";
+import type { StartOrder } from "./reviewer-invocation.types.ts";
 import type { CodexConfigRead, InvocationProfile, ReviewerEntry } from "./reviewer-invocation.types.ts";
 import type { AsyncHerdrRun } from "./reviewer-workspaces.types.ts";
+import type { ReviewerSearchHook, SearchHookFor } from "./search-hook.types.ts";
 
 /** A `git` that answers a promise: the synchronous `git`'s arguments (`cwd` and `timeout` of its options are the ones read), and it rejects as the synchronous one throws. */
 export type GitAsync = (command: string, arguments_: string[], options?: { cwd?: string; timeout?: number; }) => Promise<string>;
@@ -84,7 +84,7 @@ export type SpawnReviewerOptions = {
 export type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; searchHook?: ReviewerSearchHook; };
 
 /** A started reviewer: its label, its workspace and the profile it was started with, or the refusal. */
-export type SpawnAnswer = { label: string; workspace: string; profile: InvocationProfile; } | ReviewRefusal;
+export type SpawnAnswer = ReviewRefusal | { label: string; workspace: string; profile: InvocationProfile; };
 
 /** What opening a reviewer's pane needs: the order, the session, the herdr runner and the folder, and the readers the start takes. */
 export type PaneSpawn = { order: SpawnOrder; session: string; run: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string; memoryFolders?: MemoryFolderPlace | undefined; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; searchHook?: SearchHookFor; };

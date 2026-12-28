@@ -3,13 +3,13 @@
  * `atomaut mcp`'s `check_in`: what a person's session reads at each check-in, in one call: the lanes, what changed, the runs under way, the queued runs that cannot start, the host and the errors.
  * @module
  */
-import { DETAIL_SCHEMA, objectSchema, timeArgument, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
 import { detailText } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { readTool } from "../read-tools.ts";
 import type { ReadDependencies } from "../read-tools.types.ts";
+import { DETAIL_SCHEMA, isDetailWanted,objectSchema, timeArgument } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
 import { readCheckIn } from "./check-in-reads.ts";
 import type { CheckInReads } from "./check-in-reads.types.ts";
 export {PART_MS} from "./check-in-reads.ts";

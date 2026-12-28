@@ -12,12 +12,13 @@
  *     and the consumer's install failing on a lockfile that disagrees with `package.json`.
  * The scripts are taken from the file and not copied here, so a change to what the job runs changes what this runs.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "../fixtures/document-edits.ts";
-import { ALLOWED_ACTIONS, CI, JOB, TOUCHED, consumerStep, jobOf, releaseCall, stepNamed, stepsOf, versionStep } from "./release-dry-run-fixture.ts";
-import type { Step, Workflow } from "./release-dry-run-fixture.types.ts";
 import type { RunEdit, StepPredicate, WorkflowEdit } from "./release-dry-run.types.ts";
+import { ALLOWED_ACTIONS, CI, consumerStep, JOB, jobOf, releaseCall, stepNamed, stepsOf, TOUCHED, versionStep } from "./release-dry-run-fixture.ts";
+import type { Step, Workflow } from "./release-dry-run-fixture.types.ts";
 
 const clone = (w: Workflow): Workflow => structuredClone(w);
 const JOB_PATH = `jobs.${JOB}`;

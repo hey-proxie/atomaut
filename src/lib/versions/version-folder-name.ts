@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
 import type { PackageVersionFields, TextReader } from "./version-folder-name.types.ts";
 
 /**

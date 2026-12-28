@@ -1,10 +1,10 @@
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 
+import type { ChatsListing, ChatsOptions, LineSink } from "./chats.types.ts";
 import { chatsSeen } from "./inbound.ts";
 import { describeError, readLedgerLines } from "./ledger/ledger.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
-import type { ChatsListing, ChatsOptions, LineSink } from "./chats.types.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 

@@ -19,17 +19,18 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import type { AttemptAsyncWork, Attempted } from "../../../src/lib/attempt.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { PluginCheck,PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
+import type { Edit } from "../../../src/ticket-mode/settings-view/json-edit.types.ts";
 import type { OwnerInstallation, RepositoryInstallations } from "../app-token.types.ts";
 import { asyncGhRunner, GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
-import { NOT_SIGNED_IN } from "./doctor-gh.ts";
-import type { AttemptAsyncWork, Attempted } from "../../../src/lib/attempt.types.ts";
 import { appsOfSettings, identityOfRole, MINTER } from "../wrapper.ts";
+import { NOT_SIGNED_IN } from "./doctor-gh.ts";
 import type { AbsentRowContext, Access, App, AppInstallation, Asking, Attempt, Board, BoardAnswer, BoardRepairContext, ListedProject, MinterQuestion, Numbered, OwnedRepos, Owner, Reach, Refusal, RoleApp, TrackerEntry, UninstalledApp } from "./preflight-checks.types.ts";
-import type { Repair, PluginSettings, PluginRepairs, PluginCheck } from "../../../src/plugins/manifest.types.ts";
-import type { Edit } from "../../../src/ticket-mode/settings-view/json-edit.types.ts";
 
 /** Something only a person can do on GitHub, so the row names it and no repair runs it. Its message, which a repair that met it prints, is why and what they do. */
 class NeedsPerson extends Error {

@@ -1,27 +1,28 @@
 /**
  * The reads a start is decided on, each recorded on the queue as it ends: the blockers of the queued runs, the commit their blockers' branches are at, the repository of each project, and the paths their plans declare. The pass waits on none of them (`pool-start-reads.ts`).
  */
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { basename } from "node:path";
+
+import { withinTime } from "../../install/time-limit.ts";
+import { repositoryOf } from "../board-view/pull-status-and-notes.ts";
+import { parsePaths } from "../plan-claims/overlap.ts";
+import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
+import { planFiles,plannedAgainstIn } from "../pool-ticket-text/pool-ticket-text.ts";
+import { isProjectRepositoryRead } from "../queue/project-repository-read.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { recordPlannedAgainst } from "../queue/queue-ticket-text.ts";
-import { plannedAgainstIn, planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
-import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { withinTime } from "../../install/time-limit.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
-import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
-import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
-import { repositoryOf } from "../board-view/pull-status-and-notes.ts";
-import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos } from "../queue/queue-transitions.ts";
-import { basename } from "node:path";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { parsePaths } from "../plan-claims/overlap.ts";
-import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
-import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
-import type { BlockerAnswer, BlockerSettlement, BlockersAsk, BranchedBlocker, HeadNote, HeadReadArguments, HeadReads, HeadReadsArguments, HeadRead, PlanPaths, ProjectRepositoryArguments, ProjectSummaries } from "./blocker-and-plan-reads.types.ts";
+import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import { isProjectRepositoryRead } from "../queue/project-repository-read.ts";
+import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
+import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import type { BlockerAnswer, BlockersAsk, BlockerSettlement, BranchedBlocker, HeadNote, HeadRead, HeadReadArguments, HeadReads, HeadReadsArguments, PlanPaths, ProjectRepositoryArguments, ProjectSummaries } from "./blocker-and-plan-reads.types.ts";
 
 
 /**

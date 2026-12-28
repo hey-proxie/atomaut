@@ -25,17 +25,18 @@
  * AND THE POSITIVES ARE NOT OPTIONAL, for `review-verdict.test.ts`'s reason one level up: a `decide` that
  * returned `[]` for everything satisfies every "no order" case perfectly and would wake nobody, ever.
  */
-import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach,beforeEach, test } from "node:test";
+
 import { shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { SKIP_FIXTURE, NOT_A11IGN } from "./work-gate-readers-fixture.ts";
-import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { forgetActivation } from "../../plugins/active.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
+import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
+import { NOT_A11IGN,SKIP_FIXTURE } from "./work-gate-readers-fixture.ts";
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());
 

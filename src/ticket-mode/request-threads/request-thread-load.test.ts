@@ -2,18 +2,19 @@
  * The held call returns only when this test opens its gate, after every read is answered, so a read that came back was answered while the board thread was held, whatever the runner's speed.
  * The late writer writes only once the `stopped` file exists, so a writer still alive after `stop()` would write into a directory the test's cleanup removes.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import type { Health, Throwaway } from "../../../scripts/loop-load.types.ts";
+import { BOARD_THREAD_ROUTES, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, waitFor } from "../../../scripts/loop-load-program.ts";
 import { isRunning } from "../../lib/processes/stop-child.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { BOARD_THREAD_ROUTES, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, waitFor } from "../../../scripts/loop-load-program.ts";
-import type { Health, Throwaway } from "../../../scripts/loop-load.types.ts";
 import type { RequestHealthView } from "../health-route.types.ts";
 import type { PausedQueue, RoundAnswerOptions } from "./request-thread-load.types.ts";
-import assert from "node:assert/strict";
 
 const ROUNDS = 3;
 /** The routes the request thread answers itself: every GET route but the ones the board thread answers. */
@@ -24,7 +25,7 @@ const callsIn = (log: string): string[] => (existsSync(log) ? readFileSync(log, 
 /** A board that starts the same programs on a slow host as on a fast one (HEY-539): quiet, so its sweeps and checks do not come round again, and passing only when a test asks, so no timer starts more the longer it lives. */
 const STILL = { quiet: true, passes: "asked" } as const;
 /** How long the stand-in's held call lasts before it cuts itself, in ms (`HOLD_LIMIT_S` in `scripts/loop-load-hold.ts`): the test's reads are made inside it. */
-const HELD_CALL_LIMIT_MS = 5_000;
+const HELD_CALL_LIMIT_MS = 5000;
 
 /** The held board thread's answers, then, once that board's own programs have ended, the refusal of a second instance on `instance`'s port. */
 async function assertHeldThenSecondInstancesRefused(instance: Throwaway): Promise<void> {

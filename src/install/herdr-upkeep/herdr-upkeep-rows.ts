@@ -17,14 +17,15 @@
  */
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
-import { herdrPluginRows } from "../doctor/rows/herdr-rows.ts";
+
 import { report } from "../doctor/report.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
+import { herdrPluginRows } from "../doctor/rows/herdr-rows.ts";
+import type { HerdrStatusFile } from "../herdr/herdr-status.types.ts";
+import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
 import { afterRun, OLD_ID, REPO, webUi, world } from "./herdr-upkeep-fixture.ts";
 import type { Start } from "./herdr-upkeep-fixture.types.ts";
 import type { ListedPlugin, MainOptions, Reading, World } from "./herdr-upkeep-rows.types.ts";
-import type { HerdrStatusFile } from "../herdr/herdr-status.types.ts";
 
 const OK = 0;
 const NOT_AS_EXPECTED = 1;

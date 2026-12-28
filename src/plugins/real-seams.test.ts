@@ -2,8 +2,9 @@
  * A11-279: A TEST NEVER RUNS THE REAL `tailscale`. On 2026-10-25 a test reached the real Tailscale plugin's `release` through `realExec`, and the agents host's live serves (:9443, :9444) went
  * off twice. The stand-in here records every call it is given, so "refused" means nothing was spawned at all, not that the call failed.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { answeringPrograms } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { RUN_ROOT_ENV } from "../test-host/private-temporary.ts";

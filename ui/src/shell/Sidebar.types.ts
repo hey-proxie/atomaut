@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import type { ViewConnection } from "../api/types.ts";
 import type { Page } from "./routes.types.ts";
 import type { ConnectionSwitcher } from "./ShellProvider.types.ts";

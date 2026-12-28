@@ -34,7 +34,7 @@ function feedbackFields(pull: Described, parts: ReturnType<typeof feedbackParts>
     failing: failing.map(({ name }) => name), failures: red.map(({ name, detailsUrl }) => ({ name, detailsUrl })), failedAt: newestOf(failing.map(({ at }) => at)),
     conflicting: pull.mergeable === "CONFLICTING" || pull.mergeStateStatus === "DIRTY", mergeable: pull.mergeable === "MERGEABLE",
     pendingRequired: contexts.filter((check) => check.isRequired === true && (check.conclusion === null || check.conclusion === undefined)).map((check) => String(check.name)),
-    ...(pull.reviewDecision === undefined ? {} : { reviewDecision: pull.reviewDecision }),
+    ...(pull.reviewDecision !== undefined && { reviewDecision: pull.reviewDecision }),
     ...filesOfDescribed(pull.files),
   };
 }

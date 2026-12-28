@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+
 import type { AcceptanceRead, PathCheck } from "./changeset-sweep-gone.types.ts";
 
 const SWEEPABLE = /^\.changeset\/[^/]+\.md$/;

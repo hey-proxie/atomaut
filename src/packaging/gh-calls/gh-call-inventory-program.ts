@@ -6,9 +6,11 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import ts from "typescript";
-import { byText } from "../../lib/text/by-text.ts";
+
 import { TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import { shellCommandWords } from "../../lib/text/shell-command-words.ts";
 import type { CauseEntry, DeclaredCause, FileEntry, FileFilter, FileScan, Inventory, InventoryTotals } from "./gh-call-inventory.types.ts";
 

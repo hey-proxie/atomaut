@@ -1,23 +1,24 @@
 /** HEY-141: the pass that reads a restart starts again the reviewers it left without a pane, by the board's own review path, and a pass with no restart starts none */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { newPoolContext } from "../pool/pool-context.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { resumeAfterRestart } from "./pool-resume.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
+import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewerRestartsOf } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
-import type { RestartReads } from "./restart-reading.types.ts";
+import { resumeAfterRestart } from "./pool-resume.ts";
 import type { PassStep, Restore } from "./pool-resume-reviewers.types.ts";
-import assert from "node:assert/strict";
+import type { RestartReads } from "./restart-reading.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

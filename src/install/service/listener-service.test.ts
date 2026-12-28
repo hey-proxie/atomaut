@@ -1,12 +1,13 @@
 /** HEY-71: the `listener` service. `atomaut start listener` writes a launchd user agent that runs `messaging:listen` from a stable node path, restarts a crash, and does not restart a refusal. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { stableNode } from "./listener-service.ts";
 import { onboardServices } from "../onboard.ts";
-import { main, SERVICE_NAMES, ServiceRefusal, serviceName, startService, stopService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
+import { main, type RunResult, SERVICE_NAMES, type ServiceDependencies,serviceName, ServiceRefusal, startService, stopService, TOOL_SERVICES, unitFor } from "../service.ts";
+import { stableNode } from "./listener-service.ts";
 
 const CELLAR_NODE = "/opt/homebrew/Cellar/node/25.1.0/bin/node";
 const STABLE_NODE = "/opt/homebrew/opt/node/bin/node";

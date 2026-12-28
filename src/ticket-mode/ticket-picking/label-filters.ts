@@ -2,7 +2,7 @@
 /**
  * The browser loads this file as it is, with its types stripped, so it imports nothing and uses no Node API. PURE throughout.
  */
-import type { ChoiceGroup, LabelChip, LabelRow, Labelled, ListOptions, RowSource, ViewLabel } from "./label-filters.types.ts";
+import type { ChoiceGroup, LabelChip, Labelled, LabelRow, ListOptions, RowSource, ViewLabel } from "./label-filters.types.ts";
 
 /** The name of the row of labels that belong to no group. */
 export const UNGROUPED = "Labels";

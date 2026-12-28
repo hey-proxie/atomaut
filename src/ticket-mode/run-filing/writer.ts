@@ -4,13 +4,14 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import { migrationOf, verifyOutcomeOf } from "../after-merge/verify.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import { writtenTicketsOf } from "./tickets.ts";
-import { migrationOf, verifyOutcomeOf } from "../after-merge/verify.ts";
-import type { WriterOutcome, CreatedTicket, JsonValueBox, FileRead } from "./writer.types.ts";
-export { PRIORITIES } from "../../plugins/contracts/tracker.ts";
+import type { CreatedTicket, FileRead,JsonValueBox, WriterOutcome } from "./writer.types.ts";
 export type { Priority } from "../../plugins/contracts/tracker.ts";
+export { PRIORITIES } from "../../plugins/contracts/tracker.ts";
 export { MAX_CREATED } from "./writer-limits.ts";
 
 

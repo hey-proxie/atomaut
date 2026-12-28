@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { MAX_FILE_PAGES, pullOf, readOwnLogin } from "./pull-feedback.ts";
 import type { AuthorSpec, RepositoryFlags, RollupPageSpec } from "./pull-feedback.types.ts";
-import { RUN_URL, URL, answering, approvedAt, armedFeedback, at, behindOf, blockedOf, bodyOf, cancelledRequiredOf, check, checkRunAt, failedJobRun, feedbackOfFiles, feedbackOfPull, feedbackWith, forkFeedback, gateRun, inProgress, jobCheck, jobPage, jobUrl, lastEditedFeedback, linkedRun, mergeableOf, ms, page, paged, pendingOf, pendingRun, pullWith, readPullFeedback, review, reviewAtHead, reviewDecisionOf, verdictFeedback } from "./pull-feedback-fixture.ts";
+import { answering, approvedAt, armedFeedback, at, behindOf, blockedOf, bodyOf, cancelledRequiredOf, check, checkRunAt, failedJobRun, feedbackOfFiles, feedbackOfPull, feedbackWith, forkFeedback, gateRun, inProgress, jobCheck, jobPage, jobUrl, lastEditedFeedback, linkedRun, mergeableOf, ms, page, paged, pendingOf, pendingRun, pullWith, readPullFeedback, review, reviewAtHead, reviewDecisionOf, RUN_URL, URL, verdictFeedback } from "./pull-feedback-fixture.ts";
 import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";
 
 test("the newest review, conversation comment or inline comment by anyone but the workers' account is the feedback, its authors newest first", async () => {
@@ -216,8 +217,8 @@ test("A11-342: BLOCKED reads as blocked, and CLEAN, BEHIND and a pull request st
 });
 
 test("A11-342: a required check whose runs on the head are one green and one cancelled lists the cancelled run, which the other run's green does not excuse", async () => {
-  const read = await feedbackWith({ mergeStateStatus: "BLOCKED", checks: [gateRun("SUCCESS", 40438392487, { minute: 30 }), gateRun("CANCELLED", 40438392613, { minute: 31 })] });
-  assert.deepEqual(read?.cancelledRequired, [{ name: "gate", detailsUrl: RUN_URL(40438392613, 40438392614) }], "only the cancelled run is listed, with the address of its job");
+  const read = await feedbackWith({ mergeStateStatus: "BLOCKED", checks: [gateRun("SUCCESS", 40_438_392_487, { minute: 30 }), gateRun("CANCELLED", 40_438_392_613, { minute: 31 })] });
+  assert.deepEqual(read?.cancelledRequired, [{ name: "gate", detailsUrl: RUN_URL(40_438_392_613, 40_438_392_614) }], "only the cancelled run is listed, with the address of its job");
   assert.deepEqual([read?.blocked, read?.failing, read?.pendingRequired], [true, [], ["gate"]], "it is not a failure; it is a required check that has not passed");
 });
 

@@ -1,19 +1,19 @@
 /** Types of code-host-rows: the operations a code host's row mode serves, as the contract names them. */
 
-import type { AsyncRowsRun } from "./code-host-rows-facts.types.ts";
-import type { RowsPullwork } from "./code-host-rows-pullwork.types.ts";
+import type { RowsMergeGuardReads } from "./code-host-rows/merge-guard-reads.types.ts";
+import type { ApprovalFacts, ApprovalReview, At,CiJob, ClaimedRow, ClosedIncidentRead, CommentRead, DisarmSeat, GithubAdapterOptions, GithubTicketAdapter, KeyedComment, LabelledRead, OpenIncidentRead, OpenPullHeads, OpenPullRead, Page, QueueEntry, ReadGh, RedRun, RestReview, RowsRun, RowsTracker, SinceRead, TestsFirstFacts } from "./code-host-rows/record-shapes.types.ts";
+import type { RowsReleaseReads } from "./code-host-rows/release-and-window-reads.types.ts";
+import type { RowsRowFacts } from "./code-host-rows/row-and-pull-facts.types.ts";
+import type { RowsRowWrites } from "./code-host-rows/row-writes-and-pull-reads.types.ts";
+import type { RowsRunnersAsync } from "./code-host-rows/runners-and-async-row-reads.types.ts";
 import type { RowsAudit } from "./code-host-rows-audit.types.ts";
-import type { RowsClosing } from "./code-host-rows-closing.types.ts";
 import type { RowsClasses } from "./code-host-rows-classes.types.ts";
+import type { RowsClosing } from "./code-host-rows-closing.types.ts";
+import type { AsyncRowsRun } from "./code-host-rows-facts.types.ts";
+import type { RowsPlumbing } from "./code-host-rows-plumbing.types.ts";
+import type { RowsPullwork } from "./code-host-rows-pullwork.types.ts";
 import type { RowsQueue } from "./code-host-rows-queue.types.ts";
 import type { RowsReadouts } from "./code-host-rows-readouts.types.ts";
-import type { RowsPlumbing } from "./code-host-rows-plumbing.types.ts";
-import type { RowsRun, RowsTracker, GithubAdapterOptions, GithubTicketAdapter, ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead, ClosedIncidentRead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead, ClaimedRow, SinceRead, Page, At } from "./code-host-rows/record-shapes.types.ts";
-import type { RowsMergeGuardReads } from "./code-host-rows/merge-guard-reads.types.ts";
-import type { RowsRowWrites } from "./code-host-rows/row-writes-and-pull-reads.types.ts";
-import type { RowsRowFacts } from "./code-host-rows/row-and-pull-facts.types.ts";
-import type { RowsRunnersAsync } from "./code-host-rows/runners-and-async-row-reads.types.ts";
-import type { RowsReleaseReads } from "./code-host-rows/release-and-window-reads.types.ts";
 
 /**
  * Row mode's GitHub operations (contract 1.7). Each is the function `src/ticket-port/<file>.ts` held, with its file named in its comment; `src/ticket-port/` keeps a delegating copy of each so a caller's import

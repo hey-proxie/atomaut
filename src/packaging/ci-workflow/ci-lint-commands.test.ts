@@ -4,11 +4,13 @@
  * A command is resolved, through `package.json`'s scripts, to the ESLint config it lints with, and that config must be one the arguments `check:changed` builds name. A command that cannot be
  * resolved is a problem, never passed over. Each check is also run on a copy with the thing it checks broken.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import { stagesOf } from "../../../scripts/check-changed-program.ts";
 import type { CheckPlan } from "../../../scripts/check-plan.types.ts";
 import { eslintArguments, eslintEntryOf } from "../../../scripts/lint-cache.ts";

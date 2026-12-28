@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ServerResponse } from "node:http";
+import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
+
 import { doesTakeGzip, sendJsonFor } from "./local-http.ts";
 import type { RecordedAnswer } from "./local-http.types.ts";
 

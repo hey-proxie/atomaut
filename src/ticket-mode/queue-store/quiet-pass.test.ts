@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName, type QueueStore } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
-import { markWriterRunning, markWriterStarting, queueWriter } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { markWriterRunning, markWriterStarting, queueWriter } from "./queue.ts";
 import { ticketOf, withFields } from "./queue-fixture.ts";
-import { settleQueue } from "./settle.ts";
 import type { WatchedStore } from "./quiet-pass.types.ts";
+import { settleQueue } from "./settle.ts";
 
 const MINUTE = 60_000;
 const START = 100 * MINUTE;

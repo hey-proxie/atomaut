@@ -2,8 +2,9 @@
  * `pr:open` refuses a machinery change with no `Flag:`, `Health-signals:` or `Revert:` line, and passes a whole one (a11ign#5100).
  * The canary those lines set up is tested in `machinery-canary.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { EXIT_NOTHING_SENT, machineryDeclarationProblems, machineryFilesIn, machineryRefusal, main } from "../../pulls/pr-open.ts";
 
 const ACCEPTANCE_FILE = ".acceptance/agent~x.md";

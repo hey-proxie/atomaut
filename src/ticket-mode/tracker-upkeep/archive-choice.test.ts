@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import { ARCHIVE_AFTER_DAYS, archiveWaits, isChecksDone, MAX_ARCHIVES_PER_PASS, oldEnough, shortestWait, toArchive as chooseTickets } from "./archive-choice.ts";
 import type { ArchiveFacts } from "./index.types.ts";

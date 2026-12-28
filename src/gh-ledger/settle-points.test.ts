@@ -2,10 +2,11 @@
  * A baseline is a floor, so another window's baseline between a line and its own window's next reading does not take the line.
  */
 
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { parseLedger } from "./parse-ledger.ts";
 import { settle } from "./settle-points.ts";
-import assert from "node:assert/strict";
 
 /**
  * One ledger line of a counted call: the reading `used` and `reset` the pool reported.
@@ -18,11 +19,11 @@ const PR_LIST = (time: string) => [time, "app:scheduler", "graphql?", "", "0", "
 
 test("#1482: a counter-less line between two readings of ONE reset window is shared out between them, with another window's readings in between", () => {
   const entries = parseLedger([
-    COUNTED("2026-10-13T20:00:00Z", 100, 1791925000),
-    COUNTED("2026-10-13T20:00:30Z", 500, 1791928600),
+    COUNTED("2026-10-13T20:00:00Z", 100, 1_791_925_000),
+    COUNTED("2026-10-13T20:00:30Z", 500, 1_791_928_600),
     PR_LIST("2026-10-13T20:01:00Z"),
-    COUNTED("2026-10-13T20:01:30Z", 104, 1791925000),
-    COUNTED("2026-10-13T20:02:00Z", 530, 1791928600),
+    COUNTED("2026-10-13T20:01:30Z", 104, 1_791_925_000),
+    COUNTED("2026-10-13T20:02:00Z", 530, 1_791_928_600),
   ].join("\n"));
   const settled = settle(entries);
   assert.deepEqual(settled.map((entry) => entry.cost), [null, null, 2, 2, 30],
@@ -32,11 +33,11 @@ test("#1482: a counter-less line between two readings of ONE reset window is sha
 
 test("#1482: another window's BASELINE between a counter-less line and the next reading of its own window does not clear the line's share (agent-org#1500 review)", () => {
   const entries = parseLedger([
-    COUNTED("2026-10-13T20:00:00Z", 100, 1791925000),
+    COUNTED("2026-10-13T20:00:00Z", 100, 1_791_925_000),
     PR_LIST("2026-10-13T20:00:30Z"),
-    COUNTED("2026-10-13T20:00:45Z", 500, 1791928600),
-    COUNTED("2026-10-13T20:01:00Z", 104, 1791925000),
-    COUNTED("2026-10-13T20:02:00Z", 530, 1791928600),
+    COUNTED("2026-10-13T20:00:45Z", 500, 1_791_928_600),
+    COUNTED("2026-10-13T20:01:00Z", 104, 1_791_925_000),
+    COUNTED("2026-10-13T20:02:00Z", 530, 1_791_928_600),
   ].join("\n"));
   const settled = settle(entries);
   assert.deepEqual(settled.map((entry) => entry.cost), [null, 2, null, 2, 30]);

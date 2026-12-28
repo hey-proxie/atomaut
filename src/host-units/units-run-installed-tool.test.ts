@@ -11,15 +11,17 @@
  *
  * `host-units-project.ts` is imported first: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
  */
-import { test } from "node:test";
+import "../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import "../packaging/host-units-project.ts";
-import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
+import { test } from "node:test";
+
 import { parseHostConfig, renderTemplate, templateValues } from "../host/host-config.ts";
 import { unitsWithoutHostEnvironment, workingDirectoryOf } from "../host-units.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
 
 const UNITS = { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] as string[] };
 const CHECKOUT_TOOL = "/srv/acme/tools/agent-org";
@@ -53,7 +55,7 @@ function acmeHost(root: string, tool: string | null) {
     schema: 1, home: join(root, "home"), binDir: join(root, "bin"), primary: "widgets",
     projects: [{ id: "widgets", checkout: widgets }, { id: "gadgets", checkout: gadgets }],
     gh: { workers: join(root, "workers"), leads: join(root, "leads"), leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
-    ...(tool === null ? {} : { tool }),
+    ...(tool !== null && { tool }),
   }), "acme host.json");
 }
 

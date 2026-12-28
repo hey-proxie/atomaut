@@ -1,15 +1,16 @@
 /** What only a real process can show of `prune-tmp`: that `/proc` reports a child holding a file open, and that the command started as a program reads its argv and lists through `gh`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { classifyEntry, heldEntries, processStrings } from "../../prune-tmp-program.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { age, DEAD_SESSION, makeRoot, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
-import { NOTHING_LIVE, leftover } from "../prune-temporary/prune-temporary.test.support.ts";
+import { leftover,NOTHING_LIVE } from "../prune-temporary/prune-temporary.test.support.ts";
 import type { ReadyCheck } from "./prune-tmp.e2e.test.types.ts";
 
 process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("removal-log-"), "worktree-removals");

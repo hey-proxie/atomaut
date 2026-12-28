@@ -1,8 +1,8 @@
 import { prepareReply } from "../replies/reply.ts";
+import type { Prepared } from "../replies/reply.types.ts";
 import { stepLine } from "../sources/requests.ts";
 import type { Step, Verify } from "../sources/requests.types.ts";
-import type { Prepared } from "../replies/reply.types.ts";
-import type { AdvancedInput, FinishInput, LedgerFields, NotSeenInput, Press, ReadDependencies, RecordSent, ShownStep, StaleStepInput, StepMessage, VerdictStep, WalkDependencies, WalkReply, Progress, Verdict } from "./walk.types.ts";
+import type { AdvancedInput, FinishInput, LedgerFields, NotSeenInput, Press, Progress, ReadDependencies, RecordSent, ShownStep, StaleStepInput, StepMessage, Verdict,VerdictStep, WalkDependencies, WalkReply } from "./walk.types.ts";
 
 /**
  * A step advances only when a fresh read of its `Verify:` placeholder shows what the brief expected, never on an echo of Done; a step with no `Verify:` is confirmed on Done alone, and the chairman is told so.

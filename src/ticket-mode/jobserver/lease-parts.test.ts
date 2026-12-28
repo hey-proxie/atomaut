@@ -1,6 +1,7 @@
 /** HEY-501: the scopes that are parts of a lease's own */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { Lease } from "./index.types.ts";
 import { isPartOfLease } from "./lease-parts.ts";

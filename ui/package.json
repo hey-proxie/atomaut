@@ -2,17 +2,14 @@
   "name": "atomaut-ui",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
   "description": "The board UI: Astro with React islands, built to static files. A standalone package of its own, not a workspace member.",
-  "engines": {
-    "node": ">=24"
-  },
+  "type": "module",
   "scripts": {
-    "dev": "astro dev",
     "build": "astro build",
+    "dev": "astro dev",
     "preview": "astro preview",
-    "typecheck": "node ../src/suite-slots/suite-slot-hold.ts low -- sh -c 'astro check && tsc --noEmit -p tsconfig.json'",
-    "test": "rstest run --config rstest.config.ts"
+    "test": "rstest run --config rstest.config.ts",
+    "typecheck": "node ../src/suite-slots/suite-slot-hold.ts low -- sh -c 'astro check && tsc --noEmit -p tsconfig.json'"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.10",
@@ -23,9 +20,9 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@hey-proxie/toolchain": "0.19.5",
     "@astrojs/check": "0.9.12",
     "@emnapi/runtime": "1.11.3",
+    "@hey-proxie/toolchain": "0.19.5",
     "@rstest/core": "0.12.6",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
@@ -39,5 +36,8 @@
     "pngjs": "7.0.0",
     "typescript": "6.0.3",
     "yaml": "2.9.1"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

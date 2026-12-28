@@ -1,7 +1,8 @@
 import { useState } from "react";
+
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
-import { dangerousIn, sentenceOf } from "./settings-model.ts";
 import type { ReviewBodyProps, ReviewChangeProps, ReviewDangerProps, ReviewDialogProps, ReviewFootProps, ReviewFrameProps } from "./ReviewDialog.types.ts";
+import { dangerousIn, sentenceOf } from "./settings-model.ts";
 
 /**
  * The review of the staged changes of one file: each change's key, what it was and what it becomes and when it is in force, from the instance's own preview. A dangerous change says why and

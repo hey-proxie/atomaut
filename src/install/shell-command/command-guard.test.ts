@@ -3,11 +3,12 @@
  *
  * The case that happened: `atomaut update` typed where `agent-org` was an alias to a v0.276.0 checkout, with v0.304.1 installed.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { planGuardedInvocation } from "../../bin-program.ts";
-import { GUARDED, guardCopy, isGuarded, OVERRIDE_FLAG } from "./command-guard.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";
+import { guardCopy, GUARDED, isGuarded, OVERRIDE_FLAG } from "./command-guard.ts";
 
 const COPY = "/home/me/Documents/repos/work/agent-org";
 const SHIM_DIR = "/home/me/.local/bin";

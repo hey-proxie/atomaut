@@ -9,7 +9,7 @@ import { runActions, waitsOn } from "../../../ticket-mode/board-view/pull-status
 import type { ViewEntry } from "../../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { HealthRead, QueueRead } from "../../board/board-reads.types.ts";
 import type { AttentionItem } from "../../needs-attention.types.ts";
-import type { Held, Cause } from "./queue-held.types.ts";
+import type { Cause,Held } from "./queue-held.types.ts";
 
 /** How long the board stands idle on held work before it is listed: the ticket's 10 minutes. */
 export const QUEUE_HELD_MINUTES = 10;

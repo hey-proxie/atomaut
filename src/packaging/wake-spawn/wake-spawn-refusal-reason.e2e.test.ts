@@ -1,9 +1,10 @@
 /** #3032: what a real `execFileSync` failure looks like, which the cases of `wake-spawn-refusal-reason.test.ts` build by hand. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { failedCommand, REASON } from "./wake-spawn-refusal-reason.test.support.ts";
+import { test } from "node:test";
+
 import type { FailedExecution } from "./wake-spawn-refusal-reason.e2e.types.ts";
+import { failedCommand, REASON } from "./wake-spawn-refusal-reason.test.support.ts";
 
 /**
  * The error `execFileSync` really throws when a child exits non-zero having written `stderr`, as `defaultRun` would get it.

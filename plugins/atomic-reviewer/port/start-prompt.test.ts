@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { CI_COST_RULE } from "../ci-rule.ts";
-import { SEARCH_RULE } from "../search-rule.ts";
-import { BLOCKED_RULE, closingWords, DECISION_RULE, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_TICKET_LINE, POST_MERGE_RULE, SEND_BACK_RULE, RATCHET_RULE, reviewDiffRule, reviewDiffWords, unrequiredRedWords } from "../prompt.ts";
 import { DECLARED_GAP_RULE } from "../declared-gap-rule.ts";
+import { BLOCKED_RULE, closingWords, DECISION_RULE, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_TICKET_LINE, POST_MERGE_RULE, RATCHET_RULE, reviewDiffRule, reviewDiffWords, SEND_BACK_RULE, unrequiredRedWords } from "../prompt.ts";
+import { answeredReviewDiff } from "../review-diff.test.support.ts";
+import { SEARCH_RULE } from "../search-rule.ts";
 import { TESTS_KEPT_RULE } from "../tests-kept-rule.ts";
 import type { Seams } from "./port-context.types.ts";
+import { at, atomicReviewerPort, BLOCK_STATUS, claiming, DONE_WHEN, FIRST_CLAIM, ghFor, herdr, PR_URL, refusalOf, REPLY,review, startingPort } from "./port-fixture.ts";
 import type { DiffPortOptions, PackageNote } from "./start-prompt.types.ts";
-import { answeredReviewDiff } from "../review-diff.test.support.ts";
-import { PR_URL, at, refusalOf, review, claiming, ghFor, startingPort, herdr, atomicReviewerPort, DONE_WHEN, BLOCK_STATUS, FIRST_CLAIM, REPLY } from "./port-fixture.ts";
 
 /** Where the words that say how to post begin (HEY-443): they end every order, and `posting-order-sent.test.ts` holds them. */
 const POSTING = "\n\nPosting your verdict.";
@@ -52,7 +53,7 @@ test("HEY-275: what the board says of a checkout's packages is in the first revi
 function diffPort({ base, reviewDiff }: DiffPortOptions) {
   const herd = herdr(new Map());
   const spawned: string[] = [];
-  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1", ...(base === undefined ? {} : { base }) })),
+  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1", ...(base !== undefined && { base }) })),
     spawn: async (order) => { spawned.push(order.session); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }), reviewDiff });
   const prompts = (): string[] => herd.calls.filter((arguments_) => arguments_.includes("prompt")).map((arguments_) => arguments_.at(-1)!);

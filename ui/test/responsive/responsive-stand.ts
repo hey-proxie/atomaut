@@ -1,4 +1,5 @@
 import type { BrowserContext } from "playwright-core";
+
 import type { QueueView } from "../../src/api/types.ts";
 import { HERE, PERSONAL } from "../fixtures.ts";
 import type { InstanceAnswers, Stand } from "../fixtures.types.ts";
@@ -79,7 +80,7 @@ export function responsiveStand({ paused = false, link, suggestion }: Options = 
   const tickets = personal.tickets ?? [];
   const queue = queueWith(responsiveRuns(), { paused }) as QueueView;
   const instance: InstanceAnswers = { ...personal, queue, search: (text) => tickets.filter(({ key, title }) => `${key} ${title}`.toLowerCase().includes(text.toLowerCase())).slice(0, 8),
-    ...(suggestion === undefined ? {} : { suggestion: () => ({ suggestion }) }) };
+    ...(suggestion !== undefined && { suggestion: () => ({ suggestion }) }) };
   if (link !== undefined) return droppingStand(instance, link);
   const other: InstanceAnswers = { config: modelsConfig(), tickets: [], queue: queueWith([]), writer: { runs: [] } as never };
   return { connections: [HERE, PERSONAL], instances: { here: instance, personal: other } };

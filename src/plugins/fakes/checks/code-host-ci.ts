@@ -4,7 +4,7 @@ import type { CodeHost } from "../../contracts/code-host.types.ts";
 import type { CiJob } from "../../contracts/code-host-rows.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { FakeRowsWorld } from "../code-host-rows.ts";
-import type { CheckRunsAnswer, FakeCi, FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings, RepositoryHold, StateOfScope } from "./code-host-ci.types.ts";
+import type { CheckRunsAnswer, FakeBranchCi, FakeCi, FakeWorkflowRuns, FakeWorkflowStandings, RepositoryHold, StateOfScope } from "./code-host-ci.types.ts";
 
 export const emptyCi = (): FakeCi => ({ checks: new Map(), runs: new Map(), jobs: new Map(), logs: new Map(), rowStates: new Map() });
 
@@ -95,7 +95,7 @@ export function workflowRunsOf(state: FakeWorkflowRuns, calls: string[]): Pick<C
   return {
     async recentWorkflowRuns(repository, limit, event) {
       calls.push(`recentWorkflowRuns ${repository}`);
-      state.asked.push({ repository, limit, ...(event === undefined ? {} : { event }) });
+      state.asked.push({ repository, limit, ...(event !== undefined && { event }) });
       return state.runs.get(repository)?.filter((run) => event === undefined || run.event === event).slice(0, limit) ?? null;
     },
   };

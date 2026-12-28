@@ -10,15 +10,16 @@
  */
 import { execFile } from "node:child_process";
 import { join } from "node:path";
+
+import { TOOL_ROOT } from "../../install/paths.ts";
 import { messageOf } from "../../lib/attempt.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { TOOL_ROOT } from "../../install/paths.ts";
-import { hostFilePath } from "../settings/settings.ts";
 import { log } from "../pool/pool-state.ts";
+import { hostFilePath } from "../settings/settings.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { defaultGit, parseDefaultBranch } from "../worktree-ready/worktree.ts";
 import { aheadOf, behindOf, isDetached } from "./behind.ts";
-import type { CommandOutcome, CheckoutPass, DeclaredMover, FetchedCheckout, MoverDependencies } from "./mover.types.ts";
+import type { CheckoutPass, CommandOutcome, DeclaredMover, FetchedCheckout, MoverDependencies } from "./mover.types.ts";
 import { projectsOfHost } from "./projects.ts";
 import type { ProjectCheckout } from "./projects.types.ts";
 import { readRecord, writeRecord } from "./record.ts";

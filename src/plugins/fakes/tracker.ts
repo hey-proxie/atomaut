@@ -7,15 +7,16 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { DEFAULT_KEYWORDS, type AutomaticCompletionUndo, type FiledTicket, type NewTicket, type PullState, type StateMove, type Ticket, type TicketComment } from "../contracts/tracker.ts";
+
+import { type AutomaticCompletionUndo, DEFAULT_KEYWORDS, type FiledTicket, type NewTicket, type PullState, type StateMove, type Ticket, type TicketComment } from "../contracts/tracker.ts";
 import type { TicketSource, TrackerSetup } from "../contracts/tracker.types.ts";
-import { EPOCH, completedBy, heldOf, isOpen, withStatus } from "./tickets/tracker-held.ts";
+import { completedBy, EPOCH, heldOf, isOpen, withStatus } from "./tickets/tracker-held.ts";
 import type { Completion, FakeRelation, Tickets } from "./tickets/tracker-held.types.ts";
-import type { BoardComment } from "./tickets/tracker-reads.types.ts";
-import type { EpicToHold, FakeCreated, FakeFiling, FakeRecords, FakeSetup, FakeStores, FilingDependencies, HoldTicket, HoldTicketInStores, KnownTeam, NamedState, OpenTicketKey, StateToAdd, TicketClaim, UndoRecord } from "./tracker.types.ts";
 import { projectReadsOf, readsOf } from "./tickets/tracker-reads.ts";
+import type { BoardComment } from "./tickets/tracker-reads.types.ts";
 import { upkeepControlsOf, upkeepOf } from "./tickets/tracker-upkeep.ts";
 import { FAKE_TRACKER_WRITING } from "./tickets/tracker-writing.ts";
+import type { EpicToHold, FakeCreated, FakeFiling, FakeRecords, FakeSetup, FakeStores, FilingDependencies, HoldTicket, HoldTicketInStores, KnownTeam, NamedState, OpenTicketKey, StateToAdd, TicketClaim, UndoRecord } from "./tracker.types.ts";
 
 export { FAKE_TRACKER_WRITING } from "./tickets/tracker-writing.ts";
 
@@ -424,7 +425,7 @@ function commentAndTextOf(held: Tickets, comments: BoardComment[]): Pick<TicketS
     },
     async updateTicketText(key, text) {
       const entry = heldOf(held, key);
-      entry.ticket = { ...entry.ticket, ...(text.title === undefined ? {} : { title: text.title }), ...(text.description === undefined ? {} : { description: text.description }), updatedAt: new Date(Date.parse(entry.ticket.updatedAt ?? EPOCH) + 1000).toISOString() };
+      entry.ticket = { ...entry.ticket, ...(text.title !== undefined && { title: text.title }), ...(text.description !== undefined && { description: text.description }), updatedAt: new Date(Date.parse(entry.ticket.updatedAt ?? EPOCH) + 1000).toISOString() };
     },
   };
 }

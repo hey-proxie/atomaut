@@ -5,12 +5,12 @@
  * the counters as last read. Everything is in memory, so a restarted board starts with no minute.
  */
 import type { SetAside } from "../host-pressure/state.types.ts";
+import type { LoopReading } from "../instance-health/loop-delay.types.ts";
+import type { BoardLoadView, LoadMinute, OwnStall } from "./board-load.types.ts";
 import { causedBy, ShareWindow } from "./share.ts";
 import type { BoardShare, OwnResource } from "./share.types.ts";
 import { readUsage } from "./usage.ts";
-import type { BoardLoadView, LoadMinute, OwnStall } from "./board-load.types.ts";
 import type { Usage, UsageSeams } from "./usage.types.ts";
-import type { LoopReading } from "../instance-health/loop-delay.types.ts";
 
 /** How many whole minutes are kept: those the limits are judged over (`signals.ts`). */
 export const KEPT_MINUTES = 5;

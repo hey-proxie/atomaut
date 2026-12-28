@@ -1,14 +1,15 @@
 /**
  * THE CONTRACT of the settings row's stand-in git: its three reads, run against real git and against `memorySettingsGit`; and that real git reads no hook's `GIT_DIR`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
-import { memorySettingsGit } from "./settings-git-memory.test.support.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import type { GitDirectoryBody } from "./settings-git.e2e.test.types.ts";
+import { memorySettingsGit } from "./settings-git-memory.test.support.ts";
 import type { SettingsState } from "./settings-git-memory.test.support.types.ts";
 import { realGit, uncommittedSettingsChecks } from "./settings-uncommitted.ts";
 import type { GitRead } from "./settings-uncommitted.types.ts";

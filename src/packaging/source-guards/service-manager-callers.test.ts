@@ -1,11 +1,12 @@
 /** HEY-373: every module that changes a service asks the one refusal before it starts the manager. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { resetFailedUnits } from "../../crash-recover-program.ts";
-import { REBOOT_ARGV, realRun } from "../../host-kernel-program.ts";
+import { realRun,REBOOT_ARGV } from "../../host-kernel-program.ts";
 import { defaultSystemctl } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { defaultRun, runWithin } from "../../install/service/command-runs.ts";
 import { runShown } from "../../monitoring/install-program.ts";
@@ -107,5 +108,5 @@ test("the monitoring runners start any other program as before, and the refresh'
 test("the service commands' own runner refuses in this process's environment", () => {
   const commandArguments = ["--user", "stop", NO_SUCH_UNIT];
   assert.match(defaultRun("systemctl", commandArguments).stderr, /HEY-373/);
-  assert.match(runWithin("systemctl", commandArguments, 1_000).stderr, /HEY-373/);
+  assert.match(runWithin("systemctl", commandArguments, 1000).stderr, /HEY-373/);
 });

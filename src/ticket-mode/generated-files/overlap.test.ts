@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { claimOf, heldClaims, holderClaimOf, overlapWait } from "../board-view/overlap-hold.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";

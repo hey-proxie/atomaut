@@ -1,13 +1,14 @@
 /**
  * The host file is set FIRST, and the tool is imported AFTER it by the dynamic imports below: a keyed name is a member of a spare family only for a key the project declares (`familyMember`).
  */
-import { test, after } from "node:test";
-import type { DeclarationFile } from "../../index.types.ts";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after,test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import type { DeclarationFile } from "../../index.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-teardown-keyed-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

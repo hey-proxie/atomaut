@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { snapshotsHolding, snapshotsOf } from "../pulls/pull-snapshot-fixture.ts";
 import { readReplies } from "./replies.ts";
 import type { ReplyNodeOptions } from "./replies.types.ts";

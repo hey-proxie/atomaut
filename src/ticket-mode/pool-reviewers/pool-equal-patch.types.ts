@@ -1,6 +1,6 @@
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import type { Carried } from "../reviewer-port/reviewer-memory-file.types.ts";
+import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 
 /**
  * What a pool remembers while it runs, by `url@head`: the heads the code host said have no approval at an equal patch (a head's patch never changes, so that answer holds), when a read last could not answer (asked again only after

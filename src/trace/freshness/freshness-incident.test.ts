@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
-import { advance, checkAndRaise, episodeFileFor, hostEffects, incidentComment, INCIDENT_CLASS, INCIDENT_ROW, incidentOrder, ingestThenCheck, NO_EPISODE, OWED_AFTER_MS, transcriptRoots } from "./freshness-program.ts";
-import { freshnessRun, PUT_OFF_GRACE_MS, putOffFileFor } from "./freshness-run.ts";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { MINUTE, NOW, turn, writeStore, message, setMtime, home } from "./freshness-fixture.ts";
 import type { Effects } from "../freshness.types.ts";
+import { home,message, MINUTE, NOW, setMtime, turn, writeStore } from "./freshness-fixture.ts";
 import type { RefusedEffects, SentEffects } from "./freshness-incident.types.ts";
+import { advance, checkAndRaise, episodeFileFor, hostEffects, INCIDENT_CLASS, INCIDENT_ROW, incidentComment, incidentOrder, ingestThenCheck, NO_EPISODE, OWED_AFTER_MS, transcriptRoots } from "./freshness-program.ts";
+import { freshnessRun, PUT_OFF_GRACE_MS, putOffFileFor } from "./freshness-run.ts";
 
 afterEach(() => forgetActivation());
 

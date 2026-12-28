@@ -6,16 +6,17 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { queueFileOf } from "../src/install/instance-queue.ts";
-import { askHeadless } from "../src/ticket-mode/readiness/headless-claude.ts";
-import { readOutcomes, outcomesPath } from "../src/ticket-mode/outcomes/outcome-record.ts";
+import { realExecAsync } from "../src/plugins/real-seams.ts";
+import { tokensOfResult } from "../src/run-eval/worker.ts";
+import { outcomesPath,readOutcomes } from "../src/ticket-mode/outcomes/outcome-record.ts";
 import { readQueueAt } from "../src/ticket-mode/queue-store/read.ts";
+import { askHeadless } from "../src/ticket-mode/readiness/headless-claude.ts";
 import { answerOf, READINESS_BOUNDS, readinessPrompt } from "../src/ticket-mode/readiness/readiness.ts";
 import { checkPaths, historiesOf, linkOf, pickSet, publicResultOf, verdictOf } from "../src/ticket-mode/readiness/readiness-check.ts";
 import type { CheckedResult, CheckResult } from "../src/ticket-mode/readiness/readiness-check.types.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
-import { realExecAsync } from "../src/plugins/real-seams.ts";
-import { tokensOfResult } from "../src/run-eval/worker.ts";
 import type { CheckedTicket, SetTicket } from "./check-readiness.types.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));

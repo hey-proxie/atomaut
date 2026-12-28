@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ATTACH_TRIES, ATTACH_WAITS_MS, isTransient } from "./attach-retry.ts";
 
 /** An error whose name is `name`, with `message`. */
@@ -52,6 +53,6 @@ test("a refusal is not transient: a 4xx, a GraphQL error on a 200, an error with
 
 test("four tries in all, waiting 5 seconds, 30 seconds and 2 minutes between them", () => {
   assert.equal(ATTACH_TRIES, 4);
-  assert.deepEqual(ATTACH_WAITS_MS, [5_000, 30_000, 120_000]);
+  assert.deepEqual(ATTACH_WAITS_MS, [5000, 30_000, 120_000]);
   assert.equal(ATTACH_WAITS_MS.length, ATTACH_TRIES - 1, "a wait after every try but the last");
 });

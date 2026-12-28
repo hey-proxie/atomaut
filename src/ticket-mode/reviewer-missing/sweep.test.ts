@@ -1,18 +1,19 @@
 /** HEY-66: a reviewer that is on in settings and not in the pool is logged, listed and shown until it is mended, never silent. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
-import { newPoolContext } from "../pool/pool-context.ts";
-import { claimWarningOf } from "../pool-reviewers/pool-reviewers.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { endReviewHolds } from "../merge-holds/review.ts";
 import { readHolds, writeHolds } from "../merge-holds/store.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import { syncReviewerMissing } from "./sweep.ts";
+import { claimWarningOf } from "../pool-reviewers/pool-reviewers.ts";
 import type { GateLook } from "./missing.types.ts";
 import type { Act, Case } from "./sweep.test.types.ts";
+import { syncReviewerMissing } from "./sweep.ts";
 
 const MINUTE = 60_000;
 const NONE_LOADED = "reviewer on, but none loaded: restart the board";

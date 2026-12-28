@@ -1,6 +1,7 @@
 /** Test support: the release fixtures of the changelog tests, and the reading of a CHANGELOG.md a release wrote. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
 import type { PackageNameManifest } from "./changelog-reading-fixture.types.ts";
 
 export const REPO = fileURLToPath(new URL("../../../", import.meta.url));

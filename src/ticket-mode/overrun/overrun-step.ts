@@ -5,12 +5,12 @@
  * ONE RERUN PER HEAD, WHATEVER IT WAS FOR. A head the board already reran at, for a red check or for an overrun, gets no other: a check that then runs too long is stopped and goes to the pull request's worker. The record of the head says so (`RerunRecord.overrun`),
  * so it holds over a restart of the board.
  */
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { FailingCheck, PullFeedback, RunningCheck } from "../../plugins/contracts/code-host.ts";
 import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-rerun-record.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { checkNames, type CheckStep, MAX_REFUSALS, runIdOf, shortHead } from "../pr-state-machine/pr-state-machine.ts";
-import type { OverrunHead, OverrunFound, StopRead, StopStep } from "./overrun-step.types.ts";
+import type { OverrunFound, OverrunHead, StopRead, StopStep } from "./overrun-step.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -66,7 +66,7 @@ export function overrunFound(known: CheckHead | undefined, found: OverrunFound):
   }
   const before: RerunRecord = withoutKeys(known.rerun ?? bareRerun(now), "passed");
   const first = before.overrun?.checks;
-  return { head, step: "rerun", rerun: { ...before, overrun: { stage: "stopping", checks: overdue, final: true, ...(first === undefined ? {} : { first }), ...holdOf(known, head) } } };
+  return { head, step: "rerun", rerun: { ...before, overrun: { stage: "stopping", checks: overdue, final: true, ...(first !== undefined && { first }), ...holdOf(known, head) } } };
 }
 
 /** The hold on checks red elsewhere that `known` is at `head`, or that an overrun there already set aside, as a part of an overrun's record. PURE. */
@@ -166,7 +166,7 @@ export const isUnsettled = (held: OverrunHead): boolean => held.rerun.passed !==
 export function withoutHold(known: CheckHead): CheckHead {
   const { head, rerun } = known;
   const hasRerunDetail = rerun !== undefined && (rerun.overrun !== undefined || rerun.candidates.length > 0);
-  return { head, step: "rerun", ...(hasRerunDetail ? { rerun } : {}) };
+  return { head, step: "rerun", ...(hasRerunDetail && { rerun }) };
 }
 
 /** The record of the round that asks the worker about the check of `held`: it has no note, since the card shows the round. PURE. */

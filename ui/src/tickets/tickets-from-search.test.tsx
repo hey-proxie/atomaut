@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { OTHER, VIEWER, queueingConfig, standFetch, ticket } from "../../test/fixtures.ts";
+
+import { OTHER, queueingConfig, standFetch, ticket,VIEWER } from "../../test/fixtures.ts";
 import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { A11_312, palette, searchFor, searching, standOf } from "../search/search-harness.tsx";
 import { HANDOFF_MEMORY, NOT_A_HANDOFF } from "../search/search-memory.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
-import { TicketsPage } from "./TicketsPage.tsx";
 import { bar, keysShown, textOf } from "./tickets-harness.tsx";
+import { TicketsPage } from "./TicketsPage.tsx";
 
 const FLEET = [ticket({ key: "A11-40", project: "screenreader-fleet" }), ticket({ key: "A11-41", project: "screenreader-fleet", assignee: OTHER })];
 const AGENT_ORG = [A11_312, ticket({ key: "A11-300", project: "agent-org", assignee: VIEWER })];

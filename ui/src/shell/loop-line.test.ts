@@ -1,6 +1,6 @@
-import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.types.ts";
-import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.types.ts";
 import { delayText } from "../../../src/ticket-mode/board-load/words.ts";
+import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.types.ts";
+import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.types.ts";
 import { ageText, figureDetails, loopLine, WARN_MS } from "./loop-line.ts";
 
 const reading = (p99Ms: number, p50Ms = 1, maxMs = p99Ms): LoopReading => ({ p50Ms, p99Ms, maxMs, windowMs: 60_000, sinceStartMaxMs: maxMs, at: 1_761_400_000_000 });
@@ -12,7 +12,7 @@ describe("delayText", () => {
     expect(delayText(999.4)).toBe("999 ms");
     expect(delayText(999.6)).toBe("1.0 s");
     expect(delayText(1000)).toBe("1.0 s");
-    expect(delayText(4_213)).toBe("4.2 s");
+    expect(delayText(4213)).toBe("4.2 s");
   });
 });
 
@@ -27,7 +27,7 @@ describe("loopLine", () => {
   });
 
   it("shows the request thread's p99 when the instance has one, and lists every reading in the tooltip", () => {
-    const line = loopLine({ requests: reading(4, 1, 9), board: reading(2_013, 0, 6_680), page: reading(1, 0, 3) });
+    const line = loopLine({ requests: reading(4, 1, 9), board: reading(2013, 0, 6680), page: reading(1, 0, 3) });
     expect(line?.text).toBe("Loop p99 4 ms");
     expect(line?.warn).toBe(false);
     expect(line?.title).toBe("Requests p50 1 ms / p99 4 ms / max 9 ms, Board p50 0 ms / p99 2.0 s / max 6.7 s, Page p50 0 ms / p99 1 ms / max 3 ms");
@@ -36,7 +36,7 @@ describe("loopLine", () => {
   it(`warns from ${WARN_MS} ms, and says what is holding the board`, () => {
     expect(loopLine({ board: reading(WARN_MS - 1) })?.warn).toBe(false);
     expect(loopLine({ board: reading(WARN_MS) })).toMatchObject({ text: "Loop p99 100 ms: background work is holding the board", warn: true });
-    expect(loopLine({ board: reading(1_213) })?.text).toBe("Loop p99 1.2 s: background work is holding the board");
+    expect(loopLine({ board: reading(1213) })?.text).toBe("Loop p99 1.2 s: background work is holding the board");
   });
 });
 
@@ -44,15 +44,15 @@ const FIGURES: HealthFigures = {
   at: 1_761_400_000_000, uptimeMs: 7_200_000,
   loop: { lastMinute: { p50Ms: 1, p99Ms: 18 }, lastHour: { p50Ms: 2, p99Ms: 40 } },
   syncHolds: { lastHour: 3, holdMs: 100 },
-  calls: { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github: { calls: 1_000, failures: 0, failuresPer100: 0 }, herdr: { calls: 600, failures: 0, failuresPer100: 0 } },
-  outsideCalls: { calls: 2_000, failures: 2, failuresPer100: 0.1 },
+  calls: { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github: { calls: 1000, failures: 0, failuresPer100: 0 }, herdr: { calls: 600, failures: 0, failuresPer100: 0 } },
+  outsideCalls: { calls: 2000, failures: 2, failuresPer100: 0.1 },
   runs: { sinceLastStartMs: 180_000, startable: 2, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null },
-  fill: { sinceLastCompletedMs: 4_000, lastEarlyReturn: null, held: [] },
+  fill: { sinceLastCompletedMs: 4000, lastEarlyReturn: null, held: [] },
 };
 
 describe("ageText", () => {
   it("says seconds below a minute, whole minutes below an hour, and hours from an hour up", () => {
-    expect([ageText(4_000), ageText(59_400), ageText(180_000), ageText(3_540_000), ageText(5_400_000)]).toEqual(["4 s", "59 s", "3 min", "59 min", "1.5 h"]);
+    expect([ageText(4000), ageText(59_400), ageText(180_000), ageText(3_540_000), ageText(5_400_000)]).toEqual(["4 s", "59 s", "3 min", "59 min", "1.5 h"]);
   });
 });
 
@@ -66,7 +66,7 @@ describe("the figures under the loop line (A11-363)", () => {
   });
 
   it("says why the last fill pass returned early, and that nothing has started or filled yet", () => {
-    const stuck: HealthFigures = { ...FIGURES, runs: { ...FIGURES.runs, sinceLastStartMs: null, startable: 1 }, fill: { sinceLastCompletedMs: null, lastEarlyReturn: { reason: "a read of the tracker or the code host failed: fetch failed", agoMs: 3_000 }, held: [] } };
+    const stuck: HealthFigures = { ...FIGURES, runs: { ...FIGURES.runs, sinceLastStartMs: null, startable: 1 }, fill: { sinceLastCompletedMs: null, lastEarlyReturn: { reason: "a read of the tracker or the code host failed: fetch failed", agoMs: 3000 }, held: [] } };
     expect(figureDetails(stuck)[2]).toBe("Last run start never; 1 startable run, 1 free slot; last fill not yet; its last pass returned early: a read of the tracker or the code host failed: fetch failed");
   });
 

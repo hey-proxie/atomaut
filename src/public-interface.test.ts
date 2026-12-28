@@ -13,12 +13,12 @@
  * To add a name to the interface, add it to the lists below AND to `package.json`: the test refuses either alone.
  * The Node-resolution test uses `createRequire`, not `import.meta.resolve`, because rstest replaces the latter with an object that has no `resolve`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync,mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { createRequire } from "node:module";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import ts from "typescript";

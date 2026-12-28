@@ -3,19 +3,21 @@
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
 import "./declared-project.test.support.ts";
-import { afterEach, test } from "node:test";
+
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { bareKeyedRegionReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { filedByLine } from "../../row-claim-program.ts";
+import { bareKeyedRegionReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { appendFiledBy, bodyFromArgv, fileRefusalReason, sessionFromArgv, withFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
 import { boardingFor, issueNumberFromUrl, laneLabelsFor, unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals.ts";
-import { filedByLine } from "../../row-claim-program.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE } from "./row-file-fixture.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { BodyFileStep } from "./row-file.types.ts";
+import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 

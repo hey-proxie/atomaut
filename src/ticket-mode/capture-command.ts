@@ -4,31 +4,33 @@
  */
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { constants, tmpdir } from "node:os";
 import { createConnection, createServer } from "node:net";
+import { constants, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { parseArgs } from "node:util";
 import type { Readable } from "node:stream";
-import { chromium } from "playwright-core";
+import { parseArgs } from "node:util";
+
 import type { Browser } from "playwright-core";
+import { chromium } from "playwright-core";
+
+import { TOOL_ROOT } from "../install/paths.ts";
+import { chromiumProblems, chromiumReport } from "../install/programs/chromium.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { stopChild } from "../lib/processes/stop-child.ts";
-import { chromiumProblems, chromiumReport } from "../install/programs/chromium.ts";
-import { TOOL_ROOT } from "../install/paths.ts";
+import type { CaptureArguments, CaptureDependencies, CaptureRequest, DirectoryTest, PackageManifest, PortWait, ReadText, RemovesExitCleanup, Running, SessionCookie, Shot, StartedBoard, Throwaway, ThrowawayFacts } from "./capture-command.types.ts";
+import { pairingCode } from "./pair-command.ts";
 import { saveQueue } from "./queue-store/queue.ts";
 import { readQueueAt } from "./queue-store/read.ts";
-import { pairingCode } from "./pair-command.ts";
-import { buildCandidates, findBuild } from "./ui-server/ui-build.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
-import { CaptureRefusal, DEFAULT_SIZE, HERDR_STUB, captureHost, captureName, parseRoute, parseSize, READY_SELECTOR, routeAddress } from "./ui-server/capture.ts";
-import type { CaptureArguments, CaptureDependencies, CaptureRequest, DirectoryTest, PackageManifest, PortWait, ReadText, RemovesExitCleanup, Running, SessionCookie, Shot, StartedBoard, Throwaway, ThrowawayFacts } from "./capture-command.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
+import { captureHost, captureName, CaptureRefusal, DEFAULT_SIZE, HERDR_STUB, parseRoute, parseSize, READY_SELECTOR, routeAddress } from "./ui-server/capture.ts";
+import { buildCandidates, findBuild } from "./ui-server/ui-build.ts";
 
 /** How long each child may take to answer on its port before the capture is refused, with what it printed. */
 const START_MS = 30_000;
 const POLL_MS = 100;
 /** How long a child may take to stop after its SIGTERM before it is killed. */
-const STOP_MS = 5_000;
+const STOP_MS = 5000;
 
 /** The Linear key the throwaway tracker reads: a placeholder, never a real key. */
 const PLACEHOLDER_KEY = "capture-placeholder\n";

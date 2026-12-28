@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue, remove, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, type Queue, remove, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReservations } from "../queue/queue-reserve.ts";
-import { logOf, markQueuedBy } from "../queue/run-log.ts";
 import { finish, markRunning, markStarting, recordPaths, recordPathsFailure, resumeQueue } from "../queue/queue-transitions.ts";
+import { logOf, markQueuedBy } from "../queue/run-log.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { IdleFillLedger } from "./ledger.types.ts";
-import { idleFillSweep, IDLE_FILL_ORIGIN } from "./sweep.ts";
+import { IDLE_FILL_ORIGIN,idleFillSweep } from "./sweep.ts";
 import type { IdleFillDependencies, TrackerListing, WorldOptions } from "./sweep.types.ts";
 
 const MINUTE = 60_000;

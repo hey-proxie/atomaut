@@ -1,18 +1,20 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { BrowserContext, Page, Request } from "playwright-core";
-import { serveInstance } from "../instance-routes.ts";
-import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { BOARD_FILES, modelsConfig, routeSettings, standOf as settingsOf, viewOf } from "../settings/settings-stand.ts";
-import { answerOf, pluginsSettings, routePlugins, standOf as pluginsOf } from "../plugins/plugins-stand.ts";
+
 import { HERE, PERSONAL, ticket } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
-import {
-  DELIVERY_KEY, DELIVERY_NOTES, detailOn, DONE_KEY, EVIDENCE, LONG_LINE, machineStand, machineView, notesStand, PROPOSING_KEY, proposing, QUEUED_KEY, queuedChanged, runsNoticesStand, TALKING_KEY, ticketsStand, WAITING_KEY,
-} from "./parity-stand.ts";
+import { serveInstance } from "../instance-routes.ts";
+import { answerOf, pluginsSettings, routePlugins, standOf as pluginsOf } from "../plugins/plugins-stand.ts";
+import { overflowProblem, SCREENS } from "../screenshots.ts";
+import { BOARD_FILES, modelsConfig, routeSettings, standOf as settingsOf, viewOf } from "../settings/settings-stand.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
 import type { Open, Scene } from "./parity.page.types.ts";
+import {
+  DELIVERY_KEY, DELIVERY_NOTES, detailOn, DONE_KEY, EVIDENCE, LONG_LINE, machineStand, machineView, notesStand, proposing, PROPOSING_KEY, QUEUED_KEY, queuedChanged, runsNoticesStand, TALKING_KEY, ticketsStand, WAITING_KEY,
+} from "./parity-stand.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

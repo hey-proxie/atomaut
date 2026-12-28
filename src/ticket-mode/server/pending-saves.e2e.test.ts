@@ -7,9 +7,10 @@ import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
-const STOPPED = fileURLToPath(new URL("./pending-saves.test.support.ts", import.meta.url));
+const STOPPED = fileURLToPath(new URL("pending-saves.test.support.ts", import.meta.url));
 const WRITER = new URL("../../lib/state-files/kept-writes.ts", import.meta.url).href;
 /** More than a pipe holds, so a write into one that is not read on stops half way. */
 const BIG = 1024 * 1024;

@@ -1,8 +1,8 @@
 // @ts-check
+import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
 import type { SinceRead } from "../../contracts/code-host-rows.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
-import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
-import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import type { FakeForeignPull, FakeHealth, HealthOperations, HeldRepositoryContents, HostWithRowReads, NodeList, NodesConnection } from "./code-host-health.types.ts";
 
@@ -190,7 +190,7 @@ function nodesOfWindow(world: FakeRowsWorld, ask: SinceRead): any[] {
 
 function rowNode(row: FakeRow) {
   return { number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, updatedAt: row.updatedAt ?? row.closedAt ?? row.createdAt, closedAt: row.closedAt,
-    labels: labelsOf(row.labels), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, comments: { nodes: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, ...(c.author === undefined ? {} : { author: { login: c.author } }) })) } };
+    labels: labelsOf(row.labels), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, comments: { nodes: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, ...(c.author !== undefined && { author: { login: c.author } }) })) } };
 }
 
 function pullNode(pull: FakeForeignPull) {

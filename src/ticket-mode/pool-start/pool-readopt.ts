@@ -1,28 +1,28 @@
 // @ts-check
 
-import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
+import { type ListedAgent,readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
 import { publishBoardFigures } from "../board-figures/publish.ts";
-import { publishSuiteSlotFigures } from "../suite-slot-figures/publish.ts";
+import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
-import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "../pool/pool-state.ts";
-import { takeTicket } from "./pool-start.ts";
-import type { AgentLookup, CrashedRunReadopt, LiveRunReconcile, PaneSeat, Seated, WriterReconcile } from "./pool-readopt.types.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { isLive, type Entry, type Phase, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { markPublishRunning, unpark } from "../queue/queue-transitions.ts";
-import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, isAgentNotOpened } from "../queue/queue-readopt.ts";
-import type { AdoptedPane } from "../queue/queue-readopt.types.ts";
-import type { KeyedQueueChange } from "../pool/pool-state.types.ts";
-import { joined, markWriterRunning, writerEnded } from "../queue-store/queue.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "../pool/pool-state.ts";
+import type { KeyedQueueChange } from "../pool/pool-state.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
+import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
+import { type Entry, isLive, type Phase, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { adoptCrashed, adoptStarting, isAgentNotOpened,loseInRestart, requeueStarting } from "../queue/queue-readopt.ts";
+import type { AdoptedPane } from "../queue/queue-readopt.types.ts";
+import { markPublishRunning, unpark } from "../queue/queue-transitions.ts";
+import { joined, markWriterRunning, writerEnded } from "../queue-store/queue.ts";
 import { capPane, raisePanes } from "../run-scope/cap-pane.ts";
-import { runUnitName } from "../run-scope/scope.ts";
 import { endLeftProcesses } from "../run-scope/end-left-processes.ts";
 import { endLeftScopes } from "../run-scope/end-left-scopes.ts";
+import { runUnitName } from "../run-scope/scope.ts";
+import { publishSuiteSlotFigures } from "../suite-slot-figures/publish.ts";
 import { keepTicketProcesses } from "../ticket-process/pass.ts";
-import { underWay } from "../pool/work-under-way.ts";
+import type { AgentLookup, CrashedRunReadopt, LiveRunReconcile, PaneSeat, Seated, WriterReconcile } from "./pool-readopt.types.ts";
+import { takeTicket } from "./pool-start.ts";
 
 /** Why a publish run or a new-ticket run herdr no longer has is failed. */
 const RESTARTED = "the pool restarted while it was running";

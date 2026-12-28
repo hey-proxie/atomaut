@@ -1,9 +1,9 @@
 /** The ports a machine listens on: the instance's and the page's loopback ports, and the tailnet ports an exposure serves on. */
+import { resolveKnownProviders } from "../providers/providers.ts";
 import type { BlockReport, Setting } from "../providers/setting-reads.types.ts";
+import type { PortPair } from "./ports.types.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { isObject, positiveInteger, settingOf } from "./value-readers.ts";
-import type { PortPair } from "./ports.types.ts";
-import { resolveKnownProviders } from "../providers/providers.ts";
 
 const HIGHEST_PORT = 65_535;
 const SERVE_PORTS_SHAPE = "must be { \"ui\": <port>, \"terminal\": <port> }, each optional, each a port from 1 to 65535";

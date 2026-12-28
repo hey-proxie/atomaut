@@ -23,11 +23,13 @@
  * FULL sha (a tag or branch would let a push to toolchain change what is released here), and the inputs: `kind: tag`, the gate this repository's required check is named,
  * and the pnpm version a repository with no `packageManager` has to name, with no `changesets-version` beside it: that input repeats a version the lockfile holds (HEY-536). Each property is ALSO run on a copy with exactly that thing broken.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import { withFieldAt, withoutFieldAt } from "../fixtures/document-edits.ts";
 import type { Job, LockfileMutation, PackageJson, Workflow, WorkflowCheck, WorkflowEdit } from "./release-tag-on-merge.types.ts";
 

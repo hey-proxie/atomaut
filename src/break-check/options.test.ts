@@ -1,6 +1,7 @@
 /** HEY-439: what break-check is asked, and what it refuses */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { optionsOf } from "./options.ts";
 
 const minutesOf = (argv: readonly string[]): number | null => {

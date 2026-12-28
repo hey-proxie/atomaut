@@ -4,12 +4,13 @@
  * The claim never says "no false positives": that phrase is about the web, and what was measured is a corpus.
  * Only the latest gate entry is checked, the one reported() picks as current: older entries are archival and predate this rule.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync,readFileSync } from "node:fs";
 import path from "node:path";
+import { test } from "node:test";
+
+import { citedMeasurementRecords,CLAIM_FILES, claimBlockIn, figuresIn, readProjectFile, recordedGateOutput, REPO, SKIP_FIXTURE } from "./claim-fixture.ts";
 import type { UnsourcedFiguresOptions } from "./public-claim.types.ts";
-import { REPO, CLAIM_FILES, claimBlockIn, figuresIn, SKIP_FIXTURE, recordedGateOutput, readProjectFile, citedMeasurementRecords } from "./claim-fixture.ts";
 
 /**
  * The figures of `block` that no gate output and no record the block cites holds.

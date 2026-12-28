@@ -2,10 +2,10 @@
 /**
  * The merge queue's newest removal of a run's pull request, looked at before the queue's machine counts it (HEY-545): one for jobs GitHub could not start is answered here, put back with no round and no rerun, and a second time only named.
  */
-import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { timeOf } from "../../lib/values/time-of.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
@@ -50,7 +50,7 @@ async function returned(context: PoolContext, found: RunRemoval, kept: QueueRetu
   const { url, read, head, known, note } = found;
   const atHead = known?.head === head ? known : undefined;
   const barred = note ?? (atHead?.step === "held" ? "it is held from the arm bot" : undefined);
-  const outcome = await returnToQueue({ context, url, read, entry: kept, lead: `${found.entry.ticket.key}:`, ...(barred === undefined ? {} : { barred }) });
+  const outcome = await returnToQueue({ context, url, read, entry: kept, lead: `${found.entry.ticket.key}:`, ...(barred !== undefined && { barred }) });
   return returnedRecord(head, atHead, stillOut(context, read, outcome));
 }
 

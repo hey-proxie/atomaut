@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { onboard } from "../onboard.ts";
-import { trimmed, KEY, options, hostOf, onboardWorld } from "./onboard-world-fixture.ts";
 import type { KeySource } from "./linear-key-and-mcp.types.ts";
+import { hostOf, KEY, onboardWorld,options, trimmed } from "./onboard-world-fixture.ts";
 
 test("a Linear key flag replaces the key the host file holds, as it always has; without a flag the host file's key is kept", async () => {
   const { deps: onboardDependencies, home, repo, stored } = onboardWorld();

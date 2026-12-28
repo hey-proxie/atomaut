@@ -5,7 +5,7 @@ export type Drill = ReturnType<typeof runDrill>;
 /** A worker template block of the README's first messages: one text shared by several worker names. */
 export type WorkerBlock = { kind: "worker"; names: string[]; text: string };
 /** A first-message block of the README: one agent's own text, or the shared worker template. */
-export type Block = { kind: "single"; agent: string; text: string } | WorkerBlock;
+export type Block = WorkerBlock | { kind: "single"; agent: string; text: string };
 /** Reads a `--flag=value` option from the command line, or `undefined` when it is absent. */
 export type FlagReader = (name: string) => string | undefined;
 /** One line of the memory index: a memory's title and the hook that says what it is for. */

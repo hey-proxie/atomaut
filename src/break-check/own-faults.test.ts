@@ -1,6 +1,7 @@
 /** HEY-489: the worker's own faults are checked as a whole, and every wrong entry is named */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { CheckoutFacts, Fault } from "./index.types.ts";
 import { ownFaultsOf } from "./own-faults.ts";
 

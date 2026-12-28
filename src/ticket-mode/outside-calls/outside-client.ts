@@ -1,11 +1,12 @@
 // @ts-check
 import { basename } from "node:path";
+
 import { watchCall } from "../accepted-writes/scope.ts";
-import { boardWrites } from "./person-writes.ts";
 import { callOutcomes } from "./call-outcomes.ts";
-import { githubOutages, readRefusalWords, writeRefusalWords } from "./outage-lines.ts";
 import type { CallLedger } from "./call-outcomes.types.ts";
-import type { FailureKind, ProgramExit, OutsideService, CallOptions, OutsideClient, OutsideClientDependencies, Breaker, Outage, Tried, CallEnvironment, FirstFailure, Round, AttemptState, CallRequest, AttemptedTo, AttemptFunction, Settled, AttemptTold, OnceRequest, ErrorCause, ErrorFields, ExitFields, Admission, RetryDecision, BreakerSettings, AdmissionCheck, Clock, BreakerOf, OutageOf } from "./outside-client.types.ts";
+import { githubOutages, readRefusalWords, writeRefusalWords } from "./outage-lines.ts";
+import type { Admission, AdmissionCheck, AttemptedTo, AttemptFunction, AttemptState, AttemptTold, Breaker, BreakerOf, BreakerSettings, CallEnvironment, CallOptions, CallRequest, Clock, ErrorCause, ErrorFields, ExitFields, FailureKind, FirstFailure, OnceRequest, Outage, OutageOf,OutsideClient, OutsideClientDependencies, OutsideService, ProgramExit, RetryDecision, Round, Settled, Tried } from "./outside-client.types.ts";
+import { boardWrites } from "./person-writes.ts";
 import { trackerCall } from "./tracker-wait.ts";
 
 const NETWORK_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
@@ -121,12 +122,12 @@ const SERVICE_NAMES: Readonly<Record<OutsideService, string>> = { linear: "Linea
  */
 export const ATTEMPT_MS: Readonly<Record<OutsideService, number>> = { linear: 10_000, github: 30_000, herdr: 30_000 };
 /** The waits before the first, second and third retry of a failed call, in ms: a call is made at most four times. */
-export const RETRY_WAITS_MS: readonly number[] = [200, 800, 2_000];
+export const RETRY_WAITS_MS: readonly number[] = [200, 800, 2000];
 /** How many failed attempts in a row open a service's breaker. */
 export const BREAKER_FAILURES = 10;
 /** How long an open breaker refuses calls before it lets one through to see whether the service is back, in ms. */
 export const BREAKER_OPEN_MS = 30_000;
-const MS_PER_SECOND = 1_000;
+const MS_PER_SECOND = 1000;
 
 /**
  * How long an outage of a service counts as one failed call in the call figure, in ms (A11-345). A call that fails while an outage that another call began is younger than this is the same outage, and is only

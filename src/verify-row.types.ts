@@ -34,10 +34,7 @@ export type VerifyEffects = {
 export type VerifyFailure = { kind: "failed"; reason: string };
 /** What the verify-row act ended with. */
 export type VerifyOutcome =
-  | { kind: "none"; declined?: DeclinedItem[] }
-  | { kind: "already"; number: number }
-  | { kind: "filed"; number: number; plan: VerifyPlan; problems: string[]; declined?: DeclinedItem[] }
-  | VerifyFailure;
+  VerifyFailure | { kind: "none"; declined?: DeclinedItem[] } | { kind: "already"; number: number } | { kind: "filed"; number: number; plan: VerifyPlan; problems: string[]; declined?: DeclinedItem[] };
 /** The pull request that merged a build, and when. */
 export type MergeContext = { pr: string; mergedAt: string; };
 /** The merge a reading is planned from, and the instant its items are read at, the merge's by default. */
@@ -49,9 +46,9 @@ export type StampedWait = { stamp: string; placed: boolean; };
 /** The declined items a close reports with its outcome, when there are any. */
 export type DeclinedSaid = { declined?: DeclinedItem[] };
 /** The verify row already filed for the build (`existing`, `null` for none), or the failed read. */
-export type FindExistingResult = { existing: number | null } | VerifyFailure;
+export type FindExistingResult = VerifyFailure | { existing: number | null };
 /** The verify row created, or the failed create. */
-export type CreateResult = { child: number } | VerifyFailure;
+export type CreateResult = VerifyFailure | { child: number };
 /** The instant of a value, in milliseconds, for comparing values by when they happened. */
 export type TimeOf<T> = (value: T) => number;
 /** One step of linking a new verify row; a string names what refused it. */

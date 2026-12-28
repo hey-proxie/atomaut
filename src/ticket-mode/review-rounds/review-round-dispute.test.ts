@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reasonOf } from "../board-view/run-reason.ts";
+import { test } from "node:test";
+
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { reviewBriefText } from "../worker-files/worker-files.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import { reviewBriefText } from "../worker-files/worker-files.ts";
 
 const PR = "https://github.com/a11ign/control/pull/132";
 const ticket = { key: "A11-203", title: "Widen the token policy", description: "This step widens the policy by the chairman's decision on 2026-10-24.", url: "https://linear.app/x/issue/A11-203",

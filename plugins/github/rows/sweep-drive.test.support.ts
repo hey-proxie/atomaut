@@ -3,8 +3,8 @@
  * `src/pulls/auto-arm-sweep-process.test.support.ts` runs the same table as a process, so both ways of driving the sweep answer alike.
  */
 import { sweptFrom } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
-import type { GhAnswer, Heard, Restore, SaidOptions, StandInOptions, SweepHereOptions, SweepRecordOptions } from "./sweep-drive.test.support.types.ts";
 import type { GhCases, GhReply, Swept } from "../../../src/pulls/auto-arm-sweep-process.test.support.types.ts";
+import type { GhAnswer, Heard, Restore, SaidOptions, StandInOptions, SweepHereOptions, SweepRecordOptions } from "./sweep-drive.test.support.types.ts";
 
 export const printed = (text: string): GhReply => ({ out: `${text}\n` });
 

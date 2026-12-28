@@ -10,13 +10,14 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { servedRepositories } from "../workflow-startups/sweep.ts";
 import { announceReadings, readingKey } from "./announce.ts";
-import { parseReadingText, periodStart, READING_ARTIFACT, READING_FILE, READINGS_DIRECTORY, type Reading } from "./reading.ts";
+import { parseReadingText, periodStart, type Reading,READING_ARTIFACT, READING_FILE, READINGS_DIRECTORY } from "./reading.ts";
 import { loadReadings, recordReading, repeatedMisses, saveReadings } from "./state.ts";
 import type { ReadingsRecord } from "./state.types.ts";
 import type { CheckoutLoader, QueuedFile, ReadingFromOptions, ReadingReads, SayLine } from "./sweep.types.ts";

@@ -3,8 +3,9 @@
  */
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { areSessionsWorking, storeFreshness, transcriptRoots } from "./freshness-program.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { areSessionsWorking, storeFreshness, transcriptRoots } from "./freshness-program.ts";
 
 export const MINUTE = 60 * 1000;
 export const NOW = Date.parse("2026-10-10T12:00:00Z");
@@ -14,7 +15,7 @@ export const NOW = Date.parse("2026-10-10T12:00:00Z");
  * @param at the time of the turn, in milliseconds
  * @param transcript the transcript's key, when the turn has one
  */
-export const turn = (id: string, at: number, transcript?: string) => JSON.stringify({ id, kind: "turn", at, ...(transcript === undefined ? {} : { transcript }) });
+export const turn = (id: string, at: number, transcript?: string) => JSON.stringify({ id, kind: "turn", at, ...(transcript !== undefined && { transcript }) });
 export const other = (id: string, at: number) => JSON.stringify({ id, kind: "gh_call", at });
 export const writeStore = (path: string, lines: string[]) => writeFileSync(path, `${lines.join("\n")}\n`);
 /**
@@ -22,7 +23,7 @@ export const writeStore = (path: string, lines: string[]) => writeFileSync(path,
  * @param type whether the line is an assistant's or a user's
  * @param at the time the line was written, in milliseconds
  */
-export const message = (type: "assistant" | "user", at: number) => JSON.stringify({ type, timestamp: new Date(at).toISOString(), uuid: `u${at}`, message: { role: type, content: "x", ...(type === "assistant" ? { usage: { input_tokens: 1, output_tokens: 1 } } : {}) } });
+export const message = (type: "assistant" | "user", at: number) => JSON.stringify({ type, timestamp: new Date(at).toISOString(), uuid: `u${at}`, message: { role: type, content: "x", ...((type === "assistant") && { usage: { input_tokens: 1, output_tokens: 1 } }) } });
 /**
  * An attachment's timestamp is not a message's, so it does not make a session working.
  * @param at the time the attachment is stamped, in milliseconds

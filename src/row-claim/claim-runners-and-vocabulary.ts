@@ -2,11 +2,12 @@
  * The runners every claim step spawns (git and the code host CLI), and the labels, record words and limits that the claim reads and writes.
  */
 import { execFileSync } from "node:child_process";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
-import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
+import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import type { ProgramExec, ProgramRun } from "./claim-runners-and-vocabulary.types.ts";
 
 

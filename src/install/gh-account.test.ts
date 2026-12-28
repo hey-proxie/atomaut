@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { asAccount } from "./gh-account.ts";
 import type { ConfigDirectoryWork } from "./gh-account.types.ts";
 

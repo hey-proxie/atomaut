@@ -5,14 +5,15 @@
  * Moved from `src/packaging/cross-repository-red/cross-repository-red-refusal.test.ts` (A11-160, step 5). The sweep's DECISIONS are core's and its tests run on the fake code host; what these show is that the sweep
  * reaches `gh` THROUGH THE GITHUB PLUGIN: it reads the head's check runs, the leg's failed log and the trunk's runs and jobs as the plugin reads them, and posts or does not post the once-only comment.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { crossRepositoryRedMarker } from "../../../src/pulls/cross-repository-red.ts";
-import { FILES, LAB } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
+import { test } from "node:test";
+
+import { asProgram, inProcess } from "../../../src/lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../../src/lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../../src/lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { asProgram, inProcess } from "../../../src/lib/stand-ins/in-process-command.test.support.ts";
+import { FILES, LAB } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
 import { runSweep } from "../../../src/pulls/auto-arm-sweep-program.ts";
+import { crossRepositoryRedMarker } from "../../../src/pulls/cross-repository-red.ts";
 import { actionsOf, ghSays } from "./cross-repository-red-refusal.test.support.ts";
 import type { Lab81 } from "./cross-repository-red-refusal.test.support.types.ts";
 

@@ -12,19 +12,20 @@
  *   live smoke test caught those only as a red test with no attribution (#513's own incident), and the claim
  *   path itself refuses them loudly (`fetchLabels` never falls through to an empty list).
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchLabels, filedByLine } from "../../row-claim-program.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { fetchLabels, filedByLine } from "../../row-claim-program.ts";
 
 const REPO = "a11ign/a11ign";
 
 afterEach(() => forgetActivation());
 
 /** U+1F916, the robot face Claude Code's attribution line opens with: built from its code point so the recording keeps its bytes. */
-const ATTRIBUTION_ROBOT = String.fromCodePoint(0x1f916);
+const ATTRIBUTION_ROBOT = String.fromCodePoint(0x1_f9_16);
 
 /**
  * `gh`'s stdout, byte for byte, for the calls these tests made live (#55's REST answer is the plugin's test now: `plugins/github/rows/row-lifecycle/claim-ops.test.ts`) -- fetched 2026-09-13T20:21:41Z as

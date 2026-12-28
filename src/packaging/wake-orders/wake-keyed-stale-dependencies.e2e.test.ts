@@ -1,12 +1,14 @@
 /**
  * The cases of `wake-keyed-stale-dependencies.test.ts` that run a program: the old `mv` remedy, the default install's `pnpm`, and the printed remedy run by `sh`.
  */
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { delimiter, join } from "node:path";
 import { installDeclared, linkKeyedDependencies, printedCommands, scratchDirectory, stale } from "./wake-keyed-stale-dependencies.test.support.ts";
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { test } from "node:test";
+
 import type { SavedPath, ShimBody } from "./wake-keyed-stale-dependencies.types.ts";
 
 /**
@@ -73,7 +75,7 @@ test("(3c) the default install's failure is quoted from pnpm's own stderr", () =
   const { tree, clone } = stale();
   const shim = pnpmShim(" ERR_PNPM_NO_MATCHING_VERSION  nothing satisfies 9.0.0");
   const reason = String(withPath(shim.directory, () => linkKeyedDependencies({ path: tree, repoRoot: clone })));
-  assert.match(reason, /failed \(ERR_PNPM_NO_MATCHING_VERSION  nothing satisfies 9\.0\.0\)/);
+  assert.match(reason, /failed \(ERR_PNPM_NO_MATCHING_VERSION {2}nothing satisfies 9\.0\.0\)/);
 });
 
 test("(2) the printed remedy, RUN over a clone that already has a `node_modules`, puts every declared package at `<clone>/node_modules/<name>` and nests nothing", () => {

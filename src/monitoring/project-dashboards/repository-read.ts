@@ -52,7 +52,7 @@ function fileOf(repository: string, name: string, code: DashboardCode): FetchedF
  */
 export function readFile({ repository, path, branch }: DashboardFile, code: DashboardCode): FetchedFile {
   try {
-    return { text: code.rows.rawFileTextOf({ repo: repository, path, ...(branch === undefined ? {} : { ref: branch }), run: code.run }) };
+    return { text: code.rows.rawFileTextOf({ repo: repository, path, ...(branch !== undefined && { ref: branch }), run: code.run }) };
   } catch (error) {
     return { unreadable: oneLineOf(error) };
   }

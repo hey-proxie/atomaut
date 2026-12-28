@@ -155,7 +155,7 @@ function dropping(trimmed: Trimmed, list: TrimmableList, count: number): Trimmed
  */
 function omittedOf(list: TrimmableList, dropped: readonly unknown[]): OmittedList {
   const keys = list.keyOf === undefined ? [] : dropped.map(list.keyOf).filter((key): key is string => key !== undefined);
-  return { dropped: dropped.length, get: list.get(dropped), ...(keys.length === 0 ? {} : { keys }) };
+  return { dropped: dropped.length, get: list.get(dropped), ...(keys.length > 0 && { keys }) };
 }
 
 /** `items` split into what is kept, in its own order, and the first `count` to drop by `drop`. PURE. */

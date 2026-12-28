@@ -4,15 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { MessagingConfigRefusal, parseMessagingConfig } from "./config.ts";
-import { DEFAULT_CONFIG, createMessenger, planNotification, resolveConfig } from "./core.ts";
-import { EVENT_KINDS } from "./watch/event.ts";
-import { createFakeProvider } from "./providers/fake-provider.ts";
-import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { AUDIENCE, ConformanceError, runProviderConformance } from "./providers/provider-contract.ts";
-import { HOST_SOURCES } from "./watch-program.ts";
-import type { AudiencePolicy, OutgoingText, PlanOptions } from "./audience.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { AudiencePolicy, OutgoingText, PlanOptions } from "./audience.types.ts";
+import { MessagingConfigRefusal, parseMessagingConfig } from "./config.ts";
+import { createMessenger, DEFAULT_CONFIG, planNotification, resolveConfig } from "./core.ts";
+import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
+import { AUDIENCE, ConformanceError, runProviderConformance } from "./providers/provider-contract.ts";
+import { EVENT_KINDS } from "./watch/event.ts";
+import { HOST_SOURCES } from "./watch-program.ts";
 
 const START = Date.parse("2026-10-10T09:00:00Z");
 const EVERY_ASK_KIND = ["request"];

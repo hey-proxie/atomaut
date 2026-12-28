@@ -1,16 +1,18 @@
 /** HEY-340: an alert for a unit that its host's update removed, and that has not failed since, is no item of the board */
-import { after, test } from "node:test";
+import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { parseHostConfig } from "../../host/host-config.ts";
+import { removeUnaskedUnits } from "../../host-units/unit-removal.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
-import type { Alert } from "./grafana.types.ts";
 import { GONE_START, goneLinesFor } from "../units-down/gone-units.ts";
 import { removalPattern } from "../units-down/store.ts";
-import { removeUnaskedUnits } from "../../host-units/unit-removal.ts";
+import type { Alert } from "./grafana.types.ts";
 import { withoutRemovedUnits } from "./removed-units.ts";
 import type { ClosableServer, ListenPort, RemovalLine, SaidLine, StoreRows } from "./removed-units.types.ts";
 

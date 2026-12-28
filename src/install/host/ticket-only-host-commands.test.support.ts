@@ -1,6 +1,7 @@
 /** Test support: what the two `ticket-only-host-commands` test files share. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { EnvironmentWork } from "./ticket-only-host-commands.types.ts";
 

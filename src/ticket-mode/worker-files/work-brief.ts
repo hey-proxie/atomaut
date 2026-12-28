@@ -4,26 +4,26 @@
  * The work brief: the brief of a run that builds a ticket in its worktrees, opens its pull requests and writes the outcome file the board reads.
  */
 
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
-import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";
-import { lostText, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
-import { closedWorkText } from "../brief-text/closed-work-account.ts";
-import { lessonsText } from "../retro/lessons-brief.ts";
+import { BREAK_CHECK_RULE } from "../brief-text/break-check-rule.ts";
 import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
-import { ONE_CALL_LINE } from "../brief-text/one-call-line.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
-import { END_AT_PUSH } from "../hook/ci-wait.ts";
+import { lostText, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
+import { closedWorkText } from "../brief-text/closed-work-account.ts";
 import { EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
 import { LIVE_HOST_RULE } from "../brief-text/live-host-rule.ts";
-import { BREAK_CHECK_RULE } from "../brief-text/break-check-rule.ts";
+import { ONE_CALL_LINE } from "../brief-text/one-call-line.ts";
+import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";
+import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { localReviewStep } from "../pull-opening/local-review-record.ts";
+import { lessonsText } from "../retro/lessons-brief.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
-import { blockersText, continuesText, STACK_OPENED_AS_DRAFT, STACK_OPENED_READY, stackText, stepsText } from "./work-stack-sections.ts";
-import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
-import { DESIGN_CHECK_DECLINED, DESIGN_CHECK_DONE, DONE_CHECKED_OR_NEEDS_HUMAN, PLAN_DEVIATION, PROPOSE_EDIT, STEP_NOTES, WORKER_DECISIONS, WORKING_OR_NEEDS_HUMAN } from "./worker-brief-rules.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsText } from "./brief-sections.ts";
-import type { WorkBriefInputs, PlanState } from "./work-brief.types.ts";
+import type { PlanState,WorkBriefInputs } from "./work-brief.types.ts";
+import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
+import { blockersText, continuesText, STACK_OPENED_AS_DRAFT, STACK_OPENED_READY, stackText, stepsText } from "./work-stack-sections.ts";
+import { DESIGN_CHECK_DECLINED, DESIGN_CHECK_DONE, DONE_CHECKED_OR_NEEDS_HUMAN, PLAN_DEVIATION, PROPOSE_EDIT, STEP_NOTES, WORKER_DECISIONS, WORKING_OR_NEEDS_HUMAN } from "./worker-brief-rules.ts";
 
 
 /**

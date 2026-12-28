@@ -1,18 +1,19 @@
 /**
  * herdr refuses an agent name that is not `^[a-z][a-z0-9_-]{0,31}$`, so every `herdr agent` call passes its label through `herdrAgentName`, which these tests hold to that rule.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HERDR_AGENT_NAME, agentStartArguments, herdrAgentName } from "../../agents/herdr-agents.ts";
+
+import { agentStartArguments, HERDR_AGENT_NAME, herdrAgentName } from "../../agents/herdr-agents.ts";
 import { reviewerInstance, reviewerSeat, seatName } from "../../review/review-attribution.ts";
 import { herdrName } from "../../ticket-mode/pool/pool-herdr.ts";
-import assert from "node:assert/strict";
 
 const LONG_KEY = "announcement-emulator-with-a-very-long-repository-name";
 
 /** One name of every kind the board gives a herdr agent, built from inputs longer than any in use. */
 function longNames(): Record<string, string> {
   return {
-    reviewerSeat: reviewerSeat({ repoKey: LONG_KEY, number: 123456 }),
+    reviewerSeat: reviewerSeat({ repoKey: LONG_KEY, number: 123_456 }),
     reviewerSeatShortKey: reviewerSeat({ repoKey: "a", number: 7 }),
     reviewerPrimary: reviewerSeat({ repoKey: "", number: 7 }),
     worker: seatName("worker", LONG_KEY, 4096),

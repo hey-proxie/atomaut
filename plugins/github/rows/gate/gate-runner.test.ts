@@ -2,14 +2,15 @@
  * A11-160 (step 6): THE PROCESS THE WORK GATE'S EXECUTOR STARTS. The executor's policy (the memo, the budget, the line told when a call is cut) is core's and tested there; here is the process: `gh`, run to completion
  * or cut at a bound, aimed at a repository, with its stderr let through or captured, and several calls started at once. The first block runs it over an injected `exec`, the second over a stub `gh` that really sleeps.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { callerScript } from "../../../../src/gh-ledger/top-callers.ts";
 import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.ts";
 import { GhFailure } from "../../gh.ts";
+import { refusalOf } from "./gate-runner.test.support.ts";
 import { gateRunner, runGhTogether } from "./gate-runner.ts";
 import type { CalledExec, CodedError } from "./gate-runner.types.ts";
-import { refusalOf } from "./gate-runner.test.support.ts";
 
 function injected(answer: ExecResult) {
   const called: CalledExec[] = [];
@@ -68,14 +69,14 @@ test("what gh prints on stderr goes through to this process's own unless the cal
 test("a batch is ONE `node` with the worker's text, the calls as JSON and the bound; its answers are parsed in order, and a batch that did not finish THROWS", () => {
   const { called, dependencies } = injected({ status: 0, stdout: JSON.stringify([{ stdout: "a" }, { failed: true, stdout: "", stderr: "slow", status: null, code: "ETIMEDOUT" }]), stderr: "" });
   const calls = [{ args: ["a"], repo: undefined }, { args: ["b"], repo: "o/r" }];
-  const answers = runGhTogether(dependencies, { calls, env: { PATH: "/stub", GONE: undefined }, callMs: 500, graceMs: 5_000, maxBuffer: 1024 });
+  const answers = runGhTogether(dependencies, { calls, env: { PATH: "/stub", GONE: undefined }, callMs: 500, graceMs: 5000, maxBuffer: 1024 });
   assert.deepEqual(answers, [{ stdout: "a" }, { failed: true, stdout: "", stderr: "slow", status: null, code: "ETIMEDOUT" }]);
   const [call] = called;
   assert.equal(call.file, process.execPath);
   assert.equal(call.args[0], "-e");
   assert.ok(String(call.args[1]).startsWith("/* work-gate.ts runBatch */\n"), "the worker names its script on its first line (#4148): the ledger reads it there");
   assert.match(String(call.args[1]), /maxBuffer: 1024, timeout: Number\(process\.argv\[2\]\), killSignal: "SIGKILL"/);
-  assert.deepEqual([call.args[2], call.args[3], call.options], [JSON.stringify(calls), "500", { timeoutMs: 5_500, killSignal: "SIGKILL", maxBuffer: 1024, env: { PATH: "/stub" } }]);
+  assert.deepEqual([call.args[2], call.args[3], call.options], [JSON.stringify(calls), "500", { timeoutMs: 5500, killSignal: "SIGKILL", maxBuffer: 1024, env: { PATH: "/stub" } }]);
   const dead = injected({ status: null, stdout: "", stderr: "spawnSync node ETIMEDOUT", spawnError: "spawnSync node ETIMEDOUT", signal: "SIGKILL" });
   const refusal = refusalOf(() => runGhTogether(dead.dependencies, { calls, env: {}, callMs: 1, graceMs: 1, maxBuffer: 1 }));
   assert.deepEqual([refusal.message, refusal.code], ["the batch of 2 gh calls did not finish: spawnSync node ETIMEDOUT", "ETIMEDOUT"]);

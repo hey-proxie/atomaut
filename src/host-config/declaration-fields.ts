@@ -3,6 +3,7 @@
  * A leaf: it imports only `node:path`, so every reader in `host-config/` can share it without a cycle.
  */
 import { isAbsolute } from "node:path";
+
 import type { FieldLookup, ParseDeclaration, ReadDeclarationFile, RefusalDetail } from "./declaration-fields.types.ts";
 
 /** A refusal that names the field, so a test can tell WHICH rule fired. */

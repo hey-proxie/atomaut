@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
@@ -13,10 +14,10 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { announceReadings } from "./announce.ts";
 import { putReading } from "./put-command.ts";
 import { GOOD, PASS_RATE, QUEUE_FAILURES, readingOf } from "./reading.test.support.ts";
-import { READING_ARTIFACT, READING_FILE, type Reading } from "./reading.ts";
+import { type Reading,READING_ARTIFACT, READING_FILE } from "./reading.ts";
 import { ACT, readingsStatePath } from "./state.ts";
 import { MAX_AHEAD_MS, projectCheckout, queuedFiles, READ_EVERY_MS, syncReadings } from "./sweep.ts";
-import type { HeldArtifact, Release, ReadingReads, StoredRecord } from "./sweep.types.ts";
+import type { HeldArtifact, ReadingReads, Release, StoredRecord } from "./sweep.types.ts";
 
 /** The Tuesday after the week of 2026-11-16 ended: the board reads the reading its project published on the Monday. */
 const NOW = Date.parse("2026-11-24T09:00:00Z");
@@ -88,12 +89,12 @@ function boardOver({ declaration = DECLARED as Record<string, unknown>, reposito
   const built: unknown[] = [];
   const clock = { ms: NOW };
   const codeHost = {
-    ...(hostHasRead ? { readArtifactFile: async (repository: string, name: string, file: string) => {
+    ...(hostHasRead && { readArtifactFile: async (repository: string, name: string, file: string) => {
       asked.push([repository, name, file]);
       const held = artifacts.get(repository) ?? null;
       if (Error.isError(held)) throw held;
       return held === null ? null : { text: held, createdAt: new Date(clock.ms).toISOString() };
-    } } : {}),
+    } }),
   } as unknown as CodeHost;
   const context = { codeHost, settings: { stateDir: stateDirectory }, now: () => clock.ms } as unknown as PoolContext;
   const reads: ReadingReads = {

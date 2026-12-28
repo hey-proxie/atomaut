@@ -1,9 +1,11 @@
 /** HEY-35: the node the installs link, started: that it strips types is asked of the program itself. `host-units-project.ts` is the first of the tool imports (#3233). */
-import { test } from "node:test";
+import "../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readlinkSync } from "node:fs";
-import "../packaging/host-units-project.ts";
+import { test } from "node:test";
+
 import { hostInstallUnattended, hostUnitsInstallWithNode, upkeepSteps } from "../host-units.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { bareHost, janitorsNode } from "./unit-node.test.support.ts";

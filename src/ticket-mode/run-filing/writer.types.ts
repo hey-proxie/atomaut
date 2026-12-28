@@ -1,5 +1,5 @@
-import type { WrittenTicket } from "./tickets.types.ts";
 import type { MigrationEntry, VerifyOutcome } from "../after-merge/verify.types.ts";
+import type { WrittenTicket } from "./tickets.types.ts";
 /** How a writer run's outcome file says it ended: the keys it created, for a run that cannot finish why, or, for a Grill run, the ticket it answered. */
 export type WriterOutcome = Readonly<{ kind: "created"; created: readonly string[] }
   | { kind: "tickets"; tickets: readonly WrittenTicket[]; created: readonly string[] }

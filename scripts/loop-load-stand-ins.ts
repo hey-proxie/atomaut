@@ -5,24 +5,25 @@
 import { chmodSync, cpSync, mkdirSync, rmdirSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
-import { MEMINFO_ENV } from "../src/host/spawn-memory-floor.ts";
-import { RUNS_CGROUP_ENV } from "../src/ticket-mode/host-memory/reading.ts";
-import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
+
 import { parseHostConfig } from "../src/host/host-config.ts";
-import { wrapperInputsOf } from "../src/plugins/host-place.ts";
+import { MEMINFO_ENV } from "../src/host/spawn-memory-floor.ts";
 import { loadActive, realPluginDependencies } from "../src/plugins/active.ts";
+import { wrapperInputsOf } from "../src/plugins/host-place.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
 import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
-import { providersOfText } from "../src/ticket-mode/providers/providers.ts";
 import { BASE_ENV, privateBase } from "../src/test-host/private-temporary.ts";
-import { LEGACY_TMP_ROOT_ENV } from "../src/ticket-mode/run-environment/legacy-temporary.ts";
+import { RUNS_CGROUP_ENV } from "../src/ticket-mode/host-memory/reading.ts";
 import { accountMemoryBase, liveMemoryPlaceSeams, memoryBaseOf } from "../src/ticket-mode/memory-folder/place.ts";
+import { providersOfText } from "../src/ticket-mode/providers/providers.ts";
+import { LEGACY_TMP_ROOT_ENV } from "../src/ticket-mode/run-environment/legacy-temporary.ts";
+import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
+import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
 import type { BoardHold, EnvironmentInput, GhHold, HostFilesInput, MemoryBaseRemoval, StandInsInput, ThrowawayRun, ThrowawaySeams } from "./loop-load-stand-ins.types.ts";
 
 export const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The suite's offline `fetch` but for how it refuses (`loop-load-fetch.ts`), preloaded into the instance: the tracker's reads are refused at once, and never reach Linear with the placeholder key. */
-const OFFLINE = new URL("./loop-load-fetch.ts", import.meta.url).href;
+const OFFLINE = new URL("loop-load-fetch.ts", import.meta.url).href;
 export const BOARD_KEY = "0123456789abcdef".repeat(3);
 /** The project the throwaway host declares as its primary one: a copy of the suite's fixture project. */
 const PROJECT_ID = "fixture";
@@ -33,15 +34,15 @@ export const GH_SECONDS = 2;
 /** How long the stand-in `herdr` takes per call, in seconds: past the 100 ms a synchronous call is counted as a hold at (`HOLD_MS`), and about what a loaded host takes. */
 export const HERDR_SECONDS = 0.15;
 /** The tick, the tracker refresh and the feedback sweeps, all this often, so background work is always running while the reads are made. */
-export const SWEEP_MS = 1_000;
+export const SWEEP_MS = 1000;
 /** How often a quiet board ticks. A board makes no pass before its first tick, so it has to tick; this far apart, a test that stops it once that pass has answered starts no program for a second one, even when its stop is some seconds late. */
-const QUIET_TICK_MS = 5_000;
+const QUIET_TICK_MS = 5000;
 /** How often a quiet board refreshes the tracker and sweeps for feedback: longer than any test runs, so it does each only as it starts. */
 const QUIET_SWEEP_MS = 10 * 60_000;
 /** The period of a board whose passes are asked for (`loop-load-pass.ts`): a value no other timer has, which is how the preload knows the pass's. */
 const ASKED_PASS_MS = 2_000_000_017;
 /** The preload that makes a board's pass when the test asks (`loop-load-pass.ts`). */
-const PASS_PRELOAD = new URL("./loop-load-pass.ts", import.meta.url).href;
+const PASS_PRELOAD = new URL("loop-load-pass.ts", import.meta.url).href;
 /** The file in the throwaway folder that asks for a pass. */
 export const PASS_START = "pass.start";
 /** The file in the throwaway folder where such a board says it has settled: `started` before its pass, `passed` after. */
@@ -52,15 +53,15 @@ const NO_CLONE_SWEEP_MS = 2 ** 31 - 1;
 /** The file in the throwaway folder where the held call of the board thread (`loop-load-hold.ts`) says it began. */
 export const HOLD_LOG = "board-thread-hold.log";
 /** The preload that holds the board thread when the test asks (`loop-load-hold.ts`). */
-const HOLD_PRELOAD = new URL("./loop-load-hold.ts", import.meta.url).href;
+const HOLD_PRELOAD = new URL("loop-load-hold.ts", import.meta.url).href;
 
 /** The longest a gated stand-in `gh` waits for its gate, in 50 ms polls (5 minutes): past any test's own timeout, so it never returns on its own while a test runs, and a test that dies without opening the gate still leaves no `gh` behind for long. */
-const GATE_POLLS = 6_000;
+const GATE_POLLS = 6000;
 
 /** The file in the throwaway folder where the stand-ins of a quiet board (`loop-load-quiet.ts`) note what they answered. */
 export const QUIET_LOG = "quiet.log";
 /** The preload that answers the board's background checks and calms its host's pressure (`loop-load-quiet.ts`). */
-const QUIET_PRELOAD = new URL("./loop-load-quiet.ts", import.meta.url).href;
+const QUIET_PRELOAD = new URL("loop-load-quiet.ts", import.meta.url).href;
 /** The memory a quiet board reads of its host: far above the floor under which it starts nothing. */
 const AMPLE_MEMORY = "MemTotal: 67108864 kB\nMemAvailable: 62914560 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n";
 
@@ -147,7 +148,7 @@ function environmentOf({ dir, stub, boardHold, quiet, passes }: EnvironmentInput
   const hostPath = join(dir, "host.json");
   return { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
     NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`]), ...(quiet ? [`--import=${QUIET_PRELOAD}`] : []), ...(passes === "asked" ? [`--import=${PASS_PRELOAD}`] : [])].filter(Boolean).join(" "),
-    ...temporaryPlacesIn(dir), ...boardHold?.env, ATOMAUT_CLONE_INSTALL_MS: String(NO_CLONE_SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet ? { ...quietLooks(), ...quietHostIn(dir) } : {}), ...passesEvery(dir, { quiet, passes }) };
+    ...temporaryPlacesIn(dir), ...boardHold?.env, ATOMAUT_CLONE_INSTALL_MS: String(NO_CLONE_SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet && { ...quietLooks(), ...quietHostIn(dir) }), ...passesEvery(dir, { quiet, passes }) };
 }
 
 /**

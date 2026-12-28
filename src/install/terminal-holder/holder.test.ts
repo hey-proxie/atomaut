@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { didFreeTerminalPort, portHolder, serviceOf } from "./holder.ts";
-import type { ProcessFacts } from "./index.types.ts";
 import type { FreeCase, RunAnswer } from "./holder.types.ts";
-import { fakePortHost, launcherAndServer, LAUNCHER, oldCopy, SERVER, UID, UNIT_ENV } from "./port-host-fixture.ts";
+import type { ProcessFacts } from "./index.types.ts";
+import { fakePortHost, LAUNCHER, launcherAndServer, oldCopy, SERVER, UID, UNIT_ENV } from "./port-host-fixture.ts";
 
 const UNIT_CGROUP = "/user.slice/app.slice/atomaut-terminal.service";
 const UNIT_SHOWN: RunAnswer = { status: 0, stdout: `${UNIT_CGROUP}\n` };

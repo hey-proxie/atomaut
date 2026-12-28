@@ -3,20 +3,20 @@
  *
  * NO TIMER OF ITS OWN. It is called from the reads the board already makes: the feedback watch, the followed look and the board-signals pass.
  */
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { pullLabel } from "../board-view/pull-label.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
 import { isFollowedPull } from "../followed-pulls/store.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { rerunFailed } from "../pull-routes/rerun-failed.ts";
 import { judge, MAX_TRIES, waitAfter } from "./judge.ts";
+import type { EndedRunHidden, Held, LookContext, Looked, Looking, RefusedRerun, Rerunning, RunAsk } from "./look.types.ts";
 import { keepUnacquired, loadUnacquired, recordKey } from "./store.ts";
-import { waitSentence } from "./words.ts";
-import type { EndedRunHidden, Held, Looked, Looking, LookContext, Rerunning, RefusedRerun, RunAsk } from "./look.types.ts";
 import type { UnacquiredRecord, UnacquiredRecords } from "./store.types.ts";
+import { waitSentence } from "./words.ts";
 
 const NOTHING: Looked = { hidden: [], isHeld: false };
 

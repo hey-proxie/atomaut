@@ -4,8 +4,8 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { LaunchModules } from "./launch-flags.types.ts";
 import type { ResumeAction } from "../crash-recover.types.ts";
+import type { LaunchModules } from "./launch-flags.types.ts";
 
 /**
  * Each module is kept as soon as it is imported, so a later one that fails leaves the earlier ones usable.

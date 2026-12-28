@@ -5,9 +5,10 @@
  * the half that proves the default session is unchanged. Ticket mode passes its own session, so each call
  * must name exactly that one and never `org`: that is the half that keeps its workers out of the org's listing.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORG_SESSION, agentStartArguments, closedNote, openPane, readAgentSessions, readAgents } from "./herdr-agents.ts";
+import { test } from "node:test";
+
+import { agentStartArguments, closedNote, openPane, ORG_SESSION, readAgents,readAgentSessions } from "./herdr-agents.ts";
 
 /** A herdr that answers each verb the way the live one does, recording every argv. */
 function herdr() {

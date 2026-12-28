@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
@@ -8,13 +9,13 @@ import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import { coveredBy } from "../board-filing/covering.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import { ARCHIVE_EVERY_MS, COUNT_EVERY_MS, noteFiled, noteQueued, noteRefused, syncTrackerUpkeep } from "./sweep.ts";
-import { loadUpkeep, saveUpkeep } from "./state.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { reliabilityWatchesPath, saveWatches } from "../reliability/store.ts";
 import { newWatch } from "../reliability/watch.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { loadUpkeep, saveUpkeep } from "./state.ts";
+import { ARCHIVE_EVERY_MS, COUNT_EVERY_MS, noteFiled, noteQueued, noteRefused, syncTrackerUpkeep } from "./sweep.ts";
 import type { BoardFixture, DoneHook } from "./sweep.types.ts";
 
 const DAY = 24 * 60 * 60 * 1000;

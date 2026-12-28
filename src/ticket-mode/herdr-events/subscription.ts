@@ -6,12 +6,13 @@
  * herdr wants a pane for each status subscription. A new pane is covered by a second connection with the new list, opened before the first is closed, so nothing falls between them.
  */
 import { type Socket } from "node:net";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import { Refused, request } from "./request.ts";
 import type { Connection, Line } from "./request.types.ts";
 import type { Clock, Hear, HerdrEvents, SubscriptionSettings, Timing } from "./subscription.types.ts";
 
-const TIMING: Timing = { retryMs: 1_000, maxRetryMs: 30_000, settledMs: 60_000 };
+const TIMING: Timing = { retryMs: 1000, maxRetryMs: 30_000, settledMs: 60_000 };
 
 /** How often a list of panes is taken again when one of them went away before it was subscribed to. */
 const PANE_TRIES = 3;

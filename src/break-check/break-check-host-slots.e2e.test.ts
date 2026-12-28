@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { assertSlotsFreed } from "../suite-slots/slots-freed.test.support.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { RUNS_LOG } from "../suite-slots/suite-slot-record.ts";

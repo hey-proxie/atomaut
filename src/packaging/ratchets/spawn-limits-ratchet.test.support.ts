@@ -1,8 +1,9 @@
 /** Test support: the spawn-limit list, and what a change added to it, as the unit and end-to-end tests both judge it. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SPAWN_LIST_FILE } from "../../test-host/test-spawn-limit.ts";
+
 import type { SpawnList } from "../../test-host/test-spawn-limit.ts";
+import { SPAWN_LIST_FILE } from "../../test-host/test-spawn-limit.ts";
 import { gitGrowthReads } from "../blocking-calls/blocking-calls-growth-fixture.ts";
 import type { GrowthOptions } from "../blocking-calls/blocking-calls-growth-fixture.types.ts";
 import { grownEntries } from "../moved-entries/moved-entries-fixture.ts";

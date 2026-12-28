@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import type { ListenerSwitch, SwitchDone, SwitchListener, SwitchSeams } from "./listener-switch.types.ts";
 
 /** The listener's plist under `home`, which `unitFor` writes. */

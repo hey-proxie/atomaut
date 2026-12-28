@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
+
 import { UI_ROOT } from "../site.ts";
 import type { BaselineOptions, Mode, Outcome } from "./baselines.types.ts";
 

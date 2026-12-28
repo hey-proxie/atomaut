@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
 import { createFakeCodeHost } from "../code-host.ts";
-import { holdRepository, withRepositoryReads, type FakeForeignPull } from "./code-host-health.ts";
-import type { CommentWithBody } from "./code-host-health.types.ts";
 import { fakeRow } from "../code-host-rows.ts";
+import { type FakeForeignPull,holdRepository, withRepositoryReads } from "./code-host-health.ts";
+import type { CommentWithBody } from "./code-host-health.types.ts";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");

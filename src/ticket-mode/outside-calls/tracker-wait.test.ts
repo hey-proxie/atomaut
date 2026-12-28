@@ -1,7 +1,8 @@
 /** HEY-402: a page read's wait on Linear is timed apart from the board's own time, from the call through the minute record to the doctor's row. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createLoopRecorder, loopMinutesPath } from "../instance-health/loop-minutes.ts";
@@ -9,9 +10,9 @@ import { trackerReads } from "../read-routes/tracker-reads.ts";
 import type { People, TicketSource } from "../ticket-source/source.ts";
 import { createCallLedger } from "./call-outcomes.ts";
 import { createOutsideClient } from "./outside-client.ts";
+import type { CallAnswer, DrivenTimer, LinearWork, PeopleAnswer } from "./tracker-wait.test.types.ts";
 import { timedApartFromTracker } from "./tracker-wait.ts";
 import type { TimerRun, Timing } from "./tracker-wait.types.ts";
-import type { CallAnswer, DrivenTimer, LinearWork, PeopleAnswer } from "./tracker-wait.test.types.ts";
 
 const noAnswer: PeopleAnswer = () => {};
 

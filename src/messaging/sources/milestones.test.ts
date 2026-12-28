@@ -8,13 +8,13 @@ import { after, afterEach, describe, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
 import { createMessenger } from "../core.ts";
-import { normalizeEvent } from "../watch/event.ts";
-import { createFakeProvider } from "../providers/fake-provider.ts";
 import { githubOverWorld } from "../github-over-world.test.support.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { MILESTONES, assertReadOnlyGh, runWatch } from "../watch-program.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { normalizeEvent } from "../watch/event.ts";
+import { assertReadOnlyGh, MILESTONES, runWatch } from "../watch-program.ts";
+import { BASELINE_KEY, milestoneKey, MilestonesRefusal, observeMilestones, parseMilestones, readMilestonesFile, seenMilestoneKeys } from "./milestones.ts";
 import type { NextNumber, NumberQuery, ReadersWorld, RepositoryQuery } from "./milestones.types.ts";
-import { BASELINE_KEY, MilestonesRefusal, milestoneKey, observeMilestones, parseMilestones, readMilestonesFile, seenMilestoneKeys } from "./milestones.ts";
 
 const TRACKER = "a11ign/a11ign";
 const SPLIT = { key: "split-move-1", what: "nvda-worker has moved to its own repository", when: { row: 2701, closed: true } };

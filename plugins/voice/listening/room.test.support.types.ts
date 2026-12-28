@@ -1,7 +1,7 @@
 import type { ListenOptions } from "../../../src/messaging/providers/provider-contract.ts";
 import type { InboundEvent } from "../../../src/messaging/providers/provider-contract.types.ts";
-import type { ListenerPorts } from "./listen.types.ts";
 import type { DEFAULTS } from "../settings.ts";
+import type { ListenerPorts } from "./listen.types.ts";
 
 /** A room's options for one utterance: how long the words take, in ms. */
 export type SayOptions = { ms?: number };

@@ -1,8 +1,8 @@
 /**
  * The token is in the URL (`/bot<token>/`), so every `fetch` goes through `redactingFetch`, and every line this module logs or throws is scrubbed again by the secret's own value.
  */
-import type { Attempted, ChannelFlag, ChatFor, ChatIds, ChatSettingsWithToken, Destinations, EditOutcome, EditRequest, FailedAttempt, FetchResponse, KeyboardButton, MessageRouting, PartProgress, PartsSend, PayloadParts, PinOutcome, PinRequest, PostInput, ProviderParts, Responded, RetryFlag, SendInput, SendOutcome, SendRequest, Taken, TelegramProviderOptions, TelegramSendErrorOptions, Wire } from "./send.types.ts";
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
+import type { Attempted, ChannelFlag, ChatFor, ChatIds, ChatSettingsWithToken, Destinations, EditOutcome, EditRequest, FailedAttempt, FetchResponse, KeyboardButton, MessageRouting, PartProgress, PartsSend, PayloadParts, PinOutcome, PinRequest, PostInput, ProviderParts, Responded, RetryFlag, SendInput, SendOutcome, SendRequest, Taken, TelegramProviderOptions, TelegramSendErrorOptions, Wire } from "./send.types.ts";
 
 /**
  * The two destinations of a message, as the messaging contract names them (`AUDIENCE` in `src/messaging/providers/provider-contract.ts`). They are written out here because
@@ -31,7 +31,7 @@ export const REQUEST_TIMEOUT_MS = 30_000;
 
 const NEWLINE = "\n";
 /** The last code point that one code unit holds. A character above it is a surrogate pair. */
-const LAST_SINGLE_UNIT = 0xffff;
+const LAST_SINGLE_UNIT = 0xff_ff;
 
 /** Telegram refuses `callback_data` over 64 BYTES (not characters), and refuses a keyboard of more than 100 buttons; one message needs far fewer. */
 export const MAX_CALLBACK_DATA_BYTES = 64;

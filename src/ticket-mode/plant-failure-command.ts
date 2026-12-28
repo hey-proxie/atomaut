@@ -10,29 +10,30 @@
  */
 import { randomBytes } from "node:crypto";
 import { existsSync, rmdirSync } from "node:fs";
+
 import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
+import type { Attempted } from "../lib/attempt.types.ts";
 import { readBoardClients } from "../mcp/board/board-client.ts";
 import type { BoardClient } from "../mcp/board/board-client.types.ts";
 import { askErrors } from "../mcp/logs/errors-tool.ts";
 import type { ErrorsRead } from "./failure-alerts/errors.types.ts";
-import { liveMachine, liveUnitCleaner } from "./ticket-process/machine.ts";
-import type { Attempted } from "../lib/attempt.types.ts";
 import type { BoardTry, Clearance, Listing, ListingVerdict, PlantDependencies, PlantedUnit, PlantResult } from "./plant-failure-command.types.ts";
+import { liveMachine, liveUnitCleaner } from "./ticket-process/machine.ts";
 
 export const UNIT_PREFIX = "atomaut-planted-failure-";
 /** How long the errors read has to list the failure, from the plant. */
 const LISTED_WITHIN_MS = 60_000;
-const POLL_MS = 2_000;
+const POLL_MS = 2000;
 /** How long before the plant the read looks: the unit's name is new, so nothing else can be in it. */
-const SINCE_SLACK_MS = 5_000;
+const SINCE_SLACK_MS = 5000;
 /** How long systemd is given to show its successful run once the listing is decided: it starts it 100 ms after the failure. */
 const CLEAR_POLLS = 10;
-const CLEAR_POLL_MS = 1_000;
+const CLEAR_POLL_MS = 1000;
 /** How often the read before the plant is tried: a busy board refuses one for a moment, and giving up costs the check a try. */
 const READ_TRIES = 3;
 /** A oneshot has no time limit of its own. */
 const UNIT_LIMIT = "TimeoutStartSec=30";
-const MS_PER_SECOND = 1_000;
+const MS_PER_SECOND = 1000;
 const USAGE = "usage: atomaut ticket:plant-failure (it takes no argument)";
 
 const EXIT = { listed: 0, failed: 1, usage: 2, cannot: 3 } as const;
@@ -161,7 +162,7 @@ async function cleanUp(unit: string, marker: string, dependencies: PlantDependen
 function resultOf(unit: string, listing: Listing, clearance: Clearance): PlantResult {
   const { code, said } = verdictOf(listing);
   const exit = clearance.kind === "finished" ? code : EXIT.failed;
-  return { code: exit, out: [`planted ${unit}`, said, clearanceLine(unit, clearance)].join("\n"), ...(exit === EXIT.listed ? {} : { refused: true }) };
+  return { code: exit, out: [`planted ${unit}`, said, clearanceLine(unit, clearance)].join("\n"), ...(exit !== EXIT.listed && { refused: true }) };
 }
 
 /** The line that says how `unit` ended, from its `clearance`. PURE. */

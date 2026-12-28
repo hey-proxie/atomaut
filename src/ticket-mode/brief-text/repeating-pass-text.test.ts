@@ -1,6 +1,7 @@
 /** HEY-301: what the worker of a pass of a repeating step is told. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { repeatingPassText } from "./repeating-pass-text.ts";
 
 const PASS = { pass: 3, step: 2, words: "pass 3 of step 2 (repeats): measure the rest" };

@@ -1,8 +1,9 @@
 import { Fragment } from "react";
+
 import { Skeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { railOf } from "./runs-model.ts";
 import type { RailItem } from "./index.types.ts";
+import { railOf } from "./runs-model.ts";
 import type { RailButtonProps, RailHeadProps, RailProps } from "./StatusRail.types.ts";
 
 /**

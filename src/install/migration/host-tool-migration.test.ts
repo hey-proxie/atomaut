@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { installedHome, toolFolder } from "../tool-copy/host-tool.test.support.ts";
 import { moveToolToLink } from "./host-tool-migration.ts";
 

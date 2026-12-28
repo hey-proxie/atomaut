@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
 import { identityDeclarations, INSTALLED_DIR, shippedUnitText, startedByEnable, textOf, unitPrefix } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding } from "./index.types.ts";
@@ -196,7 +197,7 @@ function socketDrift(state: ReturnType<typeof unitState>): Finding[] {
 function socketNotEnabled(state: ReturnType<typeof unitState>): Finding {
   const isListening = state.active === "active";
   const remedy = isListening ? `\`systemctl --user enable ${state.unit}\` enables it: \`host:install\` leaves a socket that listens alone.` : "`host:install` enables it.";
-  return { unit: state.unit, problem: "SOCKET NOT ENABLED", ...(isListening ? { manualFix: true } : {}),
+  return { unit: state.unit, problem: "SOCKET NOT ENABLED", ...(isListening && { manualFix: true }),
     detail: `systemd says \`${state.enabled}\` -- it will not hold its port after a reboot, so a connection that arrives while its service restarts is refused. ${remedy}` };
 }
 
@@ -224,5 +225,5 @@ export function systemdUserAvailable(systemctl: SystemctlRunner = defaultSystemc
 
 export const defaultSystemctl = (arguments_: string[]) => {
   assertServiceManagerAllowed("systemctl", ["--user", ...arguments_]);
-  return execFileSync("systemctl", ["--user", ...arguments_], { encoding: "utf8", ...(arguments_[0] === "reset-failed" ? { stdio: "pipe" as const } : {}) });
+  return execFileSync("systemctl", ["--user", ...arguments_], { encoding: "utf8", ...((arguments_[0] === "reset-failed") && { stdio: "pipe" as const }) });
 };

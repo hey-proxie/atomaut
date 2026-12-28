@@ -1,8 +1,8 @@
 /**
  * What the command prints, and the exit code it gives, for a refusal, a failure, and a declaration written.
  */
-import type { Refusal } from "./index.types.ts";
 import type { DeclaredOutputArguments } from "./command-output.types.ts";
+import type { Refusal } from "./index.types.ts";
 
 export function refusedOutcome(refused: Refusal): number {
   process.stderr.write(`REFUSED ${refused.refused}: ${refused.why}\n`);

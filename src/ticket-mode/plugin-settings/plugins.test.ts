@@ -1,9 +1,10 @@
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { pluginProblems, pluginStates, unreachablePlugins } from "./plugins.ts";
-import type { HostFacts } from "./plugin-contract.types.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { after, test } from "node:test";
+
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { HostFacts } from "./plugin-contract.types.ts";
+import { pluginProblems, pluginStates, unreachablePlugins } from "./plugins.ts";
 
 after(standInForFile(hostProbes));
 

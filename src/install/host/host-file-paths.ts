@@ -8,11 +8,12 @@
  */
 import { accessSync, constants, lstatSync, readFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { FolderPaths } from "../migration/folder-move.types.ts";
 import type { Warn } from "../migration/index.types.ts";
-import type { HostFileMove, PathRename } from "./host-file-paths.types.ts";
 import { replaceKeepingCopy } from "../write-atomic.ts";
+import type { HostFileMove, PathRename } from "./host-file-paths.types.ts";
 
 /** A JSON string literal as it is written in the file's text. */
 const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;

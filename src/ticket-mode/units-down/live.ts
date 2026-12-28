@@ -5,11 +5,12 @@
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
+
 import { procPortHost } from "../../install/terminal-holder/proc-host.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
 import { stateCall } from "../board-routes/host-route.ts";
 import { log } from "../pool/pool-state.ts";
+import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
 import { UNIT_FAILED_MESSAGE_ID } from "./gone-units.ts";
 import type { UnitsDownSeams } from "./own-host.types.ts";
 

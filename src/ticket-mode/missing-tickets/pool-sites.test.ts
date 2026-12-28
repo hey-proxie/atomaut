@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { test } from "node:test";
+
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { refusingWrite } from "./refusing-fixture.ts";
 import type { MergedOptions } from "./pool-sites.types.ts";
+import { refusingWrite } from "./refusing-fixture.ts";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1";
 const LINES = "## Done-when\n\n### After merge (who runs it)\n\n- The page loads (ops)\n";
@@ -15,7 +16,7 @@ function merged(over: Partial<TicketSource>, { description = "", trackerState }:
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords, ...over };
   const made = poolFixture({ source, descriptions: { "NBF-1": description } });
   const [entry] = made.store.get().entries;
-  made.store.set({ ...made.store.get(), entries: [{ ...entry, phase: "finished", finishedAt: 100, outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, pullStates: { [PULL]: "merged" }, ...(trackerState === undefined ? {} : { trackerState }) }] });
+  made.store.set({ ...made.store.get(), entries: [{ ...entry, phase: "finished", finishedAt: 100, outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, pullStates: { [PULL]: "merged" }, ...(trackerState !== undefined && { trackerState }) }] });
   const refreshThenRestart = async (): Promise<void> => {
     for (let at = 0; at < 5; at += 1) await made.pool.refreshTracker();
     const restarted = made.restart({ source });

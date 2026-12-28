@@ -1,10 +1,11 @@
 /** No network: `fetch` is replaced by a throw for the whole file, so no provider, key or corpus is reached. */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
+
 import { forgetActivation } from "../plugins/active.ts";
-import { escalationNote, isHaiku } from "./engineer-escalation.ts";
 import { spawnedPrompt } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import { HAIKU_MODEL_ID } from "../worker-profile.ts";
+import { escalationNote, isHaiku } from "./engineer-escalation.ts";
 
 const realFetch = globalThis.fetch;
 const network = { calls: 0 };

@@ -5,12 +5,13 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import type { ServiceAccount, ServiceAccountSearch, TokenAnswer } from "./viewer-token.types.ts";
 
 const ACCOUNT = "atomaut-board";
 /** Grafana downloads its data source before it answers on a first start. */
 const START_MS = 180_000;
-const POLL_MS = 2_000;
+const POLL_MS = 2000;
 
 export const viewerTokenFile = (directory: string): string => join(directory, "viewer_token");
 

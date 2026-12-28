@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+
 import type { FileRow, Instances, Options, ParsedFlags, Report, RuleTotals, SuppressionCount, Suppressions } from "./lint-report.types.ts";
 export type { Suppressions } from "./lint-report.types.ts";
 

@@ -1,6 +1,7 @@
-import { test } from "node:test";
-import { MAX_WAITS, parseUntil, parseWaits } from "./wait-parse.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { MAX_WAITS, parseUntil, parseWaits } from "./wait-parse.ts";
 
 const fleetJobItems = (count: number) => Array.from({ length: count }, (_, index) => ({ fleetJob: `j${index}` }));
 

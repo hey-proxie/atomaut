@@ -1,8 +1,9 @@
 /** The sweep started once as a program, so that its entry is proved to run it. Its cases are in `close-rows-sweep.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../commands/close-rows-sweep-cli.ts", import.meta.url));

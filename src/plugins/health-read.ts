@@ -1,16 +1,16 @@
 // @ts-check
-import { attemptAsync, messageOf } from "../lib/attempt.ts";
-import { liveToolVersion } from "../lib/versions/tool-version.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { versionNameOf } from "../install/tool-copy/tool-versions.ts";
+import { attemptAsync, messageOf } from "../lib/attempt.ts";
+import { liveToolVersion } from "../lib/versions/tool-version.ts";
 import { blockOf } from "./concerns.ts";
 import { pluginHealth } from "./health.ts";
 import type { Failure, PluginHealth } from "./health.types.ts";
+import type { Checked, CheckRun, Deferred, HealthSources, Late, Loaded, MessagingCheck, MessagingChecked, OutOfProcess, PluginFound, Target, Task } from "./health-read.types.ts";
 import { settingsOfBlock } from "./loader.ts";
 import type { PluginCheck } from "./manifest.types.ts";
 import { pluginNamed } from "./registry.ts";
 import type { MessagingState } from "./view.types.ts";
-import type { CheckRun, Checked, Deferred, HealthSources, Late, Loaded, MessagingCheck, MessagingChecked, OutOfProcess, PluginFound, Target, Task } from "./health-read.types.ts";
 
 export const CHECK_MS = 10_000;
 

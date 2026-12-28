@@ -1,22 +1,23 @@
 /** module: HEY-491 -- `check_in`'s After-merge checks that wait on a person */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { checkInTools } from "./check-in-tool.ts";
 
 const CHECK = { id: "A11-7#1", key: "A11-7", url: null, line: "The owner picks the licence.", runner: "person", listedAt: 500, state: "open", owner: "The owner", followUpText: null, needsYou: "legal or licensing", overdue: false };
 
 test("HEY-491: check_in names record_check in the act line of a person's check", async () => {
-  const board = fakeBoard({ "GET /api/queue": { entries: [], max: 1, afterMergeChecks: [CHECK] }, "GET /api/session-asks": { at: 1_000, asks: [] } });
-  const [tool] = checkInTools({ board, now: () => 1_000 });
+  const board = fakeBoard({ "GET /api/queue": { entries: [], max: 1, afterMergeChecks: [CHECK] }, "GET /api/session-asks": { at: 1000, asks: [] } });
+  const [tool] = checkInTools({ board, now: () => 1000 });
   const { text } = await tool.call({});
   assert.ok(text.includes("[person-check] A11-7") && text.includes("-> record_check(id: \"A11-7#1\", result: \"passed\" or \"failed\""), text);
 });
 
 /** The lines on parked checks of a `check_in` over a board that lists `checks`. */
 async function parkedLines(checks: readonly unknown[]): Promise<string[]> {
-  const board = fakeBoard({ "GET /api/queue": { entries: [], max: 1, afterMergeChecks: checks }, "GET /api/session-asks": { at: 1_000, asks: [] } });
-  const { text } = await checkInTools({ board, now: () => 1_000 })[0].call({});
+  const board = fakeBoard({ "GET /api/queue": { entries: [], max: 1, afterMergeChecks: checks }, "GET /api/session-asks": { at: 1000, asks: [] } });
+  const { text } = await checkInTools({ board, now: () => 1000 })[0].call({});
   return text.split("\n").filter((line) => line.startsWith("Parked person checks"));
 }
 

@@ -3,6 +3,7 @@
  */
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import type { TextWriter } from "./nudge-memory.types.ts";
 
 /**

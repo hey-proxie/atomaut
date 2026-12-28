@@ -48,7 +48,7 @@ export async function retired(reads: RetireReads): Promise<FilingLedger> {
   const marked = gone.filter((key) => ledger.descent![key].parked && ledger.descent![key].left !== true);
   let descent: Readonly<Record<string, Descent>> = ledger.descent ?? {};
   for (const key of marked) descent = { ...descent, [key]: { ...descent[key], left: true as const } };
-  return { ...ledger, ...(marked.length > 0 ? { descent } : {}), ...(types === undefined ? {} : { descentCheckedAt: now }) };
+  return { ...ledger, ...((marked.length > 0) && { descent }), ...(types !== undefined && { descentCheckedAt: now }) };
 }
 
 /**

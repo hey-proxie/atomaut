@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { aggregate, MOVES, renderAggregate } from "../aggregate.ts";
 import { readMoves } from "../trace.ts";
-import { ROW_REPO, at, WEEK_A, WEEK_B, HELD_FROM, turn, pull, AGENT_ORG, inRepository, present } from "./aggregate-fixture.ts";
+import { AGENT_ORG, at, HELD_FROM, inRepository, present,pull, ROW_REPO, turn, WEEK_A, WEEK_B } from "./aggregate-fixture.ts";
 
 test("MOVE: the weeks before, the week that holds it, and the weeks after, each its own population, with a row placed by its pull requests' paths", () => {
   const moves = [{ ...MOVES[0], at: at("2026-10-02T18:13:06Z") }];

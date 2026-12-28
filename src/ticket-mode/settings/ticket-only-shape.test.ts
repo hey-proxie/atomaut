@@ -2,10 +2,11 @@
  * HEY-101: THE SHAPE OF A TICKET-ONLY HOST FILE IS ONE RULE, read by `project-config.ts` and by the Settings page's readers.
  * A host file with `projects` but no `primary` is a row-mode file that lost its `primary`: it is no ticket-only host, and the Settings page refuses it as the tool does.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
+import { test } from "node:test";
+
 import { hostLevelRefusal, isTicketOnly } from "../settings-view/settings-verdict.ts";
+import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 
 const ROW_MODE_NO_PRIMARY = { schema: 1, home: "/home/agent", projects: [{ id: "app", checkout: "/home/agent/projects/app" }], clones: {}, tickets: { port: 4899 } };
 const hostText = (host: object): string => JSON.stringify(host);

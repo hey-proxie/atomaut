@@ -3,10 +3,10 @@
  * module: a person parks their own After-merge check until a date (HEY-493). Parking writes `dueAt` and `readAgain`, the fields a verifier's `read-again` writes, and whether a check is parked is worked out from them and the clock,
  * so it comes back on its day with no sweep. The page imports this file, so it imports nothing that needs Node.
  */
-import { escalationItem } from "../decisions/escalation.ts";
-import { closedSentence, evidenceRefusal } from "./checks.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { escalationItem } from "../decisions/escalation.ts";
 import type { CheckRecord, ChecksFile } from "./check-record.types.ts";
+import { closedSentence, evidenceRefusal } from "./checks.ts";
 import type { Transition } from "./checks.types.ts";
 import type { ParkDays, ParkedRecord, ParkOptions } from "./park.types.ts";
 
@@ -32,7 +32,7 @@ export function parkCheck(file: ChecksFile, id: string, { request, now }: ParkOp
   if (check === undefined) return { ok: false, status: 404, error: `no After-merge check ${id}` };
   const refusal = checkRefusal(check);
   if (refusal !== null) return { ok: false, status: 409, error: refusal };
-  const readAgain = { times: (check.readAgain?.times ?? 0) + 1, why: evidence.trim(), ...(who === undefined ? {} : { who }) };
+  const readAgain = { times: (check.readAgain?.times ?? 0) + 1, why: evidence.trim(), ...(who !== undefined && { who }) };
   const parked: CheckRecord = { ...withoutKeys(check, "sentAt", "overdueAt"), dueAt: Date.parse(until as string), readAgain };
   return { ok: true, file: { checks: { ...file.checks, [id]: parked } }, check: parked };
 }

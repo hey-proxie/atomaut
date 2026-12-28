@@ -1,7 +1,8 @@
 /** module: `add_decision` followed by `ticket` shows the decision (HEY-207), with `text: true` and in the run's `detail: true` record */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -14,8 +15,8 @@ import { ticketReadOf } from "../../ticket-mode/ticket-source/ticket-read.ts";
 import { actionTools } from "../action-tools.ts";
 import { BoardRefusal } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
-import { readTools } from "../read-tools.ts";
 import { fieldOf } from "../field-of.test.support.ts";
+import { readTools } from "../read-tools.ts";
 import type { ErrorBody, RunOverride } from "./decision-then-ticket.test.types.ts";
 
 const DESCRIPTION = "## Problem\n\nIt is red.\n\n## Decisions (Daniel, 2026-12-19)\n\n* **Decision:** filed this ticket\n";

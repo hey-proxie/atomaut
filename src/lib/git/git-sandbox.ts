@@ -18,12 +18,13 @@
  *      after this module has printed what was in it. Nothing is swallowed.
  */
 import { existsSync, readdirSync, rmSync } from "node:fs";
-import { attempt } from "../attempt.ts";
-import type { GitSandboxOptions, RemovalPlan, RemovalRounds, RemovalStep, RemoveDirectory, SandboxBody } from "./git-sandbox.types.ts";
-import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
-import { compareCodeUnits } from "../code-unit-order.ts";
-export {type GitSandbox} from "@hey-proxie/toolchain/lib/git-sandbox";
 
+import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
+
+import { attempt } from "../attempt.ts";
+import { compareCodeUnits } from "../code-unit-order.ts";
+import type { GitSandboxOptions, RemovalPlan, RemovalRounds, RemovalStep, RemoveDirectory, SandboxBody } from "./git-sandbox.types.ts";
+export {type GitSandbox} from "@hey-proxie/toolchain/lib/git-sandbox";
 export { sandboxGitEnv as sandboxGitEnvironment } from "@hey-proxie/toolchain/lib/git-sandbox";
 
 

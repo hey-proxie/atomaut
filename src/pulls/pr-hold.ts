@@ -56,18 +56,18 @@
  *      #1481 at `8244cf0f`: that failure escaped as an uncaught throw and Node exited 1, "nothing done",
  *      after `hold:dispatcher` had already been removed.
  */
-import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { REARM_LABEL, HOLD_PREFIX, holdersOf } from "./pr-hold-state.ts";
-import { rows } from "../plugins/rows.ts";
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
-import { aimedFlags, hostRun, mention, prLabels, readAutoMerge } from "../pr-hold/host-reads.ts";
+import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { rows } from "../plugins/rows.ts";
 import { disarmAutoMerge, rearmAfterRelease, writeRawLabel } from "../pr-hold/auto-merge-steps.ts";
+import { EXIT, pullRequestOf, refuseAndExit, untilOf } from "../pr-hold/command-line.ts";
+import { aimedFlags, hostRun, mention, prLabels, readAutoMerge } from "../pr-hold/host-reads.ts";
 import type { HeldPr } from "../pr-hold/host-reads.types.ts";
 import { idleTargetRefusal } from "../pr-hold/target-refusals.ts";
-import { EXIT, pullRequestOf, refuseAndExit, untilOf } from "../pr-hold/command-line.ts";
 import type { AnnounceHeld, HoldDecision, HoldDecisionGiven, PartialTake, Take, TakeAfterDisplacing, UntilFlag } from "./pr-hold.types.ts";
-export { prLabels } from "../pr-hold/host-reads.ts";
+import { HOLD_PREFIX, holdersOf,REARM_LABEL } from "./pr-hold-state.ts";
 export { holdRepository } from "../pr-hold/command-line.ts";
+export { prLabels } from "../pr-hold/host-reads.ts";
 
 const KNOWN_FLAGS = ["--session=", "--release", "--steal", "--until=", "--repo-key="];
 

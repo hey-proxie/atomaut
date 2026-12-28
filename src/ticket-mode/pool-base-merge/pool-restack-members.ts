@@ -3,12 +3,12 @@
 import { doesMergeBase } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { stackBlockersOf } from "../board-view/waits-on.ts";
-import { basePullsOf } from "./pool-stack-base.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { FoundMember, StackMember } from "./pool-found-stack.types.ts";
-import type { RestackMembersInput, RecordedMembersInput, NothingBelowInput } from "./pool-restack-members.types.ts";
+import type { NothingBelowInput,RecordedMembersInput, RestackMembersInput } from "./pool-restack-members.types.ts";
+import { basePullsOf } from "./pool-stack-base.ts";
 
 /**
  * The open pull requests of the stacks of the run `entry` that have no note in `bases`, each with the member below it: those of the stack the run records, read from the queue of `context`, and those the sweep `found` with no record. None for a run the base merge

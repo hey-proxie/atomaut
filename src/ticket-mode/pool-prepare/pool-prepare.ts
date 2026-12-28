@@ -3,60 +3,61 @@
  * A run's files, written before its agent starts: its brief, its refusals and connectors, and its settings file.
  */
 
-import { LIMITS_FILE, LIMITS_STAMP } from "../claude-limits/status-line.ts";
-import { heldName } from "../repo-holds/holds.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { closedWorkOf } from "../brief-text/closed-work-account.ts";
-import { findingsOf } from "../pool-ticket-text/pool-ticket-text.ts";
-import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../round-limits/cap-files.ts";
-import { isCapPlanner } from "../queue/queue-cap.ts";
-import { isPlannersRound } from "../queue/queue-decisions.ts";
-import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../round-limits/standoff-files.ts";
-import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { readTicketComments } from "../ticket-source/ticket-comments.ts";
-import { findFolderSession, findTranscript } from "../pool/pool-transcripts.ts";
-import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, SEARCH_ROOTS_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
-import type { BatchTicket, ParentTicket } from "../worker-files/worker-files.ts";
 import { join } from "node:path";
-import { LOCAL_REVIEW_FILE } from "../pull-opening/local-review-record.ts";
-import { unclonedNames } from "./pool-org-repos.ts";
-import { isPlanning, runChoice, runPlace, update } from "../pool/pool-state.ts";
+
+import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { heldClaims } from "../board-view/overlap-hold.ts";
 import { repositoryOf, stackedOn } from "../board-view/pull-status-and-notes.ts";
-import { STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
-import { pluginProblems } from "../plugin-settings/plugins.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { closedWorkOf } from "../brief-text/closed-work-account.ts";
+import { LIMITS_FILE, LIMITS_STAMP } from "../claude-limits/status-line.ts";
+import { boardRecordsOf, withoutBoardRecords } from "../decisions/board-records.ts";
+import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
+import { replacedThisStart } from "../outside-calls/fallback-once.ts";
+import type { FindingsGiven } from "../plan-claims/blocker-findings-check.types.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "../plan-claims/path-claims.ts";
+import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
+import { pluginProblems } from "../plugin-settings/plugins.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import { isPlanning, runChoice, runPlace, update } from "../pool/pool-state.ts";
+import { findFolderSession, findTranscript } from "../pool/pool-transcripts.ts";
+import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts";
+import { writeDecisionsMark } from "../pool-ticket-text/pool-decisions-change.ts";
+import { SENT_BACK_FILE } from "../pool-ticket-text/pool-plan-send-back.ts";
+import { findingsOf } from "../pool-ticket-text/pool-ticket-text.ts";
+import { LOCAL_REVIEW_FILE } from "../pull-opening/local-review-record.ts";
 import { openedPullsOf } from "../pull-reading/opened-pulls.ts";
-import { pluginCopiesOf } from "./pool-pin.ts";
+import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { isCapPlanner } from "../queue/queue-cap.ts";
+import { isPlannersRound } from "../queue/queue-decisions.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordPluginCopy } from "../queue/queue-pins.ts";
 import { lostBeforeThisStart } from "../queue/queue-readopt.ts";
-import { replacedThisStart } from "../outside-calls/fallback-once.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "../plan-claims/path-claims.ts";
-import { SENT_BACK_FILE } from "../pool-ticket-text/pool-plan-send-back.ts";
-import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts";
 import { recordBriefed, recordFindingsGiven, recordPlannerRead } from "../queue/queue-ticket-text.ts";
-import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
-import { writeDecisionsMark } from "../pool-ticket-text/pool-decisions-change.ts";
+import { heldName } from "../repo-holds/holds.ts";
 import { briefLessons } from "../retro/lessons-brief.ts";
 import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
+import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../round-limits/cap-files.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
+import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../round-limits/standoff-files.ts";
+import { STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
-import { writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief, emptyPlanDirectory } from "./planner-round-briefs.ts";
-import { writeCapMark, writeCycleMark, writeStandoffMarks } from "./round-marks.ts";
-import type { BatchBriefGiven, BoardRunFilesGiven, DescriptionChange, GatheredRun, PlannerRoundGiven, PreparedRun, RunFolders } from "./pool-prepare.types.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { FindingsGiven } from "../plan-claims/blocker-findings-check.types.ts";
-import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
-import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
-import { boardRecordsOf, withoutBoardRecords } from "../decisions/board-records.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { readTicketComments } from "../ticket-source/ticket-comments.ts";
+import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { searchRootsOf } from "../wide-search/search-roots.ts";
+import type { BatchTicket, ParentTicket } from "../worker-files/worker-files.ts";
+import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OPENED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, SEARCH_ROOTS_FILE, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
+import { emptyPlanDirectory,writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";
+import { unclonedNames } from "./pool-org-repos.ts";
+import { pluginCopiesOf } from "./pool-pin.ts";
+import type { BatchBriefGiven, BoardRunFilesGiven, DescriptionChange, GatheredRun, PlannerRoundGiven, PreparedRun, RunFolders } from "./pool-prepare.types.ts";
+import { writeCapMark, writeCycleMark, writeStandoffMarks } from "./round-marks.ts";
 
 const SETTINGS_FILE = ".claude/settings.local.json";
 
@@ -86,7 +87,7 @@ export async function prepare(context: PoolContext, entry: Entry): Promise<Prepa
   update(context, (queue) => (isPlannersRound(entry) ? recordPlannerRead(queue, run.ticket.key, run.read) : recordBriefed(queue, [run.ticket.key], run.read)));
   await writeRunFiles(context, entry, { folder: run.folder, dir: run.dir });
   recordPluginCopies(context, [entry.ticket.key], run.folder);
-  return { folder: run.folder, dir: run.dir, ...(resume ? { resume } : {}) };
+  return { folder: run.folder, dir: run.dir, ...(resume && { resume }) };
 }
 
 /**
@@ -172,10 +173,10 @@ const withoutRecordsIn = ({ from, to }: DescriptionChange, records: readonly str
 async function plannerRound({ context, entry, run, planner }: PlannerRoundGiven): Promise<void> {
   const { ticket, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
   const planDirectory = emptyPlanDirectory(directory);
-  const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: withoutRecordsIn(entry.ticketChange, boardRecordsOf(context.store.get(), ticket.key)) } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), ...(entry.movedFor === undefined ? {} : { moved: entry.movedFor }), findings: findings.length > 0 };
+  const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange && { change: withoutRecordsIn(entry.ticketChange, boardRecordsOf(context.store.get(), ticket.key)) }), ...(entry.planRefused !== undefined && { refused: entry.planRefused }), ...(entry.movedFor !== undefined && { moved: entry.movedFor }), findings: findings.length > 0 };
   const claims = heldClaims(context.store.get().entries, [entry]); const lessonRepos = [repositoryOf(entry)];
   writeFileSync(join(directory, BRIEF_FILE), planBriefText({ ticket, ticketDir: directory, planDir: planDirectory, attachments, parent: parent ?? undefined, clones: context.settings.clones, uncloned: await unclonedNames(context), run: planner.run,
-    notes, connectors, read, comments: await readTicketComments(context.source, ticket.key), blockers: entry.blockers, findings, closed: isClosed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(context, lessonRepos) }));
+    notes, connectors, read, comments: await readTicketComments(context.source, ticket.key), blockers: entry.blockers, findings, closed: isClosed, claims, ...(replan && { replan }), replaced, lessons: lessonsFor(context, lessonRepos) }));
   writeClaimsGiven(directory, claims);
   const urls = findings.map(({ url }) => url);
   writeFindingsGiven(directory, [{ key: ticket.key, planDir: planDirectory, urls }]);
@@ -195,7 +196,7 @@ async function workerRound(context: PoolContext, entry: Entry, run: GatheredRun)
   const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
   const snapshot = store.get(); const lessonRepos = [repositoryOf(entry), ...entry.repos];
   writeFileSync(join(directory, BRIEF_FILE), briefText({ ticket, folder, ticketDir: directory, attachments, parent: parent ?? undefined, blockers: entry.blockers,
-    stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry) ?? undefined, unpushable: unpushableClones(snapshot),
+    stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack !== undefined && { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues !== undefined && { continues: entry.continues }), ...(entry.stepBase !== undefined && { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry) ?? undefined, unpushable: unpushableClones(snapshot),
     notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview ?? undefined, keywords: source.keywords ?? DEFAULT_KEYWORDS,
     read, ...(await lateReadsOf(context, entry, ticket.key)), findings, closed: isClosed, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
     lessons: lessonsFor(context, lessonRepos) }));

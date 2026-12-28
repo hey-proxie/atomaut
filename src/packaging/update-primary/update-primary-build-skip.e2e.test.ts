@@ -1,14 +1,15 @@
 /** #3566: what real `git status` says of the build stamp. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { updatePrimary } from "../../update-primary-program.ts";
-import { buildablePrimary } from "./update-primary-fixture.ts";
 import type { DistributionOptions, PrimaryBody } from "./update-primary-build-skip.types.ts";
+import { buildablePrimary } from "./update-primary-fixture.ts";
 
 const SHA = "abc123";
 const STAMP = join(".git", "primary-build-stamp.json");

@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { lutimesSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { deployOf } from "../ticket-mode/board-figures/deploy-time.ts";
-import { flowFigures } from "../ticket-mode/board-figures/flow-figures.ts";
 import { answerOf, APP, at, PERIOD } from "../ticket-mode/board-figures/flow-figures.test.support.ts";
+import { flowFigures } from "../ticket-mode/board-figures/flow-figures.ts";
 import { dashboardFile, dashboardNames, queriedBy } from "./dashboard-queries.test.support.ts";
-import { marksFor } from "./project-dashboards/annotations.ts";
 import type { FlowsDashboard, RowPanel } from "./how-work-flows.types.ts";
+import { marksFor } from "./project-dashboards/annotations.ts";
 
 const flows = dashboardFile("how-work-flows.json");
 const HOSTS = '{host=~"$host"}';

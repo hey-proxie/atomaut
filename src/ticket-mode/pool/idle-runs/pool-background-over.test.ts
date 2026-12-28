@@ -1,13 +1,14 @@
 /** HEY-94: the board reads a run's background work from its transcript first, so a wait on a shell that has finished stops reading Waiting. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { liveRuns } from "../../claude-account/allowance-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../../queue/queue-entries-and-outcomes.ts";
+import { test } from "node:test";
+
 import { runStatus, workingNote } from "../../board-view/pull-status-and-notes.ts";
+import { liveRuns } from "../../claude-account/allowance-fixture.ts";
+import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../../queue/queue-entries-and-outcomes.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
 import type { Idle } from "./pool-background-over.types.ts";
 
 const KEY = "NBF-1";
@@ -66,7 +67,7 @@ test("HEY-94: CONTROL: the same run whose transcript shows the shell still runni
 
 /** Asserts that a run waiting on a lone background agent, named in its note as `waitingOn` or not, stays Waiting well past BACKGROUND_GONE_MS and is not prompted. */
 async function assertWaitsOnAgent(waitingOn: string | undefined): Promise<void> {
-  const run = await idleWith({ transcript: agentStarted, screen: LONE_AGENT_PANE, ...(waitingOn === undefined ? {} : { waitingOn }) });
+  const run = await idleWith({ transcript: agentStarted, screen: LONE_AGENT_PANE, ...(waitingOn !== undefined && { waitingOn }) });
   await run.advance(BACKGROUND_GONE_MS * 3);
   assert.deepEqual([run.note()?.waiting, run.note()?.stalled, runStatus(run.entry(KEY))], [true, undefined, "waiting"], `Waiting on its agent (waitingOn: ${waitingOn ?? "none"})`);
   assert.equal(run.prompts().length, 0, "not prompted");
@@ -78,7 +79,7 @@ async function idleWith({ transcript, screen, waitingOn }: Idle) {
   if (transcript === null) rmSync(join(run.root, "transcripts", "-ticket-folder", `session-${herdrName(KEY)}.jsonl`));
   else run.write(KEY, `${transcript.join("\n")}\n`);
   const outcome = join(ticketDirectory(run.settings, KEY), "outcome.json");
-  writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the check is running", ...(waitingOn === undefined ? {} : { waitingOn }) }));
+  writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the check is running", ...(waitingOn !== undefined && { waitingOn }) }));
   utimesSync(outcome, new Date(run.now()), new Date(run.now()));
   run.herdr.screens.set(PANE_ID, screen);
   run.status(KEY, "idle");

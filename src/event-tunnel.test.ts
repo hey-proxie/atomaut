@@ -4,9 +4,10 @@
  */
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import type { CommandResult, Fetch, HomeBody, ProviderOf, RealEvents, RecordedRequest, ReplyStub, ThrowingExposure } from "./event-tunnel.types.ts";
 import { withoutKeys } from "./lib/values/without-keys.ts";
 
@@ -279,7 +280,7 @@ test("#5197: the command refuses an unknown subcommand with usage, and a host th
  */
 async function upOn(events: unknown, exposure: ReturnType<typeof createFakeExposure> | ThrowingExposure): Promise<number> {
   const hostFile = join(temporaryDirectory("tunnel-up-"), "host.json");
-  const host = { ...withoutKeys(fixtureHostJson(), "events"), ...(events === undefined ? {} : { events }) };
+  const host = { ...withoutKeys(fixtureHostJson(), "events"), ...(events !== undefined && { events }) };
   writeFileSync(hostFile, typeof events === "string" ? events : JSON.stringify(host));
   return main(["up"], { out: () => undefined, sleep: async () => {}, readHost: () => readHostConfig(hostFile), exposure: async () => (typeof exposure === "function" ? exposure() : exposure) });
 }

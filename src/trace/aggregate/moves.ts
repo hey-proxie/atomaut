@@ -1,8 +1,8 @@
 /** The two packages that left the primary repository, and where each week's rows sit against the move: before it, after it, or in its week, by the paths each row's pull requests changed. */
-import { cutFigures } from "./row-figures.ts";
-import { weekStart } from "./tallies.ts";
 import type { MergedRow } from "./index.types.ts";
 import type { MoveOfWeekInput, PlacementOptions } from "./moves.types.ts";
+import { cutFigures } from "./row-figures.ts";
+import { weekStart } from "./tallies.ts";
 
 export const MOVES = [
   { name: "agent-org", repo: "a11ign/agent-org", row: 2974, oldDir: "packages/agent-org/" },

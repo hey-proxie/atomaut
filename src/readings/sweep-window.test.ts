@@ -11,12 +11,13 @@
  * The host file is set before the tool is imported with `await import`, so the acceptance command runs as written.
  * The argument list of the REST listing is held by plugins/github/rows/misc-rows.test.ts.
  */
-import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { after, afterEach,test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test.support.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -107,7 +108,7 @@ const freezeReasonAt = (minutes: number) => sweepFreezeReason({ myFiles: ["atoma
  */
 const reportB4Text = (sweeps?: () => ReturnType<typeof readSweepWindows>) => {
   const out: string[] = [];
-  reportB4(ASKER, { write: (t: string) => { out.push(t); }, mine: () => ["atomaut:src/b.ts"], others: () => [], claimed: () => [], repo: TRACKER, ...(sweeps === undefined ? {} : { sweeps }) });
+  reportB4(ASKER, { write: (t: string) => { out.push(t); }, mine: () => ["atomaut:src/b.ts"], others: () => [], claimed: () => [], repo: TRACKER, ...(sweeps !== undefined && { sweeps }) });
   return out.join("");
 };
 

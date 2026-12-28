@@ -4,12 +4,13 @@
  * A REFUSAL is real whatever the pull request is waiting on, so the label does not hide it.
  * A red build is the author's work whether or not evidence is pending.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 
 afterEach(() => forgetActivation());
 

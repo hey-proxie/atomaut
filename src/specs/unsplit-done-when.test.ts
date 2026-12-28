@@ -1,8 +1,9 @@
 /**
  * No test reads the network or the real corpus: the bodies, labels, blocked-by list and clock are fixtures. A Done-when item that waits on a future time, a seat's act or another row's outcome is refused, because no engineer can finish such a row from claim to merge. Waiting data excuses an item only when it is about that item.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { doneWhenItems, liveCheckItems, unfinishableItems, unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
 import type { AttemptOutput, RefusedAttempt, RestoreStderr } from "./unsplit-done-when.types.ts";

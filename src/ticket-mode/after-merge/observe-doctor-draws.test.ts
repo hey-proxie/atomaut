@@ -1,11 +1,12 @@
 /** HEY-30: the board's window over the doctor's "page draws" row, as `drawRows` prints it. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { drawRows } from "../../install/doctor/doctor-draws.ts";
 import type { StoredDraw } from "../page-reports/page-draws.types.ts";
-import { doctorLineOf } from "./host-doctor.ts";
-import { parseObserve, watchWindows, type ObserveFacts } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { doctorLineOf } from "./host-doctor.ts";
+import { type ObserveFacts,parseObserve, watchWindows } from "./observe.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

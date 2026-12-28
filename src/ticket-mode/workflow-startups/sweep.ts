@@ -6,21 +6,21 @@
  * A stuck trigger is checked at every read against its workflow file on the default branch (`readRepoPath`, contract 4.5; A11-605): once the file is gone, or its `on:` no longer names the event, no run on it is ever created, so none that
  * started would clear it, and it is dropped. A file that cannot be read or parsed drops nothing.
  */
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
 import { setSignals } from "../board-signals/store.ts";
-import { log } from "../pool/pool-state.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
-import { declaredEvents, STARTUP_FAILURE, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
-import { loadStartups, saveStartups } from "./state.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
-import type { DeclaredEvents, DeclaredIn, StuckWorkflow } from "./detect.types.ts";
-import type { StartupsRecord } from "./state.types.ts";
-import type { StartupReads, RepositoryRead, FileCheck, StuckReport } from "./sweep.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log } from "../pool/pool-state.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { declaredEvents, STARTUP_FAILURE, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
+import type { DeclaredEvents, DeclaredIn, StuckWorkflow } from "./detect.types.ts";
+import { loadStartups, saveStartups } from "./state.ts";
+import type { StartupsRecord } from "./state.types.ts";
+import type { FileCheck, RepositoryRead, StartupReads, StuckReport } from "./sweep.types.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
 export const READ_EVERY_MS = 10 * 60 * 1000;

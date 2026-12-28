@@ -1,16 +1,16 @@
 /** The writes the GitHub code host makes, every one through the asynchronous runner. */
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
-import { cancelRunsAsync } from "../workflow-runs/cancel-runs.ts";
 import { rerunFailedChecksAsync, runsOf } from "../checks/check-runs.ts";
 import { asyncGhRunner } from "../gh.ts";
-import { pullOf as pullAt } from "../pulls/pull-feedback.ts";
 import { isPullRequestHeldAsync, isPullRequestReleasedAsync } from "../merge-flow/merge-queue.ts";
-import { rerunRunsAsync } from "../workflow-runs/rerun-runs.ts";
+import { updateBranchAsync } from "../merge-flow/update-branch.ts";
+import { closePullAsync, commentOnPullAsync } from "../pulls/close-pull.ts";
+import { pullOf as pullAt } from "../pulls/pull-feedback.ts";
 import { readReviewClaims, writeReviewClaim } from "../reviews/review-claims.ts";
 import { requestStackMergeAsync } from "../stack/stack-merge.ts";
 import { sweepRetargetsAsync } from "../stack/stack-retarget.ts";
-import { updateBranchAsync } from "../merge-flow/update-branch.ts";
-import { closePullAsync, commentOnPullAsync } from "../pulls/close-pull.ts";
+import { cancelRunsAsync } from "../workflow-runs/cancel-runs.ts";
+import { rerunRunsAsync } from "../workflow-runs/rerun-runs.ts";
 import type { HostSeams } from "./code-host-seams.ts";
 
 /**

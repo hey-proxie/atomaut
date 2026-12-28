@@ -1,14 +1,15 @@
 /**
  * The real seams a plugin is given, on real programs: what one that runs answers, one that cannot start, and the environment each runs in.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { realExec, realMode, realPluginDependencies } from "./active.ts";
-import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import type { ProbeCheck } from "./active.types.ts";
+import { fakePluginDependencies } from "./fakes/dependencies.ts";
 
 test("the real seams: a program that runs answers its status and output, one that cannot start answers no status, and a file's mode is its permission bits", () => {
   const ran = realExec("node", ["--version"]);

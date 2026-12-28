@@ -1,10 +1,11 @@
 /**
  * What marking a refused run does with no report asked for, and when the mark cannot be written (HEY-461). Real guards write it in the end-to-end tests of each.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { isRunRefused, markPathOf, markRunRefused, SUMMARY_REPORT_ENV } from "./run-refusal.ts";
 import type { Act } from "./run-refusal.types.ts";

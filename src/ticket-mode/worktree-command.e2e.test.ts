@@ -1,14 +1,15 @@
 /**
  * `ticket:worktree` with its own git: what it prints and its exit code, and its main refusal. `worktree-command.test.ts` holds every case.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import { TICKET_ENV, main } from "./worktree-command.ts";
+import { main,TICKET_ENV } from "./worktree-command.ts";
 
 const scratch = realpathSync(temporaryDirectoryForFile("ticket-worktree-command-e2e-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

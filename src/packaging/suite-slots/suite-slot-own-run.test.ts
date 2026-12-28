@@ -6,8 +6,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { lockFileOf, labelWithTicket, recordWaiting, startTimeOf } from "../../suite-slots/suite-slot-record.ts";
+import { labelWithTicket, lockFileOf, recordWaiting, startTimeOf } from "../../suite-slots/suite-slot-record.ts";
 import { ownRunMark, waitReport } from "../../suite-slots/suite-slot-wait-report.ts";
 
 const scratch = temporaryDirectoryForFile("suite-own-run-");

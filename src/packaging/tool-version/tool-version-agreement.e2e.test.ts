@@ -1,13 +1,14 @@
 /**
  * `host-units.ts` resolves the project it serves at import, so it runs in a child that is given a host file of its own. The comparison itself is tested in `tool-version-agreement.test.ts`.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { cpSync,mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after,test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
 import type { NotFound } from "../../lib/test-runs/runner-comparison.types.ts";
 import type { WorktreeReadOptions } from "./tool-version-agreement.types.ts";
 

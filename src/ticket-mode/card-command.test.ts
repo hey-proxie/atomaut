@@ -1,18 +1,19 @@
 /** HEY-15: a run without the board key reads what a ticket's card shows, `atomaut ticket:card <KEY>`, so an After-merge check about a card can be verified. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { cardOf, main, runCommand } from "./card-command.ts";
-import type { Card, ReviewedHead, InstanceFiles } from "./card-command.types.ts";
-import { openQueueFiles } from "./queue-store/files.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { listEntry } from "./queue-view/queue-view.ts";
-import type { Entry, PublishRun, Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { test } from "node:test";
+
 import { statusWordOf } from "../../ui/src/run-detail/run-detail-model.ts";
 import { noteOf } from "../../ui/src/runs/runs-model.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { cardOf, main, runCommand } from "./card-command.ts";
+import type { Card, InstanceFiles,ReviewedHead } from "./card-command.types.ts";
+import type { Entry, PublishRun, Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { openQueueFiles } from "./queue-store/files.ts";
+import { listEntry } from "./queue-view/queue-view.ts";
 
 const NOW = 1_000_000;
 const CARD = new URL("../commands/ticket-mode/card-cli.ts", import.meta.url);
@@ -55,7 +56,7 @@ const DRAFT = { ...readyPr(reviewed("HEY-13", { review: "none" })), outcome: { k
 const ON_PATH = readyPr(reviewed("HEY-14", { review: "none" }));
 const AFTER_PATH = { ticket: ticketOf("HEY-15"), phase: "queued", queuedAt: 1, repos: [], blockers: [{ key: "HEY-14", status: "In Progress", state: "started" }] } as unknown as Entry;
 
-const queueOf = (entries: Entry[], publish?: PublishRun): Queue => ({ entries, max: 3, paused: false, ...(publish === undefined ? {} : { publish }) });
+const queueOf = (entries: Entry[], publish?: PublishRun): Queue => ({ entries, max: 3, paused: false, ...(publish !== undefined && { publish }) });
 const QUEUE = queueOf([UNREVIEWED, CHANGES_REQUESTED, APPROVED, RED, BLOCKED, NOT_MERGING, REMOVED, ASKING, READY_PR, READY_PR_CHANGES, READY_PR_RED, READY_PR_UNREAD, DRAFT, ON_PATH, AFTER_PATH]);
 const PUBLISHING = queueOf([APPROVED], { phase: "running", keys: ["HEY-3"], prs: [], queuedAt: 1 } as unknown as PublishRun);
 

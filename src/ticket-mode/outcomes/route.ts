@@ -1,9 +1,10 @@
 // @ts-check
 
 import { readFileSync } from "node:fs";
+
+import { ticketsBlock } from "../settings/settings.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
 import { PRICED_AT, PRICES_KEY, pricesOf } from "./prices-config.ts";
-import { ticketsBlock } from "../settings/settings.ts";
 import { rollupOf } from "./rollup.ts";
 import type { OutcomeWindow } from "./rollup.types.ts";
 import type { OutcomesReads, RollupRead } from "./route.types.ts";

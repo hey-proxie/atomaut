@@ -1,17 +1,18 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
-import type { CheckRecord } from "../../after-merge/checks.ts";
+import { test } from "node:test";
+
 import { CHECK_RUNNERS, parkCheck } from "../../after-merge/capability.ts";
+import type { CheckRecord } from "../../after-merge/checks.ts";
+import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { RunEvent } from "../../queue/run-log.types.ts";
+import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
+import type { Release } from "../index.types.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
-import type { WorldOptions, AsyncBody } from "./pool-check-windows.types.ts";
-import type { Release } from "../index.types.ts";
-import type { RunEvent } from "../../queue/run-log.types.ts";
-import assert from "node:assert/strict";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { AsyncBody,WorldOptions } from "./pool-check-windows.types.ts";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";
@@ -27,7 +28,7 @@ const compareCodeUnits = (left: string, right: string): number => (left < right 
 const settledAll = async (): Promise<void> => poolWorkSettled();
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#", 1)[0], url: `https://linear.app/a11ign/issue/${id.split("#", 1)[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open", ...over,
+  id, key: id.split("#", 1)[0], url: `https://linear.app/a11ign/issue/${id.split("#", 1)[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1000, state: "open", ...over,
 });
 
 /**

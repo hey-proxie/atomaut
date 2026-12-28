@@ -12,13 +12,14 @@
  *
  * Logging is NOT an effect for this file: the log lines are the same text in the same order before and after the split, and the tests say so where they check them.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { rows } from "../plugins/rows.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import { rows } from "../plugins/rows.ts";
 
 afterEach(() => forgetActivation());
 

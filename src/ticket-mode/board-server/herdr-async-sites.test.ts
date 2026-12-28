@@ -1,22 +1,23 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { runTemporaryName } from "../../test-host/session-temporary.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { herdrName } from "../pool/pool.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { readPane } from "../pool-resume/pool-decline.ts";
 import { readScreen } from "../pool-resume/pool-resume.ts";
-import { runTemporaryName } from "../../test-host/session-temporary.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { SWEEP_GRACE_MS } from "../run-environment/run-isolation.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { isClosedOrGone } from "../pool-start/pool-drain.ts";
 import { didAnswerStartDialog } from "../pool-start/pool-start.ts";
-import assert from "node:assert/strict";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { SWEEP_GRACE_MS } from "../run-environment/run-isolation.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const SYNCHRONOUS = "synchronous herdr called";
 /** A synchronous herdr call holds the board's loop, which the board counts for calls of 100 ms or more, so this throws to catch any site still making one. */

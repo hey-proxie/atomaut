@@ -1,14 +1,15 @@
 /**
  * What the row walk answers from what git says: which subjects are missing from `main` and which declared paths unmerged branches hold. The cases over real git are `region-walk.e2e.test.ts`'s.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { subjectAndRegionFacts, symbolOnMain, proveOriginMainReadable, onMain, refsCarryingSymbol } from "../../row-reachability-program.ts";
-import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../../specs/region-paths.ts";
+import { test } from "node:test";
+
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
-import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
+import { onMain, proveOriginMainReadable, refsCarryingSymbol,subjectAndRegionFacts, symbolOnMain } from "../../row-reachability-program.ts";
+import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../../specs/region-paths.ts";
 import type { GitRunner } from "./index.types.ts";
 import type { HeldByOptions, Rows } from "./region-walk.types.ts";
+import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
 
 standInTrackedListing(() => "docs/guide.md\nelsewhere.mjs\n");
 standInRootListing(() => `100644 blob ${"0".repeat(40)}\telsewhere.mjs\n`);

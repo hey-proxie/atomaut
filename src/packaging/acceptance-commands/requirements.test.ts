@@ -2,12 +2,13 @@
  * The history a test file asks about, the `History: full` declaration, and duplicate Acceptance sections, and what each does to the report.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { after, test } from "node:test";
+
+import { acceptanceReport,classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { hasFullHistoryDeclaration, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, REAL_FILE, HISTORY_FIXTURE } from "./acceptance-commands-fixture.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { HISTORY_FIXTURE,REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 
 const NO_HISTORY = { history: false, token: false, fleet: false };
 

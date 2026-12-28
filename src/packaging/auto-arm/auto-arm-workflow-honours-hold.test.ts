@@ -10,8 +10,9 @@
  * nothing compares drifts, so this file RUNS the step's own `run:` text as the runner would (`bash -e`, the step's `env:` resolved by hand) and ties the
  * prefix to `HOLD_PREFIX`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { HOLD_PREFIX } from "../../pulls/pr-hold-state.ts";
 import { armStep } from "./auto-arm-workflow-honours-hold.test.support.ts";
 

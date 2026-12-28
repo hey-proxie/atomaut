@@ -1,24 +1,25 @@
 /**
  * HEY-138, HEY-318: one call moves a ticket of another board's repository to that board, and the server's own routes reach that board.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { serveFakeBoard } from "../../mcp/board/fake-board.test.support.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { planDone } from "../queue/queue-transitions.ts";
+import type { Connection } from "../remote-access/connections.types.ts";
+import type { ErrorAnswer, ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { moveRoute } from "./move-route.ts";
-import type { Connection } from "../remote-access/connections.types.ts";
-import type { ErrorAnswer, ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.types.ts";
 import type { FiledAnswer, MoveBoardOptions, MoveRouteDependencies, Ran, WhileConnected } from "./move-route.types.ts";
-import assert from "node:assert/strict";
 
 const NOW = new Date(2026, 11, 16, 12).getTime();
 const MOVED_TO = "hey-proxie/atomaut";

@@ -1,12 +1,13 @@
 // @ts-check
 
-import { herdrAgentName, herdrAnswer, herdrRun } from "../../agents/herdr-agents.ts";
 import { spawn } from "node:child_process";
+
+import { herdrAgentName, herdrAnswer, herdrRun } from "../../agents/herdr-agents.ts";
+import type { ServiceDependencies,Unit } from "../../install/service.ts";
 import { hasOldUnit, oldUnitNames, serviceState, unitFor } from "../../install/service.ts";
-import type { Unit, ServiceDependencies } from "../../install/service.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { outsideClient } from "../outside-calls/outside-client.ts";
-import type { Herdr, HerdrThroughClientOptions, HerdrServerCommand, HerdrExecResult, HerdrAsync, HerdrService } from "./pool-herdr.types.ts";
+import type { Herdr, HerdrAsync, HerdrExecResult, HerdrServerCommand, HerdrService,HerdrThroughClientOptions } from "./pool-herdr.types.ts";
 export { herdrRefusal } from "../../agents/herdr-agents.ts";
 
 
@@ -25,7 +26,7 @@ export const HERDR_CALL_MS = 30_000;
  * How much later than the program's own cut the client cuts an attempt, in ms: a herdr that runs past its time is stopped by `exec` and answers `ETIMEDOUT`, as it always did, and the client's cut only ends an
  * attempt whose `exec` never answers.
  */
-const CLIENT_CUT_GRACE_MS = 1_000;
+const CLIENT_CUT_GRACE_MS = 1000;
 
 
 /**

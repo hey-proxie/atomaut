@@ -1,6 +1,5 @@
 /** What `gh-identity.test.ts` and `gh-identity.e2e.test.ts` both use. */
 import { writeFileSync } from "node:fs";
-
 import { join } from "node:path";
 
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
@@ -34,7 +33,7 @@ export const renderedFor = (host: ReturnType<typeof parse>) => renderWrapper(wra
  */
 export function wrapperFor(slugs: Record<string, string | null>) {
   const identity = Object.fromEntries(["scheduler", "workers", "managers"].map((role) => [role, {
-    ...APP, appId: `id-${role}`, keyPath: `/nonexistent-791/${role}.pem`, ...(slugs[role] === null ? {} : { slug: slugs[role] }),
+    ...APP, appId: `id-${role}`, keyPath: `/nonexistent-791/${role}.pem`, ...(slugs[role] !== null && { slug: slugs[role] }),
   }]));
   const rendered = join(temporaryDirectoryForFile("gh-identity-791-wrapper-"), "gh");
   writeFileSync(rendered, renderedFor(parse({ github: { identity } })), { mode: 0o755 });

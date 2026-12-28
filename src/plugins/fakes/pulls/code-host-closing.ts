@@ -1,6 +1,6 @@
 // @ts-check
-import type { ClosedRowPage, DeclaredRow, PullHeadRead, RowsClosing } from "../../contracts/code-host-rows-closing.types.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
+import type { ClosedRowPage, DeclaredRow, PullHeadRead, RowsClosing } from "../../contracts/code-host-rows-closing.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows.ts";
 import type { FakeClosing } from "./code-host-closing.types.ts";
 
@@ -80,7 +80,7 @@ function closeRowIn(world: FakeRowsWorld, { repo, row, comment }: Parameters<Cod
 function fileRowIn(world: FakeRowsWorld, { repo, title, body, labels, milestone }: Parameters<CodeHostRows["fileRowInMilestone"]>[0]): number {
   const number = world.takeNumber();
   const row: FakeRow = { number, title, body, state: "OPEN", labels: [...labels], createdAt: iso(world), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null,
-    ...(milestone === null ? {} : { milestone: { number: 0, title: milestone, description: null, dueOn: null } }) };
+    ...(milestone !== null && { milestone: { number: 0, title: milestone, description: null, dueOn: null } }) };
   if (isHome(world, repo)) world.rows.set(number, row);
   else world.foreignRows.set(`${repo}#${number}`, row);
   return number;

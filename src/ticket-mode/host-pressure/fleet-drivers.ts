@@ -9,15 +9,16 @@
  * read never makes a protected run freezable before its time is up. What is kept is in memory only.
  */
 import { basename } from "node:path";
+
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { HostSample } from "./sample.types.ts";
 import type { FleetSeams, FleetWatch, TimedRead } from "./fleet-drivers.types.ts";
+import type { HostSample } from "./sample.types.ts";
 
 /** How long a run stays protected after it was last seen driving the fleet (10 minutes). */
 export const PROTECTED_MS = 10 * 60_000;
 
 /** The longest a look at the processes may take. */
-export const LOOK_MS = 1_000;
+export const LOOK_MS = 1000;
 
 /** A script of the fleet's own, as a package script is named: `fleet:patch`. */
 const FLEET_SCRIPT = /^fleet:[A-Za-z][\w-]*$/;

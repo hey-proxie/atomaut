@@ -2,21 +2,21 @@
  * The board's look at a pull request's paperwork before a reviewer of it starts (HEY-375). A miss is kept as a blocked review (HEY-275), with the body it was read from, so the head gets no reviewer, its worker one round and a session an item until the head or the body changes.
  * What cannot be read never blocks.
  */
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { attempt } from "../../lib/attempt.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { isSettledPull } from "../../pulls/settled-pull.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
+import type { Blocked, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { isReviewerAuthor } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer, PaperworkReader } from "./command-read.types.ts";
+import type { JudgedHead, Look } from "./gate.types.ts";
 import { isHeld } from "./holds.ts";
 import { missEntries, missList, piecesWords } from "./list.ts";
-import { appendSendBack, kindOfReview, reasonOfReview, loadSendBacks, sendBackKey } from "./send-backs.ts";
+import { appendSendBack, kindOfReview, loadSendBacks, reasonOfReview, sendBackKey } from "./send-backs.ts";
 import type { SendBack } from "./send-backs.types.ts";
-import type { JudgedHead, Look } from "./gate.types.ts";
-import type { Blocked, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 const CLEARED = new WeakMap<PoolContext, Set<string>>();
 const KEPT = new WeakMap<PoolContext, Set<string>>();
@@ -107,7 +107,7 @@ function blockOf({ ctx, state }: Look, misses: string[], repost: Repost): Blocke
   const asked = repost.blocked?.asked ?? repost.asked;
   const since = isHeld(repost) ? repost.blocked!.at : ctx.now();
   const reason = `${piecesWords(misses.length)} of paperwork missing`;
-  return { fault: "acceptance", command: "ticket:paperwork", reason, at: since, misses, body: digestOf(state), ...(asked === undefined ? {} : { asked }) };
+  return { fault: "acceptance", command: "ticket:paperwork", reason, at: since, misses, body: digestOf(state), ...(asked !== undefined && { asked }) };
 }
 
 /**

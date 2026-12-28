@@ -1,13 +1,14 @@
 /** module: which queued run is offered the next free slot (HEY-276) -- the priority, then the kind of run, then the longest wait, with one level up for each day waited */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import { test } from "node:test";
+
 import { cycleRoundStarted } from "../queue/queue-cycle.ts";
-import { requeueForUpdate } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { logEvent } from "../queue/run-log.ts";
+import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
+import { logEvent } from "../queue/run-log.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { startPlaces } from "./start-place.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 15, 10);

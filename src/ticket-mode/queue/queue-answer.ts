@@ -1,10 +1,10 @@
 // @ts-check
-import type { AutoAnswer } from "./auto-answer-record.types.ts";
-import { replace } from "./queue-entries-and-outcomes.ts";
-import type { Queue } from "./queue-entries-and-outcomes.ts";
-import { logEvent, shortReason } from "./run-log.ts";
-import type { AfterAutoOutcome } from "./queue-answer.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
+import type { AutoAnswer } from "./auto-answer-record.types.ts";
+import type { AfterAutoOutcome } from "./queue-answer.types.ts";
+import type { Queue } from "./queue-entries-and-outcomes.ts";
+import { replace } from "./queue-entries-and-outcomes.ts";
+import { logEvent, shortReason } from "./run-log.ts";
 
 /**
  * Record that ticket `key`'s description is now `read`, in the run's copy of the ticket. A key not on the queue changes nothing. The reviewer's brief reads the description, so without this a review after the answer would be briefed without the decision.
@@ -52,7 +52,7 @@ export const logAnswered = (queue: Queue, key: string, now: number): Queue => lo
  */
 export function recordAutoAnswer(queue: Queue, key: string, answered: AutoAnswer): Queue {
   if (queue.entries.every((entry) => entry.ticket.key !== key)) return queue;
-  const recorded = replace(queue, key, (entry) => ({ ...entry, autoAnswer: answered, ...(answered.pull === undefined ? { seenWorking: false } : {}) }));
+  const recorded = replace(queue, key, (entry) => ({ ...entry, autoAnswer: answered, ...((answered.pull === undefined) && { seenWorking: false }) }));
   return logEvent(recorded, key, { at: answered.at, body: { kind: "auto-answered", answer: shortReason(answered.answer) ?? answered.answer, confidence: answered.confidence, sources: answered.sources.map(({ label }) => label) } });
 }
 

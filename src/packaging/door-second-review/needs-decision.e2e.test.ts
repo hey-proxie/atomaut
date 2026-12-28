@@ -1,11 +1,10 @@
-
 /**
  * HEY-82: `needs-decision` posts a comment review, and a standing block at an equal patch still refuses it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
-import { NEEDS_JQ, EXIT_MALFORMED, EXIT_SECOND_REVIEW, FIRST, reviewAt, posted, runDoor } from "./second-review-fixture.ts";
+import { EXIT_MALFORMED, EXIT_SECOND_REVIEW, FIRST, NEEDS_JQ, posted, reviewAt, runDoor } from "./second-review-fixture.ts";
 
 const ASKS = `**Review of #7 at \`${FIRST.slice(0, 8)}\`, by reviewer-7: needs a decision (CI run 41)**`;
 

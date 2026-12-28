@@ -3,10 +3,11 @@
  * `dryRun` is computed in `main()` from `process.argv`, so a mutation there passes every test that calls the export and removes worktrees on an unattended run.
  * A refused flag is therefore run through the CLI, since an acceptance command's verdict is its exit code and a nonzero correct answer cannot be one.
  */
+import { buildNamedTrees, runCli } from "./prune-worktrees-e2e-fixture.ts";
+
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { buildNamedTrees, runCli } from "./prune-worktrees-e2e-fixture.ts";
 
 test("#669: `--dry-run` is REFUSED BY NAME with a nonzero exit, and the message says what it does take", () => {
   const { root } = buildNamedTrees();

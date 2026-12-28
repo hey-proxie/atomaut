@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import type { ShellValue } from "../shell/ShellProvider.types.ts";
 
 /** The props of the Tickets page's unreachable view: the last tickets read, drawn under the alert. */

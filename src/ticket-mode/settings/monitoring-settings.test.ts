@@ -1,6 +1,7 @@
 /** HEY-289: `tickets.monitoring` is read with no slash at an address's end, and a value the board cannot use is refused by name */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { monitoringOf } from "./monitoring-settings.ts";
 
 test("an absent setting is none, and a part that is not named is null", () => {

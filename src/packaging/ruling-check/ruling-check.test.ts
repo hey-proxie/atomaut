@@ -8,11 +8,12 @@
  *
  * MUTATION, run by hand and recorded on the row: `evaluateCheck` returning `pass` for a non-empty population turns the 06:50Z test red.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { existsSync,mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
+
 import { parseCheck } from "../../decisions/ruling-check.ts";
 import { recordRuling, RULINGS_FILE } from "../../decisions/ruling-record.ts";
 import { forgetActivation } from "../../plugins/active.ts";

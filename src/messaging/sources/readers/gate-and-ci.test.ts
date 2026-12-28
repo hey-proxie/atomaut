@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+
 import { COMPLETION_FILE, writeCompletion } from "../../../lib/state-files/tick-completion.ts";
 import { ciPermissionEvents, observeIncidents } from "../incidents.ts";
-import { readLastTick, readGateUnit, readCiRuns, SYSTEMD_PROPERTIES } from "../readers.ts";
+import { readCiRuns, readGateUnit, readLastTick, SYSTEMD_PROPERTIES } from "../readers.ts";
 import type { AskOptions, CiNote } from "./gate-and-ci.types.ts";
-import { REPO, MINUTE, NOW, iso, freshDirectory, fakeGithub, failingGithub, CI_RUNS, jobsPath, annotationsPath, DOWN, trunkRun, systemdShow, seconds, observeHost, healthy, readersFor } from "./readers-fixture.test.support.ts";
+import { annotationsPath, CI_RUNS, DOWN, failingGithub, fakeGithub, freshDirectory, healthy, iso, jobsPath, MINUTE, NOW, observeHost, readersFor,REPO, seconds, systemdShow, trunkRun } from "./readers-fixture.test.support.ts";
 
 /** A failed `deploy` run, numbered `id`, last updated the given number of minutes before now. */
 const failedRun = (id: number) => ({ ...trunkRun({ id, name: "deploy", conclusion: "failure", updated_at: iso(NOW - id * MINUTE) }) });
@@ -98,7 +99,7 @@ function recordIn(at: number | null, exit = 0) {
 }
 
 describe("readGateUnit", () => {
-  const RAN = 1790950909;
+  const RAN = 1_790_950_909;
   const COMPLETED = (RAN - 120) * 1000;
   const ask = (text: string | Error, { recordPath = recordIn(COMPLETED) }: AskOptions = {}) => {
     const calls: string[][] = ([]);
@@ -114,7 +115,7 @@ describe("readGateUnit", () => {
 
   test("a failed unit reads failed, and when it entered that state", async () => {
     const { read } = ask(systemdShow({ ActiveState: "failed", StateChangeTimestamp: "@1790951000", InactiveEnterTimestamp: `@${RAN}` }));
-    assert.deepEqual(await read, { failed: true, failedAt: 1790951000 * 1000, lastRunAt: RAN * 1000, lastRecordAt: COMPLETED });
+    assert.deepEqual(await read, { failed: true, failedAt: 1_790_951_000 * 1000, lastRunAt: RAN * 1000, lastRecordAt: COMPLETED });
   });
 
   test("the record's time is what a tick that exited ATTENTION left, so the organisation waiting is not the gate crashing", async () => {

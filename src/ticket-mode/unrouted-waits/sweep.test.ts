@@ -1,24 +1,25 @@
 /** A closed kind's new case is held while the closed ticket's merged pull request is not running in the board's version. */
-import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
-import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PullState } from "../../plugins/contracts/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
-import type { Entry, Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
-import type { PullState } from "../../plugins/contracts/tracker.ts";
+import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import type { Entry, Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
+import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
+import type { TicketSettings } from "../settings/settings.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import type { FixMerge, FixRunning } from "./running.types.ts";
+import { loadWaitsState, unroutedWaitsRoute, waitsPathOf } from "./state.ts";
 import { unroutedWaitSweep } from "./sweep.ts";
 import type { AsyncAction, CommentRecord } from "./sweep.types.ts";
-import { loadWaitsState, unroutedWaitsRoute, waitsPathOf } from "./state.ts";
 
 const MIN = 60_000;
 /** The epic the board's settings name (`tickets.dependencyEpic`) in these tests. */

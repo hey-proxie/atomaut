@@ -1,13 +1,13 @@
 /**
  * Writes what a `blocked` declaration asks of its row: the native `blockedBy` edge when it names the row it waits on, else the answer label, and the reason posted on the row. Also the ruling check that stops a repeat from undoing a manager's answer.
  */
-import { TRACKER } from "../ticket-port/github-adapter.ts";
-import { rows } from "../plugins/rows.ts";
+import { decidedBy,DEFAULT_ANSWERER, MANAGER_SEATS } from "../decisions/decided-by.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
-import { DEFAULT_ANSWERER, MANAGER_SEATS, decidedBy } from "../decisions/decided-by.ts";
-import type { Declaration, RowComment } from "./index.types.ts";
-import type { BlockedApplyDependencies, BlockedOutcome, BlockerEdgeDependencies, BlockerEdgeTarget, LabelDependencies, ReasonComment } from "./blocked-application.types.ts";
+import { rows } from "../plugins/rows.ts";
+import { TRACKER } from "../ticket-port/github-adapter.ts";
 import type { BlockerWriter } from "../ticket-port/port.types.ts";
+import type { BlockedApplyDependencies, BlockedOutcome, BlockerEdgeDependencies, BlockerEdgeTarget, LabelDependencies, ReasonComment } from "./blocked-application.types.ts";
+import type { Declaration, RowComment } from "./index.types.ts";
 
 /**
  * `blocked` APPLIES THE LABEL ITSELF, AND POSTS THE REASON: the worker never has to remember the `answer:` spelling, the label is created where a

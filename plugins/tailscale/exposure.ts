@@ -2,12 +2,12 @@
 /**
  * What this plugin serves for the board never opens a port to the internet, except a path a caller asks for with `funnel: true` (the event receiver's, contract 1.1). Imports core's types only (ADR 0001).
  */
-import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { tailscaleResultOf, cachedTailnetName, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MISSING, TAILSCALE_MS, tailnetHosts, tailnetOrigins, tailnetTerminal, isMissing } from "./tailnet.ts";
-import type { TailscaleResult } from "./tailnet.types.ts";
-import type { Cli, Names, PortReader, ReadsInput, SelfName, ServeConfigRead, StateOf } from "./exposure.types.ts";
 import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../../src/plugins/contracts/exposure.types.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { Cli, Names, PortReader, ReadsInput, SelfName, ServeConfigRead, StateOf } from "./exposure.types.ts";
+import { cachedTailnetName, isMissing,noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, tailnetHosts, tailnetOrigins, tailnetTerminal, TAILSCALE_MISSING, TAILSCALE_MS, tailscaleResultOf } from "./tailnet.ts";
+import type { TailscaleResult } from "./tailnet.types.ts";
 
 const SERVE_PORTS_SHAPE = "must be { \"ui\": <port>, \"terminal\": <port> }, each optional, each a port from 1 to 65535";
 const BLOCK = "tickets.providers.exposure";
@@ -203,6 +203,6 @@ export function tailnetPortsOf(value: unknown): ServedPorts {
  */
 function servePort(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 65535) throw new Error(`${field} must be a port from 1 to 65535, not ${JSON.stringify(value)}`);
+  if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 65_535) throw new Error(`${field} must be a port from 1 to 65535, not ${JSON.stringify(value)}`);
   return value as number;
 }

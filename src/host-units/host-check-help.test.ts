@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { HOST_CHECK_HELP } from "./host-check-help.ts";
 
 test("HEY-428: the help says `--json` can rewrite the gh wrapper, and only for the tool that is running", () => {

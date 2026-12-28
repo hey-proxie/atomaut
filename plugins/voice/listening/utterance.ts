@@ -3,8 +3,8 @@
  * module: one utterance while it is being heard, and the segment it makes (HEY-70)
  */
 import { FRAME_MS, framesIn, levelDatabase, VAD } from "./levels.ts";
-import type { BeginOptions } from "./vad.types.ts";
 import type { Segment } from "./utterance.types.ts";
+import type { BeginOptions } from "./vad.types.ts";
 
 /** An utterance in progress. It starts with the pre-roll, and `#voicedUntil` is one past the last frame loud enough to be speech. */
 export class Utterance {

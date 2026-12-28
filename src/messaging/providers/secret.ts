@@ -1,12 +1,10 @@
-import { RedactedFetchError } from "./redacted-fetch-error.ts";
+import type { Stats } from "node:fs";
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import { inspect } from "node:util";
 
-import type { Stats } from "node:fs";
-
-import type { AnyAsyncFunction, ErrorWithCode, Secret, SecretFileRefusalOptions, SecretReaderOptions } from "./secret.types.ts";
-
 import { describeError, redact } from "../ledger/ledger.ts";
+import { RedactedFetchError } from "./redacted-fetch-error.ts";
+import type { AnyAsyncFunction, ErrorWithCode, Secret, SecretFileRefusalOptions, SecretReaderOptions } from "./secret.types.ts";
 
 const REDACTED = "<redacted>";
 const SECRET_MODE = 0o600;

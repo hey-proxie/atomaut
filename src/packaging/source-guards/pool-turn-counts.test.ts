@@ -5,12 +5,14 @@
  * A POOL FILE is a test or a fixture that takes `createPool`, or imports a fixture that is itself a pool file. In such a file `setImmediate` appears only inside `until`, or the file is named below with why its turn waits for no pool.
  * WHAT THIS CANNOT SEE: a count of turns made of `setTimeout` or of awaited promises. This file READS source as text and spawns nothing.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync,readFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
+
 import type { Sources } from "./pool-turn-counts.types.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));

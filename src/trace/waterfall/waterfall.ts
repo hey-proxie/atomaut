@@ -1,21 +1,21 @@
 /**
  * The waterfall of one row: the phases of its events as runs, the wall-clock each one has, and what the waits and the spend within them are.
  */
+import type { TraceEvent } from "../store.ts";
 import { betweenRuns, partition, primaryAt, resolve, runOf } from "./exclusive-time.ts";
+import type { Built, Phase, Run, Spend, Wait, Waterfall } from "./index.types.ts";
 import { BETWEEN, PHASES } from "./phase-names.ts";
 import { BUILDERS, without } from "./phase-runs.ts";
 import { contextOf } from "./pulls.ts";
 import { repeatsOf } from "./repeats.ts";
 import { classify, normalize, turnSpan } from "./spans.ts";
 import { waitSources } from "./wait-sources.ts";
-import type { Built, Phase, Run, Spend, Wait, Waterfall } from "./index.types.ts";
-import type { TraceEvent } from "../store.ts";
 import type { PhaseOfOptions, PhasesInput, SpendWithSessions, WaterfallInput } from "./waterfall.types.ts";
-export { BETWEEN, PHASES } from "./phase-names.ts";
-export { duration } from "./time-text.ts";
-export { lengthOf } from "./spans.ts";
-export { renderWaterfall } from "./waterfall-text.ts";
 export type { Cut, Phase, Repeat, Spend, Wait } from "./index.types.ts";
+export { BETWEEN, PHASES } from "./phase-names.ts";
+export { lengthOf } from "./spans.ts";
+export { duration } from "./time-text.ts";
+export { renderWaterfall } from "./waterfall-text.ts";
 
 export const DEFINITIONS = [
   "WATERFALL (#3511): the eight phases of a row, from its events. spec: filed -> claimed. claim: claimed -> the claimant's first turn on it. build: that turn -> the pull request opened. verify: opened -> ready_for_review (a pull request opened ready, which has no such event, has a verify of nothing, said so only when `opened.draft` is false; with `draft` null or absent the store does not say whether it began as a draft). review: each push or ready -> the review that follows it (a ready mark on a head already reviewed starts none). CI: each head -> its last check-run completing, once per WAVE of checks (a check-run starting more than a minute after all the earlier ones finished starts a new wave, as the ready mark does; two overlapping runs of one name are two triggers of one wave). A head's time is its commit's date. queue: the first queue entry -> merged (an ejection is a repeat, not an end). merge: merged -> the row closed.",

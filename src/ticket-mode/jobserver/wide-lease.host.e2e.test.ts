@@ -4,13 +4,14 @@
  *
  * THE SCOPES, THEIR USE AND THEIR cpu.max ARE REAL, in a slice of the test's own. The host's pressure, load and memory figures are given as calm, since other work on the host decides the real ones.
  */
-import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess,execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
+import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { CpuLimits } from "../cpu-limits/apply.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";

@@ -1,14 +1,14 @@
 import type { RunEvent } from "../../../src/ticket-mode/queue/run-log.types.ts";
-import { detailStand, RUNS_OF, STATES } from "../../test/run-detail/run-detail-stand.ts";
-import type { State } from "../../test/run-detail/run-detail-stand.ts";
-import { pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
-import { timelineOf } from "./run-timeline-model.ts";
 import type { TicketProcessStep } from "../../../src/ticket-mode/queue/run-log.types.ts";
+import type { State } from "../../test/run-detail/run-detail-stand.ts";
+import { detailStand, RUNS_OF, STATES } from "../../test/run-detail/run-detail-stand.ts";
 import type { RunFields } from "../../test/run-detail/run-detail-stand.types.ts";
 import type { RunEntry } from "../runs/index.types.ts";
+import { pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
+import { timelineOf } from "./run-timeline-model.ts";
 import type { WakeEvent } from "./run-timeline-model.types.ts";
 const MINUTE = 60_000;
-const NOW = 1_000 * MINUTE;
+const NOW = 1000 * MINUTE;
 const PULL = "https://github.com/a11ign/lab/pull/150";
 
 const entry = (more: Record<string, unknown> = {}): RunEntry =>

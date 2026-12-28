@@ -2,11 +2,13 @@
  * HEY-536: no workflow writes the version of a package `package.json` declares. A job that repeats one installs something the lockfile does not name, and a Dependabot update of that
  * package then fails until a person edits the workflow (#3051). Every workflow is read, so a new one is covered with no edit here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync,readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import type { DeclaredDependencies, Scalar, WorkflowFile } from "./workflow-package-versions.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));

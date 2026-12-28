@@ -2,6 +2,7 @@
  * A verdict a reviewer wrote as JSON (HEY-443): read, and turned into the Markdown file every reader of a verdict file expects.
  */
 import { rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+
 import type { JsonVerdict, MarkdownBeside } from "./verdict-json.types.ts";
 
 /** A shorter head would match nearly any commit by its prefix. */

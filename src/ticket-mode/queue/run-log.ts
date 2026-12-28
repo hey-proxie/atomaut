@@ -1,9 +1,9 @@
 // @ts-check
-import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventions.ts";
+import { factOf } from "../../lib/unreadable.ts";
 import { boardStopReason, itemAsked } from "../decisions/escalation.ts";
+import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventions.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 import type { ApprovedPull, EventAt, EventBody, EventCounter, KeyedPull, MergedWith, QueuedMark, RoundKeyAt, RoundMark, RunEvent, RunEventMatch } from "./run-log.types.ts";
-import { factOf } from "../../lib/unreadable.ts";
 
 /** Why a `merged` event names no commit. */
 export const COMMIT_NOT_SAID = "the code host did not say which commit merged it";
@@ -38,7 +38,7 @@ export function markQueuedBy(queue: Queue, keys: readonly string[], mark: Queued
   const { findings, ...origin } = mark;
   const marked = (key: string, events: readonly RunEvent[]): readonly RunEvent[] => {
     const at = events.findLastIndex((event) => event.kind === "queued");
-    const added = { ...origin, ...(findings?.has(key) === true ? { finding: true as const } : {}) };
+    const added = { ...origin, ...((findings?.has(key) === true) && { finding: true as const }) };
     return at === -1 ? events : events.map((event, index) => (index === at && event.kind === "queued" ? { ...event, ...added } : event));
   };
   const logs = Object.fromEntries(Object.entries(queue.runLog ?? {}).map(([key, events]) => [key, keys.includes(key) ? marked(key, events) : events]));
@@ -95,7 +95,7 @@ export function markMergedWith(queue: Queue, pull: KeyedPull, merged: MergedWith
  */
 export function mergedFields(said: MergedWith) {
   const { commit, mergedAt } = said;
-  return { commit: factOf(commit, COMMIT_NOT_SAID), ...(mergedAt === null ? {} : { mergedAt }) };
+  return { commit: factOf(commit, COMMIT_NOT_SAID), ...(mergedAt !== null && { mergedAt }) };
 }
 
 /**

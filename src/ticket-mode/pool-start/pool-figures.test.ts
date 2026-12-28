@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { fillFiguresOf, newFillState, runFiguresOf } from "../instance-health/health-figures.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
-import { deliberateHold } from "./pool-start.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "../queue-store/queue.ts";
 import { recordBlockers, recordPaths } from "../queue/queue-transitions.ts";
+import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "../queue-store/queue.ts";
 import type { Blocker, TicketSource } from "../ticket-source/source.ts";
 import type { BlockersSwitch, HostLoad } from "./pool-figures.types.ts";
+import { deliberateHold } from "./pool-start.ts";
 
 const noStop = (): void => {};
 
@@ -25,7 +26,7 @@ function trackerWithBlockers(down: BlockersSwitch): TicketSource {
 }
 
 test("a pass that runs to its end is a completed pass, a run it starts is the latest start, and nothing is startable once everything has started", async () => {
-  let clock = 1_000;
+  let clock = 1000;
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], max: 3, now: () => clock });
   assert.deepEqual(made.pool.figures().fill, { sinceLastCompletedMs: null, lastEarlyReturn: null, held: [] }, "no pass yet");
   await made.pool.tick();
@@ -37,12 +38,12 @@ test("a pass that runs to its end is a completed pass, a run it starts is the la
 
 test("a pass whose reads of the tracker fail is a completed pass that starts nothing unread and says which runs it held and why (A11-364); the next pass that has the read starts them", async () => {
   const down = { on: true };
-  let clock = 5_000;
+  let clock = 5000;
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], source: trackerWithBlockers(down), now: () => clock });
   await made.pool.tick();
-  clock = 9_000;
+  clock = 9000;
   const { fill } = made.pool.figures();
-  assert.deepEqual([fill.sinceLastCompletedMs, fill.lastEarlyReturn], [4_000, null], "the failed read does not end the pass: it completed");
+  assert.deepEqual([fill.sinceLastCompletedMs, fill.lastEarlyReturn], [4000, null], "the failed read does not end the pass: it completed");
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => made.entry(key).phase), ["queued", "queued"], "the runs whose blockers are unread wait");
   assert.deepEqual(fill.held.map(({ key, reason }) => [key, reason.replace(/\d\d:\d\dZ/, "HH:MMZ")]), [["NBF-1", "blockers unread: fetch failed, retrying at HH:MMZ"], ["NBF-2", "blockers unread: fetch failed, retrying at HH:MMZ"]], "and the figures say why, first line only");
   assert.deepEqual([made.pool.figures().runs.startable, made.pool.figures().runs.sinceLastStartMs], [0, null], "entries whose blockers are unread are not startable");
@@ -94,7 +95,7 @@ test("the pure figures: the latest start is the later of the queue's and the one
 });
 
 test("only a run that is recorded as starting is a start: a pass that starts nothing leaves the last start where it was, even when the queue has dropped its record", async () => {
-  let clock = 1_000;
+  let clock = 1000;
   const made = poolFixture({ keys: ["NBF-1"], now: () => clock });
   await made.pool.tick();
   made.store.set(replace(made.store.get(), "NBF-1", (entry) => ({ ...entry, startedAt: undefined })));

@@ -1,8 +1,8 @@
 import { CodeWords } from "../lifecycle/CodeWords.tsx";
 import { AlertIcon } from "../lifecycle/icons.tsx";
 import { sentenceOf } from "../settings/settings-model.ts";
-import { fileWords } from "./plugins-model.ts";
 import type { AppliedNoticeProps, ConflictNoticeProps, FailedNoticeProps, HostNoteProps, NoticeBannerProps, RefusedNoticeProps, SecretCheckWordsProps, UnknownBannerProps } from "./PluginBanners.types.ts";
+import { fileWords } from "./plugins-model.ts";
 
 /**
  * The Unknown board's banner: nothing could be checked because the instance cannot be reached, and what is drawn is the last it sent. Retry reads again.
@@ -46,10 +46,14 @@ export function HostNote({ note }: HostNoteProps) {
 export function NoticeBanner({ notice, busy, onReadAgain }: NoticeBannerProps) {
   if (notice === null) return null;
   switch (notice.kind) {
-    case "applied": return <AppliedNotice notice={notice} />;
-    case "refused": return <RefusedNotice notice={notice} />;
-    case "conflict": return <ConflictNotice busy={busy} onReadAgain={onReadAgain} />;
-    case "failed": return <FailedNotice notice={notice} />;
+    case "applied": { return <AppliedNotice notice={notice} />;
+    }
+    case "refused": { return <RefusedNotice notice={notice} />;
+    }
+    case "conflict": { return <ConflictNotice busy={busy} onReadAgain={onReadAgain} />;
+    }
+    case "failed": { return <FailedNotice notice={notice} />;
+    }
   }
 }
 

@@ -8,16 +8,17 @@
  * A check by hours would miss a nineteen-hour silence, since the largest legitimate gap is about 22 hours, so the check counts whole days.
  */
 import { declareWalkScope } from "../../lib/walk-scope.ts";
-import { afterEach, test } from "node:test";
+
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
 
 import { REPO } from "../../board/board-data.ts";
+import { daysSince, EXIT, livenessVerdict, newestEditionDay }
+  from "../../board/board-schedule-liveness.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import type { HeldWorkflowRun } from "./board-liveness.types.ts";
-import { EXIT, daysSince, livenessVerdict, newestEditionDay }
-  from "../../board/board-schedule-liveness.ts";
 
 const NOW = new Date("2026-09-20T09:00:00Z");
 

@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { type ReactNode,useMemo, useState } from "react";
+
 import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { PluginsAnswer, SettingsView, ViewConnection } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
@@ -15,13 +16,13 @@ import { ConcernCard, RefusedPackage } from "./ConcernCard.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { PageProvider } from "./PageContext.ts";
 import { HostNote, NoticeBanner, UnknownBanner } from "./PluginBanners.tsx";
+import { checkedWords, isLocal, NOT_CHECKED_YET, notChecked } from "./plugins-model.ts";
+import type { FileAction, IntegrationsProps, LoadedNotesProps, LoadedProps, PlainAction, PluginsDialogsProps, PluginsFlows, PluginsReads, PluginsScreenProps, ShellQueue } from "./PluginsPage.types.ts";
 import { NOT_READ_YET, useProvidedPluginsRead } from "./PluginsRead.tsx";
 import type { PluginsReadValue } from "./PluginsRead.types.ts";
-import type { FileAction, IntegrationsProps, LoadedNotesProps, LoadedProps, PlainAction, PluginsDialogsProps, PluginsFlows, PluginsReads, PluginsScreenProps, ShellQueue } from "./PluginsPage.types.ts";
 import { PluginsSkeleton } from "./PluginsSkeleton.tsx";
 import { panelId, PluginTabs, tabId } from "./PluginTabs.tsx";
 import type { Tab } from "./PluginTabs.types.ts";
-import { checkedWords, isLocal, NOT_CHECKED_YET, notChecked } from "./plugins-model.ts";
 import { useChanges } from "./use-changes.ts";
 import type { Changes } from "./use-changes.types.ts";
 

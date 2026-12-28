@@ -5,12 +5,13 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { IO_FULL_MARK } from "../../ticket-mode/host-pressure/io-full-mark.ts";
 import { IO_SOME_MARK } from "../../ticket-mode/host-pressure/io-some-mark.ts";
-import { pressureState } from "../../ticket-mode/host-pressure/state.ts";
 import type { HostSample } from "../../ticket-mode/host-pressure/sample.types.ts";
+import { pressureState } from "../../ticket-mode/host-pressure/state.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../../scripts/host-tests/wait-for-quiet.ts", import.meta.url));
 

@@ -1,11 +1,12 @@
 /**
  * a11ign#4620: a tree holding `git add -N` entries is refused before any ref is written, and a `git stash create` that prints a commit does not change that.
  */
+import { BASE, buildPrimary, intentToAddTree, pruneWorktrees, QUIET, REMOVE_BY_REF, salvageRefs, sha } from "../../prune-worktrees/prune-worktrees-fixture.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { BASE, QUIET, REMOVE_BY_REF, buildPrimary, intentToAddTree, pruneWorktrees, salvageRefs, sha } from "../../prune-worktrees/prune-worktrees-fixture.ts";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 

@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
+
 import { contract } from "./worktree-git-contract-fixture.ts";
 import type { Scene } from "./worktree-git-contract-fixture.types.ts";
 

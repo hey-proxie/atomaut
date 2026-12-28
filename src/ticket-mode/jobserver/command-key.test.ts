@@ -1,6 +1,7 @@
 /** HEY-467: a command is known by its repository, the folder in it and a hash of its words, whatever its run names it */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { commandKeyOf } from "./command-key.ts";
 import type { CheckoutReads } from "./command-key.types.ts";
 

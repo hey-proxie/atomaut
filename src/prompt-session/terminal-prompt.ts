@@ -1,12 +1,12 @@
 /**
  * How an order is typed into a seat's terminal: the window is cleared or kept first, then the prompt goes in, and the text says who asked.
  */
-import { prepareContext } from "../ticket-mode/seat-prompt/context-reset.ts";
-import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
-import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
 import { herdrAgentName, ORG_SESSION } from "../agents/herdr-agents.ts";
-import { attributed } from "./sender-identity.ts";
+import { prepareContext } from "../ticket-mode/seat-prompt/context-reset.ts";
+import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
+import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import type { HerdrCall } from "./index.types.ts";
+import { attributed } from "./sender-identity.ts";
 import type { ClearThenPromptOptions, DeliveredFraming, DeliveredOrder, PromptOutcome, PromptTarget, PromptText, SeatOrder } from "./terminal-prompt.types.ts";
 
 /** Prefix on {@link clearThenPrompt}'s return value when the PROMPT ITSELF failed -- the order never

@@ -1,6 +1,7 @@
 /** The real shell is what these prove, so they start one; the gate itself is unit tested with an injected executor in `preflight.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { shellPreflight } from "./preflight.ts";
 
 test("shellPreflight: exit status and output of a real shell command, in the instance's own environment", async () => {

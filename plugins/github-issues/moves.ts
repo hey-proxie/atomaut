@@ -1,10 +1,10 @@
 // @ts-check
 import type { StateMove, TicketMissing } from "../../src/plugins/contracts/tracker.ts";
 import { callGitHub } from "./client.ts";
-import { fetchIssue, labelNames, repositoryPath } from "./issues.ts";
 import type { IssueJson, Repository } from "./index.types.ts";
-import { isOpenState, isStateLabel, labelOfState, stateNamed, stateOf } from "./mapping.ts";
 import type { WorkflowState } from "./index.types.ts";
+import { fetchIssue, labelNames, repositoryPath } from "./issues.ts";
+import { isOpenState, isStateLabel, labelOfState, stateNamed, stateOf } from "./mapping.ts";
 import type { MoveOutcome, MoveRequest } from "./moves.types.ts";
 
 /** The `state_reason` GitHub closes an issue with for each closed state. */

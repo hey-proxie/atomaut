@@ -1,10 +1,11 @@
 /**
  * The two questions the fixture's stand-in git answers, put to the real git: the unit tests of this folder start no program and rest on these answers.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { test } from "node:test";
+
 import { acceptanceTree } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";

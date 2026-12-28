@@ -6,11 +6,12 @@
  * decision under test is pure, so it lives in a pure module and is tested here. #1009's rule: the fix is
  * placement, not weakening.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { settleClosedStatus, refusalCause, unsettledVerdict, PROJECT_UNREADABLE } from "../../settle-closed-status.ts";
+import { test } from "node:test";
+
 import { RESTING_STATUS } from "../../board/board-status-health.ts";
+import { PROJECT_UNREADABLE,refusalCause, settleClosedStatus, unsettledVerdict } from "../../settle-closed-status.ts";
 import type { MoveAnswer } from "./settle-closed-status.types.ts";
 
 /** CAPTURED, not composed: the reason `moveProjectStatus` gave for #1299 in trunk run 34769927592 (`02ae7420`). */

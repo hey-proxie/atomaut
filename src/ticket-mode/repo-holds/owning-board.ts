@@ -10,14 +10,14 @@
  * `remote-proxy.ts`'s list of what a browser may have passed on stays closed to `/api/tracker/`: this sends with its `httpForward` alone.
  */
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Connections } from "../remote-access/connections.ts";
 import { createConnections, readConnections, via } from "../remote-access/connections.ts";
-import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Connection, ConnectionsRead, Target } from "../remote-access/connections.types.ts";
 import { redact } from "../remote-access/remote.ts";
 import { httpForward } from "../remote-access/remote-proxy.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
 import { heldRepositoryOf, reposOfEntry } from "./holds.ts";
-import type { Connection, ConnectionsRead, Target } from "../remote-access/connections.types.ts";
 import type { ElsewhereFiling, LocalInstance, MovedRepository, NotFiled, Owner, OwnerAnswer, OwningBoardDependencies } from "./owning-board.types.ts";
 export type { OwningBoardDependencies } from "./owning-board.types.ts";
 

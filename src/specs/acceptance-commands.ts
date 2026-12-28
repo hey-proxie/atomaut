@@ -9,18 +9,19 @@
  * Read `headerIndices` before adding a fourth section reader.
  * The names re-exported at the foot of this file are the package's public interface, which public-interface.test.ts checks.
  */
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import { type BodyReportInput,ciInputOf, runCiBodyReports, thisPullRequestInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import type {
   CheckoutDirectory, CheckoutMergeOf, CheckoutMergeSeams, CheckoutRun, CheckoutSeam, CwdAction, EligibilitySeams, EligibilityVerdict, InstallSeams,
   OrgSidePullRequest, OrgSideSeams, OrgSideVerdict, OutsideSwitches, ReleaseSeams, ReportOutcome, ReportRun, RowLabelsPart, ShadowAcceptance, ShadowAcceptanceOptions,
 } from "./acceptance-commands.types.ts";
-import { execFileSync } from "node:child_process";
-import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { ciInputOf, runCiBodyReports, thisPullRequestInput, type BodyReportInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
 
 /**
  * agent-org#1502 (ADR 0045 cut c, a11ign#5460): WHO MAY HAVE ITS ACCEPTANCE COMMAND RUN ON THE ORG SIDE, AND WHERE.
@@ -278,6 +279,6 @@ export function main() {
   process.exit(result.ok ? 0 : 1);
 }
 
-export { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, pullRequestAuthorFromEnvironment, pullRequestAuthorFromEnvironment as prAuthorFromEnv } from "../acceptance-commands/acceptance-report-and-closure.ts";
+export { acceptanceSourceOfThisPullRequest, closesReferences, extractClosesDeclaration, pullRequestAuthorFromEnvironment as prAuthorFromEnv,pullRequestAuthorFromEnvironment } from "../acceptance-commands/acceptance-report-and-closure.ts";
 export { hasFullHistoryDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 export type { OrgSidePullRequest, OrgSideVerdict, ShadowAcceptance } from "./acceptance-commands.types.ts";

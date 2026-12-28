@@ -1,25 +1,26 @@
 /**
  * The eval on real git and the real stand-in programs: the worker's worktree, its push, its pull request and its pre-PR review. The decisions are in `run-eval.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { barMain, evaluateTicket, main, type StoreOptions } from "./run-eval.ts";
-import type { EndToEndOverrides, WorldCalls } from "./run-eval.types.ts";
-import type { RunEvalDependencies } from "./run-eval.types.ts";
-import { buildSource, runShellWorker } from "../run-eval/shell-worker-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { LOCAL_REVIEW_TOKENS_FILE } from "../run-eval/local-review.ts";
-import { runPath, storeRun } from "../run-eval/store.ts";
-import type { StoredRun } from "../run-eval/store.types.ts";
-import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { ATTEMPTS_FILE, PULL_BODY_FILE } from "../run-eval/sandbox.ts";
 import type { Git } from "../run-eval/sandbox.types.ts";
 import type { EvalEntry } from "../run-eval/set.types.ts";
+import { buildSource, runShellWorker } from "../run-eval/shell-worker-fixture.ts";
+import { runPath, storeRun } from "../run-eval/store.ts";
+import type { StoredRun } from "../run-eval/store.types.ts";
+import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
+import { barMain, evaluateTicket, main, type StoreOptions } from "./run-eval.ts";
+import type { EndToEndOverrides, WorldCalls } from "./run-eval.types.ts";
+import type { RunEvalDependencies } from "./run-eval.types.ts";
 
 const git: Git = (arguments_, cwd) => fixtureGit(cwd, ...arguments_);
 const TICKET: Ticket = { key: "A11-1", title: "Fix the thing", description: "It works.", url: "https://linear.app/a11ign/issue/A11-1", branch: "admin/a11-1-fix",
@@ -47,7 +48,7 @@ const sources = copiedRepository("run-eval-source-", (root) => {
 function world(over: EndToEndOverrides = {}) {
   const root = temporaryDirectory("run-eval-test-");
   const { source, baseSha, merged } = sources();
-  let clock = 1_000;
+  let clock = 1000;
   const calls: WorldCalls = { work: [], tests: [], reviews: [] };
   const dependencies: RunEvalDependencies = {
     readTicket: async (_key, directory) => {

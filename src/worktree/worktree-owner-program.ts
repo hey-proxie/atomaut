@@ -4,9 +4,10 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { OWNER_FILE, worktreeOwner } from "./worktree-owner-file.ts";
-import type { StampDependencies, WhoseDependencies } from "./worktree-owner.types.ts";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import type { StampDependencies, WhoseDependencies } from "./worktree-owner.types.ts";
+import { OWNER_FILE, worktreeOwner } from "./worktree-owner-file.ts";
 import { resolutionLines } from "./worktree-scopes.ts";
 
 export { OWNER_FILE, worktreeOwner } from "./worktree-owner-file.ts";
@@ -25,7 +26,7 @@ export const INTERACTIVE_SESSION = "interactive";
  * The flag guard refuses an unknown flag, since a mistyped `--stamp` would otherwise fall through to a read that writes nothing.
  */
 export function main() {
-  refuseUnknownFlags(["--stamp"], { entry: new URL("./worktree-owner.ts", import.meta.url).href, command: "pnpm run worktree:whose <path>" });
+  refuseUnknownFlags(["--stamp"], { entry: new URL("worktree-owner.ts", import.meta.url).href, command: "pnpm run worktree:whose <path>" });
   const arguments_ = process.argv.slice(2);
   const target = arguments_.find((a) => !a.startsWith("--")) ?? process.cwd();
   const session = process.env.A11Y_SESSION;

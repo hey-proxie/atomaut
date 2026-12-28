@@ -6,18 +6,19 @@
  * Numbers refer to the row's Acceptance list.
  * `org-health.ts` resolves the project it serves at import, so the host file is set before the tool is imported (the `../../org-health` imports below), and `host-units.ts` runs in a child because it calls `git log --all`, which would add a history requirement to importing it.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, cpSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync,rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import { after,test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import type { TestBody } from "../../lib/stand-ins/environment-fixture.types.ts";
-import type { Restore } from "../suite-slots/suite-slot-hold.types.ts";
 import type { NotFound } from "../../lib/test-runs/runner-comparison.types.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { Restore } from "../suite-slots/suite-slot-hold.types.ts";
 import type { AgreementOverrides, CiRunVersion, NullableCiRunVersion, PinnedCiRun, ResolvedWorktree, UnreadableCiRun, UnreadableCopy, WorktreeReadOptions } from "./tool-version-agreement.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "tool-version-agreement-"));
@@ -76,7 +77,7 @@ const ci = (version: string | NotFound): Fact => ({ kind: "ci", runner: "last co
  */
 const read = (runners: Fact[], over: AgreementOverrides = {}) => {
   const { ageUnknown = false, tagsUnread = false, ...rest } = over;
-  return agreement({ now: NOW, tags: TAGS, newestCutAt: NEWEST_OLD, runners, cycleMs: CYCLE, ...rest, ...(tagsUnread ? { tags: null } : {}), ...(ageUnknown ? { newestCutAt: null } : {}) });
+  return agreement({ now: NOW, tags: TAGS, newestCutAt: NEWEST_OLD, runners, cycleMs: CYCLE, ...rest, ...(tagsUnread && { tags: null }), ...(ageUnknown && { newestCutAt: null }) });
 };
 
 function withCodeHost(host: CodeHost, check: TestBody): void {
@@ -235,7 +236,7 @@ test("the release's date: the code host's, else null when it carries none, and a
     assert.equal(library.readRemoteTags({ tool: "/t" }, { git: noLocal, repo: "o/r" }).newestCutAt, null, "a release with no date parses to none");
     host.rowsWorld.tail.plumbing.releases.set("o/r@v0.22.0", new Error("HTTP 404"));
     assert.equal(library.readRemoteTags({ tool: "/t" }, { git: noLocal, repo: "o/r" }).newestCutAt, null, "and a refusal is none");
-    assert.equal(library.readRemoteTags({ tool: "/t" }, { git: localTagAndDateGit, repo: "o/r" }).newestCutAt, 1759608926000, "the checkout's own date wins and the release is not asked");
+    assert.equal(library.readRemoteTags({ tool: "/t" }, { git: localTagAndDateGit, repo: "o/r" }).newestCutAt, 1_759_608_926_000, "the checkout's own date wins and the release is not asked");
   });
 });
 

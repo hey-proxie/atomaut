@@ -1,35 +1,36 @@
 // @ts-check
 
-import type { PublishRun, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
-import { notQueued } from "../queue/queue-after-writing.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "../run-filing/writer.ts";
-import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
-import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisions.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { joined, writerOf, writerEnded, writerFiled, writerWaiting } from "../queue-store/queue.ts";
-import { forgetRun, log, messageOf, publishPlace, update, writerPlace, isWriterAgentRunning } from "../pool/pool-state.ts";
-import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
-import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { publishDone, publishFailed } from "../queue/queue-transitions.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "../worker-files/worker-files.ts";
-import { isPublishRetryable, retryIdOf, retryPublish, retryWriter, isWriterRetryable } from "../outside-calls/failed-retry.ts";
-import { noteFiled } from "../tracker-upkeep/sweep.ts";
-import { errorLine } from "../failure-alerts/error-line.ts";
-import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
-import type { AddTicketsRequest, AskPerson, EndWithTickets, FiledOf, FiledTickets, FoundTicket, GrillAnswers, GrillSettle, Made, MadeTicket, PublishResult, QueueAfterWritingRequest, QueueKeysRequest, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";
+
 import { attempt } from "../../lib/attempt.ts";
+import { numberIn } from "../../lib/values/number-in.ts";
 import { afterMergeChecksPath, changeChecks } from "../after-merge/store.ts";
 import { recordWorkTickets } from "../after-merge/work.ts";
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import { isInPickScope } from "../ticket-picking/pick-scope.ts";
+import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { withoutBoardRecords } from "../decisions/board-records.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
+import { isPublishRetryable, isWriterRetryable,retryIdOf, retryPublish, retryWriter } from "../outside-calls/failed-retry.ts";
+import { closeWorkspaceLater } from "../pool/pool-close.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
+import { forgetRun, isWriterAgentRunning,log, messageOf, publishPlace, update, writerPlace } from "../pool/pool-state.ts";
 import { underWayStillReported } from "../pool/work-under-way.ts";
-import { numberIn } from "../../lib/values/number-in.ts";
+import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
+import { notQueued } from "../queue/queue-after-writing.ts";
+import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
+import type { PublishRun, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
+import { publishDone, publishFailed } from "../queue/queue-transitions.ts";
+import { joined, writerEnded, writerFiled, writerOf, writerWaiting } from "../queue-store/queue.ts";
+import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
+import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "../run-filing/writer.ts";
+import { isInPickScope } from "../ticket-picking/pick-scope.ts";
+import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisions.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { noteFiled } from "../tracker-upkeep/sweep.ts";
+import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "../worker-files/worker-files.ts";
+import type { AddTicketsRequest, AskPerson, EndWithTickets, FiledOf, FiledTickets, FoundTicket, GrillAnswers, GrillSettle, Made, MadeTicket, PublishResult, QueueAfterWritingRequest, QueueKeysRequest, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";
 
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
@@ -222,7 +223,7 @@ async function ticketsMade(context: PoolContext, place: Pick<RunPlace, "dir">, n
 }
 
 /** How long the read-back waits before each new try when the tracker cannot be read (A11-361): four reads in all, the last 20 seconds after the first. */
-export const READ_BACK_BACKOFF_MS: readonly number[] = [1_000, 4_000, 15_000];
+export const READ_BACK_BACKOFF_MS: readonly number[] = [1000, 4000, 15_000];
 
 /**
  * One ticket the run made, read back from the tracker, and the problem with it, if it has one. A ticket the run filed is filed whether or not it can be read back (A11-359, A11-361): when every try of the read-back fails the ticket is shown by

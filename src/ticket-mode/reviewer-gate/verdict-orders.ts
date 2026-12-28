@@ -5,10 +5,11 @@
  */
 
 import { join } from "node:path";
-import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project/project-config.ts";
+
 import { newestPerName, withoutSupersededRuns } from "../../ci/newest-check-run.ts";
-import { equivalentHeads } from "../../review/review-verdict.ts";
+import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
+import { equivalentHeads } from "../../review/review-verdict.ts";
 import type { ReviewHeads, VerdictPromptOptions } from "./verdict-orders.types.ts";
 
 export const conclusionOf = (c: any) => String(c?.conclusion ?? c?.state ?? "").toUpperCase();

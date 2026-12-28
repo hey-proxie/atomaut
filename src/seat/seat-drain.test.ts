@@ -8,10 +8,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { createSeatDrain } from "./seat-drain.ts";
-import type { DrainDependencies, HarnessDelivery, HarnessWait } from "./seat-drain.types.ts";
+
 import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { deliverToSeat } from "../ticket-mode/seat-prompt/seat-delivery.ts";
+import { createSeatDrain } from "./seat-drain.ts";
+import type { DrainDependencies, HarnessDelivery, HarnessWait } from "./seat-drain.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "seat-drain-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

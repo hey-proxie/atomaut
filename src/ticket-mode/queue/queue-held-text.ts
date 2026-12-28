@@ -1,5 +1,5 @@
 // @ts-check
-import { replace, type Queue } from "./queue-entries-and-outcomes.ts";
+import { type Queue,replace } from "./queue-entries-and-outcomes.ts";
 import type { TicketTextRead } from "./queue-held-text.types.ts";
 
 /**
@@ -14,7 +14,7 @@ export function ticketTextRead(queue: Queue, key: string, read: TicketTextRead):
   const { description, updatedAt } = read;
   return replace(queue, key, (entry) => {
     if (entry.ticket.description === description || isOlder(updatedAt, entry.ticket.updatedAt)) return entry;
-    return { ...entry, ticket: { ...entry.ticket, description, ...(updatedAt ? { updatedAt } : {}) } };
+    return { ...entry, ticket: { ...entry.ticket, description, ...(updatedAt && { updatedAt }) } };
   });
 }
 

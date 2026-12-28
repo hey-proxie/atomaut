@@ -1,6 +1,7 @@
 /** HEY-527: a plan step's pull request is checked against that step's paths, any other against the whole Region. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { stepRegionOf } from "./step-region.ts";

@@ -1,7 +1,7 @@
 // @ts-check
 /** The types the event readers of the board's checks use: the specs each event reader judges, and what they pass. */
-import type { CheckRecord } from "../checks.ts";
 import type { RunEvent } from "../../queue/run-log.ts";
+import type { CheckRecord } from "../checks.ts";
 import type { ObserveSpec, WindowedSpec } from "./watch-model.types.ts";
 
 /** Whether a check's change is in a release installed on this host. */

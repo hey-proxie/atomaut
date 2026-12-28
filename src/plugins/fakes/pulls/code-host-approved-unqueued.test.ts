@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../code-host.ts";
 import type { FakeRowPull } from "../code-host-rows.ts";
 import type { MergedWindowNode } from "./code-host-approved-unqueued.types.ts";

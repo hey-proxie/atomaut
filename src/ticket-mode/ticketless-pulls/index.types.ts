@@ -1,5 +1,3 @@
-
-
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";

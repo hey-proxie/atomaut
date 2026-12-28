@@ -4,13 +4,14 @@
  */
 import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import type { TraceEvent } from "./event-types.ts";
-import { catchUp, finishBlanking, holdsLineOf, lineAt, metaOf, setMeta, writeNewlines } from "./index-catch-up.ts";
 import type { IndexDatabase, Location, StoreFile } from "./index.types.ts";
-import { indexPathOf, INDEX_VERSION, inWriteTransaction, loadingWhole, openIndexDatabase, resetTables, SECONDARY_INDEXES, versionOf } from "./index-database.ts";
+import { catchUp, finishBlanking, holdsLineOf, lineAt, metaOf, setMeta, writeNewlines } from "./index-catch-up.ts";
+import { INDEX_VERSION, indexPathOf, inWriteTransaction, loadingWhole, openIndexDatabase, resetTables, SECONDARY_INDEXES, versionOf } from "./index-database.ts";
 import { NEWLINE_BYTE } from "./store-reading.ts";
-import { eventOfStoredText, storedLineOf } from "./stored-form.ts";
 import type { Duplicates } from "./store-reading.types.ts";
+import { eventOfStoredText, storedLineOf } from "./stored-form.ts";
 import type { Change, DuplicateCount, IndexView, Intent, StoreFileWork, StoreWork, TraceIndex, Upserted, ViewWork, Writer } from "./trace-index.types.ts";
 
 const TAIL_BYTES = 65_536;

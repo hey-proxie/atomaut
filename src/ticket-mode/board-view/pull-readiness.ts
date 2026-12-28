@@ -1,8 +1,8 @@
 // @ts-check
-import { shortHead } from "./pull-review-state.ts";
 import { pullLabel } from "./pull-label.ts";
-import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 import type { NotMergingPull } from "./pull-readiness.types.ts";
+import { shortHead } from "./pull-review-state.ts";
+import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 
 /** What a pull request's red check that is not the run's is marked with on the card, beside the note that names where it is red and who owns it (`checkNote`). */
 const NOT_THIS_RUNS = "not this run's";

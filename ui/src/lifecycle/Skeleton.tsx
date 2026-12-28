@@ -1,4 +1,4 @@
-import type { ListSkeletonProps, SkeletonRowProps, SkeletonProps, SkeletonBlockProps, DetailSkeletonProps, SidebarSkeletonProps, SidebarGroupSkeletonProps } from "./Skeleton.types.ts";
+import type { DetailSkeletonProps, ListSkeletonProps, SidebarGroupSkeletonProps,SidebarSkeletonProps, SkeletonBlockProps, SkeletonProps, SkeletonRowProps } from "./Skeleton.types.ts";
 const ROW_WIDTHS: readonly string[] = ["62%", "48%", "71%", "55%", "66%", "44%", "58%", "69%"];
 
 /**

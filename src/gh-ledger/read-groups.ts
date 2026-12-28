@@ -1,7 +1,7 @@
 // @ts-check
 import type { LedgerEntry, LedgerScope } from "./index.types.ts";
 import type { GroupCount, ReadGroup, ReadGroupsOptions, ReadLine, ReadReport, Verdict } from "./read-groups.types.ts";
-import { DEFAULT_TOP, callerScript } from "./top-callers.ts";
+import { callerScript,DEFAULT_TOP } from "./top-callers.ts";
 
 /** The 10th field: the verdict's grammar. A tab inside it, or any other shape, is refused rather than read. */
 const VERDICT = /^(hit|miss)-([a-z-]+):([0-9a-f]+):([0-9a-f]+):([A-Za-z0-9._-]+)$/;

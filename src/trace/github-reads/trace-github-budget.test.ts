@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetedGh, budgetLine, githubEventsOfMerged, githubSummary, httpStatusOf, listMergedPulls, listOpenRows, readListings, resolveSubject, splitHttp } from "../trace.ts";
-import { ROW_REPO, at } from "../trace-fixture.ts";
+
 import type { TraceEvent } from "../store.ts";
+import { budgetedGh, budgetLine, githubEventsOfMerged, githubSummary, httpStatusOf, listMergedPulls, listOpenRows, readListings, resolveSubject, splitHttp } from "../trace.ts";
+import { at,ROW_REPO } from "../trace-fixture.ts";
 import type { CodedError, FakeGhTables, FlakyFakeCounts, FlakyFakeOptions, ListingTables, MergedItemOptions, MeteredFakeCounts, MeteredFakeOptions, PullItem, PullRecordOptions, RatePool, UnnamedPool } from "./trace-github-budget.types.ts";
 
 /**
@@ -23,7 +24,7 @@ const fakeGh = ({ pulls, timelines }: FakeGhTables) => (arguments_: string[]) =>
   throw new Error(`unexpected gh call ${arguments_.join(" ")}`);
 };
 
-const mention = (number: number, body: string, { repo: repository = ROW_REPO, pull = true } = {}) => ({ event: "cross-referenced", source: { type: "issue", issue: { number, body, repository_url: `https://api.github.com/repos/${repository}`, ...(pull ? { pull_request: {} } : {}) } } });
+const mention = (number: number, body: string, { repo: repository = ROW_REPO, pull = true } = {}) => ({ event: "cross-referenced", source: { type: "issue", issue: { number, body, repository_url: `https://api.github.com/repos/${repository}`, ...(pull && { pull_request: {} }) } } });
 
 test("SUBJECT OF A NUMBER: a pull request resolves to the rows it closes, a row to the pull requests that close it", () => {
   const timelines = { 9001: [mention(9100, "Closes #9001\n"), mention(9200, "Closes: none -- 9001 mentioned"), mention(9300, "Closes a11ign/other#9001"), mention(9400, "Closes #9001", { repo: "a11ign/agent-org" }), mention(9500, "Closes #9001", { pull: false }), { event: "labeled" }] };

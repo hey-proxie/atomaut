@@ -1,13 +1,14 @@
 /**
  * An oracle that already passes is no oracle: it specifies no behaviour change, so a worker handed it can claim "done" having changed nothing, which is why the writer proves the tests fail on main before it promotes the row.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after,test } from "node:test";
+
 import {
-  SPEC_WRITER_PROMPT_PATH, isSpecWriterFlagOn, readSpecWriterPrompt, proveTestsFail, writeSpec,
+isSpecWriterFlagOn, proveTestsFail, readSpecWriterPrompt,   SPEC_WRITER_PROMPT_PATH, writeSpec,
 } from "./spec-writer.ts";
 import type { HarnessOptions, PromotedSpec, PromptRefusal, ProofFailing, ProofRefused, SpecDraft } from "./spec-writer.types.ts";
 
@@ -79,7 +80,7 @@ test("a run that could not be read (killed, no exit code, no output) is CANNOT_A
 });
 
 test("a very long failing output is cut to a bounded `errors:` and says so", () => {
-  const verdict = proveTestsFail({ exitCode: 1, output: "x".repeat(20000) });
+  const verdict = proveTestsFail({ exitCode: 1, output: "x".repeat(20_000) });
   assert.equal(verdict.status, "failing");
   const errors = (verdict as ProofFailing).errors;
   assert.ok(errors.length < 6000, "bounded");

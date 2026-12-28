@@ -1,12 +1,13 @@
 import { act, fireEvent, render } from "@testing-library/react";
+
 import { PERSONAL, queueingConfig, standFetch, standInTab } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { addressOf, detailStand, queueOf, RUNS_OF, TERMINAL } from "../../test/run-detail/run-detail-stand.ts";
 import type { RunFields } from "../../test/run-detail/run-detail-stand.types.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
+import type { RunRequestLog } from "./run-detail-actions.types.ts";
 import { headerButtons, pageFor, posts, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
 import { NO_TERMINAL, RUN_ENDED, TAB_BLOCKED } from "./use-talk.ts";
-import type { RunRequestLog } from "./run-detail-actions.types.ts";
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const blankTab = () => standInTab("about:blank");
 const queueReads = (fetchWith: RunRequestLog) => fetchWith.requests.filter(({ method, path }) => method === "GET" && path.endsWith("/api/queue")).length;
@@ -187,7 +188,7 @@ describe("polling", () => {
     expect(screen.getByRole("img", { name: "Running now" })).toBeTruthy();
     const failed = { ...RUNS_OF.failed.runs[0], ticket: RUNS_OF.running.runs[0].ticket } as RunFields;
     state.runs = [failed];
-    await advance(5_000);
+    await advance(5000);
     expect(within(screen.getByRole("region", { name: "Current state" })).getByText("Failed")).toBeTruthy();
     expect(headerButtons()).toEqual(["Retry", "Talk to it", "Dismiss"]);
     expect(screen.queryByRole("heading", { name: /What it will do/ })).toBeNull();
@@ -197,7 +198,7 @@ describe("polling", () => {
     const { state, stand } = movingInstance(RUNS_OF.running.runs);
     await opened(stand);
     state.runs = [{ ...RUNS_OF.running.runs[0], currentStep: 3 }];
-    await advance(5_000);
+    await advance(5000);
     const marks = [...document.querySelectorAll(".step svg")].map((mark) => mark.getAttribute("aria-label"));
     expect(marks).toEqual(["Done", "Done", "Running now", "Not started", "Not started"]);
   });
@@ -206,11 +207,11 @@ describe("polling", () => {
     const { state, stand } = movingInstance(RUNS_OF.running.runs);
     await opened(stand);
     state.runs = [RUNS_OF.queued.runs[0]];
-    await advance(5_000);
+    await advance(5000);
     expect(screen.getByText("This run is no longer on the board")).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     state.runs = [];
-    await advance(5_000);
+    await advance(5000);
     expect(screen.getByText("This run is no longer on the board")).toBeTruthy();
   });
 });

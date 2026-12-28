@@ -3,20 +3,22 @@
  * The tests import `host-units.ts`, which reads git history to say where an orphaned unit came from.
  */
 import "../host-units-project.ts";
-import { test } from "node:test";
+import { PROJECT_ROOT } from "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../host-units-project.ts";
-import { TOOL_ROOT } from "../../install/paths.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
+import { createWrapper, wrapperRoles } from "../../../plugins/github/wrapper.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import * as core from "../../host-units/gh-wrapper-and-notes.ts";
+import { TOOL_ROOT } from "../../install/paths.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
 import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import type { Host, MintCall, MintFailureRequest, MintRun, RealBinCase, StartupRequest } from "./gh-wrapper-guard.test.types.ts";
-import { createWrapper, wrapperRoles } from "../../../plugins/github/wrapper.ts";
 
 const noMint: MintRun = () => ({ status: null, stdout: "", stderr: "a mint is not asked in this test" });
 const failingMint: MintRun = () => ({ status: 2, stdout: "", stderr: "could not read the key /scratch/workers.pem\nand a second line" });
@@ -50,7 +52,7 @@ const wrapperText = (host: Host) => githubWrapper().file(wrapperInputsOf(host)).
 
 const baseHost = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
 const APPS = (roles: string[]) => ({ identity: Object.fromEntries(roles.map((role) => [role, {
-  mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...(role === "workers" ? { installationId: "777" } : {}),
+  mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...((role === "workers") && { installationId: "777" }),
 }])) });
 
 /**
@@ -84,7 +86,7 @@ function hostOf(root: string, roles: string[]) {
   return parseHostConfig(JSON.stringify({
     ...baseHost(), binDir: join(root, "bin"),
     gh: { ...(baseHost().gh as object), workers: join(root, "workers"), leads: join(root, "leads") },
-    ...(roles.length === 0 ? {} : { github: APPS(roles) }),
+    ...(roles.length > 0 && { github: APPS(roles) }),
   }), "scratch host.json");
 }
 

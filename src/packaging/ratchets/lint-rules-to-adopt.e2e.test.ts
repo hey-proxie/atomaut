@@ -2,11 +2,12 @@
  * `lint-rules-to-adopt.json` may only lose rules against its real base, so that a rule once adopted stays on. The one exception is a change that also moves the lint package to another
  * version, because a new version brings rules the tree has never been held to. The other checks of the list are in `lint-rules-to-adopt.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { resolveBase } from "../../lib/test-runs/pin-ratchet.ts";
 

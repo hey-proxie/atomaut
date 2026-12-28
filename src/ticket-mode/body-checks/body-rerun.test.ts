@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 import { BODY_RERUN_START_MS, bodyRedOf, soleRunOf } from "./body-rerun.ts";
-import type { BodyRed, Asked } from "./body-rerun.types.ts";
+import type { Asked,BodyRed } from "./body-rerun.types.ts";
 import { BODY_CHECKS_PATH, parseBodyChecks } from "./list.ts";
 
 const list = parseBodyChecks(readFileSync(new URL(`../../../${BODY_CHECKS_PATH}`, import.meta.url), "utf8"))!;
@@ -22,7 +23,7 @@ const passed = (name: string, time: string): CiJob => ({ ...job(name, time), con
 const TITLES = job("test-titles", "20:34:03");
 const GATE = job("gate", "20:40:31");
 const runOf = (jobList: readonly CiJob[], status: CiRun["status"] = "completed"): CiRun => ({ status, conclusion: status === "completed" ? "failure" : null, url: "u", name: "ci", jobs: null, jobList });
-const failure = (name: string, run = 51662316765) => ({ name, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/1` });
+const failure = (name: string, run = 51_662_316_765) => ({ name, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/1` });
 
 
 const redOf = ({ names = ["test-titles", "gate"], jobs = [TITLES, GATE], status, editedAt = EDITED, now = RUN_END + 7000 }: Asked = {}): BodyRed =>
@@ -59,7 +60,7 @@ test("HEY-369: edited with another red check is another red: in the run, in the 
   assert.equal(soleRunOf([failure("test-titles"), failure("gate", 2)]), null);
   assert.equal(soleRunOf([{ name: "gate", detailsUrl: null }]), null);
   assert.equal(soleRunOf([]), null);
-  assert.equal(soleRunOf([failure("test-titles"), failure("gate")]), 51662316765);
+  assert.equal(soleRunOf([failure("test-titles"), failure("gate")]), 51_662_316_765);
 });
 
 test("HEY-369: a rerun under way with the old `gate` still red is waiting, and a `gate` red alone otherwise is another red", () => {

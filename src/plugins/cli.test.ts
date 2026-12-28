@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { errorOf, HOST, NOTE, outOf, RUN, scratch, settingsOf, statusOf } from "./cli-fixture.ts";
 import type { Scratch } from "./cli-fixture.types.ts";
 

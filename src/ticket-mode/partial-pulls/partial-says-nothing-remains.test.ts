@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
-import { declarationOf, namedTicketClosesReport, doesSayNothingRemain, ticketClosesReport } from "../ticket-source/ticket-references.ts";
+import { test } from "node:test";
+
 import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { declarationOf, doesSayNothingRemain, namedTicketClosesReport, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/1877";
 const LAST_STEP_BODY = "Refs NBF-1\n\nPartial: none; this is the last step.\n";

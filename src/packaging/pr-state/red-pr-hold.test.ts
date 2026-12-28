@@ -1,6 +1,7 @@
 /** What `red-pr.ts` calls red when a pull request carries a hold. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { isBrokenRed } from "../../pulls/red-pr.ts";
 
 const check = (name: string, conclusion: string, completedAt: string) => ({ name, conclusion, completedAt });

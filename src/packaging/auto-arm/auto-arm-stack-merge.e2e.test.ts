@@ -1,17 +1,19 @@
 /**
  * This file runs the workflow's steps with `gh` replaced by a stub first on PATH, so it never reaches GitHub and holds no token.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+
 import { parse as parseYaml } from "yaml";
-import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { WORKFLOW, jobs } from "./auto-arm-stack-merge.test.support.ts";
-import type { Step } from "./auto-arm-stack-merge.test.support.types.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { Outcome, RelayWorkflow, RunInDirectoryArguments, Table } from "./auto-arm-stack-merge.e2e.test.types.ts";
+import { jobs,WORKFLOW } from "./auto-arm-stack-merge.test.support.ts";
+import type { Step } from "./auto-arm-stack-merge.test.support.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh reads its answer table and applies --jq with it");
 

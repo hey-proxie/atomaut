@@ -3,21 +3,22 @@
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { capPlanBriefText } from "../round-limits/cap-brief.ts";
-import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
-import { cycleBriefText } from "../round-limits/cycle-brief.ts";
-import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
-import { planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
-import { logOf } from "../queue/run-log.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { doesWaitEndIn } from "../board-view/waits-on.ts";
+import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { doesAttachPlans } from "../pool/standoff/pool-cap.ts";
+import { planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
+import type { CycleRound } from "../queue/queue-cycle.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../queue/run-log.ts";
+import { capPlanBriefText } from "../round-limits/cap-brief.ts";
+import { cycleBriefText } from "../round-limits/cycle-brief.ts";
+import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { BRIEF_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { CycleBriefFiles, PlanBriefFiles } from "./planner-round-briefs.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { doesAttachPlans } from "../pool/standoff/pool-cap.ts";
-import type { CycleRound } from "../queue/queue-cycle.types.ts";
 
 /**
  * The brief of the planner's round for a stand-off (A11-290): the plan's files are downloaded again first, so the planner reads the plan as the tracker holds it, and its own plan folder is made empty for the amended files it may write. A download the tracker refuses is

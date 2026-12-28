@@ -1,9 +1,10 @@
 // @ts-check
 
 import { existsSync, readFileSync } from "node:fs";
-import { tokensOf } from "./tokens.ts";
+
 import type { ModelTokens, Tokens, TranscriptRead, Turn } from "./index.types.ts";
 import type { InputOutput, TranscriptText, UsageRecord } from "./round-tokens.types.ts";
+import { tokensOf } from "./tokens.ts";
 
 /** The model a turn is filed under when its record names none. */
 export const UNKNOWN_MODEL = "unknown";

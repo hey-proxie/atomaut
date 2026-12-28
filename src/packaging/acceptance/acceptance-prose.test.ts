@@ -1,10 +1,10 @@
 /**
  * `commandExists` is injectable so these tests never depend on what happens to be installed on whichever machine runs the suite.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
-import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceReport,classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { RESOURCES } from "../../project/project-vocabulary.ts";
 
 /** The resource ban is a11ign's own (`vocabulary.resources` of its declaration, which the acceptance fixture leaves empty by design), so with none declared there is no fleet/lab/corpus refusal to assert. */

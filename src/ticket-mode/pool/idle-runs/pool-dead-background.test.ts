@@ -1,14 +1,15 @@
 /** HEY-182: background work the transcript shows as live but that an earlier Claude process launched is over, so the idle watch resumes the run instead of waiting for the deadline. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { ONE_SHELL_PANE, shellStarted } from "../../background-work/background-transcript-fixture.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { liveRuns } from "../../claude-account/allowance-fixture.ts";
 import { IDLE_RESUME_MS } from "../../pool-resume/pool-resume.ts";
 import { RESUME_PROMPT } from "../../pool-resume/resume-prompt.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { ONE_SHELL_PANE, shellStarted } from "../../background-work/background-transcript-fixture.ts";
 
 const KEY = "NBF-1";
 const PANE_ID = "w1:p1";

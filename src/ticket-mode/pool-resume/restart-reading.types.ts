@@ -1,5 +1,5 @@
-import type { OwedRun, OwedRuns } from "./owed-runs.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { OwedRun, OwedRuns } from "./owed-runs.types.ts";
 
 /** What the board reads a restart from: this boot's id, and when herdr's service last started on it. Either is null where it cannot be read (no `/proc`, launchd, a hand-run herdr). */
 export type RestartReads = Readonly<{ bootId: () => string | null | Promise<string | null>; herdrStart: () => string | null | Promise<string | null> }>;

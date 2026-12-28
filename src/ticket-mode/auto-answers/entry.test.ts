@@ -1,19 +1,20 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUTOMATIC_RANK, withoutAutomaticAnswers } from "./entry.ts";
-import { fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
-import { capPlanBriefText } from "../round-limits/cap-brief.ts";
-import { cycleBriefText } from "../round-limits/cycle-brief.ts";
-import { changeApartFromRecords, isSameApartFromRecords } from "../decisions/board-records.ts";
-import { decliningSentence } from "../board-filing/descent/declined.ts";
-import { decisionsChangeSince, rereviewBrief } from "../pool-reviewers/reviewer-start-attempts.ts";
+import { test } from "node:test";
+
+import { AUTOMATIC_RANK as REVIEWER_RANK, DECISION_RULE, PLAN_DECISION_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
+import { fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { decliningSentence } from "../board-filing/descent/declined.ts";
+import { TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
+import { changeApartFromRecords, isSameApartFromRecords } from "../decisions/board-records.ts";
+import { decisionsChangeSince, rereviewBrief } from "../pool-reviewers/reviewer-start-attempts.ts";
+import { closeDecisionOf } from "../pull-routes/pull-close-decision.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
-import { closeDecisionOf } from "../pull-routes/pull-close-decision.ts";
-import { TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
-import { AUTOMATIC_RANK as REVIEWER_RANK, DECISION_RULE, PLAN_DECISION_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
+import { capPlanBriefText } from "../round-limits/cap-brief.ts";
+import { cycleBriefText } from "../round-limits/cycle-brief.ts";
+import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
+import { AUTOMATIC_RANK, withoutAutomaticAnswers } from "./entry.ts";
 
 const PERSON = "## Decisions (Ann, 2026-10-20)\n\n* **Decision:** Keep it.";
 const AUTOMATIC = "## Decisions (automatic answer, 2026-10-25)\n\n* **Question:** q\n* **Answer:** Close o/r#5.";

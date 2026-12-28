@@ -1,6 +1,5 @@
 // @ts-check
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
-
 import type { BreakingLine } from "./breaking-release.types.ts";
 
 const HEADING = /^## (\d+\.\d+\.\d+)\s*$/;

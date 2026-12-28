@@ -1,8 +1,8 @@
 /**
  * The paged read of the issue listing, and the proof that it is complete: every page is walked by its cursor, and the rows are counted against the tracker's own total before any consumer reads them.
  */
-import { rows } from "../plugins/rows.ts";
 import type { GhRun } from "../board/board-data.types.ts";
+import { rows } from "../plugins/rows.ts";
 import type { IssueWalk, IssueWalkSource } from "./issue-listing.types.ts";
 
 /**

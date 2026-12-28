@@ -1,8 +1,8 @@
 import type { createConverse } from "../converse.ts";
 import type { QueuePort } from "../converse.types.ts";
 import type { Handled } from "../inbound.types.ts";
-import type { createFakeProvider } from "../providers/fake-provider.ts";
 import type { createLedger, readLedgerLines } from "../ledger/ledger.ts";
+import type { createFakeProvider } from "../providers/fake-provider.ts";
 import type { harness } from "./converse-fixture.test.support.ts";
 
 /** The seats the agents() call reports: each one's label and status. */

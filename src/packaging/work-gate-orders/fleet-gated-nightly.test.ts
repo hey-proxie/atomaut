@@ -1,18 +1,18 @@
-import { afterEach, test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
 
-import { fleetGatedRows, examinedComment, wakeText, performFiring as settlingPerformFiring, STANDING_ROW, SESSION }
-  from "../../readings/fleet-gated-nightly.ts";
-import { FLEET_GATED_SELECTOR } from "../../work-gate/causes/rows-fleet-batch.ts";
-import { PROMPT_REFUSED_PREFIX } from "../../sessions/prompt-session-program.ts";
 import { pauseRefusal } from "../../accounts/account-limit.ts";
 import { herdrAgentName } from "../../agents/herdr-agents.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { PAUSE, limitedHome, withHome, writePause } from "../../wake/allowance-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { examinedComment, fleetGatedRows, performFiring as settlingPerformFiring, SESSION,STANDING_ROW, wakeText }
+  from "../../readings/fleet-gated-nightly.ts";
+import { PROMPT_REFUSED_PREFIX } from "../../sessions/prompt-session-program.ts";
+import { limitedHome, PAUSE, withHome, writePause } from "../../wake/allowance-fixture.ts";
+import { FLEET_GATED_SELECTOR } from "../../work-gate/causes/rows-fleet-batch.ts";
 import type { DefaultFiringOptions, SeatAllowance, StateDirectoryOptions } from "./fleet-gated-nightly.types.ts";
 
 afterEach(() => forgetActivation());

@@ -1,6 +1,7 @@
 /** HEY-143: `/proc/pressure/*` is read as its `some` and `full` lines, the CPU file of an older kernel having no `full` */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { parsePsi } from "./psi.ts";
 
 test("HEY-143: the figures of both lines are read", () => {

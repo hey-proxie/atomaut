@@ -1,14 +1,15 @@
-import { afterEach, test } from "node:test";
-import { join } from "node:path";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, test } from "node:test";
+
 import { endBackgroundWrites } from "../../lib/state-files/kept-writes.test.support.ts";
 import { startBackgroundWrites, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import assert from "node:assert/strict";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { update } from "../pool/pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { copyOf, queueOf, withFields } from "./queue-fixture.ts";
-import { update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { createQueueStore, JOIN_MS, onceSaved } from "./store.ts";
 import type { CallOff, Task } from "./store.types.ts";
 

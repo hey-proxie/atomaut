@@ -1,8 +1,8 @@
 // @ts-check
 /** What `atomaut budget` was asked (HEY-143). PURE. */
 
-import type { BudgetRequest } from "./index.types.ts";
 import type { Amounts } from "./budget-arguments.types.ts";
+import type { BudgetRequest } from "./index.types.ts";
 
 const UNIT_BYTES: Readonly<Record<string, number>> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
 
@@ -28,7 +28,7 @@ export function requestOf(argv: readonly string[]): BudgetRequest | string {
   const wrong = wrongLeast(commandArguments, amounts);
   if (wrong !== null) return wrong;
   const words = commandArguments.filter((each) => !each.startsWith("--"));
-  return { ...amounts, name: flag(commandArguments, "name"), wait: commandArguments.includes("--wait"), single: commandArguments.includes("--single"), elastic: commandArguments.includes("--elastic"), ...(commandArguments.includes("--wide") ? { wide: true } : {}), json: commandArguments.includes("--json"), words, command: argv.slice(commandArguments.length + 1) };
+  return { ...amounts, name: flag(commandArguments, "name"), wait: commandArguments.includes("--wait"), single: commandArguments.includes("--single"), elastic: commandArguments.includes("--elastic"), ...(commandArguments.includes("--wide") && { wide: true }), json: commandArguments.includes("--json"), words, command: argv.slice(commandArguments.length + 1) };
 }
 
 /** Why the `--min-jobs` of `commandArguments`, read as `minJobs` beside `jobs`, cannot stand with the rest, or null. PURE. */
@@ -50,7 +50,7 @@ function amountsOf(commandArguments: readonly string[]): Amounts | string {
   if (memoryBytes === null) return "--memory must be a size, such as 2G or 512M";
   const running = flag(commandArguments, "running");
   if (running !== undefined && !/^\d+$/.test(running)) return "--running must be a whole number";
-  return { ...(jobs === undefined ? {} : { jobs: Number(jobs) }), ...(least === undefined ? {} : { minJobs: Number(least) }), ...(memoryBytes === undefined ? {} : { memoryBytes }), ...(running === undefined ? {} : { running: Number(running) }) };
+  return { ...(jobs !== undefined && { jobs: Number(jobs) }), ...(least !== undefined && { minJobs: Number(least) }), ...(memoryBytes !== undefined && { memoryBytes }), ...(running !== undefined && { running: Number(running) }) };
 }
 
 /** `text` as bytes: `2G`, `512M`, `1.5GB` or a whole number of bytes. Null when it is none. PURE. */

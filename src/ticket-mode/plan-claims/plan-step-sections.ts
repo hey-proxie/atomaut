@@ -1,6 +1,6 @@
 // @ts-check
 import { bulletPaths } from "./overlap.ts";
-import type { HeadingParts, PlannedStep, PlanLine, RowScan, SectionAt, StepHeading, StepSection } from "./plan-step-sections.types.ts";
+import type { HeadingParts, PlanLine, PlannedStep, RowScan, SectionAt, StepHeading, StepSection } from "./plan-step-sections.types.ts";
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const STEP_HEADING = /^step\s+(\d{1,2})\b/i;

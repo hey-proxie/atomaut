@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyQueue } from "../queue-store/queue.ts";
+import { test } from "node:test";
+
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
 import { finish } from "../queue/queue-transitions.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { pullReviewText, reviewerDialogLine } from "./pull-review-state.ts";
 import type { PullRead } from "./pull-review-state.types.ts";

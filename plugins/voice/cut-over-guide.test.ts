@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import type { GuideSection } from "./cut-over-guide.types.ts";
 
 const GUIDE = readFileSync(fileURLToPath(new URL("../../docs/guide/voice-cut-over.md", import.meta.url)), "utf8");
 const README = readFileSync(fileURLToPath(new URL("../../README.md", import.meta.url)), "utf8");
-const VOICE_README = readFileSync(fileURLToPath(new URL("./README.md", import.meta.url)), "utf8");
+const VOICE_README = readFileSync(fileURLToPath(new URL("README.md", import.meta.url)), "utf8");
 const MESSAGING = readFileSync(fileURLToPath(new URL("../../docs/messaging.md", import.meta.url)), "utf8");
 
 /** The `## Step N: title` sections of `text`, in order, each with its body up to the next `## ` heading. */

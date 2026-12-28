@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+
 import type { SecretPattern } from "./journal.types.ts";
 
 export const MONITORING_DIR = fileURLToPath(new URL("../../host/monitoring", import.meta.url));

@@ -8,8 +8,8 @@ import { withoutAutomaticAnswers } from "../../auto-answers/entry.ts";
 import { linesOf, sectionEnd } from "../../decisions/ticket-decisions.ts";
 import { tokensOf } from "../held.ts";
 import type { ReasonedDrop } from "./declined.types.ts";
-import type { Text } from "./subject.types.ts";
 import { pathsIn } from "./subject.ts";
+import type { Text } from "./subject.types.ts";
 
 const NONE_OF = String.raw`\bno\s+(?:further|more|new|other|follow-?up)\s+(?:tickets?|findings?)\b`;
 /** The ways a sentence declines: none is wanted or needed, the writer wants none, or the sentence opens with it and goes on to name the kind, or ends there. */

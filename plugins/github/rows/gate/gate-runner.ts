@@ -1,7 +1,7 @@
 import type { BatchAnswer, GateRunOptions } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ExecResult,PluginDependencies } from "../../../../src/plugins/manifest.types.ts";
 import { GhFailure } from "../../gh.ts";
 import type { BatchWorkerResult, GateRunner, GhTogetherOptions } from "./gate-runner.types.ts";
-import type { PluginDependencies, ExecResult } from "../../../../src/plugins/manifest.types.ts";
 
 /** The most one `gh` call may print before it is refused: 32 MiB, as the gate has always allowed. */
 const GATE_MAX_BUFFER = 32 * 1024 * 1024;
@@ -27,7 +27,7 @@ export const isPrintedByGh = (result: ExecResult): boolean => result.spawnError 
 export function gateRunner(dependencies: Pick<PluginDependencies, "exec" | "log">, { timeoutMs, capture }: GateRunOptions): GateRunner {
   return (commandArguments, repository) => {
     if (repository === "") throw blankRepositoryInGate(commandArguments);
-    const result = dependencies.exec("gh", commandArguments, { timeoutMs, killSignal: "SIGKILL", maxBuffer: GATE_MAX_BUFFER, ...(repository === undefined ? {} : { env: { GH_REPO: repository } }) });
+    const result = dependencies.exec("gh", commandArguments, { timeoutMs, killSignal: "SIGKILL", maxBuffer: GATE_MAX_BUFFER, ...(repository !== undefined && { env: { GH_REPO: repository } }) });
     if (!capture && isPrintedByGh(result)) dependencies.log(result.stderr.replace(/\n$/, ""));
     if (result.status === 0) return result.stdout;
     throw failureOf(commandArguments, result);
@@ -45,7 +45,7 @@ export function failureOf(commandArguments: readonly string[], result: ExecResul
   if (result.status !== null) return new GhFailure(commandArguments, result);
   if (result.spawnError === undefined) return Object.assign(new GhFailure(commandArguments, { ...result, status: 1 }), { status: null, signal: result.signal });
   const code = SPAWN_CODE.exec(result.spawnError)?.[1];
-  return Object.assign(new GhFailure(commandArguments, { ...result, stderr: result.spawnError }), { stderr: "", signal: result.signal, ...(code === undefined ? {} : { code }) });
+  return Object.assign(new GhFailure(commandArguments, { ...result, stderr: result.spawnError }), { stderr: "", signal: result.signal, ...(code !== undefined && { code }) });
 }
 
 /**

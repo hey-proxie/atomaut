@@ -1,12 +1,13 @@
 /**
  * THE CONTRACT of the row walk's stand-in git (`row-git-memory.test.support.ts`): one list of cases, run against real git and against the stand-in.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { branchTouching, commitFileIn, syntheticRepository } from "./row-reachability-fixture.ts";
-import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
+import { after, test } from "node:test";
+
 import type { Cleanup, ExitStatusError, GitRunner } from "./index.types.ts";
 import type { WorldBuilder } from "./row-git-memory.e2e.types.ts";
+import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
+import { branchTouching, commitFileIn, syntheticRepository } from "./row-reachability-fixture.ts";
 
 /** The cases only read, so each world is made by `build` once. */
 function once(build: WorldBuilder): WorldBuilder {

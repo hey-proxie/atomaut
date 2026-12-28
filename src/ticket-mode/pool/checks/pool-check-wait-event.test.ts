@@ -1,26 +1,27 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
+import { test } from "node:test";
+
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { CheckRecord } from "../../after-merge/checks.ts";
+import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { RunEvent } from "../../queue/run-log.types.ts";
+import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import type { RunEvent } from "../../queue/run-log.types.ts";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const HOUR = 60 * 60_000;
 const START = 10 * HOUR;
 const REPOSITORY = "a11ign/screenreader-worker";
 const PULL = `https://github.com/${REPOSITORY}/pull/232`;
 const OWN_MERGE: RunEvent = { kind: "merged", url: "https://github.com/a11ign/control/pull/9", at: START - 2 * HOUR };
-const EVENT: RunEvent = { kind: "merged", url: PULL, commit: "abc", at: START + 1_000 };
+const EVENT: RunEvent = { kind: "merged", url: PULL, commit: "abc", at: START + 1000 };
 
 const settledAll = async (): Promise<void> => poolWorkSettled();
 
-const check: CheckRecord = { id: "HEY-33#1", key: "HEY-33", url: null, line: "The doctor shows one version.", owner: null, runner: "agent", listedAt: 1_000, state: "open" };
+const check: CheckRecord = { id: "HEY-33#1", key: "HEY-33", url: null, line: "The doctor shows one version.", owner: null, runner: "agent", listedAt: 1000, state: "open" };
 
 /** A board whose one check a verifier run has just postponed for three hours, waiting `until` the event of `screenreader-worker#232`. */
 async function postponed(until: "merged" | "released") {

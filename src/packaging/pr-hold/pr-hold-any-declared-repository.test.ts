@@ -1,15 +1,16 @@
 /**
  * Calls that name no repository, such as the merge and the auto-merge read, are aimed at the checkout's own repository, so the expected list writes them as (own).
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { WAIT_MARKER, waitItemOf, staleWaits, liftableHolds, referencesOf } from "../../holds/wait-condition.ts";
-import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { afterEach, test } from "node:test";
+
+import { liftableHolds, referencesOf,staleWaits, WAIT_MARKER, waitItemOf } from "../../holds/wait-condition.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { BOTH_HELD, FIRST, KEYED, PR, heldPr } from "./pr-hold-any-declared-repository.test.support.ts";
+import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { BOTH_HELD, FIRST, heldPr,KEYED, PR } from "./pr-hold-any-declared-repository.test.support.ts";
 import type { Repos } from "./pr-hold-any-declared-repository.test.support.types.ts";
 import type { Fact } from "./pr-hold-any-declared-repository.types.ts";
-import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
 

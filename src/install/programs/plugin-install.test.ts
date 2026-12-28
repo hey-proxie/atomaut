@@ -1,17 +1,18 @@
-import { test } from "node:test";
-import { installConventions, marketplacesOf, pluginVersion, updateConventions } from "./plugin-install.ts";
-import type { ConventionsDependencies, RecordedInstall, Run } from "./plugin-install.types.ts";
-import type { ProgramRunner } from "../gh-account.types.ts";
-import { conventionsWiring, didUpdate } from "../update.ts";
-import { updateFixture } from "../update/update-fixture.ts";
-import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";
-import { join } from "node:path";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
+import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";
+import type { ProgramRunner } from "../gh-account.types.ts";
 import type { RunResult } from "../service.ts";
-import assert from "node:assert/strict";
+import { conventionsWiring, didUpdate } from "../update.ts";
+import { updateFixture } from "../update/update-fixture.ts";
+import { installConventions, marketplacesOf, pluginVersion, updateConventions } from "./plugin-install.ts";
+import type { ConventionsDependencies, RecordedInstall, Run } from "./plugin-install.types.ts";
 
 const PLUGIN = "example@example-marketplace";
 

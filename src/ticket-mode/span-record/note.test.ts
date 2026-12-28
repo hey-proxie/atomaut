@@ -1,17 +1,18 @@
 /** HEY-48: the pass records every registered check, keeps the record between passes, and one check's failure stops neither the others nor the pass. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { SpanCheck } from "./checks.types.ts";
-import type { StderrCapture, TestPool, Work } from "./note.types.ts";
 import { loadSpanRecord, spanRecordPath } from "./file.ts";
 import { flushAllSpans, flushSpans, noteSpans } from "./note.ts";
+import type { StderrCapture, TestPool, Work } from "./note.types.ts";
 
 const MIN = 60_000;
 const AT = Date.parse("2026-12-17T09:00:00Z");

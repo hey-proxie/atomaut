@@ -11,9 +11,9 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { keptSlots, writerOf } from "../queue-store/queue.ts";
 import { writerRole } from "./roles.ts";
+import type { DueShortRuns, Leftover, Offering, PreflightAnswer, Starters } from "./start.types.ts";
 import { readyDecidingRound, shortRunTurns } from "./turn.ts";
 import type { ShortRunTurn } from "./turn.types.ts";
-import type { DueShortRuns, Leftover, Offering, PreflightAnswer, Starters } from "./start.types.ts";
 
 
 /**

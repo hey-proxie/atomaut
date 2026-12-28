@@ -2,8 +2,9 @@
  * HEY-523: the fleet's leases are read beside the pass, at most once a minute, and an old answer is none
  */
 import assert from "node:assert/strict";
-import { setImmediate as settle } from "node:timers/promises";
 import { test } from "node:test";
+import { setImmediate as settle } from "node:timers/promises";
+
 import { testEach } from "../../lib/test-each.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ListingRead } from "../wait-on/wait-read.types.ts";

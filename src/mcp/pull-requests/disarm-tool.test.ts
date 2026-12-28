@@ -3,18 +3,19 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { boardClientOf } from "../board/board-client.ts";
-import { disarmTools } from "./disarm-tool.ts";
 import { fakeBoard, serveFakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
 import { fieldOf } from "../field-of.test.support.ts";
 import type { Closable, RequiredSchema, Run, SchemaCarrier } from "./arm-tool.test.types.ts";
+import { disarmTools } from "./disarm-tool.ts";
 
 const KEY = "k".repeat(48);
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
@@ -62,7 +63,7 @@ testEach("HEY-368: disarm says where the pull request was and what became of why
   { name: "why with no run", route: DISARMED, why: "x", said: `taken out of the merge queue, where it was at place 3; ${CHECKS_SAID}. ${HELD}. No run owns it, so why was not recorded` },
   { name: "why not recorded", route: { ...DISARMED, why: { key: "A11-1", notRecorded: "busy" } }, why: "x", said: `taken out of the merge queue, where it was at place 3; ${CHECKS_SAID}. ${HELD}. Why was NOT recorded in A11-1's Decisions: busy` },
 ], async ({ route, why, said }) => {
-  const answer = await disarm({ pull: "lab#7", confirm: true, ...(why === undefined ? {} : { why }) }, { [ROUTE]: route });
+  const answer = await disarm({ pull: "lab#7", confirm: true, ...(why !== undefined && { why }) }, { [ROUTE]: route });
   assert.equal(answer.text, `${URL} at 2222222: ${said}`);
 });
 

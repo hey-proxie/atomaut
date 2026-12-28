@@ -9,8 +9,8 @@
  */
 import type { TicketCi } from "../ci-spend/store.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { changedFields } from "./settle.ts";
 import type { MayWait } from "./readings.types.ts";
+import { changedFields } from "./settle.ts";
 
 const ENTRY_READINGS: ReadonlySet<string> = new Set<keyof Entry>(["ticket", "trackerState", "pullFiles", "committedFiles", "regionPaths", "blockers", "blockersReadAt", "projectRepo", "hasNoProjectRepo"]);
 

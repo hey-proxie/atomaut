@@ -32,8 +32,8 @@
  * runnable by CI's acceptance job. The one test that needs the tracked record is
  * `board-appendix-gate-record.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { latestVerdictGate } from "../../board/board-gates.ts";
 

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+
 import type { EventAction, EventWithState, MessagingEvent } from "./event.types.ts";
 
 export const EVENT_KINDS = Object.freeze(["request", "incident", "summary", "release", "milestone", "watch"]);

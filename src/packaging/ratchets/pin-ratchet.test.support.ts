@@ -3,6 +3,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Declaration } from "../../lib/test-runs/pin-ratchet.ts";
 

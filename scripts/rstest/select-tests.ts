@@ -2,12 +2,12 @@
  * CI runs every suite on every push and remains the gate (`.github/workflows/ci.yml` is not changed by this). This file only decides what a worker runs while it works.
  */
 import { builtUsers, withBuiltImporters } from "./built-paths.ts";
-import { filesReachingDeclarations, seedsOf, unitsOfSource } from "./declaration-graph.ts";
 import type { ChangedDeclarations } from "./changed-declarations.types.ts";
+import { filesReachingDeclarations, seedsOf, unitsOfSource } from "./declaration-graph.ts";
 import { filesReaching } from "./import-graph.ts";
 import type { Declarations, Fallback, LintScope, Origin, Place, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
-import { listedPlaces } from "./repository-listings.ts";
 import { moduleSourcePlaces } from "./module-source-reads.ts";
+import { listedPlaces } from "./repository-listings.ts";
 import type { FallbackRule, Followed, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
 export type { TestSelection } from "./index.types.ts";
 

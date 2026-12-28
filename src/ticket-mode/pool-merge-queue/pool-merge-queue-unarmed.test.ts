@@ -1,16 +1,17 @@
 /** HEY-56: an approved, green pull request with auto-merge off and out of the merge queue is owned by the board, which asks the arm bot to arm it after fifteen minutes, once for each head. */
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { queueNote } from "../board-view/run-reason.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { firingWaits, unroutedWaits } from "../unrouted-waits/detect.ts";
 import type { FiringWait } from "../unrouted-waits/detect.types.ts";
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Seen } from "./pool-merge-queue-unarmed.types.ts";
-import assert from "node:assert/strict";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const REPO = "a11ign/agent-org";
 const NUMBER = 2146;

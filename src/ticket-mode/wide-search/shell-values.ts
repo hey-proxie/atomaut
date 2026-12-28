@@ -4,6 +4,7 @@
  * @module
  */
 import { isAbsolute, resolve } from "node:path";
+
 import { CONDITIONAL } from "../shell-reading/shell-directory.ts";
 import { OPENERS } from "../shell-reading/shell-handoffs.ts";
 import type { ShellCommand } from "../shell-reading/shell-script.types.ts";

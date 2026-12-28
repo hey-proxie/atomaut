@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { planStepList, stepPathsOf, stepSectionsOf, stepSectionText } from "./plan-step-sections.ts";
 
 const HEADINGS = [

@@ -3,12 +3,13 @@
  * A "run" here does what an rstest config does (`holdSuiteSlot`), so its holder is the shell that watches it.
  */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
 import { HOLDER_NAME, IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record.ts";

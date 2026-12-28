@@ -4,12 +4,13 @@
  * `project-config.ts` resolves the home checkout from `$ATOMAUT_HOST` at import, so the host file is named before `row-file.ts` is imported.
  * The host and the project are recorded fixtures, read only.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import assert from "node:assert/strict";
 
 const SETUP = temporaryDirectoryForFile("ready-region-repo-855-");
 const FIXTURE = fileURLToPath(new URL("../fixtures/row-claim-file-overlap-rule/project", import.meta.url));

@@ -1,10 +1,11 @@
 /**
  * END TO END: real checkouts compared with an installed release, with the reads the tool itself uses. The decision is in `tool-copy.test.ts`, which starts no program.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { real } from "./tool-copy-real.test.support.ts";
+import { test } from "node:test";
+
 import { compareWithInstalled, copyVersion } from "./tool-copy.ts";
+import { real } from "./tool-copy-real.test.support.ts";
 
 test("end to end: real checkouts are ordered against the installed release, newer, older or unknown", () => {
   const { tool, front, behind, stranger } = real();

@@ -6,12 +6,12 @@
  * kind could not be told apart: herdr may have refused the read, or the pane may show output no reader recognises. This logs which it was, once per waiting episode, with the pane's end, redacted.
  */
 
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PaneRead } from "./pool-decline.types.ts";
 import { stripAnsi } from "../../lib/text/strip-ansi.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
-import { log } from "../pool/pool-state.ts";
 import { DIALOG_TEXT_CHARS } from "../pane-screen/safety-prompt.ts";
+import { log } from "../pool/pool-state.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PaneRead } from "./pool-decline.types.ts";
 
 /** How many of the pane's last non-blank lines the log line carries. */
 export const PANE_TAIL_LINES = 20;

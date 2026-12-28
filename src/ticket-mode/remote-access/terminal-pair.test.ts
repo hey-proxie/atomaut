@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { terminalLink } from "../board-view/pull-status-and-notes.ts";
-import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { enqueue, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { mintTerminalCode, pluginToken, runOfTerminalLink, terminalRunOf } from "./terminal-pair.ts";
 import type { DependenciesOptions, FakeTerminalAnswer, FileReader, MintDependencies, TerminalCall } from "./terminal-pair.types.ts";
@@ -40,7 +41,7 @@ function dependencies({ files = {}, over = {} }: DependenciesOptions = {}) {
   mkdirSync(config, { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(config, name), text);
   const fake = terminal();
-  return { home, config, fake, mint: { home, read: (path: string) => { try { return readFileSync(path, "utf8"); } catch { return null; } }, request: fake.request, timeoutMs: 5_000, ...over } as MintDependencies };
+  return { home, config, fake, mint: { home, read: (path: string) => { try { return readFileSync(path, "utf8"); } catch { return null; } }, request: fake.request, timeoutMs: 5000, ...over } as MintDependencies };
 }
 
 /** A fake terminal: it records each call, and answers with `answer` (a status and a body) or fails with `fail`. */

@@ -14,13 +14,14 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { PassThrough, Writable } from "node:stream";
+
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ProgramRunner } from "../gh-account.types.ts";
 import type { OnboardDependencies, OnboardOptions } from "../onboard.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { clackPrompts as ClackPrompts } from "../prompts.ts";
 import { Screen } from "../screen-fixture.ts";
 import type { RunResult } from "../service.ts";

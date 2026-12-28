@@ -1,6 +1,7 @@
 /** HEY-247: a project checkout more than an hour behind origin, whose command failed, or that could not be fetched for an hour, is told on the board, and the alert clears when the checkout has moved. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { memoryCheckoutGit } from "./checkout-git-memory.test.support.ts";
@@ -65,8 +66,8 @@ test("26 hours behind says 26 h and how many commits", async () => {
 
 test("a failed run raises it at once, with the command and its reason", async () => {
   const { checkout } = checkoutLacking();
-  await writeRecord(checkout, { ref: "origin/main", fetchedAt: 1_000, fetchError: null, run: { at: 1_000, ok: false, command: COMMAND, line: "exited 1: error: could not resolve host" } });
-  assert.deepEqual(await alertsAt(checkout, 1_000 + MIN), [`The project checkout ${checkout} (a11ign) was not moved by its beforeTick \`${COMMAND}\`: exited 1: error: could not resolve host. The board tries again every ten minutes, and until it works it may be reading an old declaration.`]);
+  await writeRecord(checkout, { ref: "origin/main", fetchedAt: 1000, fetchError: null, run: { at: 1000, ok: false, command: COMMAND, line: "exited 1: error: could not resolve host" } });
+  assert.deepEqual(await alertsAt(checkout, 1000 + MIN), [`The project checkout ${checkout} (a11ign) was not moved by its beforeTick \`${COMMAND}\`: exited 1: error: could not resolve host. The board tries again every ten minutes, and until it works it may be reading an old declaration.`]);
 });
 
 test("a last successful fetch more than an hour old raises it, and a fetch within the hour does not", async () => {
@@ -94,13 +95,13 @@ test("a folder that is not a git checkout says nothing", async () => {
 });
 
 test("the age is the oldest commit's, not the newest's", async () => {
-  const { checkout } = checkoutLacking(AT, AT + 20 * 3_600);
-  const [alert] = await alertsAt(checkout, (AT + 26 * 3_600) * 1000);
+  const { checkout } = checkoutLacking(AT, AT + 20 * 3600);
+  const [alert] = await alertsAt(checkout, (AT + 26 * 3600) * 1000);
   assert.match(alert!, /is 2 commits behind origin\/main, the oldest from 26 h ago/);
 });
 
 test("a checkout whose git fails part way says nothing", async () => {
   const { checkout } = behindByOne();
-  const alerts = await projectCheckoutAlerts({ hostPath: "/unused", git: failingGit, now: () => (AT + 26 * 3_600) * 1000, projects: () => [{ id: "a11ign", checkout, beforeTick: COMMAND }] });
+  const alerts = await projectCheckoutAlerts({ hostPath: "/unused", git: failingGit, now: () => (AT + 26 * 3600) * 1000, projects: () => [{ id: "a11ign", checkout, beforeTick: COMMAND }] });
   assert.deepEqual(alerts, []);
 });

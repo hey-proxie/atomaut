@@ -7,12 +7,13 @@
  * The host file is set before the import below, which resolves the declaration at import, and the host declares no provider.
  */
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
-import type { Check, FakeGhAnswers } from "./wake-ci-rerun-on-5xx.types.ts";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import type { Check, FakeGhAnswers } from "./wake-ci-rerun-on-5xx.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-ci-rerun-5xx-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

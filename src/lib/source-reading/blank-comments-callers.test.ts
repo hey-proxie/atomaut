@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
-import { FROM, afterGlobString, tree } from "./blank-comments-fixtures.ts";
-import { toolImports } from "./installed-tool-imports.ts";
-import { importedNamesFor, localImports } from "../local-import-closure.ts";
 import { doesDeclareTreeWideGuard } from "../guards/tree-wide-guard-org-side.ts";
+import { importedNamesFor, localImports } from "../local-import-closure.ts";
+import { afterGlobString, FROM, tree } from "./blank-comments-fixtures.ts";
+import { toolImports } from "./installed-tool-imports.ts";
 
 /** The call that marks a tree-wide guard, named apart so the discovery does not take this file for one. */
 const GUARD_MARKER = "declareTreeWideGuard";

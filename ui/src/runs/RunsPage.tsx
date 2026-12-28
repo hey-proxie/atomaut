@@ -1,30 +1,31 @@
 import { useState } from "react";
+
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import type { QueueView } from "../api/types.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
+import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
 import { SkeletonBlock } from "../lifecycle/Skeleton.tsx";
 import { usePool } from "../settings/use-pool.ts";
 import { ticketsHref } from "../shell/routes.ts";
 import { runningCount } from "../shell/shell-model.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { AfterMergeList } from "./AfterMergeList.tsx";
-import { FindingsWaitingList } from "./FindingsWaitingList.tsx";
 import { FailureBanner } from "./FailureBanner.tsx";
+import { FindingsWaitingList } from "./FindingsWaitingList.tsx";
 import { HostAlerts } from "./HostAlerts.tsx";
 import { PoolBar } from "./PoolBar.tsx";
-import { PullRequestsList } from "./PullRequestsList.tsx";
+import { failedPublishSentence, hasPublisher } from "./publish-model.ts";
 import { PublishBar } from "./PublishBar.tsx";
+import { PullRequestsList } from "./PullRequestsList.tsx";
+import { countText, filteredRuns, groupsOf, PAGE_SIZE, paged } from "./runs-model.ts";
 import { RunsList } from "./RunsList.tsx";
 import { RunsNotices } from "./RunsNotices.tsx";
+import type { HeaderProps, ListsProps, NoRunsProps, PageDataProps, PageLimit, RunsPageProps } from "./RunsPage.types.ts";
 import { RunsSkeleton } from "./RunsSkeleton.tsx";
-import { countText, filteredRuns, groupsOf, PAGE_SIZE, paged } from "./runs-model.ts";
-import { failedPublishSentence, hasPublisher } from "./publish-model.ts";
 import { useFailure } from "./use-failure.ts";
 import { usePicked, usePublish } from "./use-publish.ts";
 import { useRunActions } from "./use-run-actions.ts";
-import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
-import type { HeaderProps, ListsProps, NoRunsProps, PageDataProps, PageLimit, RunsPageProps } from "./RunsPage.types.ts";
 
 /**
  * The queue as the lifecycle draws it: a failed read is the page's banner above the last list, so the lifecycle sees it as ready.

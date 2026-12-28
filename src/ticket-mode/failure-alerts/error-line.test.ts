@@ -1,6 +1,7 @@
 /** HEY-289: a failure line ends with its stable code, then its ticket and run, on one line */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { errorLine } from "./error-line.ts";
 
 test("a line ends with its code, ticket and run", () => {

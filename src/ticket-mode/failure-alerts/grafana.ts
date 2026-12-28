@@ -5,9 +5,10 @@
  * @module
  */
 import { readFileSync } from "node:fs";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Alert, AlertsAnswer, GrafanaRead } from "./grafana.types.ts";
 
 const READ_MS = 10_000;

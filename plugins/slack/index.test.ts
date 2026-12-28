@@ -1,14 +1,15 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { publishingHelpers } from "../../src/plugins/publishing-helpers.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import type { RecordedStepDependencies, StepFlags } from "./index.types.ts";
-import { create, DEFAULT_EFFORT, DEFAULT_MODEL, doctorChecks, onboardSteps } from "./index.ts";
-import assert from "node:assert/strict";
 import * as plugin from "./index.ts";
+import { create, DEFAULT_EFFORT, DEFAULT_MODEL, doctorChecks, onboardSteps } from "./index.ts";
+import type { RecordedStepDependencies, StepFlags } from "./index.types.ts";
 
 const SETTINGS = { run: "Post these: {prs}. Write into {dir}.", connectors: ["^mcp__chat__send"] };
 const dependencies = fakePluginDependencies({ publishing: publishingHelpers() });
@@ -132,7 +133,7 @@ test("the plugin has no release: disabling the publisher takes nothing off the m
 
 test("the step is one, named for what it asks", () => {
   assert.deepEqual(onboardSteps.map(({ name }) => name), ["the publish run"]);
-  assert.equal(readFileSync(new URL("./package.json", import.meta.url), "utf8").includes('"dependencies"'), false, "a bundled plugin declares none");
+  assert.equal(readFileSync(new URL("package.json", import.meta.url), "utf8").includes('"dependencies"'), false, "a bundled plugin declares none");
 });
 
 /**

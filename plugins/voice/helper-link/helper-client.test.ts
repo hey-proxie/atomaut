@@ -1,14 +1,15 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { FakeHelper, shortDirectory } from "../fakes/fake-helper.ts";
 import { FakeProcesses } from "../fakes/fake-processes.ts";
-import { HELPER_PROTOCOL_VERSION, HelperClient, helperAppAt, helperSocketAt } from "./helper-client.ts";
-import type { WorldOptions } from "./helper-client.types.ts";
 import type { Condition, RefusalMark } from "../index.types.ts";
 import { realSleep } from "../seams.ts";
+import { HELPER_PROTOCOL_VERSION, helperAppAt, HelperClient, helperSocketAt } from "./helper-client.ts";
+import type { WorldOptions } from "./helper-client.types.ts";
 
 /** The path of a socket in a directory of its own, removed after the test. */
 const freshSocket = () => join(shortDirectory("vhc-"), "helper.sock");

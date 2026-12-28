@@ -2,11 +2,11 @@
  * The hold command's line: its exit codes, the pull request and repository the line names (refused unless the project declares that
  * repository), the `--until` condition it may carry, and the usage text printed when the line names no pull request.
  */
+import { parseWaits } from "../holds/wait-condition.ts";
 import { flagValue } from "../lib/cli-flags.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { parseWaits } from "../holds/wait-condition.ts";
-import type { HeldPr } from "./host-reads.types.ts";
 import type { DeclaredRepository, HoldRepositoryResult, RepositoryAsk, UntilCondition } from "./command-line.types.ts";
+import type { HeldPr } from "./host-reads.types.ts";
 
 export const EXIT = { DONE: 0, REFUSED: 1, CANNOT_ASK: 2, DISPLACED_NOT_HELD: 3 };
 

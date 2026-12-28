@@ -5,9 +5,9 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
+import type { HeadId, HeldTicket } from "./claim.types.ts";
 import { PLAYER_FILE, readJson, recordPlayer } from "./queue-files.ts";
 import type { Player, Ticket } from "./queue-files.types.ts";
-import type { HeadId, HeldTicket } from "./claim.types.ts";
 
 export class Claim {
   readonly #directory: string;
@@ -27,7 +27,7 @@ export class Claim {
 
   /** Records that the program `pid` is playing for this ticket, from `file` when it plays one. */
   playing(pid: number, file?: string): void {
-    recordPlayer(this.#directory, { ticket: this.#held.id, pid, ...(file === undefined ? {} : { file }) });
+    recordPlayer(this.#directory, { ticket: this.#held.id, pid, ...(file !== undefined && { file }) });
   }
 
   /** Records that the voice helper is playing for this ticket a sound that process `pid` sent. */

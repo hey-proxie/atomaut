@@ -1,6 +1,7 @@
 /** HEY-387: how an exit of 0 is said, with the last line on stderr */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { LastLine } from "./stderr-line.ts";
 import { cleanExitDetail } from "./words.ts";
 
@@ -27,7 +28,7 @@ test("HEY-387: the last line that says something is kept, though it arrives in t
 
 test("HEY-387: a control character is taken out and a long line is cut", () => {
   assert.equal(detailOf([`a${ESCAPE}b\n`]), 'exit 0, last line on stderr: "a b"');
-  assert.equal(detailOf(["no ".repeat(5_000)]), `exit 0, last line on stderr: "${"no ".repeat(5_000).slice(0, 200)}"`);
+  assert.equal(detailOf(["no ".repeat(5000)]), `exit 0, last line on stderr: "${"no ".repeat(5000).slice(0, 200)}"`);
 });
 
 test("HEY-387: a token-shaped string and the value of a named variable are not recorded", () => {
@@ -46,5 +47,5 @@ test("HEY-387: a named value inside another, or one of several lines, leaves no 
 });
 
 test("HEY-387: a token that the kept part of a long line cuts is left out", () => {
-  assert.equal(detailOf([`${"x".repeat(4_080)} ghp_${"a".repeat(36)}\n`]), 'exit 0, last line on stderr: "<redacted>"');
+  assert.equal(detailOf([`${"x".repeat(4080)} ghp_${"a".repeat(36)}\n`]), 'exit 0, last line on stderr: "<redacted>"');
 });

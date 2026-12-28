@@ -1,8 +1,8 @@
-import type { Woke } from "../wait-on/index.types.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { Verdict } from "../../review/review-verdict.types.ts";
 import type { MergedStep } from "../board-view/plan-steps.types.ts";
+import type { Woke } from "../wait-on/index.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
-import type { Unreadable } from "../../lib/unreadable.types.ts";
 
 /**
  * Why a round was started: new feedback, red checks, a conflict, a person's Respond (`asked`), a person's approval of draft pull requests, a talk session, or the reviewer's second look at a blocked head after the block was

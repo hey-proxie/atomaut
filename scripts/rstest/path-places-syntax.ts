@@ -4,9 +4,11 @@
  * @module
  */
 import { posix } from "node:path";
+
 import ts from "typescript";
-import type { ExportSource } from "./path-places-syntax.types.ts";
+
 import type { Place } from "./index.types.ts";
+import type { ExportSource } from "./path-places-syntax.types.ts";
 
 /** `path` under `base`, with the root as `""`. */
 export const joined = (base: string, path: string): string => {

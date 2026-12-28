@@ -2,22 +2,23 @@
  * Where the sessions' memory folders are and the preload that sends small folders into them (HEY-487, ADR 0037): `/dev/shm/atomaut-<uid>`, and `<state>/preloads/memory-folder-<hash>.cjs`.
  * A host with no `/dev/shm`, or one that is not a writable tmpfs, has no place, and everything is as it was.
  */
-import { stripTypeScriptTypes } from "node:module";
 import { createHash } from "node:crypto";
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { homedir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { attempt } from "../../lib/attempt.ts";
 import { privateBase } from "../../test-host/private-temporary.ts";
-import type { MemoryFolderPlace, MemoryPlaceSeams, MemoryPlaceGiven } from "./place.types.ts";
+import type { MemoryFolderPlace, MemoryPlaceGiven,MemoryPlaceSeams } from "./place.types.ts";
 
 const SHARED_MEMORY = "/dev/shm";
 
 /** `statfs`'s type of a tmpfs. */
 const TMPFS = 0x01_02_19_94;
 
-const PRELOAD_SOURCE = fileURLToPath(new URL("./preload.ts", import.meta.url));
+const PRELOAD_SOURCE = fileURLToPath(new URL("preload.ts", import.meta.url));
 
 /**
  * The base of the account's own memory folders, where a test run of a session may also keep its run root.

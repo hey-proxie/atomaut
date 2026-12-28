@@ -6,6 +6,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { ClockNow, OrderClock } from "./order-clock.types.ts";
 
 /** What a caller that has no record directory hands the decision: nothing is known, so every standing seat is cleared. */

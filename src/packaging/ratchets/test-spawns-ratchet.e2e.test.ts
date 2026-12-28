@@ -2,13 +2,14 @@
  * A test starts a program, or makes a git repository, only through a shared helper (`eslint.config.ts`'s test-spawn ban), and `test-spawns.baseline.json`, the test files that do not yet, only shrinks.
  * These check the ban with this tree's ESLint, and the real list against its real base. The refusal of an added file, over a repository in memory, is in `test-spawns-ratchet.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
+import type { Condition } from "../suite-slots/suite-slot-hold.types.ts";
 import { restrictedSyntaxReports, ROOT } from "./shrinking-list-fixture.ts";
 import { BASELINE_FILE, filesIn, growth } from "./test-spawns-ratchet.test.support.ts";
-import type { Condition } from "../suite-slots/suite-slot-hold.types.ts";
 
 const ESLINT_TIMEOUT_MS = 300_000;
 /** What each ban's message starts with, so one is told from the other. */

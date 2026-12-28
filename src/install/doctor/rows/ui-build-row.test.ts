@@ -1,8 +1,9 @@
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { test } from "node:test";
-import { byName, dependencies as dependencies } from "../fake-machine-fixture.ts";
-import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { diagnose } from "../diagnose.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { byName, dependencies as dependencies } from "../fake-machine-fixture.ts";
 import { report } from "../report.ts";
 
 const LOOKED = "/home/me/.atomaut/tool/versions/v0.290.0/ui-build";
