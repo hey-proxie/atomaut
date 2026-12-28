@@ -213,8 +213,7 @@ async function measuredTarget(page: Page, selector: string) {
   for (let press = 0; press < 40 && !(await target.evaluate((element) => element === document.activeElement)); press += 1) await page.keyboard.press("Tab");
   const ring = await target.evaluate((element) => {
     const style = getComputedStyle(element);
-    // eslint-disable-next-line unicorn/prefer-number-coercion -- the width is read as "2px", which Number() takes for NaN, so parseFloat keeps the number
-    return style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
+    return style.outlineStyle !== "none" && Number(style.outlineWidth.replace("px", "")) > 0;
   });
   return { selector, width: Math.round(box?.width ?? 0) >= 44, height: Math.round(box?.height ?? 0) >= 44, ring };
 }

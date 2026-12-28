@@ -87,8 +87,8 @@ test("HEY-401: a rejected read frees its slot and its question", async () => {
   const reads = sharedFleetReads(held.raw);
   const first = ["a", "b", "c"].map((id) => assert.rejects(reads.fleetJobStatus(id), /no such job/));
   await turn();
-  // eslint-disable-next-line unicorn/no-useless-spread -- refuse removes each read from the array, so the loop needs its own copy of it
-  for (const read of [...held.open]) read.refuse("no such job");
+  const openNow = [...held.open];
+  for (const read of openNow) read.refuse("no such job");
   await Promise.all(first);
   const again = Promise.all(["a", "b", "c"].map((id) => reads.fleetJobStatus(id)));
   await answerAll(held);

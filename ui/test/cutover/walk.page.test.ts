@@ -54,8 +54,7 @@ describe("the Tickets header of the Instance unreachable board, at 390px", () =>
     await page.getByRole("heading", { level: 1, name: "Tickets" }).waitFor();
     const count = page.locator(".page-count");
     await count.waitFor();
-    // eslint-disable-next-line unicorn/prefer-number-coercion -- the width is read as "2px", which Number() takes for NaN, so parseFloat keeps the number
-    const lines = await count.evaluate((element) => Math.round(element.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(element).lineHeight)));
+    const lines = await count.evaluate((element) => Math.round(element.getBoundingClientRect().height / Number(getComputedStyle(element).lineHeight.replace("px", ""))));
     expect(lines).toBe(1);
     await context.close();
   });

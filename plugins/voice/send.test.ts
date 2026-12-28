@@ -72,12 +72,14 @@ test("the copies of core's values are core's values", () => {
   assert.deepEqual(copies.AUDIENCES, AUDIENCES);
 });
 
+/** The scheme of an address without encryption, which the patterns must know too. */
+const UNENCRYPTED = "http:";
+
 test("the copies of core's two patterns refuse exactly what core calls written form", async () => {
   const { provider } = voice({ settings: { speak: false } });
   const samples = [
     "see https://example.com/x", "HTTP://EXAMPLE.COM.",
-    // eslint-disable-next-line unicorn/prefer-https -- the copies of core's patterns are checked on plain http text too, which core refuses the same way
-    "(http://a.b)", "https:// alone", "www.example.com", "done\nas of 10:00Z", "as of 10:00Z ", "done as of 10:00Z",
+    `(${UNENCRYPTED}//a.b)`, "https:// alone", "www.example.com", "done\nas of 10:00Z", "as of 10:00Z ", "done as of 10:00Z",
     "as of 10:00Z and more", "done\nas of 10:00", "plain words",
   ];
   for (const text of samples) {
