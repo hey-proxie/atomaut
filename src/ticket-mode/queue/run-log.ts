@@ -126,7 +126,7 @@ export function leftToAPersonBy(queue: Queue, key: string): "removed" | "needs-h
 export const hasLogEvent = (queue: Queue, key: string, matches: RunEventMatch): boolean => logOf(queue, key).some(matches);
 
 /**
- * Append `body` to ticket `key`'s log, at `at`, count a Needs-you event as one person-intervention that day (A11-257) and an answer by who gave it (A11-438), and keep the log's last {@link RUN_LOG_MAX} events and the logs of the {@link GONE_LOGS_MAX} tickets that ended most recently. With no `at` it logs nothing:
+ * Append `body` to ticket `key`'s log, at `at`, count a Needs-you event as one person-intervention that day (A11-257) and an answer by who gave it (A11-438), and keep the log's last {@link RUN_LOG_MAX} events, the newest `queued` one among them ({@link lastEvents}), and the logs of the {@link GONE_LOGS_MAX} tickets that ended most recently. With no `at` it logs nothing:
  * a caller that has no clock is a pure helper's, which records no time. PURE.
  * @param queue the queue the event is logged on
  * @param key the ticket's key
@@ -137,10 +137,20 @@ export const hasLogEvent = (queue: Queue, key: string, matches: RunEventMatch): 
 export function logEvent(queue: Queue, key: string, { at, body }: EventAt): Queue {
   if (at === undefined) return queue;
   const event: RunEvent = { ...withStopNamed(queue, key, body), at };
-  const kept = [...logOf(queue, key), event].slice(-RUN_LOG_MAX);
+  const kept = lastEvents([...logOf(queue, key), event]);
   const logged = { ...queue, runLog: withoutOldGone(queue, { ...queue.runLog, [key]: kept }) };
   if (doesRepeat(queue, key, event)) return logged;
   return countedOf(body)?.(logged, at) ?? logged;
+}
+
+/**
+ * The last {@link RUN_LOG_MAX} of `events`. The newest `queued` one stays however old it is, in place of the oldest of the rest: it says who queued the run (HEY-523). PURE.
+ * @param events a ticket's log, the oldest first
+ */
+function lastEvents(events: readonly RunEvent[]): RunEvent[] {
+  const kept = events.slice(-RUN_LOG_MAX);
+  const queued = events.findLast(({ kind }) => kind === "queued");
+  return queued === undefined || kept.includes(queued) ? kept : [queued, ...kept.slice(1)];
 }
 
 /**

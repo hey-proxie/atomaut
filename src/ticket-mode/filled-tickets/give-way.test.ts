@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { Lease, WaitingAsk } from "../jobserver/index.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { logEvent, logOf, RUN_LOG_MAX } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { isFilledRun, isFilledTicket } from "./filled.ts";
@@ -101,9 +102,10 @@ test("HEY-523: the first in queue order is the one named", () => {
   assert.equal(answer([entryOf("P-2"), entryOf("P-1")]), "gives way to P-2, which is queued");
 });
 
-testEach("HEY-523: a queued ticket that waits on the filled one, directly or through another, does not hold it, since neither would start", [
+testEach("HEY-523: a queued ticket that waits on a filled one, directly or through another, holds none, since neither might start", [
   { name: "directly", others: [entryOf("P-1", blockedBy("F-1"))], line: null },
   { name: "through another", others: [entryOf("P-2", blockedBy("P-1")), entryOf("P-1", blockedBy("F-1"))], line: null },
+  { name: "on another filled ticket, so two such tickets cannot hold each other for ever", others: [entryOf("P-1", blockedBy("F-1")), entryOf("P-2", blockedBy("F-2")), entryOf("F-2")], line: null },
   { name: "not at all, in a circle of two", others: [entryOf("P-1", blockedBy("P-2")), entryOf("P-2", blockedBy("P-1"))], line: "gives way to P-1, which is queued" },
 ], ({ others, line }) => {
   assert.equal(answer(others), line);
@@ -132,4 +134,11 @@ test("HEY-523: the fleet's leases are asked only when nothing else holds the tic
   assert.equal(answer([entryOf("P-1")], { fleet: unread }), "gives way to P-1, which is queued");
   assert.equal(asked, 0);
   assert.equal(answer([], { fleet: unread }), "gives way: the fleet's leases are not read yet");
+});
+
+test("HEY-523: a ticket with a long history is still the fill's: the newest queueing outlives the trim of its log", () => {
+  let queue = queueOf([candidate]);
+  for (let at = 2; at < 2 + RUN_LOG_MAX + 1; at += 1) queue = logEvent(queue, "F-1", { at, body: { kind: "resumed" } });
+  assert.equal(logOf(queue, "F-1").length, RUN_LOG_MAX);
+  assert.equal(isFilledTicket(queue, "F-1"), true);
 });

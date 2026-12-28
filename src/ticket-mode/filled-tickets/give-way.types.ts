@@ -5,11 +5,8 @@ import type { HeldLease } from "../wait-on/index.types.ts";
 /** An error of the fleet's client, which keeps what stopped the client from running. */
 export type CausedError = Error & Readonly<{ cause?: NodeJS.ErrnoException }>;
 
-/** A filled run's start, and a person's ticket it may give way to, in the world both are judged in. */
-export type PersonsTicket = Readonly<{ entry: Entry; candidate: Entry; world: GiveWayWorld }>;
-
-/** The queued entry a chain of blockers is walked from, and the run it is looked for. */
-export type Chain = Readonly<{ queue: Queue; run: string }>;
+/** A person's ticket a filled run's start may give way to, in the world it is judged in. */
+export type PersonsTicket = Readonly<{ entry: Entry; world: GiveWayWorld }>;
 
 /** The leases of the fleet as last read, or why they are not known. */
 export type FleetHeld = Readonly<{ leases: readonly HeldLease[] }> | Readonly<{ unread: string }>;

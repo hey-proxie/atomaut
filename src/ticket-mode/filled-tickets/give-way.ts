@@ -4,7 +4,7 @@
  * run one at a time. A round, a Decisions round, a talk session and an interrupted run are no new work, and start as before. PURE.
  */
 import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { isLive, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { isLive, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { isSlotFree } from "../queue/slot-free-wait.ts";
 import { runUnitName } from "../run-scope/scope.ts";
@@ -12,7 +12,7 @@ import { startKindOf } from "../start-order/order.ts";
 import type { StartKind } from "../start-order/order.types.ts";
 import { waitKey } from "../wait-on/wait-types.ts";
 import { isFilledRun } from "./filled.ts";
-import type { Chain, GiveWayWorld, PersonsTicket } from "./give-way.types.ts";
+import type { GiveWayWorld, PersonsTicket } from "./give-way.types.ts";
 
 /** The starts that are new work. */
 const NEW_WORK: ReadonlySet<StartKind> = new Set(["first", "planned", "step"]);
@@ -26,7 +26,7 @@ export function givesWayTo(candidate: Entry, world: GiveWayWorld): string | null
   if (!NEW_WORK.has(startKindOf(candidate)) || !isFilledRun(world.queue, candidate)) return null;
   const others = world.queue.entries.filter((entry) => runOf(entry) !== runOf(candidate));
   for (const entry of others) {
-    const words = isFilledRun(world.queue, entry) ? oneAtATime(entry, world) : personsWork({ entry, candidate, world });
+    const words = isFilledRun(world.queue, entry) ? oneAtATime(entry, world) : personsWork({ entry, world });
     if (words !== null) return words;
   }
   return fleetWork(others, world);
@@ -37,15 +37,15 @@ function oneAtATime(entry: Entry, { admitted }: GiveWayWorld): string | null {
   return isLive(entry) || admitted.has(runOf(entry)) ? `waits for ${entry.ticket.key}, which the board also queued: one at a time` : null;
 }
 
-/** The line of the filled run `candidate` that gives way to the person's ticket `entry` for what the queue and the budget of `world` show of it, or null. */
-function personsWork({ entry, candidate, world }: PersonsTicket): string | null {
-  const doing = doingOf({ entry, candidate, world });
+/** The line of a filled run that gives way to the person's ticket `entry` for what the queue and the budget of `world` show of it, or null. */
+function personsWork({ entry, world }: PersonsTicket): string | null {
+  const doing = doingOf({ entry, world });
   return doing === null ? null : `gives way to ${entry.ticket.key}, which ${doing}`;
 }
 
-/** What the person's `entry` is doing that holds the filled run `candidate`, by the `queue`, the budget's `ledger` and its `waiting` asks, or null. A queued ticket that waits on the candidate itself does not hold it: neither would ever start. */
-function doingOf({ entry, candidate, world: { queue, ledger, waiting } }: PersonsTicket): string | null {
-  if (entry.phase === "queued" && !isBehind({ queue, run: runOf(candidate) }, entry)) return "is queued";
+/** What the person's `entry` is doing that holds the filled run, by the `queue`, the budget's `ledger` and its `waiting` asks, or null. A queued ticket that waits on a filled one holds none: the filled ticket it waits on could itself be held by it. */
+function doingOf({ entry, world: { queue, ledger, waiting } }: PersonsTicket): string | null {
+  if (entry.phase === "queued" && !isBehindFilled(queue, entry)) return "is queued";
   if (isUnderWay(entry)) return "runs";
   const unit = runUnitName(runOf(entry));
   const lease = ledger.find((each) => each.unit === unit);
@@ -58,14 +58,13 @@ function doingOf({ entry, candidate, world: { queue, ledger, waiting } }: Person
 /** Whether `entry` is starting, or running in its slot. */
 const isUnderWay = (entry: Entry): boolean => entry.phase === "starting" || (entry.phase === "running" && !isSlotFree(entry));
 
-/** Whether the queued `entry` waits on a ticket of the run of `chain`, through any chain of blockers, leaving out those `seen`. */
-function isBehind(chain: Chain, entry: Entry, seen: Set<string> = new Set()): boolean {
-  const { queue, run } = chain;
+/** Whether the queued `entry` of `queue` waits on a filled ticket, through any chain of blockers, leaving out those `seen`. */
+function isBehindFilled(queue: Queue, entry: Entry, seen: Set<string> = new Set()): boolean {
   return waitsOn(entry, queue.entries).some(({ key }) => {
     const blocker = queue.entries.find(({ ticket }) => ticket.key === key);
     if (blocker === undefined || seen.has(key)) return false;
     seen.add(key);
-    return runOf(blocker) === run || isBehind(chain, blocker, seen);
+    return isFilledRun(queue, blocker) || isBehindFilled(queue, blocker, seen);
   });
 }
 
