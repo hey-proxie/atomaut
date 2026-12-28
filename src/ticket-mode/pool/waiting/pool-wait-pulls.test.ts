@@ -330,3 +330,26 @@ test("HEY-394: a waiting worker is not told the red of a job no runner took on a
   await run.passes(3);
   assert.deepEqual(run.prompts(), []);
 });
+
+/** What a run that waits on toolchain#60 was told and reads after 70 minutes of a review asking for changes there, `source` naming where the board knows that pull request as its blocker NBF-9's, and `until` what it waits for. */
+async function afterAReviewOfTheBlocker(source: "listed" | "its run", until: "merged" | "reviewed" = "merged") {
+  const url = fakePullUrl(TOOLCHAIN, 60);
+  const run = await waitingRun({ waits: [{ pullRequest: url, until }] });
+  const blockerRun = { ticket: { key: "NBF-9" }, repos: ["toolchain"], phase: "running", opened: [{ repo: "toolchain", url }] } as unknown as Entry;
+  const blocker = { key: "NBF-9", state: "started", status: "In Progress", ...(source === "listed" ? { pulls: { [url]: "open" as const } } : {}) } as unknown as NonNullable<Entry["blockers"]>[number];
+  const entries: Entry[] = run.store.get().entries.map((entry) => ({ ...entry, blockers: [blocker] }));
+  run.store.set({ ...run.store.get(), entries: source === "its run" ? [...entries, blockerRun] : entries });
+  run.pull.feedback = { ...CHANGES, failing: until === "reviewed" ? ["gate"] : [] };
+  await run.passes(70);
+  return [run.prompts().length, run.run().phase];
+}
+
+test("HEY-529: a run that waits for its blocker's pull request to merge is not told of that pull request's review, nor ended for it", async () => {
+  assert.deepEqual(await afterAReviewOfTheBlocker("listed"), [0, "running"], "the pull request read with its blockers");
+  assert.deepEqual(await afterAReviewOfTheBlocker("its run"), [0, "running"], "the pull request the blocker's run opened since");
+});
+
+test("HEY-529: a wait for the review of a blocker's pull request is still told of its red check", async () => {
+  const [told] = await afterAReviewOfTheBlocker("listed", "reviewed");
+  assert.equal(told, 1);
+});

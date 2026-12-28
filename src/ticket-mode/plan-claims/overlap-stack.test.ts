@@ -68,7 +68,7 @@ test("HEY-184: two queued tickets with no plan paths whose open pull requests sh
   assert.equal(nextStarts(queueOf(merged, second), { load: 0, cores: 14 })[0].overlapStack, undefined, "alone, on the default branch");
 });
 
-test("HEY-184: a run already recorded as stacked on the run it overlaps keeps its stack: it starts on its branch, and its brief opens its pull request with no --base", () => {
+test("HEY-184: a run already recorded as stacked on the run it overlaps keeps its stack: it starts on its branch, and its brief has it take the pull request step with no --base", () => {
   const first = finishedWith("A11-1", 11, { files: ["src/ticket-mode/queue-store/queue.ts", "src/other.ts"] });
   const recorded = { key: "A11-1", repo: REPO, branch: "admin/a11-1", head: null, url: pullOf(11), shared: "src/ticket-mode/queue-store/queue.ts", others: [] };
   const second = queuedWith("A11-2", 12, { files: ["src/ticket-mode/queue-store/queue.ts", "src/other.ts"], over: { paths: [], overlapStack: recorded } });
@@ -81,7 +81,7 @@ test("HEY-184: a run already recorded as stacked on the run it overlaps keeps it
   assert.deepEqual(waitsOn(stacked, [first, stacked]), [], "and it waits for nothing");
   const text = briefText({ ticket: { ...stacked.ticket, status: "", statusOrder: 0, team: "A11", project: null, priority: 0, parent: null } as Ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { [REPO]: "/work/agent-org" },
     worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", stackedOn: stackedOn(stacked, [first, stacked]), overlapStack: started.overlapStack, drafts: false });
-  for (const part of ["## Stack on the work you wait for", `- A11-1: ${pullOf(11)}, on branch \`admin/a11-1\``, "`node bin.ts ticket:worktree agent-org --from <branch>`", "`gh pr create`, ready",
+  for (const part of ["## Stack on the work you wait for", `- A11-1: ${pullOf(11)}, on branch \`admin/a11-1\``, "`node bin.ts ticket:worktree agent-org --from <branch>`", "take the pull request step below as written, with no `--base`",
     "A11-1 does not block this ticket. It changes `src/ticket-mode/queue-store/queue.ts`, which this ticket changes too"]) assert.ok(text.includes(part), part);
   assert.equal(text.includes("These tickets block this one"), false, "it does not say the base blocks the ticket");
 });
