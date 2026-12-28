@@ -31,12 +31,16 @@ export type TransactionWork = () => void;
 export type EntryFilter = (entry: Entry) => boolean;
 
 /** What the checkpoint thread is started with. */
-export type CheckpointData = Readonly<{ path: string }>;
+export type CheckpointData = Readonly<{ path: string; limit: number }>;
 
 /** Where the board says a failed checkpoint thread, and `null` while none was asked for. */
 export interface Checkpoints {
   say: ((line: string) => void) | null;
+  limit: number;
 }
 
 /** Who checkpoints a database. */
 export type Checkpointing = "here" | "elsewhere";
+
+/** What a checkpoint pragma answers: the pages the log holds. */
+export type CheckpointRow = { log: number };
