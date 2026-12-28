@@ -1,4 +1,4 @@
-`@hey-proxie/clean-code-lint` is the version that brings the basic rules, one style for imports and numbers, and the new `package.json` rules. The new rules that the tree still breaks are named in `lint-rules-to-adopt.json`, `max-lines` stays at 500 lines, and a rule can be added to that list only in a change that upgrades the package.
+`@hey-proxie/clean-code-lint` is the version that brings the basic rules, one style for imports and numbers, and the new `package.json` rules. The new rules that the tree already passes are on, and those it still breaks are off and named in `lint-rules-to-adopt.json`, `max-lines` stays at 500 lines, and the tests let a rule be added to that list only in a change that also upgrades the package. They do not look at which rule it is.
 
 Acceptance:
 
