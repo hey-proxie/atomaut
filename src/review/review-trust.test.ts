@@ -9,7 +9,7 @@
  * The explicit identities below are the host's declaration as a test writes it: `declaredIdentities()` reads the machine's own `hosts.yml`,
  * and a test does not read that.
  *
- * The door test reads `host-units.ts` as text, because that module reads git history and this test does not import it (the history ratchet
+ * The door test reads `host-units/` as text, because that module reads git history and this test does not import it (the history ratchet
  * in `src/packaging/work-gate-orders/work-gate.test.ts`).
  */
 import assert from "node:assert/strict";

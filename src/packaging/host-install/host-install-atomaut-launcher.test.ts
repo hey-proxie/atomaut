@@ -13,7 +13,7 @@
  *  3. `host:check` (`hostUnitDrift`) reports it NOT INSTALLED when absent and DIVERGED when edited, by its path, and nothing when it is current.
  *  4. From a linked worktree the launcher and the project's own bin resolve the same project root, and this says WHICH rule each one answered by.
  *
- * The import of `../host-units-project.ts` comes first, since it makes a fixture project the tool's before `host-units.ts` resolves one.
+ * The import of `../host-units-project.ts` comes first, since it makes a fixture project the tool's before `host-units/` resolves one.
  */
 import { TOOL_ROOT } from "../host-units-project.ts";
 

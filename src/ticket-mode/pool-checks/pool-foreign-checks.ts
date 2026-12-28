@@ -37,7 +37,7 @@ const isTouchingNone = (read: PullFeedback, repository: string, paths: readonly 
 
 /**
  * Whether two runs are sequenced on purpose, one the other's blocker: the one stacked on the other runs its checks over the other's code, so a failure of one is the other's code speaking and says nothing
- * of the first (`exempt` in `pull-status-and-notes.ts` keeps them from holding each other for the same reason). PURE.
+ * of the first (`exempt` in `pull-status-and-notes/` keeps them from holding each other for the same reason). PURE.
  * @param entry one run
  * @param other the run it may be sequenced with
  */

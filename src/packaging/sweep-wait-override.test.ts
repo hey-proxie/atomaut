@@ -15,7 +15,7 @@ import {
 import type { OverrideBody } from "./sweep-wait-override.types.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
-/** Read from the paths, not through `host-units.ts`, which wants git history that the acceptance job does not have. */
+/** Read from the paths, not through `host-units/`, which wants git history that the acceptance job does not have. */
 const SHIPPED_DIR = fileURLToPath(new URL("../../host/", import.meta.url));
 const PROJECT_UNITS_DIR = join(HOME_CHECKOUT, ".agent-org/units");
 const WORKFLOWS = fileURLToPath(new URL("../../.github/workflows/", import.meta.url));

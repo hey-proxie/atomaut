@@ -41,7 +41,7 @@ export const recordCancelledStops = (queue: Queue, key: string, stops: Readonly<
 
 /**
  * What the board does about one open pull request of a finished run that sits BLOCKED behind cancelled runs of its required checks: it asks the code host to rerun the first one, on a head where no run of that workflow is in progress, and logs it. It does nothing for a
- * host that cannot rerun a whole run (`rerunRuns` absent), or at a head where the board cancelled the run itself for a check that ran too long, whose one rerun is not made here, while it is stopping that check or the check is still cancelled or running. At most `MAX_CANCELLED_RERUNS` (`pr-state-machine.ts`) reruns are taken for a head: when the cancelled runs block it past them, the board logs the stop once and the card says so. A refusal is logged with its reason, and the
+ * host that cannot rerun a whole run (`rerunRuns` absent), or at a head where the board cancelled the run itself for a check that ran too long, whose one rerun is not made here, while it is stopping that check or the check is still cancelled or running. At most `MAX_CANCELLED_RERUNS` (`pr-state-machine/`) reruns are taken for a head: when the cancelled runs block it past them, the board logs the stop once and the card says so. A refusal is logged with its reason, and the
  * next watch asks again until {@link MAX_REFUSALS}.
  * A cancelled required run can hold an approved, armed pull request BLOCKED while its other run is green, and GitHub never queues it, so the board reruns the cancelled run.
  * @param context the pool's context
@@ -111,7 +111,7 @@ function triesAt(context: PoolContext, key: string, { url, head }: Readonly<Pull
 }
 
 /**
- * What the board does about cancelled runs it has not stopped on, once the head is quiet, as {@link cancelledStep} decides: it logs the stop when `MAX_CANCELLED_RERUNS` (`pr-state-machine.ts`) reruns were taken and the runs still block it, and else reruns one. It waits while a run of
+ * What the board does about cancelled runs it has not stopped on, once the head is quiet, as {@link cancelledStep} decides: it logs the stop when `MAX_CANCELLED_RERUNS` (`pr-state-machine/`) reruns were taken and the runs still block it, and else reruns one. It waits while a run of
  * the workflow is in progress, which is also what keeps it from reading the rerun it just made, still shown as cancelled, as another cancelled run. A refusal is asked again at the next watch, up to {@link MAX_REFUSALS} times for a head, so a refusal that cannot change does not become a call at every watch.
  * @param context the pool's context
  * @param acting the ticket key of the run, the open pull request and the cancelled runs to rerun

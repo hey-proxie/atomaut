@@ -1,5 +1,5 @@
 /**
- * Every read is injected, so no test spawns git or reads a host declaration beyond the recorded fixture. `project-config.ts` resolves the home checkout from `$ATOMAUT_HOST` at import, so the variable is set before `../../row-file/roadmap-and-milestone-checks.ts` is imported.
+ * Every read is injected, so no test spawns git or reads a host declaration beyond the recorded fixture. `project-config.ts` resolves the home checkout from `$ATOMAUT_HOST` at import, so the variable is set before `../../row-file/roadmap-and-milestone-checks/` is imported.
  */
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";

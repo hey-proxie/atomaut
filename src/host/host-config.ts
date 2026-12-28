@@ -41,7 +41,7 @@ export const HOST_CONFIG_ENV = "ATOMAUT_HOST";
 export const HOST_DECLARATION_PATH = ".agent-org/host.json";
 /**
  * SERVICES NO CLOCK STARTS (#3025): templates whose unit is a LONG-RUNNING `Type=simple` process, so `enable --now` on the SERVICE is the only thing
- * that runs it. Everything else `host-units.ts` asks "enabled? active?" of is a timer; these get the same two questions, and the same remedy.
+ * that runs it. Everything else `host-units/` asks "enabled? active?" of is a timer; these get the same two questions, and the same remedy.
  * Named here rather than read off an `[Install]` section because `work-tick.service` carries one too and is a oneshot its timer starts.
  */
 export const LONG_RUNNING_TEMPLATES = Object.freeze(["chairman-listen.service.in", "otel-receiver.service.in", "event-receiver.service.in", "event-tunnel.service.in", "trace-publish-serve.service.in"]);

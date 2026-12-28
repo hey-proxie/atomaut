@@ -2,7 +2,7 @@
  * HEY-35: A SHIPPED UNIT STARTS `%h/.local/bin/node`, AND ON A HOST WHOSE NODE IS ELSEWHERE NOTHING PUT ONE THERE. Every such unit installed, read current, and failed `203/EXEC`, so the `/tmp`
  * janitor had never run. Both installs link the node they run under, and `host:check` says when a unit's node is not there.
  *
- * `host-units-project.ts` is the FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
+ * `host-units-project.ts` is the FIRST of the tool imports: it makes a fixture project the tool's before `host-units/` resolves one (#3233).
  */
 import "../packaging/host-units-project.ts";
 

@@ -2,7 +2,7 @@
  * Every shipped directory, installed directory, bin directory and home is a temp directory this file builds, and `systemctl` is a function that remembers what it was told.
  */
 /**
- * The import of `../packaging/host-units-project.ts` must stay the first tool import: it makes a fixture project the tool's before `host-units.ts` resolves one.
+ * The import of `../packaging/host-units-project.ts` must stay the first tool import: it makes a fixture project the tool's before `host-units/` resolves one.
  */
 /**
  * A11-354: THE ORG INSTALLS WHAT A RELEASE SHIPS TO THE HOST ITSELF.

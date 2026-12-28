@@ -394,7 +394,7 @@ function namedByWakes(held: TraceEvent[], since: number) {
 const numbers = (list: unknown[]) => list.filter((number) => typeof number === "number");
 
 /**
- * The rows and pull requests ONE ledger key names, the way `aggregate.ts` reads it, so what is read here is what a repeat is judged by. A key naming none (`ready-queue-empty`) names none.
+ * The rows and pull requests ONE ledger key names, the way `aggregate/` reads it, so what is read here is what a repeat is judged by. A key naming none (`ready-queue-empty`) names none.
  * @param key the cause key of a wake
  */
 function namedByKey(key: string): Named[] {

@@ -136,7 +136,7 @@ function unlearned(entry: Entry): MergedBlockerPull[] {
 
 /**
  * Record what each merged pull request of a queued run's blockers declared of its blocker's ticket (A11-206), once for each: a blocker whose pull request said `Partial:` has more to come, so the run waits for it
- * (`board-view/pull-status-and-notes.ts`). A pull request the code host cannot read (`null`, or a refusal) records nothing, so the run keeps waiting and the next refresh asks again. A code host that reads no bodies
+ * (`board-view/pull-status-and-notes/`). A pull request the code host cannot read (`null`, or a refusal) records nothing, so the run keeps waiting and the next refresh asks again. A code host that reads no bodies
  * (`read` is null) cannot say, so every merged pull request records `none`, and the run follows A11-154's rule on the pull requests' states alone.
  * @param context the pool's context
  * @param entry the queued run

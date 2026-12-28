@@ -32,7 +32,7 @@ export function commandModules(): ReadonlyMap<string, ModuleOwner> {
 }
 
 /**
- * The files of ours that a thin script imports, at the top or with `await import`, and the one it is named after: `src/commands/host-units-cli.ts` starts what `src/host-units.ts` did.
+ * The files of ours that a thin script imports, at the top or with `await import`, and the one it is named after: `src/commands/host-units-cli.ts` starts what `src/host-units/` did.
  * A program with code of its own is no thin script: what it imports may well be another program.
  * @param script its path from the tool's root
  */

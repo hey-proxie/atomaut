@@ -67,7 +67,7 @@ async function askSeams({ payload, argv, env, seams }: StopAsk): Promise<HookRes
 }
 
 /**
- * The seams the real hook runs with, each imported when it is first needed (`worker-state.ts`'s rule): a hook that is allowed on `stop_hook_active` pays for none. `gh` is made when a call is made, so a code host that cannot be loaded fails that call, which every read allows the stop on, rather than the hook. `owns` is `ownsPr` plus the Closes rung, which `ownsPr` does not read: a pull request whose body closes the row by its reference, or by a bare number in the repository the pull request is listed in. A bare Region path belongs to the first code repository, as `region-paths.ts` reads it, and a key the declaration does not list names no repository.
+ * The seams the real hook runs with, each imported when it is first needed (`worker-state/`'s rule): a hook that is allowed on `stop_hook_active` pays for none. `gh` is made when a call is made, so a code host that cannot be loaded fails that call, which every read allows the stop on, rather than the hook. `owns` is `ownsPr` plus the Closes rung, which `ownsPr` does not read: a pull request whose body closes the row by its reference, or by a bare number in the repository the pull request is listed in. A bare Region path belongs to the first code repository, as `region-paths.ts` reads it, and a key the declaration does not list names no repository.
  * @param argv the command-line arguments
  * @param environment the variables the hook was started with
  */

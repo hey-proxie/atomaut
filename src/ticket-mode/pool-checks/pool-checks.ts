@@ -27,7 +27,7 @@ export { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "./c
 export { askUpdate } from "./held-pull-update.ts";
 
 
-/** A failing check with what its job's log says of it, as `pr-state-machine.ts` defines it: exported here too, where the log is read. */
+/** A failing check with what its job's log says of it, as `pr-state-machine/` defines it: exported here too, where the log is read. */
 
 /**
  * The line that names the checks a round is not about because they fail where the run's files are not (A11-179). PURE.

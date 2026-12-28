@@ -144,7 +144,7 @@ export type PoolContext = Readonly<{
   restackSaid: Set<string>;
   /** What the board did about each pull request's base at the head it was read at, by the pull request's address (A11-286): one try for each head. Kept in memory: a restart asks the host once more, which answers a branch that has its base with up-to-date. */
   baseMerges: Map<string, BaseMerge>;
-  /** What the board last read of each repository's merge flow, by `owner/name` (A11-291), with when: kept for `MERGE_FLOW_TTL_MS` (`pool-watch.ts`), so a pull request that needs the reason is not a call to the host on every watch. Kept in memory: a restart asks once more. */
+  /** What the board last read of each repository's merge flow, by `owner/name` (A11-291), with when: kept for `MERGE_FLOW_TTL_MS` (`pool-watch/`), so a pull request that needs the reason is not a call to the host on every watch. Kept in memory: a restart asks once more. */
   mergeFlows: Map<string, Readonly<{ at: number; flow: MergeFlow | null }>>;
   /** The pull requests a read found merged or closed (A11-286), so a pull request the board opened and no entry holds any more is read once for a process and not again. */
   settledPulls: Set<string>;

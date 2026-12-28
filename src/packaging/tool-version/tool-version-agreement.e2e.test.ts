@@ -1,5 +1,5 @@
 /**
- * `host-units.ts` resolves the project it serves at import, so it runs in a child that is given a host file of its own. The comparison itself is tested in `tool-version-agreement.test.ts`.
+ * `host-units/` resolves the project it serves at import, so it runs in a child that is given a host file of its own. The comparison itself is tested in `tool-version-agreement.test.ts`.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

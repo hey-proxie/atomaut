@@ -1,5 +1,5 @@
 /**
- * Imports only `node:` modules, because `host-units.ts` resolves the project when it is imported and refuses a host with none declared, and this check must be askable without one.
+ * Imports only `node:` modules, because `host-units/` resolves the project when it is imported and refuses a host with none declared, and this check must be askable without one.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";

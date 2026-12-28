@@ -9,7 +9,7 @@
  *  3. A host that names no `tool` keeps its plain rendering, whether or not a `current` link exists.
  *  4. A `current` unit with no `ATOMAUT_HOST` is still a "WOULD NOT START" finding.
  *
- * `host-units-project.ts` is imported first: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
+ * `host-units-project.ts` is imported first: it makes a fixture project the tool's before `host-units/` resolves one (#3233).
  */
 import "../packaging/host-units-project.ts";
 

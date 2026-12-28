@@ -137,7 +137,7 @@ const nonVocabulary = (file: string, literals: string[], reason: string): Declar
  * are a RATCHET since #3232 (the same shape `project-config.test.ts`'s `DECLARED_CARRIERS` takes): a hit a change ADDS must be declared on
  * its own entry, so two changes that each add one are each judged against their own base, and a hit that goes away needs nothing edited.
  * `claims/claim-labels.ts` keeps the four claim labels: it may import nothing, so moving them would break that or state each fact twice.
- * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state.ts`, which reads the file system.
+ * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state/`, which reads the file system.
  */
 const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/worker-files/brief-fixture.ts", ['"started"'], "a tracker state's type in the briefs' tests, not a label"),

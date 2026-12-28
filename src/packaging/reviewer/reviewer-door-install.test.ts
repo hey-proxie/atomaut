@@ -1,4 +1,4 @@
-/** `../host-units-project.ts` must be the first tool import: it makes a fixture project the tool's before `host-units.ts` resolves one. */
+/** `../host-units-project.ts` must be the first tool import: it makes a fixture project the tool's before `host-units/` resolves one. */
 import "../host-units-project.ts";
 
 import assert from "node:assert/strict";

@@ -29,7 +29,7 @@ export type CheckRecord = Readonly<{
   waitingFor?: "run" | "release";
   /** The escalation item (A11-257) a person check is on, as the plan's `## After-merge checks` section names it. */
   escalation?: string;
-  /** What the board watches for to pass or fail the check by itself, as the plan names it (`observe.ts`): the spec, when the board began to watch, and what it had read since. */
+  /** What the board watches for to pass or fail the check by itself, as the plan names it (`observe/`): the spec, when the board began to watch, and what it had read since. */
   observe?: Watch;
   /** What would close the check, in one line, as the plan says; not the evidence it was closed with, which is `result`. */
   evidence?: string;
