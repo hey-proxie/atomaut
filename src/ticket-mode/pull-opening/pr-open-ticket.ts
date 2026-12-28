@@ -186,11 +186,13 @@ const firstLine = (error: unknown): string => (Error.isError(error) ? error.mess
  * @param given.base the `origin/<base>` the diff is read against
  * @param given.diff the local tree's changed files, read the way the body's checks read them
  * @param given.rootFiles the files at the root of the tree, when the caller has listed them
+ * @param given.isSettled the pull request is merged or closed, so no check that reads its diff is made (HEY-543)
  */
 export function ticketChecks(mode: string, rest: string[], given: TicketChecksInputs): TicketChecks {
   const { body, ticket, git, base, diff, rootFiles } = given;
   const early = ownerRefusal(ticket, git) ?? ticketDraftRefusal(mode, rest, ticket) ?? ticketBaseRefusal(mode, rest, git);
   if (early !== null) return { refusal: early, notes: [] };
+  if (given.isSettled) return { refusal: null, notes: [] };
   return firstRefusal([
     () => localReviewStep({ mode, body, ticket, git, base }),
     () => regionCheck(body, ticket, { git, base, rootFiles }),

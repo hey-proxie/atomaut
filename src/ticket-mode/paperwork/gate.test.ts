@@ -31,6 +31,7 @@ import type { Miss } from "./misses.types.ts";
 import type { MissesOf, PullRun, RecordedKind, StderrRestore, StderrWork } from "./gate.types.ts";
 import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
 import { paperworkHoldsNow } from "./held-now.ts";
+import { paperworkHold } from "./gate.ts";
 import { readTold, setDigest } from "./told.ts";
 
 const HEAD = "a".repeat(40);
@@ -258,6 +259,32 @@ test("HEY-413: a line of the note that holds a secret is withheld, and the rest 
   const said = await stderrOf(run.look);
   assert.ok(!said.includes(secret), said);
   assert.match(said, /no reviewer started at .*src\/a\.ts is outside the Region.*\[withheld: a line holding a secret\] level=info\n/);
+});
+
+for (const settled of ["MERGED", "CLOSED"]) {
+  test(`HEY-543: a hold stored while the pull request was open stands while it is, and is lifted once it is ${settled.toLowerCase()} without a read`, async () => {
+    const run = await board();
+    await run.look();
+    const open = (await run.host.readReviewState(run.url))!;
+    const answerFor = (state: string) => paperworkHold({ ctx: run.live.ctx, url: run.url, state: { ...open, view: { ...open.view, state } }, remember: () => {} });
+    assert.match(String(await answerFor("OPEN")), /is missing 1 piece of paperwork/);
+    assert.equal(await answerFor(settled), null);
+    assert.equal(run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)?.blocked, undefined);
+    assert.equal(run.asked.length, 1, "the reader was asked only for the first hold");
+  });
+}
+
+test("HEY-543: a read that found the pull request closed is not remembered, so the head is read again once it is open", async () => {
+  const run = await board();
+  const open = (await run.host.readReviewState(run.url))!;
+  let reads = 0;
+  const paperwork = async (): Promise<PaperworkAnswer> => ({ head: HEAD, misses: [], unchecked: [], isSettled: ++reads === 1 });
+  const context = newPoolContext(run.fixture.store, run.fixture.deps({ codeHost: run.host, reviewer: run.reviewer, paperwork }));
+  const look = () => paperworkHold({ ctx: context, url: run.url, state: open, remember: () => {} });
+  await look();
+  await look();
+  await look();
+  assert.equal(reads, 2, "the settled answer is read again, the complete one is not");
 });
 
 test("facts that cannot be read hold nothing back, and the log says so", async () => {

@@ -56,6 +56,24 @@ export function regionStep(body: string, rest: string[], { git, rowBody, rootFil
 }
 
 /**
+ * The one refusal of {@link checkRegion} that reads no diff, a bare `Closes #N` in another repository (#2995), printed and returned as the exit code. A merged or closed pull request is still asked it (HEY-543).
+ * @param body the pull request body
+ * @param rest the args handed to `gh pr <mode>`
+ * @param dependencies the readers the repository's name asks, and the refusal printer
+ * @param dependencies.git runs one git command
+ * @param dependencies.code the project's code repositories
+ * @param dependencies.err prints a refusal
+ */
+export function bareClosesStep(body: string, rest: string[], { git = defaultGit, code, err }: RegionStepDependencies): number | null {
+  const closes = extractClosesDeclaration(body);
+  if (closes.kind !== "closes") return null;
+  const bare = bareClosesRefusal({ rest, references: closesReferences(closes), git, code });
+  if (bare === null) return null;
+  err(`${bare.refusal}\n`);
+  return EXIT_NOTHING_SENT;
+}
+
+/**
  * THE REGION CHECK (#2417), pure over its seams: the row's body (`rowBody`, GitHub) and the diff (`git`, the local tree,
  * which #1344/#1446 already require to be the head being sent). `refusal` is the whole text to refuse with, `note` the
  * one line to print when nothing is refused. Both are null only when there is nothing to say: a body whose `Closes` is

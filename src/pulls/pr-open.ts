@@ -3,15 +3,17 @@
  * Every check that reads GitHub or a ticket is wired in the entry block or in `runFromCli`, never in `main`, so the tests that call `main` directly reach no GitHub.
  */
 import { EXIT_NOTHING_SENT, EXIT_USAGE } from "../pr-open/exit-codes.ts";
-import { defaultRowBody, defaultRowLabels, defaultVerifyStamp, defaultGit, defaultBranchHead, localDiffReading, diffBaseOf, defaultLabelExists } from "../pr-open/git-and-row-reads.ts";
+import { defaultRowBody, defaultRowLabels, defaultVerifyStamp, defaultGit, defaultBranchHead, localDiffReading, diffBaseOf, defaultLabelExists, defaultPullState } from "../pr-open/git-and-row-reads.ts";
 import { machineryRefusal } from "../pr-open/machinery-declaration.ts";
-import { regionStep, claimedRowStep } from "../pr-open/region-and-claim-checks.ts";
+import { regionStep, bareClosesStep, claimedRowStep } from "../pr-open/region-and-claim-checks.ts";
 import { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 import { ownerOfTree, ownerOfPr } from "../pr-open/pr-owner.ts";
 import { sendToGitHub, writeError } from "../pr-open/create-send-and-labels.ts";
 import { runForReal, checkBody, verifyStampStep } from "../pr-open/body-check-and-verify-stamp.ts";
 import { acceptanceFileStep } from "../pr-open/acceptance-file-step.ts";
-import { extractMutationSection } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { CI_BODY_REPORTS, extractMutationSection } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import type { BodyReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { isSettledPull } from "./settled-pull.ts";
 import { writeAcceptanceFile } from "../specs/acceptance-file.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
@@ -23,7 +25,7 @@ import { readTicketContext, ticketBodyReports, ticketChecks } from "../ticket-mo
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { withAfterMergePart } from "../ticket-mode/after-merge/body-part.ts";
 import { messageOf, flagAfter, bodyFromArguments, usage } from "../pr-open/invocation-arguments.ts";
-import type { CommandRunner, LineWriter, MainOptions, MainSeams, Seams, Invocation, InvocationDependencies, HeadRefusalDependencies, AcceptanceStepDependencies, BeforeBodyCheckInput, TicketBodyCheckInput, BodyAndRest, Refusal, InvocationPair, MutationReport, MutationVerdict } from "./pr-open.types.ts";
+import type { CommandRunner, LineWriter, MainOptions, MainSeams, Seams, Invocation, InvocationDependencies, HeadRefusalDependencies, AcceptanceStepDependencies, BeforeBodyCheckInput, TicketBodyCheckInput, BodyAndRest, Refusal, InvocationPair, MutationReport, MutationVerdict, Settlement, CliSeams, PullStateReader } from "./pr-open.types.ts";
 import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
 export { REGION_EXEMPT, outsideRegionDeclarations, standingAgainstRegion } from "./pr-open-region.ts";
 export { EXIT_NOTHING_SENT, EXIT_USAGE, EXIT_LANDED_THEN_FAILED } from "../pr-open/exit-codes.ts";
@@ -39,6 +41,9 @@ export type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
 
 const MUTATE_COMMAND = /^p?npm run mutate(?:\s|$)/;
 
+/** The body reports that run the acceptance or read the diff, which a merged or closed pull request is not asked (HEY-543). */
+const DIFF_REPORTS = new Set(["acceptance", "mutation", "first-flow"]);
+
 const writeOut = (line: string) => {
   process.stdout.write(line);
 };
@@ -50,29 +55,33 @@ const writeOut = (line: string) => {
  * It checks only the bodies that `gh pr create` and `gh pr edit` send from a script: a body typed into the web UI is not checked.
  * A host with no project has no CI that reads an acceptance file, so its workers are not asked for one.
  * @param environment the process environment; the ticket variable in it selects ticket mode
+ * @param seams what a test gives in place of `main` and of the ticket's read
+ * @param seams.run runs the checks and the send, `main` by default
+ * @param seams.readTicket reads the run's ticket
  * @returns the exit code (see the `EXIT_` constants)
  */
-export async function runFromCli(environment: NodeJS.ProcessEnv): Promise<number> {
+export async function runFromCli(environment: NodeJS.ProcessEnv, { run = main, readTicket = readTicketOrRefuse }: CliSeams = {}): Promise<number> {
   const ticketKey = environment[TICKET_ENV.key];
-  if (!ticketKey) return runRowFromCli();
-  const ticket = await readTicketOrRefuse(environment);
+  if (!ticketKey) return runRowFromCli(run);
+  const ticket = await readTicket(environment);
   if (typeof ticket === "number") return ticket;
   const write = HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : writeAcceptanceFile;
-  return main({ argv: process.argv.slice(2), dependencies: { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, write } });
+  return run({ argv: process.argv.slice(2), dependencies: { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, pullState: defaultPullState, write } });
 }
 
 /**
  * The CLI for a run that is not a ticket's: a row's checks, read from GitHub, or the refusal of a ticket-only host, which has no row to read.
+ * @param run what the row's checks and send are run with
  */
-function runRowFromCli(): number {
+function runRowFromCli(run: NonNullable<CliSeams["run"]>): number {
   if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) {
     process.stderr.write("pr-open: REFUSED -- this is a ticket-only host: it has no project, so there is no row, tracker or code repository for a pull request opened outside a ticket run. "
       + "Open it from the ticket's run, where the board sets ATOMAUT_TICKET. Nothing was sent to GitHub.\n");
     return EXIT_USAGE;
   }
-  return main({ argv: process.argv.slice(2), dependencies: { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,
+  return run({ argv: process.argv.slice(2), dependencies: { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,
     claimedRows: (prRepository) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepository)), branchHead: defaultBranchHead,
-    rowLabels: defaultRowLabels, openPulls: (repository) => openPullsOf(repository, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile } });
+    pullState: defaultPullState, rowLabels: defaultRowLabels, openPulls: (repository) => openPullsOf(repository, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile } });
 }
 
 /**
@@ -118,7 +127,73 @@ function sendNamed(given: Invocation, seams: Seams): number {
     seams.err(`${named.refusal}\n`);
     return EXIT_NOTHING_SENT;
   }
-  return checksBeforeSend({ named, given }, seams) ?? ownerStampedSend(named, seams);
+  const refused = headStep(named, seams);
+  if (refused !== null) return refused;
+  const settlement = settlementOf(named, seams);
+  if (typeof settlement === "number") return settlement;
+  return checksBeforeSend({ named, given }, seams, settlement) ?? ownerStampedSend(named, seams, settlement);
+}
+
+/**
+ * Whether the pull request an `edit` names is merged or closed, read once (HEY-543). After its tree check, so the selector is its number. A `create` has no pull request yet, and with no `pullState` it is taken for open.
+ * @param invocation the mode and args `main` was given
+ * @param invocation.mode the operation, `create` or `edit`
+ * @param invocation.rest the args handed to `gh pr <mode>`
+ * @param seams the seams `main` runs with
+ * @returns the settlement, or the exit code of the refusal printed
+ */
+function settlementOf({ mode, rest }: Invocation, seams: Seams): Settlement | number {
+  if (mode !== "edit" || seams.pullState === undefined) return { isSettled: false };
+  return readSettlement(rest, seams.pullState, seams);
+}
+
+/**
+ * The settlement of the pull request `rest` names, said when it is settled. A state that cannot be read refuses the edit.
+ * @param rest the args handed to `gh pr edit`
+ * @param pullState reads a pull request's state
+ * @param seams the seams `main` runs with
+ */
+function readSettlement(rest: string[], pullState: PullStateReader, seams: Seams): Settlement | number {
+  const repository = flagAfter(rest, "--repo") ?? REPO;
+  try {
+    return saidSettlement(rest, namedState(pullState(repository, rest[0])), seams);
+  } catch (error) {
+    return unreadStateRefusal(`PR #${rest[0]} could not be read from ${repository} (${messageOf(error).split("\n", 1)[0]})`, seams);
+  }
+}
+
+/**
+ * The state read, which an answer that names none is not.
+ * @param state what the read answered
+ */
+function namedState(state: string | null): string {
+  if (state === null) throw new Error("the answer names no state");
+  return state;
+}
+
+/**
+ * The settlement `state` makes, with the line that says what a settled pull request is spared.
+ * @param rest the args handed to `gh pr edit`
+ * @param state the pull request's state
+ * @param seams the seams `main` runs with
+ * @param seams.git runs one git command
+ * @param seams.out prints a note
+ */
+function saidSettlement(rest: string[], state: string, { git, out }: Seams): Settlement {
+  const isSettled = isSettledPull(state);
+  if (isSettled) out(`pr-open: #${rest[0]} is ${state.toLowerCase()}, so its files are not compared with ${diffBaseOf(rest, git ?? defaultGit)} and its acceptance is not run.\n`);
+  return { isSettled };
+}
+
+/**
+ * Refuses an edit whose pull request's state is unknown, and names no paperwork as missing.
+ * @param what which state could not be read, from where, and why
+ * @param seams the seams `main` runs with
+ * @param seams.err prints a refusal
+ */
+function unreadStateRefusal(what: string, { err }: Seams): number {
+  err(`pr-open: REFUSED -- the state of ${what}, so it cannot be said whether its files are still to be checked. Nothing was sent to GitHub (HEY-543).\n`);
+  return EXIT_NOTHING_SENT;
 }
 
 /**
@@ -148,15 +223,16 @@ function withDefaults(dependencies: MainSeams): Seams {
 }
 
 /**
- * The checks made before anything is sent, in the order they always ran: the head's refusals, the acceptance file, the checks made before the body is read,
+ * The checks made after the head's refusals and before anything is sent, in the order they always ran: the acceptance file, the checks made before the body is read,
  * the body's own check, and the verify stamp, which is read against the body as given. `null` is "go on".
  * @param invocations the invocation that is sent, and the one `main` was given
  * @param invocations.named the invocation with its After-merge lines named
  * @param invocations.given the invocation as given
  * @param seams the seams `main` runs with
+ * @param settlement whether the pull request is merged or closed
  */
-function checksBeforeSend({ named, given }: InvocationPair, seams: Seams): number | null {
-  return headStep(named, seams) ?? checksBeforeBody(named, seams) ?? acceptanceStep({ ...named, ...seams })
+function checksBeforeSend({ named, given }: InvocationPair, seams: Seams, settlement: Settlement): number | null {
+  return checksBeforeBody(named, seams, settlement) ?? acceptanceStep({ ...named, ...seams, ...settlement })
     ?? verifyStampStep({ ...given, ...seams });
 }
 
@@ -180,12 +256,14 @@ function headStep(invocation: Invocation, seams: Seams): number | null {
  * The acceptance file step, then the checks made before the body is read, each returning its exit code when it refuses.
  * @param invocation the mode, body and args `main` was given
  * @param seams the seams `main` runs with
+ * @param settlement whether the pull request is merged or closed
+ * @param settlement.isSettled a merged or closed one owes no acceptance file
  */
-function checksBeforeBody(invocation: Invocation, seams: Seams): number | null {
+function checksBeforeBody(invocation: Invocation, seams: Seams, { isSettled }: Settlement): number | null {
   const { mode, body, rest } = invocation;
-  const noFile = acceptanceFileStep(body, rest, { git: seams.git, write: seams.write, err: seams.err });
+  const noFile = isSettled ? null : acceptanceFileStep(body, rest, { git: seams.git, write: seams.write, err: seams.err });
   if (noFile !== null) return noFile;
-  return beforeBodyCheck({ mode, rest, body, ticket: seams.ticket, git: seams.git, rootFiles: seams.rootFiles, rowBody: seams.rowBody,
+  return beforeBodyCheck({ mode, rest, body, isSettled, ticket: seams.ticket, git: seams.git, rootFiles: seams.rootFiles, rowBody: seams.rowBody,
     code: seams.code, openPulls: seams.openPulls, claimedRows: seams.claimedRows, out: seams.out, err: seams.err });
 }
 
@@ -231,7 +309,7 @@ function acceptanceStep(dependencies: AcceptanceStepDependencies): number | null
   const { body, rowLabels } = dependencies;
   const result = checkBody(body, { run: dependencies.runAcceptance, diff: localDiffReading(dependencies.rest, dependencies.git), readFile: dependencies.readFile,
     rowLabels: rowLabels && ((row) => rowLabels(row.number, row.repo ?? REPO)),
-    reports: dependencies.ticket === undefined ? undefined : ticketBodyReports(dependencies.ticket.key, { prReview: dependencies.ticket.prReview, keywords: dependencies.ticket.keywords, acceptance: HOME_CHECKOUT !== TICKET_ONLY_CHECKOUT }) });
+    reports: reportsFor(dependencies) });
   for (const line of result.lines) dependencies.out(`${line}\n`);
   if (!result.ok) {
     dependencies.err(`pr-open: REFUSED -- this body would fail CI's own acceptance job; fix it before gh pr ${dependencies.mode} runs (nothing was sent to GitHub).\n`);
@@ -241,16 +319,29 @@ function acceptanceStep(dependencies: AcceptanceStepDependencies): number | null
 }
 
 /**
+ * The reports a body is checked with: CI's, or the ticket run's, and of those only the ones that read the body alone for a merged or closed pull request.
+ * @param step the ticket run if any, and whether the pull request is merged or closed
+ * @param step.ticket the ticket run's context, absent outside one
+ * @param step.isSettled whether the pull request is merged or closed
+ */
+function reportsFor({ ticket, isSettled }: AcceptanceStepDependencies): BodyReport[] {
+  const reports = ticket === undefined ? CI_BODY_REPORTS : ticketBodyReports(ticket.key, { prReview: ticket.prReview, keywords: ticket.keywords, acceptance: HOME_CHECKOUT !== TICKET_ONLY_CHECKOUT });
+  return isSettled ? reports.filter(({ name }) => !DIFF_REPORTS.has(name)) : reports;
+}
+
+/**
  * The send itself, for a body that passed every check: the mutation report (#2307: only for a body that will be SENT,
  * and never a reason not to send it), the tree's stamp -- a ticket run's owner is the run, so no tree is stamped and
  * no session is named: the create is sent with no label and no arm (A11-74) -- and the create (A11-464: the person
  * merges what their own session opens, so it is labelled and never armed).
  * @param invocation the invocation's mode, args and body
  * @param seams the ticket if any, and the seams the send and its label ask
+ * @param settlement whether the pull request is merged or closed
+ * @param settlement.isSettled a merged or closed one has no `Mutation:` command run
  */
-function ownerStampedSend(invocation: Invocation, seams: Seams): number {
+function ownerStampedSend(invocation: Invocation, seams: Seams, { isSettled }: Settlement): number {
   const { mode, body, rest } = invocation;
-  printMutationReport(body, seams.runMutation, seams.out);
+  if (!isSettled) printMutationReport(body, seams.runMutation, seams.out);
   const stamped = seams.ticket === undefined ? ownerOfPr({ owner: seams.owner, rowLabels: seams.rowLabels }, { mode, body, rest, err: seams.err })() : null;
   const unstamped = seams.ticket === undefined ? unstampableRefusal(mode, stamped) : null;
   if (unstamped !== null) {
@@ -276,18 +367,19 @@ function ownerStampedSend(invocation: Invocation, seams: Seams): number {
  * @param step.claimedRows reads the rows claimed on a pull request's branch
  * @param step.out prints a note
  * @param step.err prints a refusal
+ * @param step.isSettled the pull request is merged or closed, so its diff is checked against no Region
  * @returns EXIT_NOTHING_SENT for a refusal, else null
  */
-function beforeBodyCheck({ mode, rest, body, ticket, git, rootFiles, rowBody, code, openPulls, claimedRows, out, err }: BeforeBodyCheckInput): number | null {
-  if (ticket !== undefined) return ticketBodyCheck({ mode, rest, body, ticket, git, rootFiles, out, err });
-  return regionStep(body, rest, { git, rowBody, rootFiles, code, openPulls: mode === "create" ? openPulls : undefined, out, err })
+function beforeBodyCheck({ isSettled, mode, rest, body, ticket, git, rootFiles, rowBody, code, openPulls, claimedRows, out, err }: BeforeBodyCheckInput): number | null {
+  if (ticket !== undefined) return ticketBodyCheck({ isSettled, mode, rest, body, ticket, git, rootFiles, out, err });
+  return (isSettled ? bareClosesStep(body, rest, { git, code, out, err }) : regionStep(body, rest, { git, rowBody, rootFiles, code, openPulls: mode === "create" ? openPulls : undefined, out, err }))
     ?? claimedRowStep(body, rest, { git, code, claimedRows, out, err });
 }
 
 function ticketBodyCheck(dependencies: TicketBodyCheckInput): number | null {
-  const { mode, rest, body, ticket, git, rootFiles, out, err } = dependencies;
+  const { mode, rest, body, ticket, git, rootFiles, out, err, isSettled } = dependencies;
   const checked = ticketChecks(mode, rest, { body, ticket, git: git ?? defaultGit, base: diffBaseOf(rest, git ?? defaultGit),
-    diff: localDiffReading(rest, git), rootFiles });
+    diff: localDiffReading(rest, git), rootFiles, isSettled });
   for (const note of checked.notes) out(`${note}\n`);
   if (checked.refusal !== null) {
     err(`${checked.refusal}\n`);

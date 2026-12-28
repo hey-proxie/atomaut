@@ -19,7 +19,7 @@ const EXEC_FILE_BUFFER = 1024 * 1024;
 const readerRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER });
 /** The same for a read whose stderr was piped (`stdio` named): it is kept to the failure. */
 const quietRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, echo: false });
-/** HEY-540: turns the `gh` wrapper's read cache off, for a head compared with this tree. A push moves a head and is not a `gh` call, so it drops no cached entry. */
+/** HEY-540: turns the `gh` wrapper's read cache off, for a head compared with this tree. A push moves a head and is not a `gh` call, so it drops no cached entry. A merge on the code host's page is not one either. */
 const UNCACHED = { A11Y_GH_READ_CACHE: "off" };
 
 /**
@@ -29,6 +29,14 @@ const UNCACHED = { A11Y_GH_READ_CACHE: "off" };
  */
 export const defaultPrHead = (repository: string, number: string): PrHead | null =>
   rows().pullHeadForOpening({ repo: repository, number, run: rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, env: UNCACHED }) });
+
+/**
+ * PR N's state, `OPEN`, `MERGED` or `CLOSED`, read fresh like its head; null when the answer names none.
+ * @param repository the repository the pull request is in
+ * @param number the pull request's number
+ */
+export const defaultPullState = (repository: string, number: string): string | null =>
+  rows().pullStateOf({ repo: repository, number, run: rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, echo: false, env: UNCACHED }) });
 
 /**
  * Row N's body, over REST like `defaultPrHead` (the core pool, not the GraphQL one that runs out), as the caller. It is

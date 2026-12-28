@@ -4,20 +4,21 @@
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { treeRootOf } from "../../region-paths/tree-root.ts";
 import { ACCEPTANCE_DIR, isAcceptancePath } from "../../specs/acceptance-file.ts";
+import { isSettledPull } from "../../pulls/settled-pull.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { paperworkOf } from "./misses.ts";
 import type { PaperworkFacts } from "./misses.types.ts";
 import type { Clone, Commits, PaperworkRead, ReadSeams } from "./read.types.ts";
 
 /**
- * Read one pull request and check its paperwork. A merged one takes no push, so nothing is asked of it (HEY-530).
+ * Read one pull request and check its paperwork. A merged or closed one is over, so nothing is asked of it (HEY-530, HEY-543).
  * @param url the pull request's address
  * @param seams the outside calls
  */
 export async function readPaperwork(url: string, seams: ReadSeams): Promise<PaperworkRead> {
   const state = await seams.state(url);
   if (state === null) throw new Error("the pull request could not be read");
-  if (state.view.state === "MERGED") return { head: state.head, misses: [], unchecked: [] };
+  if (isSettledPull(state.view.state)) return { head: state.head, misses: [], unchecked: [], isSettled: true };
   const facts = await factsOf(url, state, seams);
   return { head: state.head, ...paperworkOf(facts) };
 }

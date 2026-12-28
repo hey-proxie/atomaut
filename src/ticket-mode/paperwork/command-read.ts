@@ -38,7 +38,7 @@ export const paperworkViaCommand: PaperworkReader = async (url, ticket) => {
 export function paperworkAnswerOf(out: string): PaperworkAnswer {
   const read = JSON.parse(out) as Partial<PaperworkRead>;
   if (typeof read.head !== "string" || !Array.isArray(read.misses)) return { unread: "the command printed no answer" };
-  return { head: read.head, misses: read.misses, unchecked: read.unchecked ?? [] };
+  return { head: read.head, misses: read.misses, unchecked: read.unchecked ?? [], ...(read.isSettled ? { isSettled: true } : {}) };
 }
 
 const ERROR_LINE = /^[A-Z]\w*(?: \[\w+\])?: /;

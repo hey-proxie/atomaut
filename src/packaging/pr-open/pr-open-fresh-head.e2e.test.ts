@@ -12,7 +12,7 @@ import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
 import { realExec } from "../../plugins/real-seams.ts";
 import { rows } from "../../plugins/rows.ts";
 import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
-import { defaultBranchHead, defaultPrHead } from "../../pr-open/git-and-row-reads.ts";
+import { defaultBranchHead, defaultPrHead, defaultPullState } from "../../pr-open/git-and-row-reads.ts";
 import { editTreeRefusal } from "../../pr-open/tree-and-author-refusals.ts";
 import { renderedWrapper } from "../gh-wrapper/gh-wrapper-run.test.support.ts";
 import type { FreshHeadHost } from "./pr-open-fresh-head.e2e.types.ts";
@@ -39,6 +39,7 @@ function installCachingGh(): FreshHeadHost {
 case " $* " in *" -i "*) printf 'HTTP/2.0 200 OK\r\nEtag: "%s"\r\n\r\n' "$(cat "${head}")";; esac
 case "$*" in
   */branches/*) echo stderr-of-branch-read >&2; cat "${head}";;
+  "pr view 7 --repo ${REPOSITORY} "*) echo stderr-of-state-read >&2; printf '{"state":"%s"}\n' "$(cat "${head}")";;
   */pulls/*) printf '{"ref":"${BRANCH}","oid":"%s"}\n' "$(cat "${head}")";;
 esac
 `, { mode: 0o755 });
@@ -52,6 +53,7 @@ esac
     push,
     logged,
     cachedPrHead: () => rows().pullHeadForOpening({ repo: REPOSITORY, number: "7", run: rows().runnerWith() }),
+    cachedPullState: () => rows().pullStateOf({ repo: REPOSITORY, number: "7", run: rows().runnerWith() }),
     cachedBranchHead: () => rows().branchHeadForOpening({ repo: REPOSITORY, branch: BRANCH, run: rows().runnerWith() }),
   };
 }
@@ -92,4 +94,15 @@ test("the branch head read keeps gh's stderr to the failure", () => {
   const host = installCachingGh();
   defaultBranchHead(REPOSITORY, BRANCH);
   assert.deepEqual(host.logged, []);
+});
+
+test("HEY-543: a pull request's state is read fresh, so a merge made on the code host's page is seen", () => {
+  const host = installCachingGh();
+  host.push("OPEN");
+  assert.equal(host.cachedPullState(), "OPEN");
+  host.push("MERGED");
+  assert.equal(host.cachedPullState(), "OPEN", "the cache is live");
+  host.logged.length = 0;
+  assert.equal(defaultPullState(REPOSITORY, "7"), "MERGED");
+  assert.deepEqual(host.logged, [], "gh's stderr is kept to the failure");
 });

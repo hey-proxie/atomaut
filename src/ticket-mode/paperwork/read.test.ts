@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { unreadOf } from "./command-read.ts";
+import { paperworkAnswerOf, unreadOf } from "./command-read.ts";
 import { readPaperwork } from "./read.ts";
 import type { ReadSeams } from "./read.types.ts";
 
@@ -75,10 +75,13 @@ test("a check that crashed says its error, not the version Node ends a crash wit
   assert.deepEqual(unreadOf({ stderr: "ticket:paperwork: no such pull request\n" }), { unread: "ticket:paperwork: no such pull request" });
 });
 
-test("HEY-530: a merged pull request has no miss and nothing unchecked, and git is asked nothing", async () => {
-  const asked: string[] = [];
-  const given = seams(asked);
-  const state = { head: HEAD, view: { number: 7, state: "MERGED", body: "" } } as unknown as ReviewState;
-  const answer = await readPaperwork(URL_ONE, { ...given, state: async () => state });
-  assert.deepEqual([answer, asked], [{ head: HEAD, misses: [], unchecked: [] }, []]);
-});
+for (const settled of ["MERGED", "CLOSED"]) {
+  test(`HEY-530, HEY-543: a ${settled.toLowerCase()} pull request has no miss and nothing unchecked, and git is asked nothing`, async () => {
+    const asked: string[] = [];
+    const given = seams(asked);
+    const state = { head: HEAD, view: { number: 7, state: settled, body: "" } } as unknown as ReviewState;
+    const answer = await readPaperwork(URL_ONE, { ...given, state: async () => state });
+    assert.deepEqual([answer, asked], [{ head: HEAD, misses: [], unchecked: [], isSettled: true }, []]);
+    assert.deepEqual(paperworkAnswerOf(JSON.stringify(answer)), answer, "the board reads it from the command's output");
+  });
+}
