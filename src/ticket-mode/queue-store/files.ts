@@ -23,7 +23,7 @@ import type { OutsideQueueFile, QueueFiles, QueueFilesLog, QueueFilesOptions } f
  */
 export function openQueueFiles(options: QueueFilesOptions): QueueFiles {
   const files = new Files(options);
-  return { queue: files.load(), save: (queue) => files.save(queue) };
+  return { queue: files.load(), save: (queue) => files.save(queue), close: () => files.close() };
 }
 
 class Files {
@@ -61,10 +61,14 @@ class Files {
     this.#writeOutside(outsideText(queue));
   }
 
+  async close(): Promise<void> {
+    await this.#database?.closeWithThread();
+  }
+
   /** Whether a whole `queue.json` is the state: there is no database, or the queue was exported from it for an older release. */
   #isNewerThanDatabase(): boolean {
     if (!existsSync(this.#databasePath)) return true;
-    const database = QueueDatabase.open(this.#databasePath);
+    const database = QueueDatabase.openAlone(this.#databasePath);
     const exported = database.wasExported();
     database.close();
     return exported;

@@ -46,6 +46,8 @@ const OWN_TABLES: ReadonlySet<string> = new Set<keyof Queue>(["entries", "runLog
 export class QueueDatabase {
   readonly #db: DatabaseSync;
   #checkpointer: Worker | null = null;
+  /** Resolves on the exit of the thread {@link close} ended. */
+  #threadEnd: Promise<number> | undefined;
 
   private constructor(database: DatabaseSync) {
     this.#db = database;
@@ -72,6 +74,14 @@ export class QueueDatabase {
     const database = new QueueDatabase(openBesideThread(path));
     if (say !== null) database.#checkpointElsewhere(path, say);
     return database;
+  }
+
+  /**
+   * The database at `path` with SQLite's own checkpoint and no thread, whatever {@link startBackgroundCheckpoints} set: for one that is closed again at once and whose files are then moved, which a thread's connection, closed later, would
+   * still write. THROWS as {@link open} does.
+   */
+  static openAlone(path: string): QueueDatabase {
+    return new QueueDatabase(openBoardDatabase(path));
   }
 
   /** The database at `path`, to read alone. THROWS when there is none, or it is of another version. */
@@ -132,10 +142,17 @@ export class QueueDatabase {
     this.close();
   }
 
+  /** Closes the database. It does not wait for a checkpoint thread, whose connection can still be open on return: {@link closeWithThread} does. */
   close(): void {
-    void this.#checkpointer?.terminate();
+    this.#threadEnd = this.#checkpointer?.terminate();
     this.#checkpointer = null;
     this.#db.close();
+  }
+
+  /** {@link close}, and resolves once the checkpoint thread has exited, its connection closed, so the files are written no more; at once when there is no thread. */
+  async closeWithThread(): Promise<void> {
+    this.close();
+    await this.#threadEnd;
   }
 
   #queue(): SavedQueue {

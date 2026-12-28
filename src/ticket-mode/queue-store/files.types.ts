@@ -6,8 +6,8 @@ export type QueueFilesLog = (line: string) => void;
 /** How the files are opened: where `queue.json` is, the workers a queue that names none has, and where a move is said. */
 export type QueueFilesOptions = Readonly<{ path: string; max: number; log: QueueFilesLog }>;
 
-/** The queue as it was loaded, and how the next one is saved: `save` returns once it is committed, and THROWS when it could not be. */
-export type QueueFiles = Readonly<{ queue: Queue; save: (queue: Queue) => void }>;
+/** The queue as it was loaded, and how the next one is saved: `save` returns once it is committed, and THROWS when it could not be. `close` ends the database, and resolves once its checkpoint thread has exited; no save follows it. */
+export type QueueFiles = Readonly<{ queue: Queue; save: (queue: Queue) => void; close: () => Promise<void> }>;
 
 /** What this board last read or wrote in `queue.json`, and which file that was. */
 export type OutsideQueueFile = Readonly<{ text: string; file: string | null }>;
