@@ -41,3 +41,9 @@ test("with no such holder nothing is said, and --json leaves the field out", asy
   assert.deepEqual(lines, []);
   assert.equal("unleasedHolders" in json, false);
 });
+
+test("a machine that reads no holders is said nothing of", async () => {
+  const made = await command();
+  assert.equal(await main([], made.deps), 0);
+  assert.doesNotMatch(made.out.join("\n"), /suite slot/);
+});

@@ -12,13 +12,13 @@ import type { Holder } from "./suite-slot-record.types.ts";
 import { span } from "./suite-slot-wait-report.ts";
 import type { UnleasedHolder } from "./unleased-holders.types.ts";
 
-/** Each holder of a slot in `directory` that has no lease, or whose process under `procDirectory` cannot be read, at the time `now`. */
-export function unleasedHoldersIn(directory: string, now: number, procDirectory = "/proc"): UnleasedHolder[] {
-  return holdersIn(directory, SLOT_COUNT).flatMap((holder) => unleasedHolder(holder, now, procDirectory));
+/** Each holder of a slot in `directory` that has no lease, or whose process cannot be read, at the time `now`. */
+export function unleasedHoldersIn(directory: string, now: number): UnleasedHolder[] {
+  return holdersIn(directory, SLOT_COUNT).flatMap((holder) => unleasedHolder(holder, now));
 }
 
 /** The holder of `slot`, labelled `label`, whose process `pid` under `procDirectory` took it at `since`, as one with no lease at `now`, or as unread; nothing for one that has a lease. */
-export function unleasedHolder({ slot, pid, since, label }: Holder, now: number, procDirectory: string): UnleasedHolder[] {
+export function unleasedHolder({ slot, pid, since, label }: Holder, now: number, procDirectory = "/proc"): UnleasedHolder[] {
   const found = { slot, label, heldMs: since === null ? null : now - since };
   const environ = pid === null ? "" : textOf(join(procDirectory, String(pid), "environ"));
   if (environ === "") return [{ ...found, isUnread: true }];
