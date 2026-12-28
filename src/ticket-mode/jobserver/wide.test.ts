@@ -153,5 +153,6 @@ test("HEY-528: a wide lease keeps what one of its workers is booked, and is allo
 test("HEY-528: a named total larger than the free memory is not cut to it", () => {
   const ask = { pid: 9, name: "sw", wide: true, memoryBytes: 8 * GB };
   const waiter = { ask, asker: { pid: 9, unit: null }, since: 0 };
-  assert.equal(wideSized(waiter as never, lookOf([leaseOf("other", { memoryBytes: GB })], 7 * GB), {}).memoryBytes, 8 * GB);
+  const short = lookOf([leaseOf("other", { memoryBytes: GB })], 7 * GB);
+  assert.equal(wideSized(waiter as never, short, {}).memoryBytes, 8 * GB);
 });
