@@ -1,6 +1,6 @@
 // @ts-check
 
-import type { CancellableCheck, CheckRollup, CheckRunEntry, NamedCheckRun, NewestRun, RunStamp, StampedTimes } from "./newest-check-run.types.ts";
+import type { RunAddress, CancellableCheck, CheckRollup, CheckRunEntry, NamedCheckRun, NewestRun, RunStamp, StampedTimes } from "./newest-check-run.types.ts";
 
 /** A run still in flight reports this rather than null, so it must not be read as a completion time. */
 export const ZERO_DATE = "0001-01-01T00:00:00Z";
@@ -79,10 +79,13 @@ function keepIfNewest(best: Map<string, NamedCheckRun>, check: NamedCheckRun): v
  * @param reference.detailsUrl the run's URL, which names its workflow run, or null
  */
 export function isAtLeastAsNew(subject: RunStamp, reference: RunStamp): boolean {
-  const [subjectRun, referenceRun] = [workflowRunIdOf(subject), workflowRunIdOf(reference)];
+  const [subjectRun, referenceRun] = [runIdOfStamp(subject), runIdOfStamp(reference)];
   if (subjectRun !== null && referenceRun !== null && subjectRun !== referenceRun) return subjectRun > referenceRun;
   return stampOf(subject) >= stampOf(reference);
 }
+
+/** {@link workflowRunIdOf} for an entry whose `detailsUrl` may be left out. */
+const runIdOfStamp = ({ detailsUrl = "" }: RunStamp): number | null => workflowRunIdOf({ detailsUrl });
 
 /**
  * The workflow run a check run belongs to, read from its `detailsUrl` (`.../actions/runs/<id>/job/<job>`) -- or
@@ -93,7 +96,7 @@ export function isAtLeastAsNew(subject: RunStamp, reference: RunStamp): boolean 
  * @param check the entry whose run is wanted
  * @param check.detailsUrl the run's URL, which names its workflow run, or null
  */
-export function workflowRunIdOf(check: Pick<RunStamp, "detailsUrl">): number | null {
+export function workflowRunIdOf(check: RunAddress): number | null {
   const match = /\/actions\/runs\/(\d+)(?:[/?#]|$)/.exec(check?.detailsUrl ?? "");
   return match ? Number(match[1]) : null;
 }
@@ -144,8 +147,7 @@ export function newestRun(runs: CheckRollup, name: string): NewestRun | null {
  * @param conclusion the conclusion as one API or the other spelled it
  * @returns lower-cased, with every spelling of absence collapsed to `null`
  */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- REST check runs give null for a run still in flight, and a commit status in a rollup has no conclusion at all
-export function normaliseConclusion(conclusion: string | null | undefined): string | null {
+export function normaliseConclusion(conclusion = ""): string | null {
   return conclusion ? conclusion.toLowerCase() : null;
 }
 

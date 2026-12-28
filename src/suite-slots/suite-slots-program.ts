@@ -50,7 +50,7 @@ import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
 import type { StopHanding } from "./suite-slot-interrupts.types.ts";
 import { waitReport } from "./suite-slot-wait-report.ts";
 import { SlotLooks } from "./suite-slot-looks.ts";
-import { labelWithTicket, lockFileOf, recordRun, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
+import { SLOT_DIR_ENV, labelWithTicket, lockFileOf, recordRun, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
 import { IDLE_MS } from "./idle-holder.ts";
 import { endAtCeiling } from "./hold-ceiling.ts";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
@@ -76,10 +76,8 @@ export const MAX_HOLD_MS = 3_600_000;
 export const END_GRACE_MS = 30_000;
 export { IDLE_MS } from "./idle-holder.ts";
 export { describeSlot, span, waitReport } from "./suite-slot-wait-report.ts";
-export { SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
+export { SLOT_DIR_ENV, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
 
-/** Names the directory holding the slots, for a test or an operator; by default a directory under `/tmp` (see {@link slotDirectory}). */
-export const SLOT_DIR_ENV = "ATOMAUT_SUITE_SLOT_DIR";
 /**
  * The one place every caller on the host can write, which is why the slots live there: a reviewer's `codex sandbox` with `writable_roots = ["/tmp"]` has a read-only home, so slots under
  * `~/.cache` refused it (`Read-only file system`, a11ign/a11ign#3935, found on #3932). A LITERAL `/tmp`, never `os.tmpdir()`: that honours `TMPDIR`, and a caller that points `TMPDIR` at a private

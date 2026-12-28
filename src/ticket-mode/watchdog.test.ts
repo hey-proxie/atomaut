@@ -195,7 +195,7 @@ function figures(over: FigureOverrides = {}): HealthFigures {
  */
 function runsOf(over: FigureOverrides): HealthFigures["runs"] {
   return { sinceLastStartMs: over.noStart === true ? null : (over.sinceStart ?? 2 * MINUTE), startable: over.startable ?? 0, freeSlots: over.freeSlots ?? 2, starting: over.starting ?? 0, oldestStartingMs: over.oldestStarting ?? null, holding: over.holding ?? null,
-    ...(over.noStartableFor === true ? { startableForMs: null } : {}), ...(over.startableFor === undefined ? {} : { startableForMs: over.startableFor }), ...(over.queued === undefined ? {} : { queued: over.queued }) };
+    ...(over.noStartableFor === true ? { startableForMs: undefined } : {}), ...(over.startableFor === undefined ? {} : { startableForMs: over.startableFor }), ...(over.queued === undefined ? {} : { queued: over.queued }) };
 }
 
 /**
@@ -386,6 +386,7 @@ test("HEY-49: figures whose startableForMs or queued is not a number are not an 
   }
   const probe = await probeHealth(1, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs: { ...figs.runs, startableForMs: null, queued: 1 } } })) as typeof fetch });
   assert.equal(probe.kind, "answered");
+  assert.equal(probe.kind === "answered" && "startableForMs" in (probe.health.figures?.runs ?? {}), false, "a null an earlier release wrote reads as left out");
 });
 
 test("HEY-374: a settings refusal is one line and exit 2, which launchd does not restart", async () => {

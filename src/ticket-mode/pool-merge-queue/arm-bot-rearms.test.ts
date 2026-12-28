@@ -61,7 +61,7 @@ test("A11-295: at most two re-arms for a head: the third removal starts a round,
 
 test("a review comment at the head (tickets.reviewComments, code host 4.1) is no approval: the arm bot is not asked, as for a head nobody reviewed", async () => {
   const commented = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost()] });
-  const approvalRead = feedback(removedFrom(removal(0)), { approvedAtHead: false, verdictAtHead: null, commentReviewAtHead: { author: "ci-bot", at: 1, url: `${URL}#issuecomment-1` } });
+  const approvalRead = feedback(removedFrom(removal(0)), { approvedAtHead: false, verdictAtHead: "none", commentReviewAtHead: { author: "ci-bot", at: 1, url: `${URL}#issuecomment-1` } });
   const answer = await answerQueue(commented.ctx, entryWith(), [{ url: URL, read: approvalRead }]);
   assert.deepEqual([answer.feedback, answer.heads[URL]?.step, commented.host.stackMerges.requests], [null, "named", []]);
   assert.match(answer.heads[URL]?.note ?? "", /not armed again: it is not approved at this head$/);

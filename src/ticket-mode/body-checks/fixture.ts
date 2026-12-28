@@ -16,7 +16,7 @@ export const LIST_TEXT = readFileSync(new URL(`../../../${BODY_CHECKS_PATH}`, im
 export const failedJob = (name: string, completedAt: string, failedSteps: readonly string[] = []): CiJob => ({ name, status: "completed", conclusion: "failure", queuedAt: null, completedAt, failedSteps });
 
 /** The feedback of a head of `repository` whose checks `names` fail, each a job of the run, its description last edited at `bodyEditedAt`. */
-export const redFeedback = (repository: string, names: readonly string[], bodyEditedAt: number | null): Partial<PullFeedback> => ({
+export const redFeedback = (repository: string, names: readonly string[], bodyEditedAt: number | "never"): Partial<PullFeedback> => ({
   failing: names, failures: names.map((name, i) => ({ name, detailsUrl: `https://github.com/${repository}/actions/runs/${RUN_ID}/job/${i + 1}` })), bodyEditedAt,
 });
 

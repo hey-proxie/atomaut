@@ -22,6 +22,7 @@ import type { AfterEndingArguments, EndedMemberArguments, HeldWork, PullUrl, Rea
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { RefusedOutcome } from "./pool-outcome-send-back.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { lostLine } from "../outside-calls/outage-lines.ts";
 
 /**
  * Runs `work` while the run holds its place in `attaching`, so a tick that sees the same outcome file meanwhile does not start it twice. Does nothing when the run is held already.
@@ -57,7 +58,7 @@ export function refuseOnce(context: PoolContext, entry: Entry, refused: RefusedO
  * The handler for a settle step that failed outside its own checks: said on the board's log, and the next pass finds the run as it was.
  * @param entry the run whose settle step failed
  */
-export const settleFailed = (entry: Entry) => (error: unknown): void => log(`${entry.batch ?? entry.ticket.key}: ${messageOf(error)}`);
+export const settleFailed = (entry: Entry) => (error: unknown): void => log(lostLine(`${entry.batch ?? entry.ticket.key}: ${messageOf(error)}`));
 
 /**
  * Record how a run ended, for every ticket in it. One that hands its tickets back keeps its workspace (parked); any other has its workspace

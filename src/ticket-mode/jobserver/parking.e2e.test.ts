@@ -10,6 +10,7 @@ import { after, test } from "node:test";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { lockFileOf } from "../../suite-slots/suite-slot-record.ts";
 import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
+import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { environment, freshIn, killAll, until } from "../../packaging/slot-ceiling/slot-ceiling.test.support.ts";
 import { asked, closedAfter, madeUpDesk, socketStateDirectory } from "./desk.test.support.ts";
 import { connectJobserver } from "./client.ts";
@@ -74,5 +75,24 @@ test("a lease is booked again when the connection that parked it closes", async 
   const budget = await client.budget(1);
   assert.deepEqual(budget.parked, [{ name: "check", jobs: 8 }]);
   client.close();
+  await until("the lease to be booked again", () => desk.held().jobs === 8);
+});
+
+test("a wait for a slot that its signal ends lets the parked lease go, so its cores are booked again", async () => {
+  const state = socketStateDirectory();
+  const host = join(scratch, "ended-host.json");
+  writeFileSync(host, JSON.stringify({ stateDir: state }));
+  const { desk, world } = madeUpDesk();
+  world.units[process.pid] = "agent-org-run-HEY_1";
+  const served = await serveJobserver(jobserverSocket(state), desk);
+  closedAfter(() => served.close());
+  asked(desk, { pid: process.pid, jobs: 8, name: "check" });
+  const slots = await fullSlots();
+  const ending = new AbortController();
+  const environment_ = { ...environment(slots.directory), ATOMAUT_HOST: host, ATOMAUT_BUDGET_RUN: `${process.pid}:check` };
+  const taking = holdSuiteSlot({ label: "waits", dir: slots.directory, env: environment_, pollMs: 50, write: () => {}, signal: ending.signal });
+  await until("the lease to be parked", () => desk.held().jobs === 0);
+  ending.abort();
+  await assert.rejects(taking);
   await until("the lease to be booked again", () => desk.held().jobs === 8);
 });

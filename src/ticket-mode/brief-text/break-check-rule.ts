@@ -13,6 +13,7 @@ export const BREAK_CHECK_RULE = [
   "With `scripts/tests-reaching.ts` alone it can take 10 minutes (the wait for the host, then 5 minutes of test runs), so give the command that long.",
   "Put the table it prints in that pull request's body under `## Break check`. Each fault in it that is not caught gets a test, or one line saying why it cannot matter; to see that a test you added catches its fault, run the command again.",
   "A run with nothing to report puts its last line there. When the rows would not fit in the body, leave the `NOT RUN` rows out: the last line counts them.",
+  "An exit of 3 means the test command failed or ran no test with no fault in place: correct the command and run it once more, and if it fails again, quote its first line and carry on.",
   "It blocks nothing: after a busy host, a `NOT RUN`, an exit of 2 or any other failure, quote what it said and carry on.",
   "Do not try by hand what it tried: where a note on this machine asks you to break each changed condition yourself, the run answers it for each fault it made and has no `NOT RUN` row for. It makes faults that invert conditions, drop guards, operands, list members and optional arguments, and change defaults and limits; any other goes in the `--faults` file.",
 ].join(" ");

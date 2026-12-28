@@ -1,5 +1,6 @@
 /** HEY-489: a made-up repository with no selector, and a `break-check` of one of the forms that need none */
 import assert from "node:assert/strict";
+import { afterEach } from "node:test";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { listening, written } from "./break-check.e2e.test.support.ts";
@@ -33,3 +34,12 @@ export async function checked(cwd: string, argv: readonly string[], changed: Par
 export const assertLines = (report: string, ...lines: readonly string[]): void => {
   for (const line of lines) assert.ok(report.includes(line), `no "${line}" in:\n${report}`);
 };
+
+/** After each test of the file that calls it, the variables `names` of this process are as they are now. It uses `afterEach`, since the runner's `node:test` has no hook of a test's own. */
+export function restoreAfterEach(...names: readonly string[]): void {
+  const before = names.map((name) => [name, process.env[name]] as const);
+  afterEach(() => {
+    for (const [name] of before) Reflect.deleteProperty(process.env, name);
+    Object.assign(process.env, Object.fromEntries(before.filter(([, value]) => value !== undefined)));
+  });
+}

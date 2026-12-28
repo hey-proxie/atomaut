@@ -12,10 +12,10 @@ import type { HeadTest } from "./pull-reads.types.ts";
  * asks for a review again (a ruleset that dismisses stale approvals) or for changes is GitHub's, and the head is not approved whatever the board recorded. PURE.
  * @param read GitHub's read of the head
  */
-const doesKeepCarriedApproval = (read: PullFeedback): boolean => read.verdictAtHead === null && (read.reviewDecision === "approved" || read.reviewDecision === null);
+const doesKeepCarriedApproval = (read: PullFeedback): boolean => read.verdictAtHead === "none" && (read.reviewDecision === "approved" || read.reviewDecision === null);
 
 /** Whether a head whose verdict was refused over an earlier commit's block (HEY-250) is still blocked as GitHub's `read` of it says: its decision asks for changes, and no verdict is at the head. PURE. */
-const doesKeepEarlierBlock = (read: PullFeedback): boolean => read.verdictAtHead === null && read.reviewDecision === "changes-requested";
+const doesKeepEarlierBlock = (read: PullFeedback): boolean => read.verdictAtHead === "none" && read.reviewDecision === "changes-requested";
 
 /**
  * The commit each open pull request is at, by URL, from the reads of them (A11-153): {@link pullHeadsOf} without the approval.
@@ -41,7 +41,7 @@ export function pullHeadsOf(open: readonly PullRead[], isCarried: HeadTest = () 
     const uncarried = isRefusedOver(url, read.head) && doesKeepEarlierBlock(read) ? "changes-requested" : reviewAtHead(read);
     const review = isCarries ? "approved" : uncarried;
     const comment = read.commentReviewAtHead;
-    return [[url, { head: read.head, approved: read.approvedAtHead || isCarries, ...(review === undefined ? {} : { review }), ...(comment === null || comment === undefined ? {} : { commentReview: { author: comment.author, at: comment.at } }), red: read.failing,
+    return [[url, { head: read.head, approved: read.approvedAtHead || isCarries, ...(review === undefined ? {} : { review }), ...(comment ? { commentReview: { author: comment.author, at: comment.at } } : {}), red: read.failing,
       ...(read.pendingRequired === undefined ? {} : { pending: read.pendingRequired }), mergeable: read.mergeable, ...(read.state === "open" && read.conflicting ? { conflict: { base: read.base } } : {}) }]];
   }));
 }

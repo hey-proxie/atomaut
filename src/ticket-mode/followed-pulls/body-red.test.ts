@@ -14,7 +14,7 @@ const EDITED = Date.parse("2026-12-24T20:34:21Z");
 const checks = parseBodyChecks(LIST_TEXT)!.checks;
 
 /** A followed pull request red on `check` and `gate`, its description last edited at `editedAt`. */
-async function redOn(check: BodyCheck, editedAt: number | null) {
+async function redOn(check: BodyCheck, editedAt: number | "never") {
   const run = await followBoard({ settled: false });
   const steps = check.step === undefined ? [] : [`${check.step} matches`];
   seedBodyRun(run.host, run.repo, [failedJob(check.job, FAILED, steps), failedJob("gate", ENDED)]);
@@ -32,7 +32,7 @@ const only = <T>(all: readonly T[]): T => {
 
 for (const check of checks) {
   test(`HEY-369: red on ${check.job} and not edited needs you, saying what to add to the description`, async () => {
-    const red = await redOn(check, null);
+    const red = await redOn(check, "never");
     const item = only(red.items());
     assert.equal(laneOf(item), "needs-you");
     assert.ok(item.reason.includes(`is red on its description: ${check.job}`), item.reason);
@@ -85,7 +85,7 @@ test("HEY-369: edited with another red check needs you, with the usual words and
 });
 
 test("HEY-369: a fork's pull request is told to rerun its checks, before an edit and after it, and is never only watched", async () => {
-  const run = await redOn(checks[1]!, null);
+  const run = await redOn(checks[1]!, "never");
   run.pull.feedback = { ...run.pull.feedback, fromFork: true };
   await run.sweep();
   assert.ok(only(run.items()).act.includes(`then rerun_checks(pull: "${run.url}"), since a pull request from a fork is not rerun by itself;`), only(run.items()).act);

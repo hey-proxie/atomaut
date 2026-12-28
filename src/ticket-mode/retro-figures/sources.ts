@@ -8,7 +8,7 @@ import { loadWaitDays, waitDaysPath } from "../wait-days/file.ts";
 import { loadRetroRecord } from "./record.ts";
 import { readHost } from "./host-reads.ts";
 import type { OwnSources, Sources, Window } from "./figures.types.ts";
-import type { HostAsk, HostRead, Source } from "./host-reads.types.ts";
+import type { HostAsk, HostRead, OwnAsk, Source } from "./host-reads.types.ts";
 
 /** What stands for a code host that was not read. */
 const NO_HOST: HostRead = { pulls: null, removals: [], pullsBeforeRead: false, notRead: [] };
@@ -16,15 +16,25 @@ const NO_HOST: HostRead = { pulls: null, removals: [], pullsBeforeRead: false, n
 /** The sources of the figures of `ask` for `period`. The repository names are those the board gave the ask. */
 export async function readSources(ask: HostAsk, period: Window): Promise<Sources> {
   const notRead: string[] = [];
-  const [record, outcomes, sendBacks, waitDays, stalls, host] = await Promise.all([
-    part("the record of runs", notRead, () => loadRetroRecord(ask.stateDir)),
-    part("the outcome log", notRead, () => readOutcomes(outcomesPath(ask.stateDir))),
-    part("send-backs", notRead, () => loadSendBacks(ask.stateDir)),
-    part("waits on files", notRead, () => loadWaitDays(waitDaysPath(ask.stateDir))),
-    part("stalls", notRead, () => stallsIn(ask.stateDir)),
-    part("the code host", notRead, () => readHost(ask, period)),
+  const [own, host] = await Promise.all([ownParts(ask, notRead), part("the code host", notRead, () => readHost(ask, period))]);
+  return withHost(own, host);
+}
+
+/** The board's own sources of `ask` alone, for the figures that ask the code host nothing (HEY-497): no pull request is in them. */
+export async function readOwnSources(ask: OwnAsk): Promise<Sources> {
+  return withHost(await ownParts(ask, []), null);
+}
+
+/** What the board holds itself under `stateDir`, with its `repositories`, each source that is not read named in `notRead`. */
+async function ownParts({ stateDir, repositories }: OwnAsk, notRead: string[]): Promise<OwnSources> {
+  const [record, outcomes, sendBacks, waitDays, stalls] = await Promise.all([
+    part("the record of runs", notRead, () => loadRetroRecord(stateDir)),
+    part("the outcome log", notRead, () => readOutcomes(outcomesPath(stateDir))),
+    part("send-backs", notRead, () => loadSendBacks(stateDir)),
+    part("waits on files", notRead, () => loadWaitDays(waitDaysPath(stateDir))),
+    part("stalls", notRead, () => stallsIn(stateDir)),
   ]);
-  return withHost({ record, outcomes, sendBacks, waitDays, stalls, repositories: ask.repositories, notRead }, host);
+  return { record, outcomes, sendBacks, waitDays, stalls, repositories, notRead };
 }
 
 /** `own`, the board's own sources, with what the code `host` gave, or nothing where it was not read. PURE. */

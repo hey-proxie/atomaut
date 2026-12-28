@@ -70,7 +70,7 @@ test("HEY-42: a minute holds the board's hour figure and the forwarded reads, ap
 test("HEY-42: a line written before the two fields still reads, and one whose fields are not of their type does not", () => {
   const old = { at: START, p99Ms: 1, live: 1, reads: {} };
   const lines = [old, { ...old, boardHourP99Ms: "62" }, { ...old, forwarded: { "/api/lessons": 5 } }].map((line) => JSON.stringify(line)).join("\n");
-  assert.deepEqual(parseMinutes(lines), [old]);
+  assert.deepEqual(parseMinutes(lines), [{ ...old, boardHourP99Ms: null }]);
 });
 
 test("HEY-402: a minute holds each read's own time and each wait on the tracker above zero, by path", async () => {
@@ -86,7 +86,7 @@ test("HEY-402: a minute holds each read's own time and each wait on the tracker 
 test("HEY-402: a line written before the split still reads, and one whose own time or waits are not durations by path does not", () => {
   const old = { at: START, p99Ms: 1, live: 1, reads: {} };
   const lines = [old, { ...old, own: { "/api/config": 5 } }, { ...old, trackerWaits: "slow" }].map((line) => JSON.stringify(line)).join("\n");
-  assert.deepEqual(parseMinutes(lines), [old]);
+  assert.deepEqual(parseMinutes(lines), [{ ...old, boardHourP99Ms: null }]);
 });
 
 test("HEY-402: the request thread records a read's wait on Linear apart from the board's own time", async () => {

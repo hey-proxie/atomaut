@@ -105,7 +105,7 @@ async function start(turn: Turn, offered: readonly Offered[], routed: readonly R
 async function listOf({ deps, memory, now }: Turn): Promise<Listed> {
   const { board } = deps;
   const [asks, queue, health, signals] = await Promise.all([readAsks(board), readQueue(board), orNull(readHealth(board)), orNull(readBoardSignals(board))]);
-  const listed: OperatorItem[] = attentionItems({ asks: asks.asks, queue, health, signals: signals?.signals ?? null }, now);
+  const listed: OperatorItem[] = attentionItems({ asks: asks.asks, queue, health, signals: signals?.signals }, now);
   const onBoard = new Set(queue.entries.map(({ ticket }) => ticket.key));
   const filed = await filedUnqueued({ board, stateDir: deps.stateDir, onBoard, now, notOpen: memory.notOpen });
   return { items: [...listed, ...filed.items], queue, failures: filed.failures };

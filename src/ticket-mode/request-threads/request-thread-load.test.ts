@@ -25,6 +25,12 @@ const callsIn = (log: string): string[] => (existsSync(log) ? readFileSync(log, 
 /** How long the stand-in's held call lasts before it cuts itself, in ms (`HOLD_LIMIT_S` in `scripts/loop-load-hold.ts`): the test's reads are made inside it. */
 const HELD_CALL_LIMIT_MS = 5_000;
 
+async function assertCleanStartAndHeldBoardThreadAnswers(instance: Throwaway): Promise<void> {
+  await waitFor("the instance's output saying where it listens", () => instance.output().includes("ticket mode instance:"));
+  assert.doesNotMatch(instance.output(), /gh wrapper/, "HEY-67: the start-up check of the gh wrapper passed, and it is awaited before the instance listens");
+  await assertHeldBoardThreadAnswers(instance);
+}
+
 async function assertHeldBoardThreadAnswers(instance: Throwaway): Promise<void> {
   const holdLog = join(instance.dir, HOLD_LOG);
   instance.holdBoardThread();
@@ -76,7 +82,7 @@ async function assertSecondInstancesRefused(environment: NodeJS.ProcessEnv): Pro
 test("while a synchronous call holds the board thread, every read the request thread answers is answered before that call returns, a write lands once it does, and the request thread spawns nothing synchronously", { timeout: 240_000 }, async () => {
   const instance = await startThrowawayInstance(temporaryDirectory("request-thread-load-"), { gated: true, holdsBoardThread: true });
   try {
-    await assertHeldBoardThreadAnswers(instance);
+    await assertCleanStartAndHeldBoardThreadAnswers(instance);
     await assertSecondInstancesRefused(instance.env);
   } finally {
     await instance.stop();

@@ -158,7 +158,7 @@ function answerLabelSession(label: LabelOrName): string {
  */
 function declaredNotBefore(row: NotBeforeRow | undefined): string | null {
   const body = row?.body ?? null;
-  if (!Array.isArray(row?.comments) || readingsDeclared(body).length === 0) return notBeforeDate(body);
+  if (!Array.isArray(row?.comments) || readingsDeclared(body).length === 0) return notBeforeDate(body ?? "");
   return nextNotBefore({ body, comments: row.comments });
 }
 
@@ -200,8 +200,7 @@ function declaredNotBefore(row: NotBeforeRow | undefined): string | null {
  *
  * @param body the row's body text
  */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a GitHub row with no body gives null (latestWaitClearedAt passes it unchecked), and BoardRow and ProseIssue leave body out
-export function notBeforeDate(body: string | null | undefined): string | null {
+export function notBeforeDate(body = ""): string | null {
   const match = /^[ \t]*#{0,6}[ \t]*Not-before:[ \t]*(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?)[ \t]*$/im
     .exec(String(body ?? ""));
   if (!match) return null;

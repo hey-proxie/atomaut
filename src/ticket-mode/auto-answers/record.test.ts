@@ -8,7 +8,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { board, ticket } from "../server/board-fixture.ts";
 import { runChangesRoute } from "../board-routes/run-changes-route.ts";
-import type { RunChangesRead } from "../board-routes/run-changes-route.types.ts";
+import type { RunChangesServed, StateReads } from "../board-routes/run-changes-route.types.ts";
 import { decisionWritingRoute } from "../decisions/decision-writing-route.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { personsDecisionLanded } from "./person-decision.ts";
@@ -125,8 +125,8 @@ testEach("a record that cannot be read is said, never written over, and fails th
   assert.throws(() => read());
 });
 
-const routeRead = (directory: string, queue: Queue): RunChangesRead =>
-  runChangesRoute({ now: () => NOW, queue: () => queue, stateDir: directory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - MINUTE) }) })![1] as RunChangesRead;
+const routeRead = (directory: string, queue: Queue): RunChangesServed & StateReads =>
+  runChangesRoute({ now: () => NOW, queue: () => queue, stateDir: directory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - MINUTE) }) })![1] as RunChangesServed & StateReads;
 
 testEach("the route says how each answer is overruled now", [
   { name: "a running run's own question", entries: [["K-1", answered(NOW)]] as [string, object?][], by: "answer" },
@@ -202,7 +202,7 @@ test("the first read opens at the default, and the route opens at an earlier `si
   const { directory, store } = kept();
   store.set(queueWith(["K-1", answered(NOW - 30 * MINUTE)]));
   const listedBy = (asked: Record<string, string>) =>
-    (runChangesRoute({ now: () => NOW, queue: () => queueWith(), stateDir: directory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 60 * MINUTE), ...asked }) })![1] as RunChangesRead).autoAnswers!.answers.length;
+    (runChangesRoute({ now: () => NOW, queue: () => queueWith(), stateDir: directory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 60 * MINUTE), ...asked }) })![1] as RunChangesServed & StateReads).autoAnswers!.answers.length;
   assert.deepEqual([listedBy({}), listedBy({}), listedBy({ asked: "1" })], [1, 0, 1]);
 });
 

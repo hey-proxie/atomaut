@@ -63,3 +63,15 @@ export type World = Record<string, Record<string, string> | "refused">;
 
 /** Something a test does, with nothing given and nothing answered. */
 export type Act = () => void;
+
+/** A Grafana annotation query over the metrics store, whose values are the times it marks. */
+export type Annotation = Readonly<{ name: string; datasource: Readonly<{ type: string; uid: string }>; enable: boolean; iconColor: string; useValueForTime: boolean; expr: string; titleFormat: string }>;
+
+/** What is read of a dashboard file to add the marks to it. */
+export type Annotated = Readonly<{ annotations?: Readonly<{ list?: unknown }> }>;
+
+/** A text to put into a slot, and what it is known by. */
+export type Taken = Readonly<{ text: string; dashboard: DashboardName }>;
+
+/** An installed dashboard as a test reads its marks. */
+export type Marked = Readonly<{ annotations: Readonly<{ list: readonly unknown[]; enable?: boolean }> }>;

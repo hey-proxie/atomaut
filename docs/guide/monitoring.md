@@ -4,7 +4,7 @@ A ready-made, self-hosted stack that reads each host's journal and shows the fai
 
 | Part | Runs on | Does | Memory limit |
 | --- | --- | --- | --- |
-| Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, processor time, memory, pressure, drives and temperature | 128 MB |
+| Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, processor time, memory, pressure, drives, temperature and the boot time | 128 MB |
 | VictoriaLogs v1.56.0 (Apache-2.0), in Docker | the store | keeps the lines 30 days, at most 15 GiB | 512 MB |
 | VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 128 MB |
 | Grafana 13.4.1 (AGPL-3.0), in Docker | the store | the dashboard | 512 MB |
@@ -110,6 +110,7 @@ The home page is **Hosts and failures**: the last 24 hours, with a host picker a
   5. Some lines are known: a ticket's process that failed is a `warn`; tailscaled's `http: proxy error: context canceled`, the whole line, is `info`, since the reader of a page left before the answer; snapd with no updates available is `info`; so is `syslogin_perform_logout: logout() returned an error` from a `session-<n>.scope` or `ssh.service`, which sshd writes when a login with a terminal ends on a host with no `/run/utmp`; so is `Read error from remote host <address> port <n>: No route to host`, or the same ending `Connection timed out`, from those same units, which sshd writes for a client that is gone without closing its connection, as a laptop that sleeps is (the same line ending `Connection reset by peer` stays an error); and so is Vector's own `Invalid record from journald, discarding` for a text that begins `-- cursor: `: the `journalctl` it reads writes its place in the journal as Vector stops, which is no record, so none is lost.
   6. Any other line is judged by its text (`error`, `failed`, `refused`, `not found` and the like). A path (from `/`, `~/` or `./`, or one that ends in a file's extension) or a branch (`owner/words-with-hyphens`) that the line quotes is left out of that text.
 - The board states the level of a read it asks again by itself (CI, pull requests, tickets). One that fails once is `info`; one that has failed for 10 minutes is one `error` that says what is not being done meanwhile, and one `info` line follows when it answers again. While GitHub or Linear answers nothing, that is one line for the outage and not one for each read. A read that nothing repeats, and a write that is refused, stay errors.
+- An outage of GitHub is one `warn` when the board stops asking it (10 failed calls in a row), one `error` if it is still away 10 minutes after the first of them, and one `info` line when it answers again, with how long it was away and how many reads waited. A read refused meanwhile is no error: a line that quotes one states `info`, and a job log that could not be read for this is not logged. Only a read that is tried again is information: a write, a run or a request that ended without its result, and a read that nothing repeats, stay errors whatever they quote. That `error` is the one a repeated read would write, so there is one (HEY-503).
 - A terminal's `machine.local.failed` is stored at once as an ordinary line. When no `machine.local.recovered` of its episode follows within a minute, one more line says so, as an error.
 - Some lines say "error" and are no failure, and are not counted: a page server's access line (`announcement-emulator-frozen-pages`) with a status under 500; the kernel's AppArmor denial for `who`, for a headless browser under `unprivileged_userns`, and for the socket of a sandbox that a `locale` was started in; anything of a `*-frozen-pages-test-*` unit, which tests make fail; anything of a run's `agent-org-run-*.scope`, whose programs are not the board's (the run's record says when it failed); and a prune job's report of what it kept. The `/tmp` prune's report also states its own levels: ` level=info` on each line that names a path it kept or removed, and ` level=error` on the paths it could not remove, so those lines are read the same with no unit on them. This is decided on the host that writes the line, from the rules its last update left there; lines already stored keep their old mark.
 
@@ -154,6 +155,28 @@ The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state
 
 The suite slots are sent on the same minute (HEY-506), each with the label `host`: `atomaut_suite_slots_total`, `atomaut_suite_slots_held`, `atomaut_suite_slot_waits` (runs that wait for one), and, with the label `slot`, `atomaut_suite_slot_held_seconds` and `atomaut_suite_slot_holder_cores` (the cores the holder's processes used since the last send; a holder seen for the first time has none). A free slot reads 0 in both. A run ended for holding a slot and doing nothing is logged at `level=error`, with or without a metrics store, naming its ticket, command and slot.
 
+## How work flows
+
+The dashboard **How work flows** shows how long each stage of a change takes, the pull requests, and the Codex allowance. It opens on the last 7 days, with a Host and a Repository picker, and one row for each repository. It links to the other two dashboards, and they link to it.
+
+Each host's board sends the figures once a minute, with those of "What holds us back". They are `retro`'s own, over the last 7 days, so each point covers a week and not a moment:
+
+| Figure | Labels besides `host` | Value |
+| --- | --- | --- |
+| `atomaut_stage_seconds` | `repository`, `stage`, `share` (`median`, `nine_in_ten`) | the time a stage takes: `queued`, `planning`, `building`, `waiting_on_files`, `opened_to_first_review`, `last_approval_to_merged` |
+| `atomaut_stage_runs` | `repository`, `stage` | how many runs or pull requests are behind it |
+| `atomaut_pulls_7d` | `repository`, `result` (`merged`, `sent_back`, `failed_checks`) | pull requests; `failed_checks` are those that left the merge queue for failed checks |
+| `atomaut_allowance_used_percent` | `provider` (`codex`), `window` (`five_hour`, `week`) | how much of the limit is used, on a board whose reviewer is the atomic one |
+| `atomaut_allowance_resets_at_seconds` | `provider`, `window` | when it resets, epoch seconds |
+| `atomaut_deployed_at_seconds` | `version` | when the release the board runs was deployed: the time of the tool's `current` link. A board run from a checkout sends none |
+
+- **The board's own stages and `sent_back`** are worked out from its own files once an hour.
+- **GitHub's stages, `merged` and `failed_checks`** are taken from what was last worked out for `check_in`'s news. The board asks GitHub nothing for Grafana, so they stop 2 hours after the last check-in, and a restarted board has none until the next one.
+- **A figure too old to trust is not sent**, so its line stops: a `retro` answer older than 2 hours, and a Codex reading older than 3 hours unless that limit is spent, or one whose reset has passed.
+- A repository the board names has 0 pull requests when everything was read and none is its own, and no figure when a source could not be read.
+
+Every dashboard marks **deploys** (blue) and **restarts** of a host (orange), so that a change in a line can be matched to what was deployed. Each mark can be switched off at the top of the dashboard. A restart is the host starting (`host_boot_time`, from Vector), not the board's service restarting.
+
 ## Alerts
 
 Grafana checks six rules every minute (**Alerting → Alert rules**, folder `Monitoring`). A failure is identified by its host, its unit and its kind: `unit-failed` for a unit systemd marked failed, or, for an error line of the board's instance or watchdog, the line's text with numbers and ids collapsed. A success is a unit's `Finished` line.
@@ -193,7 +216,7 @@ A project puts its Grafana dashboards in a `grafana/` folder at the root of its 
 }
 ```
 
-Every `atomaut update` on the store host that installs atomaut's units (about every 10 minutes; not on a ticket-only host), and the store's install at its end, reads the files directly in `grafana/` of each repository, at its default branch, as the GitHub account the update runs under. So a merged dashboard is in Grafana within about 10 minutes, under its own title. Each file goes to `grafana/dashboards/projects/<owner>/<name>/` in `~/.local/share/atomaut-monitoring`, a folder that is the tool's alone. No container is restarted. The same update replaces atomaut's own dashboards when the release holds others, and removes one that an earlier update or install put there and the release no longer holds.
+Every `atomaut update` on the store host that installs atomaut's units (about every 10 minutes; not on a ticket-only host), and the store's install at its end, reads the files directly in `grafana/` of each repository, at its default branch, as the GitHub account the update runs under. So a merged dashboard is in Grafana within about 10 minutes, under its own title. Each file goes to `grafana/dashboards/projects/<owner>/<name>/` in `~/.local/share/atomaut-monitoring`, a folder that is the tool's alone. No container is restarted. An installed file also gets the deploy and restart marks, for all hosts (see [How work flows](#how-work-flows)); an annotation of the same name that it already holds is left as it is. The same update replaces atomaut's own dashboards when the release holds others, and removes one that an earlier update or install put there and the release no longer holds.
 
 The update's output says each file it installs, replaces or removes, and says nothing when nothing changed. A file is refused, with the repository, the file and the reason, and the update says `COULD NOT INSTALL the dashboards`, when:
 

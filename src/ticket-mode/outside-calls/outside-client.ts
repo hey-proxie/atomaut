@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { watchCall } from "../accepted-writes/scope.ts";
 import { boardWrites } from "./person-writes.ts";
 import { callOutcomes } from "./call-outcomes.ts";
+import { githubOutages, readRefusalWords, writeRefusalWords } from "./outage-lines.ts";
 import type { CallLedger } from "./call-outcomes.types.ts";
 import type { FailureKind, ProgramExit, OutsideService, CallOptions, OutsideClient, OutsideClientDependencies, Breaker, Outage, Tried, CallEnvironment, FirstFailure, Round, AttemptState, CallRequest, AttemptedTo, AttemptFunction, Settled, AttemptTold, OnceRequest, ErrorCause, ErrorFields, ExitFields, Admission, RetryDecision, BreakerSettings, AdmissionCheck, Clock, BreakerOf, OutageOf } from "./outside-client.types.ts";
 import { trackerCall } from "./tracker-wait.ts";
@@ -140,12 +141,19 @@ export class ServiceUnavailable extends Error {
   /** When the breaker lets a call through again, in ms since the epoch. */
   readonly until: number;
   constructor(service: OutsideService, failures: number, until: number) {
-    super(`${SERVICE_NAMES[service]} is unavailable: ${failures} calls in a row failed, so it is not asked again until ${new Date(until).toISOString()}`);
+    super(readRefusalWords(SERVICE_NAMES[service], failures, until));
     this.name = "ServiceUnavailable";
     this.service = service;
     this.until = until;
   }
 }
+
+/** {@link ServiceUnavailable} for a read, from the `service`, the `failures` in a row and when a call is let through again (`until`). PURE. */
+const unavailable = (service: OutsideService, failures: number, until: number): ServiceUnavailable => new ServiceUnavailable(service, failures, until);
+
+/** {@link ServiceUnavailable} for a write to GitHub, whose words say it was not made (HEY-503): the `service`, the `failures` in a row and when a call is let through again (`until`). PURE. */
+const writeNotMade = (service: OutsideService, failures: number, until: number): ServiceUnavailable =>
+  Object.assign(new ServiceUnavailable(service, failures, until), { message: writeRefusalWords(SERVICE_NAMES[service], failures) });
 
 /**
  * The error an attempt that ran past its time fails with: a `network` failure.
@@ -170,8 +178,8 @@ const isServiceFailing = (kind: FailureKind | null): boolean => kind !== null &&
  */
 export function createOutsideClient(dependencies: OutsideClientDependencies = {}): OutsideClient {
   const { ledger = callOutcomes, now = Date.now, sleep = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); }), attemptMs = ATTEMPT_MS, retryWaitsMs = RETRY_WAITS_MS,
-    breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS, writes = boardWrites } = dependencies;
-  const environment: CallEnvironment = { ledger, now, sleep, attemptMs, retryWaitsMs, writes, breakerOf: breakersOf(breakerFailures, breakerOpenMs, now), outageOf: outagesOf(outageCountedOnceMs, now) };
+    breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS, writes = boardWrites, outages } = dependencies;
+  const environment: CallEnvironment = { ledger, now, sleep, attemptMs, retryWaitsMs, writes, outages, breakerOf: breakersOf(breakerFailures, breakerOpenMs, now), outageOf: outagesOf(outageCountedOnceMs, now) };
   return { call: (service, attempt, options = {}) => callService(environment, { service, attempt, options }) };
 }
 
@@ -199,7 +207,7 @@ async function attemptedUntilSettled<T>(to: AttemptedTo, attempt: AttemptFunctio
 }
 
 async function attemptRound<T>(round: AttemptState<T>): Promise<Round<T>> {
-  const { refusal, probe } = await admission({ writes: round.env.writes, service: round.service, breaker: round.breaker });
+  const { refusal, probe } = await admission({ writes: round.env.writes, service: round.service, breaker: round.breaker, isWrite: isGitHubWrite(round) });
   if (refusal !== null) {
     refusedPartWay(round, refusal);
     throw refusal;
@@ -208,7 +216,11 @@ async function attemptRound<T>(round: AttemptState<T>): Promise<Round<T>> {
   return settleAttempt(round, { tried, once: probe || round.options.once });
 }
 
+/** Whether a call of `service` with these `options` writes to GitHub: the GitHub plugin makes once every call that does not only read. PURE. */
+const isGitHubWrite = <T>({ service, options }: AttemptState<T>): boolean => service === "github" && options.once === true;
+
 function refusedPartWay<T>(round: AttemptState<T>, refusal: ServiceUnavailable): void {
+  round.env.outages?.refused(round.service, { isWrite: isGitHubWrite(round) });
   round.watch.tried(refusal);
   if (round.tries === 0 || round.brief) return;
   round.env.ledger.count(round.service, true);
@@ -231,12 +243,18 @@ function willRetryAfterRecording<T>(round: AttemptState<T>, settled: Settled<T>)
   const { first } = round;
   round.watch.tried(tried.failure);
   if (tried.failure !== null) first.at ??= round.env.now();
-  round.breaker.note(tried.kind);
+  noteAttempt(round, tried.kind);
   if (!isServiceFailing(tried.kind)) round.outage.end();
   const isRetry = willRetry({ kind: tried.kind, once, tries: round.tries, waits: round.env.retryWaitsMs });
   if (isRetry) round.env.ledger.observe(round.service, tried.failure !== null);
   else endedCall(round, tried);
   return isRetry;
+}
+
+/** Notes the attempt's `kind` in the `breaker`, then tells the outage lines of `env` what the breaker of `service` says: the note is made whether or not anyone is told. */
+function noteAttempt<T>({ breaker, env, service }: AttemptState<T>, kind: FailureKind | null): void {
+  const state = breaker.note(kind);
+  env.outages?.noted(service, state);
 }
 
 function endedCall<T>(round: AttemptState<T>, ended: Pick<Tried<T>, "failure" | "kind">): void {
@@ -266,10 +284,11 @@ function outagesOf(countedOnceMs: number, now: Clock): OutageOf {
  * @param attempt.writes the person's writes under way
  * @param attempt.service the service it calls
  * @param attempt.breaker that service's breaker
+ * @param attempt.isWrite whether it is a write to GitHub, which its refusal says was not made
  */
-async function admission({ writes, service, breaker }: AdmissionCheck): Promise<Admission> {
+async function admission({ writes, service, breaker, isWrite }: AdmissionCheck): Promise<Admission> {
   if (service === "linear") await writes.turn();
-  const refusal = breaker.refusal();
+  const refusal = breaker.refusal(isWrite);
   const probe = refusal !== null && service === "linear" && writes.ahead();
   return { refusal: probe ? null : refusal, probe };
 }
@@ -359,17 +378,21 @@ function outageFor(countedOnceMs: number, now: Clock): Outage {
 
 /**
  * A breaker that opens after `limit` failed attempts in a row and refuses calls for `openMs`; the first call after that goes through, and opens it again at once if it fails too.
- * @param to the service the breaker guards, how many failed attempts in a row open it, how long an open breaker refuses calls in ms, and the clock the breaker reads, in ms since the epoch
+ * @param to the service the breaker guards, and when it opens
+ * @param to.service the service the breaker guards
+ * @param to.limit how many failed attempts in a row open it
+ * @param to.openMs how long an open breaker refuses calls, in ms
+ * @param to.now the clock the breaker reads, in ms since the epoch
  */
-function breakerFor(to: Readonly<BreakerSettings>): Breaker {
-  const { service, limit, openMs, now } = to;
+function breakerFor({ service, limit, openMs, now }: Readonly<BreakerSettings>): Breaker {
   let failures = 0;
   let openUntil = 0;
   return {
-    refusal: () => (failures >= limit && now() < openUntil ? new ServiceUnavailable(service, failures, openUntil) : null),
+    refusal: (isWrite) => (failures >= limit && now() < openUntil ? (isWrite ? writeNotMade : unavailable)(service, failures, openUntil) : null),
     note: (kind) => {
       failures = kind !== null && RETRIED.has(kind) ? failures + 1 : 0;
       if (failures >= limit) openUntil = now() + openMs;
+      return { failures, isOpen: failures >= limit, retryMs: openMs };
     },
   };
 }
@@ -393,4 +416,4 @@ export function countProgram(file: string, answer: ProgramExit, ledger: CallLedg
 }
 
 /** This thread's client, which counts into this thread's ledger: one breaker per service for the whole thread. */
-export const outsideClient: OutsideClient = createOutsideClient();
+export const outsideClient: OutsideClient = createOutsideClient({ outages: githubOutages });

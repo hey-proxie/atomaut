@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CodeHostPolicy } from "../../src/plugins/manifest.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
+import { ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./checks/check-runs.ts";
 import { readCiRun, readCiRunAsync } from "./workflow-runs/ci-run.ts";
 import { closePull, closePullAsync, commentOnPull, commentOnPullAsync } from "./pulls/close-pull.ts";
@@ -372,4 +373,14 @@ const seen = async (message: string) => {
 test("HEY-448: a log GitHub gave no answer for is told to onNoAnswer and not logged; a refusal is logged", async () => {
   for (const message of ["gh: HTTP 502: Bad gateway", "GitHub is unavailable: 11 calls in a row failed", "gh: API rate limit (HTTP 429)"]) assert.deepEqual(await seen(message), [null, 0, [message]], message);
   for (const message of ["gh: Not Found (HTTP 404)", "gh: HTTP 410: Gone", "gh: Forbidden (HTTP 403)"]) assert.deepEqual(await seen(message), [null, 1, []], message);
+});
+
+test("HEY-503: a log the breaker held off is not logged; a 404 or a 502 with no onNoAnswer is", async () => {
+  const heldOff = new ServiceUnavailable("github", 12, 0);
+  const lines: string[] = [];
+  const read = (error: Error) => readCheckLogAsync(JOB_URL, () => Promise.reject(error), { log: (line) => void lines.push(line) });
+  assert.equal(await read(heldOff), null);
+  assert.deepEqual(lines, []);
+  for (const message of ["gh: Not Found (HTTP 404)", "gh: HTTP 502: Bad gateway"]) assert.equal(await read(new Error(message)), null);
+  assert.deepEqual(lines, ["gh: Not Found (HTTP 404)", "gh: HTTP 502: Bad gateway"].map((why) => `the log of the job at ${JOB_URL} could not be read: ${why}`));
 });

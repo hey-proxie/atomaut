@@ -18,7 +18,7 @@ const HEAD = "fc707690".padEnd(40, "0");
 const ENDED = "2026-12-24T20:40:00Z";
 const NOW = Date.parse(ENDED) + 1000;
 
-const red = (editedAt: number | null): PullFeedback => ({
+const red = (editedAt: number | "never"): PullFeedback => ({
   state: "open", feedbackAt: null, authors: [], failedAt: null, conflicting: false, mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files: [], filesComplete: true, pendingRequired: [],
   failing: [], failures: [], ...redFeedback(REPOSITORY, ["test-titles"], editedAt),
 });
@@ -29,7 +29,7 @@ function world() {
   const clock = { at: NOW };
   const context = { codeHost: host, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "board" }, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
   const entry = { ticket: { key: "A11-1", description: "" }, paths: [], phase: "finished", startedAt: NOW - 60_000, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" } } as unknown as Entry;
-  const answer = (editedAt: number | null, over: Partial<Entry> = {}) => answerChecks(context, { ...entry, ...over }, { open: [{ url: URL_1, read: red(editedAt) }] });
+  const answer = (editedAt: number | "never", over: Partial<Entry> = {}) => answerChecks(context, { ...entry, ...over }, { open: [{ url: URL_1, read: red(editedAt) }] });
   const logReads = () => host.calls.filter((call) => call.startsWith("readCheckLog")).length;
   return { host, clock, answer, logReads };
 }
@@ -48,7 +48,7 @@ test("HEY-369: no round, no rerun and no log read for a head edited since it fai
 
 test("HEY-369: a head red on its description and not edited since is handled as before", async () => {
   const { host, answer, logReads } = world();
-  await answer(null);
+  await answer("never");
   assert.ok(logReads() + host.checksAndClaims.reruns.length > 0);
 });
 

@@ -181,9 +181,9 @@ function pullsNamingReadOf({ pulls, repositories, calls }: ReadsState): Pick<Cod
  * @param pull the pull request whose reviews are read
  * @param self the reviewer's own login, which is left out
  */
-function verdictAtHead(pull: FakePull, self: string): "approved" | "changes-requested" | null {
+function verdictAtHead(pull: FakePull, self: string): "approved" | "changes-requested" | "none" {
   const rulings = pull.reviews.filter((review) => review.commit === pull.head && review.author !== self && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED"));
   let newest: ReviewState["reviews"][number] | null = null;
   for (const review of rulings) if (newest === null || review.at >= newest.at) newest = review;
-  return newest === null ? null : (newest.state === "APPROVED" ? "approved" : "changes-requested");
+  return newest === null ? "none" : (newest.state === "APPROVED" ? "approved" : "changes-requested");
 }

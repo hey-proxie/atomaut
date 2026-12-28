@@ -1,4 +1,5 @@
 // @ts-check
+import { isFollowUpDecided } from "../after-merge/follow-up.ts";
 import { isToBeAdopted } from "../after-merge/adopted.ts";
 import { evidencePlaces } from "../after-merge/evidence-places.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
@@ -414,7 +415,7 @@ export const hasFreeTicketPlace = (context: PoolContext): boolean => unfinishedT
  */
 export function fileFollowUps(context: PoolContext, said: Set<string>): void {
   const path = afterMergeChecksPath(context.settings.stateDir);
-  const failed = Object.values(loadChecks(path).checks).filter((check) => check.state === "failed" && check.followUp === undefined && (check.closedBy === "board" || check.closedBy === "agent"));
+  const failed = Object.values(loadChecks(path).checks).filter((check) => check.state === "failed" && !isFollowUpDecided(check) && (check.closedBy === "board" || check.closedBy === "agent"));
   for (const check of failed) {
     if (!hasFreeTicketPlace(context)) return;
     fileFollowUp(context, said, check);

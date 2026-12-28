@@ -1,5 +1,6 @@
 // @ts-check
 /** Each route sits behind the instance's key, as every route does. */
+import { followUpWritten, isFollowUpDecided } from "./follow-up.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { checkNow } from "./check-now.ts";
@@ -115,7 +116,7 @@ function answerOf(path: string, transition: CheckTransition): [number, unknown] 
   if (!answer.ok) return [answer.status, { error: answer.error }];
   saveChecks(path, answer.file);
   const { check } = answer;
-  const answered: CheckAnswer = { check, followUpText: check.state === "failed" && check.followUp === undefined ? followUpText(check) : null };
+  const answered: CheckAnswer = { check: followUpWritten(check), followUpText: check.state === "failed" && !isFollowUpDecided(check) ? followUpText(check) : null };
   return [200, answered];
 }
 
@@ -195,7 +196,7 @@ export function afterMergeQueueView(stateDirectory: string, now: number): AfterM
  */
 export function afterMergeTicketView(stateDirectory: string, key: string): AfterMergeTicketView {
   try {
-    return { afterMergeChecks: ticketChecks(loadChecks(afterMergeChecksPath(stateDirectory)), key) };
+    return { afterMergeChecks: ticketChecks(loadChecks(afterMergeChecksPath(stateDirectory)), key).map(followUpWritten) };
   } catch (error) {
     return { afterMergeUnreadable: unreadableSentence(error) };
   }

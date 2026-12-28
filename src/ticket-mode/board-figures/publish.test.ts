@@ -6,6 +6,11 @@ import { hostSample } from "../host-pressure/samples.test.support.ts";
 import { ask, lease } from "./budget-figures.test.support.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import { keepAnswer } from "../retro-figures/kept-answers.ts";
+import { answerOf } from "./flow-figures.test.support.ts";
+import { flowReadsSettled } from "./flow-reads.ts";
+import { publishBoardFigures } from "./publish.ts";
 import type { Listening, Run } from "./publish.types.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 
@@ -64,7 +69,7 @@ test("HEY-338: one request a pass, asking nothing of the tracker, the code host 
   assert.equal(bodies.length, 2);
   for (const name of ["atomaut_slots_used", "atomaut_slots_total", "atomaut_runs", "atomaut_tickets_queued", "atomaut_tickets_held"]) assert.ok(bodies[0]!.includes(name), name);
   assert.doesNotMatch(bodies[0]!, /NBF-1/);
-  assert.deepEqual(lines.filter((line) => line.startsWith("monitoring:")), []);
+  assert.deepEqual(lines.filter((line) => line.includes("monitoring:")), []);
 });
 
 test("HEY-496: with a host view and waits it is still one request a pass, asking nothing of another service, and a name that has gone is sent as 0 until a send gets through", async () => {
@@ -96,4 +101,15 @@ test("HEY-338: a refused send rejects nothing and is logged once until one gets 
   const lines = await logged(async () => { await pool.keepRunsCapped(); await pool.keepRunsCapped(); });
   assert.equal(bodies.length, 2);
   assert.equal(lines.filter((line) => line.includes("the board's figures could not be sent")).length, 1);
+});
+
+test("HEY-497: one send holds the figures of the slots and of how work flows", async () => {
+  const stand = await store();
+  const made = poolFixture({ tickets: { monitoring: { metrics: stand.url } } });
+  const context = newPoolContext(made.store, made.deps({}));
+  keepAnswer(context.settings.stateDir, answerOf());
+  await publishBoardFigures(context);
+  await flowReadsSettled(context);
+  assert.ok(stand.bodies[0]!.includes("atomaut_slots_used"));
+  assert.ok(stand.bodies[0]!.includes("opened_to_first_review"));
 });

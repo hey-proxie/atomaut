@@ -255,7 +255,7 @@ test("HEY-250: a pull request no run holds gets one comment, across a restart to
 
 test("HEY-250: with both routes ended and the block standing past the limit, the run gets the stale-block note", async () => {
   const run = await rebased();
-  run.pull.feedback = { verdictAtHead: null, reviewDecision: "changes-requested" };
+  run.pull.feedback = { verdictAtHead: "none", reviewDecision: "changes-requested" };
   await run.refuse();
   run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.entry(), standoff: { ...run.entry().standoff!, stage: "done" } }] });
   await run.pool.watchFeedback();

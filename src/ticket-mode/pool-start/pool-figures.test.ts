@@ -213,7 +213,7 @@ test("deliberateHold names the paused queue, the host's load and the spent allow
   assert.equal(deliberateHold(full, { load: OVERLOADED, cores: CORES, now: AT }), null, "no slot is free");
 });
 
-test("HEY-49: startableForMs is null with nothing startable, counts from the first reading that found a startable run, and is null again once none is", () => {
+test("HEY-49: startableForMs is left out with nothing startable, counts from the first reading that found a startable run, and is left out again once none is", () => {
   let clock = 100;
   const made = poolFixture({ keys: ["NBF-1"], max: 3, now: () => clock });
   const read = (blockers: readonly Blocker[]) => recordPaths(recordBlockers(made.store.get(), new Map([["NBF-1", blockers]]), clock), new Map([["NBF-1", []]]));
@@ -221,15 +221,15 @@ test("HEY-49: startableForMs is null with nothing startable, counts from the fir
   const forMs = () => made.pool.figures().runs.startableForMs;
   made.store.set(read([blocker]));
   assert.equal(made.pool.figures().runs.startable, 0, "the run waits on a blocker");
-  assert.equal(forMs(), null);
+  assert.equal(forMs(), undefined);
   clock = 10 * 60_000;
-  assert.equal(forMs(), null, "however long it waits");
+  assert.equal(forMs(), undefined, "however long it waits");
   made.store.set(read([]));
   assert.equal(forMs(), 0, "the blocker let go just now");
   clock += 30_000;
   assert.deepEqual([made.pool.figures().runs.startable, forMs()], [1, 30_000]);
   made.store.set(read([blocker]));
-  assert.equal(forMs(), null, "held again");
+  assert.equal(forMs(), undefined, "held again");
   const inAllMs = () => made.pool.figures().runs.startableInAllMs;
   assert.equal(inAllMs(), 30_000, "HEY-271: the ended stretch is kept");
   clock += 60_000;

@@ -17,7 +17,7 @@ test("the newest review, conversation comment or inline comment by anyone but th
   }));
   const read = await readPullFeedback(URL, "worker-bot", { snapshots: run });
   assert.deepEqual(read, { state: "open", feedbackAt: ms(20), authors: ["carol", "bob", "a11ign-reviewer"], failing: [], failures: [], failedAt: null, conflicting: false, behind: false, mergeable: true, head: null, approvedAtHead: false, base: "main", files: [], filesComplete: true,
-    verdictAtHead: null, pendingRequired: [], body: "", blocked: false, cancelledRequired: [], running: [], cancelled: [] },
+    verdictAtHead: "none", pendingRequired: [], body: "", blocked: false, cancelledRequired: [], running: [], cancelled: [] },
     "an approval and the workers' own comments are not feedback");
   assert.deepEqual(run.reads.pulls, [["netboxlabs/nbl-ui-netbox", 806]], "the pull request is read once, from the snapshot of its repository");
 });
@@ -151,15 +151,15 @@ test("A11-179: the verdict at the head counts the reviewer's account as well as 
   const approved = await verdictFeedback([review("APPROVED", 5, { oid: "h2", login: "a11ign-reviewer" })]);
   assert.deepEqual([approved?.approvedAtHead, approved?.verdictAtHead], [false, "approved"], "the reviewer's approval is the board's verdict, and not a person's answer to its feedback");
   const earlier = await verdictFeedback([review("APPROVED", 5, { oid: "h1", login: "alice" })]);
-  assert.equal(earlier?.verdictAtHead, null, "an approval of an earlier commit says nothing of the head");
+  assert.equal(earlier?.verdictAtHead, "none", "an approval of an earlier commit says nothing of the head");
   const newest = await verdictFeedback([review("APPROVED", 5, { oid: "h2", login: "alice" }), review("CHANGES_REQUESTED", 9, { oid: "h2", login: "a11ign-reviewer" })]);
   assert.equal(newest?.verdictAtHead, "changes-requested", "the newest verdict on the head decides");
   const own = await verdictFeedback([review("APPROVED", 5, { oid: "h2", login: "worker-bot" })]);
-  assert.equal(own?.verdictAtHead, null, "the workers' own account does not approve its own work");
+  assert.equal(own?.verdictAtHead, "none", "the workers' own account does not approve its own work");
   const commented = await verdictFeedback([review("COMMENTED", 9, { oid: "h2", login: "alice" })]);
-  assert.equal(commented?.verdictAtHead, null, "a comment takes no side");
+  assert.equal(commented?.verdictAtHead, "none", "a comment takes no side");
   const headless = await feedbackWith({ reviews: [review("APPROVED", 5, { oid: "h2", login: "alice" })] }, "worker-bot");
-  assert.equal(headless?.verdictAtHead, null, "with no head there is nothing to approve");
+  assert.equal(headless?.verdictAtHead, "none", "with no head there is nothing to approve");
 });
 
 test("A11-179: GitHub's review decision is read in the board's words, null for a branch that requires no review, and left out when GitHub does not say", async () => {
@@ -190,7 +190,7 @@ test("HEY-369: when the body was last edited is read, null for never, and left o
   const edited = await lastEditedFeedback(at(5));
   assert.equal(edited?.bodyEditedAt, ms(5));
   const never = await lastEditedFeedback(null);
-  assert.equal(never?.bodyEditedAt, null);
+  assert.equal(never?.bodyEditedAt, "never");
   const unknown = await feedbackOfPull(pullWith());
   assert.equal(Object.hasOwn(unknown ?? {}, "bodyEditedAt"), false);
 });
@@ -207,7 +207,7 @@ test("A11-291: `armed` says whether auto-merge is on for the pull request, and i
   assert.equal(on?.armed, true, "auto-merge is enabled");
   const off = await armedFeedback(null);
   assert.equal(off?.armed, false, "GitHub answers null for a pull request with auto-merge off");
-  const unknown = await armedFeedback(undefined);
+  const unknown = await feedbackWith({}, "worker-bot");
   assert.equal(Object.hasOwn(unknown ?? {}, "armed"), false, "an answer without the field is the host not saying, which is not 'off'");
 });
 
@@ -410,7 +410,21 @@ const boardPull = (login: string) => pullWith({ head: "h2", reviews: [reviewAtHe
 
 test("HEY-352: the board's App rules on no head, and an ignored reviewer App's verdict still counts", async () => {
   const own = await feedbackOfPull(boardPull("atomaut-scheduler"), BOARD_APP, ["a11ign-reviewer[bot]"]);
-  assert.deepEqual([own?.approvedAtHead, own?.verdictAtHead], [false, null]);
+  assert.deepEqual([own?.approvedAtHead, own?.verdictAtHead], [false, "none"]);
   const reviewers = await feedbackOfPull(boardPull("a11ign-reviewer"), BOARD_APP, ["a11ign-reviewer[bot]"]);
   assert.deepEqual([reviewers?.approvedAtHead, reviewers?.verdictAtHead], [false, "approved"]);
+});
+
+test("a check's fields GitHub gives as null read as fields it leaves out", async () => {
+  const unset = { conclusion: null, startedAt: null, completedAt: null, detailsUrl: null };
+  const running = { __typename: "CheckRun", name: "suite", status: "IN_PROGRESS", isRequired: true };
+  const read = await Promise.all([running, { ...running, ...unset }].map((one) => feedbackWith({ checks: [one] })));
+  assert.deepEqual(read[1], read[0]);
+  assert.deepEqual([read[1]?.pendingRequired, read[1]?.failing], [["suite"], []]);
+});
+
+test("a force push GitHub gives with a null commit says nothing of when the head arrived, as one with no commit", async () => {
+  const push = { __typename: "HeadRefForcePushedEvent", createdAt: at(5) };
+  const read = await Promise.all([push, { ...push, afterCommit: null }].map((one) => feedbackOfPull({ ...pullWith({ head: "h2" }), timelineItems: { nodes: [null, one] } })));
+  assert.deepEqual(read[1], read[0]);
 });

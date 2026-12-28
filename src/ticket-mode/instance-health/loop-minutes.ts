@@ -43,7 +43,7 @@ const linesOf = (text: string): string[] => text.split("\n").filter((line) => li
 function minuteOfLine(line: string): LoopMinute[] {
   try {
     const value: unknown = JSON.parse(line);
-    return isMinute(value) ? [value] : [];
+    return isMinute(value) ? [{ ...value, boardHourP99Ms: value.boardHourP99Ms ?? null }] : [];
   } catch {
     return [];
   }

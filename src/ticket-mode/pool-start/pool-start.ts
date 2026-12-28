@@ -18,6 +18,7 @@ import { startBatch, startOne, startTalkBatch } from "./ticket-run-starts.ts";
 import { isAwaitingPushAnswer } from "../repo-holds/push-access.ts";
 import { startPublish, startWriter } from "./writer-and-publish-starts.ts";
 import { DRAINING, deliberateHold, fitHold, holdForDrain, holdForStop, isShutToStarts, PREFLIGHT_FAILING, preflightHold, REBOOTING, saidWhyIdle, unlessRebootHeld, whyNothingStarts } from "./start-holds.ts";
+import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { ChosenRuns, ChosenRunsArguments, OpeningState, PassBoard, PassHold, RunOpening } from "./pool-start.types.ts";
 import type { Starters } from "../short-run-turn/start.types.ts";
 export { readBlockers, readHeads, readPaths, isHeadsToRead } from "./blocker-and-plan-reads.ts";
@@ -209,7 +210,7 @@ function openBesideShortRuns(context: PoolContext, opening: readonly Promise<voi
 async function allStarted(opening: readonly Promise<void>[]): Promise<void> {
   const settled = await Promise.allSettled(opening);
   const thrown = settled.flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
-  for (const later of thrown.slice(1)) log(`a start of this pass failed beside another (${messageOf(later)})`);
+  for (const later of thrown.slice(1)) log(lostLine(`a start of this pass failed beside another (${messageOf(later)})`));
   if (thrown.length > 0) throw thrown[0];
 }
 
