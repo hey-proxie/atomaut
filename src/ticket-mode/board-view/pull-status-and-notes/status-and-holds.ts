@@ -43,7 +43,7 @@ export function stackedOn(entry: ViewEntry, entries: readonly ViewEntry[]): Stac
 
 /**
  * What a run starts on for `blocker`, or null when it waits for it: {@link stackBaseOf}, and for a run not stacked on the blocker yet, only when that is the sole blocker still unfinished and the run is
- * not one that plans. A worktree is made from one branch, so it would lack the code of a second unfinished blocker. {@link stackedOn} and {@link blockersHolding} both read this, so they cannot disagree. PURE.
+ * not one that plans or does a later part of its ticket. A worktree is made from one branch, so it would lack the code of a second unfinished blocker, and a later part's is its own earlier branch. {@link stackedOn} and {@link blockersHolding} both read this, so they cannot disagree. PURE.
  * @param entry the run
  * @param blocker the ticket the run would start on
  * @param entries the board's runs
@@ -51,10 +51,13 @@ export function stackedOn(entry: ViewEntry, entries: readonly ViewEntry[]): Stac
 function startingBaseOf(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): StackBase | null {
   const base = stackBaseOf(entry, blocker, entries);
   if (base === null || isStackedOn(entry, blocker)) return base;
-  if (entry.plan !== undefined || isStoppedFor(entry, blocker)) return null;
+  if (entry.plan !== undefined || isLaterPart(entry) || isStoppedFor(entry, blocker)) return null;
   const unfinished = sequencedBlockers(entry).filter((each) => isUnfinishedFor(entry, each, entries));
   return unfinished.length === 1 && unfinished[0].key === blocker.key ? base : null;
 }
+
+/** Whether the run `entry` does a later part of its ticket: a plan step after the first, or what remains of a merged partial run. PURE. */
+const isLaterPart = (entry: ViewEntry): boolean => (entry.steps ?? []).length > 0 || entry.continues !== undefined;
 
 /** Whether `blocker` is not done for the run `entry`, over the runs `entries`: one its worker stopped for is until the tracker ends that wait, any other until it is done ({@link isDoneFor}) or the planner broke a wait cycle at it. PURE. */
 const isUnfinishedFor = (entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean =>

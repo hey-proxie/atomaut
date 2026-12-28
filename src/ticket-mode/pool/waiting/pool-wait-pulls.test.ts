@@ -330,3 +330,21 @@ test("HEY-394: a waiting worker is not told the red of a job no runner took on a
   await run.passes(3);
   assert.deepEqual(run.prompts(), []);
 });
+
+/** What a run that waits on toolchain#60, the pull request of its blocker NBF-9, was told and reads after an hour of a review asking for changes there, with the blocker read as `pulls`. */
+async function afterAReviewOfTheBlocker(pulls: Readonly<Record<string, "open">>) {
+  const url = fakePullUrl(TOOLCHAIN, 60);
+  const run = await waitingRun();
+  const blockerRun = { ticket: { key: "NBF-9" }, repos: ["toolchain"], phase: "running", opened: [{ repo: "toolchain", url }] } as unknown as Entry;
+  const blockers = [{ key: "NBF-9", state: "started", status: "In Progress", pulls }];
+  const entries = run.store.get().entries.map((entry) => ({ ...entry, blockers }));
+  run.store.set({ ...run.store.get(), entries: [...entries, blockerRun] });
+  run.pull.feedback = CHANGES;
+  await run.passes(70);
+  return [run.prompts(), run.run().phase];
+}
+
+test("HEY-529: a run that waits for its blocker's pull request to merge is not told of that pull request's review, nor ended for it", async () => {
+  assert.deepEqual(await afterAReviewOfTheBlocker({ [fakePullUrl(TOOLCHAIN, 60)]: "open" }), [[], "running"], "the pull request read with its blockers");
+  assert.deepEqual(await afterAReviewOfTheBlocker({}), [[], "running"], "one the blocker's run opened since");
+});

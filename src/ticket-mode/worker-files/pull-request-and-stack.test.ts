@@ -27,10 +27,8 @@ test("A11-106: the stack section says pull request, not draft pull request, and 
   const blockers: Blocker[] = [{ key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" as const } }];
   const text = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
     stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }] });
-  assert.ok(text.includes("open your pull request with `gh pr create --draft`, with no `--base`"), "the step names no base, as a draft on a machine that keeps drafts (HEY-184)");
-  const ready = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
-    stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }], drafts: false });
-  assert.ok(ready.includes("open your pull request with `gh pr create`, ready, with no `--base`"), "and ready on one that does not");
+  assert.ok(text.includes("take the pull request step below as written, with no `--base`"), "the pull request is opened as every run opens one, with no base named (HEY-184)");
+  assert.equal(text.includes("gh pr create --draft"), false, "and never with `gh` itself");
   assert.equal(text.includes("draft pull request"), false, "no draft in the stack section");
   assert.ok(text.includes("6. Only if your pull request was already open while the one it builds on was still open: once that one has merged, atomaut retargets yours to the default branch itself."), "the worker is told atomaut moves a stale base");
   assert.ok(text.includes("That is expected, not a failure: do not retarget, rebase, push or merge to fix it."), "and that a stale base is not a failure");
@@ -65,7 +63,7 @@ test("A11-116: a stacked run whose blocker has no pull request yet is told its b
   assert.ok(text.includes("- NBF-1: its branch `nbf-1-fit` is pushed in `nbl-ui-netbox`; there is no pull request yet"), "the base is named by its pushed branch");
   assert.ok(text.includes("`node bin.ts ticket:worktree nbl-ui-netbox --from <branch>`"), "the worktree is made from the branch");
   assert.ok(text.includes("`git ls-remote origin <branch>`"), "the branch is checked on the remote when there is no pull request");
-  assert.ok(text.includes("`gh pr create --draft`, with no `--base`"), "the pull request is based on the default branch (HEY-184)");
+  assert.ok(text.includes("with no `--base`"), "the pull request is based on the default branch (HEY-184)");
   const named = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p", repo: "agent-org" });
   assert.ok(named.includes("The ticket's plan, project or an earlier run names `agent-org`, so its work lands there unless it belongs in another of these repositories"), "the repository the ticket is placed in is the default the worker is told");
   assert.equal(briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p" }).includes("an earlier run names"), false, "no repository, no line");
@@ -79,8 +77,9 @@ test("A11-116: a stacked run whose blocker has no pull request yet is told its b
 test("HEY-529: a stacked worker opens its pull request only once the one it builds on has merged, after bringing in that one's final head", () => {
   const text = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p",
     stackedOn: [{ key: "NBF-1", url: null, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: "c".repeat(40) }] });
-  for (const part of ["Open no pull request while the pull request of the branch you build on is open, or before it has one",
-    "`\"waitingOn\": [{ \"pullRequest\": \"<its pull request url>\", \"until\": \"merged\" }]`", "`gh pr list --head <branch>`", "`until` is 30 minutes ahead",
+  for (const part of ["Open no pull request while the pull request of the branch you build on is open, or before it has one", "push your branch (`git push -u origin HEAD`)", "it ignored `--from`: bring the branch in with `git fetch origin <branch> && git merge FETCH_HEAD`",
+    "Read the merged pull request's body",
+    "`\"waitingOn\": [{ \"pullRequest\": \"<its pull request url>\", \"until\": \"merged\" }]`", "`gh pr list --head <branch> --state all`", "`until` is 30 minutes ahead",
     "`git fetch origin pull/<n>/head`, then `git merge FETCH_HEAD`", "merge `origin/<the repository's default branch>`", "Never rebase or force-push.",
     "If it was closed without merging, look for the replacement pull request", "`{ \"ticket\": \"<KEY>\", \"until\": \"done\" }`"]) {
     assert.ok(text.includes(part), part);

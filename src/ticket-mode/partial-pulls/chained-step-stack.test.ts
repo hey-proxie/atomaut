@@ -7,7 +7,7 @@ import { nextStarts } from "../queue-store/queue.ts";
 import { recordBlockers, recordHeads } from "../queue/queue-transitions.ts";
 import { recordStepBranches } from "../queue/queue-step-branches.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { stackNote, stackedOn, waitNote } from "../board-view/pull-status-and-notes.ts";
+import { stackNote, stackedOn, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import type { Blocker } from "../ticket-source/source.ts";
 
 const REPO = "agent-org";
@@ -93,6 +93,26 @@ test("HEY-529: a run is not newly stacked on a blocker its worker stopped for, o
     const queue = readBy(read, blockerRun(), chained(over));
     assert.deepEqual(baseOf(queue), [], Object.keys(over).join(", "));
   }
+});
+
+test("HEY-529: a later part of a ticket waits for its blocker, since its worktree is its own earlier branch", () => {
+  const read = [trackerBlocker({ pulls: { [CURRENT_STEP_PR]: "open" } })];
+  const step = chained({ steps: [{ step: 1, of: 2, prs: [MERGED_STEP_PR] }] });
+  const rest = chained({ continues: { prs: [MERGED_STEP_PR], remains: "the rest" } });
+  const queues = [step, rest].map((later) => readBy(read, blockerRun(), later));
+  assert.deepEqual(queues.map(baseOf), [[], []]);
+});
+
+test("HEY-529: beside a blocker the planner broke a wait cycle at, the run is stacked on the one unfinished blocker and not the broken one", () => {
+  const read = [trackerBlocker({ pulls: { [CURRENT_STEP_PR]: "open" } }), trackerBlocker({ key: "A11-519", branch: "a11-519-x", pulls: { [fakePullUrl(SLUG, 700)]: "open" } })];
+  const queue = readBy(read, blockerRun(), chained({ brokenBlockers: [{ key: "A11-523", by: "planner", reason: "a cycle" }] }));
+  assert.deepEqual(baseOf(queue).map(({ key }) => key), ["A11-519"]);
+});
+
+test("HEY-529: only a queued planning run waits on nothing: one already running still reads its blocker", () => {
+  const queue = readBy([trackerBlocker()], blockerRun(), chained({ plan: true, phase: "running" }));
+  const planning = { ...chainedOf(queue), blockers: [trackerBlocker()] } as Entry;
+  assert.deepEqual(waitsOn(planning, queue.entries).map(({ key }) => key), ["A11-523"]);
 });
 
 test("HEY-184: a blocker that is no step of a plan is stacked on at its tracker branch; its merged pull requests let it go", () => {
