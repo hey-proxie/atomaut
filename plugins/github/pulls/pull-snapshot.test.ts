@@ -480,6 +480,8 @@ test("HEY-530: a forgotten merged pull request is read anew, a read in flight is
   assert.equal(await bodyOf(1), "first", "a dropped repository keeps its merged pull requests");
   snapshots.forget("o/r", 1);
   assert.deepEqual([await bodyOf(1), await bodyOf(2), asked], ["second", "first", ["1", "2", "1"]]);
+  await bodyOf(1);
+  assert.equal(asked.length, 3, "the one read anew is remembered again");
   snapshots.forget("o/r", 1);
   const holding = Promise.withResolvers<void>();
   held = holding;

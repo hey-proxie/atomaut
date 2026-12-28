@@ -50,3 +50,11 @@ test("HEY-530: no release for a plan that waits for the whole blocker, another r
   assert.equal(released(step("queued"), waiting()), undefined);
   assert.equal(released({ ...run, steps: undefined, planSteps: undefined }, waiting()), undefined);
 });
+
+test("HEY-530: a release is recorded once, keeps the releases before it, and needs the blocker's run on the board", () => {
+  const before = { key: "A11-7", reason: "a cycle", since: 1 };
+  const once = releaseMergedSteps(queueOf(step("running"), waiting({ brokenBlockers: [before] })), 5);
+  const twice = releaseMergedSteps(once, 9).entries[1].brokenBlockers;
+  assert.deepEqual(twice?.map(({ key, since }) => [key, since]), [["A11-7", 1], ["A11-1046", 5]]);
+  assert.equal(releaseMergedSteps(queueOf(waiting()), 5).entries[0].brokenBlockers, undefined);
+});
