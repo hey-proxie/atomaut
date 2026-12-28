@@ -35,6 +35,7 @@ import { isOutcomeWritten } from "./pool-outcome.ts";
 import type { Say, CheckedPushEnd, HeldLostPush, LostPushHandBack, ProposedEditOutcome, PullSettling, PlannerSettling, SettledEdit, TicketOnce, UndecidedRound, WrongRepositoryOutcome } from "./pool-settle.types.ts";
 import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
+import { underWay } from "../pool/work-under-way.ts";
 export { headCommitsOf, pullHeadsOf, blockedPullsOf, pullFilesOf } from "./pull-reads.ts";
 export { recordReplacedRound } from "./round-records.ts";
 export { end, restoreStranded, restoreWorkingState, close } from "./run-end.ts";
@@ -66,9 +67,9 @@ export function settle(context: PoolContext, entry: Entry, outcome: WrittenOutco
  */
 function settleReviewed(context: PoolContext, entry: Entry): void {
   if (entry.review === undefined) return refuseOnce(context, entry, { refusal: "the worker wrote a reviewed outcome, but its run was not a review run" });
-  if (isCapPlanner(entry)) return void settleCapPlanner(context, entry).catch(settleFailed(entry));
-  if (entry.standoff?.stage === "planner") return void settleStandoffPlanner(context, entry).catch(settleFailed(entry));
-  if (isAnsweringFeedback(entry)) return void settleFeedbackRound(context, entry).catch(settleFailed(entry));
+  if (isCapPlanner(entry)) return settleInBackground(context, settleCapPlanner(context, entry), settleFailed(entry));
+  if (entry.standoff?.stage === "planner") return settleInBackground(context, settleStandoffPlanner(context, entry), settleFailed(entry));
+  if (isAnsweringFeedback(entry)) return settleInBackground(context, settleFeedbackRound(context, entry), settleFailed(entry));
   end(context, entry, { kind: "reviewed", prs: entry.review });
   if (entry.standoff?.stage === "worker") recordWorkerRoundEnded(context, entry.ticket.key);
 }
@@ -81,7 +82,7 @@ function settleReviewed(context: PoolContext, entry: Entry): void {
  */
 function didSettleCycleOrEdit(context: PoolContext, entry: Entry, outcome: Outcome): boolean {
   if (outcome.kind === "planned" && entry.cycleRound !== undefined) { settleCyclePlanner(context, entry); return true; }
-  if ("edit" in outcome && outcome.edit !== undefined && outcome.edit.base === undefined) { void proposeEdit(context, entry, { outcome, edit: outcome.edit }).catch(settleFailed(entry)); return true; }
+  if ("edit" in outcome && outcome.edit !== undefined && outcome.edit.base === undefined) { settleInBackground(context, proposeEdit(context, entry, { outcome, edit: outcome.edit }), settleFailed(entry)); return true; }
   return false;
 }
 
@@ -93,7 +94,7 @@ function didSettleCycleOrEdit(context: PoolContext, entry: Entry, outcome: Outco
  */
 function didSettleCheckoutLost(context: PoolContext, entry: Entry, outcome: Outcome): boolean {
   const checkouts = isLostPushClaim(outcome) && isWorkersOwnRun(context, entry) ? checkoutsOf(context, entry) : [];
-  if (isLostPushClaim(outcome) && checkouts.length > 0) { void settleLostPush(context, entry, { outcome, checkouts }).catch(settleFailed(entry)); return true; }
+  if (isLostPushClaim(outcome) && checkouts.length > 0) { settleInBackground(context, settleLostPush(context, entry, { outcome, checkouts }), settleFailed(entry)); return true; }
   return false;
 }
 
@@ -105,22 +106,23 @@ function didSettleCheckoutLost(context: PoolContext, entry: Entry, outcome: Outc
  * @param outcome the worker's outcome
  */
 function settleEndRungs(context: PoolContext, entry: Entry, outcome: Outcome): void {
-  if (outcome.kind === "done") return settleInBackground(completeDone(context, entry, outcome), settleFailed(entry));
+  if (outcome.kind === "done") return settleInBackground(context, completeDone(context, entry, outcome), settleFailed(entry));
   if (outcome.kind === "wrong-repo") return settleWrongRepository(context, entry, outcome);
-  if (canAutoAnswer(context.settings.autoAnswer, entry, outcome)) return void answerBeforeParking(context, entry, { outcome, park: (current) => end(context, current, outcome) }).catch(settleFailed(entry));
+  if (canAutoAnswer(context.settings.autoAnswer, entry, outcome)) return settleInBackground(context, answerBeforeParking(context, entry, { outcome, park: (current) => end(context, current, outcome) }), settleFailed(entry));
   if (outcome.kind !== "planned") return end(context, entry, outcome);
   if (!isPlanning(context, entry)) return refuseOnce(context, entry, { refusal: "the worker wrote a planned outcome, but its run was not a planning run" });
   const attach = entry.batch === undefined ? attachPlan(context, entry) : attachBatch(context, entry);
-  settleInBackground(attach, (error) => log(lostLine(`${entry.batch ?? entry.ticket.key}'s plan: ${messageOf(error)}`)));
+  settleInBackground(context, attach, (error) => log(lostLine(`${entry.batch ?? entry.ticket.key}'s plan: ${messageOf(error)}`)));
 }
 
 /**
  * Settles `work` for a run nothing waits on: a failure is said through `say`, and never stops the board.
+ * @param context the pool, which holds the work until it ends
  * @param work the settling, already started
  * @param say what a failure of `work` is said as, given the error
  */
-function settleInBackground(work: Promise<void>, say: Say): void {
-  void work.catch(say);
+function settleInBackground(context: PoolContext, work: Promise<void>, say: Say): void {
+  void underWay(context, "the settling of a run's outcome", work).catch(say);
 }
 
 /**
@@ -173,7 +175,7 @@ export function recordWrittenStep(context: PoolContext, entry: Entry): void {
 function settleWrongRepository(context: PoolContext, entry: Entry, outcome: WrongRepositoryOutcome): void {
   if (context.attaching.has(runPlace(context, entry).name)) return;
   if (!isMovable(context, entry)) return end(context, entry, outcome);
-  void whileHolding(context, entry, () => moveToRepository(context, entry, outcome)).catch(settleFailed(entry));
+  settleInBackground(context, whileHolding(context, entry, () => moveToRepository(context, entry, outcome)), settleFailed(entry));
 }
 
 async function moveToRepository(context: PoolContext, entry: Entry, outcome: WrongRepositoryOutcome): Promise<void> {
@@ -280,7 +282,7 @@ function settleCyclePlanner(context: PoolContext, entry: Entry): void {
   if (entry.workspace) closeWorkspaceLater(context, entry.workspace);
   forgetRun(context, runPlace(context, entry).name);
   appendOutcomes(context, ends);
-  settleInBackground(recordCycleDecision(context, entry.ticket.key, settled.decided), settleFailed(entry));
+  settleInBackground(context, recordCycleDecision(context, entry.ticket.key, settled.decided), settleFailed(entry));
 }
 
 /**

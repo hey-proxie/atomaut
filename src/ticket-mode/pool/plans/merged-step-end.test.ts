@@ -7,10 +7,10 @@ import { run, seedMerged, world } from "../../pool-tracker/pool-blocker-cleared.
 import { reasonOf } from "../../board-view/run-reason.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName } from "../pool.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/244";
 const MIN = 60_000;
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** {@link runningPart}, idle on a `working` note when its pull request merges. */
 async function waitingOnBreakCheck() {
@@ -36,21 +36,17 @@ async function runningPart() {
     utimesSync(file, new Date(clock.ms), new Date(clock.ms));
     made.status.set(herdrName("NBF-1"), "idle");
     await made.pool.tick();
-    await settle();
+    await poolWorkSettled();
   };
   const merge = () => {
     made.store.set({ ...made.store.get(), entries: [{ ...run(made), opened: [{ repo: "agent-org", url: URL }] }] });
     seedMerged(made.codeHost, URL, "Refs NBF-1\n\nPartial: step 2 of 4\nPart-of: step 3 of 4\n");
     made.tracker.linkPull("NBF-1", URL, "merged");
   };
-  const pass = async () => { clock.ms += MIN; await made.pool.tick(); await settle(); };
+  const pass = async () => { clock.ms += MIN; await made.pool.tick(); await poolWorkSettled(); };
   const sent = () => made.herdr.calls.filter((call) => call.includes("prompt")).map((call) => String(call.at(-1)));
   const prompts = () => sent().filter((prompt) => prompt.includes("merged, so your wait is over"));
   return { made, write, merge, pass, prompts };
-}
-
-async function settle(): Promise<void> {
-  for (let turn = 0; turn < 50; turn += 1) await flush();
 }
 
 const OUTCOMES = {
@@ -66,7 +62,6 @@ for (const [kind, outcome] of Object.entries(OUTCOMES)) {
     assert.equal(prompts().length, 1, "the worker is told once that its pull request merged");
     assert.ok(prompts()[0].includes(`a11ign/agent-org #244 (${URL}) has merged`), prompts()[0]);
     await write(outcome);
-    await settle();
     assert.deepEqual([run(made).phase, run(made).steps?.at(-1)?.step, run(made).continues], ["queued", 3, undefined]);
     assert.equal(reasonOf(run(made)).line, "step 3 of 4 merged; step 4 queued");
     await made.pool.tick();
@@ -79,6 +74,5 @@ test("HEY-530: a run that ends on its merged pull request with no note before ha
   const { made, write, merge } = await runningPart();
   merge();
   await write(OUTCOMES["ready-pr"]);
-  await settle();
   assert.deepEqual([run(made).phase, run(made).steps?.at(-1)?.step], ["queued", 3]);
 });

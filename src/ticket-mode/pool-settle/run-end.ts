@@ -24,6 +24,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { RefusedOutcome } from "./pool-outcome-send-back.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /**
  * Runs `work` while the run holds its place in `attaching`, so a tick that sees the same outcome file meanwhile does not start it twice. Does nothing when the run is held already.
@@ -52,7 +53,8 @@ async function workWhileHeld(attaching: Set<string>, name: string, work: HeldWor
  * be made) the run ends `needs-human` with the refusal's words, as it always did (A11-489). The `refused` mark of a kind `parseOutcome` refused is not recorded.
  */
 export function refuseOnce(context: PoolContext, entry: Entry, refused: RefusedOutcome): void {
-  void sendBackBeforeParking(context, entry, { ...refused, park: (current) => end(context, current, { kind: "needs-human", reason: refused.refusal }) }).catch(settleFailed(entry));
+  const sendBack = sendBackBeforeParking(context, entry, { ...refused, park: (current) => end(context, current, { kind: "needs-human", reason: refused.refusal }) });
+  void underWay(context, `${entry.ticket.key}: the send-back of its refused outcome`, sendBack).catch(settleFailed(entry));
 }
 
 /**
@@ -116,8 +118,9 @@ function afterEnding(context: PoolContext, entry: Entry, { outcome, movedTo, end
   appendOutcomes(context, ends);
   if (movedTo === undefined) tellMergedEnd(context, entry, toldMergedOf(entry));
   else context.wake.run();
-  void recordPullsAtEnd(context, entry, outcome).catch((error: unknown) => log(`${entry.ticket.key}: the files and heads of its pull requests could not be read (${messageOf(error)}), so its repository is held until the next watch reads them`));
-  if (!HANDED_BACK.has(outcome.kind)) for (const member of runMembers(context, entry)) void restoreAndLog(context, member.ticket.key);
+  const recording = underWay(context, `${entry.ticket.key}: the reads of its pull requests at its run's end`, recordPullsAtEnd(context, entry, outcome));
+  void recording.catch((error: unknown) => log(`${entry.ticket.key}: the files and heads of its pull requests could not be read (${messageOf(error)}), so its repository is held until the next watch reads them`));
+  if (!HANDED_BACK.has(outcome.kind)) for (const { ticket } of runMembers(context, entry)) void underWay(context, `${ticket.key}: the restore of its ticket`, restoreAndLog(context, ticket.key));
   forgetRun(context, name);
 }
 

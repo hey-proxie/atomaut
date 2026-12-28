@@ -68,21 +68,5 @@ export function refreshAfterMergedEnd(context: PoolContext, key: string, { urls,
   if (entry?.phase !== "finished" || urls.every((url) => entry.pullStates?.[url] === "merged")) return;
   const states = { ...entry.pullStates, ...Object.fromEntries(urls.map((url) => [url, "merged" as const])) };
   update(context, (queue) => recordPullStates(queue, new Map([[key, states]]), context.now()));
-  const refreshing = refresh();
-  void holdUntilEnded(refreshing);
-  void refreshing.catch((error: unknown) => log(`${key}: the refresh after its merged end failed, and the next one does its work: ${messageOf(error).split("\n", 1)[0]}`));
-}
-
-/** The refreshes that merged ends started and that have not ended: nothing waits for one but {@link mergedEndRefreshesSettled}. */
-const underWay = new Set<Promise<void>>();
-
-async function holdUntilEnded(refreshing: Promise<void>): Promise<void> {
-  underWay.add(refreshing);
-  await Promise.allSettled([refreshing]);
-  underWay.delete(refreshing);
-}
-
-/** Resolves once no refresh that a merged end started is under way, one begun during the wait included: for a test, which must not remove a board's state folder while one still writes there. */
-export async function mergedEndRefreshesSettled(): Promise<void> {
-  while (underWay.size > 0) await Promise.allSettled(underWay);
+  void refresh().catch((error: unknown) => log(`${key}: the refresh after its merged end failed, and the next one does its work: ${messageOf(error).split("\n", 1)[0]}`));
 }
