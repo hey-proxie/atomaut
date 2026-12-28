@@ -140,12 +140,10 @@ export function claimTicket(context: PoolContext, key: string): void {
   const { settings, source } = context;
   const claim = source.claim?.bind(source);
   if (claim === undefined) return;
-  void underWay(context, `${key}: its claim in the tracker`, claimLogged(context, key, () => claim(key, claimantOf(settings))));
+  void underWay(context, `${key}: its claim in the tracker`, claimSayingFailure(key, () => bestEffort(context, () => claim(key, claimantOf(settings)))));
 }
 
-/** Makes the `claim` of `key` for the pool `context` on a later turn, as the caller has already returned, and logs its failure. Never rejects. */
-async function claimLogged(context: PoolContext, key: string, claim: WriteAttempt<unknown>): Promise<void> {
-  await Promise.resolve();
-  const claimed = await attemptAsync(() => bestEffort(context, claim));
+async function claimSayingFailure(key: string, claim: WriteAttempt<unknown>): Promise<void> {
+  const claimed = await attemptAsync(claim);
   if (!claimed.ok) log(`${key} could not be claimed in the tracker: ${messageOf(claimed.error)}`);
 }

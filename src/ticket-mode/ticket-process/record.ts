@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { AllRecords, BoardNote, ProcessRecord, ProcessSpec, ProcessState, ProcessStatus, Reading, AsyncReading } from "./record.types.ts";
+import type { AllRecords, BoardNote, ProcessRecord, ProcessSpec, ProcessState, LiveStatus, ProcessStatus, Reading, AsyncReading } from "./record.types.ts";
 
 /** A ticket's processes are on the disk and cannot be read. The message names the path and says why. */
 export class UnreadableRecord extends Error {
@@ -56,7 +56,7 @@ export const ticketFilesDirectory = (stateDirectory: string, key: string): strin
 export const processDirectory = (ticketDirectory: string, name: string): string => join(ticketDirectory, "processes", name);
 
 /** Whether a process in `status` should have a live unit. PURE. */
-export const isLiveStatus = (status: ProcessStatus): boolean => LIVE_STATUSES.has(status);
+export const isLiveStatus = (status: ProcessStatus): status is LiveStatus => LIVE_STATUSES.has(status);
 
 /** The statuses a process has while it lives. */
 const LIVE_STATUSES: ReadonlySet<ProcessStatus> = new Set(["starting", "running", "retrying"]);

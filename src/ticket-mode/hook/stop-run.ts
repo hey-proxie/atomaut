@@ -34,8 +34,7 @@ function waitForPerson(run: StopRun): HookResult {
 
 function refusedStop(run: StopRun, judged: RefusedStop): HookResult {
   const { counter, io } = run;
-  // eslint-disable-next-line unicorn/prefer-number-coercion -- parseInt reads the counter's leading digits, which Number would read as 0 once any text follows them
-  const refused = io.exists(counter) ? Number.parseInt(io.read(counter), 10) || 0 : 0;
+  const refused = io.exists(counter) ? Number(io.read(counter)) || 0 : 0;
   if (refused >= MAX_STOP_REFUSALS) return { code: 0, say: [`ticket-mode: ${refused} stops in a row ${judged.stuck}.`] };
   io.write(counter, String(refused + 1));
   return refuse(judged.ask);

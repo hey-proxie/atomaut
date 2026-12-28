@@ -55,7 +55,7 @@ export function refuseUnknownFlags(known: string[], { entry, argv = process.argv
 function printUnknownFlags(unknown: string[], known: string[], command: string | undefined): void {
   const name = command ?? basename(process.argv[1] ?? "this command");
   for (const flag of unknown) {
-    const near = didYouMean(flag, known);
+    const near = nearestFlag(flag, known);
     console.error(`  ${name}: unknown flag ${flag}${near ? ` — did you mean ${near}?` : ""}`);
   }
   console.error(acceptedFlagsLine(known));
@@ -99,8 +99,7 @@ export function nameOf(argument: string): string {
  * @param flag the flag as the user typed it
  * @param known every flag this command reads, `--name` or `--name=`
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- the name is compared by name with the toolchain copy in bootstrap-copies-match-toolchain.test.ts
-export function didYouMean(flag: string, known: string[]): string | undefined {
+function nearestFlag(flag: string, known: string[]): string | undefined {
   const ranked = known.map(nameOf)
     .map((candidate) => ({ candidate, gap: distance(flag, candidate) }))
     .toSorted((left, right) => left.gap - right.gap);
@@ -145,3 +144,6 @@ export function unknownFlags(argv: string[], known: string[]): string[] {
     .map(nameOf)
     .filter((flag) => !accepted.has(flag));
 }
+
+/** The name the toolchain's copy of this file has for it. */
+export { nearestFlag as didYouMean };

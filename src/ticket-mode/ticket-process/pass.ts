@@ -83,8 +83,7 @@ export function newSteps(record: ProcessRecord, live: ReadonlySet<string>, now: 
 }
 
 /** The step a process in `status` ended with, or null while it lives. PURE. */
-// eslint-disable-next-line unicorn/prefer-includes-over-repeated-comparisons -- the chain narrows status to the steps a process ends with, which includes() would not
-const endOf = (status: ProcessStatus): TicketProcessStep | null => (status === "starting" || status === "running" || status === "retrying" ? null : status);
+const endOf = (status: ProcessStatus): TicketProcessStep | null => (isLiveStatus(status) ? null : status);
 
 /**
  * Write `step` of `record` in its ticket's run log on the board `ctx` and in the board's log, and then note that it is written. It is logged by key, so a ticket that has left the queue keeps its line.

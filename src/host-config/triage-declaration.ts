@@ -3,7 +3,7 @@
  * A leaf: it imports the field readers of `declaration-fields.ts`.
  */
 import { HostConfigRefusal, optionalPath, requiredObject, requiredString } from "./declaration-fields.ts";
-import type { TriageDeclaration } from "./triage-declaration.types.ts";
+import type { JevTriageParts, TriageDeclaration } from "./triage-declaration.types.ts";
 
 const NONE: Readonly<TriageDeclaration> = Object.freeze({ provider: "none" });
 
@@ -25,9 +25,11 @@ export function readTriage(host: Record<string, unknown>, source: string): Reado
   const triage = requiredObject(host.triage, "triage", source);
   const provider = readTriageProvider(triage, source);
   const keyPath = optionalPath({ from: triage, name: "keyPath", at: "triage.", source });
-  // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the minConfidence refusal must still be raised when the provider is none, so it is read before the early exit
   const minConfidence = readMinConfidence(triage, source);
-  if (provider === "none") return NONE;
+  return provider === "none" ? NONE : jevTriage({ keyPath, minConfidence, source });
+}
+
+function jevTriage({ keyPath, minConfidence, source }: JevTriageParts): Readonly<TriageDeclaration> {
   if (keyPath === undefined) throw new HostConfigRefusal("triage.keyPath", "it is missing; a `jev` provider needs the file its key is in", { source });
   return Object.freeze({ provider: "jev", keyPath, minConfidence });
 }
