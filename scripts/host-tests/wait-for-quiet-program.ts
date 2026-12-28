@@ -10,15 +10,16 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { attempt } from "../../src/lib/attempt.ts";
 import { IO_FULL_MARK } from "../../src/ticket-mode/host-pressure/io-full-mark.ts";
 import { IO_SOME_MARK } from "../../src/ticket-mode/host-pressure/io-some-mark.ts";
 import { parsePsi } from "../../src/ticket-mode/host-pressure/psi.ts";
 import { QUIET_SAMPLES } from "../../src/ticket-mode/host-pressure/quiet-samples.ts";
-import type { Wait } from "./wait-for-quiet.types.ts";
+import type { Look, Wait } from "./wait-for-quiet.types.ts";
 
 /** The kernel's reading of how busy the disk is. */
 export const DISK_PRESSURE = "/proc/pressure/io";
-/** How many looks a memory host test takes at the most: two minutes of them. */
+/** How many looks a memory host test takes at the most: two minutes of them. It waits because the jobserver rightly lets nothing start while the disk is pressed. */
 export const QUIET_LOOKS = 24;
 
 const SHARE_OF_REFUSAL = 0.5;
@@ -51,26 +52,25 @@ async function reportQuiet([pressure, looks]: readonly string[]): Promise<void> 
  */
 export async function waitForQuiet(pressure: string, looks: number, wait: Wait = sleep): Promise<string> {
   if (!Number.isSafeInteger(looks) || looks < QUIET_SAMPLES) throw new Error(`how many looks to take must be a whole number from ${QUIET_SAMPLES}`);
-  let quietBefore = 0;
-  for (let look = 1; look < looks; look += 1) {
-    try {
-      const lines = quietLines(pressure);
-      quietBefore += 1;
-      if (quietBefore === QUIET_SAMPLES) return lines;
-    } catch {
-      quietBefore = 0;
-    }
+  let last = lookAfter(pressure, 0);
+  for (let look = 1; look < looks && last.inRow < QUIET_SAMPLES; look += 1) {
     await wait(LOOK_EVERY_MS);
+    last = lookAfter(pressure, last.inRow);
   }
-  return lastQuietLines(pressure, quietBefore);
+  return stayedQuiet(last);
 }
 
-/** The lines of the last look there is, after `quietBefore` quiet ones in a row, when it fills the row. Throws what it found when it does not. */
-function lastQuietLines(pressure: string, quietBefore: number): string {
-  const lines = quietLines(pressure);
-  const inRow = quietBefore + 1;
-  if (inRow >= QUIET_SAMPLES) return lines;
-  throw new Error(`the disk has not stayed quiet: ${inRow} of ${QUIET_SAMPLES} quiet looks in a row: ${lines}`);
+/** One look at `pressure`, after `quietBefore` quiet ones in a row: what it found, and how many are quiet in a row with it. */
+function lookAfter(pressure: string, quietBefore: number): Look {
+  const found = attempt(() => quietLines(pressure));
+  return { found, inRow: found.ok ? quietBefore + 1 : 0 };
+}
+
+/** The lines the last look `found`, when `inRow`, the quiet looks in a row with it, fill the row. Throws why the look was not quiet, or how short the row is. */
+function stayedQuiet({ found, inRow }: Look): string {
+  if (!found.ok) throw found.error;
+  if (inRow >= QUIET_SAMPLES) return found.value;
+  throw new Error(`the disk has not stayed quiet: ${inRow} of ${QUIET_SAMPLES} quiet looks in a row: ${found.value}`);
 }
 
 /** The lines of the pressure file `pressure`, on one line, when one look at it finds the disk quiet. Throws when it does not, or the file cannot be read. */

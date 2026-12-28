@@ -78,6 +78,11 @@ setTimeout(() => process.exit(0), 360000);
 
 restoreSessionBus();
 
+/** Reading this file's modules from a cold disk stalls it again (HEY-551), so the tests wait before their first look. A hook runs it, so that the wait is not counted against a test's time. */
+async function waitForQuietDisk(): Promise<void> {
+  if (whyNot() === false) await waitForQuiet(DISK_PRESSURE, QUIET_LOOKS);
+}
+
 /** Why these tests cannot run here, or false. */
 function whyNot(): string | false {
   if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd scopes and fills memory: set ATOMAUT_HOST_TESTS=1 to run it";
@@ -218,10 +223,7 @@ function assertQuietHostGivesMost(context: TestContext, sample: HostSample): voi
   assert.ok(budget.memoryBytes >= sample.availableBytes * 0.9 - ordinaryFloor(sample) - reserve.memoryBytes, `${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)}`);
 }
 
-// The modules above were just read from a cold disk, which stalls it again (HEY-551). A hook, so that the wait is not counted against the first test's time.
-before(async () => {
-  if (whyNot() === false) await waitForQuiet(DISK_PRESSURE, QUIET_LOOKS);
-});
+before(waitForQuietDisk);
 
 test("HEY-143: a quiet host's budget covers most of it, and memory ramped across three runs is held, frozen and thawed with nothing OOM-killed", { skip: whyNot(), timeout: RAMP_LIMIT_MS + 60_000 }, async (context) => {
   const sample = await liveLook();

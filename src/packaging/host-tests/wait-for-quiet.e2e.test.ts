@@ -13,23 +13,23 @@ import { IO_FULL_MARK } from "../../ticket-mode/host-pressure/io-full-mark.ts";
 import { IO_SOME_MARK } from "../../ticket-mode/host-pressure/io-some-mark.ts";
 import { QUIET_SAMPLES } from "../../ticket-mode/host-pressure/quiet-samples.ts";
 import type { HostSample } from "../../ticket-mode/host-pressure/sample.types.ts";
-import type { PressureState } from "../../ticket-mode/host-pressure/state.types.ts";
 import { pressureState } from "../../ticket-mode/host-pressure/state.ts";
+import type { PressureState } from "../../ticket-mode/host-pressure/state.types.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../../scripts/host-tests/wait-for-quiet.ts", import.meta.url));
 
 const psiLines = (some: number, full: number): string => `some avg10=${some.toFixed(2)} avg60=0.00 avg300=0.00 total=1\nfull avg10=${full.toFixed(2)} avg60=0.00 avg300=0.00 total=1\n`;
+
+const noWait = async (): Promise<void> => {};
+
+/** Looks at a disk that holds `some` and `full` for good, with no time between two. */
+const waitAt = (some: number, full: number) => waitForQuiet(pressureFile(psiLines(some, full)), QUIET_SAMPLES, noWait);
 
 function pressureFile(text: string): string {
   const pressure = join(temporaryDirectory("pressure-"), "io");
   writeFileSync(pressure, text);
   return pressure;
 }
-
-const noWait = async (): Promise<void> => {};
-
-/** Looks at a disk that holds `some` and `full` for good, with no time between two. */
-const waitAt = (some: number, full: number) => waitForQuiet(pressureFile(psiLines(some, full)), QUIET_SAMPLES, noWait);
 
 /** A disk that reads as each text of `readings` in turn, one for each look, and as the last one from then on. Returns its file, the waits it was asked for, and the wait that moves it on. */
 function disk(readings: readonly string[]) {
@@ -51,9 +51,10 @@ const run = (pressure: string, looks: number) => promisify(execFile)(process.exe
 
 test("the script prints what it read of a quiet disk, and fails on a busy one", async () => {
   const absent = join(temporaryDirectory("pressure-"), "none");
+  const busyFile = pressureFile(busy);
   const [passed] = await Promise.all([
     run(pressureFile("some avg10=2.10 avg60=2.30 avg300=2.20 total=1\nfull avg10=1.96 avg60=2.21 avg300=2.12 total=1\n"), QUIET_SAMPLES),
-    assert.rejects(run(pressureFile(busy), QUIET_SAMPLES), { code: 1, stderr: /^::error::wait-for-quiet: the disk is still busy: some avg10=/m }),
+    assert.rejects(run(busyFile, QUIET_SAMPLES), { code: 1, stderr: /^::error::wait-for-quiet: the disk is still busy: some avg10=/m }),
     assert.rejects(run(absent, QUIET_SAMPLES), { code: 1, stderr: /^::error::wait-for-quiet: ENOENT/m }),
   ]);
   assert.match(passed.stdout, /some avg10=2\.10 .*; full avg10=1\.96 /);
@@ -92,19 +93,23 @@ test("the figures the wait imports are the ones the memory tests are judged by",
 });
 
 test("a pressure file that cannot be read fails and says so, never a pass", async () => {
-  await assert.rejects(waitForQuiet(join(temporaryDirectory("pressure-"), "none"), QUIET_SAMPLES, noWait), /ENOENT/);
+  const absent = join(temporaryDirectory("pressure-"), "none");
+  await assert.rejects(waitForQuiet(absent, QUIET_SAMPLES, noWait), /ENOENT/);
   for (const text of ["", "full avg10=0.00 avg60=0.00 avg300=0.00 total=1\n", "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"]) {
-    await assert.rejects(waitForQuiet(pressureFile(text), QUIET_SAMPLES, noWait), /no readable some and full lines/);
+    const unreadable = pressureFile(text);
+    await assert.rejects(waitForQuiet(unreadable, QUIET_SAMPLES, noWait), /no readable some and full lines/);
   }
 });
 
 test("a run that names no pressure file or no count of looks fails and says so", async () => {
   await assert.rejects(promisify(execFile)(process.execPath, [SCRIPT]), { code: 1, stderr: /the pressure file.*is missing/ });
-  await assert.rejects(promisify(execFile)(process.execPath, [SCRIPT, pressureFile(quiet(0))]), { code: 1, stderr: /a whole number from 3/ });
+  const steady = pressureFile(quiet(0));
+  await assert.rejects(promisify(execFile)(process.execPath, [SCRIPT, steady]), { code: 1, stderr: /a whole number from 3/ });
 });
 
 test("fewer looks than the quiet ones it takes is refused, even on a quiet disk", async () => {
-  await assert.rejects(waitForQuiet(pressureFile(quiet(0)), QUIET_SAMPLES - 1, noWait), /a whole number from 3/);
+  const steady = pressureFile(quiet(0));
+  await assert.rejects(waitForQuiet(steady, QUIET_SAMPLES - 1, noWait), /a whole number from 3/);
 });
 
 test("quiet, busy, quiet, quiet, quiet returns only after the third quiet look in a row", async () => {
@@ -121,7 +126,7 @@ test("a disk that is always quiet is looked at as often as it takes, never fewer
 
 test("a disk that stays busy fails with its figure, with no wait past the last look", async () => {
   const { pressure, waits, wait } = disk([busy]);
-  await assert.rejects(waitForQuiet(pressure, 4, wait), new RegExp(`still busy: .*full avg10=${IO_FULL_MARK}\\.00`));
+  await assert.rejects(waitForQuiet(pressure, 4, wait), new RegExp(String.raw`still busy: .*full avg10=${IO_FULL_MARK}\.00`));
   assert.equal(waits.length, 3);
 });
 
@@ -137,8 +142,8 @@ test("a disk that fills the row at the last look passes", async () => {
 });
 
 test("a look that cannot read the file starts the count again", async () => {
-  const { pressure, waits, wait } = disk([quiet(1), quiet(2), "", quiet(3), quiet(4), quiet(5)]);
-  assert.match(await waitForQuiet(pressure, 60, wait), /full avg10=5\.00/);
+  const { pressure, waits, wait } = disk([quiet(1), quiet(2), "", quiet(3), quiet(4), quiet(4.5)]);
+  assert.match(await waitForQuiet(pressure, 60, wait), /full avg10=4\.50/);
   assert.equal(waits.length, 5);
 });
 

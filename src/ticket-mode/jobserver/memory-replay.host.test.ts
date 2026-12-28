@@ -149,7 +149,6 @@ test("HEY-249: a reading and a trace map leave the host above 3 GB with its boar
   });
   await jobserver.start();
   const client = await connectJobserver(jobserverSocket(stateDirectory));
-  // The jobserver rightly lets nothing start while the disk is pressed, so each lease that is expected waits for it to be quiet.
   await waitForQuiet(DISK_PRESSURE, QUIET_LOOKS);
   const reading = await startReading(context, { client, slice, stamp });
   children.push(reading.child);
