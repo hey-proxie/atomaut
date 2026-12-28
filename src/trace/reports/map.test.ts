@@ -26,7 +26,7 @@ const serial = { count: 0 };
 const base = (kind: TraceEvent["kind"], when: string, { source, extra }: EventBase): TraceEvent => ({ id: `${kind}:${(serial.count += 1)}`, kind, source, at: at(when), session: source === "github" ? "github" : "worker", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...extra });
 const github = (kind: TraceEvent["kind"], when: string, extra: Partial<TraceEvent>): TraceEvent => base(kind, when, { source: "github", extra });
 const turn = (when: string, session: string, { cost, extra = {} }: TurnOptions): TraceEvent => base("turn", when, { source: "transcript", extra: {
-  session, costUsd: cost, model: SONNET, tokens: { input: 1, output: 1, cacheRead: 1, cacheWrite5m: 0, cacheWrite1h: 0 }, wallClockMs: 1000, ...extra,
+  session, costUsd: cost ?? undefined, model: SONNET, tokens: { input: 1, output: 1, cacheRead: 1, cacheWrite5m: 0, cacheWrite1h: 0 }, wallClockMs: 1000, ...extra,
 } });
 const wake = (when: string, row: number, cause: string): TraceEvent => base("wake", when, { source: "wake-ledger", extra: { session: `worker-${row}`, row, cause, causeKey: `worker-${row}/${cause}/row-${row}`, wakeId: `wake:${serial.count}` } });
 const pull = (repository: string, number: number, { row, mergedIso }: PullOptions): PullRequest => ({ repo: repository, number, createdAt: "2026-09-20T00:00:00Z", mergedAt: mergedIso, body: `Closes ${repository === ROW_REPO ? "" : `${ROW_REPO}`}#${row}` });

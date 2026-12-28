@@ -309,11 +309,9 @@ describe("reading the file, and messaging:check", () => {
     const real = globalThis.fetch;
     const projectDirectory = projectRoot("check-net", documentWith(VALID));
     try {
-      // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the check must be shown to make no request, so the global fetch is swapped for this test and put back after
       globalThis.fetch = (() => { throw new Error("messaging:check reached the network"); }) as typeof fetch;
       assert.equal(runMessagingCheck({ root: projectDirectory, home: HOME }).exitCode, 0);
     } finally {
-      // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the check must be shown to make no request, so the global fetch is swapped for this test and put back after
       globalThis.fetch = real;
     }
   });

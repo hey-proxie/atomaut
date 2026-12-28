@@ -82,11 +82,11 @@ export function redact(text: string): string {
  * @param options.key the key the attempt is about
  * @param options.provider the provider the attempt went through
  * @param options.status the attempt's status, from STATUS
- * @param options.providerMessageId the provider's id for the message, or null
- * @param options.error the redacted error, or null
+ * @param options.providerMessageId the provider's id for the message, if it gave one; the line holds `null` without
+ * @param options.error the redacted error, if any; the line holds `null` without
  */
-export function deliveryLine({ key, provider, status, providerMessageId = null, error = null, ...extra }: DeliveryFields) {
-  return { key, provider, status, providerMessageId, error, ...extra };
+export function deliveryLine({ key, provider, status, providerMessageId, error, ...extra }: DeliveryFields) {
+  return { key, provider, status, providerMessageId: providerMessageId ?? null, error: error ?? null, ...extra };
 }
 
 /**

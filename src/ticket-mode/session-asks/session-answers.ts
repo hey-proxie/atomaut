@@ -6,6 +6,8 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
 import type { AnswerRecord, AnswersFile, AskAnswer, AskResultReader, Declaration, RecordAnswerCall, RepeatedAnswerCall, RunAtAnswer, RunTickets, SessionAnswerRequest, SessionAnswersBoard, UnvalidatedAnswersFile, WaitingRun } from "./session-answers.types.ts";
+import { isRecord } from "../../lib/values/is-record.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 /** The file the answers are kept in: beside the queue, in the board's tickets directory. */
 export const SESSION_ANSWERS_FILE = "session-answers.json";
@@ -16,11 +18,17 @@ export const MAX_RESULT_CHARS = 4000;
 /** Where `stateDirectory`'s board keeps what the session answered. */
 export const sessionAnswersPath = (stateDirectory: string): string => join(stateDirectory, "tickets", SESSION_ANSWERS_FILE);
 
-const isToldAt = (value: unknown): boolean => value === undefined || value === null || typeof value === "number";
+const isToldAt = (value: unknown): boolean => value === undefined || typeof value === "number";
 
-const isRecord = (value: unknown): value is AnswerRecord => {
-  if (typeof value !== "object" || value === null) return false;
-  const { key, ask, at, result, answeredAt, toldAt } = value as Record<string, unknown>;
+/** A record as the board holds it, from the `value` in the file: `toldAt: null` there says the worker has not been told. */
+const answerAsRead = (value: unknown): unknown => (isRecord(value) && value.toldAt === null ? { ...withoutKeys(value, "toldAt"), isUntold: true } : value);
+
+/** The record `answer` as the file holds it, which the release before this one reads: an untold one has `toldAt: null`. */
+const answerAsWritten = (answer: AnswerRecord): object => (answer.isUntold === true ? { ...withoutKeys(answer, "isUntold"), toldAt: null } : answer);
+
+const isAnswer = (value: unknown): value is AnswerRecord => {
+  if (!isRecord(value)) return false;
+  const { key, ask, at, result, answeredAt, toldAt } = value;
   return typeof key === "string" && typeof ask === "string" && typeof at === "number" && typeof result === "string" && typeof answeredAt === "number" && isToldAt(toldAt);
 };
 
@@ -41,7 +49,7 @@ export const sessionResultsFrom = (stateDirectory: string, keys: readonly string
  * @param answer the recorded answer
  * @param since when the run first started
  */
-export const isUntold = (answer: AnswerRecord, since: number): boolean => answer.toldAt === null && answer.at >= since;
+export const isUntold = (answer: AnswerRecord, since: number): boolean => answer.isUntold === true && answer.at >= since;
 
 /**
  * What the session answered to a declaration of a run of any of `keys`, or null for none ({@link answerFor}). PURE.
@@ -65,8 +73,8 @@ function answerFor(file: AnswersFile, keys: readonly string[], declared: Declara
   return ofAsk.find((answer) => answer.at === at) ?? ofAsk.findLast((answer) => answer.at >= since && answer.at < at && isNewTo(answer, at));
 }
 
-/** Whether the worker had not been told an answer, whose `toldAt` is given, when it made the declaration of `at`. A record an older board wrote says neither. PURE. */
-const isNewTo = ({ toldAt }: AnswerRecord, at: number): boolean => toldAt === null || (typeof toldAt === "number" && toldAt >= at);
+/** Whether the worker had not been told an answer, whose `toldAt` and `isUntold` (`isWaiting`) are given, when it made the declaration of `at`. A record an older board wrote says neither. PURE. */
+const isNewTo = ({ toldAt, isUntold: isWaiting }: AnswerRecord, at: number): boolean => isWaiting === true || (toldAt !== undefined && toldAt >= at);
 
 /**
  * Whether the worker has, or needs no telling of, the answer to a declaration: it is answered, and not only by an answer to an earlier declaration that no wake has handed over yet (HEY-405). PURE.
@@ -76,7 +84,7 @@ const isNewTo = ({ toldAt }: AnswerRecord, at: number): boolean => toldAt === nu
  */
 export function isHeard(file: AnswersFile, keys: readonly string[], declared: Declaration): boolean {
   const answer = answerFor(file, keys, declared);
-  return answer !== undefined && (answer.at === declared.at || answer.toldAt !== null);
+  return answer !== undefined && (answer.at === declared.at || answer.isUntold !== true);
 }
 
 /** The answers of `file` given for a run of any of `keys` after the time `since`, oldest first. PURE. */
@@ -90,8 +98,9 @@ export const answersSince = (file: AnswersFile, keys: readonly string[], since: 
 export function loadAnswers(path: string): AnswersFile {
   if (!existsSync(path)) return { answers: [] };
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-  const answers = (parsed as UnvalidatedAnswersFile | null)?.answers;
-  if (!Array.isArray(answers) || !answers.every(isRecord)) throw new Error(`${path} is not a record of the session's answers`);
+  const listed = (parsed as UnvalidatedAnswersFile | null)?.answers;
+  const answers = Array.isArray(listed) ? listed.map(answerAsRead) : null;
+  if (answers === null || !answers.every(isAnswer)) throw new Error(`${path} is not a record of the session's answers`);
   return { answers };
 }
 
@@ -189,7 +198,7 @@ function recordAnswer({ board, key, ask, note, result }: RecordAnswerCall): [num
   const earlier = answerFor(held, keys, { ask, at: note.at, since });
   if (earlier !== undefined) return repeatReply(earlier, { key, note, result });
   if (!isStillWaiting(note)) return [409, { error: `${key}'s wait on that ask has ended: the worker was told, and declares it again if it still needs it` }];
-  saveAnswers(file, { answers: [...held.answers, { key, ask, at: note.at, result, answeredAt: board.now(), toldAt: null, escalation: itemOf(note, ask) }] });
+  saveAnswers(file, { answers: [...held.answers, { key, ask, at: note.at, result, answeredAt: board.now(), isUntold: true, escalation: itemOf(note, ask) }] });
   return [200, { key, ask, result, run: runAt(note) }];
 }
 
@@ -229,6 +238,6 @@ function answerOf(body: SessionAnswerRequest["body"]): AskAnswer {
 export function saveAnswers(path: string, file: AnswersFile): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify(file, null, 2)}\n`);
+  writeFileSync(next, `${JSON.stringify({ answers: file.answers.map(answerAsWritten) }, null, 2)}\n`);
   renameSync(next, path);
 }

@@ -149,7 +149,7 @@ test("A11-70: a batch ticket placed in a repository that is no clone is given no
   assert.deepEqual([attached, [...relations]], [["NBF-1", "NBF-2"], [["NBF-2", ["NBF-1"]]]], "both plans are attached, and the wait is recorded");
   assert.deepEqual([ran.entry("NBF-1").phase, ran.entry("NBF-1").plannedRepo], ["running", "nbl-ui-netbox"], "a known repository is kept");
   const refused = ran.entry("NBF-2");
-  assert.deepEqual([refused.phase, refused.plannedRepo, refused.planned, refused.plan], ["finished", null, true, undefined], "never stored, and planned");
+  assert.deepEqual([refused.phase, refused.plannedRepo, refused.planned, refused.plan], ["finished", undefined, true, undefined], "never stored, and planned");
   const reason = refused.outcome?.kind === "needs-human" ? refused.outcome.reason : "";
   for (const part of ["`a11y-witness`", "not one of this machine's clones (`nbl-ui-netbox`, `nbl-ui-platform-libs`)", "Retry"]) assert.ok(reason.includes(part), reason);
   ran.store.set(retry(ran.store.get(), "NBF-2", { now: 99 }));

@@ -99,3 +99,12 @@ test("the resolver notice, as GitHub prints it into a log, is matched, and so is
   assert.equal(RESOLVER_LINE.exec("x agent-org resolved v1.2.3")?.[1], "v1.2.3");
   assert.equal(RESOLVER_LINE.exec("the lockfile resolved v1.2.3 packages"), null, "`resolved` alone, with no notice around it, is not the resolver");
 });
+
+test("a run whose log named no version is kept as `null` and not read again, and a run the memo file has no key for is not read yet", () => {
+  const memoPath = join(SCRATCH, "memo-none.json");
+  writeFileSync(memoPath, JSON.stringify({ 77: null }));
+  const memo = memoFile(memoPath);
+  assert.deepEqual([memo.get(77), memo.get(78)], [{ version: null }, undefined]);
+  memo.set(78, { version: null, resolvesNewest: false });
+  assert.equal(readFileSync(memoPath, "utf8"), `{"77":null,"78":null}`);
+});

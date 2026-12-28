@@ -75,7 +75,6 @@ test("HEY-33: the real reader prints the record with no board key file, opening 
   const opened: string[] = [];
   const fetched: unknown[] = [];
   const realFetch = globalThis.fetch;
-  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test swaps the global fetch to prove that nothing is fetched, and puts the real one back after
   globalThis.fetch = async (...request) => { fetched.push(request); throw new Error("no HTTP"); };
   const read = readRestoringFetch(realFetch, () => readWaitDays({ ATOMAUT_HOST: host }, (path) => { opened.push(path); return readFileSync(path, "utf8"); }));
   assert.deepEqual(opened, [waitDaysPath(stateDirectory)]);
@@ -89,7 +88,6 @@ function readRestoringFetch<T>(real: typeof fetch, read: ReadOf<T>): T {
   try {
     return read();
   } finally {
-    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- puts back the real fetch that the read swapped out
     globalThis.fetch = real;
   }
 }

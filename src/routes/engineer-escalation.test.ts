@@ -10,12 +10,10 @@ const realFetch = globalThis.fetch;
 const network = { calls: 0 };
 beforeEach(() => {
   network.calls = 0;
-  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test replaces the global fetch on purpose, so that any network call from the escalation fails it
   globalThis.fetch = (() => { network.calls += 1; throw new Error("the escalation must not touch the network"); }) as unknown as typeof fetch;
 });
 afterEach(() => {
   forgetActivation();
-  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test puts back the global fetch it replaced in beforeEach
   globalThis.fetch = realFetch;
   assert.equal(network.calls, 0, "nothing in the escalation reaches the network");
 });

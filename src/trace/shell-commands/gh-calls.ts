@@ -149,8 +149,8 @@ function countOccurrence(seen: Map<string, number>, line: string) {
 function callOf(entry: NonNullable<ReturnType<typeof parseLine>>, line: string, nth: number): TraceEvent {
   return {
     id: `gh-call:${fingerprint(Buffer.from(line)).slice(0, ID_HASH_CHARS)}:${nth}`, kind: "gh_call", source: "gh-ledger", at: Date.parse(entry.time), session: "gh-ledger", row: null, pr: null, repo: null,
-    cause: null, causeKey: null, wakeId: null, account: entry.account, resource: entry.resource, cost: entry.cost, exit: entry.status, command: entry.command, workspace: entry.workspace,
-    script: callerScript(entry.caller), ...(entry.sessionId ? { sessionId: entry.sessionId } : {}), keyedBy: null,
+    cause: null, causeKey: null, wakeId: null, account: entry.account, resource: entry.resource, cost: entry.cost ?? undefined, exit: entry.status, command: entry.command, workspace: entry.workspace,
+    script: callerScript(entry.caller), ...(entry.sessionId ? { sessionId: entry.sessionId } : {}), keyedBy: "none",
   };
 }
 
@@ -172,7 +172,7 @@ function keyedBy(calls: TraceEvent[], following: TurnLookup): TraceEvent[] {
     const bare = { ...call };
     for (const field of PLACEMENT) delete bare[field as keyof TraceEvent];
     const turn = call.sessionId ? following(call.sessionId, call.at) : undefined;
-    if (!turn) return { ...bare, session: "gh-ledger", row: null, pr: null, repo: null, keyedBy: null, unkeyed: call.sessionId ? "no-turn" : "script" };
+    if (!turn) return { ...bare, session: "gh-ledger", row: null, pr: null, repo: null, keyedBy: "none", unkeyed: call.sessionId ? "no-turn" : "script" };
     return { ...bare, session: turn.session, row: turn.row, pr: turn.pr, repo: turn.repo, ...(turn.rows ? { rows: turn.rows } : {}), ...(turn.prs ? { prs: turn.prs } : {}), keyedBy: "session" as const };
   });
 }
@@ -224,7 +224,7 @@ export function summarize(calls: TraceEvent[]) {
   const graphql = calls.filter((call) => call.resource?.startsWith("graphql"));
   return {
     calls: calls.length, graphql: graphql.length, core: calls.filter((call) => call.resource === "core").length, other: calls.filter((call) => !call.resource?.startsWith("graphql") && call.resource !== "core").length,
-    points: graphql.reduce((sum, call) => sum + pointsOf(call), 0), read: graphql.reduce((sum, call) => sum + (call.cost ?? 0), 0), floorCalls: graphql.filter((call) => call.cost === null || call.cost === undefined).length,
+    points: graphql.reduce((sum, call) => sum + pointsOf(call), 0), read: graphql.reduce((sum, call) => sum + (call.cost ?? 0), 0), floorCalls: graphql.filter((call) => call.cost === undefined).length,
     inferredPool: graphql.filter((call) => call.resource === "graphql?").length,
   };
 }
@@ -243,7 +243,7 @@ export function ghCallLines({ events, held }: GhCallLinesInput): string[] {
 }
 
 function unkeyedLines(everyCall: TraceEvent[]): string[] {
-  const unkeyed = everyCall.filter((call) => call.keyedBy === null);
+  const unkeyed = everyCall.filter((call) => call.keyedBy === "none");
   const why = (reason: string) => unkeyed.filter((call) => call.unkeyed === reason).length;
   const lines = [`GH CALLS KEYED TO NO ROW, listed apart (${everyCall.length - unkeyed.length} of the store's ${everyCall.length} are keyed): ${unkeyed.length === 0 ? "none" : summaryText(summarize(unkeyed))}`,
     `  because: ${why("script")} carry no session id (a unit or script, or written before the wrapper named its session); ${why("no-turn")} name a session the store holds no later turn of yet`];

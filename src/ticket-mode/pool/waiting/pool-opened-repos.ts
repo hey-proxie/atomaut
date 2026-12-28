@@ -39,7 +39,7 @@ async function splitOrUnchecked(context: PoolContext, entry: Entry, pulls: reado
 
 /** The clones a ticket works in: the clones of its worktrees (`repos`), and the ones its plan (`plannedRepo`) and its project (`projectRepo`) name, when they are set. PURE. */
 export const repositoriesOfTicket = ({ repos, plannedRepo, projectRepo }: Pick<Entry, "repos" | "plannedRepo" | "projectRepo">): readonly string[] =>
-  [...new Set([...repos, ...(plannedRepo === null || plannedRepo === undefined ? [] : [plannedRepo]), ...(projectRepo === null || projectRepo === undefined ? [] : [projectRepo])])];
+  [...new Set([...repos, ...(plannedRepo === undefined ? [] : [plannedRepo]), ...(projectRepo === undefined ? [] : [projectRepo])])];
 
 /** `keys` and every other key of `clones` that names the same checkout: a host may list one folder under two keys (`.github` and `github`), and a pull request is in the ticket's repository whichever of them the board maps its address to. PURE. */
 export function sameCheckouts(clones: OpenedClones, keys: readonly string[]): readonly string[] {

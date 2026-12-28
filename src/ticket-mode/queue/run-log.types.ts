@@ -2,6 +2,7 @@ import type { Woke } from "../wait-on/index.types.ts";
 import type { Verdict } from "../../review/review-verdict.types.ts";
 import type { MergedStep } from "../board-view/plan-steps.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 
 /**
  * Why a round was started: new feedback, red checks, a conflict, a person's Respond (`asked`), a person's approval of draft pull requests, a talk session, or the reviewer's second look at a blocked head after the block was
@@ -99,8 +100,7 @@ export type EventBody =
   | Readonly<{ kind: "pane-input"; by: "person" | "board"; sent: string }>
   | Readonly<{ kind: "auto-answered"; answer: string; confidence: number; sources: readonly string[] }>
   | Readonly<{ kind: "published"; link: string | null }>
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the merge event holds commit and mergedAt as null when the GitHub merge read could not say (pull-merges/sweep.ts) and as an absent key on the events the queue writes without that read (queue-round-pulls.ts, queue-transitions/recorded-reads.ts, pool-tracker/pool-blocker-cleared.ts), and the log files on disk hold both
-  | Readonly<{ kind: "merged"; url: string; commit?: string | null; mergedAt?: string | null }>
+  | Readonly<{ kind: "merged"; url: string; commit?: string | Unreadable; mergedAt?: string }>
   | Readonly<{ kind: "base-merge"; url: string; base: string | null; step: BaseMergeStep }>
   | Readonly<{ kind: "cancelled-rerun"; url: string; head: string; checks: readonly string[]; refused?: string; stopped?: true }>
   | Readonly<{ kind: "finished"; outcome: string; reason?: string }>
@@ -122,8 +122,8 @@ export type RunEvent = EventBody & Readonly<{ at: number }>;
 export type RunEventKind = RunEvent["kind"];
 
 /**
- * What the code host said of how a pull request merged (HEY-171), as a `merged` event carries it: `commit` is the full SHA of the commit that merged it, and `mergedAt` when it merged (ISO), each null when the host did not say. Both are absent from
- * an event no read has reached yet, and from one logged before they were kept.
+ * What the code host said of how a pull request merged (HEY-171), as a `merged` event carries it: `commit` is the full SHA of the commit that merged it, and `mergedAt` when it merged (ISO), each null when the host did not say. In the event, `commit` is then {@link Unreadable} and
+ * `mergedAt` is absent; both are absent from an event no read has reached yet, and from one logged before they were kept. On disk and over HTTP the unsaid ones are `null` (`queue-store/written-form.ts`).
  */
 export type MergedWith = Readonly<{ commit: string | null; mergedAt: string | null }>;
 
