@@ -38,7 +38,8 @@ async function judgedRead(context: PoolContext, url: string): Promise<PullRead |
 /** Whether an open pull request of `entry` has a question that waits for its re-review, under which a stale block calls nobody. `context` is the pool. */
 export async function isAwaitingAnsweredRereview(context: PoolContext, entry: ViewEntry): Promise<boolean> {
   for (const { url } of openPulls(entry)) {
-    if ((await standingOfRead(context, url))?.state === "awaiting") return true;
+    const standing = await standingOfRead(context, url);
+    if (standing?.state === "awaiting") return true;
   }
   return false;
 }
@@ -58,12 +59,11 @@ async function standingOfRead(context: PoolContext, url: string): Promise<Questi
 }
 
 /**
- * Where the question of `asked` stands now, at its head of its pull request, with `isLive` saying a re-review of that head is under way. `context` is the pool.
+ * Where the question of `asked` stands now, at its head of its pull request, with `isLive` saying a re-review of that head is under way. `context` is the pool. The look is taken again for the write: another may have been written while the checkout was read.
  */
 export async function judgeQuestion(context: PoolContext, asked: AnsweredQuestionAt): Promise<QuestionStanding> {
   const key = `${asked.url}@${asked.head}`;
   const standing = await standingFrom(context, { ...asked, look: context.reviewerMemory.looks.get(key) });
-  // The look is taken again: another may have been written while the checkout was read.
   const look = context.reviewerMemory.looks.get(key);
   if (look !== undefined) keepAnsweredAt(context, { key, look, standing });
   return standing;

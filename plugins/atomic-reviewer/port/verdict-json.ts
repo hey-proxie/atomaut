@@ -13,7 +13,7 @@ const isJsonVerdict = (read: unknown): read is JsonVerdict => {
 };
 
 /** Whether `start`, the first bytes of a file, opens as a JSON object does. */
-export const opensAsObject = (start: string): boolean => start.trimStart().startsWith("{");
+export const isOpeningAsObject = (start: string): boolean => start.trimStart().startsWith("{");
 
 /**
  * The JSON verdict `text` holds, or null when it holds none. Never throws.
@@ -48,7 +48,7 @@ export async function markdownOfJsonVerdict(path: string, body: string): Promise
 
 /** Writes `body` to `target` with the modified time of `path`, unless it is already at least as new. It is moved into place only once dated. */
 async function writtenBeside(path: string, target: string, body: string): Promise<MarkdownBeside> {
-  const written = (await stat(path)).mtimeMs;
+  const { mtimeMs: written } = await stat(path);
   const there = await stampOf(target);
   if (there !== null && there.mtimeMs >= Math.floor(written)) return { target, written: null };
   const draft = `${target}.tmp`;

@@ -75,7 +75,9 @@ function seatLabelOfPull(context: Context, pr: string): string | null {
   return "refusal" in seat ? null : seat.label;
 }
 
-/** Looks at one checkout run one after another: a look never shares the answer of one that began before the file was written (HEY-535). */
+/**
+ * The verdict file of the reviewer of the pull request `pr` at `head`, as `context` reads it. Looks at one checkout run one after another: a look never shares the answer of one that began before the file was written (HEY-535).
+ */
 function verdictFileOfReviewer(context: Context, { pr, head }: ReviewerRef): Promise<string | null> | null {
   const seat = seatOf(context, pr);
   if ("refusal" in seat) return null;

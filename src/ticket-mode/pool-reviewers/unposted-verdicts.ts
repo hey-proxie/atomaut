@@ -77,7 +77,7 @@ export async function isRefusedOverEarlier({ ctx: context, reviewer, url, state 
 
 /**
  * THE FIRST ATTEMPT at the verdict of a reviewer whose turn is over (HEY-443), made without asking `settled`, whose minutes of confirmation decide when a reviewer is closed. The cycle is the one {@link unpostedOf} would choose, by `on`'s state as
- * just read. A head with a record of its cycle, a hold, a kept question or a refusal over an earlier block is left to the feedback sweep, which owns everything after the first attempt.
+ * just read. The record is read again once the checkout was, since the sweep may have made this attempt meanwhile. A head with a record of its cycle, a hold, a kept question or a refusal over an earlier block is left to the feedback sweep, which owns everything after the first attempt.
  */
 export async function attemptFirstPost(on: ReviewedHead): Promise<void> {
   const { ctx: context, url, state } = on;
@@ -85,7 +85,6 @@ export async function attemptFirstPost(on: ReviewedHead): Promise<void> {
   const cycle = isReviewPostedAt(state.reviews, state.head) ? rereviewCycle(on) : await startedCycle(on);
   const repostNow = (): Repost => context.reviewerReposts.get(key) ?? { attempts: 0 };
   if (cycle === null || isAwaitingAnswer(context, url, key) || !await isStillOwedFirst(repostNow(), cycle)) return;
-  // Read again: the sweep may have made this attempt while the checkout was read.
   const repost = repostNow();
   if (!isAlreadyTried(repost, cycle)) await attemptedVerdict(context, cycle, repost);
 }
@@ -326,13 +325,12 @@ async function verdictGivenUp(context: PoolContext, cycle: VerdictCycle): Promis
   return attemptedVerdict(context, cycle, repost);
 }
 
-/** The next attempt of `cycle`, whose record so far is `repost`, for a reviewer known to have ended: the reason the pool `context` gives up, or null. */
+/** The next attempt of `cycle`, whose record so far is `repost`, for a reviewer known to have ended: the reason the pool `context` gives up, or null. A record written while the checkout was read is another look's attempt, so this one is not made. */
 async function attemptedVerdict(context: PoolContext, cycle: VerdictCycle, repost: Repost): Promise<string | null> {
   const ref = { pr: cycle.url, head: cycle.state.head };
   const key = `${cycle.url}@${cycle.state.head}`;
   const before = context.reviewerReposts.get(key);
   const file = await cycle.fileOf();
-  // A record written while the checkout was read is another look's attempt, so this one is not made.
   if (await isBlockKept(context, cycle) || context.reviewerReposts.get(key) !== before) return null;
   if (file === null) return noFileGivenUp(context, { cycle, ref, repost, record: repostRecorderOf(context, cycle) });
   return repostedGivenUp(context, { cycle, ref, file, repost, record: repostRecorderOf(context, cycle) });

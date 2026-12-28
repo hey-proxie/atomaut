@@ -13,6 +13,9 @@ export type FileStamp = Readonly<{ size: number; mtimeMs: number }>;
 /** What was read of a file, and the stamp it had before the read. */
 export type Remembered = FileStamp & Readonly<{ said: FileSaid }>;
 
+/** One look at a checkout. */
+export type Look<T> = () => Promise<T>;
+
 /** A port's reader of verdict files. */
 export type VerdictReader = Readonly<{
   /** What the file at `path`, stamped `stamp`, says: from memory when its stamp is the one remembered, else read. Null when it cannot be read, which is not remembered. */
@@ -21,5 +24,8 @@ export type VerdictReader = Readonly<{
   /** Forgets every file under `tree` that is not among `kept`. */
   forget: (tree: string, kept?: ReadonlySet<string>) => void;
   /** Runs `look` after every look at `tree` begun before it. */
-  inTurn: <T>(tree: string, look: () => Promise<T>) => Promise<T>;
+  inTurn: <T>(tree: string, look: Look<T>) => Promise<T>;
 }>;
+
+/** What a read goes through: the memory, and what opens a file. */
+export type Reading = Readonly<{ memory: Map<string, Remembered>; openFile: OpenFile }>;

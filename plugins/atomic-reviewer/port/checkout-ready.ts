@@ -4,25 +4,34 @@
  */
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { ReadyCheckout, ReadyStore } from "./checkout-ready.types.ts";
+import type { ReadyCheckout, ReadyRecord, ReadyStore, Say } from "./checkout-ready.types.ts";
 
 const recordOf = (stateDirectory: string, label: string): string => join(stateDirectory, "review-checkouts", `${label}.json`);
 
 /**
- * Records that the checkout of `label` is ready at `head`. A record that already names this head is left as it is: an earlier reviewer of the head wrote its files after it, and they are still looked for.
- * A write that fails is told to the store's log and stops no review.
- * @param store where the records are kept
- * @param checkout the seat and the commit
+ * Records that the checkout of `label` is ready at `head`, before its reviewer exists, so whatever that reviewer writes is newer. A record that already names this head is left as it is: an earlier reviewer of the head wrote its files after it,
+ * and they are still looked for. A write that fails is told to the store's log and stops no review.
+ * @param store where the records are kept, and its `log`
+ * @param checkout the seat's `label` and the commit, `head`
  */
-export async function markReady({ stateDir, log }: ReadyStore, { label, head }: ReadyCheckout): Promise<void> {
-  const path = recordOf(stateDir, label);
-  if (await headIn(path) === head) return;
+export async function markReady(store: ReadyStore, checkout: ReadyCheckout): Promise<void> {
+  const { label, head } = checkout;
+  const path = recordOf(store.stateDir, label);
+  if (await headIn(path) !== head) await didWrite(path, head, (reason) => store.log(`${path} could not be written, so the verdict search of ${label} has no time bound: ${reason}`));
+}
+
+/** Whether the record at `path` now names `head`; `say` is told why it does not. */
+async function didWrite(path: string, head: string, say: Say): Promise<boolean> {
   try {
     await writeRecord(path, head);
+    return true;
   } catch (error) {
-    log(`${path} could not be written, so the verdict search of ${label} has no time bound: ${error instanceof Error ? error.message : String(error)}`);
+    say(reasonOf(error));
+    return false;
   }
 }
+
+const reasonOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error));
 
 async function writeRecord(path: string, head: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
@@ -32,7 +41,8 @@ async function writeRecord(path: string, head: string): Promise<void> {
 
 async function headIn(path: string): Promise<string | null> {
   try {
-    return (JSON.parse(await readFile(path, "utf8")) as { head?: string }).head ?? null;
+    const record = JSON.parse(await readFile(path, "utf8")) as ReadyRecord;
+    return record.head ?? null;
   } catch {
     return null;
   }
@@ -43,24 +53,32 @@ async function headIn(path: string): Promise<string | null> {
  * @param store where the records are kept
  * @param label the seat's label
  */
-export async function readyAt({ stateDir }: ReadyStore, label: string): Promise<number | null> {
+export async function readyAt(store: ReadyStore, label: string): Promise<number | null> {
   try {
-    return (await stat(recordOf(stateDir, label))).mtimeMs;
+    const record = await stat(recordOf(store.stateDir, label));
+    return record.mtimeMs;
   } catch {
     return null;
   }
 }
 
 /**
- * Forgets the record of `label`, whose checkout is gone: one made again at the same head has newer files.
- * @param store where the records are kept
+ * Forgets the record of `label`, whose checkout is gone: one made again at the same head has newer files. A record that cannot be removed is told to the store's log.
+ * @param store where the records are kept, and its `log`
  * @param label the seat's label
  */
-export async function forgetReady({ stateDir, log }: ReadyStore, label: string): Promise<void> {
-  const path = recordOf(stateDir, label);
+export async function forgetReady(store: ReadyStore, label: string): Promise<void> {
+  const path = recordOf(store.stateDir, label);
+  await didRemove(path, (reason) => store.log(`${path} could not be removed: ${reason}`));
+}
+
+/** Whether the record at `path` is gone; `say` is told why it is not. */
+async function didRemove(path: string, say: Say): Promise<boolean> {
   try {
     await rm(path, { force: true });
+    return true;
   } catch (error) {
-    log(`${path} could not be removed: ${error instanceof Error ? error.message : String(error)}`);
+    say(reasonOf(error));
+    return false;
   }
 }

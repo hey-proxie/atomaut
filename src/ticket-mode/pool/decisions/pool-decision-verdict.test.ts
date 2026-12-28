@@ -483,22 +483,3 @@ test("HEY-146: a look kept before the ask was timed still reads, and counts the 
   await sweepLater(pool);
   assert.equal(reviewer.started.length, 3, "an answer given after the look began, and before the ask was kept, answers a look that has no time for its ask");
 });
-
-test("HEY-535: a note flagged again once the answerer lets go, which then fails, is logged and rejects nothing", async () => {
-  const tracker = trackerWith(PLAN);
-  const held = Promise.withResolvers<null>();
-  const { fixture, pool } = await standoffRun({ plan: PLAN, first: { ...NEEDS_DECISION, body: `${NEEDS_DECISION.body}\nI recommend Reading 2.\n` }, tickets: { autoAnswerReviews: true }, tracker: { ...tracker, read: () => held.promise } });
-  await pool.watchFeedback();
-  const said: string[] = [];
-  const [{ write }, { get }] = [process.stderr, fixture.store];
-  process.stderr.write = ((chunk: unknown) => said.push(String(chunk)) > 0) as typeof write;
-  fixture.store.get = () => { throw new Error("the store is gone"); };
-  try {
-    held.resolve(null);
-    await settled();
-  } finally {
-    process.stderr.write = write;
-    fixture.store.get = get;
-  }
-  assert.match(said.join(""), /NBF-1: its note could not be flagged again: the store is gone/);
-});

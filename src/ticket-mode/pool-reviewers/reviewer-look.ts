@@ -193,7 +193,7 @@ async function pullReadOf(on: ReviewedHead, found: PullFound): Promise<PullRead>
   return {
     head, settled: state.settled, reviewing, verdict: reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null),
     ...whyUnreviewed(on, started?.refusal ?? restartRefusalsOf(context).get(url) ?? null), unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
-    ...(dialog === null ? {} : { dialog }), ...(rereviewed ? { rereview: true } : {}), ...await decisionOwed(context, { url, state, reviewing }),
+    ...(dialog === null ? {} : { dialog }), ...(rereviewed ? { rereview: true } : {}), ...(await decisionOwed(context, { url, state, reviewing })),
   };
 }
 

@@ -4,8 +4,8 @@
 import { open } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { sep } from "node:path";
-import { opensAsObject, jsonVerdictOfText } from "./verdict-json.ts";
-import type { FileSaid, FileStamp, OpenFile, Remembered, VerdictReader } from "./verdict-reader.types.ts";
+import { isOpeningAsObject, jsonVerdictOfText } from "./verdict-json.ts";
+import type { FileSaid, FileStamp, Look, OpenFile, Reading, Remembered, VerdictReader } from "./verdict-reader.types.ts";
 
 /** A larger file is no verdict: a review is a few pages of words. */
 const MAX_JSON_BYTES = 1_000_000;
@@ -19,22 +19,34 @@ const HEAD_BYTES = 512;
  */
 export function verdictReader(openFile: OpenFile = (path) => open(path, "r")): VerdictReader {
   const memory = new Map<string, Remembered>();
-  const turns = new Map<string, Promise<unknown>>();
   return {
     saidBy: (path, stamp) => saidBy({ memory, openFile }, path, stamp),
     remember: (path, entry) => { memory.set(path, entry); },
-    forget: (tree, kept) => {
-      for (const path of memory.keys()) if (path.startsWith(`${tree}${sep}`) && kept?.has(path) !== true) memory.delete(path);
-    },
-    inTurn: (tree, look) => {
-      const turn = (turns.get(tree) ?? Promise.resolve()).then(look, look);
-      turns.set(tree, turn);
-      return turn;
-    },
+    forget: (tree, kept) => forgetUnder(memory, tree, kept),
+    inTurn: turnTaker(),
   };
 }
 
-async function saidBy({ memory, openFile }: { memory: Map<string, Remembered>; openFile: OpenFile }, path: string, { size, mtimeMs }: FileStamp): Promise<FileSaid | null> {
+function forgetUnder(memory: Map<string, Remembered>, tree: string, kept: ReadonlySet<string> | undefined): void {
+  for (const path of memory.keys()) if (path.startsWith(`${tree}${sep}`) && kept?.has(path) !== true) memory.delete(path);
+}
+
+/** Runs each look at one tree after the look begun before it, whether that one answered or failed. */
+function turnTaker(): VerdictReader["inTurn"] {
+  const turns = new Map<string, Promise<unknown>>();
+  return (tree, look) => {
+    const turn = lookAfter(turns.get(tree), look);
+    turns.set(tree, turn);
+    return turn;
+  };
+}
+
+async function lookAfter<T>(earlier: Promise<unknown> | undefined, look: Look<T>): Promise<T> {
+  await Promise.allSettled([earlier]);
+  return look();
+}
+
+async function saidBy({ memory, openFile }: Reading, path: string, { size, mtimeMs }: FileStamp): Promise<FileSaid | null> {
   const known = memory.get(path);
   if (known?.size === size && known.mtimeMs === mtimeMs) return known.said;
   const said = await read(openFile, path, size);
@@ -42,7 +54,7 @@ async function saidBy({ memory, openFile }: { memory: Map<string, Remembered>; o
   return said;
 }
 
-/** What the file at `path`, of `size` bytes, says, read on one handle, or null when it cannot be read. */
+/** What the file at `path`, of `size` bytes, says, read on one handle from `openFile`, or null when it cannot be read. */
 async function read(openFile: OpenFile, path: string, size: number): Promise<FileSaid | null> {
   let handle: FileHandle | null = null;
   try {
@@ -59,6 +71,6 @@ async function saidOn(handle: FileHandle, size: number): Promise<FileSaid> {
   const buffer = Buffer.alloc(HEAD_BYTES);
   const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0);
   const start = buffer.subarray(0, bytesRead).toString("utf8");
-  const json = size <= MAX_JSON_BYTES && opensAsObject(start) ? jsonVerdictOfText(await handle.readFile("utf8")) : null;
+  const json = size <= MAX_JSON_BYTES && isOpeningAsObject(start) ? jsonVerdictOfText(await handle.readFile("utf8")) : null;
   return json === null ? { line: start.split("\n", 1)[0] } : { json };
 }

@@ -16,12 +16,10 @@ const AFTER = READY + 10;
 
 const dated = (path: string, seconds: number): void => utimesSync(path, seconds, seconds);
 
-function write(path: string, content: string, seconds: number): void {
-  writeFileSync(path, content);
-  dated(path, seconds);
-}
-
-/** A port over the checkout `tree`, which counts the files it opens and collects what it logs. */
+/**
+ * A port over the checkout `tree`, which counts the files it opens and collects what it logs, keeping its records in `stateDirectory`. Its checkout seam runs `makeTree`, and its retire reads `uncommitted`.
+ * Its `start` dates the record it wrote, when that start wrote one, at `seconds`.
+ */
 function searching({ tree, stateDirectory = temporaryDirectory("verdict-state-"), makeTree, uncommitted = [] }: SearchingGiven) {
   const opened: string[] = [];
   const logged: string[] = [];
@@ -35,7 +33,6 @@ function searching({ tree, stateDirectory = temporaryDirectory("verdict-state-")
     openFile: (path) => { opened.push(path); return open(path, "r"); },
     exists: () => true, uncommittedPaths: async () => uncommitted, removeCheckout: async () => null });
   const record = join(stateDirectory, "review-checkouts", "reviewer-7.json");
-  /** Starts a reviewer at `at`, and dates the record it wrote, when this start wrote one, at `seconds`. */
   const start = async (at = H1, seconds = READY): Promise<void> => {
     head = at;
     pull.head = at;
@@ -53,7 +50,7 @@ function searching({ tree, stateDirectory = temporaryDirectory("verdict-state-")
 const VERDICT = `${verdictLine(H1, "convinced")}\n\nbody\n`;
 const AS_JSON = JSON.stringify({ head: H1, verdict: "convinced", body: VERDICT });
 
-/** 2,000 files over the top and twenty folders, a good share of them with a verdict's extension, all older than the checkout's record. */
+/** In `tree`, 2,000 files over the top and twenty folders, a good share of them with a verdict's extension, all older than the checkout's record. */
 function trackedFiles(tree: string): void {
   const folders = [tree, ...Array.from({ length: 20 }, (_, index) => join(tree, `dir-${index}`))];
   for (const folder of folders.slice(1)) mkdirSync(folder);
@@ -61,6 +58,11 @@ function trackedFiles(tree: string): void {
     const extension = ["md", "json", "ts", "yml"][index % 4];
     write(join(folders[index % folders.length], `tracked-${index}.${extension}`), VERDICT, BEFORE);
   }
+}
+
+function write(path: string, content: string, seconds: number): void {
+  writeFileSync(path, content);
+  dated(path, seconds);
 }
 
 for (const [name, content, found] of [["verdict.md", VERDICT, "verdict.md"], ["review-verdict.json", AS_JSON, "review-verdict.json.md"]]) {
@@ -71,7 +73,7 @@ for (const [name, content, found] of [["verdict.md", VERDICT, "verdict.md"], ["r
     await port.start();
     write(join(tree, name), content, AFTER);
     assert.equal(await port.find(), join(tree, found));
-    assert.ok(port.opened.length >= 1 && port.opened.length <= 5, `${port.opened.length} opens`);
+    assert.ok(port.opened.length > 0 && port.opened.length <= 5, `${port.opened.length} opens`);
     port.opened.length = 0;
     assert.equal(await port.find(), join(tree, found));
     assert.deepEqual(port.opened, []);
@@ -154,6 +156,6 @@ test("a retire removes the record, and does not report an earlier head's verdict
   assert.match(answer.report ?? "", /had 2 uncommitted change\(s\).*: work\.ts, gone\.md$/);
   assert.equal(existsSync(port.record), false, basename(port.record));
   port.opened.length = 0;
-  await port.find();
+  assert.equal(await port.find(), join(tree, "old-verdict.md"));
   assert.deepEqual(port.opened.map((path) => basename(path)), ["old-verdict.md"], "the retire forgot what the checkout's files said, and the time bound went with the record");
 });

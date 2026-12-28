@@ -72,21 +72,21 @@ async function removeCheckout(context: Context, { pr, seat, board }: CheckoutRem
   const head = board.heads.get(seat.label) ?? "an unrecorded head";
   const left = await onClone(context, seat, () => removeCheckoutOf(context)({ pr: seat.number, session: seat.label, key: seat.key, ...rootOf(seat) }));
   if (left !== null) return { refusal: `no retire for ${pr}: ${left}` };
-  board.heads.delete(seat.label);
   await forgetCheckout(context, seat.label, path);
-  forgetTrustAnswers(context, seat.label);
   return { retired: true, report: discardReport({ label: seat.label, pr, head, path, paths }) };
 }
 
-/** The uncommitted paths `changed` in the checkout at `path` that are no verdict of pull request `number`. */
+/** The uncommitted paths `changed` in the checkout at `path` that are no verdict of pull request `number`, as `context`'s reader reads them. */
 async function discardedOf(context: Context, { path, changed, number }: CheckoutChanges): Promise<string[]> {
   const discarded: string[] = [];
   for (const each of changed) if (!await isVerdictFileFor(context.verdicts, join(path, each), number)) discarded.push(each);
   return discarded;
 }
 
-/** Forgets what `context` kept of the removed checkout of the seat `label` at `path`: when it was ready, and what its files said. */
+/** Forgets what `context` kept of the removed checkout of the seat `label` at `path`: its head, its trust answers, when it was ready, and what its files said. */
 async function forgetCheckout(context: Context, label: string, path: string): Promise<void> {
+  boardOf(context).heads.delete(label);
+  forgetTrustAnswers(context, label);
   if (context.seams.ready !== undefined) await forgetReady(context.seams.ready, label);
   context.verdicts.forget(path);
 }

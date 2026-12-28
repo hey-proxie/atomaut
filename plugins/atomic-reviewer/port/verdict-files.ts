@@ -19,17 +19,16 @@ const isVerdictName = (path: string): boolean => VERDICT_EXTENSIONS.has(extname(
 /**
  * THE VERDICT FILE A REVIEWER WROTE FOR `head` (A11-83). The role file asks the reviewer to write its verdict to a file and post it through the door, and names no path, so the file is found by
  * what it says: the newest file, at the checkout's top or one folder down, whose first line is the verdict line for pull request `number` at `head` (`headMatches`, a prefix either way). Null
- * when there is none. ONLY WHAT CAN BE A VERDICT IS OPENED (HEY-535): a verdict's extension, written after `since`, and not already known from its size and time.
+ * when there is none. ONLY WHAT CAN BE A VERDICT IS OPENED (HEY-535): a verdict's extension, written after `since`, and not already known from its size and time. One file is read at a time, so a slow disk holds one thread of Node's pool and not all of them.
+ * What is gone is forgotten before the reads, which may remember a Markdown file written after the listing.
  * @param tree the checkout searched
  * @param wanted the pull request and head the file must be for, and the board's verdict reader
  * @param search the reader and the time the checkout was made ready
  */
 export async function verdictFileIn(tree: string, wanted: WantedVerdict, search: Search): Promise<string | null> {
   const paths = await verdictNamesIn(tree);
-  // Before the reads, which may remember a Markdown file written after the listing.
   search.reader.forget(tree, new Set(paths));
   let found: VerdictFile | null = null;
-  // One file at a time: a slow disk then holds one thread of Node's pool, not all of them.
   for (const path of paths) found = newerOf(found, await verdictFileAt(path, wanted, search));
   return found?.path ?? null;
 }
@@ -49,17 +48,19 @@ type DoorWord = (typeof DOOR_WORDS)[number];
 /** `verdict` as the door's word, or null when the door posts no such verdict. */
 const doorWordOf = (verdict: string): DoorWord | null => DOOR_WORDS.find((word) => word === verdict) ?? null;
 
-/** The verdict file at `path` for what is `wanted` (a pull request at a head), or null when it is not one, is no newer than the checkout, or has been removed since it was listed (not a file to post). A verdict written as JSON answers with the Markdown file of its body (HEY-443). */
+/** The verdict file at `path` for what is `wanted` (a pull request at a head), read through `reader`, or null when it is not one, is no newer than `since`, or has been removed since it was listed (not a file to post). A verdict written as JSON answers with the Markdown file of its body (HEY-443). */
 async function verdictFileAt(path: string, wanted: WantedVerdict, { reader, since }: Search): Promise<VerdictFile | null> {
   const candidate = await candidateAt(path);
-  if (candidate === null || (since !== null && candidate.stamp.mtimeMs <= since)) return null;
+  if (candidate === null || isAsOld(candidate, since)) return null;
   const said = await reader.saidBy(path, candidate.stamp);
   if (said === null) return null;
   if ("line" in said) return isVerdictLine(said.line, wanted) ? { path, at: candidate.stamp.mtimeMs } : null;
   return isWantedJson(said.json, wanted) ? markdownBeside(reader, path, said.json) : null;
 }
 
-/** The Markdown file of the JSON verdict at `path`, remembered when just written, so the next look opens nothing. */
+const isAsOld = ({ stamp }: Candidate, since: number | null): boolean => since !== null && stamp.mtimeMs <= since;
+
+/** The Markdown file of the JSON verdict at `path`, whose text is `body`, kept in `reader`'s memory when just written, so the next look opens nothing. */
 async function markdownBeside(reader: VerdictReader, path: string, { body }: JsonVerdict): Promise<VerdictFile | null> {
   const beside = await markdownOfJsonVerdict(path, body);
   if (beside === null) return null;

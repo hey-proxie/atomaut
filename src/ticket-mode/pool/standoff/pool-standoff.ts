@@ -95,7 +95,7 @@ export async function recordRefusedRereview(context: PoolContext, reviewer: Revi
 }
 
 /**
- * Record the refused re-review of `rereview` once, when the door refused its verdict and the worker's replies can be read.
+ * Record the refused re-review of `rereview` once, when the door refused its verdict and the worker's replies can be read. The run is read again for the record, after the checkout and the replies were.
  * @param rereview what the sweep knows of the re-review
  */
 async function recordRefusal(rereview: Pending): Promise<void> {
@@ -106,7 +106,6 @@ async function recordRefusal(rereview: Pending): Promise<void> {
   if (refused === null || !isRecordedNow(rereview.block, refused.verdict, held)) return;
   const said = await rereview.seams.repliesSince(rereview.block.at);
   if (said === null) return;
-  // The run is read again: the checkout and the replies were read since.
   await recordAnswered(rereview, { refused, held: heldBy(rereview.context, rereview.url), began, said });
 }
 
@@ -210,7 +209,10 @@ function noteNoCommentOnPull(context: PoolContext): void {
 export const wasRefusedSince = async (reviewer: ReviewerPort, ref: VerdictRef, since: number): Promise<boolean> => await refusedVerdictOf(reviewer, ref, since) !== null;
 
 /** Whether the door refused a `not convinced` of the `reviewer` for `ref` that was written since `since`: the only refusal the board records over a block at an earlier commit (HEY-250). */
-export const wasRefusedNotConvincedSince = async (reviewer: ReviewerPort, ref: VerdictRef, since: number): Promise<boolean> => (await refusedVerdictOf(reviewer, ref, since))?.verdict === "not-convinced";
+export async function wasRefusedNotConvincedSince(reviewer: ReviewerPort, ref: VerdictRef, since: number): Promise<boolean> {
+  const refused = await refusedVerdictOf(reviewer, ref, since);
+  return refused?.verdict === "not-convinced";
+}
 
 /**
  * The verdict file the door refused, when it was written since the re-review began (`since`) and carries a verdict: its text and its word. Null otherwise. A reviewer's own file that the door never saw (it ended without calling it) is no refusal,

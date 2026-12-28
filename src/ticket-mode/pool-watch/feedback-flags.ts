@@ -99,7 +99,7 @@ function flagHandedBack(context: PoolContext, key: string, record: HandedBackRec
 /** A decision the reviewer asks for (HEY-82). It is flagged ahead of the stale block: a block with a decision asked over it reads as the decision, not as nobody answering it. */
 const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: async (context, entry, again) => askBeforeNote(context, entry, { again, reads: await judgedReads(context, entry) }) };
 
-/** The run `key` as the store has it now. */
+/** The run `key` as the store of `context` has it now. */
 const entryOf = (context: PoolContext, key: string): Entry | undefined => context.store.get().entries.find((each) => each.ticket.key === key);
 
 /** A reviewer stopped on a dialog it cannot answer (A11-221): the card quotes the dialog's first line. */
@@ -117,16 +117,12 @@ export function noteEnded(ended: Map<string, EndedPull>, readable: readonly UrlR
 /**
  * Flag the finished run `run` (its `key`, and the pull requests this watch read as merged or closed) with what the pool `context` read of its open pull requests (A11-221, HEY-82): the note becomes its `handedBack`, so the board reads Needs you, and it goes again at the first look that reads nothing to say on any of them,
  * or when the pool has no reviewer, since no look is then to come. A pull request the pool has not read yet (a restart) leaves the note as it is, unless this watch read it merged or closed (`run.ended`, HEY-118): such a pull request owes no verdict and no
- * dialog, and is left out of the note. Written only when it changes. `read` says which note: its `noteOf`, `record` and `readsFor`.
+ * dialog, and is left out of the note. Written only when it changes, on the run as it is once the reads are made. `read` says which note: its `noteOf`, `record` and `readsFor`.
  */
 async function flagReadNote(context: PoolContext, run: FlaggedRun, read: ReadNote): Promise<void> {
-  const { noteOf, record, readsFor } = read;
+  const { noteOf, record } = read;
   const { pullReads, store } = context;
-  const known = entryOf(context, run.key);
-  if (known === undefined) return;
-  const again = (): void => { flagReadNote(context, run, read).catch((error: unknown) => log(`${run.key}: its note could not be flagged again: ${messageOf(error)}`)); };
-  const reads = readsFor === undefined ? pullReads : await readsFor(context, withEnded(known, run.ended), again);
-  // Read after the reads: what the run is by now is what the note is written on.
+  const reads = await noteReadsOf(context, run, read);
   const entry = entryOf(context, run.key);
   if (entry === undefined) return;
   const live = withEnded(entry, run.ended);
@@ -134,6 +130,24 @@ async function flagReadNote(context: PoolContext, run: FlaggedRun, read: ReadNot
   if (note === null && context.reviewer !== undefined && openPulls(live).some(({ url }) => !pullReads.has(url))) return;
   const next = record(store.get(), { key: run.key, note, now: context.now() });
   if (next.entries.find((each) => each.ticket.key === run.key)?.handedBack !== entry.handedBack) update(context, () => next);
+}
+
+/** What the note `read` of the run `run` is written from, as `context` reads it now. */
+async function noteReadsOf(context: PoolContext, run: FlaggedRun, read: ReadNote): Promise<PoolContext["pullReads"]> {
+  const known = entryOf(context, run.key);
+  if (known === undefined || read.readsFor === undefined) return context.pullReads;
+  return read.readsFor(context, withEnded(known, run.ended), () => void didFlagAgain(context, run, read));
+}
+
+/** {@link flagReadNote} of `run`'s note `read` in `context` once more, for an answerer that has let go. Nobody awaits it, so a failure is logged, answers false and rejects nothing. */
+async function didFlagAgain(context: PoolContext, run: FlaggedRun, read: ReadNote): Promise<boolean> {
+  try {
+    await flagReadNote(context, run, read);
+    return true;
+  } catch (error) {
+    log(`${run.key}: its note could not be flagged again: ${messageOf(error)}`);
+    return false;
+  }
 }
 
 /**
