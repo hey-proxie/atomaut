@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
@@ -54,7 +55,7 @@ async function pool(setup: PoolSetup) {
   await restarted.tick();
   for (const key of keys.slice(0, started)) made.status.set(herdrName(key), "working");
   await restarted.tick();
-  return { ...made, pool: restarted, fake, keys, phases: () => keys.map((key) => made.entry(key)?.phase ?? "gone") };
+  return { ...made, pool: restarted, fake, keys, phases: () => keys.map((key) => (made.hasEntry(key) ? made.entry(key).phase : "gone")) };
 }
 
 /**
@@ -92,7 +93,7 @@ async function handsBack(run: Run, key: string): Promise<void> {
   writeFileSync(join(ticketDirectory(run.settings, key), "outcome.json"), JSON.stringify(CLAIM));
   run.status.set(herdrName(key), "idle");
   await passes(run);
-  if (run.entry(key)?.phase === "finished") await run.pool.dismiss(key);
+  if (run.hasEntry(key) && run.entry(key).phase === "finished") await run.pool.dismiss(key);
   await passes(run);
 }
 
@@ -117,7 +118,7 @@ async function passes(run: Run): Promise<void> {
 function cardOf(run: Run, key: string): RunCard {
   const sent = queueView({ store: run.store, pool: {}, update: () => ({ version: null, note: null, next: null }), settings: run.settings } as unknown as Parameters<typeof queueView>[0]);
   const entries = sent.entries as unknown as readonly ViewEntry[];
-  return { entry: entries.find((candidate) => candidate.ticket.key === key)!, entries };
+  return { entry: present(entries.find((candidate) => candidate.ticket.key === key), "the queue view entry of the given key"), entries };
 }
 
 /**
@@ -137,7 +138,7 @@ test("HEY-109: once one run's push check fails twice with 403, a second queued t
   const run = await pool({ keys: ["NBF-1", "NBF-2"], repos: { "NBF-1": CLONE, "NBF-2": CLONE }, push: () => REMOTE });
   assert.deepEqual(run.phases(), ["running", "queued"], "POSITIVE CONTROL: the second run is queued behind the cap while the first runs");
   await handsBack(run, "NBF-1");
-  assert.equal(run.entry("NBF-1"), undefined, "the first run ended and its card was dismissed, which frees its slot");
+  assert.equal(run.hasEntry("NBF-1"), false, "the first run ended and its card was dismissed, which frees its slot");
   assert.ok(run.fake.pushes() >= 2, "the board tried the push itself");
   assert.equal(run.entry("NBF-2").phase, "queued", "the free slot is not given to a run that would do its work and be refused");
   assert.deepEqual(run.store.get().repoHolds, { [CLONE]: { kind: "push", reason: FIRST_LINE, since: 100, by: "NBF-1" } });

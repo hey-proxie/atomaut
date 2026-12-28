@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../../lib/present.ts";
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
@@ -285,7 +286,7 @@ export function writing({ request = {}, ...given }: { request?: Partial<typeof W
   const context = setup({ max: 2, keys: [], tickets: tickets, source: tracker, now, queueWritten });
   context.store.set(queueWriter(context.store.get(), { ...WRITER_REQUEST, ...request }, 0));
   const name = herdrName(`writer-${request.id ?? WRITER_REQUEST.id}`);
-  return { ...context, name, dir: writerDirectory(context.settings, request.id ?? WRITER_REQUEST.id), run: () => writerOf(context.store.get(), request.id ?? WRITER_REQUEST.id)! };
+  return { ...context, name, dir: writerDirectory(context.settings, request.id ?? WRITER_REQUEST.id), run: () => present(writerOf(context.store.get(), request.id ?? WRITER_REQUEST.id), "the writer run of the request") };
 }
 
 /**

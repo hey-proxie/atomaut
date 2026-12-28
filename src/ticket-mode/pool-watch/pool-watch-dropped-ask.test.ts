@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import type { PaperworkAnswer } from "../paperwork/command-read.types.ts";
@@ -95,7 +96,7 @@ async function board({ paperwork = false }: BoardOptions = {}): Promise<Board> {
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull("a11ign/nbl-ui-netbox", 1, { head: HEAD, settled: true, trust: "inside" });
-  if (!paperwork) host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: START, body: "Too big." }];
+  if (!paperwork) present(host.pullAt(url), "the pull request at the url").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: START, body: "Too big." }];
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;

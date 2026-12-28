@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -56,7 +57,7 @@ async function planning(text: string, over: TrackerOverride = (tracker) => track
     await pool.tick();
     await settled();
   };
-  const entry = (key: string) => queue.entries.find((each) => each.ticket.key === key)!;
+  const entry = (key: string) => present(queue.entries.find((each) => each.ticket.key === key), "the queue entry of the ticket");
   const starts = () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
   const blockedBy = async () => { const found = await tracker.blockers([PLANNED]); return found.get(PLANNED)?.map(({ key }) => key) ?? []; };
   return { tick, entry, starts, tracker, blockedBy, statusOf: (key: string) => runStatus(entry(key), queue.entries) };

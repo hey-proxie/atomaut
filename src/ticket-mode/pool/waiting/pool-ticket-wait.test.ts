@@ -3,6 +3,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
@@ -32,7 +33,7 @@ test("HEY-248: unlink clears the wait: the relation removed through the board le
   await run.pass();
   const started = run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER)));
   assert.equal(started.length, 2);
-  assert.ok(started.at(-1)!.includes("--resume") && started.at(-1)!.includes(`session-${herdrName(WAITER)}`), "the round resumes the worker's own session");
+  assert.ok(present(started.at(-1), "the last start of the waiting worker").includes("--resume") && present(started.at(-1), "the last start of the waiting worker").includes(`session-${herdrName(WAITER)}`), "the round resumes the worker's own session");
   assert.equal(run.entry(WAITER).plan, undefined, "it is not planned again");
 });
 
@@ -52,7 +53,7 @@ test("HEY-248: a relation removed in the tracker itself, after a read listed it,
 test("HEY-248: a decision added after the wait was declared starts the run although the tracker still lists the relation the board made, and the run resumes its session", async () => {
   const run = await waitingRun();
   run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, plannedAgainst: { hash: "stamped", description: "The description of NBF-1.", files: [], named: [], updatedAt: null } })) });
-  await run.source.updateTicketText(WAITER, { description: `${run.source.ticketOf(WAITER)!.description}${DECISION}` });
+  await run.source.updateTicketText(WAITER, { description: `${present(run.source.ticketOf(WAITER), "the ticket of the waiting worker").description}${DECISION}` });
   await run.pool.refreshTracker();
   assert.equal(run.entry(WAITER).ticketChange, undefined, "a run that resumes its own session is not marked as having a stale plan");
   await run.pass();
@@ -61,14 +62,14 @@ test("HEY-248: a decision added after the wait was declared starts the run altho
   assert.deepEqual(listed.get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker still lists the relation");
   const started = run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER)));
   assert.equal(started.length, 2);
-  assert.ok(started.at(-1)!.includes("--resume"), "the next start reads the decision in its own session");
+  assert.ok(present(started.at(-1), "the last start of the waiting worker").includes("--resume"), "the next start reads the decision in its own session");
   assert.equal(run.entry(WAITER).plan, undefined, "it is not planned again");
 });
 
 test("HEY-248: a decision the worker had already been given releases nothing", async () => {
   const source = tracker();
   const run = await deadlock(source);
-  await source.updateTicketText(WAITER, { description: `${source.ticketOf(WAITER)!.description}${DECISION}` });
+  await source.updateTicketText(WAITER, { description: `${present(source.ticketOf(WAITER), "the ticket of the waiting worker").description}${DECISION}` });
   await run.pool.refreshTracker();
   await run.pass();
   assert.match(run.entry(WAITER).briefedAgainst?.description ?? "", /the wait is over/, "the live worker was told of the decision as it was added");
@@ -173,7 +174,7 @@ test("A11-272: when the ticket it waited on is done, the stopped run starts agai
   assert.equal(run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER))).length, 1, "not before the tracker's sweep reads NBF-2 completed");
   await run.pool.refreshTracker();
   await run.pass();
-  const resumed = run.starts().findLast((arguments_) => arguments_.includes(herdrName(WAITER)))!;
+  const resumed = present(run.starts().findLast((arguments_) => arguments_.includes(herdrName(WAITER))), "the last start of the waiting worker");
   assert.ok(resumed.includes("--resume") && resumed.includes(`session-${herdrName(WAITER)}`), "the round resumes the stopped run's own session");
   assert.ok(["starting", "running"].includes(run.entry(WAITER).phase));
   assert.equal(run.entry(WAITER).stoppedForBlocker, undefined);

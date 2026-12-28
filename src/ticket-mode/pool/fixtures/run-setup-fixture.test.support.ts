@@ -2,6 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
@@ -123,7 +124,7 @@ function queueStoreOf(first: Queue) {
 }
 
 function entryOf(store: ReturnType<typeof queueStoreOf>) {
-  return (key: string) => store.get().entries.find((entry) => entry.ticket.key === key)!;
+  return (key: string) => present(store.get().entries.find((entry) => entry.ticket.key === key), "the queue entry of the ticket key");
 }
 
 function herdrAndTrust() {
@@ -312,7 +313,7 @@ export async function plannedBatch(tracker: TicketSource, write: (plan: string, 
     await ran.pool.tick();
     await settled();
   });
-  return { ...ran!, written };
+  return { ...present(ran, "the run that finished in the fixture"), written };
 }
 
 function markBatchPlanned(ran: ReturnType<typeof setup>) {

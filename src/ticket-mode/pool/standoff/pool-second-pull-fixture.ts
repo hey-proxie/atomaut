@@ -1,3 +1,4 @@
+import { present } from "../../../lib/present.ts";
 import type { MergeFlow } from "../../../plugins/contracts/code-host.types.ts";
 import type { FakePull } from "../../../plugins/fakes/code-host.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
@@ -50,7 +51,7 @@ function afterFirstCall(fake: object, method: HostMethod, then: Step): HasHappen
 /** A check of the second pull request of `run` fails, with a log to read, so the pass reruns it. */
 export function failSecond(run: SecondPullRun): void {
   run.host.checksAndClaims.logs.set(JOB, "error: the suite failed");
-  const pull = run.host.pullAt(run.second)!;
+  const pull = present(run.host.pullAt(run.second), "the second pull request of the run");
   pull.feedback = { failing: ["test"], failures: [{ name: "test", detailsUrl: JOB }] };
 }
 

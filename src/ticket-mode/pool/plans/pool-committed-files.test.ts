@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { holderClaimOf } from "../../board-view/overlap-hold.ts";
 import { readCommittedFiles, takeWorktreesToRead } from "../../pool-start/pool-overlap.ts";
@@ -40,7 +41,7 @@ function setup(root: string) {
     settings: { worktreeRoot: root, stateDir: join(root, "state"), clones: { [REPO]: join(root, "clone") }, planner: null },
     git: gitStandIn(), readMs: 10_000, now: () => 1_000_000, recordSaid: new Set<string>(),
   } as unknown as PoolContext;
-  return { ctx: context, entry: (key: string) => held.entries.find((each) => each.ticket.key === key)! };
+  return { ctx: context, entry: (key: string) => present(held.entries.find((each) => each.ticket.key === key), "the queue entry of a ticket key") };
 }
 
 const inTemporary = (body: TemporaryBody) => async () => {

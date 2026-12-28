@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
@@ -50,7 +51,7 @@ function started(given: Started) {
     if (arguments_[3] === "read") onRead.act();
     return answer(arguments_);
   } });
-  const run = () => (given.kind === "publish" ? made.store.get().publish! : made.store.get().writers![0]);
+  const run = () => (given.kind === "publish" ? present(made.store.get().publish, "the publish run of the board") : present(made.store.get().writers, "the list of writer runs on the board")[0]);
   const advance = async (ms: number): Promise<void> => {
     clock.now += ms;
     await pool.tick();

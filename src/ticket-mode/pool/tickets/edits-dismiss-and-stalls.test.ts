@@ -15,6 +15,7 @@ import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { BACKGROUND_GONE_MS, retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { batchTracker, finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";
@@ -57,13 +58,13 @@ test("A11-91: Apply writes the proposed title to the ticket and drops the propos
   await settled();
   made.control.title = "Edited by a person";
   await assert.rejects(pool.applyEdit("NBF-1"), /the ticket changed since the worker proposed this: NBF-1 is not written, and the proposal stays/);
-  assert.equal(entry("NBF-1").outcome && "edit" in entry("NBF-1").outcome! ? "kept" : "dropped", "kept");
+  assert.equal(entry("NBF-1").outcome && "edit" in present(entry("NBF-1").outcome, "the outcome of NBF-1") ? "kept" : "dropped", "kept");
   assert.deepEqual(made.calls, [], "nothing was written");
   made.control.title = "Wrong title";
   await pool.applyEdit("NBF-1");
   assert.deepEqual(made.calls.at(-1), { op: "updateTicketText", args: ["NBF-1", { title: "Right title" }] }, "only the title the worker proposed");
   assert.equal(made.control.title, "Right title");
-  assert.equal(entry("NBF-1").outcome && "edit" in entry("NBF-1").outcome! ? "kept" : "dropped", "dropped");
+  assert.equal(entry("NBF-1").outcome && "edit" in present(entry("NBF-1").outcome, "the outcome of NBF-1") ? "kept" : "dropped", "dropped");
   assert.equal(entry("NBF-1").outcome?.kind, "checked", "the run's outcome stands");
   await assert.rejects(pool.applyEdit("NBF-1"), /has no proposed edit to apply/);
 });
@@ -73,7 +74,7 @@ test("A11-91: Discard drops the proposal and writes nothing; a run with no propo
   const { pool, entry } = await doneRun({ kind: "needs-human", reason: "which title?", edit: { title: "New", why: "w" } }, made);
   await settled();
   pool.discardEdit("NBF-1");
-  assert.equal(entry("NBF-1").outcome && "edit" in entry("NBF-1").outcome! ? "kept" : "dropped", "dropped");
+  assert.equal(entry("NBF-1").outcome && "edit" in present(entry("NBF-1").outcome, "the outcome of NBF-1") ? "kept" : "dropped", "dropped");
   assert.equal(entry("NBF-1").outcome?.kind, "needs-human", "the worker's question stands");
   assert.deepEqual(made.calls, []);
   assert.throws(() => pool.discardEdit("NBF-1"), /has no proposed edit to discard/);

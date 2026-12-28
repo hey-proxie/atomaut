@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { atomicReviewerPort, REVIEWER_ENDED_CONFIRM_MS } from "../../../../plugins/atomic-reviewer/port.ts";
+import { present } from "../../../lib/present.ts";
 import type { ReviewerSettled } from "../../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
@@ -41,7 +42,7 @@ async function slowReview(given: SlowReviewScenario, remembered: readonly Review
   if (remembered.length > 0) writeReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir), { ...noReviewerMemory(), starts: [...remembered] });
   const pool = fixture.restart({ codeHost: host, reviewer });
   const post = (): void => {
-    const pull = host.pullAt(url)!;
+    const pull = present(host.pullAt(url), "the pull request at the url");
     pull.reviews = [...pull.reviews, { author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: clock.ms }];
   };
   const sweep = () => captured(() => pool.reviewNewHeads());

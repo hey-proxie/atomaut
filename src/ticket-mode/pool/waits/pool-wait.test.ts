@@ -3,6 +3,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { CiRun } from "../../../plugins/contracts/code-host.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
@@ -38,7 +39,10 @@ const job = (state: string, over: Record<string, unknown> = {}): string => JSON.
  *
  * @param run the waiting run, whose working note gives the deadline
  */
-const dueOf = (run: WaitingRunRead): string => `, until ${clockOf(deadlineOf(run.working()!))}`;
+const dueOf = (run: WaitingRunRead): string => {
+  const working = present(run.working(), "the working note of the waiting run");
+  return `, until ${clockOf(deadlineOf(working))}`;
+};
 
 const ciRun = (over: Partial<CiRun> = {}): CiRun => ({ status: "in_progress", conclusion: null, url: `https://github.com/${REPO}/actions/runs/9`, name: "ci", jobs: { done: 3, total: 5 }, ...over });
 
@@ -113,7 +117,7 @@ async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), co
  */
 function trackerWith(types: Map<string, string>, asked: string[] = []): TicketSource {
   const fake = createFakeTracker();
-  return { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords, stateTypes: async (keys) => { asked.push(...keys); return new Map(keys.filter((key) => types.has(key)).map((key) => [key, types.get(key)!])); } };
+  return { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords, stateTypes: async (keys) => { asked.push(...keys); return new Map(keys.filter((key) => types.has(key)).map((key) => [key, present(types.get(key), "the tracker state type of the key")])); } };
 }
 
 /**
@@ -158,7 +162,7 @@ test("A11-245: a pull request that merges wakes the worker once", async () => {
   const run = await waitingRun([{ pullRequest: url, until: "merged" }], { codeHost });
   await run.passes(3);
   assert.deepEqual(run.prompts(), []);
-  codeHost.pullAt(url)!.state = "merged";
+  present(codeHost.pullAt(url), "the pull request at the url").state = "merged";
   await run.passes(6);
   assert.equal(run.prompts().length, 1);
   assert.match(run.prompts()[0], /^What you waited on has finished: pull request https:\/\/github\.com\/a11ign\/agent-org\/pull\/7 was merged\. Act on it/);
@@ -170,7 +174,7 @@ test("A11-245: a pull request waited on until reviewed wakes the worker once whe
   const run = await waitingRun([{ pullRequest: url, until: "reviewed" }], { codeHost });
   await run.passes(4);
   assert.deepEqual(run.prompts(), [], "a review of an older head is not a review of this one");
-  codeHost.pullAt(url)!.reviews = [{ author: "reviewer", state: "APPROVED", commit: "head-8", at: T0 + MIN }];
+  present(codeHost.pullAt(url), "the pull request at the url").reviews = [{ author: "reviewer", state: "APPROVED", commit: "head-8", at: T0 + MIN }];
   await run.passes(6);
   assert.equal(run.prompts().length, 1);
   assert.match(run.prompts()[0], /pull request https:\/\/github\.com\/a11ign\/agent-org\/pull\/8 has an approving review on its current head\. Act on it/);

@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
@@ -102,7 +103,7 @@ test("A11-272: when the ticket it waited on is done, the released run starts aga
   await run.write(BLOCKER, { kind: "done", reason: "built it", evidence: ["the test passes"] });
   await run.pool.refreshTracker();
   await run.pass();
-  const resumed = run.starts(WAITER).at(-1)!;
+  const resumed = present(run.starts(WAITER).at(-1), "the last start of the waiting worker");
   assert.ok(resumed.includes("--resume") && resumed.includes(`session-${herdrName(WAITER)}`));
   assert.equal(run.entry(WAITER).stoppedForBlocker, undefined);
 });

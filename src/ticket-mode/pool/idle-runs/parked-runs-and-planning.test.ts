@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFile
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { stopVerdict } from "../../hook.ts";
@@ -100,7 +101,7 @@ test("a ticket queued to be planned first starts a planning run: it plans and ch
   assert.match(brief, /^# Plan NBF-1: NBF-1\n/);
   assert.ok(brief.includes(`Run the planner with: unattended: plan NBF-1 into ${join(directory, "plan")}`), "the machine's instruction, with the ticket and its plan folder filled in");
   assert.match(brief, /\{ "kind": "planned" \}/);
-  const tail = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start"))!;
+  const tail = present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start")), "the first herdr call that starts a run");
   assert.deepEqual([tail[tail.indexOf("--model") + 1], tail[tail.indexOf("--effort") + 1]], ["opus", "max"], "the planning model and effort, not the run's");
   const localSettingsPath = join(ticketFolder(settings, "NBF-1"), ".claude", "settings.local.json");
   assert.equal(JSON.parse(readFileSync(localSettingsPath, "utf8")).model, "opus");
@@ -128,7 +129,7 @@ test("a planning run that writes planned has its plan attached, and its ticket i
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /^# NBF-1: NBF-1\n/);
   assert.match(brief, /written by an unattended planning run, not agreed with a person/);
-  const start = fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start"))!;
+  const start = present(fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start")), "the last herdr call that starts a run");
   assert.equal(start[start.indexOf("--model") + 1], "sonnet");
 });
 

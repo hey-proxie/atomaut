@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { type PullFeedback, type QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
@@ -148,7 +149,7 @@ test("A11-295: a worker round for a removal that ends reviewed with nothing push
 test("A11-295: a round that ends with the pull request not armed again says why in the log: held, not approved, spent re-arms, a pushed head", async () => {
   const reasons: UnarmedReason[] = [
     ["held", { step: "held", held: true, removals: 3, note: "removed from the merge queue 3 times: middleware" }, (host) => seedQueue([removal(0), removal(1), removal(2)])(host), /not armed again: it is held from the arm bot/],
-    ["not approved", {}, (host) => { seedQueue([removal(0)])(host); Object.assign(host.pullAt(URL)!, { feedback: { approvedAtHead: false } }); }, /not armed again: it is not approved at this head/],
+    ["not approved", {}, (host) => { seedQueue([removal(0)])(host); Object.assign(present(host.pullAt(URL), "the pull request at the url"), { feedback: { approvedAtHead: false } }); }, /not armed again: it is not approved at this head/],
     ["re-arms spent", { rearms: 2, roundEnded: true, removals: 0 }, (host) => seedQueue([removal(0), removal(1)])(host), /not armed again: the arm bot was asked 2 times at this head already/],
   ];
   for (const [what, record, seed, expected] of reasons) await assertRoundEndsUnarmed({ what, record, seed, expected });

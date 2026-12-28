@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -64,7 +65,13 @@ export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node",
     transcriptsRoot: join(root, "transcripts"), codexSessionsRoot: join(root, "codex-sessions"), wait, pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads, calls, paneEnv: (pane) => herdr.envs.get(pane) ?? null, paneClaudeStart: (pane) => claudeStarts.get(pane) ?? null,
     ...optionalDependenciesOf({ privateTmpBase, memory, drain, startUpdate }), ...over });
   const pool = createSettledPool(store, dependencies({}));
-  return { root, settings, store, status, herdr, claudeStarts, pool, calls, deps: dependencies, restart: (over: Partial<PoolDependencies>) => createSettledPool(store, dependencies(over)), entry: (key: string) => store.get().entries.find((item) => item.ticket.key === key)! };
+  return { root, settings, store, status, herdr, claudeStarts, pool, calls, deps: dependencies, restart: (over: Partial<PoolDependencies>) => createSettledPool(store, dependencies(over)), ...entryReadsOf(store) };
+}
+
+/** Reads of the queue in `store` by ticket key: the entry itself, which must be there, and whether there is one. */
+function entryReadsOf(store: ReturnType<typeof storeOf>) {
+  const found = (key: string) => store.get().entries.find((entry) => entry.ticket.key === key);
+  return { entry: (key: string) => present(found(key), "the queue entry for the ticket key"), hasEntry: (key: string) => found(key) !== undefined };
 }
 
 function queuedWith({ keys, max, descriptions, planFirst }: QueuedWithOptions): Queue {

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
@@ -82,7 +83,7 @@ test("A11-343: the planner marks the run as waiting on a ticket: it reads Waitin
   const view = entry();
   assert.match(reasonOf(view).line ?? "", /^Waiting on NBF-2: capture stays red until its Auth0 fix merges/);
   assert.equal(entry().handedBack, undefined);
-  host.pullAt(url)!.feedback = { feedbackAt: clock.ms + 5 * MINUTE, authors: ["a-human"] };
+  present(host.pullAt(url), "the pull request at the url").feedback = { feedbackAt: clock.ms + 5 * MINUTE, authors: ["a-human"] };
   await pool.watchFeedback();
   assert.deepEqual([entry().phase, entry().capRound], ["finished", undefined], "the wait holds the run");
   tracker.linkPull(WAITED, "https://github.com/a11ign/x/pull/9", "open");
