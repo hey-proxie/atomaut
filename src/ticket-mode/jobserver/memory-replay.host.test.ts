@@ -37,7 +37,6 @@ const READERS = 8;
 const MAP_BYTES = 2.9 * BYTES_PER_GB;
 const WAIT_MS = 120_000;
 
-
 /** 64 MB every 250 ms up to the bytes of its argument, each written so the kernel holds it. It ends by itself after five minutes, and asks the kernel to kill it before anything else. */
 const ALLOCATOR = `
 const { writeFileSync } = require("node:fs");

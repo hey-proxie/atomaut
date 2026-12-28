@@ -57,7 +57,7 @@ export async function waitForQuiet(pressure: string, looks: number, wait: Wait =
     await wait(LOOK_EVERY_MS);
     last = lookAfter(pressure, last.inRow);
   }
-  return stayedQuiet(last);
+  return quietRowLines(last);
 }
 
 /** One look at `pressure`, after `quietBefore` quiet ones in a row: what it found, and how many are quiet in a row with it. */
@@ -67,7 +67,7 @@ function lookAfter(pressure: string, quietBefore: number): Look {
 }
 
 /** The lines the last look `found`, when `inRow`, the quiet looks in a row with it, fill the row. Throws why the look was not quiet, or how short the row is. */
-function stayedQuiet({ found, inRow }: Look): string {
+function quietRowLines({ found, inRow }: Look): string {
   if (!found.ok) throw found.error;
   if (inRow >= QUIET_SAMPLES) return found.value;
   throw new Error(`the disk has not stayed quiet: ${inRow} of ${QUIET_SAMPLES} quiet looks in a row: ${found.value}`);
