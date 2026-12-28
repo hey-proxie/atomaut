@@ -44,6 +44,7 @@ for (const order of [PULLS, PULLS.toReversed()]) {
   for (const partial of [undefined, wordsOf(CONTROL)]) {
     test(`HEY-524: ${order[0] === CONTROL ? "control" : "worker"} merges first, outcome partial ${partial === undefined ? "absent" : "set"}: the ticket is finished and nothing is queued`, async () => {
       const made = bothOpen(2, partial);
+      assert.equal(run(made).partial, partial);
       await settle(made, order[0], { state: "merged" });
       assert.deepEqual([run(made).phase, run(made).continues], ["finished", undefined], "nothing is queued while the other is open");
       await settle(made, order[1], { state: "merged" });
@@ -89,6 +90,7 @@ const KEPT_OPEN: readonly (readonly [string, string])[] = [
   ["a plan of another size", `step 1 of 3; step 2 finishes when ${WORKER} has merged`],
   ["another step after `when`", "step 2 finishes when step 1 has merged"],
   ["another step after `when`, with a pull request", `step 2 finishes when step 3 in ${WORKER} has merged`],
+  ["emphasis inside a step of another plan", `**step 1** of 3; step 2 finishes when ${WORKER} has merged`],
   ["work left in another clause", `step 2 finishes when ${WORKER} has merged; the docs still remain`],
   ["work left after a comma", `step 2 finishes when ${WORKER} has merged, and the docs are written`],
   ["work before the merge", `step 2 finishes when the docs are written after ${WORKER} merges`],
@@ -110,8 +112,8 @@ test("HEY-524: `step 1 of 4; step 4 finishes when ...` stays a part", () => {
 test("HEY-524: a second part of the step that names work left, or another plan size, keeps it open", () => {
   const first = part(CONTROL, wordsOf(CONTROL));
   assert.equal(kindOf([first, part(WORKER, "step 1 of 2; the docs remain")]), "partial");
-  const longer = part(WORKER, `step 2 finishes when ${CONTROL} has merged`, 3);
-  assert.equal(kindOf([longer, first]), "partial");
+  const longer: ReadDeclaration = { ...part(WORKER, `step 2 finishes when ${CONTROL} has merged`), partOf: { step: 2, of: 3 } };
+  assert.equal(kindOf([first, longer]), "partial");
 });
 
 const BESIDE: readonly (readonly [string, ReadDeclaration])[] = [
@@ -126,6 +128,11 @@ for (const [name, sibling] of BESIDE) {
     assert.equal(kindOf([finishing, sibling]), "partial");
   });
 }
+
+test("HEY-524: a finishing part that names its own step, beside a sibling that declares nothing, closes the ticket", () => {
+  const finishing = part(CONTROL, `step 2 of 2 finishes when ${WORKER} has merged`);
+  assert.equal(kindOf([finishing, { url: WORKER, declaration: null }]), "closes");
+});
 
 test("HEY-524: a part of an earlier step does not decide the latest one", () => {
   const earlier: ReadDeclaration = { url: WORKER, declaration: { kind: "partial", remains: "step 0 of 2; the docs remain" }, partOf: { step: 1, of: 2 } };
@@ -155,6 +162,7 @@ const WORDINGS: readonly (readonly [string, boolean])[] = [
   ["step 2 finishes when step 3 has merged", false],
   ["step 1 of 2 is done; step 2 finishes when both have merged", true],
   ["step 2 finishes when both have merged; the docs remain", false],
+  ["step 1 of 2 is done", false],
 ];
 
 test("HEY-524: the wordings that say a step finishes on a merge", () => {
@@ -179,4 +187,5 @@ test("HEY-524: an outcome agrees only when it says the finished step finishes", 
   assert.notEqual(overruledBy("step 1 of 2; the ticket completes when both have merged", closes), undefined);
   assert.notEqual(overruledBy("step 1 of 3; step 2 finishes when a11ign/other#8 merges", next), undefined);
   assert.notEqual(overruledBy("step 1 of 3; the docs remain", next), undefined);
+  assert.notEqual(overruledBy("step 1 of 3; the docs remain", { ...next, remains: "the docs remain" }), undefined);
 });
