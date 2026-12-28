@@ -1,6 +1,9 @@
 /** HEY-143: the pool starts what fits the host, keeps why the rest waits where it is seen, and starts it by itself once it fits */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate as settle } from "node:timers/promises";
+import type { WaitingAsk } from "../jobserver/index.types.ts";
+import { logEvent } from "../queue/run-log.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
@@ -296,4 +299,78 @@ test("HEY-364: a preflight that does not pass states no level, since it is a fau
   const log = await boardLogOf(async () => saidWhyIdle(context, "the host's preflight disk does not pass (full), so no ticket run starts"));
   assert.match(log.join(""), /so no ticket run starts$/m);
   assert.doesNotMatch(log.join(""), /level=/);
+});
+
+/** A pool of two filled tickets and a person's one on a host with room for all, whose budget, waiting asks and fleet leases the test sets. */
+function filledBoard() {
+  const made = poolFixture({ keys: ["F-1", "F-2", "P-1"] });
+  let queue = made.store.get();
+  for (const key of ["F-1", "F-2"]) queue = logEvent(queue, key, { at: 1, body: { kind: "queued", model: "sonnet", effort: "high", planFirst: false, by: "board", reason: "idle-fill" } });
+  made.store.set(queue);
+  const host = { view: hostWith(64), waiting: [] as WaitingAsk[], leases: [] as unknown[] };
+  const pool = made.restart({ hostView: () => host.view, budgetWaits: () => host.waiting, waitSeams: { fleetLeases: async () => JSON.stringify({ leases: host.leases }) } });
+  const set = (key: string, change: Record<string, unknown>): void => {
+    const current = made.store.get();
+    made.store.set({ ...current, entries: current.entries.map((entry) => (entry.ticket.key === key ? { ...entry, ...change } as Entry : entry)) });
+  };
+  const phases = (): string[] => ["F-1", "F-2"].map((key) => made.entry(key).phase);
+  const pass = async (): Promise<void> => {
+    await pool.tick();
+    await settle();
+    await pool.tick();
+  };
+  return { ...made, pool, host, set, phases, pass };
+}
+
+test("HEY-523: with a run of a person on the board, the fill starts nothing; with none, it starts one, then the next", async () => {
+  const run = filledBoard();
+  const unit = runUnitName("P-1");
+  run.set("P-1", { sessionWait: "a session holds it" });
+  await run.pass();
+  assert.deepEqual(run.phases(), ["queued", "queued"]);
+  assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which is queued");
+  run.set("P-1", { sessionWait: undefined });
+  await run.pass();
+  assert.equal(run.entry("P-1").phase, "running");
+  assert.deepEqual(run.phases(), ["queued", "queued"]);
+  assert.equal(run.entry("F-2").fitWait?.wait, "gives way to P-1, which runs");
+
+  run.set("P-1", { phase: "finished" });
+  run.host.view = { ...hostWith(64), ledger: [HELD_LEASE, { ...HELD_LEASE, id: "p", unit, name: "reading" }] };
+  await run.pass();
+  assert.deepEqual(run.phases(), ["queued", "queued"]);
+  assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which runs \"reading\" under the budget");
+
+  run.host.view = hostWith(64);
+  run.host.waiting = [{ name: "replay", unit, since: 0, waitedMs: 0, reason: "r" }];
+  await run.pass();
+  assert.deepEqual(run.phases(), ["queued", "queued"]);
+  assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which waits for cores for \"replay\"");
+
+  run.host.waiting = [];
+  run.host.leases = [{ holder: "fleet-jobs:fj-1", kind: "capture", label: "P-1", boxes: 1 }];
+  const fresh = run.restart({ hostView: () => run.host.view, waitSeams: { fleetLeases: async () => JSON.stringify({ leases: run.host.leases }) } });
+  await fresh.tick();
+  await settle();
+  await fresh.tick();
+  assert.deepEqual(run.phases(), ["queued", "queued"]);
+  assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which holds a lease of the fleet");
+
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.filter((entry) => entry.ticket.key !== "P-1") });
+  await run.pass();
+  assert.deepEqual(run.phases(), ["running", "queued"]);
+  assert.equal(run.entry("F-2").fitWait?.wait, "waits for F-1, which the board also queued: one at a time");
+  run.set("F-1", { phase: "finished" });
+  await run.pass();
+  assert.deepEqual(run.phases(), ["finished", "running"]);
+});
+
+test("HEY-523: a run that gives way is not held by the host: it is not in heldForFit, and the board does not say the host cannot take it", async () => {
+  const run = filledBoard();
+  run.set("P-1", { sessionWait: "a session holds it" });
+  const log = await boardLogOf(() => run.pool.tick());
+  assert.equal(run.entry("F-1").fitWait?.givesWay, true);
+  assert.deepEqual(run.pool.heldForFit(), []);
+  assert.doesNotMatch(log.join(""), /the host cannot take now/);
+  assert.doesNotMatch(run.pool.figures().runs.holding ?? "", /the host cannot take now/);
 });

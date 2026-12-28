@@ -1,16 +1,17 @@
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
+import type { FleetRead } from "../filled-tickets/give-way.types.ts";
 import type { Claim } from "./admission.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Why a start waits: in full, and in a few words. */
-export type Wait = Readonly<{ wait: string; brief: string; on?: WaitOn }>;
+export type Wait = Readonly<{ wait: string; brief: string; on?: WaitOn; givesWay?: true }>;
 
 /**
  * What the pool keeps of admission between passes: the claims of the starts no sample shows yet, each with what it is `for`, the waits of what is no queue entry (a reviewer, the publish and new-ticket runs) by what each
  * is called, the keys of each reviewer started, by its unit, the waits already said, the brief of each re-review `owed` to a head (`url@head`) whose retired reviewer could not be replaced for want of room or of a claim, and what is `starting` now, by what each is called.
  */
-export type FitState = { claims: (Claim & Readonly<{ for: string }>)[]; readonly waits: Map<string, Wait>; readonly reviewerKeys: Map<string, readonly string[]>; readonly said: Set<string>; readonly owed: Map<string, ReviewBrief>; readonly starting: Set<string> };
+export type FitState = { claims: (Claim & Readonly<{ for: string }>)[]; readonly waits: Map<string, Wait>; readonly reviewerKeys: Map<string, readonly string[]>; readonly said: Set<string>; readonly owed: Map<string, ReviewBrief>; readonly starting: Set<string>; readonly fleet: FleetRead };
 
 /** What a test sets on a host: its time and whether it is under pressure. */
 export type HostOptions = { at?: number; state?: "calm" | "pressure" };

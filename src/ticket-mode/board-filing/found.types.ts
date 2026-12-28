@@ -3,8 +3,11 @@ import type { Severity } from "./drain-order.types.ts";
 /** What a finding waits on: the pull request at `after` to be merged, or to be in the installed release. */
 export type Step = Readonly<{ after: string; needs: "merged" | "installed" }>;
 
+/** What a finding that names no rule was seen on, once. */
+export type Single = "page" | "reading";
+
 /** One finding as the board files it. */
-export type Finding = Readonly<{ title: string; description: string; existing: string | null; escalation: string | null; severity?: Severity; step?: Step; repository?: string }>;
+export type Finding = Readonly<{ title: string; description: string; existing: string | null; escalation: string | null; severity?: Severity; step?: Step; repository?: string; single?: Single }>;
 
 /** What a read of one run's file found: its findings, a line for each thing it had to skip or drop, and `unread` when there is a file that could not be read at all. */
 export type FoundRead = Readonly<{ findings: readonly Finding[]; skipped: readonly string[]; unread?: true }>;
@@ -21,5 +24,8 @@ export type EntryRead = Readonly<{ finding: Finding | null; skips: readonly stri
 /** An error that may carry a `code`, as the file system's errors do. */
 export type CodedError = { code?: unknown };
 
+/** One optional mark of an entry: its field, whether a value of it can be read, and what is said when it cannot. */
+export type Mark = Readonly<{ name: "severity" | "step" | "repository" | "single"; isRead: (value: unknown) => boolean; unread: string }>;
+
 /** The fields of a mark entry that were read, and the ones that were not. */
-export type MarksRead = Readonly<{ read: Pick<Finding, "severity" | "step" | "repository">; unread: readonly string[] }>;
+export type MarksRead = Readonly<{ read: Pick<Finding, "severity" | "step" | "repository" | "single">; unread: readonly string[] }>;

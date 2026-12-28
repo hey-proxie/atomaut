@@ -305,3 +305,15 @@ test("HEY-293: a release with an unreadable upkeep record is refused whole, and 
   assert.throws(() => board.call("POST", "/api/filings/release", { id: TWO[0].id }), /is not a record/);
   assert.deepEqual(board.marks(), NO_MARKS);
 });
+
+test("HEY-523: a finding seen once, not released, joins no released filing and takes no place of the room", () => {
+  const held: readonly HeldEntry[] = [
+    { id: "found:HEY-3:" + "c".repeat(64), title: "the page sweep skips the first element", runKey: "HEY-3", why: "cap", escalation: null, since: NOW - 3000, severity: "follow-up" },
+    { id: "found:HEY-5:" + "e".repeat(64), title: "a timer never fires", runKey: "HEY-5", why: "cap", escalation: null, since: NOW - 2000, severity: "silent-failure" },
+    { id: "found:HEY-4:" + "d".repeat(64), title: "page sweep skips the first element of a page", runKey: "HEY-4", why: "one-page", escalation: null, since: NOW - 1000, severity: "defect" },
+  ];
+  const board = heldBoard(held);
+  saveUpkeep(board.stateDir, { countedAt: NOW, active: 239, limit: 250, archivedAt: null });
+  const answer = board.call("POST", "/api/filings/release", { ids: [held[0]!.id, held[1]!.id] })[1] as FilingActionView;
+  assert.deepEqual(answer.sentence.split("\n"), [HELD("the page sweep skips the first element", "239 of 250, the last 10 kept for people"), TODAY("a timer never fires")]);
+});

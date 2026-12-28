@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * What a filing pass finds unsettled (HEY-265): the detector items that are due, the findings and writer requests of the runs on the queue, and those of runs that left it, as long as the last pass held them. What the daily cap does not
- * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, one about another board's repository goes to that board once every run is read (`elsewhere.ts`) or is held, one that names a ticket is related to that ticket, and one
+ * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, then one that names no rule and was seen on one page or in one reading only (HEY-523), one about another board's repository goes to that board once every run is read (`elsewhere.ts`) or is held, one that names a ticket is related to that ticket, and one
  * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that a decision dropped (HEY-324).
  */
 import { join } from "node:path";
@@ -19,7 +19,7 @@ import { foundByLine } from "./descent/line.ts";
 import { decisionOf, descriptionOf, titleOf } from "./detectors.ts";
 import type { Candidate } from "./detectors.types.ts";
 import { findingHash, FOUND_FILE, readFindings, writtenAt } from "./found.ts";
-import type { Finding } from "./found.types.ts";
+import type { Finding, Single } from "./found.types.ts";
 import { happenedWords } from "./happened-step.ts";
 import type { HeldEntry, HeldMeta } from "./held.types.ts";
 import { whyWords } from "./held-words.ts";
@@ -225,6 +225,7 @@ function filingOfFinding(runKey: string, found: Finding): Filing {
 async function didSettleAside(state: PassState, read: Read): Promise<boolean> {
   const { found, finding } = read;
   if (found.escalation !== null && !finding.released) return didHoldEscalated(state, finding, found.escalation);
+  if (found.single !== undefined && found.existing === null && !finding.released) return didSettleSingle(state, read, found.single);
   if (await didSettleElsewhere(state, read)) return true;
   if (state.isResting(finding.id)) return didHoldResting(state, finding);
   if (found.existing !== null) {
@@ -245,6 +246,22 @@ function didHoldEscalated(state: PassState, finding: PendingFinding, escalation:
   const act = "a person decides whether it is filed: filing_release(id, confirm: true) files it, filing_dismiss(id, reason, confirm: true) drops it; or remove the finding from found-on-path.json in the run's folder";
   const meta: HeldMeta = { title, runKey, why: "escalation", escalation, ...severityField(severity) };
   state.holdAside(id, { key: null, since, reason: `${runKey}'s worker found "${title}" in the escalation list's ${escalation} area: a person decides`, act }, meta);
+  return true;
+}
+
+/**
+ * Settle the finding `read`, which names no rule and was seen once, on a `single` page or reading: dropped once the step it asks for has happened, else held for a person. Always true.
+ * @param state the pass
+ * @param read the finding
+ * @param single what it was seen on
+ */
+async function didSettleSingle(state: PassState, read: Read, single: Single): Promise<true> {
+  if (await didDropIfHappened(state, read)) return true;
+  const { id, title, runKey, since, severity } = read.finding;
+  const why = `one-${single}` as const;
+  const act = "a person decides whether it is filed: filing_release(id, confirm: true) files it, filing_dismiss(id, reason, confirm: true) drops it";
+  const meta: HeldMeta = { title, runKey, why, escalation: null, ...severityField(severity) };
+  state.holdAside(id, { key: null, since, reason: `${runKey}'s worker found "${title}": ${whyWords(why, null)}`, act }, meta);
   return true;
 }
 

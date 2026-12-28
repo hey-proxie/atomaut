@@ -66,3 +66,7 @@ test("HEY-318: a worker is asked to say which repository each finding is in", ()
   assert.match(SCOPE_RULE, /"repository": "<owner\/name>" \}/);
   assert.match(SCOPE_RULE, /Always give `repository`: the repository the fault is in, which may not be the one you work in/);
 });
+
+test("HEY-523: the findings instruction asks for single on a finding with no rule, seen on one page or in one reading only", () => {
+  assert.match(SCOPE_RULE, /When the finding names no rule that is broken and you saw it on one page only, or in one reading only, add `"single": "page"` or `"single": "reading"`: the board then keeps it for a person and does not file it\./);
+});
