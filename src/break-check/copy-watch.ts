@@ -152,6 +152,6 @@ export class CopyWatch implements ScopeWatch {
     const waiting = this.#team?.waiting() ?? 0;
     const isAllItCanUse = this.#isRefused || waiting === 0 || (this.#team?.live() ?? 0) >= mostCopies(found);
     const needed = coverOf({ demand: seen.demand, bytes: seen.bytes, bookedBytesPerCore: found.bookedBytesPerCore });
-    return { cores: isAllItCanUse && waiting > 0 ? Math.max(needed, coresFor(found)) : needed, isAllItCanUse };
+    return { cores: waiting > 0 ? Math.max(needed, coresFor(found)) : needed, isAllItCanUse };
   }
 }

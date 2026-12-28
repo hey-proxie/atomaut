@@ -76,7 +76,7 @@ test("HEY-533: a late look takes the one before it with it, and leaves waiting c
   assert.equal(watch.isWanted(), true);
 });
 
-test("HEY-533: the cover is all it can use when no fault waits or no more copies fit, and then the cores that carry the running copies stay while faults wait", async () => {
+test("HEY-533: the cover is all it can use when no fault waits or no more copies fit, and while faults wait the cores that carry the running copies stay", async () => {
   const { board, watch, look } = watched({ held: 4 });
   watch.started("a", ["a.test.ts"]);
   await look();
@@ -222,4 +222,15 @@ test("HEY-533: at the most copies that fit, with faults waiting, the cores that 
   await look();
   await look();
   assert.deepEqual(board.covers.at(-1), { cores: 5, isAllItCanUse: true });
+});
+
+test("HEY-533: while faults wait the cores that carry the running copies are kept, also while more copies can still be started", async () => {
+  const { board, watch, look } = watched({ held: 4, waiting: 3 });
+  const scopes = Array.from({ length: 10 }, (_, index) => `copy-${index}`);
+  for (const scope of scopes) watch.started(scope, []);
+  board.live = scopes.length;
+  board.bytes = MB;
+  await look();
+  await look();
+  assert.deepEqual(board.covers.at(-1), { cores: 3, isAllItCanUse: false });
 });
