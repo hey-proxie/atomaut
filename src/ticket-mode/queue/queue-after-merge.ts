@@ -16,11 +16,26 @@ import { type Entry, type Queue, replace } from "./queue-entries-and-outcomes.ts
 export function afterMergeDue(queue: Queue): AfterMergeDue[] {
   return queue.entries
     .map((entry) => {
-      const isUnlisted = entry.phase === "finished" && entry.partial === undefined && entry.afterMerge === undefined;
+      const isUnlisted = entry.phase === "finished" && entry.partial === undefined && entry.afterMerge === undefined && entry.afterMergePassedOver !== true;
       const isDue = isUnlisted && (isMerged(entry) || isLeftToAfterMerge(entry));
       return { entry, lines: isDue ? afterMergeLines(entry.ticket.description) : [] };
     })
     .filter(({ lines }) => lines.length > 0);
+}
+
+/** How long before the board's first pass a run may have finished and still be listed by it (HEY-549). */
+const LISTED_AT_FIRST_PASS_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The first pass of a board that reads After-merge lines wherever a ticket writes them (HEY-549): every run that is due and finished more than 24 hours ago, or has no time, is marked passed over, so no old
+ * ticket is listed, commented on or checked by itself. The queue records the time, and every later call returns it as it is. PURE.
+ * @param queue the queue whose entries are checked
+ * @param now the time of the pass
+ */
+export function passOverOldAfterMerge(queue: Queue, now: number): Queue {
+  if (queue.afterMergeReadFrom !== undefined) return queue;
+  const old = new Set(afterMergeDue(queue).filter(({ entry }) => now - (entry.finishedAt ?? -Infinity) > LISTED_AT_FIRST_PASS_MS).map(({ entry }) => entry.ticket.key));
+  return { ...queue, afterMergeReadFrom: now, entries: queue.entries.map((entry) => (old.has(entry.ticket.key) ? { ...entry, afterMergePassedOver: true } : entry)) };
 }
 
 /** Whether the run `entry` is Completed and its pull requests merged. PURE. */

@@ -1,6 +1,7 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ownerOf, RUNNER_PREFIX } from "../brief-text/done-when.ts";
+import { lineKey } from "../brief-text/line-key.ts";
 import { escalationItem } from "../decisions/escalation.ts";
 import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move.ts";
 import type { CheckRecord, ChecksFile, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
@@ -8,6 +9,7 @@ import type { CheckAudit, CloseOptions, ListedRun, OrgCounts, PlannedCheck, Plan
 import { followUpOf, isFollowUpDecided } from "./follow-up.ts";
 import { windowEnd } from "./observe.ts";
 
+export { lineKey } from "../brief-text/line-key.ts";
 export type { CheckRecord, CheckResult, ChecksFile, CheckState, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
 
 const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", ticket: "answered by a follow-up ticket", person: "run by the person", session: "run by the session (retired)" };
@@ -61,13 +63,6 @@ export const isPlannedRunnerNeeded = (owner: string | null): boolean => owner ==
  * @param run the run that listed the lines
  */
 const listedLines = (run: ListedRun) => (run.afterMerge ?? []).map(({ line }, index) => ({ id: checkIdOf(run.ticket.key, index + 1), line }));
-
-/**
- * A line as it is compared: a backslash before a quote or a backtick is dropped, typographic double quotes, straight double quotes and backticks are removed, typographic single quotes become `'`, and each run of white space
- * is one space. A ticket line with inner quotes or backticks, and a plan's copy of it in any of those spellings, are therefore the same line. A record keeps the words as written; only the comparison is normalised. PURE.
- * @param text the line as the run or the plan writes it
- */
-export const lineKey = (text: string): string => text.replaceAll(/\\(["`])/g, "$1").replaceAll(/[\u{201C}\u{201D}\u{201E}"`]/gu, "").replaceAll(/[\u{2018}\u{2019}]/gu, "'").replaceAll(/\s+/g, " ").trim();
 
 /**
  * Whether the After-merge `line` is the Before-merge `quoted` line as the board moved it, compared by {@link lineKey} so a copy with other quotes still names it. PURE.

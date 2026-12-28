@@ -330,3 +330,26 @@ test("A11-173: the next step after an unnumbered Partial starts with no dismissa
   assert.deepEqual(tracker.ticketOf("NBF-1"), before, "and the ticket is where it was in the tracker");
   assert.deepEqual(tracker.claimed.length, 1, "this instance's claim is the one it already holds");
 });
+
+const LABELLED = "## Acceptance\n\n* After merge: the page draws.\n";
+const A_DAY_AFTER_IT_FINISHED = 5 + 24 * 60 * 60 * 1000;
+
+test("HEY-549: the board's first pass lists nothing for a run that finished more than a day before it, and says which it passed over, once", async () => {
+  const comments: PostedComment[] = [];
+  let now = A_DAY_AFTER_IT_FINISHED + 1;
+  const { pool, entry, store } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: LABELLED, comments, now: () => now });
+  const logged = await captureStderr(() => pool.refreshTracker());
+  assert.deepEqual([comments, entry().afterMerge, entry().afterMergePassedOver, store.get().afterMergeReadFrom], [[], undefined, true, now]);
+  assert.equal(logged.filter((line) => line.includes("are not listed by themselves: NBF-1")).length, 1, logged.join("\n"));
+  now += 1;
+  const again = await captureStderr(() => pool.refreshTracker());
+  assert.deepEqual([comments, store.get().afterMergeReadFrom], [[], now - 1], "not listed later either, and the time is kept");
+  assert.ok(!again.some((line) => line.includes("are not listed by themselves")), again.join("\n"));
+});
+
+test("HEY-549: a run that finished within a day of the first pass is listed", async () => {
+  const comments: PostedComment[] = [];
+  const { pool, entry } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: LABELLED, comments, now: () => A_DAY_AFTER_IT_FINISHED });
+  await pool.refreshTracker();
+  assert.deepEqual([comments.length, entry().afterMerge, entry().afterMergePassedOver], [1, [{ line: "After merge: the page draws.", owner: null }], undefined]);
+});

@@ -75,7 +75,7 @@ export const AFTER_MERGE_CHECKS_FORMAT = [
 ].join("\n");
 
 /** What the planner brief says of a ticket's After-merge lines, in the single brief and the batch's, and the exact format of the section that answers it. */
-export const AFTER_MERGE_CHECKS_RULE = "When the ticket's Done-when has `### After merge` lines, or your plan moves a line there, name who runs each one after merge: "
+export const AFTER_MERGE_CHECKS_RULE = "When the ticket has After-merge lines, under any heading (bullets under an `After merge` heading, or a line that starts `After merge:`), or your plan moves a line there, name who runs each one after merge. A line labelled so needs no move: "
   + `list them in a plan section \`${AFTER_MERGE_CHECKS_HEADING}\`, one bullet per line, as \`\` - \`<the After-merge line, quoted exactly>\` \`\`, with these bullets indented under it: `
   + "`- Runner: board`, `agent`, `ticket` or `person`; `- Escalation: <id>`, for a `person` runner, the id of the escalation list's item the check needs the person for; "
   + `\`- Observe: <spec>\`, for a \`board\` runner only, one of ${OBSERVE_FORMS.map((form) => `\`${form}\``).join(", ")}; `
@@ -285,7 +285,7 @@ function bulletLine({ text, fenced }: Line, top: number): BulletRead {
  * Why the plans' `## After-merge checks` sections are refused against the ticket's `description` as the planner read it and the lines the plan moves to After merge, or null when they are not: a check
  * the board cannot record, a quoted line that is not one of the ticket's After-merge lines (compared by {@link lineKey}: quotes, backticks and white space aside), a moved one, or one the board moved already, or an
  * After-merge line that the section leaves out and whose owner is nobody, a session or the person. Such a line waited on the session or the person. An unattended planner cannot edit the ticket, and a line with no runner would wait on no one, so the plan must give each one a runner. A line the board moved names its `who`, however
- * long, so it needs no bullet, unless its words suggest work, which {@link workRefusal} holds every line that will run as an agent's to. PURE.
+ * long, so it needs no bullet, and nor does a ticket line that `moves` names, which the move gives its runner, unless its words suggest work, which {@link workRefusal} holds every line that will run as an agent's to. PURE.
  * @param plans the texts of the plans attached to the ticket
  * @param description the ticket's description, as the planner read it
  * @param moves the lines the board moved to After merge
@@ -297,7 +297,8 @@ export function afterMergeChecksRefusal(plans: readonly string[], description: s
   const isKnown = (quoted: string): boolean => moves.some(({ line }) => lineKey(line) === lineKey(quoted)) || ticketLines.some(({ line }) => doesNameLine(quoted, line));
   const stranger = read.checks.find(({ line }) => !isKnown(line));
   if (stranger !== undefined) return `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section quotes "${stranger.line}", which is not one of the ticket's After-merge lines`;
-  const unlisted = ticketLines.find(({ line, owner }) => isPlannedRunnerNeeded(owner) && !isBoardMoved(line) && read.checks.every((check) => !doesNameLine(check.line, line)));
+  const isMoving = (line: string): boolean => moves.some((move) => lineKey(move.line) === lineKey(line));
+  const unlisted = ticketLines.find(({ line, owner }) => isPlannedRunnerNeeded(owner) && !isBoardMoved(line) && !isMoving(line) && read.checks.every((check) => !doesNameLine(check.line, line)));
   if (unlisted !== undefined) return `the ticket's After-merge line "${unlisted.line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\`, \`ticket\` or \`person\`)`;
   return workRefusal(read.checks, [...ticketLines.map(({ line }) => line), ...moves.map(({ line }) => line)]);
 }

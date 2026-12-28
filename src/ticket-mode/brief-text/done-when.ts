@@ -1,15 +1,16 @@
 // @ts-check
 
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
+import { afterMergeBlocks } from "./after-merge-blocks.ts";
+import { labelOf, unlabelled } from "./after-merge-label.ts";
+import type { Labelled } from "./after-merge-label.types.ts";
+import { lineKey } from "./line-key.ts";
 
 /** A level-2 heading, which ends a section; the `###` headings under it do not. */
 const LEVEL_TWO = /^##(?!#)\s/;
 const DONE_WHEN = /^##\s+done[\s-]*when\s*$/i;
 const ACCEPTANCE = /^##\s+acceptance(?:[\s-]*criteria)?\s*$/i;
 
-const AFTER_MERGE_HEADING = /^###(?!#)\s+after[\s-]*merge\b/i;
-const ANY_HEADING = /^#{1,6}\s/;
-const BULLET = /^\s*[-*]\s+(.*)$/;
 const NONE = /^none\b/i;
 
 /**
@@ -28,6 +29,9 @@ const isOwnerShaped = (text: string): boolean => text !== "" && text.length <= O
 
 /** The prefix form, `<owner>: <what is checked>`: the text before the line's first colon, which a space or the line's end follows. */
 const PREFIX = /^([^:]*):(?:\s|$)/;
+
+/** The `Who: <owner>. How: …` form: the owner ends at its first comma or full stop. */
+const WHO = /^(?:\*\*)?Who:(?:\*\*)?\s*([^,.]*)/i;
 
 /** The prefix of a line that names who runs its check by the plan's word, `Runner: agent. …`: the word names a role, not an owner, and no form is tried after it. */
 export const RUNNER_PREFIX = "Runner";
@@ -64,46 +68,41 @@ function afterFirstSentence(text: string): string {
 }
 
 /**
- * Whether a line goes on with the bullet above it: it is indented and not blank. PURE.
- * @param text the line read
- */
-const isContinuingBullet = (text: string): boolean => /^\s/.test(text) && text.trim() !== "";
-
-/**
- * The lines under the After-merge heading of a ticket's `## Done-when` section, each with who runs it. A bullet that continues on indented lines is one line. A section that
- * says `None.`, an empty one, a missing one and a ticket with no Done-when give none. The Before-merge lines are not read: they are merge conditions, which a merged pull request met. PURE.
+ * The After-merge lines of a ticket, each with who runs it, wherever its description writes them (HEY-549): under an `After merge` heading of any level, or as a bullet or paragraph that
+ * begins `After merge:`. Fenced, quoted and indented code is not read, `None.` gives none, and a line written twice is one. A line keeps its label. PURE.
  * @param description the ticket's description, as the tracker stores it
  */
 export function afterMergeLines(description: string | undefined): AfterMergeLine[] {
-  const section = doneWhenOf(description);
-  if (section === null) return [];
-  const lines = section.split("\n");
-  const from = lines.findIndex((line) => AFTER_MERGE_HEADING.test(line.trimEnd()));
-  if (from === -1) return [];
-  return bulletsUnder(lines.slice(from + 1)).filter((line) => line !== "" && !NONE.test(line)).map((line) => ({ line, owner: ownerOf(line) }));
-}
-
-function bulletsUnder(rest: string[]): string[] {
-  const next = rest.findIndex((line) => ANY_HEADING.test(line));
-  const bullets: string[] = [];
-  const scanned = next === -1 ? rest : rest.slice(0, next);
-  for (const text of scanned) {
-    const bullet = BULLET.exec(text);
-    if (bullet !== null) bullets.push(bullet[1].trim());
-    else if (isContinuingBullet(text) && bullets.length > 0) bullets[bullets.length - 1] += ` ${text.trim()}`;
+  const lines = afterMergeBlocks(description ?? "").map((line) => ({ line, said: unlabelled(line).replace(/^[*_]+/, "") })).filter(({ said }) => said !== "" && !NONE.test(said));
+  const first = new Map<string, string>();
+  for (const { line, said } of lines) {
+    const key = lineKey(said).replace(/\.$/, "");
+    if (!first.has(key)) first.set(key, line);
   }
-  return bullets;
+  return [...first.values()].map((line) => ({ line, owner: ownerOf(line) }));
 }
 
 /**
- * Who runs a line, read from the first of the forms tickets write it in that the line matches: the prefix form ("Chairman session: …", "On the agents host: …"), the place form
+ * Who runs a line. The `After merge` label it may begin with is read past: its `by <who>:` or `on <where>:` clause names who, and else what follows is read. A `Who:` names who up to its
+ * first comma or full stop. Then the first of the forms tickets write it in that the line matches: the prefix form ("Chairman session: …", "On the agents host: …"), the place form
  * ("On the agents host after the release, …"), the subject form ("The chairman chooses …"), then the trailing form, each only when what it reads is shaped like an owner. Null when the line names no one. PURE.
- * @param line one line of a ticket's Done-when section
+ * @param line one After-merge line of a ticket
  */
 export function ownerOf(line: string): string | null {
-  if (PREFIX.exec(line)?.[1]?.trim() === RUNNER_PREFIX) return null;
-  const read = [PREFIX.exec(line)?.[1]?.trim(), placeAtHead(line), SUBJECT.exec(line)?.[1], trailingClause(line)];
+  const clause = labelOf(line)?.clause;
+  if (clause) return ownerOfClause(clause);
+  const said = unlabelled(line);
+  const who = WHO.exec(said);
+  if (who !== null) return isOwnerShaped(who[1].trim()) ? who[1].trim() : null;
+  if (PREFIX.exec(said)?.[1]?.trim() === RUNNER_PREFIX) return null;
+  const read = [PREFIX.exec(said)?.[1]?.trim(), placeAtHead(said), SUBJECT.exec(said)?.[1], trailingClause(said)];
   return read.find((owner): owner is string => owner !== undefined && isOwnerShaped(owner)) ?? null;
+}
+
+/** Who a label's clause names: `by` a runner is the runner, `on` a place is the place, unless it says when ("on the next release"). PURE. */
+function ownerOfClause({ word, who }: NonNullable<Labelled["clause"]>): string | null {
+  const owner = word === "by" ? who : `${word} ${who}`;
+  return (word === "on" && EVENT.test(who)) || !isOwnerShaped(owner) ? null : owner;
 }
 
 /** The place `line` begins with, in the {@link PLACE} form, or undefined when it begins with none. PURE. */

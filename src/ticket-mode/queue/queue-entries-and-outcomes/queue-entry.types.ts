@@ -196,6 +196,8 @@ export type Entry = Readonly<{
   afterMerge?: readonly AfterMergeLine[];
   /** Set while the board has posted, or is posting, the run's {@link afterMerge} lines as a comment on the ticket; cleared again when the post fails, so the next sweep tries again (A11-173). */
   afterMergePosted?: boolean;
+  /** Set on a run that was old when the board first read After-merge lines wherever a ticket writes them (HEY-549): nothing is listed, posted or started for it. */
+  afterMergePassedOver?: boolean;
   /**
    * How many numbered steps the ticket's plan has, read from the plan file once, when a partial pull request merged with a declaration that gives no `of <M>` and the run's
    * record gives none either (A11-173). 0 is recorded too, so a plan with no numbered steps is not read again. Carried to the run queued for the next step.
