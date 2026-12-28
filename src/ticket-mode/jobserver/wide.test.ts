@@ -149,3 +149,9 @@ test("HEY-528: a wide lease keeps what one of its workers is booked, and is allo
   assert.deepEqual(wideElastic({}, { pid: 1, name: "sw" }, wanted), { startedJobs: 1, perJobBytes: GB, allowedPerJobBytes: 2 * GB, most: 4, workers: 4 });
   assert.deepEqual(wideElastic({}, { pid: 1, name: "sw", jobs: 4, memoryBytes: 4 * GB }, { jobs: 1, workers: 4, memoryBytes: 4 * GB }), { startedJobs: 1, perJobBytes: GB, most: 4, workers: 4 });
 });
+
+test("HEY-528: a named total larger than the free memory is not cut to it", () => {
+  const ask = { pid: 9, name: "sw", wide: true, memoryBytes: 8 * GB };
+  const waiter = { ask, asker: { pid: 9, unit: null }, since: 0 };
+  assert.equal(wideSized(waiter as never, lookOf([leaseOf("other", { memoryBytes: GB })], 7 * GB), {}).memoryBytes, 8 * GB);
+});
