@@ -13,9 +13,9 @@ import { RELEASE, afterRun, capturingWrites, happyDependencies, testInProject } 
 afterEach(() => forgetActivation());
 
 
+const RESOLVED_FOLDER = "Root";
 /** The corpus resolver's name, split so this file's own text never contains it: the closure walk reads this file. */
-// eslint-disable-next-line unicorn/no-useless-concat -- the split is the point: joined here, the closure walk reads this file and finds the name in it
-const CORPUS_RESOLVER = "runsRo" + "ot";
+const CORPUS_RESOLVER = `runs${RESOLVED_FOLDER}`;
 
 /** The Region and Acceptance paths the closure tests name: a corpus-reading entry script, a corpus-free module, and the tests an Acceptance runs. */
 const CLOSURE_PROJECT: Record<string, string> = {

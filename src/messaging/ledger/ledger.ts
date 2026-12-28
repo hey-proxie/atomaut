@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { DeliveryFields, KeyRecord, LedgerHandle, LedgerOptions } from "./ledger.types.ts";
+import type { DeliveryFields, KeyRecord, LedgerHandle, LedgerOptions, TokenShape } from "./ledger.types.ts";
 
 /**
  * The delivery statuses. `deferred` is refused by the token bucket: nothing is lost, the next tick tries again. `digested` is refused by the hourly cap: held for the digest
@@ -29,18 +29,18 @@ const CAUSE_DEPTH = 5;
 const SECRET_ASSIGNMENT = /\b(token|secret|password|passwd|api[_-]?key|authorization)(["']?\s*[=:]\s*["']?(?:(?:Bearer|Basic)\s+)?)[^\s"',;&]+/gi;
 
 /** Ordered, most specific first: the catch-all at the end is the net, not the rule. */
-const TOKEN_SHAPES = Object.freeze([
-  [/\/bot\d+:[A-Za-z0-9_-]+/g, "/bot<redacted>"],
-  [/\b\d{6,}:[A-Za-z0-9_-]{20,}/g, REDACTED],
-  [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, REDACTED],
-  [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, REDACTED],
-  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, REDACTED],
-  [/\bsk-[A-Za-z0-9_-]{20,}/g, REDACTED],
-  [/\bAKIA[0-9A-Z]{16}\b/g, REDACTED],
-  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/g, REDACTED],
-  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${REDACTED}`],
-  [/\b[A-Za-z0-9_-]{32,}\b/g, REDACTED],
-] as [RegExp, string][]);
+const TOKEN_SHAPES: readonly TokenShape[] = [
+  [/\/bot\d+:[A-Za-z0-9_-]+/g, () => "/bot<redacted>"],
+  [/\b\d{6,}:[A-Za-z0-9_-]{20,}/g, () => REDACTED],
+  [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, () => REDACTED],
+  [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, () => REDACTED],
+  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, () => REDACTED],
+  [/\bsk-[A-Za-z0-9_-]{20,}/g, () => REDACTED],
+  [/\bAKIA[0-9A-Z]{16}\b/g, () => REDACTED],
+  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/g, () => REDACTED],
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (_whole, scheme) => `${scheme} ${REDACTED}`],
+  [/\b[A-Za-z0-9_-]{32,}\b/g, () => REDACTED],
+];
 
 /**
  * Whether a cause in the chain is there: neither null nor undefined.
@@ -69,8 +69,7 @@ export function describeError(error: unknown): string {
 export function redact(text: string): string {
   let redacted = text.replaceAll(SECRET_ASSIGNMENT, (_whole, name, separator) => `${name}${separator}${REDACTED}`);
   for (const [shape, replacement] of TOKEN_SHAPES) {
-    // eslint-disable-next-line unicorn/no-unsafe-string-replacement -- the Bearer and Basic shape's replacement holds `$1`, which only a string replacement expands
-    redacted = redacted.replace(shape, replacement);
+    redacted = redacted.replace(shape, (whole, ...groups) => replacement(whole, ...groups));
   }
   return redacted;
 }

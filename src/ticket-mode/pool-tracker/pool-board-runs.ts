@@ -28,6 +28,7 @@ import { recordWorkTickets } from "../after-merge/work.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 import { withoutBoardRecords } from "../decisions/board-records.ts";
+import { numberIn } from "../../lib/values/number-in.ts";
 
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
@@ -382,8 +383,7 @@ function isStopHookRunning(directory: string, now: number): boolean {
  */
 function stopMarkTime(directory: string): number | undefined {
   try {
-    // eslint-disable-next-line unicorn/prefer-number-coercion -- Number reads an empty or partly numeric mark as 0 or NaN, where parseFloat reads its leading number, which is what the stop mark holds
-    return Number.parseFloat(readFileSync(join(directory, STOP_ACTIVE_FILE), "utf8"));
+    return numberIn(readFileSync(join(directory, STOP_ACTIVE_FILE), "utf8"));
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : NaN;
   }

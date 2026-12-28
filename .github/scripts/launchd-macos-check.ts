@@ -3,7 +3,7 @@
  * registration, a repeat with the same plist (`kickstart -k`) or a repeat with a changed plist (`bootout`, wait, `bootstrap`). This script runs the real `atomaut start instance` three times on a macOS
  * runner and reads launchd's own answer after each. `.github/workflows/launchd-macos.yml` runs it.
  *
- * Its logic is `runLaunchdCheck`, over seams (`CheckDeps`), so `src/packaging/launchd-macos/launchd-macos-check.test.ts` drives it on Linux against a fake launchd. The entry at the bottom wires the real ones.
+ * Its logic is `runLaunchdCheck`, over seams (`CheckDependencies`), so `src/packaging/launchd-macos/launchd-macos-check.test.ts` drives it on Linux against a fake launchd. The entry at the bottom wires the real ones.
  *
  * THE STEPS, one `launchd-macos: ` line each:
  *   1. the user's gui domain exists (`launchctl print gui/<uid>`), else it fails, names the domain, and runs no registration;
@@ -26,7 +26,7 @@ import { StepFailed } from "./launchd-macos-check/step-failed.ts";
 export const LABEL = "io.github.atomaut.instance";
 export const SAY_PREFIX = "launchd-macos: ";
 /** `launchctl bootout` exits with these when the label is not loaded (3: no such process, 113: could not find service). */
-const NOT_LOADED = [3, 113];
+const NOT_LOADED = new Set([3, 113]);
 /** `stopLaunchd` does not wait for the bootout, and launchd gives a job 20 s to exit: the label is read every 250 ms for 30 s. */
 export const UNLOAD_POLLS = 120;
 export const UNLOAD_POLL_MS = 250;
@@ -39,8 +39,8 @@ export const NOT_A_RUNNER = `${SAY_PREFIX}failed: this check registers and then 
 export type RunResult = Readonly<{ status: number; stdout: string; stderr: string }>;
 
 /** What the check touches outside itself. `env` is added to the environment a child gets. */
-export type CheckDeps = Readonly<{
-  run: (file: string, args: readonly string[], env?: Readonly<Record<string, string>>) => RunResult;
+export type CheckDependencies = Readonly<{
+  run: (file: string, arguments_: readonly string[], environment?: Readonly<Record<string, string>>) => RunResult;
   /** The node that runs `src/bin.ts`. */
   node: string;
   uid: number;
@@ -66,7 +66,7 @@ export function main(): void {
   }
   const root = realpathSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
   const tempDir = mkdtempSync(join(realpathSync(process.env.RUNNER_TEMP || tmpdir()), "launchd-macos-"));
-  const code = runLaunchdCheck(realDeps(root, tempDir));
+  const code = runLaunchdCheck(realDependencies(root, tempDir));
   process.exit(code);
 }
 
@@ -75,13 +75,13 @@ export function main(): void {
  * @param deps What the check touches outside itself.
  * @returns the exit code: 0 when every step held, 1 otherwise
  */
-export function runLaunchdCheck(deps: CheckDeps): number {
+export function runLaunchdCheck(deps: CheckDependencies): number {
   const check = new LaunchdCheck(deps);
   return check.run();
 }
 
 class LaunchdCheck {
-  private readonly deps: CheckDeps;
+  private readonly deps: CheckDependencies;
   private readonly gui: string;
   private readonly target: string;
   private readonly plistPath: string;
@@ -89,12 +89,12 @@ class LaunchdCheck {
   private readonly env: Readonly<Record<string, string>>;
   private failure: string | null = null;
 
-  constructor(deps: CheckDeps) {
-    this.deps = deps;
-    this.gui = `gui/${deps.uid}`;
+  constructor(dependencies: CheckDependencies) {
+    this.deps = dependencies;
+    this.gui = `gui/${dependencies.uid}`;
     this.target = `${this.gui}/${LABEL}`;
-    this.plistPath = join(deps.home, "Library", "LaunchAgents", `${LABEL}.plist`);
-    const agentOrgHome = join(deps.tempDir, "agent-org-home");
+    this.plistPath = join(dependencies.home, "Library", "LaunchAgents", `${LABEL}.plist`);
+    const agentOrgHome = join(dependencies.tempDir, "agent-org-home");
     this.hostFile = join(agentOrgHome, "host.json");
     this.env = { ATOMAUT_HOST: this.hostFile, ATOMAUT_HOME: agentOrgHome };
   }
@@ -115,8 +115,8 @@ class LaunchdCheck {
     try {
       this.requireGuiDomain();
       return null;
-    } catch (err) {
-      return (err as Error).message;
+    } catch (error) {
+      return (error as Error).message;
     }
   }
 
@@ -124,8 +124,8 @@ class LaunchdCheck {
     try {
       this.registrations();
       return null;
-    } catch (err) {
-      return (err as Error).message;
+    } catch (error) {
+      return (error as Error).message;
     }
   }
 
@@ -140,8 +140,8 @@ class LaunchdCheck {
     try {
       this.cleanup();
       return null;
-    } catch (err) {
-      return (err as Error).message;
+    } catch (error) {
+      return (error as Error).message;
     }
   }
 
@@ -151,14 +151,14 @@ class LaunchdCheck {
       this.say(`${this.gui} exists for user ${this.deps.user} (uid ${this.deps.uid})`);
       return;
     }
-    const said = (printed.stderr || printed.stdout).trim().split("\n")[0] || `launchctl exited ${printed.status}`;
+    const said = (printed.stderr || printed.stdout).trim().split("\n", 1)[0] || `launchctl exited ${printed.status}`;
     throw new StepFailed(`user ${this.deps.user} (uid ${this.deps.uid}) has no gui domain ${this.gui}: ${said}; no registration was run`);
   }
 
   private cleanStart(): void {
     this.deps.writeFile(this.hostFile, "{}\n");
     const booted = this.launchctl("bootout", this.target);
-    if (booted.status !== 0 && !NOT_LOADED.includes(booted.status)) {
+    if (booted.status !== 0 && !NOT_LOADED.has(booted.status)) {
       throw new StepFailed(`clean start: launchctl bootout ${this.target} exited ${booted.status}: ${(booted.stderr || booted.stdout).trim()}`);
     }
     if (!this.waitUnloaded()) throw new StepFailed(`clean start: ${LABEL} is still loaded in ${this.gui} after a bootout, so a first registration cannot be told from a repeat`);
@@ -274,20 +274,20 @@ class LaunchdCheck {
     this.deps.say(`${SAY_PREFIX}${line}`);
   }
 
-  private launchctl(...args: string[]): RunResult {
-    return this.deps.run("launchctl", args);
+  private launchctl(...arguments_: string[]): RunResult {
+    return this.deps.run("launchctl", arguments_);
   }
 }
 
-function realDeps(root: string, tempDir: string): CheckDeps {
+function realDependencies(root: string, tempDir: string): CheckDependencies {
   return {
     run: runForReal, node: process.execPath, uid: userInfo().uid, user: userInfo().username, home: homedir(), root, tempDir,
     copyTree: copyTreeForReal, readFile: readFileForReal, writeFile: writeFileForReal, say: (line) => console.log(line), pause: pauseForReal,
   };
 }
 
-function runForReal(file: string, args: readonly string[], env: Readonly<Record<string, string>> = {}): RunResult {
-  const result = spawnSync(file, [...args], { encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES, env: { ...process.env, ...env } });
+function runForReal(file: string, arguments_: readonly string[], environment: Readonly<Record<string, string>> = {}): RunResult {
+  const result = spawnSync(file, [...arguments_], { encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES, env: { ...process.env, ...environment } });
   if (result.error !== undefined) return { status: LAUNCHCTL_UNAVAILABLE, stdout: "", stderr: result.error.message };
   return { status: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
 }

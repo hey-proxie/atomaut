@@ -362,13 +362,8 @@ export function copyQueue(from: string, to: string): void {
 
 /** Opens `shot` in a headless browser: the paired cookie, the size as the viewport, the section drawn, and the screenshot at that size. */
 export async function shootWithPlaywright(shot: Shot): Promise<void> {
-  const browser = await chromium.launch({ headless: true });
-  // eslint-disable-next-line unicorn/prefer-dispose -- a Browser is not disposable, so the close in this finally is what ends it, whether the shot worked or not
-  try {
-    await shootInBrowser(browser, shot);
-  } finally {
-    await browser.close();
-  }
+  await using browser = await chromium.launch({ headless: true });
+  await shootInBrowser(browser, shot);
 }
 
 async function shootInBrowser(browser: Browser, shot: Shot): Promise<void> {

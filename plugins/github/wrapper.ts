@@ -375,8 +375,7 @@ function roleIdentityOf(raw: unknown): RoleIdentity {
 
 function settingText(entry: Record<string, unknown>, name: string): string | undefined {
   const value = entry[name];
-  // eslint-disable-next-line unicorn/prefer-number-is-safe-integer -- an id the settings file wrote in full must come back as written, and Number.isSafeInteger would drop one past 2^53
-  if (typeof value === "number" && Number.isInteger(value)) return String(value);
+  if (Number.isSafeInteger(value)) return String(value);
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 

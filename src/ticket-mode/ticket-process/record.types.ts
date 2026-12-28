@@ -14,7 +14,10 @@ export type ProcessSpec = Readonly<{
 }>;
 
 /** How a process is: the first three while it lives, the others once it has ended. */
-export type ProcessStatus = "starting" | "running" | "retrying" | "stopped" | "ended" | "failed" | "limit";
+export type ProcessStatus = LiveStatus | "stopped" | "ended" | "failed" | "limit";
+
+/** The statuses a process has while it lives. */
+export type LiveStatus = "starting" | "running" | "retrying";
 
 /** Its state now. `begun` is when its unit was last started, and tells one start of a name from the next. `detail` says why, and is empty when there is nothing to say. */
 export type ProcessState = Readonly<{ status: ProcessStatus; begun: number; at: number; failures: number; detail: string }>;

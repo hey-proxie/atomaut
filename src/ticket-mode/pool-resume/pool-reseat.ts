@@ -37,8 +37,8 @@ export function reseatRuns(context: PoolContext): Promise<void> | null {
 }
 
 async function startAgainOneByOne(context: PoolContext): Promise<void> {
-  // eslint-disable-next-line unicorn/no-useless-spread -- the loop deletes each entry it reads, so it must iterate a copy of the map
-  for (const [name, { key, note }] of [...context.reseating]) {
+  const askedSoFar = [...context.reseating];
+  for (const [name, { key, note }] of askedSoFar) {
     context.reseating.delete(name);
     await reseatQueued(context, key, note);
   }

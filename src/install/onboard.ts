@@ -8,6 +8,7 @@ import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts
 import { chromiumProblems, hasMissingLibraries, PLAYWRIGHT_CLI } from "./programs/chromium.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update/update-safety.ts";
 import { defaultServiceDependencies, updateChannelPath } from "./service.ts";
+import type { UpdateChannel } from "./service.ts";
 import { hostFilePath, hostPointerPath } from "./paths.ts";
 import type { Check } from "./doctor/rows/check-row.types.ts";
 import { report } from "./doctor/report.ts";
@@ -59,11 +60,14 @@ export async function onboardFromCommandLine(): Promise<void> {
   await onboard(options, machineDependencies(homedir(), services));
 }
 
+const UPDATE_CHANNELS: ReadonlySet<string> = new Set<UpdateChannel>(["release", "main"]);
+
+const isUpdateChannel = (channel: string): channel is UpdateChannel => UPDATE_CHANNELS.has(channel);
+
 function commandOptions(arguments_: string[]): OnboardOptions {
   const { values } = parseArgs({ args: arguments_, strict: true, options: FLAGS });
   const channel = values["update-channel"];
-  // eslint-disable-next-line unicorn/prefer-includes-over-repeated-comparisons -- the comparisons narrow channel to UpdateChannel, which the return below needs; includes() would not
-  if (channel !== undefined && channel !== "release" && channel !== "main") throw new OnboardRefusal(`--update-channel ${channel} is not release or main`);
+  if (channel !== undefined && !isUpdateChannel(channel)) throw new OnboardRefusal(`--update-channel ${channel} is not release or main`);
   return {
     repos: values.repo, keychain: values["linear-keychain"], keyFile: values["linear-key-file"], profile: values.profile, start: !values["no-start"],
     terminal: !values["no-terminal"], autoUpdate: !values["no-auto-update"], updateChannel: channel, verbose: values.verbose,

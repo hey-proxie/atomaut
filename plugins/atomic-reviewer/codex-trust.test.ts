@@ -8,11 +8,11 @@ import { parse as parseToml } from "smol-toml";
  * A parse as plain data: `smol-toml`'s tables have no prototype, which `deepEqual` tells apart from an object literal.
  * @param text the TOML text to parse
  */
-// eslint-disable-next-line unicorn/prefer-structured-clone -- structuredClone would keep the dates of a TOML file as dates, where this plain copy turns them into text the tests compare
-const parse = (text: string): any => JSON.parse(JSON.stringify(parseToml(text)));
+const parse = (text: string): any => readBackFromJson(parseToml(text));
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import type { AlphaConfigText } from "./codex-trust.types.ts";
 import { codexConfigFile, ensureTrusted, readTrustConfig, untrustedHostRepositories } from "./codex-trust.ts";
+import { readBackFromJson } from "../../src/lib/values/read-back-from-json.test.support.ts";
 
 /** A machine: a CODEX_HOME, and two clones the host file names. */
 function machine() {

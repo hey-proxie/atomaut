@@ -48,7 +48,7 @@ const BODY = "Acceptance: node -e \"process.exit(0)\"\n\nCloses: none — a test
 function open(files: string[]) {
   const sent: string[][] = [];
   const error: string[] = [];
-  const code = main(["create", "--head", "agent/x", "--body-file", "body.md", "--body", BODY], {
+  const code = main({ argv: ["create", "--head", "agent/x", "--body-file", "body.md", "--body", BODY], dependencies: {
     run: (arguments_: string[]) => { sent.push(arguments_); },
     git: (arguments_: string[]) => (arguments_[0] === "diff" ? (arguments_.includes("--diff-filter=A") ? ACCEPTANCE_FILE : files.join("\0")) : (arguments_.includes("--abbrev-ref") ? "agent/x" : "abc123")),
     readFile: () => BODY,
@@ -58,7 +58,7 @@ function open(files: string[]) {
     owner: () => "ceo",
     out: () => {},
     err: (line: string) => { error.push(line); },
-  } as any);
+  } as any });
   return { code, sent, err: error.join("") };
 }
 

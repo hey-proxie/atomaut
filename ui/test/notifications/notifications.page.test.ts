@@ -197,8 +197,7 @@ async function tabOntoPanelControl(page: Page): Promise<string | null> {
     const element = document.activeElement as HTMLElement;
     const isInside = element.closest("[role=dialog]") !== null;
     const style = getComputedStyle(element);
-    // eslint-disable-next-line unicorn/prefer-number-coercion -- the width is read as "2px", which Number() takes for NaN, so parseFloat keeps the number
-    return { isInside, name: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "", ring: style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0 };
+    return { isInside, name: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "", ring: style.outlineStyle !== "none" && Number(style.outlineWidth.replace("px", "")) > 0 };
   });
   if (!state.isInside) return null;
   expect(state.name).not.toBe("");

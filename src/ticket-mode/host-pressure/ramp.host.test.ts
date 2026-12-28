@@ -178,13 +178,8 @@ function controller(context: TestContext, sliceDirectory: string) {
 
 /** What the jobserver at `stateDirectory` answers a request for one job while the host is as it is. */
 async function askForOneJob(stateDirectory: string) {
-  const client = await connectJobserver(jobserverSocket(stateDirectory));
-  // eslint-disable-next-line unicorn/prefer-dispose -- the client ends with close(), not a dispose method, and that close must run whatever the acquire does
-  try {
-    return await client.acquire({ pid: process.pid, name: "ramp", jobs: 1, memoryBytes: 1 }, () => {});
-  } finally {
-    client.close();
-  }
+  using client = await connectJobserver(jobserverSocket(stateDirectory));
+  return await client.acquire({ pid: process.pid, name: "ramp", jobs: 1, memoryBytes: 1 }, () => {});
 }
 
 /** The test's own safety net, not the board's behaviour: end the `runs` of `slice`, saying so to `context`, when memory is all but gone or the ramp has run too long. Returns what stops the watch. */

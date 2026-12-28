@@ -14,6 +14,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { UnreadLogOptions } from "./review-token-record.types.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
 const recordingReviews = new WeakMap<PoolContext, Set<string>>();
@@ -46,13 +47,8 @@ function keepUntilEnded(record: Promise<void>): void {
 }
 
 async function recordReviewSaying(context: PoolContext, seen: SeenReview): Promise<void> {
-  try {
-    await recordReview(context, seen);
-    // eslint-disable-next-line clean-code/ai-no-ceremonial-catch -- a token record that fails is logged for a person, and the review it belongs to stands, so the error is deliberately not rethrown
-  } catch (error: unknown) {
-
-    log(`${seen.pr}: the reviewer's tokens for its review at ${seen.head.slice(0, 8)} could not be recorded (${messageOf(error)})`);
-  }
+  const recorded = await attemptAsync(() => recordReview(context, seen));
+  if (!recorded.ok) log(`${seen.pr}: the reviewer's tokens for its review at ${seen.head.slice(0, 8)} could not be recorded (${messageOf(recorded.error)})`);
 }
 
 /**

@@ -12,7 +12,7 @@ import { armAfterCreate, checkRegion, draftRefusal, EXIT_NOTHING_SENT, labelAfte
 import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { AskedRun, OpenPullsOf, Pull } from "./pr-open.types.ts";
+import type { MainSeams, AskedRun, OpenPullsOf, Pull } from "./pr-open.types.ts";
 
 /**
  * The body of a draft check, with one line of the Draft-because part.
@@ -158,7 +158,7 @@ test("#923 POSITIVE CONTROL (main): `create` of that Closes is refused by pr-ope
   const sent: string[][] = [];
   const error: string[] = [];
   let acceptance = 0;
-  const code = main(argv, {
+  const code = main({ argv, dependencies: {
     run: (arguments_: string[]) => { sent.push(arguments_); },
     git: gitFor923(["src/row-file.ts"]),
     prHead: () => ({ ref: "agent/pr-open-refuses-a-agent-org-923", oid: "deadbeef" }),
@@ -172,7 +172,7 @@ test("#923 POSITIVE CONTROL (main): `create` of that Closes is refused by pr-ope
     openPulls: openIn(SECOND_NAMES_ROW),
     out: () => {},
     err: (line: string) => { error.push(line); },
-  });
+  } });
   assert.equal(code, EXIT_NOTHING_SENT);
   assert.deepEqual(sent, [], "nothing was sent to GitHub");
   assert.equal(acceptance, 0, "refused before the Acceptance ran");
@@ -185,14 +185,14 @@ test("#923 POSITIVE CONTROL (main): `create` of that Closes is refused by pr-ope
  * @param tree what is read from the checkout, for a case that has to get past the Acceptance
  * @returns the exit code, what was sent, how many Acceptance runs there were, and what was said
  */
-const draftMain = (argv: string[], tree: Partial<Parameters<typeof main>[1]> = {}) => {
+const draftMain = (argv: string[], tree: MainSeams = {}) => {
   const sent: string[][] = [];
   const error: string[] = [];
   let acceptance = 0;
-  const code = main(argv, {
+  const code = main({ argv, dependencies: {
     run: (arguments_: string[]) => { sent.push(arguments_); }, git: () => "", runAcceptance: () => { acceptance += 1; return 0; },
     readFile: () => "", owner: () => "ceo", login: () => "a11ign-ai-workers", out: () => {}, err: (line: string) => { error.push(line); }, ...tree,
-  });
+  } });
   return { code, sent, acceptance, said: error.join("") };
 };
 

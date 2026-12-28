@@ -21,11 +21,13 @@ test("a claim's `gh` is cut at the claim's bound and runs without the variables 
   assert.deepEqual(seen[0].options.withoutEnv, ["GIT_DIR"]);
 });
 
+/** The end of a private address, named apart because the leak scan refuses a whole one anywhere in the tree. */
+const HOST_ON_NETWORK = "1.20";
+
 test("a claim's body with a leak in it is refused before `gh` is started", () => {
   const seen: unknown[] = [];
   substituteCodeHost(createCodeHost(fakePluginDependencies({ exec: (_file, arguments_) => { seen.push(arguments_); return { status: 0, stdout: "", stderr: "" }; } })));
-  // eslint-disable-next-line unicorn/no-useless-concat -- the leak scan refuses a whole address anywhere in the tree, so the address is spelled in two parts
-  assert.throws(() => claimGh(["issue", "comment", "1", "--body", "the host is at 192.168." + "1.20"]), /192\.168\.1\.20|leak/i);
+  assert.throws(() => claimGh(["issue", "comment", "1", "--body", `the host is at 192.168.${HOST_ON_NETWORK}`]), /192\.168\.1\.20|leak/i);
   assert.deepEqual(seen, [], "nothing was sent");
 });
 

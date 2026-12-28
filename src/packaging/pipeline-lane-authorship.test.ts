@@ -226,8 +226,8 @@ function drivePrOpen(files: string[], login: LoginReader) {
     if (arguments_[0] === "rev-parse" && arguments_[1] === "--abbrev-ref") return "agent/x";
     return "abc123";
   };
-  const code = main(["create", ...ARGS], { git, login, lanes: LANES, run: (a) => { sent.push(a); },
-    runAcceptance: () => 0, runMutation: () => 0, owner: () => null, out: () => {}, err: (line) => { error.push(line); } });
+  const code = main({ argv: ["create", ...ARGS], dependencies: { git, login, lanes: LANES, run: (a) => { sent.push(a); },
+    runAcceptance: () => 0, runMutation: () => 0, owner: () => null, out: () => {}, err: (line) => { error.push(line); } } });
   return { code, sent, said: error.join("") };
 }
 

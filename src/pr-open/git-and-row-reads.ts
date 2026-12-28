@@ -19,13 +19,16 @@ const EXEC_FILE_BUFFER = 1024 * 1024;
 const readerRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER });
 /** The same for a read whose stderr was piped (`stdio` named): it is kept to the failure. */
 const quietRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, echo: false });
+/** HEY-540: turns the `gh` wrapper's read cache off, for a head compared with this tree. A push moves a head and is not a `gh` call, so it drops no cached entry. */
+const UNCACHED = { A11Y_GH_READ_CACHE: "off" };
 
 /**
  * PR N's head, over REST (`gh api`, the core pool) rather than `gh pr view --json` (GraphQL, the pool that runs out).
  * @param repository the repository the pull request is in
  * @param number the pull request's number
  */
-export const defaultPrHead = (repository: string, number: string): PrHead | null => rows().pullHeadForOpening({ repo: repository, number, run: readerRun() });
+export const defaultPrHead = (repository: string, number: string): PrHead | null =>
+  rows().pullHeadForOpening({ repo: repository, number, run: rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, env: UNCACHED }) });
 
 /**
  * Row N's body, over REST like `defaultPrHead` (the core pool, not the GraphQL one that runs out), as the caller. It is
@@ -62,7 +65,8 @@ export const defaultGit = (commandArguments: string[]) =>
  * @param repository the repository to ask
  * @param branch the branch name
  */
-export const defaultBranchHead = (repository: string, branch: string): string | null => rows().branchHeadForOpening({ repo: repository, branch, run: quietRun() });
+export const defaultBranchHead = (repository: string, branch: string): string | null =>
+  rows().branchHeadForOpening({ repo: repository, branch, run: rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, echo: false, env: UNCACHED }) });
 
 /** The login `gh` will author the pull request as -- `gh pr create` runs under the same account (or App) and `GH_CONFIG_DIR`. */
 export const defaultLogin = () => loginThrough((commandArguments) => quietRun()(commandArguments), process.env.ATOMAUT_GH_ROLE);

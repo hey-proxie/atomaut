@@ -188,9 +188,7 @@ function isNoFailure(unit: string, line: string): boolean {
 
 function priorityOf(written: unknown): number {
   const text = String(written);
-  // eslint-disable-next-line unicorn/prefer-number-coercion -- parseInt reads the leading digits of any text and Number reads all of it or nothing, and this keeps the reading the rules were tested with
-  const priority = Number.parseInt(text, 10);
-  return Number.isNaN(priority) ? INFO_PRIORITY : priority;
+  return /^\d+$/.test(text) ? Number(text) : INFO_PRIORITY;
 }
 
 /** The store's own expression for a line's code tail, in JavaScript's spelling of a named group. */

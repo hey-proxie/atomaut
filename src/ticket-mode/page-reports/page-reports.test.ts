@@ -8,6 +8,7 @@ import { EMPTY_REPORTS, pageReportOf, pageReportsFileOf, PAGE_NAMES, withReport 
 import type { PageReport, PageReportsFile } from "./page-reports.types.ts";
 import { pageReportsPath, readPageReports, savePageReport } from "./page-reports-file.ts";
 import type { UpdatesFile } from "./page-reports.types.ts";
+import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
 
 const report = (over: Partial<PageReport> = {}): PageReport => ({
   id: "r1", connection: "local", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1_000, slowAt: null, backAt: 2_000, ...over,
@@ -131,8 +132,7 @@ test("HEY-22: eleven pages of one update leave the newest ten", () => {
 
 test("HEY-22: a file is read back only when every report in it is one", () => {
   const file = withReport(EMPTY_REPORTS, report());
-  // eslint-disable-next-line unicorn/prefer-structured-clone -- structuredClone would keep undefined fields that JSON drops
-  const stored = JSON.parse(JSON.stringify(file));
+  const stored = readBackFromJson(file);
   assert.deepEqual(pageReportsFileOf(stored), file);
   const withExtraKey = { updates: [{ from: "v0.1.0", to: "v0.2.0", pages: [{ ...report(), ticket: "x" }] }] };
   assert.match(String(pageReportsFileOf(withExtraKey)), /^update 1: .*no other key/);

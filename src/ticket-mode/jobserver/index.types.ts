@@ -77,6 +77,8 @@ export type JobserverClient = Readonly<{
   /** Resolves when the connection has closed, from either end. */
   closed: Promise<void>;
   close: () => void;
+  /** Closes the connection as the block that took it with `using` ends. */
+  [Symbol.dispose]: () => void;
 }>;
 
 /** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). `capsApart` says its client caps by `allowedBytes`, so it may be booked at less (HEY-446). `command` is what the command is, whatever it is named (`command-key.ts`, HEY-467). `wide` may start more workers than it is given cores (HEY-528). */

@@ -15,6 +15,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { outsideText } from "./outside-file.ts";
 import { queueOf, withFields } from "./queue-fixture.ts";
 import { readQueueAt } from "./read.ts";
+import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
 
 const MAX = 3;
 
@@ -228,8 +229,7 @@ for (const [what, change] of SAVED_BY_OLDER) {
     assert.deepEqual(open().queue, QUEUE);
     assert.match(said.join("\n"), /no `atomaut ticket:queue-export` before it/);
     const aside = readdirSync(directory).find((name) => name.includes("older-release"));
-    // eslint-disable-next-line unicorn/prefer-structured-clone -- structuredClone would keep undefined fields that the file does not hold
-    assert.deepEqual(loadQueue(join(directory, aside!), MAX), JSON.parse(JSON.stringify(saved)));
+    assert.deepEqual(loadQueue(join(directory, aside!), MAX), readBackFromJson(saved));
   });
 }
 
