@@ -21,7 +21,7 @@ function watched(from: number, to: number, holdingAt: HoldingsAt = () => []): Sp
   return record;
 }
 
-const rowsOf = (record: SpanRecord): Check[] => spanRows([{ check: CHECK!, read: { kind: "read", record } }], NOW);
+const rowsOf = (record: SpanRecord): Check[] => spanRows([{ check: CHECK, read: { kind: "read", record } }], NOW);
 const named = (rows: readonly Check[], name: string): Check | undefined => rows.find((row) => row.name === name);
 
 test("HEY-48: seven covered days with the longest span at 22 minutes pass, and the row prints the count and the longest", () => {
@@ -75,11 +75,11 @@ test("HEY-48: an incident from before the record began is not in it, and the rec
 });
 
 test("HEY-48: no file yet, and a file that cannot be read, name no check row and say so", () => {
-  const none = spanRows([{ check: CHECK!, read: { kind: "none" } }], NOW);
+  const none = spanRows([{ check: CHECK, read: { kind: "none" } }], NOW);
   assert.deepEqual(none.map(({ name, detail }) => [name, detail]), [["A11-347 record", "not recorded yet: the record begins at the release that keeps it"]]);
-  const bad = spanRows([{ check: CHECK!, read: { kind: "unreadable", path: "/s/tickets/no-run-spans.json", why: "Unexpected token" } }], NOW);
+  const bad = spanRows([{ check: CHECK, read: { kind: "unreadable", path: "/s/tickets/no-run-spans.json", why: "Unexpected token" } }], NOW);
   assert.deepEqual([bad[0]?.name, bad[0]?.warning], ["A11-347 record", true]);
-  assert.match(bad[0]!.detail, /\/s\/tickets\/no-run-spans\.json cannot be read \(Unexpected token\)/);
+  assert.match(bad[0].detail, /\/s\/tickets\/no-run-spans\.json cannot be read \(Unexpected token\)/);
 });
 
 test("HEY-48: the verdict is read from the state folder the host file names, with no board key and no port", () => {

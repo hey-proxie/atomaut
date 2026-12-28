@@ -200,8 +200,8 @@ test("HEY-249: an ingest put off runs nothing, exits clean and raises no inciden
   const late = await at(NOW + PUT_OFF_GRACE_MS, "put off");
   assert.equal(late.failed, null);
   const since = `The ingest has been put off since ${new Date(NOW).toISOString()}: waits for memory: the host is full.`;
-  assert.ok(sent.comment.length === 1 && sent.comment[0]!.includes(since), sent.comment[0]);
-  assert.ok(sent.order.length === 1 && sent.order[0]!.includes(since), sent.order[0]);
+  assert.ok(sent.comment.length === 1 && sent.comment[0].includes(since), sent.comment[0]);
+  assert.ok(sent.order.length === 1 && sent.order[0].includes(since), sent.order[0]);
 });
 
 test("HEY-249: a run that ingests clears the deferral, gives its lease back, and says when the kernel killed it", async () => {

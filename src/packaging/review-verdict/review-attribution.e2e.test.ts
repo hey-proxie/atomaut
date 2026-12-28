@@ -117,11 +117,11 @@ test("#2127: the door posts the review AND a `review/<session>` status pointing 
   assert.ok(calls.some((c) => c.startsWith("pr review 2105 ")), `no review posted: ${calls.join(" | ")}`);
   const status = calls.find((c) => c.includes("statuses/"));
   assert.ok(status, `no attribution status written: ${calls.join(" | ")}`);
-  assert.match(status!, /statuses\/e1b8b7bc0000000000000000000000000000abcd/);
-  assert.ok(status!.includes(`context=${attributionContext("reviewer")}`), status!);
-  assert.ok(status!.includes("target_url=https://github.com/a11ign/a11ign/pull/2105#pullrequestreview-5290399999"),
-    status!);
-  assert.ok(status!.includes("state=success"),
+  assert.match(status, /statuses\/e1b8b7bc0000000000000000000000000000abcd/);
+  assert.ok(status.includes(`context=${attributionContext("reviewer")}`), status);
+  assert.ok(status.includes("target_url=https://github.com/a11ign/a11ign/pull/2105#pullrequestreview-5290399999"),
+    status);
+  assert.ok(status.includes("state=success"),
     "ALWAYS success: this records who reviewed, never whether the review passed");
 });
 
@@ -183,7 +183,7 @@ test("#2528 (1): unset, run in `reviews/reviewer-<n>` for THIS pull request -> a
   assert.equal(result.status, 0, result.stderr);
   const status = statusOf(calls);
   assert.ok(status, `no attribution status written: ${calls.join(" | ")}`);
-  assert.ok(status!.includes(`context=${attributionContext("reviewer-2105")}`), status!);
+  assert.ok(status.includes(`context=${attributionContext("reviewer-2105")}`), status);
   assert.match(result.stderr, /derived `reviewer-2105` from the checkout/);
   assert.doesNotMatch(result.stderr, /UNATTRIBUTED/);
 });
@@ -236,8 +236,8 @@ test("#2127: the read-back takes the LAST review, not the first -- a pull reques
   assert.equal(result.status, 0, result.stderr);
   const status = calls.find((c) => c.includes("statuses/"));
   assert.ok(status, `no attribution status written: ${calls.join(" | ")}`);
-  assert.match(status!, /statuses\/e1b8b7bc0000000000000000000000000000abcd/);
-  assert.ok(!status!.includes("deadbeef"), "it attributed the older review's commit");
+  assert.match(status, /statuses\/e1b8b7bc0000000000000000000000000000abcd/);
+  assert.ok(!status.includes("deadbeef"), "it attributed the older review's commit");
 });
 
 test("#2127: a failed status write is reported and still does not fail the verdict", () => {

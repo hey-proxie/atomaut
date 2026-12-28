@@ -17,7 +17,7 @@ const REVIEWED = "c".repeat(40);
  * The test paths a row's body names with its `Tests-first:` line. This copy of the guard's parser serves these tests; core owns the real one.
  * @param rowBody the row's body text
  */
-const pathsOf = (rowBody: string): string[] => rowBody.matchAll(/Tests-first:\s*(\S+)/g).map((found) => found[1]!).toArray();
+const pathsOf = (rowBody: string): string[] => rowBody.matchAll(/Tests-first:\s*(\S+)/g).map((found) => found[1]).toArray();
 const isApproval = (reviewBody: string): boolean => /Tests-first:\s*changes?\s+approved/i.test(reviewBody);
 
 const PR = { repo: "a11ign/agent-org", number: 7, head: HEAD, author: "worker-5109", rows: [{ repo: "a11ign/agent-org", number: 5109 }], pathsOf, isApproval };

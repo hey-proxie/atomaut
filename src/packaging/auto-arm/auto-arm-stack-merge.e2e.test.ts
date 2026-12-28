@@ -124,7 +124,7 @@ const putCalls = (calls: string[]) => calls.filter((c) => c.includes("-X PUT"));
 const onlyPost = (out: Outcome): string => {
   const posts = out.calls.filter((c) => c.includes("-X POST"));
   assert.equal(posts.length, 1, `exactly one comment is posted:\n${out.calls.join("\n")}`);
-  return posts[0]!;
+  return posts[0];
 };
 
 const writes = (calls: string[]) => calls.filter((c) => /-X (PUT|POST|PATCH)|pr merge|pr ready/.test(c));
@@ -137,10 +137,10 @@ test("a stacked, approved pull request with green checks is merged through the s
   assert.equal(out.status, 0, out.out);
   const puts = putCalls(out.calls);
   assert.equal(puts.length, 1, `exactly one stack merge request:\n${out.calls.join("\n")}`);
-  assert.match(puts[0]!, new RegExp(`${MERGE_ASYNC} .*-f sha=${HEAD}`), "it names this pull request and pins the head it read");
-  assert.match(puts[0]!, /-f merge_action=default/);
-  assert.doesNotMatch(puts[0]!, /merge_method/, "a queued stack merge names no merge method: GitHub refuses custom merge params through a merge queue (#2048)");
-  assert.match(puts[0]!, /X-GitHub-Api-Version: 2026-03-10/);
+  assert.match(puts[0], new RegExp(`${MERGE_ASYNC} .*-f sha=${HEAD}`), "it names this pull request and pins the head it read");
+  assert.match(puts[0], /-f merge_action=default/);
+  assert.doesNotMatch(puts[0], /merge_method/, "a queued stack merge names no merge method: GitHub refuses custom merge params through a merge queue (#2048)");
+  assert.match(puts[0], /X-GitHub-Api-Version: 2026-03-10/);
   assert.ok(out.calls.every((c) => !c.startsWith("pr merge")), "a stacked pull request is never given to auto-merge");
   assert.ok(out.calls.every((c) => !/pulls\/(?!311\b)\d+/.test(c)), `no call names another pull request, so the members above are untouched:\n${out.calls.join("\n")}`);
   assert.ok(out.calls.every((c) => !c.includes("/comments")), "an accepted merge leaves no comment");
@@ -183,9 +183,9 @@ test("a refusal with a comment of ours already there edits it in place, so the p
   assert.ok(out.calls.every((c) => !c.includes("-X POST")), "nothing new is posted");
   const patches = out.calls.filter((c) => c.includes("-X PATCH"));
   assert.equal(patches.length, 1);
-  assert.match(patches[0]!, new RegExp(`repos/${REPOSITORY}/issues/comments/42 `));
-  assert.match(patches[0]!, new RegExp(`head=${HEAD} -->`));
-  assert.match(patches[0]!, /still no/);
+  assert.match(patches[0], new RegExp(`repos/${REPOSITORY}/issues/comments/42 `));
+  assert.match(patches[0], new RegExp(`head=${HEAD} -->`));
+  assert.match(patches[0], /still no/);
 });
 
 test("a 4xx answer to the PUT is a refusal too, and the comment carries the error body's message", { skip: NEEDS_JQ }, () => {
@@ -240,7 +240,7 @@ test("#2048: a stack that cannot be unstacked is a refusal: one comment naming b
   assert.equal(out.status, 0, out.out);
   const comments = out.calls.filter((c) => c.includes("-X POST") && c.includes("/comments"));
   assert.equal(comments.length, 1, out.calls.join("\n"));
-  assert.match(comments[0]!, /Enqueuer is not authorized to merge; and stack 1874 could not be unstacked/);
+  assert.match(comments[0], /Enqueuer is not authorized to merge; and stack 1874 could not be unstacked/);
   assert.ok(out.calls.every((c) => !c.startsWith("pr merge")), "nothing is armed");
 });
 
@@ -250,7 +250,7 @@ test("#2048: auto-merge failing after the unstack stacks the members above again
   const restack = out.calls.findIndex((c) => c.includes("-X POST") && c.endsWith(`${STACKS} -F pull_requests[]=312 -F pull_requests[]=313`));
   const comment = out.calls.findIndex((c) => c.includes("-X POST") && c.includes("/comments"));
   assert.ok(restack !== -1 && comment > restack, out.calls.join("\n"));
-  assert.match(out.calls[comment]!, /could not be armed/);
+  assert.match(out.calls[comment], /could not be armed/);
 });
 
 test("#2048: any other refusal is still shown, and nothing is unstacked", { skip: NEEDS_JQ }, () => {
@@ -262,7 +262,7 @@ test("#2048: any other refusal is still shown, and nothing is unstacked", { skip
 test("#2057: a pull request whose base the board moved to main is armed: `relay` runs on `edited`, and only for an edit that changed the base", () => {
   const workflow = parseYaml(readFileSync(WORKFLOW, "utf8")) as RelayWorkflow;
   assert.ok(workflow.on.pull_request.types.includes("edited"), "a retarget is an `edited` event");
-  const condition = workflow.jobs.relay!.if ?? "";
+  const condition = workflow.jobs.relay.if ?? "";
   assert.match(condition, /github\.event\.action != 'edited' \|\| github\.event\.changes\.base != null/, "a title or body edit arms nothing new");
 });
 

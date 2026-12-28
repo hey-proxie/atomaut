@@ -84,7 +84,7 @@ function memoryBaseRefusal(base: string): string | null {
     ensureMemoryBase(base);
     return null;
   } catch (error) {
-    return Error.isError(error) ? error.message.split("\n", 1)[0]! : String(error);
+    return Error.isError(error) ? error.message.split("\n", 1)[0] : String(error);
   }
 }
 
@@ -97,6 +97,6 @@ export function makeRunTemporary(base: string, directory: string): string | null
     mkdirSync(requirePrivate(directory, base), { recursive: true });
     return null;
   } catch (error) {
-    return Error.isError(error) ? error.message.split("\n", 1)[0]! : String(error);
+    return Error.isError(error) ? error.message.split("\n", 1)[0] : String(error);
   }
 }

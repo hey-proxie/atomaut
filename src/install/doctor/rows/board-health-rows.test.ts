@@ -86,7 +86,7 @@ test("HEY-30: doctor reads its page draws row from the reports in the state dire
 test("A11-363: doctor says one ok row when the board's figures are under their limits and the watchdog has restarted nothing", async () => {
   const rows = await boardRows({ boardFigures: async () => FIGURES });
   assert.deepEqual(rows.map(([name, check]) => [name, check.ok, check.warning]), [["board health", true, undefined]]);
-  assert.match(rows[0]![1].detail, /loop p99 18 ms over the last minute and 40 ms over the last hour, and no call failure rate over 1%/);
+  assert.match(rows[0][1].detail, /loop p99 18 ms over the last minute and 40 ms over the last hour, and no call failure rate over 1%/);
 });
 
 test("A11-363: doctor warns for a loop p99 over 100 ms, call failures over 1%, and any watchdog restart in the last day, one row each, with the numbers", async () => {
@@ -113,7 +113,7 @@ test("A11-366: doctor lists each open reliability ticket with its current figure
   const watch = (key: string, state: "open" | "held") => ({ key, title: `Title ${key}`, url: null, spec, origin: "ticket" as const, state, reads: 0, reopens: 0 });
   const rows = Object.entries(await checksOf({ boardFigures: async () => ({ ...FIGURES, syncHolds: { lastHour: 14, holdMs: 100 } }), reliabilityWatches: () => [watch("A11-282", "open"), watch("A11-300", "held")] })).filter(([name]) => name.startsWith("reliability "));
   assert.deepEqual(rows.map(([name, check]) => [name, check.ok, check.warning]), [["reliability A11-282", true, true]], "the held ticket is not listed");
-  assert.match(rows[0]![1].detail, /synchronous holds under 10 an hour, for 1d; synchronous holds 14 an hour now; not closed yet/);
+  assert.match(rows[0][1].detail, /synchronous holds under 10 an hour, for 1d; synchronous holds 14 an hour now; not closed yet/);
   assert.deepEqual(Object.keys(await checksOf({ reliabilityWatches: () => null })).filter((name) => name.startsWith("reliability ")), [], "no record, no rows");
   let asks = 0;
   await diagnose(dependencies({ boardFigures: async () => { asks += 1; return FIGURES; }, reliabilityWatches: () => [watch("A11-282", "open")] }));

@@ -39,7 +39,7 @@ test("a loaded listener where no messaging is set is booted out and disabled, an
   const upkeep = keepListener(made.services);
   assert.deepEqual(made.changes().map((call) => call.split(" ", 2)[1]), ["bootout", "disable"]);
   assert.equal(upkeep.said.length, 1);
-  assert.match(upkeep.said[0]!, /^unloaded the listener service: no messaging is set in .*host\.json\./);
+  assert.match(upkeep.said[0], /^unloaded the listener service: no messaging is set in .*host\.json\./);
   assert.deepEqual(upkeep.failed, []);
 });
 
@@ -92,7 +92,7 @@ test("an update's upkeep reaches the listener step, and says what it unloaded", 
 test("an onboard run reaches the listener step after the services start, and not with --no-start", async () => {
   const reached = await reachedOn({ start: true });
   assert.equal(reached.length, 1);
-  assert.ok(reached[0]! > 0, "services had started");
+  assert.ok(reached[0] > 0, "services had started");
   assert.deepEqual(await reachedOn({ start: false }), []);
 });
 

@@ -197,7 +197,7 @@ test("A11-359: a plan's download is tried again as a query is, so a plan read in
     return new Response("# plan", { status: 200, headers: { "content-type": "text/markdown" } });
   }) as typeof globalThis.fetch;
   const ticket = { key: "NBF-1", description: `see ${link}` } as Ticket;
-  const files = await boardSource(fetch).download!(ticket, directory);
+  const files = await boardSource(fetch).download(ticket, directory);
   assert.equal(gets, 2);
   assert.deepEqual(files.map((file) => readFileSync(file, "utf8")), ["# plan"]);
 });

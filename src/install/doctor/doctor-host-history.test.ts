@@ -22,7 +22,7 @@ const rowsOf = (entries: readonly HistoryEntry[]) => hostHistoryRows(entries.map
 const onlyRow = (entries: readonly HistoryEntry[]) => {
   const rows = rowsOf(entries);
   assert.equal(rows.length, 1);
-  return rows[0]!;
+  return rows[0];
 };
 
 test("a finding in two consecutive entries fails the row, naming the unit and both times, with the later time as `at`", () => {
@@ -70,16 +70,16 @@ test("a failed reading between two DIVERGED entries does not break the streak", 
 
 test("an update that left no entry is a gap that fails the row, at the entry after it", () => {
   const [first, , third] = chain(CLEAR, CLEAR, CLEAR);
-  const row = onlyRow([first!, third!]);
-  assert.deepEqual([row.ok, row.at], [false, third!.at]);
+  const row = onlyRow([first, third]);
+  assert.deepEqual([row.ok, row.at], [false, third.at]);
   assert.equal(row.detail, "a move from v0.1.0 to v0.2.0 left no entry before the one at 2026-12-20 14:00Z");
 });
 
 /** That `rows` are the one warning row, saying `why`, which the board's window for "host-check history" cannot match, so it reads the source as missing. */
 function assertUnmeasured(rows: ReturnType<typeof rowsOf>, why: RegExp): void {
   assert.deepEqual(rows.map((row) => [row.name, row.ok, row.warning]), [["update readings", true, true]]);
-  assert.ok(!rows[0]!.name.includes("host-check history"));
-  assert.match(rows[0]!.detail, why);
+  assert.ok(!rows[0].name.includes("host-check history"));
+  assert.match(rows[0].detail, why);
 }
 
 test("a missing or empty file, and a week with no update, print only the warning row", () => {
@@ -104,7 +104,7 @@ test("a move that left no entry just before the week's first one fails the row t
 
 test("a gap among failed readings still fails the row", () => {
   const [first, , third] = chain(FAILED, FAILED, FAILED);
-  assert.equal(onlyRow([first!, third!]).ok, false);
+  assert.equal(onlyRow([first, third]).ok, false);
 });
 
 test("an entry older than 7 days is not read: a finding it shares with the first one of the week does not fail the row", () => {

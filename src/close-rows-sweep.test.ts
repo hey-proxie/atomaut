@@ -196,7 +196,7 @@ function sourceFiles(directory: URL): string[] {
 
 test("8. every path that closes a row from a merge calls fileVerifyRowsFor (the positive control: both known paths are found first)", () => {
   const roots = [new URL("./", import.meta.url), new URL("../plugins/", import.meta.url)];
-  const nameOf = (path: string): string => (path.startsWith(fileURLToPath(roots[1]!)) ? `plugins/${path.slice(fileURLToPath(roots[1]!).length)}` : path.slice(fileURLToPath(roots[0]!).length));
+  const nameOf = (path: string): string => (path.startsWith(fileURLToPath(roots[1])) ? `plugins/${path.slice(fileURLToPath(roots[1]).length)}` : path.slice(fileURLToPath(roots[0]).length));
   const closers = roots.flatMap((root) => sourceFiles(root)).filter((path) => CLOSES_A_ROW.test(readFileSync(path, "utf8")));
   const names = new Set(closers.map(nameOf));
   for (const known of ["close-rows-for-merged-pr.ts", "close-rows-sweep.ts"]) {

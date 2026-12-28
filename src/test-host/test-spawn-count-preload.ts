@@ -44,7 +44,7 @@ export function countSpawnsInto(path: string): void {
 function countSynchronous(state: State): void {
   const target = childProcess as unknown as Record<string, Start>;
   for (const name of ["spawnSync", "execFileSync", "execSync"]) {
-    target[name] = counting(target[name]!, ([file, argv]) => record(state, file, argv));
+    target[name] = counting(target[name], ([file, argv]) => record(state, file, argv));
   }
   syncBuiltinESMExports();
 }

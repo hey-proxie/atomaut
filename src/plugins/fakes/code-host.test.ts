@@ -358,7 +358,7 @@ test("without a pull request that names a key in the probe the listing of one is
   const { host, probe } = seeded();
   const ran = await ranChecks(host, { ...probe, named: undefined }, NAMING_CHECKS);
   assert.deepEqual(ran.skipped.map(({ check }) => check), [NAMING_CHECKS[1]]);
-  assert.match(ran.skipped[0]!.reason, /the probe names no pull request that names a key/);
+  assert.match(ran.skipped[0].reason, /the probe names no pull request that names a key/);
   assert.deepEqual(ran.passed, [NAMING_CHECKS[0]]);
 });
 
@@ -465,7 +465,7 @@ test("without a branch in the probe the read of a branch's runs is skipped with 
   const { host, probe } = seeded();
   const { passed, skipped } = await branchChecksOf(host, { ...probe, branchCi: undefined });
   assert.deepEqual([passed, skipped.map(({ check }) => check)], [[BRANCH_CI_CHECKS[0]], [BRANCH_CI_CHECKS[1], BRANCH_CI_CHECKS[2]]]);
-  assert.match(skipped[0]!.reason, /the probe names no branch with runs/);
+  assert.match(skipped[0].reason, /the probe names no branch with runs/);
 });
 
 test("a code host that reads a branch it cannot read as one that ran nothing, or runs in a shape the board cannot bill, fails each by name (contract 1.22)", async () => {

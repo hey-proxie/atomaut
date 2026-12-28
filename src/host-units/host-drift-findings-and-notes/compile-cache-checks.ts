@@ -79,7 +79,7 @@ export function compileCacheNotes({ zshenvPath = GLOBAL_ZSHENV, home = process.e
 /** The note on what `zshenvPath` exports, `exported`, for `home`: none for a default under the home's `.cache` that yields to the session's value. */
 function exportNotes(zshenvPath: string, exported: string | null, home: string): Finding[] {
   const yields = exported === null ? null : YIELDS_TO_THE_SESSION.exec(exported);
-  const value = yields ? yields[1]! : exported;
+  const value = yields ? yields[1] : exported;
   if (value === null) return [zshenvNote(zshenvPath, "it has no `export NODE_COMPILE_CACHE=` line")];
   if (!isUnderHomeCache(value, home)) return [zshenvNote(zshenvPath, `it exports \`NODE_COMPILE_CACHE=${value}\`, which is not under \`$HOME/.cache\``)];
   return yields ? [] : [replacesRunCacheNote(zshenvPath, value)];

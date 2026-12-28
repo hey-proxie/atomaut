@@ -29,7 +29,7 @@ export function specBlockRefusal(body: string): string | null {
   if (unterminated) return "REFUSING to file -- a ```spec fence is never closed, so its block cannot be read. Close it with a line of three backticks.";
   if (blocks.length === 0) return null;
   if (blocks.length > 1) return `REFUSING to file -- the body has ${blocks.length} \`spec\` fences; a build row carries ONE spec block. Merge them into one.`;
-  return specBlockVerdict(blocks[0]!);
+  return specBlockVerdict(blocks[0]);
 }
 
 function specBlockVerdict(source: string): string | null {
@@ -41,7 +41,7 @@ function specBlockVerdict(source: string): string | null {
 }
 
 function specProblemsRefusal(problems: string[]): string {
-  return `REFUSING to file -- the \`spec\` block fails at \`${problems[0]!.split(":", 1)[0]}\`: ${problems.join("; ")}. A build row's spec names \`files\`, \`tests\` (\`path\` and `
+  return `REFUSING to file -- the \`spec\` block fails at \`${problems[0].split(":", 1)[0]}\`: ${problems.join("; ")}. A build row's spec names \`files\`, \`tests\` (\`path\` and `
     + "`cases`, each with a `given`, `when` and `then` that asserts something), `run` and `out_of_scope`; a Haiku-tier engineer has less context than you have now.";
 }
 
@@ -73,10 +73,10 @@ const FENCE_OPENING = /^ {0,3}(`{3,})\s*([\w-]*)\s*$/;
 function nextFence(lines: string[], from: number): SpecFence | null {
   const start = lines.findIndex((line, index) => index >= from && FENCE_OPENING.test(line));
   if (start === -1) return null;
-  const [, ticks, info] = FENCE_OPENING.exec(lines[start]!)!;
-  const close = new RegExp(`^ {0,3}\`{${ticks!.length},}\\s*$`);
+  const [, ticks, info] = FENCE_OPENING.exec(lines[start])!;
+  const close = new RegExp(`^ {0,3}\`{${ticks.length},}\\s*$`);
   const end = lines.findIndex((line, index) => index > start && close.test(line));
-  return { start, info: info!, end: end === -1 ? lines.length : end };
+  return { start, info: info, end: end === -1 ? lines.length : end };
 }
 
 /**
@@ -95,7 +95,7 @@ function specFieldProblems(spec: SpecValue): string[] {
 }
 
 function filesProblems(problems: string[], root: SpecMap): void {
-  if (isFieldPresent(problems, "files", root.files)) stringsProblems(problems, "files", root.files!);
+  if (isFieldPresent(problems, "files", root.files)) stringsProblems(problems, "files", root.files);
 }
 
 function testsProblems(problems: string[], root: SpecMap): void {

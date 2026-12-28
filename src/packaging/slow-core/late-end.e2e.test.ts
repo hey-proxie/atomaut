@@ -15,7 +15,7 @@ const timers = (): number => process.getActiveResourcesInfo().filter((resource) 
 
 async function waitingChild(): Promise<WaitingChild> {
   const child = spawn(process.execPath, ["-e", PATCH_PROBE], { stdio: ["ignore", "pipe", "inherit"] });
-  const [said] = await once(child.stdout!, "data");
+  const [said] = await once(child.stdout, "data");
   return { child, said: String(said).trim() };
 }
 

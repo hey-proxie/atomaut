@@ -164,7 +164,7 @@ function settle(shared: SharedTrials, at: number, { attempt, outcome }: Settled)
 
 /** `attempt` as it goes on in `shared` after a run, or the outcome when its `verdict` settles the fault. A run of the change's own `files` that cannot be used settles nothing. */
 function onward(shared: SharedTrials, attempt: Attempt, { files, verdict }: BatchRun): Attempt | Outcome {
-  const isOfChanged = shared.changed?.has(files[0]!) === true;
+  const isOfChanged = shared.changed?.has(files[0]) === true;
   if (verdict.kind === "passed" || verdict.kind === "blind") return afterPassing(attempt, { files, isOfChanged }, verdict);
   return isOfChanged && verdict.kind === "unusable" ? { ...attempt, setAside: verdict.why } : settledBy(verdict, attempt);
 }
@@ -215,7 +215,7 @@ async function tryBatch(shared: SharedTrials, { job, fault }: Turn, files: reado
   const end = await shared.run({ job, files, fault, timeLimitMs, bail: unbroken.observed.failed.size === 0 });
   if (end.stopped === "time" && end.isCrowded === true) return { kind: "crowded" };
   if (end.stopped === "memory" || end.stopped === "time") return { kind: "limit", limit: end.stopped, limitMs: end.timeLimitMs ?? timeLimitMs };
-  if (end.stopped !== null) return { kind: "not-run", why: STOPPED[end.stopped]! };
+  if (end.stopped !== null) return { kind: "not-run", why: STOPPED[end.stopped] };
   return byExit(verdictOf(unbroken.observed, observedOf(end.report)), end);
 }
 

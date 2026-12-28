@@ -38,7 +38,7 @@ export function standInFront(): void {
   if (state().standing) return;
   state().standing = true;
   const target = childProcess as unknown as Record<string, Start>;
-  for (const name of ["spawnSync", "execFileSync", "execFile"]) target[name] = fronting(name, target[name]!);
+  for (const name of ["spawnSync", "execFileSync", "execFile"]) target[name] = fronting(name, target[name]);
   syncBuiltinESMExports();
 }
 
@@ -57,5 +57,5 @@ function isStarted(program: unknown): boolean {
 function promisedBy(original: object, answeringNow: AnsweringNow): object {
   if (!Reflect.has(original, promisify.custom)) return {};
   const custom = promisify.custom as symbol;
-  return { [custom]: (...commandArguments: unknown[]) => (answeringNow(commandArguments[0]) as unknown as Record<symbol, Start>)[custom]!(...commandArguments) };
+  return { [custom]: (...commandArguments: unknown[]) => (answeringNow(commandArguments[0]) as unknown as Record<symbol, Start>)[custom](...commandArguments) };
 }

@@ -40,7 +40,7 @@ test("#1306: whether a pull request merged is one REST read of `merged`, true on
 
 test("a candidate's facts are five reads in order: labels, author, body, head, and the head's check-run count; each text is trimmed", () => {
   const answers: Record<string, string> = { labels: JSON.stringify(["ready", "session:a"]), author: "worker-1\n", body: "Closes #5\n", headRefOid: "11aa53a\n" };
-  const { run, asked } = recording((arguments_: string[]) => (arguments_[0] === "api" ? "9\n" : answers[arguments_[arguments_.indexOf("--json") + 1]!]));
+  const { run, asked } = recording((arguments_: string[]) => (arguments_[0] === "api" ? "9\n" : answers[arguments_[arguments_.indexOf("--json") + 1]]));
   assert.deepEqual(readSweepFacts({ repo: REPO, number: "3460", run }), { labels: ["ready", "session:a"], author: "worker-1", prBody: "Closes #5", head: "11aa53a", checkRunCount: 9 });
   assert.deepEqual(asked, [
     ["pr", "view", "3460", "--repo", REPO, "--json", "labels", "-q", "[.labels[].name]"],

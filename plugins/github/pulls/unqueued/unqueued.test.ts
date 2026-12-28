@@ -13,7 +13,7 @@ const pull = ({ checks, hasNextPage }: CheckListPage) => ({
 
 const failedJobsOf = async (checks: Record<string, unknown>[], options?: CheckReadOptions) => {
   const read = await readApprovedUnqueued(["o/r"], async () => JSON.stringify({ data: { r0: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: [pull({ checks, hasNextPage: options?.hasNextPage ?? false })] } } } }));
-  return read![0]!.pulls![0]!.removal!.failedJobs;
+  return read![0].pulls![0].removal!.failedJobs;
 };
 
 test("HEY-396: repository names go to GraphQL as variables, never into the query", () => {
@@ -45,7 +45,7 @@ test("HEY-396 (b): the head a merge group built is its commit's second parent, a
 
 const pageOf = (count: number) => {
   const names = Array.from({ length: count }, (_, at) => `o/r${at}`);
-  return Number(/pullRequests\(states: OPEN, first: (\d+)/.exec(unqueuedArguments(names)[3]!)![1]);
+  return Number(/pullRequests\(states: OPEN, first: (\d+)/.exec(unqueuedArguments(names)[3])![1]);
 };
 
 test("HEY-396: however many repositories, one query stays under GitHub's node limit by reading fewer of each", () => {

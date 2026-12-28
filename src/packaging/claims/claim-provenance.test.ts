@@ -97,7 +97,7 @@ test("THE MUTATION: with the record gone the row is reported unattributable BY N
   ];
   const found = unattributableClosedRows(rows as never, { since: PROVENANCE_REQUIRED_FROM });
   assert.deepEqual(found.map((r) => r.number), [2]);
-  assert.match(describeClaims(claimsFromEvents(found[0]!.events)), /UNATTRIBUTABLE/);
+  assert.match(describeClaims(claimsFromEvents(found[0].events)), /UNATTRIBUTABLE/);
 });
 
 test("a row that DOES name its claimant renders the session, the window and no refusal wording", () => {
@@ -140,7 +140,7 @@ test("events group by issue number, keeping both kinds", () => {
   const grouped = labelEventsByIssue(parseEventLines(
     `${line(7, "labeled", { label: "session:a", at: "2026-09-09T10:00:00Z" })}\n${line(8, "labeled", { label: "ready", at: "2026-09-09T10:00:00Z" })}`));
   assert.deepEqual(grouped.keys().toArray(), [7, 8]);
-  assert.equal(grouped.get(7)![0]!.label, "session:a");
+  assert.equal(grouped.get(7)![0].label, "session:a");
 });
 
 test("an event missing its issue, label, kind or time THROWS rather than being dropped", () => {

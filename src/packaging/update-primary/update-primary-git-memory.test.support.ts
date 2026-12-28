@@ -49,7 +49,7 @@ function ancestorCheck(primary: MemoryPrimary, arguments_: readonly string[]): s
   const [, flag, ref, sha] = arguments_;
   if (flag !== "--is-ancestor" || ref !== "refs/heads/main") throw unknown(arguments_);
   const at = HISTORY.indexOf(primary.main);
-  if (at === -1 || at > HISTORY.indexOf(sha!)) throw failure(1, "");
+  if (at === -1 || at > HISTORY.indexOf(sha)) throw failure(1, "");
   return "";
 }
 

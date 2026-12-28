@@ -47,7 +47,7 @@ const unknown = (arguments_: readonly string[]): Error => new Error(`the stand-i
 
 /** The answer of each call by the words it begins with, each taking what follows them. */
 const COMMANDS: [string, CommandAnswer][] = [
-  ["rev-parse --verify --quiet", (repository, [rev]) => `${read(repository, rev!, 1)}\n`],
+  ["rev-parse --verify --quiet", (repository, [rev]) => `${read(repository, rev, 1)}\n`],
   ["cat-file -e", existence],
   ["grep -q -F -e", search],
   ["diff --numstat", numstat],
@@ -66,7 +66,7 @@ const under = (paths: Iterable<string>, path: string): string[] => [...paths].fi
 
 /** `cat-file -e <rev>:<path>`, the `object` asked of `repository`: exit 128 for a missing path and a missing revision alike. */
 function existence(repository: MemoryRepository, [object]: readonly string[]): string {
-  const [rev, path] = object!.split(":") as [string, string];
+  const [rev, path] = object.split(":") as [string, string];
   const files = repository.files(read(repository, rev, 128));
   if (under(files.keys(), path).length === 0) throw failure(128);
   return "";
@@ -83,17 +83,17 @@ function read(repository: MemoryRepository, rev: string, status: number): string
 
 /** `grep -q -F -e <text> <rev>`, the `text` and `rev` asked of `repository`: exit 1 for no match, 128 for a revision that cannot be read. */
 function search(repository: MemoryRepository, [text, rev]: readonly string[]): string {
-  const files = repository.files(read(repository, rev!, 128));
-  if (files.values().every((content) => !content.includes(text!))) throw failure(1);
+  const files = repository.files(read(repository, rev, 128));
+  if (files.values().every((content) => !content.includes(text))) throw failure(1);
   return "";
 }
 
 /** `diff --numstat`, whose `rest` is `<a>...<b> -- <path>` or `<a> <b> -- <path>`, in `repository`: one line for each file under the path that differs. */
 function numstat(repository: MemoryRepository, rest: readonly string[]): string {
   const [ranges, [path]] = [rest.slice(0, rest.indexOf("--")), rest.slice(rest.indexOf("--") + 1)];
-  const [one, other] = ranges.length === 1 ? sinceMergeBase(repository, ranges[0]!) : ranges as [string, string];
-  const changed = differing(repository.files(read(repository, one, 128)), repository.files(read(repository, other!, 128)));
-  return under(changed, path!).map((file) => `1\t1\t${file}\n`).join("");
+  const [one, other] = ranges.length === 1 ? sinceMergeBase(repository, ranges[0]) : ranges as [string, string];
+  const changed = differing(repository.files(read(repository, one, 128)), repository.files(read(repository, other, 128)));
+  return under(changed, path).map((file) => `1\t1\t${file}\n`).join("");
 }
 
 function sinceMergeBase(repository: MemoryRepository, range: string): [string, string] {

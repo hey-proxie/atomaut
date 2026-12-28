@@ -34,7 +34,7 @@ test("A11-201: a change answers the file the save kept, which holds the file as 
   const done = await runAction(request("disable", "tailscale", { base }), deps);
   assert.equal(done.changed, true);
   assert.equal(done.backup, `${hostPath}.bak`);
-  assert.equal(readFileSync(done.backup!, "utf8"), before);
+  assert.equal(readFileSync(done.backup, "utf8"), before);
 });
 
 test("A11-201: a request that changes nothing answers no backup, and writes nothing", async () => {

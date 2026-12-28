@@ -141,9 +141,9 @@ test("a refusal nothing explains is thrown unchanged, and the reads that failed 
   const { run, say, seams } = arming({ merge: new Error("not mergeable"), state: new Error("HTTP 502"), armed: new Error("HTTP 502") });
   const logged = consoleErrorsDuring(() => assert.throws(() => armMergeOf({ number: "7", repo: REPO, run }, { ...seams, attempts: 2 }), /not mergeable/));
   assert.equal(logged.length, 2, "each state read that failed is said");
-  assert.match(logged[0]!, /arm-pr: could not read #7's state: .*HTTP 502/);
+  assert.match(logged[0], /arm-pr: could not read #7's state: .*HTTP 502/);
   assert.equal(say.length, 1);
-  assert.match(say[0]!, /could not read whether #7 is already armed/);
+  assert.match(say[0], /could not read whether #7 is already armed/);
 });
 
 function consoleErrorsDuring(work: SilentWork): string[] {
@@ -174,14 +174,14 @@ test("#2391: the queue seat is one GraphQL read, a read that answers no pull req
   const seat = { id: "PR_1", headRefOid: "a".repeat(40), mergeStateStatus: "CLEAN", mergeQueueEntry: { position: 3, state: "QUEUED" } };
   const read = recording(seat);
   assert.deepEqual(readQueueSeat({ number: "9", repo: REPO, run: read.run }), seat);
-  assert.deepEqual(read.asked[0]!.slice(0, 2), ["api", "graphql"]);
-  assert.ok(read.asked[0]!.includes("o=a11ign") && read.asked[0]!.includes("r=a11ign") && read.asked[0]!.includes("n=9"));
-  assert.match(read.asked[0]!.find((argument) => argument.startsWith("query="))!, /id headRefOid mergeStateStatus mergeQueueEntry\{position state jump\}/);
+  assert.deepEqual(read.asked[0].slice(0, 2), ["api", "graphql"]);
+  assert.ok(read.asked[0].includes("o=a11ign") && read.asked[0].includes("r=a11ign") && read.asked[0].includes("n=9"));
+  assert.match(read.asked[0].find((argument) => argument.startsWith("query="))!, /id headRefOid mergeStateStatus mergeQueueEntry\{position state jump\}/);
   for (const answer of ["null", "{}", JSON.stringify({ id: 4 })]) assert.throws(() => readQueueSeat({ number: "9", repo: REPO, run: recording(answer).run }), /no pull request/, answer);
   const jump = recording("{}");
   jumpToFront({ id: "PR_1", headOid: "b".repeat(40), run: jump.run });
-  assert.match(jump.asked[0]!.find((argument) => argument.startsWith("query="))!, /enqueuePullRequest\(input:\{pullRequestId:\$id,jump:true,expectedHeadOid:\$oid\}\)/);
-  assert.ok(jump.asked[0]!.includes("id=PR_1") && jump.asked[0]!.includes(`oid=${"b".repeat(40)}`));
+  assert.match(jump.asked[0].find((argument) => argument.startsWith("query="))!, /enqueuePullRequest\(input:\{pullRequestId:\$id,jump:true,expectedHeadOid:\$oid\}\)/);
+  assert.ok(jump.asked[0].includes("id=PR_1") && jump.asked[0].includes(`oid=${"b".repeat(40)}`));
   assert.throws(() => jumpToFront({ id: "PR_1", headOid: "b", run: recording(new Error("HTTP 422")).run }), /HTTP 422/);
 });
 

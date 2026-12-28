@@ -90,7 +90,7 @@ function assertOwnTextCorpusReadIsCharged(file: string): void {
   const hits = deriveClosureRequirements(file);
   const corpus = hits.find((hit) => hit.requirement === "corpus");
   assert.ok(corpus, `${file} is no longer charged for the corpus, and it genuinely reads it`);
-  assert.ok(corpus!.file.endsWith(file.split("/").pop()!),
+  assert.ok(corpus.file.endsWith(file.split("/").pop()!),
     "and it must be charged at its OWN text, not through an import");
 }
 

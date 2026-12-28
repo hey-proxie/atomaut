@@ -19,7 +19,7 @@ const SENT = flowFigures("h", {
   own: answerOf(), github: answerOf(), repositories: [APP], now: PERIOD.until, deploy: { version: "v1.2.3", at: at(26) },
   limits: { limits: { kind: "read", ...reading }, fallback: false, pace: { fiveHour: "lasts", week: "lasts" } },
   claude: { fiveHour: { usedPercent: 20, resetsAt: at(28), at: PERIOD.until } },
-}).map(({ labels }) => labels.__name__!);
+}).map(({ labels }) => labels.__name__);
 
 test("every metric its panels and annotations ask for is one that the board or Vector sends", () => {
   const sent = new Set([...SENT, "host_boot_time", "host_load1"]);
@@ -34,11 +34,11 @@ test("a deploy is an annotation: the deploy query's arithmetic on the sample sen
   lutimesSync(join(tool, "current"), 1_798_000_000, 1_798_000_000);
   const deploy = await deployOf(join(tool, "versions", "v1.2.3"));
   const [sample] = flowFigures("h", { own: null, github: null, repositories: [], limits: null, claude: null, deploy, now: 0 });
-  assert.deepEqual(sample!.labels, { __name__: "atomaut_deployed_at_seconds", host: "h", version: "v1.2.3" });
+  assert.deepEqual(sample.labels, { __name__: "atomaut_deployed_at_seconds", host: "h", version: "v1.2.3" });
   const [mark] = marksFor(HOSTS);
-  assert.equal(mark!.expr, `last_over_time(atomaut_deployed_at_seconds${HOSTS}[1h]) * 1000`);
-  assert.equal(sample!.value * 1000, 1_798_000_000_000);
-  assert.deepEqual([mark!.useValueForTime, mark!.enable, mark!.titleFormat], [true, true, "{{version}} deployed on {{host}}"]);
+  assert.equal(mark.expr, `last_over_time(atomaut_deployed_at_seconds${HOSTS}[1h]) * 1000`);
+  assert.equal(sample.value * 1000, 1_798_000_000_000);
+  assert.deepEqual([mark.useValueForTime, mark.enable, mark.titleFormat], [true, true, "{{version}} deployed on {{host}}"]);
 });
 
 test("every dashboard of atomaut's carries the deploy and restart marks", () => {
