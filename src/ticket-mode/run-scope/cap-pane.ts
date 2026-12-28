@@ -25,8 +25,8 @@ const underWayByPane = new Map<string, Promise<void>>();
  * @param parts.now the clock the scope's name is stamped with
  */
 export function paneScoper({ herdrSession, herdrCall = defaultHerdrCall, runScopes = liveScopeSeams(), now = Date.now }: ScoperParts): ScopePane {
-  const context: CapHost = { herdrCall, now, settings: { herdrSession }, deps: { runScopes }, capSaid: new Set() };
-  return (label, pane) => capPane(context, { label, unit: runUnitName(label), pane });
+  const host = { herdrCall, now, settings: { herdrSession }, deps: { runScopes } };
+  return (label, pane) => capPane({ ...host, capSaid: new Set() }, { label, unit: runUnitName(label), pane });
 }
 
 /**
@@ -54,8 +54,8 @@ async function capAndClearing(context: CapHost, seams: ScopeSeams, { run, key }:
 }
 
 /**
- * Put the run in the pane `run` of the pool `ctx` in its scope over `seams`, and say what was wrong.
- * @param context the pool whose pane is capped
+ * Put the run in the pane `run` of the herdr `context` names in its scope over `seams`, and say what was wrong.
+ * @param context the pool, or the reviewer's board, whose pane is capped
  */
 async function capAndSay(context: CapHost, seams: ScopeSeams, run: RunPane): Promise<void> {
   const problem = await capProblem(context, seams, run);
@@ -63,8 +63,8 @@ async function capAndSay(context: CapHost, seams: ScopeSeams, run: RunPane): Pro
 }
 
 /**
- * Say `problem` for the pane of `run`, once for each `level` while the instance of `ctx` runs: `words` is what was wrong, said. The pane is tried again every minute, and an info line must not silence a later error.
- * @param context the pool whose said problems are kept
+ * Say `problem` for the pane of `run`, once for each `level` among those `context` has said: `words` is what was wrong, said. The pool tries the pane again every minute, and an info line must not silence a later error.
+ * @param context what keeps the said problems
  */
 function sayOnce(context: CapHost, run: RunPane, { words, level }: Problem): void {
   const said = `${run.pane} ${level}`;
@@ -86,8 +86,8 @@ export async function raisePanes(context: PoolContext): Promise<void> {
 }
 
 /**
- * What was wrong with the scope of the run in the pane of `run`, in the pool `ctx`, over `seams`, in the words the log says and at their level, or null.
- * @param context the pool whose pane is capped
+ * What was wrong with the scope of the run in the pane of `run`, in the herdr `context` names, over `seams`, in the words the log says and at their level, or null.
+ * @param context what names the herdr and the clock
  */
 async function capProblem(context: CapHost, seams: ScopeSeams, run: RunPane): Promise<Problem | null> {
   try {
@@ -115,8 +115,8 @@ function notMade(error: unknown): Problem {
 export const isPaneGone = (error: unknown): boolean => `${(error as StderrCarrier | null)?.stderr ?? ""}${messageOf(error)}`.includes("pane_not_found");
 
 /**
- * The pid of the shell of `pane`, as the herdr of `ctx` names it. THROWS when it names none.
- * @param context the pool whose herdr names the shell
+ * The pid of the shell of `pane`, as the herdr `context` names it. THROWS when it names none.
+ * @param context what names the herdr that names the shell
  */
 export async function shellOf(context: CapHost, pane: string): Promise<number> {
   const info = await context.herdrCall(["--session", context.settings.herdrSession, "pane", "process-info", "--pane", pane], HERDR_CALL_MS);
