@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { realLocation } from "../lib/git/real-location.ts";
+import { present } from "../lib/present.ts";
 import type { NewBranch, Repository } from "./claim-git-memory-commands.test.support.types.ts";
 import { between, commit, diff, fetch, log, merge, push, reset } from "./claim-git-memory-history.test.support.ts";
 import type { Command } from "./claim-git-memory-history.test.support.types.ts";
@@ -266,7 +267,7 @@ function forEachRef(state: State, folder: string, commandArguments: string[]): s
   const format = commandArguments.find((argument) => argument.startsWith("--format="))?.slice("--format=".length);
   if (format === undefined) return lines([...state.refs].filter(([ref]) => ref === commandArguments[0]).map(([ref, sha]) => `${sha} commit\t${ref}`));
   const merged = commandArguments.includes("--merged") ? history(state, commitAt(state, folder, commandArguments[commandArguments.indexOf("--merged") + 1])) : undefined;
-  const names = state.branches.keys().toArray().toSorted(compareCodeUnits).filter((name) => merged === undefined || merged.has(state.branches.get(name)!));
-  return lines(names.map((name) => format.replace("%(refname:short)", () => name).replace("%(refname)", () => `refs/heads/${name}`).replace("%(objectname)", () => state.branches.get(name)!)));
+  const names = state.branches.keys().toArray().toSorted(compareCodeUnits).filter((name) => merged === undefined || merged.has(present(state.branches.get(name), "the sha of the named branch")));
+  return lines(names.map((name) => format.replace("%(refname:short)", () => name).replace("%(refname)", () => `refs/heads/${name}`).replace("%(objectname)", () => present(state.branches.get(name), "the sha of the named branch"))));
 }
 

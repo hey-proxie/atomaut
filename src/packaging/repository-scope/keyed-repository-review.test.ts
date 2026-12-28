@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import type { CheckoutNote, CloneAnswer, HostFileReader, InstallRequest, InstallStep, KeyedLinkRequest, RefusalAnswer } from "./keyed-repository-review.test.types.ts";
 
 /** The clone the host file names, which `reviewCloneOf` reads back. */
@@ -82,7 +83,7 @@ test("(2) the checkout is fetched from the DECLARED CLONE into a keyed ref, neve
   const git = fakeGit();
   const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...git.seams });
   assert.deepEqual(made, { path: `/reviews-root/${SESSION}`, head: HEAD });
-  const fetched = git.calls.find((arguments_) => arguments_.includes("fetch"))!;
+  const fetched = present(git.calls.find((arguments_) => arguments_.includes("fetch")), "the git fetch call of the review checkout");
   assert.deepEqual(fetched, ["-C", CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/agent-org/pr-6"]);
   assert.ok(git.calls.some((arguments_) => arguments_.includes("worktree") && arguments_[1] === CLONE), "the worktree is added IN the clone");
   assert.equal(git.calls.filter((arguments_) => arguments_[1] === REPO_ROOT).length, 0, "and the primary's checkout is never asked");

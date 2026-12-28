@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 import { fakePull } from "./code-host-pulls.ts";
@@ -82,10 +83,10 @@ test("a hold's auto-merge: read with its state, armed and disarmed, and refused 
   assert.equal(rows.autoMergeRequestOfHeldPull({ number: 10, run: refused }).autoMergeRequest, null, "disarmed");
   rows.armHeldPull({ number: 10, run: refused });
   assert.notEqual(rows.autoMergeRequestOfHeldPull({ number: 10, run: refused }).autoMergeRequest, null);
-  world.pulls.get(11)!.armRefusal = "Pull request is in clean status";
+  present(world.pulls.get(11), "the pull request with number 11 in the world").armRefusal = "Pull request is in clean status";
   assert.throws(() => rows.armHeldPull({ number: 11, run: refused }), /clean status/);
-  delete world.pulls.get(11)!.armRefusal;
-  world.pulls.get(11)!.armTakes = false;
+  delete present(world.pulls.get(11), "the pull request with number 11 in the world").armRefusal;
+  present(world.pulls.get(11), "the pull request with number 11 in the world").armTakes = false;
   rows.armHeldPull({ number: 11, run: refused });
   assert.equal(world.pulls.get(11)?.armed, false, "an arm that exits 0 and does nothing is the asymmetry the hold reads back for");
   assert.throws(() => rows.autoMergeRequestOfHeldPull({ number: 99, run: refused }), /no pull request #99/);
@@ -97,12 +98,12 @@ test("the row a hold waits on: its state, labels, the open pull requests that cl
   assert.deepEqual([target?.state, target?.labels, target?.openPullRequests], ["open", ["in-progress"], [{ number: 10, repo: world.repo }]]);
   assert.equal(target?.row.body, "## Region\n");
   assert.deepEqual(target?.row.comments, [{ body: "first", createdAt: "2026-10-10T08:00:00Z" }]);
-  world.pulls.get(10)!.merged = true;
+  present(world.pulls.get(10), "the pull request with number 10 in the world").merged = true;
   assert.deepEqual(rows.holdTargetRowOf({ repo: world.repo, number: 7, run: refused })?.openPullRequests, [], "a merged pull request is not an open one that closes it");
   assert.equal(rows.holdTargetRowOf({ repo: world.repo, number: 99, run: refused }), null);
-  world.rows.get(7)!.state = "CLOSED";
+  present(world.rows.get(7), "the row with number 7 in the world").state = "CLOSED";
   assert.equal(rows.holdTargetRowOf({ repo: world.repo, number: 7, run: refused })?.state, "closed");
-  world.rows.get(7)!.state = "OPEN";
+  present(world.rows.get(7), "the row with number 7 in the world").state = "OPEN";
   world.tail.pullwork.closingUnread = new Map([[`${world.repo}#7`, [{ number: 55, repo: world.repo }]]]);
   assert.deepEqual(rows.holdTargetRowOf({ repo: world.repo, number: 7, run: refused })?.openPullRequests, [{ number: 55, repo: world.repo }], "a closing pull request GitHub lists and the fake holds none of");
   assert.equal(rows.pullRequestFieldsOf({ repo: world.repo, number: 55, fields: "body", run: refused }), null, "is one a read of cannot answer");

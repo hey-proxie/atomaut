@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { hostFilePath } from "../install/paths.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { browsersPath } from "../lib/test-runs/playwright-browsers-path.ts";
 import { TEST_RUN_HOME_ENV } from "../lib/test-runs/test-run-state.ts";
@@ -244,5 +245,6 @@ test("HEY-505: the run is given a folder of suite slots of its own, whatever the
   const remove = layTestHost(environment, git);
   const folder = environment.ATOMAUT_SUITE_SLOT_DIR;
   remove();
-  assert.equal(folder, join(dirname(environment.ATOMAUT_HOME!), "slots"));
+  const atomautHomeFolder = present(environment.ATOMAUT_HOME, "the ATOMAUT_HOME folder of the environment");
+  assert.equal(folder, join(dirname(atomautHomeFolder), "slots"));
 });

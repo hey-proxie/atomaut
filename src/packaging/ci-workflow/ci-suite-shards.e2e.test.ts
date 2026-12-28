@@ -14,6 +14,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { CI, stepNamed } from "./ci-suite-shards.test.support.ts";
 
@@ -53,7 +54,7 @@ console.log(mine.join("\\n"));
 
 function runEveryFileStep(project: string, shards: number) {
   const step = stepNamed(CI, "Every test file is run by rstest");
-  return spawnSync("bash", ["-e", "-c", step.run!], { cwd: project, encoding: "utf8", env: { ...process.env, SHARDS: String(shards) } });
+  return spawnSync("bash", ["-e", "-c", present(step.run, "the script of the every-file step")], { cwd: project, encoding: "utf8", env: { ...process.env, SHARDS: String(shards) } });
 }
 
 test("the every-file step passes when the shards together list every file once, at the count it is given", () => {

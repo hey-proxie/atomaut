@@ -6,6 +6,7 @@
  * an error answer, so a test cannot pass on a call that went unanswered. A new team holds the states a new Linear team does and no label, which is what onboarding meets.
  */
 
+import { present } from "../../src/lib/present.ts";
 import type { Answerer, StubOptions, StubRequest, StubState, StubTeam, Ticket, TicketMatch } from "./stub.types.ts";
 
 const NEW_TEAM_STATES: readonly StubState[] = [
@@ -37,7 +38,7 @@ function answered({ query, variables }: StubRequest, answers: Readonly<Record<st
   return Response.json({ data: answers[known](variables) });
 }
 
-const teamById = (teams: readonly StubTeam[], id: unknown): StubTeam => teams.find((team) => team.id === id)!;
+const teamById = (teams: readonly StubTeam[], id: unknown): StubTeam => present(teams.find((team) => team.id === id), "the stub team with the given id");
 
 /** What the workspace of `teams` answers each read of a team with, by a part of the query only that query has. */
 function teamReadsOf(teams: readonly StubTeam[]): Readonly<Record<string, Answerer>> {

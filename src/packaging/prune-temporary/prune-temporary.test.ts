@@ -13,6 +13,7 @@ import { afterEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
@@ -187,7 +188,7 @@ test("openPullRequests answers `unknown` for every way of failing to read the li
   assert.deepEqual(openPullRequests({ run: listingOf([2049, 2166]).run }), new Set([2049, 2166]));
   assert.deepEqual(openPullRequests({ run: listingOf([]).run }), new Set());
   const merged = listingOf([2049, 2166]);
-  merged.host.rowsWorld.pulls.get(2166)!.merged = true;
+  present(merged.host.rowsWorld.pulls.get(2166), "the pull request number 2166 in the listing").merged = true;
   assert.deepEqual(openPullRequests({ run: merged.run }), new Set([2049]));
 });
 

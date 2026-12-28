@@ -22,6 +22,7 @@ import { editionTitle, editionUrlIfPublished, OUTSIDE_BOARD_FLAG, outsideBoardOn
 import { editionPosted } from "../../board/board-report.ts";
 import { postAbsence } from "../../board/board-summary-check.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -41,7 +42,7 @@ function tracker(comments: TrackerComment[] = []) {
   host.rowsWorld.rows.set(20, fakeRow(host.rowsWorld, 20, { title: "The board report", labels: ["meta"], comments: comments.map((comment, id) => ({ id: id + 1, ...comment })) }));
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
-  return { world: host.rowsWorld, calls: watched.calls, bodies: () => host.rowsWorld.rows.get(20)!.comments.map((comment) => comment.body) };
+  return { world: host.rowsWorld, calls: watched.calls, bodies: () => present(host.rowsWorld.rows.get(20), "the row number 20 of the rows world").comments.map((comment) => comment.body) };
 }
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -82,9 +83,9 @@ test("#1574: the report is posted when a comment of today's title is on the issu
   const title = `# ${editionTitle(DAY)}`;
   const seededTracker = tracker([{ body: `# ${editionTitle("2026-10-15")}\nyesterday's edition`, createdAt: "2026-10-15T07:10:00Z" }, { body: "a comment of someone's", createdAt: "2026-10-16T06:00:00Z" }]);
   assert.equal(editionPosted({ day: DAY, issue: "20", now }), false, "no comment of today's title on the issue");
-  seededTracker.world.rows.get(20)!.comments.push({ id: 90, body: `${title}\nthe edition`, createdAt: "2026-10-12T07:10:00Z" });
+  present(seededTracker.world.rows.get(20), "the row number 20 of the seeded tracker").comments.push({ id: 90, body: `${title}\nthe edition`, createdAt: "2026-10-12T07:10:00Z" });
   assert.equal(editionPosted({ day: DAY, issue: "20", now }), false, "a comment of today's title from before the window is not today's");
-  seededTracker.world.rows.get(20)!.comments.push({ id: 91, body: `${title}\nthe edition`, createdAt: "2026-10-16T07:05:00Z" });
+  present(seededTracker.world.rows.get(20), "the row number 20 of the seeded tracker").comments.push({ id: 91, body: `${title}\nthe edition`, createdAt: "2026-10-16T07:05:00Z" });
   assert.equal(editionPosted({ day: DAY, issue: "20", now }), true, "one inside it");
   const asked = seededTracker.calls.filter((call) => call.op === "editionCommentCountOf").map((call) => call.request);
   assert.ok(asked.every((request) => request.since === "2026-10-14T07:10:00.000Z"), "only the last 48 hours are read: one comment per day for months is not paged through");
@@ -161,10 +162,10 @@ test("#1574: the tool is the newest STABLE release tag, refuses when there is no
   assert.match(String(tag.run), /tag --list 'v\[0-9\]\*\.\[0-9\]\*\.\[0-9\]\*' --sort=-v:refname/);
   assert.match(String(tag.run), /exit 1/, "no tag is a refusal, not a branch");
   assert.doesNotMatch(String(tag.run), /origin\/main|checkout --detach main/, "never the branch");
-  const project = steps.find((s) => s.with?.path === "project")!;
+  const project = present(steps.find((s) => s.with?.path === "project"), "the project checkout step of the workflow");
   assert.equal(project.with?.repository, "a11ign/a11ign");
   assert.equal(project.with?.["fetch-depth"], 0, "the merge count reads the whole history");
-  const toolCheckout = steps.find((s) => s.with?.path === "tool")!;
+  const toolCheckout = present(steps.find((s) => s.with?.path === "tool"), "the tool checkout step of the workflow");
   assert.equal(toolCheckout.with?.["fetch-depth"], 0, "the tags");
   const boardRuns = steps.filter((s) => (s.run ?? "").includes("atomaut board"));
   for (const s of boardRuns) assert.equal(s["working-directory"], "project", `${s.name}: the tool serves the project it is run in`);

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { WAKEABLE } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 import { readAgents } from "./herdr-agents.ts";
@@ -50,7 +51,7 @@ function paneNotFound(pane: string) {
 
 test("(1) a listed agent that is NOT unknown is not asked for its pane, so a working seat whose pane is gone is not marked", () => {
   const { run, reads } = herdr([{ name: "worker-5472", status: "working", pane: "w4N3:p1" }], { gone: ["w4N3:p1"] });
-  const agents = readAgents({ run })!;
+  const agents = present(readAgents({ run }), "the agents listed by herdr");
   assert.deepEqual(reads, [], "no `pane read` for a status other than unknown");
   assert.equal(agents.find((a) => a.label === "worker-5472")?.paneless, undefined);
 });
@@ -58,14 +59,14 @@ test("(1) a listed agent that is NOT unknown is not asked for its pane, so a wor
 test("(1) only `pane_not_found` marks: a pane that cannot be read for another reason is UNKNOWN, never ended", () => {
   const timeout = Object.assign(new Error("spawnSync herdr ETIMEDOUT"), { code: "ETIMEDOUT" });
   const { run } = herdr([{ name: "worker-5473", status: "unknown", pane: "w4N4:p1" }], { readFails: { "w4N4:p1": timeout } });
-  const agents = readAgents({ run })!;
+  const agents = present(readAgents({ run }), "the agents listed by herdr");
   assert.equal(agents.find((a) => a.label === "worker-5473")?.paneless, undefined);
   assert.deepEqual(agents.map((a) => a.label), ["ceo", "orchestrator", "worker-5473"], "the entry is still listed");
 });
 
 test("(1) a paneless agent stays LISTED, in its own status: presence still means the seat exists, so a start is not repeated", () => {
   const { run } = herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], { gone: ["w4N1:p1"] });
-  const agents = readAgents({ run })!;
+  const agents = present(readAgents({ run }), "the agents listed by herdr");
   assert.deepEqual(agents.find((a) => a.label === "worker-5470"), { label: "worker-5470", status: "unknown", workspace: "w4N1", paneless: true }, "the listing carries the workspace id herdr gives (A11-240)");
 });
 

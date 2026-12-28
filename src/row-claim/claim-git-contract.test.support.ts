@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { present } from "../lib/present.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { Answer, Git, GitFailure, Side, Step } from "./claim-git-contract.test.support.types.ts";
 import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
@@ -36,7 +37,7 @@ function answersOf(side: Side, steps: Step[]): string[] {
 /** What `side` answers, with the parts that differ between two repositories (object names, times and the root) named apart. */
 function answerer(side: Side): Answer {
   const names = new Map<string, string>();
-  const named = (sha: string) => names.get(sha) ?? names.set(sha, `commit-${names.size}`).get(sha)!;
+  const named = (sha: string) => names.get(sha) ?? present(names.set(sha, `commit-${names.size}`).get(sha), "the name given to the commit");
   return (folder, commandArguments) => said(side.git, join(side.root, folder), commandArguments).replaceAll(side.root, "<root>").replaceAll(/\b[0-9a-f]{40}\b/g, named).replaceAll(/\b\d{10}\b/g, "<time>");
 }
 

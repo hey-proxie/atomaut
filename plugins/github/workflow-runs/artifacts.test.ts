@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
@@ -185,7 +186,7 @@ function history(...artifacts: Record<string, unknown>[]) {
     if (held.refused.has(arguments_[2])) throw new Error("HTTP 502");
     return "";
   };
-  const files: ArtifactFiles = { ...memoryFiles(), readFile: async () => (held.empty.has(downloads.at(-1)!) ? null : `run ${downloads.at(-1)}`) };
+  const files: ArtifactFiles = { ...memoryFiles(), readFile: async () => (held.empty.has(present(downloads.at(-1), "the run id of the last artifact download")) ? null : `run ${downloads.at(-1)}`) };
   const read = createArtifactFilesReader(gh, files);
   return { held, downloads, calls, texts: async () => {
     const reads = await read(ASK);

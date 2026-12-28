@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardKeyPath } from "../../ticket-mode/remote-access/board-key.ts";
 import { saveWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts";
@@ -26,7 +27,7 @@ function recordOf(dates: readonly number[], breachOn: number | null): WaitDays {
 }
 
 const rowsOf = (record: WaitDays): Check[] => waitDayRows({ kind: "read", record }, at("18:00"));
-const named = (rows: readonly Check[], name: string): Check => rows.find((row) => row.name === name)!;
+const named = (rows: readonly Check[], name: string): Check => present(rows.find((row) => row.name === name), "the check row with the given name");
 
 test("HEY-33: a week lists each of the 7 days with its longest wait, and marks the day a wait was over 2 hours on a merged pull request's files", () => {
   const rows = rowsOf(recordOf(WEEK, 13));

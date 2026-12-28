@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -131,7 +132,7 @@ test("A11-507: unlink goes MCP to HTTP to the board's route to the tracker: the 
   const routes: Routes = { "POST /api/tracker/A11-425/unlink": async (body) => (await mcpRoutes(dependencies, { method: "POST", path: "/api/tracker/A11-425/unlink", body })) ?? [404, { error: "no route" }] };
   const arguments_ = { key: "A11-425", other: "A11-457", kind: "blocks", reason: "A11-425 was canceled", confirm: true };
   const [first, second] = await whileServed(routes, async (port) => {
-    const tool = boardTools(boardClientOf(port, KEY)).find(({ name }) => name === "unlink")!;
+    const tool = present(boardTools(boardClientOf(port, KEY)).find(({ name }) => name === "unlink"), "the unlink tool");
     return [await tool.call(arguments_), await tool.call(arguments_)];
   });
   assert.deepEqual(first, { text: "removed: A11-425 blocks A11-457; recorded the decision" });

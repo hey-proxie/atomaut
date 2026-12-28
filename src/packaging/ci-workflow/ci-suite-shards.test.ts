@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { CI, stepNamed, stepsOf } from "./ci-suite-shards.test.support.ts";
 import type { Step, Workflow, WorkflowChange } from "./ci-suite-shards.types.ts";
 
@@ -110,7 +111,7 @@ function gateProblems(workflow: Workflow): string[] {
 }
 
 /** The suite's matrix strategy, and the gate job, of the workflow `w`: the parts the tests below break in a copy of `CI`. */
-const strategyOf = (w: Workflow) => w.jobs.suite.strategy!;
+const strategyOf = (w: Workflow) => present(w.jobs.suite.strategy, "the matrix strategy of the suite job");
 
 const gateOf = (w: Workflow) => w.jobs.gate;
 
@@ -122,8 +123,8 @@ const broke = (change: WorkflowChange): Workflow => {
 
 test("the suite is a matrix of shards numbered 1 to n, and one red shard does not cancel the others", () => {
   assert.deepEqual(matrixProblems(CI), []);
-  assert.notDeepEqual(matrixProblems(broke((w) => { strategyOf(w).matrix!.shard = [1, 3]; })), [], "a gap in the numbering");
-  assert.notDeepEqual(matrixProblems(broke((w) => { strategyOf(w).matrix!.shard = [1]; })), [], "one shard is no split");
+  assert.notDeepEqual(matrixProblems(broke((w) => { present(strategyOf(w).matrix, "the shard matrix of the suite job").shard = [1, 3]; })), [], "a gap in the numbering");
+  assert.notDeepEqual(matrixProblems(broke((w) => { present(strategyOf(w).matrix, "the shard matrix of the suite job").shard = [1]; })), [], "one shard is no split");
   assert.notDeepEqual(matrixProblems(broke((w) => { delete strategyOf(w)["fail-fast"]; })), [], "fail-fast left at its default, on");
 });
 
@@ -136,13 +137,13 @@ test("the whole-tree steps run on shard 1 only, and every other step, the tests 
 
 test("each shard runs its own share of the files, and keeps its own build cache and trace artifact", () => {
   assert.deepEqual(shardStateProblems(CI), []);
-  assert.notDeepEqual(shardStateProblems(broke((w) => { stepNamed(w, TEST_STEP).run = stepNamed(w, TEST_STEP).run!.replace(` --shard "$SHARD/$SHARDS"`, ""); })), [], "every shard running every file");
-  assert.notDeepEqual(shardStateProblems(broke((w) => { stepNamed(w, TEST_STEP).env!.SHARDS = "4"; })), [], "a shard count written twice");
+  assert.notDeepEqual(shardStateProblems(broke((w) => { stepNamed(w, TEST_STEP).run = present(stepNamed(w, TEST_STEP).run, "the script of the test step").replace(` --shard "$SHARD/$SHARDS"`, ""); })), [], "every shard running every file");
+  assert.notDeepEqual(shardStateProblems(broke((w) => { present(stepNamed(w, TEST_STEP).env, "the environment of the test step").SHARDS = "4"; })), [], "a shard count written twice");
   assert.notDeepEqual(shardStateProblems(broke((workflow) => {
-    const cache = stepsOf(workflow).find((s) => (s.uses ?? "").startsWith("actions/cache@"))!;
-    cache.with!.key = String(cache.with!.key).replace("shard-${{ matrix.shard }}-of-${{ strategy.job-total }}-", "");
+    const cache = present(stepsOf(workflow).find((s) => (s.uses ?? "").startsWith("actions/cache@")), "the cache step of the suite job");
+    present(cache.with, "the inputs of the cache step").key = String(present(cache.with, "the inputs of the cache step").key).replace("shard-${{ matrix.shard }}-of-${{ strategy.job-total }}-", "");
   })), [], "one cache key for every shard");
-  assert.notDeepEqual(shardStateProblems(broke((w) => { stepsOf(w).find((s) => (s.uses ?? "").startsWith("actions/upload-artifact@"))!.with!.name = "rstest-trace"; })), [], "one artifact name for every shard");
+  assert.notDeepEqual(shardStateProblems(broke((w) => { present(present(stepsOf(w).find((s) => (s.uses ?? "").startsWith("actions/upload-artifact@")), "the trace artifact upload step").with, "the inputs of the trace upload step").name = "rstest-trace"; })), [], "one artifact name for every shard");
 });
 
 test("gate needs suite and reads its result, so it waits for every shard", () => {

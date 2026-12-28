@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { answerListingsFrom, recordedListing } from "../region-paths/recorded-listings.ts";
@@ -30,7 +31,7 @@ const LISTED: Listings = { "/project": {
 
 test("the run hands this unit test file the project checkout's listing, and the product reads it", () => {
   assert.equal(typeof fromTheRun, "string");
-  const tracked = fromTheRun!.split("\n").filter((line) => line.includes("/")).map((line) => line.split("/", 1)[0]);
+  const tracked = present(fromTheRun, "the listing the run hands the test").split("\n").filter((line) => line.includes("/")).map((line) => line.split("/", 1)[0]);
   assert.ok(tracked.length > 0, "the fixture project tracks directories");
   assert.deepEqual(directoriesOfTheRun, [...new Set(tracked)].toSorted(compareCodeUnits));
 });

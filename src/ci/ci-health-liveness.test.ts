@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { homeHostConfig } from "../host/host-config.ts";
+import { present } from "../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
@@ -161,7 +162,7 @@ test("a read the code host refuses is named in the reading, and the others are s
 test("the cron is read from the workflow file: exactly one plain `m h * * d`, else no slot", () => {
   assert.deepEqual(slotFromWorkflow('on:\n  schedule:\n    # note\n    - cron: "43 6 * * 1"\n'), MONDAY_SLOT);
   assert.deepEqual(slotFromWorkflow("  - cron: '0 7 * * 0'"), { minute: 0, hour: 7, weekday: 0 });
-  assert.equal(slotFromWorkflow("  - cron: '0 7 * * 7'")!.weekday, 0);
+  assert.equal(present(slotFromWorkflow("  - cron: '0 7 * * 7'"), "the schedule slot read from the cron line").weekday, 0);
   for (const text of ["on:\n  workflow_dispatch:\n", '- cron: "17 6 * * *"', '- cron: "*/5 * * * 1"', '- cron: "43 6 * * 1"\n- cron: "13 7 * * 1"', '- cron: "61 6 * * 1"', '- cron: "43 6 * * 8"']) {
     assert.equal(slotFromWorkflow(text), null, text);
   }

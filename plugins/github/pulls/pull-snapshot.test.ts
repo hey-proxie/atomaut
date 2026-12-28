@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
@@ -246,13 +247,13 @@ test("A11-365: a repository with more open pull requests than a page holds is re
   const page = (offset: number) => Array.from({ length: 2 }, (_, at) => pull("o/r", offset + at));
   const paged = github({ "o/r": { pulls: [], pages: [page(1), page(3)] } });
   const whole = await createPullSnapshots({ gh: paged.gh }).snapshot("o/r");
-  assert.deepEqual(whole!.pulls.keys().toArray(), [1, 2, 3, 4]);
-  assert.equal(whole!.complete, true);
+  assert.deepEqual(present(whole, "the snapshot of the o/r repository").pulls.keys().toArray(), [1, 2, 3, 4]);
+  assert.equal(present(whole, "the snapshot of the o/r repository").complete, true);
   assert.equal(paged.calls.length, 2);
   assert.ok(paged.calls[1].includes("after=1"), "the second page is asked after the first's cursor");
   const endless = github({ "o/r": { pulls: [], pages: Array.from({ length: MAX_PAGES + 3 }, (_, index) => page(index * 2 + 1)) } });
   const cut = await createPullSnapshots({ gh: endless.gh }).snapshot("o/r");
-  assert.deepEqual([cut!.complete, endless.calls.length, cut!.pulls.size], [false, MAX_PAGES, MAX_PAGES * 2]);
+  assert.deepEqual([present(cut, "the snapshot of the endless repository").complete, endless.calls.length, present(cut, "the snapshot of the endless repository").pulls.size], [false, MAX_PAGES, MAX_PAGES * 2]);
 });
 
 test("A11-365: a write the plugin makes to a pull request drops its repository's snapshot, so the next read is a fresh one", async () => {
@@ -300,7 +301,7 @@ test("A11-365: the head's merge-bot file is read once for a head that holds it, 
 test("A11-365: the query asks for everything the readers read, so no reader needs a call of its own", async () => {
   const { gh, calls } = github({ "o/r": { pulls: [pull("o/r", 1)] } });
   await createPullSnapshots({ gh }).snapshot("o/r");
-  const query = calls[0].find((argument) => argument.startsWith("query="))!;
+  const query = present(calls[0].find((argument) => argument.startsWith("query=")), "the GraphQL query argument of the first call");
   for (const wanted of ["headRefOid", "reviewDecision", "reviews(last: 50)", "statusCheckRollup", "contexts(first: 100)", "mergeable", "mergeStateStatus", "mergeQueueEntry { state position }", "autoMergeRequest { enabledAt }",
     "itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT]", "on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } }",
     "files(first: 100)", "comments(last: 50)", "reviewThreads(last: 50)", "isResolved comments(last: 20) { nodes { createdAt body url path line", "isCrossRepository", "isDraft", "updatedAt", "baseRef", "AUTO_MERGE_ENABLED_EVENT", "AUTO_SQUASH_ENABLED_EVENT", "AUTO_REBASE_ENABLED_EVENT", "AUTO_MERGE_DISABLED_EVENT",
@@ -412,7 +413,7 @@ function paged(number: number, pages: unknown[][]) {
 
 const checksOf = async (gh: AsyncGh, number: number) => {
   const read = await createPullSnapshots({ gh }).pull("a11ign/long", number);
-  return { ...rollupOf(read!.node), why: read!.node.rollupCut };
+  return { ...rollupOf(present(read, "the pull request read from the long repository").node), why: present(read, "the pull request read from the long repository").node.rollupCut };
 };
 
 test("HEY-329: a one-page pull request costs one call, and one of 128 checks two, whose second page's gate is marked required", async () => {
@@ -453,9 +454,9 @@ test("HEY-329: a later page that fails cuts that pull request only, keeps what w
   const pages = [fill(100), fill(2, 100)];
   const { gh } = longGithub([paged(1, pages), paged(2, pages)], { 1: pages, 2: pages }, [1]);
   const snapshot = await createPullSnapshots({ gh }).snapshot("a11ign/long");
-  const [first, second] = [1, 2].map((number) => rollupOf(snapshot!.pulls.get(number)!));
+  const [first, second] = [1, 2].map((number) => rollupOf(present(present(snapshot, "the snapshot of the a11ign/long repository").pulls.get(number), "the pull request snapshot for this number")));
   assert.deepEqual([first.checks.length, first.cut, second.checks.length, second.cut], [100, true, 102, false]);
-  assert.equal(snapshot!.pulls.get(1)!.rollupCut, "the check list could not be read whole: gh: HTTP 502");
+  assert.equal(present(present(snapshot, "the snapshot of the a11ign/long repository").pulls.get(1), "the pull request numbered 1 in the snapshot").rollupCut, "the check list could not be read whole: gh: HTTP 502");
 });
 
 test("HEY-530: a forgotten merged pull request is read anew, a read in flight is not kept, and another merged one is not asked for again", async () => {

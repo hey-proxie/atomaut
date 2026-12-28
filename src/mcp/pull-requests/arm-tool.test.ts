@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
@@ -42,7 +43,7 @@ async function arm(toolArguments: Record<string, unknown>, reads: readonly unkno
   let read = 0;
   const board = fakeBoard({ [ARM_ROUTE]: ARMED, [RECORD_PATH]: () => [200, reads[Math.min(read++, reads.length - 1)]], ...routes });
   const waits: number[] = [];
-  const tool = armTools({ board, sleep: async (ms) => { waits.push(ms); } }).find(({ name }) => name === "arm")!;
+  const tool = present(armTools({ board, sleep: async (ms) => { waits.push(ms); } }).find(({ name }) => name === "arm"), "the arm tool");
   return { ...(await tool.call(toolArguments)), calls: board.calls, waits };
 }
 
@@ -131,8 +132,8 @@ function approvedGreenPull() {
 
 /** Pull request 7 of `host` as the arm bot's run leaves it: armed, and in the merge queue. */
 function queueIt(host: ReturnType<typeof createFakeCodeHost>): void {
-  const pull: FakePull = host.pullAt(URL)!;
-  pull.record = { ...pull.record, merge: { ...pull.record!.merge!, armed: true, queued: true } };
+  const pull: FakePull = present(host.pullAt(URL), "the fake pull request at the lab pull 7 url");
+  pull.record = { ...pull.record, merge: { ...present(present(pull.record, "the record of the pull request").merge, "the merge record of the pull request"), armed: true, queued: true } };
 }
 
 /** The board's own routes over `tracker` and `host`, served on 127.0.0.1 as the instance serves them. */

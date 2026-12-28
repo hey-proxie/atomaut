@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { slotLease } from "../../suite-slots/parked-lease.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
@@ -93,8 +94,8 @@ test("a lease is not parked while a slot holder is below its budget run", async 
     throw new Error("away");
   };
   const request = { directories: [directory] as const, slots: 2, write: () => {}, connect };
-  await slotLease({ ATOMAUT_BUDGET_RUN: `${process.ppid}:check` }, request)!.park();
+  await present(slotLease({ ATOMAUT_BUDGET_RUN: `${process.ppid}:check` }, request), "the slot lease for the parent's budget run").park();
   assert.deepEqual(asked, []);
-  await slotLease({ ATOMAUT_BUDGET_RUN: "999999999:check" }, request)!.park();
+  await present(slotLease({ ATOMAUT_BUDGET_RUN: "999999999:check" }, request), "the slot lease for the dead budget run").park();
   assert.deepEqual(asked, ["connect"]);
 });

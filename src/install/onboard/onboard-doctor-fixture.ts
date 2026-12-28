@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";
+import { present } from "../../lib/present.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
@@ -57,7 +58,7 @@ function realDoctorOf({ home, world, rows, machine }: RealDoctorParts): Diagnose
     const doctor = greenWithKeyRead(home());
     const { seams: more = {}, ...seen } = machine(home(), doctor);
     rows.push(await diagnose({ ...doctor, readFile: keyOrFile, fetch: world.fetch, repairs: { ...seams, ...more }, ...seen }));
-    return rows.at(-1)!;
+    return present(rows.at(-1), "the last row the doctor produced");
   };
 }
 
@@ -71,7 +72,7 @@ function offeringPrompts(offered: string[], confirm: boolean | "cancel" | undefi
 }
 
 function trackerReadingsOf(rows: Check[][]) {
-  return rows.at(-1)!.filter(({ name }) => TRACKER_ROWS.includes(name)).map(({ name, ok: passed, warning = false }) => [name, passed, warning]);
+  return present(rows.at(-1), "the last row the doctor produced").filter(({ name }) => TRACKER_ROWS.includes(name)).map(({ name, ok: passed, warning = false }) => [name, passed, warning]);
 }
 
 function recordingStarts(onboardDependencies: OnboardDependencies, home: HomeOf, startedOn: unknown[]): OnboardDependencies {

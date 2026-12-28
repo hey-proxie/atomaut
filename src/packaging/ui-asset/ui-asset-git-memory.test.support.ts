@@ -5,6 +5,7 @@ import type { TaggedCommit } from "../../../scripts/ui-asset.types.ts";
 import type { TagGit } from "../../../scripts/ui-asset-program.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+import { present } from "../../lib/present.ts";
 
 /**
  * The stand-in over `repository`, whose refs named in `tags` are its tags.
@@ -22,5 +23,5 @@ export function memoryTagGit(repository: MemoryRepository, tags: ReadonlySet<str
 
 function taggedCommits(repository: MemoryRepository, tags: ReadonlySet<string>): TaggedCommit[] {
   const commits = new Set([...tags].filter((tag) => tag.startsWith("v")).map((tag) => repository.resolve(tag)));
-  return [...commits].map((commit) => ({ commit, firstParent: repository.commits.get(commit)!.parents[0] ?? "" }));
+  return [...commits].map((commit) => ({ commit, firstParent: present(repository.commits.get(commit), "the commit record of the tagged commit").parents[0] ?? "" }));
 }

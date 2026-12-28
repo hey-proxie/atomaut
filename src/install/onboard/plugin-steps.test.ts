@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { runPlugin } from "../../plugins/cli.ts";
 import { type LoadResult } from "../../plugins/loader.ts";
 import { type OnboardStep } from "../../plugins/manifest.ts";
@@ -25,7 +26,7 @@ const STEPPED_FILES: PackageFiles = {
 };
 const steppedCatalog = () => buildCatalog({ root: STEPPED_ROOT, files: STEPPED_FILES });
 const plugged = (steps: readonly OnboardStep[]) => {
-  const plugin = pluginNamed(steppedCatalog(), "stepped")!;
+  const plugin = present(pluginNamed(steppedCatalog(), "stepped"), "the plugin named stepped in the catalog");
   const module = { create: (): unknown => ({}), doctorChecks: () => [], onboardSteps: steps };
   return { plugin, module, load: async (): Promise<LoadResult> => ({ loaded: [{ plugin, implementation: {}, module }], unbuilt: [], refusals: [] }) };
 };
@@ -74,7 +75,7 @@ test("A11-159: a plugin whose create threw (a key not stored yet) still has its 
 test("A11-159: a profile answers onboard's questions, so a plugin's steps are told so; without a profile they are not", async () => {
   const seen: boolean[] = [];
   const probe: OnboardStep = { name: "probe", explain: "e", run: async (_settings, stepDependencies) => { seen.push(stepDependencies.answered); return { ok: true, detail: "" }; } };
-  const linear = pluginNamed(defaultCatalog(), "linear")!;
+  const linear = present(pluginNamed(defaultCatalog(), "linear"), "the plugin named linear in the default catalog");
   const loadPlugins = async (): Promise<LoadResult> => ({ loaded: [{ plugin: linear, implementation: {}, module: { create: () => ({}), doctorChecks: () => [], onboardSteps: [probe] } }], unbuilt: [], refusals: [] });
   const flagged = onboardWorld({ loadPlugins });
   await onboard(options({ repos: [`netbox=${flagged.repo}`], keychain: "agent-org-linear", start: false }), flagged.deps);

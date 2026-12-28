@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { oncePerInput } from "./lib/git/once-per-input.test.support.ts";
+import { present } from "./lib/present.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { testEach } from "./lib/test-each.ts";
 import type { MissingReadCheck } from "./work-gate.e2e.types.ts";
@@ -114,7 +115,7 @@ test("(2b) the resource changing is a 200: the new body replaces the held one an
   const { changed, again } = entryLife();
   assert.equal(changed.stdout, "body-v2\n");
   assert.deepEqual(changed.resources.slice(-1), ["core"], "a 200 is a read that spent a point, and is recorded as one");
-  assert.match(again.calls.at(-1)!, /If-None-Match: "v2"/, "the tag held is the new one");
+  assert.match(present(again.calls.at(-1), "the last call of the repeated read"), /If-None-Match: "v2"/, "the tag held is the new one");
   assert.equal(again.stdout, "body-v2\n");
   assert.deepEqual(again.resources.slice(-1), ["etag"]);
 });

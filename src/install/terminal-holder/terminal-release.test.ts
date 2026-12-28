@@ -7,6 +7,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync,
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { byText } from "../../lib/text/by-text.ts";
 import { missingPluginBuild, pluginRelease, stagedReleaseDirectory, stageRelease } from "./terminal-release.ts";
@@ -68,12 +69,12 @@ test("HEY-78: the launcher is optional, as it is to the plugin's installer; a co
   const { root, home, env } = machine();
   const launcher = join(addRelease(root, "0.5.16-aaaa"), "bin", "ovis-launcher");
   rmSync(launcher);
-  const without = pluginRelease(root, ON_DISK)!;
+  const without = present(pluginRelease(root, ON_DISK), "the installed plugin release on disk");
   assert.equal(without.launcher, false);
   assert.deepEqual(missingPluginBuild(root, ON_DISK), []);
   const staged = stageRelease(without, env, home);
   writeFileSync(launcher, "installed by a later repair", { mode: 0o755 });
-  stageRelease(pluginRelease(root, ON_DISK)!, env, home);
+  stageRelease(present(pluginRelease(root, ON_DISK), "the installed plugin release on disk"), env, home);
   assert.equal(readFileSync(join(staged, "bin", "ovis-launcher"), "utf8"), "installed by a later repair");
 });
 
@@ -88,7 +89,7 @@ test("HEY-78: a checkout the plugin was told to run from source has no release, 
 test("HEY-78: the release is copied under the agent-org home once, and the copy outlives the plugin's folder", () => {
   const { root, home, env } = machine();
   addRelease(root, "0.5.16-aaaa");
-  const release = pluginRelease(root, ON_DISK)!;
+  const release = present(pluginRelease(root, ON_DISK), "the installed plugin release on disk");
   const staged = stageRelease(release, env, home);
   assert.equal(staged, join(env.ATOMAUT_HOME, "terminal", "releases", "0.5.16-aaaa"));
   assert.equal(staged, stagedReleaseDirectory(env, home, release.name));
@@ -103,7 +104,7 @@ test("HEY-78: the release is copied under the agent-org home once, and the copy 
 test("HEY-78: a copy that is not whole is made again", () => {
   const { root, home, env } = machine();
   addRelease(root, "0.5.16-aaaa");
-  const release = pluginRelease(root, ON_DISK)!;
+  const release = present(pluginRelease(root, ON_DISK), "the installed plugin release on disk");
   const staged = stageRelease(release, env, home);
   rmSync(join(staged, "dist"), { recursive: true });
   stageRelease(release, env, home);
@@ -115,7 +116,7 @@ test("HEY-78: two copies are kept, the new one and the one used before it, and w
   const releases = join(env.ATOMAUT_HOME, "terminal", "releases");
   const stageNew = (name: string) => {
     addRelease(root, name);
-    return stageRelease(pluginRelease(root, ON_DISK)!, env, home);
+    return stageRelease(present(pluginRelease(root, ON_DISK), "the installed plugin release on disk"), env, home);
   };
   const [first, second] = [stageNew("0.5.16-aaaa"), stageNew("0.5.17-bbbb")];
   for (const [path, seconds] of [[first, 2000], [second, 1000]] as const) utimesSync(path, seconds, seconds);

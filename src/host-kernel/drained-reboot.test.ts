@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import { readUnitsDeclaration } from "../host/host-config.ts";
 import { DRAIN_BOUND_MS, DRAIN_POLL_MS, drainedReboot, REBOOT_ARGV, type RebootHost, rebootReport, rebootUnits, runPrivileged } from "../host-kernel-program.ts";
 import { shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
+import { present } from "../lib/present.ts";
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import { host, hostKernelSource, HOUR, idleReads, liveQueue, NOW, ORG, REBOOT_SERVICE, sudoCalls, TICKETS, unitStateCalls } from "./fake-host.test.support.ts";
 
@@ -119,7 +120,7 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
   });
 });
 
-const listed = (calls: string[][]) => calls.find((argv) => argv[2] === "list-units")!.slice(3, 5);
+const listed = (calls: string[][]) => present(calls.find((argv) => argv[2] === "list-units"), "the list-units call made to systemctl").slice(3, 5);
 
 describe("HEY-344: the units carry the host's own prefix", () => {
   for (const prefix of ["atomaut-", "a11ign-"]) {

@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { parse } from "yaml";
 
+import { present } from "../../lib/present.ts";
 import { parseBodyChecks } from "../../ticket-mode/body-checks/list.ts";
 import type { BodyCheck } from "../../ticket-mode/body-checks/list.types.ts";
 import { BODY_CHECKS, bodyEdit, bodyEditText, REPO } from "./ci-one-run-per-push.test.support.ts";
@@ -81,9 +82,9 @@ test("no step of ci.yml reads the event's pull request body, so a rerun reads th
 
 test("the Closes check fetches the body from the API, and fails the step when that fails", () => {
   const suite = ci.jobs.suite;
-  const step = suite.steps!.find((candidate) => candidate.name?.startsWith("The declared Closes matches"))!;
-  assert.match(step.run!, /PR_BODY="\$\(gh api "repos\/\$REPOSITORY\/pulls\/\$NUMBER" --jq/);
-  assert.ok(step.run!.indexOf("PR_BODY=") < step.run!.indexOf("export PR_BODY"), "assigned on its own line, so `bash -e` sees a failed read");
+  const step = present(present(suite.steps, "the steps of the suite job").find((candidate) => candidate.name?.startsWith("The declared Closes matches")), "the Closes check step of the suite");
+  assert.match(present(step.run, "the script of the Closes check step"), /PR_BODY="\$\(gh api "repos\/\$REPOSITORY\/pulls\/\$NUMBER" --jq/);
+  assert.ok(present(step.run, "the script of the Closes check step").indexOf("PR_BODY=") < present(step.run, "the script of the Closes check step").indexOf("export PR_BODY"), "assigned on its own line, so `bash -e` sees a failed read");
   assert.equal(step.env?.PR_BODY, undefined, "the body is not given by `env:` from the payload");
 });
 
@@ -102,7 +103,7 @@ test("pr-body-edit runs on a body edit alone, and starts no suite", () => {
 });
 
 test("pr-body-edit acts only when the body changed, and not for a bot or a fork, whose token cannot rerun", () => {
-  const condition = bodyEdit.jobs.repair.if!;
+  const condition = present(bodyEdit.jobs.repair.if, "the condition of the pr-body-edit repair job");
   assert.match(condition, /github\.event\.changes\.body != null/);
   assert.match(condition, /github\.actor != 'dependabot\[bot\]'/);
   assert.match(condition, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
@@ -119,18 +120,18 @@ test("pr-body-edit has its own group per pull request that a newer edit cancels,
   assert.notEqual(bodyEdit.concurrency?.group, ci.concurrency?.group, "its group is not ci's, so it never cancels or is cancelled by a ci run");
   for (const [id, job] of Object.entries(bodyEdit.jobs)) assert.notEqual(job.name ?? id, "gate", `job ${id} must not be named gate`);
   assert.ok((bodyEdit.jobs.repair["timeout-minutes"] ?? 0) > 30, "the job outlasts its 30 minute wait");
-  assert.equal(bodyEdit.jobs.repair.steps![0].env!.WAIT_SECONDS, "1800", "the wait is 30 minutes");
+  assert.equal(present(present(bodyEdit.jobs.repair.steps, "the steps of the pr-body-edit repair job")[0].env, "the environment of the pr-body-edit repair step").WAIT_SECONDS, "1800", "the wait is 30 minutes");
 });
 
 test("pr-body-edit's body and branch reach the script through env, never interpolated into it", () => {
-  const step = bodyEdit.jobs.repair.steps![0];
-  assert.doesNotMatch(step.run!, /\$\{\{/);
-  assert.equal(step.env!.HEAD_REF, "${{ github.event.pull_request.head.ref }}");
+  const step = present(bodyEdit.jobs.repair.steps, "the steps of the pr-body-edit repair job")[0];
+  assert.doesNotMatch(present(step.run, "the script of the Closes check step"), /\$\{\{/);
+  assert.equal(present(step.env, "the environment of the pr-body-edit repair step").HEAD_REF, "${{ github.event.pull_request.head.ref }}");
   assert.equal(step.shell, "bash", "`bash` is `bash -eo pipefail`, so an API failure fails the step");
 });
 
 test("HEY-369: the body checks are listed in one file, which the repair step reads at its own commit and names none of", () => {
-  const script = bodyEdit.jobs.repair.steps![0].run!;
+  const script = present(present(bodyEdit.jobs.repair.steps, "the steps of the pr-body-edit repair job")[0].run, "the script of the pr-body-edit repair step");
   const code = script.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
   assert.match(code, /contents\/\.github\/body-checks\.json\?ref=\$GITHUB_SHA/);
   const list = parseBodyChecks(readFileSync(BODY_CHECKS, "utf8"));
@@ -140,7 +141,7 @@ test("HEY-369: the body checks are listed in one file, which the repair step rea
 });
 
 test("HEY-369: each listed body check names a job of ci.yml, and each step a step of that job", () => {
-  const list = parseBodyChecks(readFileSync(BODY_CHECKS, "utf8"))!;
+  const list = present(parseBodyChecks(readFileSync(BODY_CHECKS, "utf8")), "the body check list read from the file");
   for (const check of list.checks) assertInCi(check);
   for (const id of list.follows) assert.ok(ci.jobs[id] !== undefined, `${id} is a job of ci.yml`);
 });
@@ -149,5 +150,5 @@ test("HEY-369: each listed body check names a job of ci.yml, and each step a ste
 function assertInCi({ job, step }: BodyCheck): void {
   const id = job.split(" / ", 1)[0].replace(/ \(\d+\)$/, "");
   assert.ok(ci.jobs[id] !== undefined, `${job} is a job of ci.yml`);
-  if (step !== undefined) assert.ok(ci.jobs[id].steps!.some(({ name }) => name?.startsWith(step)), `${job} has a step starting "${step}"`);
+  if (step !== undefined) assert.ok(present(ci.jobs[id].steps, "the steps of the ci job a check names").some(({ name }) => name?.startsWith(step)), `${job} has a step starting "${step}"`);
 }

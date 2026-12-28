@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
+import { present } from "../lib/present.ts";
 import type { Gh } from "../worker-state/index.types.ts";
 import { HOST_FILE } from "./worker-stop-hook.test.support.ts";
 import type { BlockedCommentSeed, OperationHandler, PrsOverride, RowCommentSeed, Seams, StopPr, WrittenCount } from "./worker-stop-hook.types.ts";
@@ -80,7 +81,7 @@ function boundHost(row: "open" | "closed" | "unreadable" = "open", comments: Row
     operations[op] = (request) => { asked.push(op); return real(request); };
   }
   substituteCodeHost(host);
-  const held = world.rows.get(853)!;
+  const held = present(world.rows.get(853), "the row with number 853");
   return { asked, labels: () => held.labels, comments: () => held.comments.map(({ body }) => body) };
 }
 const declaredOf = (directory: string) => readDeclarations(`${directory}/${WORKER_STATE_DIR}`)?.byClaimant.get(SESSION);

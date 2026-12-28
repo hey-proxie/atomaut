@@ -3,6 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 
 import { closesDeclarationReport, closesReferences, extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
@@ -358,7 +359,7 @@ const KEYED = { key: "agent-org", repo: "a11ign/agent-org" };
 
 test("a11ign/a11ign#4737 item 4: a keyed row's `blockedBy` edge is read from the KEYED repository, and the refusal names it -- `a11ign/agent-org#12`, not a bare `#12`", () => {
   const fake = fakeWorld({ region: regionBody("agent-org:src/row-claim.ts"), prs: {}, row: { repo: KEYED.repo, number: 575 } });
-  fake.world.foreignRows.get(`${KEYED.repo}#575`)!.blockedBy = [12];
+  present(fake.world.foreignRows.get(`${KEYED.repo}#575`), "the row 575 of the keyed repository").blockedBy = [12];
   fake.world.foreignRows.set(`${KEYED.repo}#12`, fakeRow(fake.world, 12));
   substituteCodeHost(fake.host);
   const keyed = sessionEligibilityReason(575, "worker-agent-org-575", { repo: KEYED.repo, repos: [FIRST, KEYED] }) ?? "";
@@ -367,7 +368,7 @@ test("a11ign/a11ign#4737 item 4: a keyed row's `blockedBy` edge is read from the
   assert.ok(rowReads.length > 0);
   assert.deepEqual([...new Set(rowReads)], [KEYED.repo], "and every row read was the keyed repository's");
   const firstRow = fakeWorld({ region: regionBody("agent-org:src/row-claim.ts"), prs: {}, row: { repo: FIRST.repo, number: 575 } });
-  firstRow.world.rows.get(575)!.blockedBy = [12];
+  present(firstRow.world.rows.get(575), "the row 575 of the first repository").blockedBy = [12];
   firstRow.world.rows.set(12, fakeRow(firstRow.world, 12));
   substituteCodeHost(firstRow.host);
   const first = sessionEligibilityReason(575, "worker-575", { repo: FIRST.repo, repos: [FIRST, KEYED] }) ?? "";

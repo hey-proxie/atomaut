@@ -5,6 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../lib/present.ts";
 import type { GitAnswer } from "./git-repair.types.ts";
 import type { CheckoutHead, MemoryRepairGit, RestoreRequest } from "./repair-git-memory.types.ts";
 
@@ -26,8 +27,8 @@ export function memoryRepairGit(checkouts: Readonly<Record<string, Readonly<Reco
 function answer({ cwd, head }: CheckoutHead, commandArguments: string[]): GitAnswer {
   const [command] = commandArguments;
   if (command === "ls-files") return { ok: true, out: Object.keys(head).map((path) => `${path}\0`).join("") };
-  if (command === "cat-file") return size(head[commandArguments.at(-1)!.slice("HEAD:".length)]);
-  if (command === "checkout") return restore(cwd, { path: commandArguments.at(-1)!, text: head[commandArguments.at(-1)!] });
+  if (command === "cat-file") return size(head[present(commandArguments.at(-1), "the last argument of the command").slice("HEAD:".length)]);
+  if (command === "checkout") return restore(cwd, { path: present(commandArguments.at(-1), "the last argument of the command"), text: head[present(commandArguments.at(-1), "the last argument of the command")] });
   if (command === "fetch" || command === "fsck") return { ok: true, out: "" };
   return { ok: false, out: `the stand-in git does not answer ${commandArguments.join(" ")}` };
 }

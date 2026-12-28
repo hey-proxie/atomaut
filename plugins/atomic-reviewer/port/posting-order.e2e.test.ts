@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
@@ -42,8 +43,8 @@ async function orderedCommand(tree: string): Promise<string> {
     spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
     checkout: async () => ({ path: tree, head: H1 }), checkoutOf: () => tree, reviewDiff: answeredReviewDiff().reviewDiff });
   await port.start({ pr: PR_URL, head: H1 });
-  const order = herd.calls.find((arguments_) => arguments_.includes("prompt"))!.at(-1)!;
-  return order.split("\n").find((line) => line.includes(" 7 convinced "))!;
+  const order = present(present(herd.calls.find((arguments_) => arguments_.includes("prompt")), "the herdr call that sends the prompt").at(-1), "the prompt text of the herdr call");
+  return present(order.split("\n").find((line) => line.includes(" 7 convinced ")), "the order line that says 7 convinced");
 }
 
 /** Puts `A11Y_REVIEWER_BIN` back as it was `before`. */

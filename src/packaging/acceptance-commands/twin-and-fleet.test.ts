@@ -11,6 +11,7 @@ import { after, test } from "node:test";
 import { declaredFleetAnswer } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { acceptancePathsReason, declaredNewFiles, unresolvedAcceptancePaths } from "../../acceptance-commands/suite-and-checkout-commands/acceptance-path-existence.ts";
 import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
+import { present } from "../../lib/present.ts";
 import { FENCE, REAL_FILE, SKIP_FIXTURE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
@@ -83,7 +84,7 @@ test("#2192: several tracked twins are ALL named -- ambiguity is not guessed at"
 test("#2192: a path the Region does NOT cover keeps its original refusal, and the two halves can appear together", () => {
   const body = `## Region\n\n${FENCE}\n${TYPO}\n${FENCE}\n\n## Acceptance\n\n${FENCE}bash\n`
     + `npx tsx --test ${TYPO} packages/agent-org/src/typo-not-declared.test.ts\n${FENCE}\n`;
-  const reason = acceptancePathsReason(body, "row-file", { ...NOTHING_EXISTS, trackedFiles: [REAL_TWIN] })!;
+  const reason = present(acceptancePathsReason(body, "row-file", { ...NOTHING_EXISTS, trackedFiles: [REAL_TWIN] }), "the acceptance paths refusal for the row file");
   assert.match(reason, /neither exist in this checkout nor appear in this row's `## Region`: `packages\/agent-org\/src\/typo-not-declared\.test\.ts`/);
   assert.match(reason, /excused only by this row's own `## Region`/);
 });

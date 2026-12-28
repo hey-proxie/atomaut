@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import { recording } from "../recording-run.test.support.ts";
 import { addLabelsToPull, armedReasonOf, armMergeOf, armPullAuto, commentOnPull, dequeueByHandCommand, jumpToFront, labelsOfRow, openBlockersOf, openBlockersOfRow, pullStateOf, readPullComments, readPullForArming, readQueueSeat, settledReason, trunkRunsPage } from "./arming.ts";
 import type { SilentWork } from "./arming.types.ts";
@@ -176,11 +177,11 @@ test("#2391: the queue seat is one GraphQL read, a read that answers no pull req
   assert.deepEqual(readQueueSeat({ number: "9", repo: REPO, run: read.run }), seat);
   assert.deepEqual(read.asked[0].slice(0, 2), ["api", "graphql"]);
   assert.ok(read.asked[0].includes("o=a11ign") && read.asked[0].includes("r=a11ign") && read.asked[0].includes("n=9"));
-  assert.match(read.asked[0].find((argument) => argument.startsWith("query="))!, /id headRefOid mergeStateStatus mergeQueueEntry\{position state jump\}/);
+  assert.match(present(read.asked[0].find((argument) => argument.startsWith("query=")), "the GraphQL query of the queue seat read"), /id headRefOid mergeStateStatus mergeQueueEntry\{position state jump\}/);
   for (const answer of ["null", "{}", JSON.stringify({ id: 4 })]) assert.throws(() => readQueueSeat({ number: "9", repo: REPO, run: recording(answer).run }), /no pull request/, answer);
   const jump = recording("{}");
   jumpToFront({ id: "PR_1", headOid: "b".repeat(40), run: jump.run });
-  assert.match(jump.asked[0].find((argument) => argument.startsWith("query="))!, /enqueuePullRequest\(input:\{pullRequestId:\$id,jump:true,expectedHeadOid:\$oid\}\)/);
+  assert.match(present(jump.asked[0].find((argument) => argument.startsWith("query=")), "the GraphQL query of the jump to front"), /enqueuePullRequest\(input:\{pullRequestId:\$id,jump:true,expectedHeadOid:\$oid\}\)/);
   assert.ok(jump.asked[0].includes("id=PR_1") && jump.asked[0].includes(`oid=${"b".repeat(40)}`));
   assert.throws(() => jumpToFront({ id: "PR_1", headOid: "b", run: recording(new Error("HTTP 422")).run }), /HTTP 422/);
 });

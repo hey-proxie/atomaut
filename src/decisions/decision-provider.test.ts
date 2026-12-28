@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { parseHostConfig } from "../host/host-config.ts";
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { decide, decisionLogPathFrom, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
@@ -91,7 +92,7 @@ async function assertMalformedSwitchesNamedOnce(text: string) {
     assert.deepEqual([decision.via, rigged.net.calls.length], ["none", 0]);
   }
   assert.equal(rigged.lines.length, 1, "one line per process, not one per decision");
-  assert.ok(rigged.lines[0].includes(rigged.deps.switchesPath!), "names the file");
+  assert.ok(rigged.lines[0].includes(present(rigged.deps.switchesPath, "the switches file path in the dependencies")), "names the file");
   assert.ok(!rigged.lines[0].includes(SECRET_FILE_TEXT), "does not echo it");
   const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
   assert.equal(decision.reason, "the use is switched off: the switches file could not be used", "the reason is not the plain `switched off` of a file that said so");
@@ -122,7 +123,7 @@ test("a confidence under the floor replaces THAT answer with its fallback and sa
   assert.deepEqual(values(decision), { tier: "sonnet", size: 4 });
   assert.deepEqual([decision.via, decision.fellBack, decision.answers.tier.fellBack, decision.answers.size.fellBack], ["jev", true, true, false]);
   assert.equal(decision.answers.tier.asked, "haiku");
-  assert.match(decision.answers.tier.reason!, /haiku at 0\.89, under the floor 0\.9/);
+  assert.match(present(decision.answers.tier.reason, "the reason given for the tier answer"), /haiku at 0\.89, under the floor 0\.9/);
 });
 
 /** The level a provider's score of `score` is read as, or `fallback` when it is malformed. */
@@ -158,7 +159,7 @@ test("a calibrated floor above the host's sends an answer between them to the fa
   const between = rig({ triage: JEV, switches: ON, floors: FLOORS, reply: { body: reply(["haiku", 0.92], [2, 0.92]) } });
   const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: between.deps });
   assert.deepEqual([decision.answers.tier.fellBack, decision.answers.size.fellBack, values(decision)], [true, false, { tier: "sonnet", size: 2 }], "tier has its own 0.95, size keeps the host's 0.9");
-  assert.match(decision.answers.tier.reason!, /haiku at 0\.92, under the floor 0\.95/);
+  assert.match(present(decision.answers.tier.reason, "the reason given for the tier answer"), /haiku at 0\.92, under the floor 0\.95/);
   const below = rig({ triage: JEV, switches: ON, floors: JSON.stringify({ "model-routing.tier": 0.5 }), reply: { body: reply(["haiku", 0.89], [2, 0.95]) } });
   assert.deepEqual(values(await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: below.deps })), { tier: "haiku", size: 2 }, "0.89 is under the host's 0.9 but over the calibrated 0.5");
   const otherUse = rig({ triage: JEV, switches: ON, floors: JSON.stringify({ "review-depth.tier": 0.99 }), reply: { body: reply(["haiku", 0.92], [2, 0.95]) } });

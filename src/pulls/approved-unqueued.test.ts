@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
+import { present } from "../lib/present.ts";
 import { forgetActivation, seeded as seededIn } from "../plugins/fakes/pulls/approved-unqueued-world.test.support.ts";
 import type { Seed } from "../plugins/fakes/pulls/approved-unqueued-world.types.ts";
 import type { ListOptions, MergedFixture, MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
@@ -161,7 +162,7 @@ test("an arming read that fails is named unread and is not counted; with nothing
 test("reviews missing from the tick's list are read once, per candidate", () => {
   const bare = { ...pr(), reviews: undefined };
   const gh = seeded({ prs: [bare] });
-  gh.held.pulls.get(7)!.reviews = [{ state: "APPROVED", submittedAt: ago(40) }];
+  present(gh.held.pulls.get(7), "the pull request with number 7 in the fake").reviews = [{ state: "APPROVED", submittedAt: ago(40) }];
   const reading = readReading({ prs: [bare], repos: [REPO], now: NOW, run: gh.run });
   assert.equal(reading.listed[0]?.waitingMinutes, 40);
   assert.deepEqual(gh.asked("reviewsOf").map((request) => request.number), [7], "read once, for the one candidate that lacked them");

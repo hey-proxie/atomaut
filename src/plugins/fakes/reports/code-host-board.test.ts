@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 import type { RowsListingOptions } from "./code-host-board.types.ts";
@@ -76,9 +77,9 @@ test("the editions: a repository the world holds no Discussions of is refused, a
   const editions = host.rows.discussionEditionsOf({ owner: "x", name: "y", categoryId: "C_1", run: refused }).repository.discussions.nodes;
   assert.deepEqual(editions.map((entry: any) => entry.title), ["new", "old"]);
   assert.equal(created.createDiscussion.discussion.url, editions[0].url);
-  assert.deepEqual(host.rowsWorld.reports.board.discussions.get("x/y")!.editions[0], { id: editions[0].id, title: "new", url: editions[0].url, body: "the edition", categoryId: "C_1" });
+  assert.deepEqual(present(host.rowsWorld.reports.board.discussions.get("x/y"), "the board discussions of the repository x/y").editions[0], { id: editions[0].id, title: "new", url: editions[0].url, body: "the edition", categoryId: "C_1" });
   host.rows.updateDiscussion({ discussionId: "D_old", body: "replaced", run: refused });
-  assert.equal(host.rowsWorld.reports.board.discussions.get("x/y")!.editions[1].body, "replaced");
+  assert.equal(present(host.rowsWorld.reports.board.discussions.get("x/y"), "the board discussions of the repository x/y").editions[1].body, "replaced");
   assert.throws(() => host.rows.updateDiscussion({ discussionId: "D_none", body: "x", run: refused }), /holds no Discussion D_none/);
   assert.throws(() => host.rows.createDiscussion({ repositoryId: "R_none", categoryId: "C", title: "t", body: "b", run: refused }), /holds no repository R_none/);
 });
@@ -91,7 +92,7 @@ test("the draft release: none is `null`, a created one is a draft with the file,
   assert.deepEqual(ask(), { isDraft: true });
   host.rows.uploadReleaseAsset({ repo: "x/y", tag: "board/2026-10-16", file: "b.pdf", run: refused });
   host.rows.uploadReleaseAsset({ repo: "x/y", tag: "board/2026-10-16", file: "a.pdf", run: refused });
-  assert.deepEqual(host.rowsWorld.reports.board.releases.get("x/y@board/2026-10-16")!.assets, ["b.pdf", "a.pdf"]);
+  assert.deepEqual(present(host.rowsWorld.reports.board.releases.get("x/y@board/2026-10-16"), "the release of x/y tagged board/2026-10-16").assets, ["b.pdf", "a.pdf"]);
   assert.throws(() => host.rows.uploadReleaseAsset({ repo: "x/y", tag: "none", file: "a.pdf", run: refused }), /holds no release x\/y@none/);
   host.rowsWorld.reports.board.releases.set("x/y@published", { isDraft: false, assets: [] });
   assert.deepEqual(host.rows.draftReleaseOf({ repo: "x/y", tag: "published", run: refused }), { isDraft: false });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 
@@ -75,7 +76,8 @@ test("#2898 DONE-WHEN 2, THE NEGATIVE: Regions naming two DIFFERENT family modul
 function assertSameFamilyCollides(family: string) {
   const { reason } = fileOverlapReason(regionOf(family), [pr(2950, regionOf(family))]);
   assert.ok(reason, `two fixes to ${family} must still serialise: the control is not a function that never refuses`);
-  assert.match(reason as string, new RegExp(family.split("/").at(-1)!.replace(".", String.raw`\.`)));
+  const fileName = present(family.split("/").at(-1), "the file name of the family");
+  assert.match(reason as string, new RegExp(fileName.replace(".", String.raw`\.`)));
 }
 
 test("#2898, POSITIVE CONTROL for the negative above: the SAME family module on both sides collides, for each family", () => {

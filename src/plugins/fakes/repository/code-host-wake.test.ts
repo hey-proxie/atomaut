@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 
@@ -61,7 +62,7 @@ test("a pull request is closed when it merged or was closed, open otherwise; one
   const { world, rows } = seeded();
   assert.equal(rows.pullStateWordOf({ repo: "fake/tracker", number: 12, run: refused }), "open");
   assert.equal(rows.pullStateWordOf({ repo: "fake/tracker", number: 13, run: refused }), "closed");
-  world.pulls.get(12)!.closedAt = "2026-10-05T00:00:00Z";
+  present(world.pulls.get(12), "the pull request with number 12 in the world").closedAt = "2026-10-05T00:00:00Z";
   assert.equal(rows.pullStateWordOf({ repo: "fake/tracker", number: 12, run: refused }), "closed");
   assert.throws(() => rows.pullStateWordOf({ repo: "fake/tracker", number: 99, run: refused }), /holds no pull request/);
 });
@@ -87,7 +88,7 @@ test("the wake's writes land on the world: a row filed with every label, a row c
   const { world, rows } = seeded();
   const url = rows.fileRowWithLabels({ title: "stuck", body: "b", labels: ["answer:ceo", "parked"], run: refused });
   assert.match(url, /\/issues\/\d+\n$/);
-  const filed = world.rows.values().find((row) => row.title === "stuck")!;
+  const filed = present(world.rows.values().find((row) => row.title === "stuck"), "the world row titled stuck");
   assert.deepEqual([filed.labels, filed.state], [["answer:ceo", "parked"], "OPEN"]);
   rows.closeHomeRowWithComment({ number: filed.number, comment: "answered", run: refused });
   assert.deepEqual([filed.state, filed.comments.at(-1)?.body], ["CLOSED", "answered"]);
