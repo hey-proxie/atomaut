@@ -79,6 +79,7 @@ test("HEY-529: a stacked worker opens its pull request only once the one it buil
     stackedOn: [{ key: "NBF-1", url: null, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: "c".repeat(40) }] });
   for (const part of ["Open no pull request while the pull request of the branch you build on is open, or before it has one", "push your branch (`git push -u origin HEAD`)", "it ignored `--from`: bring the branch in with `git fetch origin <branch> && git merge FETCH_HEAD`",
     "Read the merged pull request's body",
+    "The two exceptions are the merge into an earlier worktree in item 1",
     "`\"waitingOn\": [{ \"pullRequest\": \"<its pull request url>\", \"until\": \"merged\" }]`", "`gh pr list --head <branch> --state all`", "`until` is 30 minutes ahead",
     "`git fetch origin pull/<n>/head`, then `git merge FETCH_HEAD`", "merge `origin/<the repository's default branch>`", "Never rebase or force-push.",
     "If it was closed without merging, look for the replacement pull request", "`{ \"ticket\": \"<KEY>\", \"until\": \"done\" }`"]) {
