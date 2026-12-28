@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../../queue/run-log.ts";
 import type { PoolContext } from "../pool-context.types.ts";
@@ -41,7 +42,7 @@ test("A11-290: an approval the door refused is recorded too, with no stand-off, 
   const { fixture, host, startRereview, refuseRereview, entry } = await standoffRun();
   await startRereview("Fixed: the limit is now 400 KB, by the planner's amendment.");
   await refuseRereview(refusedFile("convinced", "The amended limit is met."));
-  const event = logOf(fixture.store.get(), "NBF-1").find((each) => each.kind === "rereview")!;
+  const event = present(logOf(fixture.store.get(), "NBF-1").find((each) => each.kind === "rereview"), "the rereview event in the NBF-1 log");
   assert.ok(event.kind === "rereview" && event.verdict === "convinced");
   assert.match(host.comments.posted[0].comment, /^rereview: convinced, but the verdict door refused it at `h1`/);
   assert.equal(entry().standoff, undefined, "an approval is no stand-off");
@@ -53,7 +54,7 @@ test("A11-290: the stand-off opens on the run with the review it answered, the r
   await startRereview("Disputes a decision: the plan says 200 KB.");
   await refuseRereview();
   assert.deepEqual({ ...entry().standoff }, {
-    url: entry().standoff!.url, head: HEAD, review: "The bundle is over the plan's 200 KB limit.", reasons: refusedFile("not convinced"), reply: "Disputes a decision: the plan says 200 KB.", decisions: null, stage: "open",
+    url: present(entry().standoff, "the standoff record of the run").url, head: HEAD, review: "The bundle is over the plan's 200 KB limit.", reasons: refusedFile("not convinced"), reply: "Disputes a decision: the plan says 200 KB.", decisions: null, stage: "open",
   });
   assert.equal(logOf(fixture.store.get(), "NBF-1").filter((event) => event.kind === "rereview").length, 1);
 });

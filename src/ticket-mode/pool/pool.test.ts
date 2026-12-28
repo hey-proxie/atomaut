@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
@@ -33,7 +34,7 @@ test("a tick starts as many as `max` allows, each in ticket mode's own herdr ses
   assert.deepEqual(["NBF-1", "NBF-2", "NBF-3"].map((k) => entry(k).phase), ["running", "running", "queued"]);
   assert.ok(fakeHerdr.calls.every((commandArguments) => commandArguments[0] === "--session" && commandArguments[1] === "tickets"), "never the org's session");
   assert.ok(fakeHerdr.calls.some((commandArguments) => commandArguments.includes("start") && commandArguments.includes("t-nbf-1")), "herdr's agent name is the key in lower case, which herdr requires");
-  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes("t-nbf-1"))!;
+  const start = present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes("t-nbf-1")), "the herdr start call for NBF-1");
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(tail[0], `Read ${ticketDirectory(settings, "NBF-1")}/brief.md and follow it.`);
   assert.deepEqual(tail.slice(-2), ["--disallowedTools", "AskUserQuestion"]);
@@ -44,7 +45,7 @@ test("a tick starts as many as `max` allows, each in ticket mode's own herdr ses
   assert.deepEqual(worktreesIn(folder), [], "no worktree is made for it: the worker chooses the repository");
   const nbf1BriefPath = join(ticketDirectory(settings, "NBF-1"), "brief.md");
   assert.ok(existsSync(nbf1BriefPath));
-  const create = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("create") && commandArguments.includes("t-nbf-1"))!;
+  const create = present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("create") && commandArguments.includes("t-nbf-1")), "the herdr create call for NBF-1");
   assert.ok(create.includes("--cwd") && create.includes(folder), "the worker starts in the ticket's folder");
   for (const pair of ["ATOMAUT_TICKET=NBF-1", "ATOMAUT_TICKET_BRANCH=nbf-1", "ATOMAUT_TICKET_HOST=/work/.agent-org/host.json"]) {
     assert.ok(create.includes(pair), `its shell carries ${pair}, which ticket:worktree reads`);
@@ -116,7 +117,7 @@ test("a run is briefed from its ticket as the tracker has it now, on the branch 
   assert.match(brief, /^# NBF-1: Edited title\n/);
   assert.ok(brief.includes("Edited after it was queued."));
   assert.ok(brief.includes("`nbf-1`") && !brief.includes("nbf-1-edited-title"), "Linear renames the branch with the title; a retry's worktree is on the queued one");
-  assert.ok(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("create") && commandArguments.includes("ATOMAUT_TICKET=NBF-1"))!.includes("ATOMAUT_TICKET_BRANCH=nbf-1"));
+  assert.ok(present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("create") && commandArguments.includes("ATOMAUT_TICKET=NBF-1")), "the herdr create call of the NBF-1 run").includes("ATOMAUT_TICKET_BRANCH=nbf-1"));
   const nbf2BriefPath = join(ticketDirectory(settings, "NBF-2"), "brief.md");
   assert.match(readFileSync(nbf2BriefPath, "utf8"), /^# NBF-2: NBF-2\n/, "a ticket the tracker no longer has is briefed as queued");
 });

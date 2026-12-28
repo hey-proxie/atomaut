@@ -9,6 +9,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
@@ -226,9 +227,9 @@ test("HEY-145: a needs-a-decision verdict that repeats the standing question is 
 
 test("HEY-145: a retry herdr refuses is scheduled again, and the refusal is not counted against the head", async () => {
   const { reviewer, sweep, key, memory } = await givenUp();
-  const { retryAt, since } = memory().reposts.get(key)!;
+  const { retryAt, since } = present(memory().reposts.get(key), "the repost record of the ticket");
   reviewer.refuseWith("herdr will not start an agent");
-  clock.ms = retryAt!;
+  clock.ms = present(retryAt, "the retry time of the repost");
   await sweep();
   assert.equal(memory().reposts.get(key)?.retryAt, clock.ms + VERDICT_RETRY_MS);
   assert.equal(memory().reposts.get(key)?.since, since, "the record stays the earlier re-review's, whose look is put back");
@@ -319,7 +320,7 @@ test("HEY-145: a fresh re-review the host has no room for closes the ended revie
 
 test("HEY-145: a reply posted while the unposted verdict is retried is still new to the re-review after it", async () => {
   const { reviewer, sweep, ended, reply, refuseRereview, entry, memory, key } = await rereviewing();
-  const first = memory().looks.get(key)!;
+  const first = present(memory().looks.get(key), "the reviewer look record of the ticket");
   ended();
   await sweep();
   reply("Measured again: the limit was broken before this diff.", clock.ms / MINUTE);

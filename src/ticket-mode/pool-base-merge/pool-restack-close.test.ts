@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -30,7 +31,7 @@ const bottomRun = (): Entry => ({ ticket: { key: "A11-1" }, phase: "finished", o
 async function assertKeptOpen({ host, next, closes }: Pick<ReturnType<typeof world>, "host" | "next" | "closes">): Promise<void> {
   assert.equal(closes(), 0);
   assert.equal(await host.readPullState(NEXT), "OPEN");
-  assert.equal(next().retargets![NEXT], RESTACKED);
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], RESTACKED);
 }
 
 /**
@@ -54,23 +55,23 @@ function world(over: WorldOptions = {}) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 1, { head: BOTTOM_BRANCH, state: "merged" });
   host.seedPull(REPOSITORY, 2, { head: NEXT_BRANCH, base: BOTTOM_BRANCH, files: [".acceptance/admin~a11-2.md", "src/the-next-member.ts"] });
-  host.pullAt(NEXT)!.head = NEXT_HEAD;
+  present(host.pullAt(NEXT), "the pull request of the next member").head = NEXT_HEAD;
   const fixture = poolFixture({ keys: ["A11-2"], now: () => NOW });
   fixture.store.set({ ...fixture.store.get(), entries: [bottomRun(), nextRun(over.next)] });
   const pool = fixture.restart({ codeHost: over.codeHost?.(host) ?? host });
-  const next = () => fixture.store.get().entries.find((entry) => entry.ticket.key === "A11-2")!;
+  const next = () => present(fixture.store.get().entries.find((entry) => entry.ticket.key === "A11-2"), "the queue entry of A11-2");
   const reads = () => host.calls.filter((call) => call === `readPullFeedback ${NEXT}`).length;
   const closes = () => host.calls.filter((call) => call === `closePull ${NEXT}`).length;
   const restacked = async () => {
     await pool.retargetStacked();
-    assert.equal(next().retargets![NEXT], RESTACKED, "the first sweep restacks it");
-    host.pullAt(NEXT)!.head = MERGED_IN_HEAD;
+    assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], RESTACKED, "the first sweep restacks it");
+    present(host.pullAt(NEXT), "the pull request of the next member").head = MERGED_IN_HEAD;
   };
-  const emptied = () => { host.pullAt(NEXT)!.files = [".acceptance/admin~a11-2.md"]; };
+  const emptied = () => { present(host.pullAt(NEXT), "the pull request of the next member").files = [".acceptance/admin~a11-2.md"]; };
   const sawEmpty = async () => {
     await pool.retargetStacked();
     assert.equal(closes(), 0, "one read of an empty list closes nothing");
-    assert.equal(next().retargets![NEXT], RESTACKED);
+    assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], RESTACKED);
   };
   const emptyOnce = async () => { await restacked(); emptied(); await sawEmpty(); };
   const restartedAs = async (answer: UpdateBranchResult) => {
@@ -91,20 +92,20 @@ test("A11-248: an empty member is closed with a comment, the card says so, and a
   await pool.retargetStacked();
   assert.deepEqual(host.closes.closed, [{ url: NEXT, comment: "Closed by atomaut: everything #2 held merged with #1, so it has no changes of its own left." }]);
   assert.equal(await host.readPullState(NEXT), "CLOSED");
-  assert.equal(next().retargets![NEXT], CLOSED);
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], CLOSED);
   await pool.retargetStacked();
   assert.equal(closes(), 1, "one close in all");
-  assert.equal(next().retargets![NEXT], CLOSED, "and the note stays while the pull request is listed");
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], CLOSED, "and the note stays while the pull request is listed");
 });
 
 test("A11-248: a read at the head the restack was made at is not trusted, but the same head is after the branch was found up to date", async () => {
   const stale = world();
   await stale.restacked();
-  stale.host.pullAt(NEXT)!.head = NEXT_HEAD;
+  present(stale.host.pullAt(NEXT), "the pull request of the next member").head = NEXT_HEAD;
   stale.emptied();
   await stale.pool.retargetStacked();
   assert.equal(stale.closes(), 0, "a stale read right after the merge");
-  assert.equal(stale.next().retargets![NEXT], RESTACKED);
+  assert.equal(present(stale.next().retargets, "the retarget notes of the next member")[NEXT], RESTACKED);
   const current = world();
   current.host.branchUpdates.answers.set(NEXT, { kind: "up-to-date" });
   await current.pool.retargetStacked();
@@ -121,8 +122,8 @@ test("A11-248: a member with a file of its own is not closed, and is not read ag
   await pool.retargetStacked();
   assert.equal(reads(), 1, "read once at its head");
   assert.equal(closes(), 0);
-  assert.equal(next().retargets![NEXT], RESTACKED);
-  host.pullAt(NEXT)!.head = "e".repeat(40);
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], RESTACKED);
+  present(host.pullAt(NEXT), "the pull request of the next member").head = "e".repeat(40);
   await pool.retargetStacked();
   assert.equal(reads(), 2, "and again once the head moved");
 });
@@ -131,10 +132,10 @@ test("A11-248: a member whose list of files was cut short is not closed", async 
   const { host, pool, next, closes, restacked, emptied } = world();
   await restacked();
   emptied();
-  host.pullAt(NEXT)!.feedback = { filesComplete: false };
+  present(host.pullAt(NEXT), "the pull request of the next member").feedback = { filesComplete: false };
   await pool.retargetStacked();
   assert.equal(closes(), 0);
-  assert.equal(next().retargets![NEXT], RESTACKED);
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], RESTACKED);
 });
 
 test("A11-248: a refused close keeps GitHub's reason on the card and is tried again on the next sweep", async () => {
@@ -142,24 +143,24 @@ test("A11-248: a refused close keeps GitHub's reason on the card and is tried ag
   await emptyOnce();
   host.closes.refusals.set(NEXT, "Resource not accessible by integration");
   await pool.retargetStacked();
-  assert.equal(next().retargets![NEXT], "#2 has no changes of its own after #1 merged, and closing it failed: Resource not accessible by integration; atomaut tries again");
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], "#2 has no changes of its own after #1 merged, and closing it failed: Resource not accessible by integration; atomaut tries again");
   assert.equal(await host.readPullState(NEXT), "OPEN");
   host.closes.refusals.clear();
   await pool.retargetStacked();
   assert.equal(closes(), 2, "tried again");
-  assert.equal(next().retargets![NEXT], CLOSED);
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], CLOSED);
 });
 
 test("A11-248: a code host without closePull gets the note that says to close the member, and no call", async () => {
   const { host, pool, next, closes, emptyOnce } = world({ codeHost: (fake) => ({ ...fake, closePull: undefined }) });
   await emptyOnce();
   await pool.retargetStacked();
-  assert.equal(next().retargets![NEXT], "#2 has no changes of its own after #1 merged: close it, because this code host cannot");
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], "#2 has no changes of its own after #1 merged: close it, because this code host cannot");
   assert.equal(closes(), 0);
   assert.deepEqual(host.closes.closed, []);
-  host.pullAt(NEXT)!.files = ["src/the-next-member.ts"];
+  present(host.pullAt(NEXT), "the pull request of the next member").files = ["src/the-next-member.ts"];
   await pool.retargetStacked();
-  assert.equal(next().retargets![NEXT], RESTACKED, "a member that gained a file of its own is not to be closed any more");
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], RESTACKED, "a member that gained a file of its own is not to be closed any more");
 });
 
 test("A11-248: a board that restarted after it restacked a member asks the host once whether the branch has main, then closes it on two reads that find it empty", async () => {
@@ -174,7 +175,7 @@ test("A11-248: a board that restarted after it restacked a member asks the host 
   await restarted.retargetStacked();
   assert.equal(closes(), 1, "the second closes it");
   assert.equal(asked() - before, 1, "and the host is not asked again");
-  assert.equal(next().retargets![NEXT], CLOSED);
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], CLOSED);
   await pool.retargetStacked();
   assert.equal(closes(), 1);
 });
@@ -184,7 +185,7 @@ test("A11-248: after a restart a read that still shows the head from before the 
   const restarted = await restartedAs({ kind: "updated" });
   for (let sweep = 0; sweep < 4; sweep += 1) await restarted.retargetStacked();
   await assertKeptOpen({ host, next, closes });
-  host.pullAt(NEXT)!.head = "f".repeat(40);
+  present(host.pullAt(NEXT), "the pull request of the next member").head = "f".repeat(40);
   await restarted.retargetStacked();
   await restarted.retargetStacked();
   assert.equal(closes(), 1, "it is closed once a head past the restack reads empty twice");
@@ -229,8 +230,8 @@ test("A11-248: a member whose restack conflicted is never closed, whatever its f
   const { host, pool, next, closes, emptied } = world({ next: { rounds: 3, conflictBase: { [NEXT]: `merged ${BOTTOM}` } } });
   host.branchUpdates.answers.set(NEXT, { kind: "conflict" });
   await pool.retargetStacked();
-  assert.match(next().retargets![NEXT], /^#2 conflicts with main after #1 merged/);
-  host.pullAt(NEXT)!.head = MERGED_IN_HEAD;
+  assert.match(present(next().retargets, "the retarget notes of the next member")[NEXT], /^#2 conflicts with main after #1 merged/);
+  present(host.pullAt(NEXT), "the pull request of the next member").head = MERGED_IN_HEAD;
   emptied();
   await pool.retargetStacked();
   await pool.retargetStacked();
@@ -243,7 +244,7 @@ test("A11-248: a member whose restack was refused is never closed, whatever its 
   emptied();
   await pool.retargetStacked();
   await pool.retargetStacked();
-  assert.match(next().retargets![NEXT], /could not be restacked/);
+  assert.match(present(next().retargets, "the retarget notes of the next member")[NEXT], /could not be restacked/);
   assert.equal(closes(), 0, "it is restacked again, not closed");
 });
 
@@ -251,8 +252,8 @@ test("A11-248: a closed member starts nothing: the watch and a refresh of the tr
   const { pool, next, emptyOnce, host } = world();
   await emptyOnce();
   await pool.retargetStacked();
-  host.pullAt(NEXT)!.feedback = { conflicting: true };
-  host.pullAt(NEXT)!.merge = { armed: false, mergeable: false };
+  present(host.pullAt(NEXT), "the pull request of the next member").feedback = { conflicting: true };
+  present(host.pullAt(NEXT), "the pull request of the next member").merge = { armed: false, mergeable: false };
   await pool.watchFeedback();
   await pool.refreshTracker();
   await pool.watchFeedback();
@@ -264,11 +265,11 @@ test("A11-248: a closed member starts nothing: the watch and a refresh of the tr
 test("A11-248: a first read of an empty list that a second read does not repeat closes nothing (a file list can lag a push)", async () => {
   const { host, pool, next, closes, emptyOnce } = world();
   await emptyOnce();
-  host.pullAt(NEXT)!.files = [".acceptance/admin~a11-2.md", "src/added-after-the-merge.ts"];
+  present(host.pullAt(NEXT), "the pull request of the next member").files = [".acceptance/admin~a11-2.md", "src/added-after-the-merge.ts"];
   await pool.retargetStacked();
   await pool.retargetStacked();
   assert.equal(closes(), 0);
-  assert.equal(next().retargets![NEXT], RESTACKED);
+  assert.equal(present(next().retargets, "the retarget notes of the next member")[NEXT], RESTACKED);
 });
 
 test("A11-248: a member another run is stacked on is not closed, so that run keeps a base that can merge", async () => {
@@ -292,7 +293,7 @@ test("A11-248: a member that is closed is not handed to the arm bot, and one the
   await closed.pool.retargetStacked();
   await closed.pool.retargetStacked();
   assert.deepEqual(closed.host.stackMerges.requests, [], "closed, so there is nothing to merge");
-  assert.equal(closed.next().retargets![NEXT], CLOSED);
+  assert.equal(present(closed.next().retargets, "the retarget notes of the next member")[NEXT], CLOSED);
   const refused = world();
   await refused.emptyOnce();
   approved(refused);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { CiRun, PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { queueNote } from "../board-view/run-reason.ts";
@@ -201,7 +202,7 @@ test("HEY-364: an ejection the board reruns is info, and a rerun that did not pa
   assert.match(retrying.join(""), /ejected from the merge queue: middleware, retrying \(.*\): the failed jobs of its merge group were rerun before a worker is asked level=info$/m);
   host.ciRuns.runs.set(RUN_KEY, rerunOf("completed", "failure"));
   clock.at += 10 * MINUTE;
-  const failed = await boardLogOf(() => answerQueue(context, entryWith(first!.heads), [{ url: URL, read }]));
+  const failed = await boardLogOf(() => answerQueue(context, entryWith(present(first, "the first recorded ejection from the merge queue").heads), [{ url: URL, read }]));
   assert.match(failed.join(""), /ejected from the merge queue: middleware: the rerun did not pass \(.*\) level=error$/m);
 });
 

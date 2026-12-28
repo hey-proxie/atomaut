@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { attentionItems } from "../../../mcp/needs-attention.ts";
 import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
@@ -176,7 +177,7 @@ test("HEY-83: a round that asks the person's session about its finding waits, li
   assert.equal(workingNote(run.entry())?.waiting, true);
   assert.deepEqual(run.prompted(), []);
   const board = { stateDir: run.fixture.settings.stateDir, now: () => clock.ms, queue: run.fixture.store.get };
-  const { asks } = sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() })![1] as SessionAsksView;
+  const { asks } = present(sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() }), "the response listing the session asks")[1] as SessionAsksView;
   assert.deepEqual(asks.map(({ kind, key, ask }) => ({ kind, key, ask })), [{ kind: "waiting-run", key: "NBF-1", ask: ASK }]);
 });
 

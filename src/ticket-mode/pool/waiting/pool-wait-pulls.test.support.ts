@@ -2,6 +2,7 @@
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
@@ -153,5 +154,5 @@ function passing({ clock }: ReturnType<typeof boardOnPull>, pool: TickingPool) {
  */
 function readingsOf({ host, url, refusal, made }: ReturnType<typeof boardOnPull>) {
   const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
-  return { host, url, pull: host.pullAt(url)!, refusal, prompts };
+  return { host, url, pull: present(host.pullAt(url), "the pull request at the url"), refusal, prompts };
 }

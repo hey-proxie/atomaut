@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
@@ -51,7 +52,7 @@ async function blockedRun({ described = PLAIN, rounds = 0, tracker, held = true 
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds, ...(held && { outcome }) }] });
   const pool = fixture.restart({ codeHost: host, reviewer });
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   const ref = { pr: url, head: HEAD };
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 1, "the first review of the head starts");
@@ -120,7 +121,7 @@ test("A11-250: a look that holds no decisions (written before they were kept) is
   const { fixture, host, reviewer, url, answered } = await blockedRun();
   const path = reviewerMemoryPath(fixture.settings.stateDir);
   const { memory } = readReviewerMemory(path);
-  const look = memory.looks.get(`${url}@${HEAD}`)!;
+  const look = present(memory.looks.get(`${url}@${HEAD}`), "the remembered reviewer look at the head");
   assert.equal(look.decisions, "", "the look of the first review records that it was briefed with no decisions");
   const older = withoutKeys(look, "decisions");
   memory.looks.set(`${url}@${HEAD}`, older);
@@ -155,7 +156,7 @@ test("A11-250: a run that is still in its round is not re-reviewed for a Decisio
 
 test("A11-250: a person's edit of the Decisions in the tracker reaches a finished run holding a blocked pull request, and re-reviews it once, changing nothing else of the run", async () => {
   const text = new Map([["NBF-1", { description: PLAIN, updatedAt: "2026-10-25T09:00:00.000Z" }]]);
-  const tracker: TicketSource = { ...createFakeTracker(), changedSince: undefined, texts: async (keys) => new Map(keys.flatMap((key) => (text.has(key) ? [[key, text.get(key)!] as const] : []))) };
+  const tracker: TicketSource = { ...createFakeTracker(), changedSince: undefined, texts: async (keys) => new Map(keys.flatMap((key) => (text.has(key) ? [[key, present(text.get(key), "the tracker text of the ticket key")] as const] : []))) };
   const { fixture, reviewer, pool, entry } = await blockedRun({ tracker });
   const before = entry();
   await pool.refreshTracker();

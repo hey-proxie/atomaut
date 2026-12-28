@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -88,7 +89,7 @@ function releaseAfterTheTest(gate: Gate, stateDirectory: string): void {
 }
 
 async function assertRemovedAfterItsWork(): Promise<void> {
-  const { root, finished, names } = left.pop()!;
+  const { root, finished, names } = present(left.pop(), "the last pending fixture cleanup");
   await finished;
   assert.deepEqual([names(), existsSync(root)], [[], false]);
 }

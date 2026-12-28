@@ -4,6 +4,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -73,7 +74,7 @@ async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", o
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await quiet(); };
   const passes = async (count: number) => { for (let i = 0; i < count; i += 1) await pass(); };
   const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
-  return { ...made, pool, host, reviewer, url, pull: host.pullAt(url)!, pass, passes, prompts, tick: () => clock };
+  return { ...made, pool, host, reviewer, url, pull: present(host.pullAt(url), "the pull request at the url"), pass, passes, prompts, tick: () => clock };
 }
 
 test("HEY-155: a working outcome waiting on its own pull request to merge gets a reviewer once its required checks are green", async () => {

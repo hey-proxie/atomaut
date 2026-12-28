@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
@@ -49,7 +50,7 @@ async function holding() {
   const block = async (head: string) => {
     reviewer.wrote({ pr: url, head }, null);
     clock.ms += 10 * MINUTE;
-    host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: head, at: clock.ms }];
+    present(host.pullAt(url), "the pull request at the url").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: head, at: clock.ms }];
     await pool.reviewNewHeads();
   };
   return { clock, tracker, reads, fixture, host, reviewer, pool, url, entry, add, finish, block };
@@ -57,7 +58,7 @@ async function holding() {
 
 /** A decision of `line` written into NBF-1 by hand in `tracker`, which no board route told the run of. */
 const editByHand = async (tracker: ReturnType<typeof createFakeTracker>, line: string) =>
-  tracker.updateTicketText("NBF-1", { description: `${(await tracker.read("NBF-1"))!.description}\n## Decisions (Hand, 2026-12-22)\n\n* **Decision:** ${line}\n` });
+  tracker.updateTicketText("NBF-1", { description: `${present(await tracker.read("NBF-1"), "the tracker ticket of NBF-1").description}\n## Decisions (Hand, 2026-12-22)\n\n* **Decision:** ${line}\n` });
 
 /** Fails unless `decisions` holds a decision for each of `names`. */
 const holdsAll = (decisions: string | undefined, names: readonly string[]) => { for (const name of names) assert.ok(decisions?.includes(`* **Decision:** ${name}`), `${name} is in ${decisions}`) };
@@ -72,7 +73,7 @@ test("HEY-207: the next first review and the next re-review are each briefed wit
   run.finish();
   await run.block("h1");
   await editByHand(run.tracker, "Region four.");
-  run.host.pullAt(run.url)!.head = "h2";
+  present(run.host.pullAt(run.url), "the pull request at the run's url").head = "h2";
   await run.pool.reviewNewHeads();
   holdsAll(run.reviewer.briefs[1]?.decisions, ["Region one.", "Region two.", "Region three.", "Region four."]);
   await run.block("h2");
@@ -111,7 +112,7 @@ test("HEY-207: a run's copy of its ticket moves with what it is briefed with whe
   await made.pool.refreshTracker();
   assert.equal(made.entry("NBF-1").ticketChanges?.length, 1, "the worker was told");
   assert.equal(made.entry("NBF-1").ticket.description, changed);
-  assert.equal(made.entry("NBF-1").ticket.updatedAt, (await tracker.read("NBF-1"))!.updatedAt);
+  assert.equal(made.entry("NBF-1").ticket.updatedAt, present(await tracker.read("NBF-1"), "the tracker ticket of NBF-1").updatedAt);
 });
 
 test("HEY-207: a tracker answer older than the text the run holds does not take its copy back", async () => {
@@ -127,7 +128,7 @@ test("HEY-207: add_decision on a finished run with an open pull request still st
   run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.entry(), briefedAgainst: { updatedAt: null, hash: "", description: START, readAt: 0 } }] });
   await run.add("Do it the other way.", "Ann");
   assert.ok(run.entry().ticket.description.includes("Do it the other way."));
-  assert.ok(!run.entry().briefedAgainst!.description.includes("Do it the other way."), "what the worker was given does not move");
+  assert.ok(!present(run.entry().briefedAgainst, "the ticket the run was briefed with").description.includes("Do it the other way."), "what the worker was given does not move");
   assert.equal(run.entry().phase, "queued", "a round is queued to answer it in the write that moves the copy, so no sweep re-reviews the head before it");
   assert.ok(run.entry().review !== undefined);
 });
@@ -138,7 +139,7 @@ test("HEY-207: a review posted while a fresh reviewer's brief reads the tracker 
   run.finish();
   await run.pool.reviewNewHeads();
   run.reads.during = () => {
-    if (run.reviewer.reprompted.length > 0) run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: "h1", at: run.clock.ms }];
+    if (run.reviewer.reprompted.length > 0) present(run.host.pullAt(run.url), "the pull request at the run's url").reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: "h1", at: run.clock.ms }];
   };
   for (let sweep = 0; sweep < 3; sweep += 1) {
     run.clock.ms += MINUTE;

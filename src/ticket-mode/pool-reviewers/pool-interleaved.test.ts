@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { SESSION_AUTHOR } from "../decisions/answered-question.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
@@ -71,7 +72,7 @@ for (const [which, reviews] of [["first review", []], ["re-review", BLOCKED]] as
     context.reviewerRereviewed.add(KEY);
     context.reviewerMemory.looks.set(KEY, { at: 10 } as never);
     Object.assign(context, { fit: { owed: new Set() } });
-    const reviewer = { ...context.reviewer!, reprompt: async () => { prompted.push(URL); return { prompted: true as const }; } };
+    const reviewer = { ...present(context.reviewer, "the reviewer of the pool context"), reprompt: async () => { prompted.push(URL); return { prompted: true as const }; } };
     await attemptFirstPost({ ctx: context, reviewer, url: URL, state: { head: HEAD, reviews } as never });
     assert.deepEqual(prompted, []);
     assert.deepEqual(context.reviewerReposts.get(KEY), { attempts: 1 });

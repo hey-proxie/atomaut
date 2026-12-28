@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { isPullReadyToMerge } from "../board-view/pull-readiness.ts";
@@ -67,7 +68,7 @@ async function rebasedRun({ patchIds = { [APPROVED_AT]: "p1", [REBASED]: "p1" } 
   const pool = fixture.restart({ codeHost: host, reviewer });
   const memory = () => readReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir)).memory;
   const armAsks = () => host.calls.filter((call) => call === "requestStackMerge a11ign/nbl-ui-netbox#1").length;
-  return { clock, fixture, host, reviewer, pool, pull: host.pullAt(url)!, url, memory, armAsks, entry: () => fixture.store.get().entries[0] };
+  return { clock, fixture, host, reviewer, pool, pull: present(host.pullAt(url), "the pull request at the url"), url, memory, armAsks, entry: () => fixture.store.get().entries[0] };
 }
 
 test("A11-482: a same-patch rebase, from verdict to merge-queue entry: the approval is carried, no reviewer starts, the arm bot is asked once, and the head reads approved and ready", async () => {

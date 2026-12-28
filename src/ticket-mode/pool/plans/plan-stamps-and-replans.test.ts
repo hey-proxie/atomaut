@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import { learnsFrom, learnsLine } from "../../board-view/ticket-change.ts";
@@ -69,12 +70,12 @@ test("an attached plan is stamped with the updatedAt and description hash its pl
   writeFileSync(join(directory, "plan", "NBF-1-adr-0001-zoom.md"), "# ADR\n");
   await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
-  const plan = world.files.get("NBF-1")!.get(PLAN_NAME("NBF-1"))!;
-  const stamp = parseStamp(plan)!;
+  const plan = present(present(world.files.get("NBF-1"), "the files attached to NBF-1").get(PLAN_NAME("NBF-1")), "the plan file named for NBF-1");
+  const stamp = present(parseStamp(plan), "the stamp read from the attached plan");
   assert.deepEqual([stamp.updatedAt, stamp.hash, stamp.description, stamp.files], [T09, descriptionHash(FIT), FIT, [PLAN_NAME("NBF-1"), "NBF-1-adr-0001-zoom.md"]]);
   assert.ok(plan.indexOf("## Planned against") > plan.indexOf("## Approach") && plan.indexOf("## Planned against") < plan.indexOf("## Paths"));
   assert.deepEqual(parsePaths(plan), ["nbl-ui-netbox:src/a.ts"], "the stamp changes no path");
-  assert.equal(world.files.get("NBF-1")!.get("NBF-1-adr-0001-zoom.md"), "# ADR\n");
+  assert.equal(present(world.files.get("NBF-1"), "the files attached to NBF-1").get("NBF-1-adr-0001-zoom.md"), "# ADR\n");
   assert.equal(made.entry("NBF-1").plannedAgainst?.hash, descriptionHash(FIT), "the run keeps the stamp it wrote");
   assert.deepEqual(made.entry("NBF-1").plannedWith, { model: "opus", effort: "max" }, "and the choice it was planned with");
 });
@@ -104,7 +105,7 @@ test("a ticket edited after planning is re-planned before its worker starts, and
   await settled();
   assert.equal(entry("NBF-1").phase, "running");
   assert.deepEqual(entry("NBF-1").plan, { model: "opus", effort: "max" }, "a planning run, on the model it was first planned with");
-  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start"))!;
+  const start = present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start")), "the herdr call starting the re-plan run");
   assert.deepEqual([start[start.indexOf("--model") + 1], start[start.indexOf("--effort") + 1]], ["opus", "max"]);
   assert.equal(reasonOf(entry("NBF-1")).line, "planning (ticket changed)");
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
@@ -114,7 +115,9 @@ test("a ticket edited after planning is re-planned before its worker starts, and
   writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
   await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
-  const stamp = parseStamp(world.files.get("NBF-1")!.get(PLAN_NAME("NBF-1"))!)!;
+  const attachedFiles = present(world.files.get("NBF-1"), "the files attached to NBF-1");
+  const planFile = present(attachedFiles.get(PLAN_NAME("NBF-1")), "the plan file named for NBF-1");
+  const stamp = present(parseStamp(planFile), "the stamp read from the NBF-1 plan");
   assert.deepEqual([stamp.hash, stamp.updatedAt], [descriptionHash(FIT_AND_REPLAY), T11]);
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").plan, entry("NBF-1").ticketChange], ["running", undefined, undefined], "the worker runs on the new plan, the mark gone");
   assert.ok(readFileSync(join(directory, "brief.md"), "utf8").includes(FIT_AND_REPLAY), "and is briefed with the new text");
@@ -130,7 +133,7 @@ test("a re-plan detaches the stale plan and the files its stamp lists, and no ot
   assert.equal(reasonOf(made.entry("NBF-2")).line, "ticket changed since plan, re-planning first");
   await freeTheSlot(made);
   assert.deepEqual(world.detached, [{ key: "NBF-2", titles: ["NBF-2-adr-0001-zoom.md", PLAN_NAME("NBF-2")] }], "the two files its stamp lists, the stamped plan last");
-  assert.deepEqual(world.files.get("NBF-2")!.keys().toArray(), ["notes.md"], "a person's own attachment is left alone");
+  assert.deepEqual(present(world.files.get("NBF-2"), "the files attached to NBF-2").keys().toArray(), ["notes.md"], "a person's own attachment is left alone");
   const directory = ticketDirectory(made.settings, "NBF-2");
   const previousPlanPath = join(directory, "previous-plan", PLAN_NAME("NBF-2"));
   assert.equal(readFileSync(previousPlanPath, "utf8"), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2"), "NBF-2-adr-0001-zoom.md"], description: FIT }), "the planner is given a copy");
@@ -149,14 +152,14 @@ test("HEY-406: a re-plan's brief leaves the board's own entry out of the lines t
   await made.pool.refreshTracker();
   await freeTheSlot(made);
   const brief = readFileSync(join(ticketDirectoryFor(made.settings, "NBF-2"), "brief.md"), "utf8");
-  const [, differ] = /These lines differ:\n\n```diff\n([\s\S]*?)\n```/.exec(brief)!;
+  const [, differ] = present(/These lines differ:\n\n```diff\n([\s\S]*?)\n```/.exec(brief), "the diff of differing lines in the brief");
   assert.match(differ, /\+ Done-when: it fits, and it replays\./);
   assert.doesNotMatch(differ, /Arm it/);
 });
 
 test("an unstamped plan is never marked stale or re-planned: nothing records the text it was written against", async () => {
   const world = followed(["NBF-1", "NBF-2"]);
-  world.files.get("NBF-2")!.set(PLAN_NAME("NBF-2"), PLAN_BODY);
+  present(world.files.get("NBF-2"), "the files attached to NBF-2").set(PLAN_NAME("NBF-2"), PLAN_BODY);
   const made = await queuedBehind(world);
   assert.equal(made.entry("NBF-2").plannedAgainst, undefined);
   world.edit("NBF-2", FIT_AND_REPLAY);
@@ -286,7 +289,7 @@ test("a plan given blocker findings without a What the blockers found section na
   const without = await planWith("");
   assert.equal(without.made.entry("NBF-1").outcome, undefined, "sent back to its planner, not to a person (A11-484)");
   assert.match(sentBackWords(without.dir), /has no "## What the blockers found" section.*pull\/3/);
-  assert.equal(without.world.files.get("NBF-1")!.size, 0, "nothing is attached");
+  assert.equal(present(without.world.files.get("NBF-1"), "the files attached to NBF-1 after the refusal").size, 0, "nothing is attached");
   const other = await planWith("## What the blockers found\n\n- https://github.com/a11ign/announcement-emulator/pull/33: not it.\n\n");
   assert.match(sentBackWords(other.dir), /does not name https:\/\/github\.com\/a11ign\/announcement-emulator\/pull\/3:/, "pull/33 is not pull/3");
   const named = await planWith(NAMES_PULL);
