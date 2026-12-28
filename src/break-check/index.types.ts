@@ -84,12 +84,12 @@ export type Run = (request: RunRequest) => Promise<RunEnd>;
 
 export type Clock = () => number;
 
-/** What a fault came to. */
+/** What a fault came to. The `unverdicted` of a `partial` one counts the test files the change adds or changes that reach it and gave no verdict. */
 export type Outcome =
   | Readonly<{ kind: "caught"; exit?: number; isUnknownRunner?: boolean }>
   | Readonly<{ kind: "limit"; limit: "memory" | "time"; limitMs: number }>
   | Readonly<{ kind: "not-caught"; isSkipped: boolean }>
-  | Readonly<{ kind: "partial"; ran: number; of: number; isSkipped: boolean }>
+  | Readonly<{ kind: "partial"; ran: number; of: number; isSkipped: boolean; unverdicted: number }>
   | Readonly<{ kind: "no-test" }>
   | Readonly<{ kind: "not-run"; why: string }>;
 
@@ -104,6 +104,8 @@ export type Trials = Readonly<{
   deadline: number;
   now: Clock;
   run: Run;
+  /** The test files the change adds or changes, which are tried first. */
+  changed?: ReadonlySet<string>;
   /** The command is run as it stands, so its one unbroken run decides every fault. */
   isWholeCommand?: boolean;
   /** Told of each fault as it settles. */
@@ -128,8 +130,20 @@ export type SharedTrials = Trials & Readonly<{
   problems: Set<string>;
 }>;
 
-/** One fault under trial: `of` test files reach it, `ran` of them have passed with it, and `isSkipped` says one was skipped. */
-export type Attempt = Readonly<{ fault: Fault; of: number; ran: number; isSkipped: boolean }>;
+/** One fault under trial: `of` test files reach it, `ran` of them have passed with it, `isSkipped` says one was skipped, and `unverdicted` of the change's own have given no verdict yet. `setAside` is why a run of those could not be used. */
+export type Attempt = Readonly<{ fault: Fault; of: number; ran: number; isSkipped: boolean; unverdicted: number; setAside?: string }>;
+
+/** What puts a source's tests in order: the source `file`, and the test files the change adds or changes. */
+export type Ordering = Readonly<{ file?: string; changed?: ReadonlySet<string> }>;
+
+/** A run of `files` that said nothing, `isOfChanged` when they are the change's own. */
+export type Passing = Readonly<{ files: readonly string[]; isOfChanged: boolean }>;
+
+/** The run of `files` that came to `verdict`. */
+export type BatchRun = Readonly<{ files: readonly string[]; verdict: Verdict | Outcome | Unmade }>;
+
+/** A run that could not be made, since its run without a fault cannot be compared with. */
+export type Unmade = Readonly<{ kind: "unusable"; why: string }>;
 
 /** A fault, numbered `at`, with the batches of tests still to try it against. */
 export type Waiting = Readonly<{ at: number; attempt: Attempt; batches: readonly string[][] }>;
@@ -236,6 +250,8 @@ export type Found = Readonly<{
   selector: string | null;
   options: Options;
   faults: readonly Fault[];
+  /** The files the change adds or changes, which a selector's test files are ordered by; none with a command. */
+  changed: readonly string[];
   /** The folder the command runs in, from the root; "" for the root. */
   folder: string;
   /** What is linked into each copy. */

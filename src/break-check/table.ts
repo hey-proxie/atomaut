@@ -4,13 +4,15 @@ import type { Broken, Outcome, ResultOf, ResultWords, Skipping, StoppedAt, Tried
 
 const skippedWords = ({ isSkipped }: Skipping): string => (isSkipped ? " (a test was skipped with it)" : "");
 
+const unverdictedWords = (count: number): string => (count === 0 ? "" : ` (${count} of the test files this change adds or changes gave no verdict)`);
+
 const UNKNOWN_RUNNER = "The test command's output is not one break-check knows, so its exit code decides: a fault whose tests did not run may count as caught. `--report <NAME>` compares test by test.";
 
 const WORDS: ResultWords = {
   caught: () => null,
   limit: ({ limit, limitMs }, memoryBytes) => `caught (${limit === "memory" ? `memory limit, ${gigabytes(memoryBytes)}` : `time limit, ${Math.round(limitMs / 100) / 10} s`})`,
   "not-caught": (outcome) => `NOT CAUGHT${skippedWords(outcome)}`,
-  partial: (outcome) => `NOT CAUGHT by ${outcome.ran} of ${outcome.of} test files${skippedWords(outcome)}`,
+  partial: (outcome) => `NOT CAUGHT by ${outcome.ran} of ${outcome.of} test files${skippedWords(outcome)}${unverdictedWords(outcome.unverdicted)}`,
   "no-test": () => "NO TEST",
   "not-run": ({ why }) => `NOT RUN: ${why}`,
 };

@@ -180,7 +180,7 @@ async function triedInCopies(trial: CopyTrial, { directory, stop, onSettled }: T
   const run = await runnerIn(trial, { directory, copies, signal: endingAt(deadline, stop) });
   const now = (): number => (stop.aborted ? Infinity : Date.now());
   const faults = plan.faults.filter((fault) => fault.unrunnable !== undefined || selection.files[fault.file] !== undefined);
-  return runTrials({ faults, tests: selection.files, isWholeCommand: selection.isWholeCommand, jobs: plan.jobs, deadline, now, run, onSettled });
+  return runTrials({ faults, tests: selection.files, changed: new Set(plan.changed), isWholeCommand: selection.isWholeCommand, jobs: plan.jobs, deadline, now, run, onSettled });
 }
 
 /** What aborts at `deadline`, or when `stop` does. */

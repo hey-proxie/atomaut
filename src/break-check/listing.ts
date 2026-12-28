@@ -14,9 +14,15 @@ const OTHER_SOURCE = /\.(?:py|[cm]?js|jsx|rs|go|rb|sh|java|kt|swift|c|cc|cpp|h|c
 
 /** The files of the checkout at `root` that changed since `since` in a language no fault is made in. */
 export async function otherSourcesOf(root: string, since: string): Promise<string[]> {
+  const changed = await changedPathsOf(root, since);
+  return changed.filter((path) => OTHER_SOURCE.test(path));
+}
+
+/** The files of the checkout at `root` that were added or changed since `since`: committed, staged, unstaged and untracked. */
+export async function changedPathsOf(root: string, since: string): Promise<string[]> {
   const changed = await gitIn(root, ["diff", "--name-only", "-z", "--no-ext-diff", "--diff-filter=AMR", since, "--"]);
   const untracked = await gitIn(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
-  return [...new Set([...pathsOf(changed), ...pathsOf(untracked)])].filter((path) => OTHER_SOURCE.test(path));
+  return [...new Set([...pathsOf(changed), ...pathsOf(untracked)])];
 }
 
 /** The merge base of `HEAD` in the checkout at `root` with `base`; it rejects when there is none. */

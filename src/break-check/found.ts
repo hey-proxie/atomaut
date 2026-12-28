@@ -5,7 +5,7 @@ import { attemptAsync } from "../lib/attempt.ts";
 import { packageDirectoriesOf } from "./copies.ts";
 import { gitIn } from "./git.ts";
 import type { BreakCheckDependencies, Changed, Fault, Found, Listed, Refused } from "./index.types.ts";
-import { listFaults, otherSourcesOf } from "./listing.ts";
+import { changedPathsOf, listFaults, mergeBaseOf, otherSourcesOf } from "./listing.ts";
 import { isOwnForm } from "./options.ts";
 import { checkoutFacts, ownFaultsOf } from "./own-faults.ts";
 import { sourceHashOf } from "./source-hash.ts";
@@ -21,11 +21,20 @@ export async function foundOf(dependencies: BreakCheckDependencies, checkout: Ch
   const links = await linkedPaths(dependencies, root, options.links);
   if (typeof links === "string") return links;
   const found = await unselected(dependencies.cwd, checkout, { faults: await stamped(root, faults), links });
-  return faults.length === 0 || options.command !== null ? { ...found, selector: null } : withSelector(dependencies.cwd, found);
+  if (faults.length === 0 || options.command !== null) return { ...found, selector: null, changed: [] };
+  const selected = await withSelector(dependencies.cwd, found);
+  return typeof selected === "string" ? selected : { ...selected, changed: await changedBy(checkout) };
+}
+
+/** The files the change in the checkout at `root` adds or changes since `since`, which its selector's tests are ordered by. With the worker's own faults, which `options` name and which ask for no merge base, it is looked for here, and where there is none no file counts as changed. */
+async function changedBy({ root, since, options }: Changed): Promise<string[]> {
+  if (options.faultsFile === null) return changedPathsOf(root, since);
+  const base = await attemptAsync(() => mergeBaseOf(root, options.base));
+  return base.ok ? changedPathsOf(root, base.value) : [];
 }
 
 /** What `checkout` has to try, before a selector is asked for: its `faults`, and the `links` each copy gets, as started in `cwd`. */
-async function unselected(cwd: string, checkout: Changed, { faults, links }: Listed): Promise<Omit<Found, "selector">> {
+async function unselected(cwd: string, checkout: Changed, { faults, links }: Listed): Promise<Omit<Found, "selector" | "changed">> {
   const { root, options } = checkout;
   return {
     root, options, faults,
@@ -86,7 +95,7 @@ async function otherSourceNotes({ root, since, options }: Changed): Promise<stri
 }
 
 /** `found` with the selector of the checkout or the one that was named, from `cwd`. */
-async function withSelector(cwd: string, found: Omit<Found, "selector">): Promise<Found | string> {
+async function withSelector(cwd: string, found: Omit<Found, "selector" | "changed">): Promise<Omit<Found, "changed"> | string> {
   const { root, options } = found;
   const selector = options.selector === null ? resolve(root, SELECTOR) : resolve(cwd, options.selector);
   const isThere = await attemptAsync(() => access(selector));
