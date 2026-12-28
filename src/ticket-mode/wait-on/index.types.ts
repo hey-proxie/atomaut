@@ -1,4 +1,5 @@
 import { type CiJob, type CiRun } from "../../plugins/contracts/code-host.ts";
+import type { BoxRow, BoxWait, KeptBox } from "./box-wait.types.ts";
 
 /** A fleet job, by the ID the job service gave it. */
 export type FleetJobWait = Readonly<{ kind: "fleetJob"; id: string }>;
@@ -15,8 +16,8 @@ export type TicketWait = Readonly<{ kind: "ticket"; key: string; until: "done" }
 /** A fleet lease, by its exact holder (`fleet-jobs:<job id>`) or its exact label (a job's label is its ticket key), until no lease in the list has it. */
 export type FleetLeaseWait = Readonly<{ kind: "fleetLease"; name: string }>;
 
-/** The fleet as a whole, until no `capture` or `maintain` lease is held: `read` leases are shared with captures and do not count. */
-export type FleetFreeWait = Readonly<{ kind: "fleetFree" }>;
+/** The fleet as a whole, until no `capture` or `maintain` lease is held (`read` leases are shared with captures and do not count), or, with `boxes`, that many free boxes or those named ones (HEY-532). */
+export type FleetFreeWait = Readonly<{ kind: "fleetFree"; boxes?: number | readonly string[] }>;
 
 /** Something only the person's own session can do (run a command on their machine, read the board): the exact ask, and the session answers it through the board's API. `holdsMerge: false` says the ask does not concern the run's pull request, which is then not held (HEY-404). */
 export type SessionWait = Readonly<{ kind: "session"; ask: string; escalation?: string; holdsMerge?: false }>;
@@ -60,7 +61,8 @@ export type Reading =
   | Readonly<{ wait: PullRequestWait; status: Settled; pull: PullFacts }>
   | Readonly<{ wait: TicketWait; status: Settled; stateType: string }>
   | Readonly<{ wait: SessionWait; status: "pending" | "finished"; result: string | null }>
-  | Readonly<{ wait: FleetLeaseWait | FleetFreeWait; status: "pending" | "finished"; held: readonly HeldLease[] }>;
+  | Readonly<{ wait: FleetLeaseWait | FleetFreeWait; status: "pending" | "finished"; held: readonly HeldLease[] }>
+  | Readonly<{ wait: BoxWait; status: Settled; rows: readonly BoxRow[]; kept: readonly KeptBox[]; given: readonly string[]; why?: string }>;
 
 /**
  * What the board told an idle worker of one pull request it waits on or opened, by URL: `sig` is the head and the kinds of trouble it was told of (a changes-requested review, red required checks, a conflict), `since` when the board first

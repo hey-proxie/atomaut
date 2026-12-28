@@ -1,5 +1,7 @@
 /** Nothing here throws. */
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
+import { withKept } from "./box-wait.ts";
+import type { KeptBox } from "./box-wait.types.ts";
 import { MAX_WAKE_TRIES } from "./wait-note.ts";
 import { readWaits } from "./wait-read.ts";
 import { judgeWaits } from "./wait-verdict.ts";
@@ -26,6 +28,19 @@ export const UNREADABLE_SAID_AFTER = 3;
 export function judgedWait(polls: WaitPolls, name: string, note: Pick<WorkingNote, "at">): Judged | null {
   const poll = polls.get(name);
   return poll !== undefined && poll.noteAt === note.at ? poll.judged : null;
+}
+
+/**
+ * A reading judged again with the boxes other runs were given taken away (HEY-532), so two runs never get the same one. A reading with no box wait, or with nothing kept, is returned as it is.
+ * @param judged the latest reading of a run's wait, or null
+ * @param kept the boxes other runs were given
+ * @param now the board's clock, for the card's line
+ */
+export function judgedWithKept(judged: Judged | null, kept: readonly KeptBox[], now: number): Judged | null {
+  if (judged === null || kept.length === 0) return judged;
+  const readings = judged.readings.map((reading) => withKept(reading, kept));
+  if (readings.every((reading, index) => reading === judged.readings[index])) return judged;
+  return { readings, readAt: judged.readAt, verdict: judgeWaits(readings), text: waitText(readings, now) };
 }
 
 /**
@@ -60,7 +75,7 @@ export function pollWhenDue(polls: WaitPolls, name: string, options: PollOptions
   void readWaits(waits, poll.readings, seams).then((readings) => {
     poll.readings = new Map(readings.map((reading) => [waitKey(reading.wait), reading]));
     countUnreadable(poll, readings, say);
-    poll.judged = { verdict: judgeWaits(readings), readAt: now, text: waitText(readings, clock()) };
+    poll.judged = { verdict: judgeWaits(readings), readAt: now, text: waitText(readings, clock()), readings };
   }).catch(() => undefined).finally(() => { poll.running = false; });
 }
 

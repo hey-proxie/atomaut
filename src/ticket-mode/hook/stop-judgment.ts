@@ -96,7 +96,7 @@ function repeatedWorking(outcome: string, woken: string): Judgment {
 }
 
 function idleWorking(outcome: string): Judgment {
-  return { ask: `${NOTHING_WAKES}. ${outcome} says working, but none of your background work (a background shell, a Monitor or a background agent) is running: wait for the work in the foreground, declare what you wait on in waitingOn (a fleet job, a CI run, a pull request, a ticket, a fleet lease with \`{ "fleetLease": "<holder or label>" }\`, or a free fleet with \`{ "fleet": "free" }\`), or write the outcome the run ended on.`, stuck: workingStuck(outcome) };
+  return { ask: `${NOTHING_WAKES}. ${outcome} says working, but none of your background work (a background shell, a Monitor or a background agent) is running: wait for the work in the foreground, declare what you wait on in waitingOn (a fleet job, a CI run, a pull request, a ticket, a fleet lease with \`{ "fleetLease": "<holder or label>" }\`, a free fleet with \`{ "fleet": "free" }\`, or free boxes with \`{ "fleetBoxes": 1 }\`), or write the outcome the run ended on.`, stuck: workingStuck(outcome) };
 }
 
 function workingStuck(outcome: string): string {

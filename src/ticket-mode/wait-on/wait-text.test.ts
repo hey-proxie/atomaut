@@ -68,3 +68,8 @@ test("A11-275: the card says an ask for the person's session is asked and unansw
   assert.equal(waitText([ask("installed 0.312.0")], NOW), "Waiting on the person's session: run `atomaut update` on the Mac (answered)");
   assert.equal(pendingText([{ kind: "session", ask: "a".repeat(100) }]), `Waiting on the person's session: ${"a".repeat(80)}...`);
 });
+
+test("HEY-532: a box wait that has not been read says what is awaited", () => {
+  assert.equal(pendingText([{ kind: "fleetFree", boxes: 1 }]), "Waiting on 1 free box");
+  assert.equal(pendingText([{ kind: "fleetFree", boxes: ["a11y-worker-7"] }]), "Waiting on a11y-worker-7 to be free");
+});

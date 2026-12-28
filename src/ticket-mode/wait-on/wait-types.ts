@@ -1,7 +1,7 @@
 /**
  * It imports a type or two and nothing else, so the outcome file's check, the board's watcher and the card all share one vocabulary.
  */
-import type { CiRunWait, Wait, HeldLease } from "./index.types.ts";
+import type { CiRunWait, FleetFreeWait, Wait, HeldLease } from "./index.types.ts";
 
 /**
  * The job or artifact a CI run wait narrows to, as words (`job build`), or null for the whole run.
@@ -25,7 +25,7 @@ export function waitKey(wait: Wait): string {
     case "ticket": return `ticket:${wait.key}:${wait.until}`;
     case "session": return `${wait.kind}:${wait.ask}`;
     case "fleetLease": return `fleetLease:${wait.name}`;
-    case "fleetFree": return "fleet:free";
+    case "fleetFree": return wait.boxes === undefined ? "fleet:free" : `fleet:boxes:${JSON.stringify(wait.boxes)}`;
   }
 }
 
@@ -65,8 +65,18 @@ export function subjectOf(wait: Wait): string {
     case "ticket": return `ticket ${wait.key}`;
     case "session": return `the person's session: ${askCut(wait.ask)}`;
     case "fleetLease": return `the fleet lease of ${wait.name}`;
-    case "fleetFree": return "the fleet to be free";
+    case "fleetFree": return freeSubject(wait);
   }
+}
+
+/**
+ * What a free-fleet or box item is, in words: `the fleet to be free`, `2 free boxes`, `a11y-worker-7 to be free`.
+ * @param wait the item
+ * @param wait.boxes how many boxes it asks for, or which; absent for the whole fleet
+ */
+function freeSubject({ boxes }: FleetFreeWait): string {
+  if (boxes === undefined) return "the fleet to be free";
+  return typeof boxes === "number" ? `${boxes} free ${boxes === 1 ? "box" : "boxes"}` : `${boxes.join(", ")} to be free`;
 }
 
 /**
@@ -94,7 +104,7 @@ export function waitLabel(wait: Wait): string {
     case "ticket": return `${wait.kind} ${wait.key}`;
     case "session": return `${wait.kind} ${askCut(wait.ask)}`;
     case "fleetLease": return `${wait.kind} ${wait.name}`;
-    case "fleetFree": return wait.kind;
+    case "fleetFree": return wait.boxes === undefined ? wait.kind : `fleetBoxes ${[wait.boxes].flat().join(", ")}`;
   }
 }
 

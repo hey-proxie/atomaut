@@ -1,5 +1,6 @@
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { Judged } from "./wait-verdict.types.ts";
+import { givenBy, isGivenTaken } from "./box-wait.ts";
 import { pendingText } from "./wait-text.ts";
 import { subjectOf, waitKey } from "./wait-types.ts";
 import type { Wait, Woke } from "./index.types.ts";
@@ -95,7 +96,7 @@ const pendingOf = (waits: readonly Wait[], ended: readonly Wait[]): string => wa
  * The note of an idle run that declared its wait (A11-245), at `now`, given the latest judged reading of it (null when none has been read). A wait whose items are over, or past its deadline with items pending, earns
  * the worker one prompt: `woke` is set here, and the pool sends the prompt and sets nothing twice. Until then the run is waiting, with the card's line for what was last read. A run whose prompt herdr refused
  * {@link MAX_WAKE_TRIES} times is stalled with the refusal. A note marked a repeat (see {@link repeatOf}) is read once: if what it declares is over already it is stalled and woken for nothing, and if not (a CI
- * run rerun under the same ID, a pull request pushed again) it is an ordinary wait. PURE.
+ * run rerun under the same ID, a pull request pushed again) it is an ordinary wait, as it is when a box the run was given has been taken since (HEY-532). PURE.
  * @param note the run's working note
  * @param now the time of this pass
  * @param options the stall limit, and the latest reading of the declared wait
@@ -109,8 +110,19 @@ export function declaredMark(note: WorkingNote, now: number, options: StallCheck
   if (rest.repeat === true) return repeatMark(rest, now, options);
   if (rest.woke !== undefined) return afterWake(rest, now, stallMs);
   const wake = firstWake(rest, now, judged);
-  if (wake !== null) return { ...rest, ...wake, idleSince: now };
+  if (wake !== null) return { ...rest, ...wake, ...boxesGivenBy(wake, now, judged), idleSince: now };
   return { ...rest, waiting: true, waitText: judged?.text ?? rest.waitText ?? pendingText(rest.waits ?? []) };
+}
+
+/**
+ * The boxes this wake gives the run, kept on the note so no other run is given them. A late prompt names only what is pending, so it gives none.
+ * @param wake the wake being written
+ * @param now the time of this pass
+ * @param judged the reading the wake is made from
+ */
+function boxesGivenBy(wake: Pick<WorkingNote, "woke">, now: number, judged: Judged | null): Pick<WorkingNote, "boxesGiven"> {
+  const boxes = wake.woke?.why === "late" ? [] : givenBy(judged?.readings ?? []);
+  return boxes.length === 0 ? {} : { boxesGiven: { boxes, at: now } };
 }
 
 /**
@@ -130,7 +142,7 @@ function firstWake(note: WorkingNote, now: number, judged: Judged | null): Pick<
 }
 
 /**
- * A repeat note before its first reading is waiting; once read, it is stalled for re-declaring what had ended, or, if that is not over, the ordinary wait it is. PURE.
+ * A repeat note before its first reading is waiting; once read, it is stalled for re-declaring what had ended, or, if that is not over or a box it was given has been taken, the ordinary wait it is. PURE.
  * @param note the repeat note
  * @param now the time of this pass
  * @param options the stall limit, and the latest reading of the declared wait
@@ -141,7 +153,7 @@ function repeatMark(note: WorkingNote, now: number, options: StallCheck): Workin
   const { stallMs, judged } = options;
   const fresh = withoutKeys(note, "repeat", "woke");
   if (judged === null) return { ...note, waiting: true, waitText: pendingText(note.waits ?? []) };
-  if (isStillGoing(judged.verdict)) return declaredMark(fresh, now, { stallMs, judged });
+  if (isStillGoing(judged.verdict) || isGivenTaken(note.boxesGiven?.boxes ?? [], judged.readings)) return declaredMark(fresh, now, { stallMs, judged });
   return { ...note, stalled: true, stallReason: `re-declared a wait that had already ended: ${(note.ended ?? []).map(subjectOf).join("; ")}` };
 }
 
@@ -178,7 +190,7 @@ export function repeatOf(earlier: WorkingNote | undefined, waits: readonly Wait[
  */
 export function wakeRefused(note: WorkingNote, refusal: string, woke: Woke): WorkingNote {
   if (note.woke?.at !== woke.at) return note;
-  const rest = withoutKeys(note, "woke");
+  const rest = note.boxesGiven?.at === woke.at ? withoutKeys(note, "woke", "boxesGiven") : withoutKeys(note, "woke");
   const stuckTold = note.stuckTold?.filter((key) => woke.stuck?.includes(key) !== true);
   return { ...rest, ...(stuckTold === undefined ? {} : { stuckTold }), wakeTries: (note.wakeTries ?? 0) + 1, wakeRefusal: refusal };
 }
