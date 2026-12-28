@@ -50,12 +50,11 @@ jobs:
           git -C "$project" add -A
           git -C "$project" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m "the fixture project"
           echo "ATOMAUT_HOST=$project/.agent-org/host.json" >> "$GITHUB_ENV"
-      # The install is `suite`'s, version for version (ci.yml carries the reasons for the exact toolchain pin and for the binding).
+      # The install is `suite`'s: from the lockfile, with the pnpm `npm` puts beside `node`.
+      - name: pnpm
+        run: npm install --global pnpm@10.34.5
       - name: Install the tool's dependencies
-        run: |
-          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1"
-          BINDING=$(node -p "require('./node_modules/@rspack/binding/package.json').version")
-          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1" "@rspack/binding-linux-x64-gnu@$BINDING"
+        run: pnpm install --frozen-lockfile --ignore-scripts
       # ONE RUN AFTER ANOTHER: rstest's build cache is on in CI and a second run beside the first aborts on it (`Transaction already in progress by process ...`, rspack, run
       # 40394900750). 30 runs of three small files are under two minutes.
       - name: The sandbox's three test files, 30 runs

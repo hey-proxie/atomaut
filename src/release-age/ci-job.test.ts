@@ -21,8 +21,8 @@ const CHECKS: readonly ReleaseAgeCheck[] = [
   (ci) => (cliStep(ci)?.run?.includes("--lockfile pnpm-lock.yaml") ? null : "the CLI is not given --lockfile pnpm-lock.yaml"),
   (ci) => (cliStep(ci)?.run?.includes("--lockfile ui/pnpm-lock.yaml") ? null : "the CLI is not given --lockfile ui/pnpm-lock.yaml"),
   (ci) => (cliStep(ci)?.if?.includes("touched") ? null : "the CLI step is not conditional on the lockfile having changed"),
-  (ci) => (scriptOf(ci.jobs["release-age"]).includes("yaml@^2.9.0") ? null : "yaml is not installed for the CLI"),
-  (ci) => (scriptOf(ci.jobs["release-age"]).includes("src/lib/git-environment.ts") ? null : "the CLI's git-environment import is not copied beside it"),
+  (ci) => (/^pnpm install --frozen-lockfile --ignore-scripts$[\s\S]*release-age-cli\.ts/m.test(cliStep(ci)?.run ?? "") ? null : "the CLI is not run after a frozen lockfile install with no scripts"),
+  (ci) => (/^git checkout HEAD\^1 -- package\.json pnpm-lock\.yaml pnpm-workspace\.yaml vendor$[\s\S]*^pnpm install /m.test(cliStep(ci)?.run ?? "") ? null : "what is installed is not the base's lockfile"),
   (ci) => (Array.isArray(ci.jobs.gate?.needs) && ci.jobs.gate.needs.includes("release-age") ? null : "gate does not need the `release-age` job"),
   (ci) => (scriptOf(ci.jobs.gate).includes("${{ needs.release-age.result }}") ? null : "gate's script does not read the release-age job's result"),
 ];
@@ -62,6 +62,9 @@ test("each check sees the thing it checks broken, on a copy", () => {
   assert.match(seen(editJob(ci, "release-age", (job) => ({ ...job, steps: job.steps?.map((step) => (step.uses?.startsWith("actions/checkout") ? { ...step, with: { "fetch-depth": 1 } } : step)) }))), /two commits deep/);
   assert.match(seen(editJob(ci, "release-age", (job) => editRuns(job, (run) => run.replaceAll("HEAD^1", "HEAD~5")))), /HEAD\^1/);
   assert.match(seen(editJob(ci, "release-age", (job) => editRuns(job, (run) => run.replace(" --lockfile ui/pnpm-lock.yaml", "")))), /ui\/pnpm-lock\.yaml/);
+  assert.match(seen(editJob(ci, "release-age", (job) => editRuns(job, (run) => run.replace("pnpm install --frozen-lockfile --ignore-scripts\n", "")))), /frozen lockfile install/);
+  assert.match(seen(editJob(ci, "release-age", (job) => editRuns(job, (run) => run.replace(" --ignore-scripts", "")))), /frozen lockfile install/);
+  assert.match(seen(editJob(ci, "release-age", (job) => editRuns(job, (run) => run.replace("git checkout HEAD^1 --", "git status --")))), /not the base's lockfile/);
   assert.match(seen(editJob(ci, "gate", (job) => ({ ...job, needs: (job.needs as string[]).filter((need) => need !== "release-age") }))), /gate does not need/);
   assert.match(seen(editJob(ci, "gate", (job) => editRuns(job, (run) => run.replace("${{ needs.release-age.result }}", "success")))), /does not read/);
 });

@@ -9,7 +9,7 @@ const CI_YML = fileURLToPath(new URL("../../../.github/workflows/ci.yml", import
 const ci = parse(readFileSync(CI_YML, "utf8"));
 const job = ci.jobs["slow-core"];
 const stepRunning = (text: string): any => job.steps.find((step: any) => step.run?.includes(text));
-const installOf = (steps: any[]): string[] => steps.flatMap((step) => step.run?.split("\n") ?? []).map((text: string) => text.trim()).filter((text: string) => text.startsWith("npm install --no-save"));
+const installOf = (steps: any[]): string[] => steps.flatMap((step) => step.run?.split("\n") ?? []).map((text: string) => text.trim()).filter((text: string) => /^(?:npm|pnpm) install\b/.test(text));
 
 test("the job has no `if:`, so it is never skipped, and is limited to 5 minutes beside the other jobs", () => {
   assert.equal(job.if, undefined);
@@ -32,6 +32,7 @@ test("files are chosen before anything is installed, and nothing is installed or
 });
 
 test("the job installs what `suite` installs", () => {
+  assert.ok(installOf(job.steps).includes("pnpm install --frozen-lockfile --ignore-scripts"), "the comparison below would pass on two empty lists");
   assert.deepEqual(installOf(job.steps), installOf(ci.jobs.suite.steps));
 });
 

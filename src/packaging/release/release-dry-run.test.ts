@@ -83,7 +83,7 @@ function forbiddenRunProblems(step: Step): string[] {
 }
 
 /**
- * The toolchain is the release's: the pnpm, `changeset` CLI and Node `release.yml` hands the shared workflow.
+ * The toolchain is the release's: the pnpm and Node `release.yml` hands the shared workflow.
  * @param workflow the parsed ci.yml, or a copy of it with one thing broken
  * @param call the inputs release.yml passes to the shared workflow, which name the toolchain versions
  */
@@ -91,7 +91,6 @@ function toolchainProblems(workflow: Workflow, call: Record<string, unknown>): s
   const problems: string[] = [];
   const environment = jobOf(workflow).env ?? {};
   if (String(environment.PNPM_VERSION) !== String(call["pnpm-version"])) problems.push(`PNPM_VERSION is ${environment.PNPM_VERSION}, release.yml's pnpm-version is ${call["pnpm-version"]}`);
-  if (String(environment.CHANGESETS_VERSION) !== String(call["changesets-version"])) problems.push(`CHANGESETS_VERSION is ${environment.CHANGESETS_VERSION}, release.yml's changesets-version is ${call["changesets-version"]}`);
   const pnpm = stepsOf(workflow).find((s) => s.uses?.startsWith("pnpm/action-setup@"));
   if (pnpm?.with?.version !== "${{ env.PNPM_VERSION }}") problems.push(`pnpm/action-setup does not install \`env.PNPM_VERSION\` (${JSON.stringify(pnpm?.with?.version)})`);
   const node = stepsOf(workflow).find((s) => s.uses?.startsWith("actions/setup-node@"));
@@ -118,7 +117,7 @@ function commandProblems(workflow: Workflow): string[] {
 }
 
 /**
- * The version step's own commands: the three installs in the release's order, the no-lockfile path and the scratch clone.
+ * The version step's own commands: the three installs in the release's order, no other way to the CLI, and the scratch clone.
  * `changeset version` deepens a shallow clone and hangs (agent-org#967's first run: 29 minutes), so neither the checkout nor the version step's clone may be shallow.
  * @param version the version step's run script
  * @returns what is wrong with the version step's commands
@@ -127,7 +126,8 @@ function versionStepProblems(version: string): string[] {
   const problems: string[] = [];
   const order = ["pnpm install --frozen-lockfile", "pnpm exec changeset version", "pnpm install --lockfile-only"].map((c) => version.indexOf(c));
   if (order.some((i) => i < 0) || order.join(',') !== order.toSorted((a, b) => a - b).join(',')) problems.push(`the version step does not run install --frozen-lockfile, exec changeset version, install --lockfile-only in that order (${order})`);
-  if (!/pnpm dlx "@changesets\/cli@\$CHANGESETS_VERSION" version/.test(version)) problems.push("the version step has no `pnpm dlx @changesets/cli@$CHANGESETS_VERSION version` path for a tree with no lockfile");
+  if (!/^\s*\[ -f pnpm-lock\.yaml \] \|\| \{[^\n]*exit 1; \}$/m.test(version)) problems.push("the version step does not fail a tree with no lockfile");
+  if (/pnpm dlx|\bif \[/.test(version)) problems.push("the version step has a path around the frozen install, so a tree with no lockfile could pass it");
   if (!/git clone[^\n]*"file:\/\/\$GITHUB_WORKSPACE" "\$scratch"/.test(version)) problems.push("the version step does not run in a scratch clone of the checkout");
   if (/git clone[^\n]*--depth/.test(version)) problems.push("the version step's clone is shallow: `changeset version` deepens it and hangs");
   return problems;
@@ -185,7 +185,6 @@ test("each structural property is seen to FAIL on a copy with exactly that thing
   assert.notDeepEqual(writeProblems(broke((w) => withEntriesAt(w, `${JOB_PATH}.steps`, { uses: "actions/upload-artifact@v7" }))), [], "an action beyond checkout, pnpm and Node");
 
   assert.notDeepEqual(toolchainProblems(broke((w) => withFieldAt(w, `${JOB_PATH}.env.PNPM_VERSION`, "9.0.0")), releaseCall()), [], "a pnpm that is not the release's");
-  assert.notDeepEqual(toolchainProblems(broke((w) => withFieldAt(w, `${JOB_PATH}.env.CHANGESETS_VERSION`, "2.0.0")), releaseCall()), [], "a changesets CLI that is not the release's");
   assert.notDeepEqual(toolchainProblems(broke((w) => withFieldAt(w, `${stepPath(w, usesAction("actions/setup-node@"))}.with.node-version`, "24")), releaseCall()), [], "a Node that is not the release's");
   assert.notDeepEqual(toolchainProblems(broke((w) => withFieldAt(w, `${stepPath(w, usesAction("pnpm/action-setup@"))}.with.version`, "9")), releaseCall()), [], "a pnpm install that ignores PNPM_VERSION");
 
@@ -193,6 +192,8 @@ test("each structural property is seen to FAIL on a copy with exactly that thing
   assert.notDeepEqual(commandProblems(broke((w) => withFieldAt(w, `${stepPath(w, usesAction("actions/checkout@"))}.with.fetch-depth`, 2))), [], "a shallow checkout");
   assert.notDeepEqual(commandProblems(broke((w) => withRun(w, VERSION, (run) => run.replace("pnpm install --frozen-lockfile", "pnpm install")))), [], "an install that is not frozen");
   assert.notDeepEqual(commandProblems(broke((w) => withRun(w, VERSION, (run) => run.replace("pnpm exec changeset version", "pnpm dlx changeset version")))), [], "a changeset version that is not the repository's own");
+  assert.notDeepEqual(commandProblems(broke((w) => withRun(w, VERSION, (run) => `${run}\nif [ ! -f pnpm-lock.yaml ]; then pnpm dlx changeset version; fi`))), [], "a path for a tree with no lockfile");
+  assert.notDeepEqual(commandProblems(broke((w) => withRun(w, VERSION, (run) => run.replace("exit 1; }", "true; }")))), [], "a tree with no lockfile passing");
   assert.notDeepEqual(commandProblems(broke((w) => withRun(w, CONSUMER, (run) => run.replace("--frozen-lockfile --ignore-scripts", "--frozen-lockfile")))), [], "a consumer install without --ignore-scripts");
   assert.notDeepEqual(commandProblems(broke((w) => withRun(w, CONSUMER, (run) => run.replace('npx "pnpm@$PNPM_VERSION"', "pnpm")))), [], "a consumer install by the job's own pnpm");
 
