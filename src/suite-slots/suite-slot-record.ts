@@ -138,11 +138,14 @@ export async function clearLeaseWait(directory: string, pid: number): Promise<vo
 
 const leaseWaitFileOf = (directory: string, pid: number): string => join(directory, `${ON_LEASE_PREFIX}${pid}`);
 
-/** The first of the `slots` slots of `directory` that this process, or a process above it under `procDirectory`, holds, or null: a run below a holder is inside its slot (HEY-506). */
+/**
+ * The first of the `slots` slots of `directory` that a process above this one under `procDirectory` holds, or null: a run below a holder is inside its slot (HEY-506). A slot this
+ * process holds itself does not count: a caller that no longer says so in its environment asks for another (HEY-505), and one that still does is inside a slot by that.
+ */
 export function slotHeldByAncestor(directory: string, slots: number, procDirectory = "/proc"): number | null {
   const holders = holdersIn(directory, slots);
   if (holders.length === 0) return null;
-  for (let pid = process.pid; pid > 1; pid = parentOf(pid, procDirectory)) {
+  for (let pid = parentOf(process.pid, procDirectory); pid > 1; pid = parentOf(pid, procDirectory)) {
     const held = holders.find((holder) => holder.pid === pid);
     if (held !== undefined) return held.slot;
   }
