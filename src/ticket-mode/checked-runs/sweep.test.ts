@@ -5,6 +5,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { closeCheck, seedChecks } from "../after-merge/checks.ts";
+import { afterMergeChecksPath, changeChecks } from "../after-merge/store.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
@@ -13,7 +15,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
-import type { StaysOpenCase, HeldQueue, FailingOn } from "./sweep.types.ts";
+import type { StaysOpenCase, HeldQueue, FailingOn, Closing } from "./sweep.types.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const PULL = "https://github.com/a11ign/agent-org/pull/1";
@@ -31,17 +33,6 @@ const statesOf = async (tracker: ReturnType<typeof createFakeTracker>, ...keys: 
   const states = await tracker.stateTypes!(keys);
   return states.values().toArray();
 };
-
-/** A fake tracker of the tickets `keys`, with the calls of `complete` recorded in `completed`. */
-function trackerOf(...keys: string[]) {
-  const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
-  const completed: [string, string][] = [];
-  const source: TicketSource = { ...tracker, complete: (key, comment) => {
-    completed.push([key, comment]);
-    return tracker.complete!(key, comment);
-  } };
-  return { tracker, source, completed };
-}
 
 test("HEY-273: a checked and finished run's ticket is completed once, with the reason as the comment, and no item is listed", async () => {
   const { tracker, source, completed } = trackerOf("A-1");
@@ -271,12 +262,44 @@ const LISTED = [{ line: "the board's read.", owner: null }];
 /** A finished run of `A-1` that said only its After-merge lines are left; `over` is set over the run. */
 const leftRun = (over: Partial<Entry> = {}): Entry => runOf("A-1", { outcome: { ...UNSAID, onlyAfterMerge: true }, ...over });
 
-test("HEY-385: a run whose After-merge checks the board listed has its ticket completed", async () => {
-  const { source, completed } = trackerOf("A-1");
-  const board = boardOver(source, [leftRun({ afterMerge: LISTED })]);
+/**
+ * A board holding a run that left only its After-merge line, listed as one check, which `by` closed with `result`; open when no `result` is given.
+ * @param tracker the fake tracker of `A-1`
+ * @param closing how the check closed, and who closed it
+ * @param closing.result how it closed; none leaves it open
+ * @param closing.by who closed it
+ */
+const boardWithCheck = (tracker: ReturnType<typeof trackerOf>, { result, by = "agent" }: Closing = {}) => {
+  const run = leftRun({ afterMerge: LISTED });
+  const board = boardOver(tracker.source, [run]);
+  const seeded = seedChecks({ checks: {} }, [run], { now: NOW });
+  const closed = result === undefined ? null : closeCheck(seeded, "A-1#1", { request: { result, evidence: "what was seen", by }, now: NOW });
+  changeChecks(afterMergeChecksPath(board.ctx.settings.stateDir), () => (closed?.ok ? closed.file : seeded));
+  return { ...board, completed: tracker.completed };
+};
+
+test("HEY-385: the ticket of a run that left only its After-merge lines is completed once its check passed, or a person superseded it", async () => {
+  const boards = [boardWithCheck(trackerOf("A-1"), { result: "passed" }), boardWithCheck(trackerOf("A-1"), { result: "superseded", by: "person" })];
+  await Promise.all(boards.map((board) => board.sweep()));
+  assert.deepEqual(boards.map((board) => board.completed), [[["A-1", "Only the check is left."]], [["A-1", "Only the check is left."]]]);
+  assert.deepEqual(boards.map((board) => board.items()), [[], []]);
+});
+
+test("HEY-385: a check that is only listed keeps the ticket open, with no item", async () => {
+  const board = boardWithCheck(trackerOf("A-1"));
   await board.sweep();
-  assert.deepEqual(completed, [["A-1", "Only the check is left."]]);
-  assert.deepEqual(board.items(), []);
+  assert.deepEqual([board.completed, board.items()], [[], []]);
+});
+
+test("HEY-385: a failed check, or one an agent superseded, keeps the ticket open and says which", async () => {
+  const closings = [{ result: "failed" }, { result: "failed", by: "person" }, { result: "superseded" }] satisfies Closing[];
+  const boards = closings.map((closing) => boardWithCheck(trackerOf("A-1"), closing));
+  await Promise.all(boards.map((board) => board.sweep()));
+  assert.deepEqual(boards.flatMap((board) => board.completed), []);
+  const reasons = boards.map((board) => board.items()[0]?.reason ?? "");
+  assert.match(reasons[0]!, /After-merge check A-1#1 is failed: what was seen/);
+  assert.match(reasons[1]!, /After-merge check A-1#1 is failed/);
+  assert.match(reasons[2]!, /After-merge check A-1#1 is superseded/);
 });
 
 test("HEY-385: a ticket whose checks are not listed yet, or whose run did not say only they are left, stays open", async () => {
@@ -286,3 +309,14 @@ test("HEY-385: a ticket whose checks are not listed yet, or whose run did not sa
   await assertStaysOpen(unsaid.source, leftRun({ outcome: UNSAID, afterMerge: LISTED }), { left: /Left: the After-merge line/ });
   assert.deepEqual([...unlisted.completed, ...unsaid.completed], []);
 });
+
+/** A fake tracker of the tickets `keys`, with the calls of `complete` recorded in `completed`. */
+function trackerOf(...keys: string[]) {
+  const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
+  const completed: [string, string][] = [];
+  const source: TicketSource = { ...tracker, complete: (key, comment) => {
+    completed.push([key, comment]);
+    return tracker.complete!(key, comment);
+  } };
+  return { tracker, source, completed };
+}

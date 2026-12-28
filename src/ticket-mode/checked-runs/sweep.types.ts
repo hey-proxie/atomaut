@@ -1,3 +1,5 @@
+import type { CheckResult } from "../after-merge/check-record.types.ts";
+import type { CloseOptions } from "../after-merge/checks.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -16,3 +18,6 @@ export type HeldQueue = { queue: Queue };
 
 /** Which tracker read a test makes fail. */
 export type FailingOn = { on: "nothing" | "read" | "stateTypes" };
+
+/** How a test closes a run's one After-merge check: with what, and by whom. No `result` leaves it open. */
+export type Closing = Readonly<{ result?: CheckResult; by?: CloseOptions["request"]["by"] }>;

@@ -1,4 +1,4 @@
-A ticket with no pull request now has its After-merge lines listed as checks, and is completed, when its run ends `checked` with `"finished": false` and `"onlyAfterMerge": true` (HEY-385).
+A ticket with no pull request now has its After-merge lines listed as checks when its run ends `checked` with `"finished": false` and `"onlyAfterMerge": true` and is completed only once those checks passed or a person superseded them (HEY-385).
 
 Acceptance:
 ```bash

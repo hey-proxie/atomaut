@@ -5,6 +5,8 @@
  * Each ticket it leaves open is one `needs-you` item (`detect.ts`), a ticket the tracker would not close included, and the runs that did not say are listed in one. A close or a read that fails is said and tried again at the next refresh.
  */
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import { recordsOfListed, type CheckRecord } from "../after-merge/checks.ts";
+import { afterMergeChecksPath, loadChecks } from "../after-merge/store.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
@@ -53,8 +55,18 @@ async function stillOpen(source: TicketSource, runs: readonly CheckedRun[]): Pro
  * where to `say` a failure.
  */
 async function settle(pass: Pass, run: CheckedRun): Promise<BoardSignal[]> {
-  const { outcome } = run;
-  if (outcome.finished === false && !isLeftToListedChecks(run)) return [itemOf(run, { left: brief(outcome.left), who: brief(outcome.who) })];
+  return run.outcome.finished === false ? settleWorkLeft(pass, run) : closeUnlessLeft(pass, run);
+}
+
+/** The items of `run`, whose worker said work is left: what holds its ticket open, else it is closed as a finished one is. `pass` as in {@link settle}. */
+async function settleWorkLeft(pass: Pass, run: CheckedRun): Promise<BoardSignal[]> {
+  const held = attempt(() => heldByWorkLeft(pass.ctx, run));
+  if (!held.ok) return keptItems(pass, run, held.error);
+  return held.value ?? closeUnlessLeft(pass, run);
+}
+
+/** Close the ticket of `run` unless the board sees something left of it: the item that says what, or none once it is closed. `pass` as in {@link settle}. */
+async function closeUnlessLeft(pass: Pass, run: CheckedRun): Promise<BoardSignal[]> {
   const read = await attemptAsync(() => leftOf(pass.ctx, run));
   if (!read.ok) return keptItems(pass, run, read.error);
   if (read.value !== null) return [itemOf(run, { left: read.value, who: SESSION })];
@@ -62,8 +74,23 @@ async function settle(pass: Pass, run: CheckedRun): Promise<BoardSignal[]> {
   return unclosed === null ? [] : [itemOf(run, { left: unclosed, who: SESSION })];
 }
 
-/** Whether what `run` left is its After-merge lines and the board has listed them as checks, so its ticket is closed as a merged one is (HEY-385). PURE. */
-const isLeftToListedChecks = (run: CheckedRun): boolean => isLeftToAfterMerge(run) && run.afterMerge !== undefined;
+/**
+ * The items of `run`, whose worker said work is left, while that keeps its ticket open: what the worker said, or, when it left only its After-merge lines and `context`'s board has listed them (HEY-385), the first of their
+ * checks that did not let the ticket close. None while one is still to close, since the board runs it. Null once every check passed or a person superseded it, so the ticket can be closed.
+ * @param context the pool whose checks are read
+ * @param run the run that left work
+ */
+function heldByWorkLeft(context: PoolContext, run: CheckedRun): BoardSignal[] | null {
+  const { outcome } = run;
+  if (!isLeftToAfterMerge(run) || run.afterMerge === undefined) return [itemOf(run, { left: brief(outcome.left), who: brief(outcome.who) })];
+  const checks = recordsOfListed(loadChecks(afterMergeChecksPath(context.settings.stateDir)), run);
+  if (checks === null || checks.some(({ state }) => state === "open")) return [];
+  const unmet = checks.find((check) => !doesLetClose(check));
+  return unmet === undefined ? null : [itemOf(run, { left: `the After-merge check ${unmet.id} is ${unmet.state}: ${brief(unmet.result)}`, who: SESSION })];
+}
+
+/** Whether a closed check lets its ticket close: its `state` is passed, or it is superseded and `closedBy` a person. A failed one never does. PURE. */
+const doesLetClose = ({ state, closedBy }: CheckRecord): boolean => state === "passed" || (state === "superseded" && closedBy === "person");
 
 /** The item the `last` pass wrote for `run`, once the pass has the board's log (`say`) hold the read that failed with `error`. */
 function keptItems({ last, say }: Pass, run: CheckedRun, error: unknown): BoardSignal[] {
