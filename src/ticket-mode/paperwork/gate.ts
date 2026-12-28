@@ -4,6 +4,7 @@
  */
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { attempt } from "../../lib/attempt.ts";
+import { isSettledPull } from "../../pulls/settled-pull.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -26,12 +27,13 @@ const digestOf = (state: ReviewState): string => bodyDigest(String(state.view.bo
 export const isStaleHold = (blocked: Blocked, state: ReviewState): boolean => blocked.misses !== undefined && blocked.body !== digestOf(state);
 
 /**
- * The list of what the pull request's paperwork is missing at this head, which holds its reviewer back, or null when nothing holds it. An unchanged head and body are read once.
+ * The list of what the pull request's paperwork is missing at this head, which holds its reviewer back, or null when nothing holds it. An unchanged head and body are read once. A merged or closed pull request is held for nothing, an earlier block included (HEY-543).
  * @param look the pool, the pull request, its state at the head, and how the pool writes its reviewer memory
  */
 export async function paperworkHold(look: Look): Promise<string | null> {
   const { ctx, url, state } = look;
   const key = `${url}@${state.head}`;
+  if (isSettledPull(state.view.state)) return lift(look, key);
   const blocked = ctx.reviewerReposts.get(key)?.blocked;
   if (blocked !== undefined && !isStaleHold(blocked, state)) return standingHold(url, blocked);
   const cleared = clearedOf(ctx);

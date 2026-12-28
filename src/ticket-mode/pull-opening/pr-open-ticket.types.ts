@@ -85,7 +85,7 @@ export type StepCheck = () => StepVerdict;
 export type TicketChecks = { refusal: string | null; notes: string[] };
 
 /** What the ticket's checks are made on: the ticket run's body and context, the git reads and the diff the checks use. */
-export type TicketChecksInputs = { body: string; ticket: TicketContext; git: GitSync; base: string; diff: DiffReading; rootFiles?: Set<string> };
+export type TicketChecksInputs = { body: string; ticket: TicketContext; git: GitSync; base: string; diff: DiffReading; rootFiles?: Set<string>; isSettled?: boolean };
 
 /** What the local review step is made on: the `gh pr` subcommand, the body, the run's context, the git read, and the base. */
 export type LocalReviewStepInputs = { mode: string; body: string; ticket: TicketContext; git: GitSync; base: string };

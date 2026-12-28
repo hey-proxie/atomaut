@@ -4,5 +4,5 @@ export type FreshHeadHost = {
   /** What the code host printed of `gh`'s stderr. */
   logged: string[];
   cachedPrHead: () => { ref: string; oid: string } | null;
-  cachedBranchHead: () => string | null;
+  cachedPullState: () => string | null; cachedBranchHead: () => string | null;
 };
