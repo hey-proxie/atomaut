@@ -31,7 +31,7 @@ const older = (key: string, at: number) => runOf(key, { outcome: { kind: "checke
 
 /** The state type of each of `keys` as `tracker` says it. */
 const statesOf = async (tracker: ReturnType<typeof createFakeTracker>, ...keys: string[]) => {
-  const states = await tracker.stateTypes!(keys);
+  const states = await tracker.stateTypes(keys);
   return states.values().toArray();
 };
 
@@ -333,7 +333,7 @@ function trackerOf(...keys: string[]) {
   const completed: [string, string][] = [];
   const source: TicketSource = { ...tracker, complete: (key, comment) => {
     completed.push([key, comment]);
-    return tracker.complete!(key, comment);
+    return tracker.complete(key, comment);
   } };
   return { tracker, source, completed };
 }

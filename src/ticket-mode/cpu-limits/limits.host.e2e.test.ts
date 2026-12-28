@@ -14,6 +14,7 @@ import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams, takeSample } from "../host-pressure/sample.ts";
@@ -175,7 +176,7 @@ async function coresOver(directories: readonly string[], ms: number): Promise<nu
 /** The CPU time the scope at `directory` has used, in microseconds. */
 function usedMicros(directory: string): number {
   const text = readFileSync(join(directory, "cpu.stat"), "utf8");
-  return Number(/^usage_usec (\d+)$/m.exec(text)![1]);
+  return Number(present(/^usage_usec (\d+)$/m.exec(text), "the usage_usec figure in the stat file")[1]);
 }
 
 /** A lease of `jobs` for the command in the scope `scope`. */

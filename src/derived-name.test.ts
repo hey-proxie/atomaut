@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { HERDR_AGENT_NAME, herdrAgentName } from "./agents/herdr-agents.ts";
 import { cloneKeys, derivedName, HERDR_AGENT_RULE, isReviewerKey, REVIEWER_KEY_RULE } from "./derived-name.ts";
+import { present } from "./lib/present.ts";
 import { reviewerInstance, reviewerSeat } from "./review/review-attribution.ts";
 
 const keyOf = (name: string) => derivedName(name, REVIEWER_KEY_RULE);
@@ -62,7 +63,7 @@ test("A11-259: herdr's agent names are made by the same function, and come out a
 
 test("A11-259: two repositories that make the same name stay two keys, both valid, the same on a second call and in either order", () => {
   const keys = cloneKeys({ "a.b": "/r/1", a_b: "/r/2" }, []);
-  const [dotted, underscored] = [keys.get("a.b")!, keys.get("a_b")!];
+  const [dotted, underscored] = [present(keys.get("a.b"), "the key named a.b"), present(keys.get("a_b"), "the key named a_b")];
   assert.notEqual(dotted, underscored);
   for (const key of [dotted, underscored]) assert.match(key, /^a-b-h[0-9a-f]{7}$/);
   assert.ok(isReviewerKey(dotted) && isReviewerKey(underscored));
@@ -73,14 +74,14 @@ test("A11-259: two repositories that make the same name stay two keys, both vali
 test("A11-259: a clone whose name is already the key keeps it, and the clone that only makes it takes the hash", () => {
   const keys = cloneKeys({ "a-b": "/r/1", "a.b": "/r/2" }, []);
   assert.equal(keys.get("a-b"), "a-b");
-  assert.match(keys.get("a.b")!, /^a-b-h[0-9a-f]{7}$/);
+  assert.match(present(keys.get("a.b"), "the key named a.b"), /^a-b-h[0-9a-f]{7}$/);
   assert.equal(cloneKeys({ "a.b": "/r/2", "a-b": "/r/1" }, []).get("a-b"), "a-b", "whichever is listed first");
 });
 
 test("A11-259: a declared key keeps its own name, and a clone that makes it takes the hash, even one already named as the key", () => {
   const keys = cloneKeys({ github: "/r/1", ".github": "/r/2", other: "/r/3" }, ["", "github"]);
-  assert.match(keys.get("github")!, /^github-h[0-9a-f]{7}$/);
-  assert.match(keys.get(".github")!, /^github-h[0-9a-f]{7}$/);
+  assert.match(present(keys.get("github"), "the key named github"), /^github-h[0-9a-f]{7}$/);
+  assert.match(present(keys.get(".github"), "the key named .github"), /^github-h[0-9a-f]{7}$/);
   assert.notEqual(keys.get("github"), keys.get(".github"));
   assert.equal(keys.get("other"), "other", "a clone that nothing else takes the name of is not hashed");
 });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -165,13 +166,15 @@ test("the incident's comment is the code host's: it lands on the standing record
   substituteCodeHost(host);
   const told: string[] = [];
   await hostEffects((line) => { told.push(line); }).comment("the store has stopped");
-  assert.deepEqual(world.rows.get(Number(INCIDENT_ROW))!.comments.map((comment) => comment.body), ["the store has stopped"]);
+  const rowAfterComment = present(world.rows.get(Number(INCIDENT_ROW)), "the home tracker row of the incident");
+  assert.deepEqual(rowAfterComment.comments.map((comment) => comment.body), ["the store has stopped"]);
   assert.deepEqual(world.reports.trace.inputComments, [{ repo: repository, number: INCIDENT_ROW, body: "the store has stopped" }]);
 
   world.failures.set("commentOnRowByInput", new Error("HTTP 502: Bad Gateway"));
   const separator = repository.replace("/", String.raw`\/`);
   await assert.rejects(async () => hostEffects((line) => { told.push(line); }).comment("again"), new RegExp(`comment on ${separator}#${INCIDENT_ROW}: HTTP 502: Bad Gateway`));
-  assert.equal(world.rows.get(Number(INCIDENT_ROW))!.comments.length, 1, "a refused comment is not on the row: the effect is not recorded as landed");
+  const rowAfterRefusal = present(world.rows.get(Number(INCIDENT_ROW)), "the home tracker row of the incident");
+  assert.equal(rowAfterRefusal.comments.length, 1, "a refused comment is not on the row: the effect is not recorded as landed");
 });
 
 /** A run of the unit over a stale store, with its lease and ingest stubbed, at `at`. */

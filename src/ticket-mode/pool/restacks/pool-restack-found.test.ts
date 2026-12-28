@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { retargetStacked } from "../../pool-tracker/pool-tracker.ts";
@@ -31,7 +32,7 @@ function world(over: RestackWorld = {}) {
   const host = createFakeCodeHost();
   host.seedPull(REPOSITORY, 1, { head: BOTTOM_BRANCH, state: over.bottom ?? "merged" });
   host.seedPull(REPOSITORY, 2, { head: NEXT_BRANCH, base: over.nextBase ?? BOTTOM_BRANCH, files: ["src/the-next-member.ts"] });
-  host.pullAt(NEXT)!.head = NEXT_HEAD;
+  present(host.pullAt(NEXT), "the pull request of the next stack member").head = NEXT_HEAD;
   if (over.flowUnread === undefined) host.seedMergeFlow(REPOSITORY, { autoMerge: true, armWorkflow: true, defaultBranch: "main", private: false, mergeBot: false });
   const bottom = bottomRun();
   const next = finishedRun({ key: "A11-2", branch: NEXT_BRANCH, url: NEXT }, over.next);
@@ -40,9 +41,9 @@ function world(over: RestackWorld = {}) {
     settings: { planner: null, stateDir: temporaryDirectory("pool-state-") }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(), baseMerges: new Map(),
   }) as unknown as PoolContext;
   let current = context();
-  const run = (key = "A11-2"): Entry => queue.entries.find((each) => each.ticket.key === key)!;
+  const run = (key = "A11-2"): Entry => present(queue.entries.find((each) => each.ticket.key === key), "the queue entry of a ticket key");
   const updates = () => host.branchUpdates.asked.map(({ url, expectedHead }) => `${url} ${expectedHead}`);
-  const mergeBottom = () => { host.pullAt(BOTTOM)!.state = "merged"; };
+  const mergeBottom = () => { present(host.pullAt(BOTTOM), "the pull request of the bottom member").state = "merged"; };
   return { host, run, updates, mergeBottom, sweep: () => retargetStacked(current), restart: () => { current = context(); } };
 }
 
@@ -52,7 +53,7 @@ const BASE_MERGED_FROM_BOTTOM = { "A11-2": [{ at: 1, kind: "base-merge", url: NE
 test("HEY-44: a pull request based by hand on a merged member's branch is restacked on main once, and the card says so", async () => {
   const { host, sweep, run, updates } = world();
   await sweep();
-  assert.equal(host.pullAt(NEXT)!.base, "main", "A11-106's retarget moved its base");
+  assert.equal(present(host.pullAt(NEXT), "the pull request of the next stack member").base, "main", "A11-106's retarget moved its base");
   assert.deepEqual(updates(), [`${NEXT} ${NEXT_HEAD}`], "one merge through the code host, at the head that was read");
   assert.deepEqual(run().retargets, { [NEXT]: RESTACKED });
   assert.equal(run().stackBase, undefined, "and the board records no stack");
@@ -62,7 +63,7 @@ test("HEY-44: with the base already moved to main, the run log's base-merge name
   const { sweep, run, updates } = world({ nextBase: "main", runLog: BASE_MERGED_FROM_BOTTOM });
   await sweep();
   assert.deepEqual(updates(), [`${NEXT} ${NEXT_HEAD}`]);
-  assert.equal(run().retargets![NEXT], RESTACKED);
+  assert.equal(present(run().retargets, "the retargets of the A11-2 run")[NEXT], RESTACKED);
 });
 
 test("HEY-44: a base the code host moved to main itself after a sweep had read it is still restacked, with nothing in the run log", async () => {
@@ -74,10 +75,10 @@ test("HEY-44: a base the code host moved to main itself after a sweep had read i
   host.branchUpdates.asked.length = 0;
   host.branchUpdates.answers.clear();
   mergeBottom();
-  host.pullAt(NEXT)!.base = "main";
+  present(host.pullAt(NEXT), "the pull request of the next stack member").base = "main";
   await sweep();
   assert.deepEqual(updates(), [`${NEXT} ${NEXT_HEAD}`]);
-  assert.equal(run().retargets![NEXT], RESTACKED);
+  assert.equal(present(run().retargets, "the retargets of the A11-2 run")[NEXT], RESTACKED);
 });
 
 test("HEY-44: a second sweep with nothing new merged asks the code host for no update", async () => {
@@ -85,15 +86,15 @@ test("HEY-44: a second sweep with nothing new merged asks the code host for no u
   await sweep();
   await sweep();
   assert.equal(updates().length, 1);
-  assert.equal(run().retargets![NEXT], RESTACKED);
+  assert.equal(present(run().retargets, "the retargets of the A11-2 run")[NEXT], RESTACKED);
 });
 
 test("HEY-44: a branch already holding main adds no commit and is noted restacked", async () => {
   const { host, sweep, run } = world();
   host.branchUpdates.answers.set(NEXT, { kind: "up-to-date" });
   await sweep();
-  assert.equal(host.pullAt(NEXT)!.head, NEXT_HEAD);
-  assert.equal(run().retargets![NEXT], RESTACKED);
+  assert.equal(present(host.pullAt(NEXT), "the pull request of the next stack member").head, NEXT_HEAD);
+  assert.equal(present(run().retargets, "the retargets of the A11-2 run")[NEXT], RESTACKED);
 });
 
 test("HEY-44: a conflict starts a conflict round whose feedback names the stack and the merged member", async () => {
@@ -101,14 +102,14 @@ test("HEY-44: a conflict starts a conflict round whose feedback names the stack 
   host.branchUpdates.answers.set(NEXT, { kind: "conflict" });
   await sweep();
   assert.equal(run().phase, "queued");
-  assert.match(run().feedback!, new RegExp(`A11-2 is stacked on A11-1; its pull request #1 \\(${BOTTOM}\\) merged into \`main\``));
+  assert.match(present(run().feedback, "the feedback of the A11-2 run"), new RegExp(`A11-2 is stacked on A11-1; its pull request #1 \\(${BOTTOM}\\) merged into \`main\``));
 });
 
 test("HEY-44: at the round cap the note says Respond to review starts another, and stays on later sweeps and after a restart", async () => {
   const { host, sweep, run, restart } = world({ next: AT_CAP });
   host.branchUpdates.answers.set(NEXT, { kind: "conflict" });
   await sweep();
-  assert.equal(run().retargets![NEXT], CAPPED);
+  assert.equal(present(run().retargets, "the retargets of the A11-2 run")[NEXT], CAPPED);
   await sweep();
   assert.equal(run().retargets?.[NEXT], CAPPED, "the base is main now, and the sweep still knows the stack");
   restart();
@@ -124,14 +125,14 @@ test("HEY-44: a refused restack is tried again after a restart, from the member 
   restart();
   await sweep();
   assert.equal(updates().length, 2);
-  assert.equal(run().retargets![NEXT], RESTACKED);
+  assert.equal(present(run().retargets, "the retargets of the A11-2 run")[NEXT], RESTACKED);
 });
 
 test("HEY-44: a hand-made stack on the branch of a blocker the board never recorded a stack for is restacked", async () => {
   const blockers = [{ key: "A11-1", state: "started", status: "In Review", branch: BOTTOM_BRANCH, pulls: {} }];
   const { sweep, run } = world({ next: { blockers } });
   await sweep();
-  assert.equal(run().retargets![NEXT], RESTACKED);
+  assert.equal(present(run().retargets, "the retargets of the A11-2 run")[NEXT], RESTACKED);
 });
 
 test("HEY-44: a run with a recorded stackBase is restacked from its record and not from its base", async () => {
@@ -139,7 +140,7 @@ test("HEY-44: a run with a recorded stackBase is restacked from its record and n
   const { sweep, run, updates } = world({ nextBase: "main", next: { stackBase } });
   await sweep();
   assert.deepEqual(updates(), [`${NEXT} ${NEXT_HEAD}`], "nothing but the record names the member below");
-  assert.equal(run().retargets![NEXT], RESTACKED);
+  assert.equal(present(run().retargets, "the retargets of the A11-2 run")[NEXT], RESTACKED);
 });
 
 test("HEY-44: a base that is no run's branch is said once in the log and nothing is updated", async () => {
@@ -182,14 +183,14 @@ test("HEY-44: a restacked member that holds nothing of its own is not closed whi
   const top = finishedRun({ key: "A11-3", branch: "a11-3-the-top-member", url: TOP });
   const stacked = world({ entries: (bottom, next) => [bottom, next, top] });
   stacked.host.seedPull(REPOSITORY, 3, { head: "a11-3-the-top-member", base: NEXT_BRANCH });
-  stacked.host.pullAt(NEXT)!.files = [];
+  present(stacked.host.pullAt(NEXT), "the pull request of the next stack member").files = [];
   stacked.host.branchUpdates.answers.set(NEXT, { kind: "up-to-date" });
   for (let sweeps = 0; sweeps < 4; sweeps += 1) await stacked.sweep();
-  assert.equal(stacked.host.pullAt(NEXT)!.state, "open");
-  stacked.host.pullAt(TOP)!.base = "main";
+  assert.equal(present(stacked.host.pullAt(NEXT), "the pull request of the next stack member").state, "open");
+  present(stacked.host.pullAt(TOP), "the pull request of the top member").base = "main";
   await stacked.sweep();
   await stacked.sweep();
-  assert.equal(stacked.host.pullAt(NEXT)!.state, "closed", "with nothing on its branch any more it is closed, as before");
+  assert.equal(present(stacked.host.pullAt(NEXT), "the pull request of the next stack member").state, "closed", "with nothing on its branch any more it is closed, as before");
 });
 
 test("HEY-44: a run a person stopped is not pushed to for a stack nobody recorded", async () => {
@@ -226,15 +227,15 @@ test("HEY-44: an empty member is not closed while the run's own other pull reque
   const prs = [NEXT, own].map((url) => ({ repo: "agent-org", url }));
   const { host, sweep } = world({ next: { outcome: { kind: "reviewed", prs }, pullStates: { [NEXT]: "open", [own]: "open" } } });
   host.seedPull(REPOSITORY, 4, { head: "a11-4-on-top", base: NEXT_BRANCH });
-  host.pullAt(NEXT)!.files = [];
+  present(host.pullAt(NEXT), "the pull request of the next stack member").files = [];
   host.branchUpdates.answers.set(NEXT, { kind: "up-to-date" });
   for (let sweeps = 0; sweeps < 4; sweeps += 1) await sweep();
-  assert.equal(host.pullAt(NEXT)!.state, "open");
+  assert.equal(present(host.pullAt(NEXT), "the pull request of the next stack member").state, "open");
 });
 
 test("HEY-89: a run that took a workspace while the restack was reading is not pushed to", async () => {
   const { host, sweep, run, updates } = world();
-  const facts = host.stackMergeFactsOf!.bind(host);
+  const facts = host.stackMergeFactsOf.bind(host);
   host.stackMergeFactsOf = async (url) => {
     Object.assign(run(), { workspace: "w1" });
     return facts(url);

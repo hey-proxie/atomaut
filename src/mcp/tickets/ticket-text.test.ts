@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -147,7 +148,7 @@ test("A11-507 acceptance: ticket with text: true goes MCP to HTTP to the board's
   const answer = await whileServed({
     "GET /api/queue/A11-462": () => [404, { error: "no run A11-462 on the queue" }],
     "GET /api/tracker/A11-462/text": async () => (await mcpRoutes(dependencies, { method: "GET", path: "/api/tracker/A11-462/text", body: {} })) ?? [404, { error: "no route" }],
-  }, (port) => boardTools(boardClientOf(port, KEY), { now: () => NOW }).find(({ name }) => name === "ticket")!.call({ key: "A11-462", text: true }));
+  }, (port) => present(boardTools(boardClientOf(port, KEY), { now: () => NOW }).find(({ name }) => name === "ticket"), "the ticket tool of the board client").call({ key: "A11-462", text: true }));
   assert.equal(answer.isError, undefined, answer.text);
   assert.ok(answer.text.includes(`Decisions:\n${CHAIRMAN}\n`), answer.text);
   assert.match(answer.text, /Comments \(last 1 of 1\):\n- the chairman, 1 h 0 min ago: Still wanted\.$/);

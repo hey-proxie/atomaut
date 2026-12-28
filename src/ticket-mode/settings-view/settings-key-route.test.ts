@@ -3,6 +3,7 @@ import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -120,7 +121,7 @@ test("set records, backs up, keeps the mode: the old and new value in the ticket
   const { set, hostPath, tracker } = setup();
   const before = readFileSync(hostPath, "utf8");
   let decisionsWhenWritten = "";
-  const recorded = tracker.updateTicketText!.bind(tracker);
+  const recorded = tracker.updateTicketText.bind(tracker);
   tracker.updateTicketText = async (key, text) => {
     assert.equal(readFileSync(hostPath, "utf8"), before, "host.json is not yet written when the decision is recorded");
     await recorded(key, text);
@@ -219,7 +220,7 @@ test("a set names the runs on a version without the key, in the preview and in t
   const { deps, hostPath } = setup();
   const runsWithoutIt = [{ run: "HEY-1", version: "v0.467.5" }];
   const named: SettingsKeyDependencies = { ...deps, runKnowledge: async () => ({ runsWithoutIt }) };
-  const answered = async (body: Record<string, unknown>) => (await settingsKeyRoute(named, { method: "POST", path: "/api/settings/set", body: { key: LABEL, value: "Ticket mode", ticket: "A11-504", ...body }, query: new URLSearchParams() }))![1] as KeySet;
+  const answered = async (body: Record<string, unknown>) => present(await settingsKeyRoute(named, { method: "POST", path: "/api/settings/set", body: { key: LABEL, value: "Ticket mode", ticket: "A11-504", ...body }, query: new URLSearchParams() }), "the reply of the settings set")[1] as KeySet;
   const firstAnswer = await answered({});
   assert.deepEqual(firstAnswer.runsWithoutIt, runsWithoutIt);
   const written = await answered({ confirm: true });

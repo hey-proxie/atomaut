@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
 import { MAX_LISTENERS } from "./event-source.ts";
@@ -43,7 +44,7 @@ const pull = (number: number, repository = "hey-proxie/atomaut"): string => `htt
 /** Looks, attaches the listener `run` has on `url`, and ends it after `ms`. */
 function attachAndEnd(run: ReturnType<typeof sourced>, url: string, ms: number): void {
   run.look();
-  run.listeners.get(url)!.attached();
+  present(run.listeners.get(url), "the change listener on the run's url").attached();
   run.wait(ms);
   run.fail(url);
 }
@@ -71,7 +72,7 @@ function sourced(urls: string[], wants: WantsRepository = () => true) {
   const look = () => source.look((hints) => void reported.push(...hints));
   const fail = (url: string, reason = "HTTP 403") => {
     look();
-    const listener = listeners.get(url)!;
+    const listener = present(listeners.get(url), "the change listener of the failing url");
     listeners.delete(url);
     listener.failed(reason);
   };
@@ -85,9 +86,9 @@ test("HEY-287: an attach reads the pull request's state once, and an event hints
   run.look();
   assert.deepEqual(run.started, [pull(1)], "a pull request under a listener gets no second one");
   assert.deepEqual(run.reported, [], "nothing is read before the listener attaches");
-  run.listeners.get(pull(1))!.attached();
-  run.listeners.get(pull(1))!.changed("pull");
-  run.listeners.get(pull(1))!.changed("state");
+  present(run.listeners.get(pull(1)), "the change listener of pull request one").attached();
+  present(run.listeners.get(pull(1)), "the change listener of pull request one").changed("pull");
+  present(run.listeners.get(pull(1)), "the change listener of pull request one").changed("state");
   assert.deepEqual(run.reported, ["state", "pull", "state"].map((kind) => ({ kind, repo: "hey-proxie/atomaut", number: 1, sha: null })));
 });
 
@@ -148,7 +149,7 @@ test("HEY-287: a listener that stayed attached ends the count of failures in a r
 test("HEY-287: a pull request that cannot be listened to stops no attached listener of its repository", () => {
   const run = sourced([pull(1), pull(2)]);
   run.look();
-  run.listeners.get(pull(1))!.attached();
+  present(run.listeners.get(pull(1)), "the change listener of pull request one").attached();
   for (let turn = 0; turn < 3; turn += 1) run.fail(pull(2));
   run.look();
   assert.deepEqual(run.listeners.keys().toArray(), [pull(1)]);
@@ -169,7 +170,7 @@ async function booked(setting: EventSourceSetting, receiver: ReceiverState = "no
   const listening = { open: 2, attached: 0, failure: null as string | null };
   book.listeningFrom(() => new Map([["hey-proxie/atomaut", { ...listening }]]));
   const row = () => {
-    const { source, reason, failing } = book.rows()![0];
+    const { source, reason, failing } = present(book.rows(), "the first row of the listening book")[0];
     return { source, reason, ...(failing && { failing }) };
   };
   assert.equal(book.listens("hey-proxie/atomaut"), false, "nothing is listened to before the receiver is looked for");
@@ -231,9 +232,9 @@ test("HEY-287: on a board, an attach reads a merge the listener missed, and reco
   const reads = board.pool.hintedReads();
   const stop = await startChangeHints({ env: { ATOMAUT_HOST: `${temporaryDirectory("change-hints-nohost-")}/host.json` }, stateDir: temporaryDirectory("change-hints-state-"), log: () => undefined, reads });
   await settled();
-  const listener = board.host.listeners.get(board.url)!;
+  const listener = present(board.host.listeners.get(board.url), "the change listener of the board's url");
   assert.ok(listener, "the run's open pull request is listened to");
-  board.host.pullAt(board.url)!.state = "merged";
+  present(board.host.pullAt(board.url), "the pull request at the board's url").state = "merged";
   listener.attached();
   await settled();
   assert.equal(board.entry().pullStates?.[board.url], "merged");
@@ -251,7 +252,7 @@ test("HEY-287: on a board with no receiver, each repository's source says pollin
   const stop = await startChangeHints({ env: { ATOMAUT_HOST: host }, stateDir: temporaryDirectory("change-hints-state-"), log: () => undefined, reads: board.pool.hintedReads(), book });
   await settled();
   assert.deepEqual(book.rows(), [{ repository: name, source: "poll", reason: "this machine has no event receiver" }]);
-  board.host.listeners.get(board.url)!.attached();
+  present(board.host.listeners.get(board.url), "the change listener of the board's url").attached();
   assert.deepEqual(book.rows(), [{ repository: name, source: "gh-listen", reason: "listening to 1 of 1 open pull request" }]);
   await settled();
   stop();
@@ -274,7 +275,7 @@ test("HEY-364: a refusal of the whole account is said once, at info, and the rep
   assert.deepEqual(run.logged, ["change hints: GitHub event subscriptions are not enabled for this account (HTTP 403), so hey-proxie/atomaut is polled, and asked again once a day level=info"]);
   assert.deepEqual(run.started.filter((url) => url === pull(1)).length, 3, "one try a day");
   run.look();
-  run.listeners.get(pull(1))!.attached();
+  present(run.listeners.get(pull(1)), "the change listener of pull request one").attached();
   run.wait(STAYED_MS);
   run.fail(pull(2), NOT_ENABLED);
   assert.equal(run.logged.length, 1, "while another listener is attached the refusal is that pull request's, by today's path");

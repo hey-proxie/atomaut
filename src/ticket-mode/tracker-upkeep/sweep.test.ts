@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -70,7 +71,7 @@ test("A11-535: a signal from a refused create is gone once a later count reads 2
   assert.match(loadSignals(board.dir)[0].reason, /^the tracker refused a new ticket: Linear answered 400: usage limit exceeded/, "the refusal is written at once");
   await board.sweep();
   assert.match(loadSignals(board.dir)[0]?.reason ?? "", /^the tracker refused a new ticket/, "250 of 250 has no room, so the refusal stands");
-  for (let i = 201; i <= 250; i += 1) await tracker.archive!(`A11-${i}`);
+  for (let i = 201; i <= 250; i += 1) await tracker.archive(`A11-${i}`);
   board.clock.ms += COUNT_EVERY_MS;
   await board.sweep();
   assert.deepEqual(loadSignals(board.dir), [], "200 of 250 is below the limit and below 90% of it");
@@ -91,8 +92,8 @@ test("A11-535: the count is made every 15 minutes and the archive pass every 6 h
   const counts: number[] = [];
   const closedReads: number[] = [];
   const source: TicketSource = { ...tracker,
-    activeTicketCount: () => { counts.push(1); return tracker.activeTicketCount!(); },
-    closedTickets: (before) => { closedReads.push(before); return tracker.closedTickets!(before); } };
+    activeTicketCount: () => { counts.push(1); return tracker.activeTicketCount(); },
+    closedTickets: (before) => { closedReads.push(before); return tracker.closedTickets(before); } };
   const board = boardOver(source);
   await board.sweep();
   board.clock.ms += COUNT_EVERY_MS - 1;
@@ -114,7 +115,7 @@ test("A11-535: a refused archive is said and stops the pass; the next pass tries
   const refusing = { on: true };
   const source: TicketSource = { ...tracker, archive: async (key) => {
     if (refusing.on) throw new Error(`Linear did not archive ${key}`);
-    await tracker.archive!(key);
+    await tracker.archive(key);
   } };
   const board = boardOver(source);
   await board.sweep();
@@ -159,7 +160,7 @@ test("A11-535: a refusal recorded while a count is being read is kept, though th
   const board = boardOver({ ...tracker, activeTicketCount: async () => {
     holder.clock.ms += 1;
     noteRefused(holder.dir, "usage limit exceeded", holder.clock.ms);
-    return tracker.activeTicketCount!();
+    return tracker.activeTicketCount();
   } });
   Object.assign(holder, { dir: board.dir, clock: board.clock });
   await board.sweep();
@@ -189,7 +190,7 @@ test("A11-535: a refresh that starts while the board's upkeep is still running l
   const board = boardOver({ ...tracker, activeTicketCount: async () => {
     counts.push(1);
     await held;
-    return tracker.activeTicketCount!();
+    return tracker.activeTicketCount();
   } });
   const first = board.sweep();
   await board.sweep();
@@ -212,13 +213,13 @@ function crowdedTracker(total: number) {
 /** `tracker` with the pass's reads of closed tickets recorded in `closedReads`. */
 function recordingClosedReads(tracker: ReturnType<typeof createFakeTracker>) {
   const closedReads: number[] = [];
-  const source: TicketSource = { ...tracker, closedTickets: (before) => { closedReads.push(before); return tracker.closedTickets!(before); } };
+  const source: TicketSource = { ...tracker, closedTickets: (before) => { closedReads.push(before); return tracker.closedTickets(before); } };
   return { source, closedReads };
 }
 
 test("HEY-189: at 226 of 250, a ticket canceled 1.5 days ago and one completed 2.5 days ago are archived, the older first; those canceled 0.5 and completed 1.5 days ago are kept", async () => {
   const tracker = crowdedTracker(226);
-  for (const key of ["A11-2", "A11-4"]) await tracker.link!("A11-100", key, "related");
+  for (const key of ["A11-2", "A11-4"]) await tracker.link("A11-100", key, "related");
   const { source, closedReads } = recordingClosedReads(tracker);
   const board = boardOver(source);
   await board.sweep();
@@ -265,7 +266,7 @@ function markedTracker() {
     activeTicketCount: async () => ({ active: count.active, limit: 250 }),
     closedTickets: (before) => {
       reads.closed += 1;
-      return reads.failing ? Promise.reject(new Error("fetch failed")) : tracker.closedTickets!(before);
+      return reads.failing ? Promise.reject(new Error("fetch failed")) : tracker.closedTickets(before);
     } };
   const board = boardOver(source);
   const countReads = async (active: number) => {
@@ -367,7 +368,7 @@ test("HEY-293: a pressed pass records the open, closed and kept tickets, and the
   const board = boardOver(tracker);
   await board.sweep();
   assert.deepEqual(loadUpkeep(board.dir).split, { open: 227, closed: 3, kept: 1 });
-  assert.match(board.said.at(-1)!, /; 227 open, 3 closed, 1 of those kept$/);
+  assert.match(present(board.said.at(-1), "the last log line the board said"), /; 227 open, 3 closed, 1 of those kept$/);
   assert.match(loadSignals(board.dir)[0].reason, /holds 228 of its 250 .*227 were open, 3 closed and 1 of those kept$/);
 });
 
@@ -405,7 +406,7 @@ test("HEY-293: a ticket filed and a request queued while a count is being read a
   const board = boardOver({ ...tracker, activeTicketCount: async () => {
     noteFiled(holder.dir);
     noteQueued(holder.dir);
-    return tracker.activeTicketCount!();
+    return tracker.activeTicketCount();
   } });
   holder.dir = board.dir;
   saveUpkeep(board.dir, { countedAt: NOW - COUNT_EVERY_MS, active: 200, limit: 250, archivedAt: NOW });
@@ -417,7 +418,7 @@ test("HEY-293: at 226 of 250 a ticket done 2 hours ago is archived with nothing 
   const tracker = createFakeTracker(Array.from({ length: 226 }, (_, i) => fakeTicket(`A11-${i + 1}`)));
   tracker.setLimit(250);
   for (const key of ["A11-1", "A11-2", "A11-3", "A11-4"]) tracker.closeAt(key, "completed", NOW - DAY / 12);
-  await tracker.link!("A11-100", "A11-2", "related");
+  await tracker.link("A11-100", "A11-2", "related");
   tracker.linkPull("A11-3", "https://github.com/a11ign/agent-org/pull/3", "open");
   const board = boardOver(tracker);
   saveChecks(afterMergeChecksPath(board.dir), { checks: { "A11-4#1": check("A11-4", "open") } });

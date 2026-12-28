@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../../plugins/contracts/code-host.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
@@ -168,7 +169,7 @@ function writersOf(dependencies: Dependencies) {
 }
 
 function finishRun({ store, clock }: Dependencies, { index, keys, failure }: RunEndOptions): void {
-  const id = store.get().writers![index].id;
+  const id = present(store.get().writers, "the writer run at the given index")[index].id;
   store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })), ...(failure !== undefined && { failure }) }, now: clock.at }));
 }
 
@@ -189,7 +190,7 @@ function groupPull(host: Host, number = 7) {
 }
 
 function redPull(host: Host, { url, names = ["test (ubuntu)"], over = {} }: RedPullOptions): void {
-  Object.assign(host.pullAt(url)!, { feedback: { failing: ["gate"], failures: names.map((name) => ({ name, detailsUrl: JOB_URL })), ...over } });
+  Object.assign(present(host.pullAt(url), "the pull request of the red group"), { feedback: { failing: ["gate"], failures: names.map((name) => ({ name, detailsUrl: JOB_URL })), ...over } });
   host.checksAndClaims.logs.set(JOB_URL, "2026-10-25T10:00:00Z ##[group]Run npm test\n2026-10-25T10:00:01Z Error: expected 1 to equal 2\n2026-10-25T10:00:02Z npm ERR! Test failed\n");
 }
 

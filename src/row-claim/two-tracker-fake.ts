@@ -3,6 +3,7 @@
  * and writes of each row recorded by the repository they were aimed at.
  */
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot.ts";
+import { present } from "../lib/present.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { type FakeRow, fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -72,7 +73,7 @@ export function fakeGithub(seed: FakeSeed = {}) {
   const world = host.rowsWorld;
   world.repo = FIRST_REPO;
   seedRows(world, seed);
-  const record: WatchedRows = { world, moves: [], seen: [], rows: host.rows! };
+  const record: WatchedRows = { world, moves: [], seen: [], rows: host.rows };
   substituteCodeHost({ ...host, rows: watchedRows(record) as unknown as typeof host.rows });
   return handleFor(record);
 }
@@ -113,8 +114,8 @@ function handleFor(record: WatchedRows) {
   const view = (held: FakeRow) => viewOf(held, () => world.nextCommentId++, () => new Date(world.now()).toISOString());
   return {
     world, moves,
-    first: () => view(world.rows.get(ROW)!),
-    second: () => view(world.foreignRows.get(`${SECOND_REPO}#${ROW}`)!),
+    first: () => view(present(world.rows.get(ROW), "the fixture row in the first repository")),
+    second: () => view(present(world.foreignRows.get(`${SECOND_REPO}#${ROW}`), "the fixture row in the second repository")),
     get writes(): RowCallSeen[] { return seen.filter((call) => ROW_WRITES.includes(call.op)); },
     get reads(): RowCallSeen[] { return seen.filter((call) => ROW_READS.includes(call.op)); },
     forget: (key: string) => world.foreignRows.delete(key),

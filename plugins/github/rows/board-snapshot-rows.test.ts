@@ -154,13 +154,13 @@ test("the fake code host renders the shape the queries returned live -- the touc
   world.rows.set(1452, fakeRow(world, 1452, { onBoard: true, boardStatus: "Ready" }));
   world.rows.set(393, fakeRow(world, 393, { state: "CLOSED" }));
   world.rows.set(42, fakeRow(world, 42, { onBoard: true, boardStatus: "Ready" }));
-  const touched = (issue: number) => JSON.parse(host.rows!.touchedItemTextOf({ owner: "a11ign", repo: "a11ign/a11ign", project: 1, issue, run: noRun }));
+  const touched = (issue: number) => JSON.parse(host.rows.touchedItemTextOf({ owner: "a11ign", repo: "a11ign/a11ign", project: 1, issue, run: noRun }));
   assert.deepEqual(shapeOf(touched(1452)), shapeOf(JSON.parse(CAPTURED_ON_BOARD)));
   assert.deepEqual(shapeOf(touched(393)), shapeOf(JSON.parse(CAPTURED_OFF_BOARD)));
   assert.equal(touched(1452).data.repository.issue.projectItems.nodes[0].fieldValueByName.name, "Ready");
   world.reports.snapshot.project.statusOptions = ["Ready"];
   world.rows.delete(1452);
-  const page = JSON.parse(host.rows!.boardItemsPageOf({ owner: "a11ign", number: 1, cursor: null, run: noRun }));
+  const page = JSON.parse(host.rows.boardItemsPageOf({ owner: "a11ign", number: 1, cursor: null, run: noRun }));
   assert.deepEqual(shapeOf(page.data.organization.projectV2.field), shapeOf(JSON.parse(PAGE_SAMPLE).data.organization.projectV2.field));
   assert.deepEqual(shapeOf(page.data.organization.projectV2.items.nodes), shapeOf(JSON.parse(PAGE_SAMPLE).data.organization.projectV2.items.nodes));
   assert.deepEqual(Object.keys(page.data.organization.projectV2.items.pageInfo).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["endCursor", "hasNextPage"]);

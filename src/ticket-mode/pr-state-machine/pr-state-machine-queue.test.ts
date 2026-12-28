@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import type { CiRun, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { Random, Restore } from "./index.types.ts";
@@ -69,7 +70,7 @@ class QueueWorld {
     this.#removals = Array.from({ length: record?.removals ?? 0 }, (_, n) => failedRemoval(n, n));
     this.#head = record?.head ?? headOf(0);
     this.#queued = record === undefined;
-    this.#causes = new Map(this.#removals.map(({ groupCommit }) => [groupCommit!, "code" as const]));
+    this.#causes = new Map(this.#removals.map(({ groupCommit }) => [present(groupCommit, "the group commit of the removal"), "code" as const]));
     this.#label = record?.held === true;
     this.#groupRun = record?.step === "retrying" ? "running" : "none";
     this.#canRearm = random() < 0.85;
@@ -108,7 +109,7 @@ class QueueWorld {
   #remove(reason: string, actor: string, cause?: Cause): void {
     if (!this.#queued) return;
     const removal = cause === undefined ? { at: this.#now, reason, actor, groupCommit: null } : failedRemoval(this.#removals.length, this.#now);
-    if (cause !== undefined) this.#causes.set(removal.groupCommit!, cause);
+    if (cause !== undefined) this.#causes.set(present(removal.groupCommit, "the group commit of the removal"), cause);
     this.#queued = false;
     this.#removals = [...this.#removals, removal];
   }

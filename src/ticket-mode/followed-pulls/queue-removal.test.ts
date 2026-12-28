@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
@@ -208,7 +209,7 @@ test("a refused ask is told, and made again after the retry time", async () => {
 
 test("a failure that cannot be read is said at once, asked for anyway, and read again after the retry time", async () => {
   const run = await approved();
-  const read = run.host.queues.failures.get(queueFailureKey(run.url, "group1"))!;
+  const read = present(run.host.queues.failures.get(queueFailureKey(run.url, "group1")), "the queue failure recorded under group1");
   run.host.queues.failures.clear();
   removedBy(run, removal(1));
   await run.sweep();
@@ -233,7 +234,7 @@ test("a following ended while the look is made asks nothing", async () => {
   const { readQueueFailure } = run.host;
   run.host.readQueueFailure = async (...asked) => {
     await run.follow({ stop: true });
-    return readQueueFailure!(...asked);
+    return readQueueFailure(...asked);
   };
   await run.sweep();
   assert.deepEqual([asks(run), run.followed()], [0, []]);
@@ -335,7 +336,7 @@ test("an older followed-pulls file's `failed: null` is jobs that could not be re
   const queue = { head: "h1", removedAt: 5, failed: null, readRetryAt: 9 };
   const older = [{ url, since: 1, look: { head: "h1", state: "s", problem: null, asked: null, refused: null, queue } }, { url: `${url}2`, since: 1, look: { head: "h1", state: "s", problem: null, asked: null, refused: null, queue: { head: "h1" } } }];
   writeFileSync(join(stateDirectory, FOLLOWED_FILE), JSON.stringify(older));
-  const [unread, none] = loadFollowed(stateDirectory).map((pull) => pull.look!.queue!.failed);
+  const [unread, none] = loadFollowed(stateDirectory).map((pull) => present(present(pull.look, "the look of the followed pull").queue, "the queue of the followed pull").failed);
   assert.deepEqual([unread, none], [{ unreadable: JOBS_UNREAD }, undefined]);
   addFollowed(stateDirectory, { url: `${url}3`, since: 2 });
   const written = JSON.parse(readFileSync(join(stateDirectory, FOLLOWED_FILE), "utf8"));

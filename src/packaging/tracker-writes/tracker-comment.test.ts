@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -91,7 +92,7 @@ test("a zero-exit 404 document also writes nothing", () => {
 });
 
 test("an edit with no --expect refuses, and says why a read is not optional", () => {
-  const refusal = editRefusal({ current: "a", expect: undefined, next: "b" })!;
+  const refusal = present(editRefusal({ current: "a", expect: undefined, next: "b" }), "the refusal for an edit with no digest");
   assert.match(refusal, /--expect=<digest> is required/);
   assert.match(refusal, /read left out/);
 });
@@ -117,11 +118,13 @@ test("a matching digest writes, and reports the transition", () => {
   assert.equal(comment.body, "the corrected text");
 });
 test("a no-op edit refuses rather than appearing in the timeline as a change", () => {
-  assert.match(editRefusal({ current: "same", expect: digest("same"), next: "same" })!, /nothing to do/);
+  const noOpRefusal = present(editRefusal({ current: "same", expect: digest("same"), next: "same" }), "the refusal of the no-op edit");
+  assert.match(noOpRefusal, /nothing to do/);
 });
 
 test("an EMPTY replacement refuses — it is what a failed transformation looks like", () => {
-  assert.match(editRefusal({ current: "text", expect: digest("text"), next: " ".repeat(3) })!,
+  const emptyBodyRefusal = present(editRefusal({ current: "text", expect: digest("text"), next: " ".repeat(3) }), "the refusal of the empty replacement edit");
+  assert.match(emptyBodyRefusal,
     /new body is empty/);
 });
 

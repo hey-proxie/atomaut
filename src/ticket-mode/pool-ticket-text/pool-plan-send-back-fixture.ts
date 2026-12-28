@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -77,13 +78,13 @@ function planningPlace({ isBatch }: PlanningShape): PlanningPlace {
 function planningTracker(description: string) {
   const tracker = createFakeTracker([fakeTicket(KEY, { description }), fakeTicket(OTHER, { description })]);
   const attached: string[] = [];
-  const source: TicketSource = { ...tracker, attachPlan: async (key, files, state) => { attached.push(key); return tracker.attachPlan!(key, files, state); } };
+  const source: TicketSource = { ...tracker, attachPlan: async (key, files, state) => { attached.push(key); return tracker.attachPlan(key, files, state); } };
   return { tracker, source, attached };
 }
 
 function planningStore(tracker: ReturnType<typeof createFakeTracker>, { isBatch, isSpent = false }: PlanningShape): QueueStore {
   const keys = isBatch ? [KEY, OTHER] : [KEY];
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch: isBatch } }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => present(tracker.ticketOf(key), "the fake tracker ticket for the key")), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch: isBatch } }));
   if (isSpent) queue = { ...queue, entries: queue.entries.map((each) => ({ ...each, fallbacks: ["fresh-planner" as const] })) };
   return { get: () => queue, set: (next: Queue) => { queue = next; } };
 }
@@ -157,7 +158,7 @@ function writeOutcome(file: string, at: Date): void {
 function readersOf(parts: ReaderParts) {
   const { place: { directory }, store, calls } = parts;
   const prompts = () => calls.filter(isPrompt).map((commandArguments) => String(commandArguments.at(-1)));
-  const entry = (key = KEY) => store.get().entries.find((candidate) => candidate.ticket.key === key)!;
+  const entry = (key = KEY) => present(store.get().entries.find((candidate) => candidate.ticket.key === key), "the queue entry for the ticket key");
   const sent = () => JSON.parse(readFileSync(join(directory, SENT_BACK_FILE), "utf8")) as SentBackFile;
   return { prompts, entry, sent };
 }

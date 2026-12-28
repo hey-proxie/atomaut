@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -59,9 +60,9 @@ test("A11-261: a run the read no longer lists stays: the ticket's total never fa
 test("A11-261: the warning and the hold are recorded on the ticket; the warning is kept when the hold is recorded after it", () => {
   const read = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 });
   const warned = recordBudgetStep(read, "NBF-1", { warned: 310 });
-  assert.deepEqual([warned.ciSpend!["NBF-1"].warned, warned.ciSpend!["NBF-1"].held], [310, undefined]);
+  assert.deepEqual([present(warned.ciSpend, "the CI spend record after the warning")["NBF-1"].warned, present(warned.ciSpend, "the CI spend record after the warning")["NBF-1"].held], [310, undefined]);
   const held = recordBudgetStep(warned, "NBF-1", { warned: 640, held: 2 });
-  assert.deepEqual([held.ciSpend!["NBF-1"].warned, held.ciSpend!["NBF-1"].held], [310, 2], "the first warning stands");
+  assert.deepEqual([present(held.ciSpend, "the CI spend record after the hold")["NBF-1"].warned, present(held.ciSpend, "the CI spend record after the hold")["NBF-1"].held], [310, 2], "the first warning stands");
   assert.equal(recordBudgetStep(queued("NBF-1"), "NBF-1", { warned: 1 }).ciSpend, undefined, "a ticket nothing was read for records nothing");
 });
 
@@ -72,12 +73,12 @@ test("A11-261: a ticket's record outlives its entry, and the records of tickets 
   assert.equal(runsOf(dismissed, "NBF-1").length, 1, "dismissing the entry keeps the ticket's CI");
   let gone: Queue = dismissed;
   for (let n = 0; n < GONE_TICKETS_MAX + 5; n++) gone = recordRuns(gone, `OLD-${n}`, { read: [run(n, "completed")], now: 100 + n });
-  assert.equal(Object.keys(gone.ciSpend!).length, GONE_TICKETS_MAX);
-  assert.ok(!("NBF-1" in gone.ciSpend!), "the least recently read is dropped");
-  assert.ok(Object.hasOwn(gone.ciSpend!, `OLD-${GONE_TICKETS_MAX + 4}`), "the most recent is kept");
+  assert.equal(Object.keys(present(gone.ciSpend, "the CI spend records of the departed tickets")).length, GONE_TICKETS_MAX);
+  assert.ok(!("NBF-1" in present(gone.ciSpend, "the CI spend records of the departed tickets")), "the least recently read is dropped");
+  assert.ok(Object.hasOwn(present(gone.ciSpend, "the CI spend records of the departed tickets"), `OLD-${GONE_TICKETS_MAX + 4}`), "the most recent is kept");
   const onQueue = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 1 });
   const oldTickets = Object.fromEntries(Array.from({ length: GONE_TICKETS_MAX + 5 }, (_, n) => [`OLD-${n}`, { runs: {}, readAt: n }]));
-  const still = Object.keys(recordRuns({ ...onQueue, ciSpend: oldTickets }, "NBF-1", { read: [], now: 2 }).ciSpend!);
+  const still = Object.keys(present(recordRuns({ ...onQueue, ciSpend: oldTickets }, "NBF-1", { read: [], now: 2 }).ciSpend, "the CI spend records after the old read"));
   assert.ok(still.includes("NBF-1"), "a ticket still on the queue is never cut");
 });
 
@@ -87,33 +88,34 @@ test("A11-261: the record is saved with the queue and read back from it", () => 
   saveQueue(path, recordBudgetStep(withRun, "NBF-1", { warned: 5, held: 2 }));
   const loaded = loadQueue(path, 3);
   assert.deepEqual(runsOf(loaded, "NBF-1").map(({ id }) => id), [1]);
-  assert.deepEqual([loaded.ciSpend!["NBF-1"].warned, loaded.ciSpend!["NBF-1"].held], [5, 2]);
+  assert.deepEqual([present(loaded.ciSpend, "the CI spend record of the loaded queue")["NBF-1"].warned, present(loaded.ciSpend, "the CI spend record of the loaded queue")["NBF-1"].held], [5, 2]);
 });
 
 test("HEY-122: the first full read is kept, and it, the last hold and the budget applied survive a save", () => {
   const partial = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 });
-  assert.equal(partial.ciSpend!["NBF-1"].historyReadAt, undefined);
+  assert.equal(present(partial.ciSpend, "the CI spend record before the full read")["NBF-1"].historyReadAt, undefined);
   const full = recordRuns(partial, "NBF-1", { read: [], now: 20, fullSince: 15 });
   const again = recordRuns(full, "NBF-1", { read: [], now: 30, fullSince: 25 });
-  assert.equal(again.ciSpend!["NBF-1"].historyReadAt, 15, "the first one stands");
+  assert.equal(present(again.ciSpend, "the CI spend record after the second read")["NBF-1"].historyReadAt, 15, "the first one stands");
   const path = join(temporaryDirectory("ci-store-"), "queue.json");
   saveQueue(path, { ...recordBudgetStep(again, "NBF-1", { held: 2, heldBudget: 300, heldAt: 40 }), ciBudget: 0 });
   const loaded = loadQueue(path, 3);
-  const record = loaded.ciSpend!["NBF-1"];
+  const record = present(loaded.ciSpend, "the CI spend record of the loaded queue")["NBF-1"];
   assert.deepEqual([record.historyReadAt, record.held, record.heldBudget, record.heldAt, record.warned, loaded.ciBudget], [15, 2, 300, 40, undefined, 0]);
 });
 
 test("HEY-122: a gone ticket that ran nothing is dropped before an older one that holds runs", () => {
   let queue: Queue = { ...recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 1 }), entries: [] };
   for (let n = 0; n < GONE_TICKETS_MAX; n++) queue = recordRuns(queue, `EMPTY-${n}`, { read: [], now: 100 + n, fullSince: 100 + n });
-  assert.ok("NBF-1" in queue.ciSpend!, "the ticket with a total is kept");
-  assert.equal(Object.keys(queue.ciSpend).length, GONE_TICKETS_MAX);
+  const ciSpend = present(queue.ciSpend, "the CI spend record of the queue");
+  assert.ok("NBF-1" in ciSpend, "the ticket with a total is kept");
+  assert.equal(Object.keys(ciSpend).length, GONE_TICKETS_MAX);
 });
 
 test("HEY-201: the closing read is recorded once, and only on a ticket the board holds", () => {
   const held = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 });
   const closed = recordClosedRead(held, "NBF-1", 20);
-  assert.equal(closed.ciSpend!["NBF-1"].closedReadAt, 20);
+  assert.equal(present(closed.ciSpend, "the CI spend record after the closing read")["NBF-1"].closedReadAt, 20);
   assert.equal(recordClosedRead(closed, "NBF-1", 30), closed, "the first one stands");
   assert.equal(recordClosedRead(held, "NBF-2", 20), held, "a ticket with no record is left as it was");
 });

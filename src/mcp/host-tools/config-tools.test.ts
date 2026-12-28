@@ -3,6 +3,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -64,7 +65,7 @@ function overSetRoute() {
   chmodSync(hostPath, 0o600);
   const tracker = createFakeTracker([fakeTicket("A11-504", { team: "A11" })]);
   const dependencies = { hostPath, exists: existsSync, decision: { source: tracker as TicketSource, now: () => new Date(2026, 11, 5).getTime() }, view: async () => { throw new Error("not read"); } };
-  const board = fakeBoard({ "POST /api/settings/set": async (body) => (await settingsKeyRoute(dependencies, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() }))! });
+  const board = fakeBoard({ "POST /api/settings/set": async (body) => present(await settingsKeyRoute(dependencies, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() }), "the settings key answer of the settings route") });
   const [tool] = configTools({ board });
   return { hostPath, tracker, tool, board };
 }

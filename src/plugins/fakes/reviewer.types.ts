@@ -1,4 +1,7 @@
-import type { BlockedRead, RetireHow, ReviewBrief, ReviewerDialog, ReviewerProgress, ReviewerRef, ReviewerSettled, StartHow } from "../contracts/reviewer.types.ts";
+import type { BlockedRead, RetireHow, ReviewBrief, Reviewer, ReviewerDialog, ReviewerProgress, ReviewerRef, ReviewerSettled, StartHow } from "../contracts/reviewer.types.ts";
+
+/** The fake as a reviewer: it has every optional operation but `seatLabelOf`. */
+export type FakeReviewerPort = Required<Omit<Reviewer, "seatLabelOf">> & Pick<Reviewer, "seatLabelOf">;
 
 /** Whether a reviewer, by its ref, is live. */
 export type RefPredicate = (ref: ReviewerRef) => boolean;

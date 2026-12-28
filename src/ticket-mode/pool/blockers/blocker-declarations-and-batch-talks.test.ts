@@ -15,6 +15,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { isParked } from "../../board-view/crashed-blockers.ts";
 import { hasUnread } from "../../board-view/pull-status-and-notes/blocker-facts.ts";
@@ -91,7 +92,7 @@ test("A11-206: a pull request whose declaration is recorded is not read again, a
 
 test("HEY-409: what a blocker's pull request declared is recorded though the read of its diff is refused", async () => {
   const { world, host, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
-  const answer = host.readMergedFindings!;
+  const answer = host.readMergedFindings;
   host.readMergedFindings = async () => { throw new Error("gh: diff too large (HTTP 406)"); };
   const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, gh });
   await captureStderr(() => made.pool.refreshTracker());
@@ -100,7 +101,7 @@ test("HEY-409: what a blocker's pull request declared is recorded though the rea
   assert.equal(made.entry("NBF-1").phase, "queued", "and the run still waits for what the pull request found");
   assert.equal(waitNote(made.entry("NBF-1"), made.store.get().entries), "Waits for A11-165 (its merged pull requests are not read yet)");
   const held = made.entry("NBF-1");
-  const blocker = held.blockers![0];
+  const blocker = present(held.blockers, "the blockers recorded on NBF-1")[0];
   assert.deepEqual([held, { ...held, talk: true }, { ...held, review: [] }].map((entry) => hasUnread(entry, blocker)), [true, false, false], "a talk session and a review round learn nothing, so the mark holds neither");
   host.readMergedFindings = answer;
   await made.pool.refreshTracker();
@@ -110,7 +111,7 @@ test("HEY-409: what a blocker's pull request declared is recorded though the rea
 
 test("HEY-409: a code host of contract 5.7 is asked once a sweep for both what a blocker's pull request declared and what it found", async () => {
   const { world, host, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
-  host.readMergedDescription = undefined;
+  Reflect.deleteProperty(host, "readMergedDescription");
   const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, gh });
   await made.pool.refreshTracker();
   assert.equal(host.calls.filter((call) => call === `readMergedFindings ${EMULATOR_PULL(3)}`).length, 1);
@@ -177,7 +178,7 @@ test("a plan the stamp would push past the size every reader skips beyond is att
   writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), body);
   await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
-  assert.equal(world.files.get("NBF-1")!.get(PLAN_NAME("NBF-1")), body);
+  assert.equal(present(world.files.get("NBF-1"), "the files of ticket NBF-1").get(PLAN_NAME("NBF-1")), body);
   assert.equal(made.entry("NBF-1").plannedAgainst, undefined);
 });
 

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
@@ -36,7 +37,7 @@ test("HEY-523: a shortfall smaller than what filled runs hold gives a person's l
   made.desk.sweep();
   made.world.now += 600_000;
   made.desk.sweep();
-  const answer = made.desk.share({ pid, name, at, startedJobs: elastic!.startedJobs, perJobBytes: elastic!.perJobBytes, running: 1 });
+  const answer = made.desk.share({ pid, name, at, startedJobs: present(elastic, "the elastic part of the given lease").startedJobs, perJobBytes: present(elastic, "the elastic part of the given lease").perJobBytes, running: 1 });
   assert.ok(answer.ok, JSON.stringify(answer));
   assert.equal(answer.jobs, jobs);
 });
@@ -59,7 +60,7 @@ function toldOnFullHost({ filled, others, state }: Sharing): number {
   const { pid, name, at, elastic } = leaseOf(made, { pid: 1, name: "check", jobs: 16, elastic: true });
   for (const other of others) leaseOf(made, { pid: other, name: "beside", jobs: 1 });
   Object.assign(made.world, { state: { state, why: "load", quiet: 0 } });
-  const answer = made.desk.share({ pid, name, at, startedJobs: elastic!.startedJobs, perJobBytes: elastic!.perJobBytes, running: 1 });
+  const answer = made.desk.share({ pid, name, at, startedJobs: present(elastic, "the elastic part of the given lease").startedJobs, perJobBytes: present(elastic, "the elastic part of the given lease").perJobBytes, running: 1 });
   assert.ok(answer.ok, JSON.stringify(answer));
   return answer.jobs;
 }

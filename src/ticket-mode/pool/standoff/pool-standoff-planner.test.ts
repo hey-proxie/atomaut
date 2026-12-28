@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE } from "../../round-limits/standoff-files.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
@@ -20,7 +21,7 @@ const NEW_PLAN = "# Plan\n\n## Key decisions\n\n- The bundle stays under 400 KB,
 async function plannerRound() {
   const tracker = trackerWith("Make the pages draw their last data at once.");
   const attached: AttachedPlan[] = [];
-  const attachPlan = tracker.attachPlan!.bind(tracker);
+  const attachPlan = tracker.attachPlan.bind(tracker);
   tracker.attachPlan = async (key, files, state) => { attached.push({ key, files }); return attachPlan(key, files, state); };
   const run = await standoffRun({ tickets: PLANNER, tracker, plan: OLD_PLAN });
   const directory = ticketDirectory(run.fixture.settings, "NBF-1");
@@ -93,7 +94,8 @@ test("A11-290: the planner AMENDS the decision: the amended plan is attached, th
   const brief = reviewer.briefs.at(-1);
   assert.ok(brief?.planDecisions?.includes("400 KB"), "bound by the amended decision");
   assert.deepEqual(brief?.rereview?.planDecisions?.filter(({ kind }) => kind === "added").map(({ text }) => text).some((text) => text.includes("400 KB")), true, "and told which lines of the plan's decisions changed");
-  assert.equal(host.pullAt(entry().standoff!.url)!.head, entry().standoff!.head, "no commit was needed");
+  const standoffRecord = present(entry().standoff, "the standoff record of the run");
+  assert.equal(present(host.pullAt(standoffRecord.url), "the pull request of the standoff").head, standoffRecord.head, "no commit was needed");
   await settled();
 });
 

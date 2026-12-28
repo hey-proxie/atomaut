@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { EXIT, orphanedCommitsFrom, refusalFor, runMergeQueue, wantedPrNumber } from "../../pulls/merge-queue.ts";
@@ -118,7 +119,7 @@ test("#1482 ACCEPTANCE: the log write fails AFTER the merge landed -- exit 3, na
   const { code, out, err } = queue({ appendFails: true });
   assert.equal(code, EXIT.MERGED_THEN_STEP_FAILED, "not 1: that is NOT mergeable, and this PR merged");
   assert.ok(mergeCall(world.calls) >= 0, "the merge was made");
-  assert.equal(world.pulls.get(77)!.merged, true, "and the pull request is merged");
+  assert.equal(present(world.pulls.get(77), "the pull request number 77").merged, true, "and the pull request is merged");
   assert.equal(deleteCall(world.calls), -1, "and the branch was not deleted on an unrecorded check");
   assert.deepEqual(world.deletedBranches, []);
   assert.match(out, /merged #77/, "the merge's own output is still printed");
@@ -134,7 +135,7 @@ test("#1482 CONTROL: a PR refused BEFORE the merge exits NOT_MERGEABLE, and noth
   assert.equal(code, EXIT.NOT_MERGEABLE);
   assert.match(err, /REFUSING to merge #77: draft/);
   assert.equal(mergeCall(world.calls), -1);
-  assert.equal(world.pulls.get(77)!.merged, false);
+  assert.equal(present(world.pulls.get(77), "the pull request number 77").merged, false);
 });
 
 function assertUnreadableQueueMergesNothing(failure: Error) {
@@ -228,7 +229,7 @@ test("#1482: a branch that cannot be deleted after a clean merge is SAID, and th
   const { world, code, err } = queueRefusing("deleteBranchOf", new Error("HTTP 422: Reference does not exist"));
   assert.equal(code, EXIT.DONE);
   assert.match(err, /merged #77 cleanly, but could not delete `agent\/x-77`: HTTP 422/);
-  assert.equal(world.pulls.get(77)!.merged, true);
+  assert.equal(present(world.pulls.get(77), "the pull request number 77").merged, true);
 });
 
 test("#1482 CONTROL: a merge that itself fails still throws -- nothing landed, and nothing is recorded", () => {
@@ -237,7 +238,7 @@ test("#1482 CONTROL: a merge that itself fails still throws -- nothing landed, a
   let appended: string[] = [];
   assert.throws(() => { appended = queue().appended; }, /not mergeable/);
   assert.deepEqual(appended, []);
-  assert.equal(world.pulls.get(77)!.merged, false);
+  assert.equal(present(world.pulls.get(77), "the pull request number 77").merged, false);
 });
 
 /** Runs the entry point with `argv` and the default seams, capturing what it said. */

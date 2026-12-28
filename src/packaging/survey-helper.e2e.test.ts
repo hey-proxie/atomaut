@@ -48,7 +48,7 @@ function substituteRecordingHost(): RecordingHost {
   const host = createFakeCodeHost();
   const asked: unknown[] = [];
   const ran: string[][] = [];
-  substituteCodeHost({ ...host, rows: { ...host.rows!, runnerWith: recordingRunnerWith(asked, ran) } });
+  substituteCodeHost({ ...host, rows: { ...host.rows, runnerWith: recordingRunnerWith(asked, ran) } });
   return { asked, ran };
 }
 

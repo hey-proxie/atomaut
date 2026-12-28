@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as settle } from "node:timers/promises";
 
+import { present } from "../../lib/present.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -28,7 +29,8 @@ async function redBoard(jobs: JobsOfRepository = (repository) => [macJob(reposit
   const { repo, url, host, fixture } = run;
   run.pull.head = HEAD;
   run.pull.feedback = { ...redFeedback(repo), ...over(repo) };
-  host.ciRuns.runs.set(`${repo}#${RUN_ID}`, ciRun(jobs(repo)!));
+  const ciJobs = present(jobs(repo), "the CI jobs of the repository");
+  host.ciRuns.runs.set(`${repo}#${RUN_ID}`, ciRun(ciJobs));
   fixture.store.set({ ...fixture.store.get(), paused: true });
   const later = (ms: number): void => { clock.now += ms; };
   const entry = () => fixture.store.get().entries[0];

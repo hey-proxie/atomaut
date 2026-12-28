@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
@@ -72,7 +73,7 @@ test("A11-201: attention is 0 when every plugin is whole, and counts a Claude pl
 });
 
 test("A11-201: attention counts an atomaut plugin whose doctor check fails together with the Claude plugins, from the one read", async () => {
-  const linear = defaultCatalog().plugins.find(({ name }) => name === "linear")!;
+  const linear = present(defaultCatalog().plugins.find(({ name }) => name === "linear"), "the linear plugin in the catalog");
   const failing = { plugin: linear, module: { doctorChecks: () => [{ name: "token", ok: false, detail: "no token", fix: "set one" }] } as unknown as PluginModule };
   const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, { seam: { load: async () => ({ loaded: [], unbuilt: [failing], refusals: [] }) } });
   write({ plugins: ["a11ign@m", "absent@m"] });
@@ -82,7 +83,7 @@ test("A11-201: attention counts an atomaut plugin whose doctor check fails toget
 });
 
 test("A11-274: the board says a failing plugin row once on its log, though the checks run again, and again when what it says changes", async () => {
-  const github = defaultCatalog().plugins.find(({ name }) => name === "github")!;
+  const github = present(defaultCatalog().plugins.find(({ name }) => name === "github"), "the github plugin in the catalog");
   let detail = "1 of 17 repositories have no merge flow: a11ign/.github: auto-merge is not allowed";
   const module = { doctorChecks: () => [{ name: "merge flow", ok: false, detail, fix: "turn on auto-merge" }] } as unknown as PluginModule;
   const said: string[] = [];
@@ -101,7 +102,7 @@ test("A11-201: claudePluginsOf keeps a plugin without a readable contract, named
   assert.deepEqual(claudePluginsOf({ states, unreachable: ["x"], rows: [], contracts: [] }), { readable: true, plugins: [{ entry: "nbl-ui@applied-ai", name: "nbl-ui", loads: false, why: "x", installs: [], contract: null, rows: [] }] });
 });
 
-const LINEAR = defaultCatalog().plugins.find(({ name }) => name === "linear")!;
+const LINEAR = present(defaultCatalog().plugins.find(({ name }) => name === "linear"), "the linear plugin in the catalog");
 /**
  * A seam whose linear plugin's checks wait until the test releases them, counting each run, on a clock the test moves.
  * @param clock the clock the seam reads the time from, which the test moves
@@ -116,7 +117,7 @@ function gatedSeam(clock: Clock): GatedSeam {
   const module = { doctorChecks } as unknown as PluginModule;
   return { gate, seam: { load: async () => ({ loaded: [], unbuilt: [{ plugin: LINEAR, module }], refusals: [] }), now: () => clock.at } };
 }
-const linearChecks = (answer: Awaited<ReturnType<ReturnType<typeof pluginsApi>["read"]>>) => answer.concerns.flatMap(({ plugins }) => plugins).find(({ name }) => name === "linear")!.checks;
+const linearChecks = (answer: Awaited<ReturnType<ReturnType<typeof pluginsApi>["read"]>>) => present(answer.concerns.flatMap(({ plugins }) => plugins).find(({ name }) => name === "linear"), "the linear plugin in the answer").checks;
 /** Lets the checks started reach the plugin, or the checks released be kept. */
 const settle = () => new Promise((done) => { setTimeout(done, 10); });
 /**
@@ -360,7 +361,7 @@ test("HEY-399: a host file with a setting this version does not know is read as 
 const LATE_WORDS = "its checks did not finish within 0.05 seconds";
 const FIRST_MISS = `plugin linear: ${LATE_WORDS}, so they are not read yet and run again in 60 seconds level=info`;
 const STILL_LATE = `plugin linear fails: ${LATE_WORDS} (fix: run atomaut doctor to see them); it has failed for 11 minutes level=error`;
-const pluginOf = (answer: Awaited<ReturnType<ReturnType<typeof pluginsApi>["read"]>>, name: string) => answer.concerns.flatMap(({ plugins }) => plugins).find((plugin) => plugin.name === name)!;
+const pluginOf = (answer: Awaited<ReturnType<ReturnType<typeof pluginsApi>["read"]>>, name: string) => present(answer.concerns.flatMap(({ plugins }) => plugins).find((plugin) => plugin.name === name), "the named plugin in the answer");
 
 /**
  * A page over a stand-in linear plugin whose next check does what `script.next` says, with a short time limit and its log kept.

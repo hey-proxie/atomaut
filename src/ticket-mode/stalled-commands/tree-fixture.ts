@@ -6,6 +6,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 
+import { present } from "../../lib/present.ts";
 import type { HungCommand } from "./tree-fixture.types.ts";
 
 const HANG = "setInterval(() => {}, 1_000_000);";
@@ -18,8 +19,8 @@ export async function hungCommand(output: string): Promise<HungCommand> {
   const shell = spawn("/bin/sh", ["-c", '"$1" -e "$2"; :', "sh", process.execPath, HANG], { detached: true, stdio: ["ignore", file, file] });
   closeSync(file);
   const end = endOf(shell);
-  const child = await childOrEnd(shell.pid!, end);
-  return { pids: [shell.pid!, child], end, [Symbol.asyncDispose]: end };
+  const child = await childOrEnd(present(shell.pid, "the process id of the shell"), end);
+  return { pids: [present(shell.pid, "the process id of the shell"), child], end, [Symbol.asyncDispose]: end };
 }
 
 /** The first child of the process `pid`; when it never gets one, `end` ends the shell first and the error goes on. */
@@ -36,7 +37,7 @@ async function childOrEnd(pid: number, end: HungCommand["end"]): Promise<number>
 function endOf(shell: ChildProcess): HungCommand["end"] {
   const exited = new Promise<void>((done) => shell.once("exit", () => done()));
   return async () => {
-    process.kill(-shell.pid!, "SIGKILL");
+    process.kill(-present(shell.pid, "the process id of the shell"), "SIGKILL");
     await exited;
   };
 }

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { present } from "../../../lib/present.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../../lib/stand-ins/in-process-command.test.support.ts";
 import { HOME_CHECKOUT, parseProjectDeclaration, PROJECT_DECLARATION_PATH, substituteProjectDeclaration } from "../../../project/project-config.ts";
 import { main } from "../../../pulls/pr-hold.ts";
@@ -59,20 +60,21 @@ function declarationOf(project: HoldProject) {
 function worldsOf(spec: HoldSpec): EnteredWorld {
   const asked: string[] = [];
   const hosts = new Map(Object.entries(spec.repos).map(([repository, seed]) => [repository, hostOf(repository, seed)]));
-  const home = hosts.get(spec.home)!;
+  const home = present(hosts.get(spec.home), "the code host of the home repository");
   const rows = routedRows({ hosts, home: spec.home, asked });
   return { codeHost: { ...home, rows }, asked, after: () => afterOf(hosts) };
 }
 
 /** An operation that names a repository goes to that repository's world, and one that names none to the home world, so each call lands on the world it was aimed at: the one of `hosts` it names, else `home`'s, noted in `asked`. */
 function routedRows({ hosts, home, asked }: RoutedRowsInput): NonNullable<CodeHost["rows"]> {
-  return Object.fromEntries(Object.entries(hosts.get(home)!.rows!).map(([name, member]) => {
+  const homeHost = present(hosts.get(home), "the code host of the home repository");
+  return Object.fromEntries(Object.entries(homeHost.rows).map(([name, member]) => {
     if (typeof member !== "function" || name === "runnerWith") return [name, member];
     return [name, (...commandArguments: unknown[]) => {
       const request = commandArguments[0] as RowRequest;
       asked.push(noted(name, request));
-      const target = hosts.get(typeof request?.repo === "string" ? request.repo : home) ?? hosts.get(home)!;
-      return (target.rows![name as keyof typeof target.rows] as RowOperation).apply(target.rows, commandArguments);
+      const target = hosts.get(typeof request?.repo === "string" ? request.repo : home) ?? homeHost;
+      return (target.rows[name as keyof typeof target.rows] as RowOperation).apply(target.rows, commandArguments);
     }];
   })) as unknown as NonNullable<CodeHost["rows"]>;
 }

@@ -3,6 +3,7 @@ import { createServer, request, type Server } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -67,7 +68,7 @@ function parkedBoard(port: number, outcome: Outcome = needsHuman()) {
   const lazy: LazyPool = {};
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop,
-    answer: (key: string, given: AnswerGiven) => lazy.pool!.answer(key, given) };
+    answer: (key: string, given: AnswerGiven) => present(lazy.pool, "the lazily set pool of the board").answer(key, given) };
   const made = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, now: () => 7 });
   lazy.pool = createSettledPool(made.store, { settings, source, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/b" }, herdr: run, now: () => new Date(2026, 9, 25, 12).getTime(), wait: async () => {}, transcriptsRoot: directory });
   made.store.set({ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { choice: { model: "sonnet", effort: "high" }, now: 0 }),

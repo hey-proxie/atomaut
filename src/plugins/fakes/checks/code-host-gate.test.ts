@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 
@@ -21,7 +22,7 @@ function seeded() {
     { event: "unlabeled", label: "needs:chairman", actor: "ceo", at: "2026-10-03T10:00:00Z" },
     { event: "labeled", label: "needs:chairman", actor: null, at: "2026-10-03T11:00:00Z" },
   ]);
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a row's history: the labels applied and taken off, who applied the newest, and the comments with their authors", () => {
@@ -53,7 +54,7 @@ test("the gate's writes land on the world: a comment, a label, a body, a row fil
   rows.setRowBody({ number: 7, body: "new body", run: refused });
   const filed = rows.fileLabelledRow({ title: "t", label: "incident", body: "b", run: refused });
   assert.match(filed, /\/issues\/\d+\n$/);
-  const row = world.rows.get(7)!;
+  const row = present(world.rows.get(7), "the row with number 7 in the world");
   assert.deepEqual([row.comments.at(-1)?.body, row.labels, row.body], ["brief", ["answer:ceo"], "new body"]);
   assert.ok(world.rows.values().some((candidate) => candidate.title === "t" && candidate.labels.join(',') === "incident"));
   assert.throws(() => rows.setProjectStatus({ owner: "o", projectNumber: 1, url: "https://github.com/x/y/issues/7", status: "Ready", run: refused }), /not an item of the project/, "a Status for a row that is not on the board is refused, as GitHub refuses it");
@@ -62,7 +63,7 @@ test("the gate's writes land on the world: a comment, a label, a body, a row fil
   assert.deepEqual([row.onBoard, row.boardStatus], [true, "Ready"]);
   world.pulls.set(3, { number: 3, body: "", headRefName: "b", labels: [], isDraft: true, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [] });
   rows.markPullReady({ number: 3, run: refused });
-  assert.equal(world.pulls.get(3)!.isDraft, false);
+  assert.equal(present(world.pulls.get(3), "the pull request with number 3 in the world").isDraft, false);
 });
 
 test("the pull requests, commits, checks and runs the gate reads are the world's, and an absent diff or job is refused as GitHub refuses it", () => {

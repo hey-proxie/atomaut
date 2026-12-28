@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "../background-work/background-transcript-fixture.ts";
 import { reasonOf, resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
@@ -195,7 +196,7 @@ test("HEY-5: a run a person types into while its pane is read is not sent the re
       duringRead = undefined;
       await act();
     }
-    return fake!.run(arguments_);
+    return present(fake, "the fake pane runner").run(arguments_);
   };
   const run = await liveRuns(["NBF-1"], { herdrAsync, wait: async () => {} }, (herdr) => { fake = herdr; });
   run.status.set(herdrName("NBF-1"), "idle");
@@ -350,7 +351,7 @@ test("HEY-126: a restart's resume prompt herdr refused is tried again though the
 test("A11-279: a run whose workspace came back under a new id is reached at its new pane, and one whose workspace is still listed keeps its own", async () => {
   const run = await liveRuns(["NBF-1", "NBF-2"]);
   const label = herdrName("NBF-1");
-  const status = run.status.get(label)!;
+  const status = present(run.status.get(label), "the workspace status of the NBF-1 run");
   run.status.delete(label);
   run.status.set("t-nbf-31", status);
   const listing = run.herdr.run;

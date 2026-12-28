@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
@@ -51,7 +52,7 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
   const keys = Object.keys(plans);
   const tracker = createFakeTracker([fakeTicket(RUNNING), ...keys.map((key) => fakeTicket(key))]);
   for (const key of keys) tracker.attach(key, `${key}-0001-plan-work.md`, planOf(plans[key]));
-  for (const [key, blockers] of Object.entries(after)) await tracker.addBlockers!(key, blockers);
+  for (const [key, blockers] of Object.entries(after)) await tracker.addBlockers(key, blockers);
   let queue: Queue = resumeQueue(enqueue(emptyQueue(SLOTS), [fakeTicket(RUNNING)], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
@@ -105,7 +106,7 @@ test("A11-442: two unblocked tickets whose plans claim the same file: the overla
   assert.ok(batch.started().includes(herdrName("A11-500")), "the first of the two starts");
   assert.ok(!batch.started().includes(herdrName("A11-501")), "the second does not start beside it");
   assert.equal(batch.phaseOf("A11-501"), "queued");
-  const held = batch.entries().find((entry) => entry.ticket.key === "A11-501")!;
+  const held = present(batch.entries().find((entry) => entry.ticket.key === "A11-501"), "the queue entry of A11-501");
   assert.match(waitNote(held, batch.entries()) ?? "", /A11-500/, "it waits on the run that holds the file it claims");
   await batch.release();
 });

@@ -13,6 +13,7 @@ import {
   claimedBranchReport, claimedBranchStep, claimedBranchVerdict, closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead, main,
   trackerReposFor,
 } from "./closes-mismatch-check-program.ts";
+import { present } from "./lib/present.ts";
 import { asProgram, inProcess } from "./lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "./lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "./lib/stand-ins/stand-in-programs.test.support.types.ts";
@@ -189,7 +190,7 @@ test("#4770 step on the code host: a branch no claimed row names passes, and a r
 test("#4770 step on the code host: a claim record beyond the comments read is `could not tell`, named, and never `no claim`", () => {
   const { pull, world } = claimedWorld();
   pull(4801, "agent/an-unrelated-change-9");
-  world.rows.get(4770)!.comments = [{ id: 1, body: claim(BRANCH).body, createdAt: AT, author: "a11ign-ai-workers" },
+  present(world.rows.get(4770), "the row with number 4770").comments = [{ id: 1, body: claim(BRANCH).body, createdAt: AT, author: "a11ign-ai-workers" },
     ...Array.from({ length: 150 }, (_, i) => ({ id: 1000 + i, body: `noise ${i}`, createdAt: AT, author: "someone" }))];
   const verdict = claimedBranchStep(NONE, { prNumber: 4801, prRepo: REPO });
   assert.equal(verdict?.exit, 0);
@@ -341,8 +342,8 @@ test("#744 comparison on the code host: a branch neither tracker's claim names p
 
 test("#744 comparison on the code host: an unreadable other tracker is skipped with its name, never passed as `no claim`", () => {
   const setup = twoTrackerWorld();
-  const readClaimed = setup.host.rows!.claimedRowsWithComments;
-  setup.host.rows!.claimedRowsWithComments = (request) => {
+  const readClaimed = setup.host.rows.claimedRowsWithComments;
+  setup.host.rows.claimedRowsWithComments = (request) => {
     if (request.repo === FIXTURE.other) throw new Error("HTTP 502");
     return readClaimed(request);
   };

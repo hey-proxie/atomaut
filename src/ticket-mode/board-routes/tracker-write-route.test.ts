@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
@@ -19,7 +20,7 @@ async function unlinkedPairs(body: Record<string, unknown>, over: Parameters<typ
   const told: (readonly [string, string])[] = [];
   const { tracker } = overTracker(over);
   const answer = await trackerWriteRoute({ source: { ...tracker, ...over(tracker) } as TicketSource, now: () => NOW, unlinked: (blocker, waiter) => void told.push([blocker, waiter]) }, { method: "POST", path: "/api/tracker/A11-1/unlink", body });
-  return [answer![0], told];
+  return [present(answer, "the answer to the tracker write")[0], told];
 }
 
 /** A fake tracker of team A11 holding A11-475 and A11-1, with the label `Ticket mode`, and the routes over it; `over` replaces operations of the source. */
@@ -143,8 +144,8 @@ test("HEY-272: a comment posted by hand is told, so the board posts on that tick
 test("set_state records the decision before it moves the ticket", async () => {
   const order: string[] = [];
   const { post, tracker } = overTracker((fake) => ({
-    updateTicketText: async (key, text) => { order.push("decision"); await fake.updateTicketText!(key, text); },
-    setState: async (key, state) => { order.push("move"); return fake.setState!(key, state); },
+    updateTicketText: async (key, text) => { order.push("decision"); await fake.updateTicketText(key, text); },
+    setState: async (key, state) => { order.push("move"); return fake.setState(key, state); },
   }));
   const [status, answer] = await post("/api/tracker/A11-1/state", { state: "Canceled", reason: "superseded by A11-482", who: "the chairman", confirm: true });
   assert.equal(status, 200);
@@ -195,7 +196,7 @@ test("link records the relation and the reason in the key's Decisions, writes a 
   const body = { other: "A11-2", kind: "blocks", reason: "A11-2 needs the route", who: "the chairman", confirm: true };
   assert.deepEqual(await post("/api/tracker/A11-1/link", body), [200, { key: "A11-1", heading: HEADING, other: "A11-2", kind: "blocks", added: true }]);
   assert.match(tracker.ticketOf("A11-1")?.description ?? "", /\* \*\*Decision:\*\* Linked: A11-1 blocks A11-2: A11-2 needs the route\n$/);
-  const blockers = await tracker.blockers!(["A11-2"]);
+  const blockers = await tracker.blockers(["A11-2"]);
   assert.deepEqual(blockers.get("A11-2")?.map(({ key }) => key), ["A11-1"], "read back as A11-2's blocker");
   const { added: addedAgain } = await bodyOf<AddedBody>(post("/api/tracker/A11-1/link", { ...body, reason: "again" }));
   assert.equal(addedAgain, false, "the same relation is not written twice");
@@ -211,7 +212,7 @@ test("HEY-365: a blocks or related link is recorded with the board's mark on one
   const last = () => (tracker.ticketOf("A11-1")?.description ?? "").trimEnd().split("\n").at(-1);
   await link("blocks");
   assert.equal(last(), "* **Decision:** Linked: A11-1 blocks A11-2: it needs the route first");
-  const blockers = await tracker.blockers!(["A11-2"]);
+  const blockers = await tracker.blockers(["A11-2"]);
   assert.deepEqual(blockers.get("A11-2")?.map(({ key }) => key), ["A11-1"], "the blocked ticket still waits");
   await link("related");
   assert.equal(last(), "* **Decision:** Linked: A11-1 is related to A11-2: it needs the route first");
@@ -247,14 +248,14 @@ const UNLINK = { other: "A11-2", kind: "blocks", reason: "A11-2 no longer waits 
 test("A11-507: unlink records the removal in the key's Decisions BEFORE the tracker removes the relation, and the relation is no longer read back", async () => {
   const seen: string[] = [];
   const { post, tracker } = overTracker((fake) => ({
-    unlink: async (key, other, kind) => { seen.push(fake.ticketOf(key)?.description ?? ""); return fake.unlink!(key, other, kind); },
+    unlink: async (key, other, kind) => { seen.push(fake.ticketOf(key)?.description ?? ""); return fake.unlink(key, other, kind); },
   }));
-  await tracker.link!("A11-1", "A11-2", "blocks");
+  await tracker.link("A11-1", "A11-2", "blocks");
   assert.deepEqual(await post("/api/tracker/A11-1/unlink", UNLINK), [200, { key: "A11-1", heading: HEADING, other: "A11-2", kind: "blocks", removed: true }]);
   assert.equal(seen.length, 1, "the tracker was asked once");
   assert.match(seen[0], /\* \*\*Decision:\*\* Unlinked: A11-1 blocks A11-2: A11-2 no longer waits on it\n$/, "the decision was already in the description when the tracker was asked");
   assert.deepEqual(tracker.relations, []);
-  const blockers = await tracker.blockers!(["A11-2"]);
+  const blockers = await tracker.blockers(["A11-2"]);
   assert.deepEqual(blockers.get("A11-2"), [], "A11-1 no longer blocks A11-2");
 });
 
@@ -289,7 +290,7 @@ testEach("A11-507: unlink is refused before anything is recorded or removed", [
   { name: "for another ticket the tracker has none of", body: { other: "A11-404" }, status: 404, said: /^the tracker has no ticket A11-404: nothing was recorded or removed$/ },
 ], async ({ body, status, said }) => {
   const { post, tracker } = overTracker();
-  await tracker.link!("A11-1", "A11-2", "blocks");
+  await tracker.link("A11-1", "A11-2", "blocks");
   const reads = tracker.calls.length;
   const [answered, refusal] = await post("/api/tracker/A11-1/unlink", { ...UNLINK, ...body });
   assert.equal(answered, status);

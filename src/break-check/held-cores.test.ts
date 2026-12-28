@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts";
 import { main } from "../ticket-mode/jobserver/budget-command.ts";
 import { asked } from "../ticket-mode/jobserver/desk.test.support.ts";
@@ -79,15 +80,15 @@ test("HEY-508: after a lease shrank to 1 while a copy runs, the next copy waits 
   const running = await take();
   board.jobs = 1;
   board.now += 5000;
-  let next: CopyPart | undefined;
+  const taken: CopyPart[] = [];
   const waiting = (async () => {
-    next = await take();
+    taken.push(await take());
   })();
   await settled();
-  assert.equal(next, undefined);
+  assert.equal(taken.length, 0);
   running.release();
   await waiting;
-  assert.equal(next!.quotaPercent, 100);
+  assert.equal(present(taken[0], "the next copy waiting on the lease").quotaPercent, 100);
 });
 
 test("HEY-508: a copy gets no more than the running ones leave free, and at least a core of a lease smaller than its copies", async () => {
@@ -212,7 +213,7 @@ test("HEY-526: while the copies have more than the cores held, each copy that en
   assert.deepEqual([board.asked.slice(asked), next], [[[3, 4], [2, 4]], undefined]);
   running[2].release();
   await waiting;
-  assert.equal(next!.quotaPercent, 100);
+  assert.equal(present(next, "the next copy waiting on the lease").quotaPercent, 100);
 });
 
 test("HEY-526: a copy that ends with no other to start is told too, and one within the cores held waits its 5 seconds", async () => {
@@ -310,7 +311,7 @@ async function parts(held: Held, count: number, kind: CopyKind = "first"): Promi
 async function lookedAt({ board, held, later }: ReturnType<typeof waitingLease>, cover: Cover | null): Promise<[number, number | undefined]> {
   later();
   await held.look(cover);
-  return board.asked.at(-1)!;
+  return present(board.asked.at(-1), "the last request the board was asked");
 }
 
 /** A lease of `jobs` cores that can use `most` (0 for none named), or a fixed one when `isFixed`, shared among `copies` that can be told they wait: what the board was told, by a clock the test moves. */
@@ -375,17 +376,17 @@ test("HEY-533: once the copies compute, a take waits for the further copies stil
   const running = await parts(held, 4, "further");
   board.now += 5000;
   await held.look(null);
-  let next: CopyPart | undefined;
+  const taken: CopyPart[] = [];
   const waiting = (async () => {
-    next = await held.take();
+    taken.push(await held.take());
   })();
   await settled();
   for (const part of running.slice(0, 2)) part.release();
   await settled();
-  assert.equal(next, undefined);
+  assert.equal(taken.length, 0);
   running[2].release();
   await waiting;
-  assert.equal(next!.quotaPercent, 100);
+  assert.equal(present(taken[0], "the next copy waiting on the lease").quotaPercent, 100);
 });
 
 test("HEY-533: a take that waits for a core goes on as soon as the copies only wait", async () => {

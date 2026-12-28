@@ -45,7 +45,7 @@ const notYet = (operation: string, ref: ChangeRef): never => {
  * @param settle waits for a pull request that may have settled, and starts a listener's `gh`
  * @param now the clock the shared answers are kept by
  */
-export function createCodeHost(rawDependencies: PluginDependencies, settle: CodeHostSettle = {}, now: Clock = Date.now): CodeHost {
+export function createCodeHost(rawDependencies: PluginDependencies, settle: CodeHostSettle = {}, now: Clock = Date.now): Required<CodeHost> {
   const seams = hostSeamsOf(rawDependencies, now);
   return {
     ...pullReadsOf(seams), ...workReadsOf(seams), ...mergedReadsOf(seams), ...repositoryReadsOf(seams), ...nameReadsOf(seams, settle.listingDir), ...runReadsOf(seams), ...checkReadsOf(seams),

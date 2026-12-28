@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 import { holdRepository } from "../reports/code-host-health.ts";
@@ -25,7 +26,7 @@ function seeded() {
   world.pulls.set(10, pull(10, { merged: true, mergedAt: "2026-10-03T00:00:00Z", closes: [{ number: 2, labels: [] }] }));
   world.pulls.set(11, pull(11, { closes: [{ number: 1, labels: [] }] }));
   world.pulls.set(12, pull(12, { closedAt: "2026-10-04T00:00:00Z", closes: [{ number: 2, labels: [] }, { number: 1, labels: [] }] }));
-  return { host, world, rows: host.rows! };
+  return { host, world, rows: host.rows };
 }
 
 test("an issue listing is the world's rows in a state, cut at the limit, with only the fields asked for and the labels as names", () => {
@@ -43,7 +44,7 @@ test("an issue listing is the world's rows in a state, cut at the limit, with on
 
 test("edges a row's listing could not read are absent, never an empty list", () => {
   const { world, rows } = seeded();
-  world.rows.get(1)!.blockedByUnread = true;
+  present(world.rows.get(1), "the row with number 1 in the world").blockedByUnread = true;
   const listed = rows.issueListingOf({ repo: HOME, state: "open", limit: 10, fields: ["number", "blockedBy"], what: "x", run: refused }) as NumberedListing;
   assert.equal("blockedBy" in listed.rows[0], false);
   assert.equal("blockedBy" in listed.rows[1], true);

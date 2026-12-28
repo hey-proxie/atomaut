@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -27,7 +28,7 @@ function world(over: Partial<TicketSource> = {}) {
     undoAutomaticCompletion: async (key, text) => {
       undone.push(key);
       if (refusal.message !== null) throw new Error(refusal.message);
-      return tracker.undoAutomaticCompletion!(key, text);
+      return tracker.undoAutomaticCompletion(key, text);
     }, ...over };
   const made = poolFixture({ keys: ["NBF-1"] });
   const codeHost = createFakeCodeHost();
@@ -68,7 +69,7 @@ function finishedOn({ store, tracker, codeHost }: World, { url = STEP_1_PR, part
  * @param body the pull request's body
  */
 function seedBody(codeHost: World["codeHost"], url: string, body: string): void {
-  const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
+  const [, repository, number] = present(/github\.com\/(.+)\/pull\/(\d+)$/.exec(url), "the repository and number in the pull url");
   codeHost.seedPull(repository, Number(number), { state: "merged", findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
 }
 

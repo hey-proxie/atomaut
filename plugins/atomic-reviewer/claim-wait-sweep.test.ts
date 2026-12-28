@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 
+import { present } from "../../src/lib/present.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { createFakeReviewer, reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
@@ -166,11 +167,11 @@ async function twoAnsweredPulls() {
   const pool = made.restart({ codeHost: host, reviewer: { ...reviewer, start } });
   await pool.reviewNewHeads();
   for (const url of urls) {
-    reviewer.wrote({ pr: url, head: host.pullAt(url)!.head }, null);
-    host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: host.pullAt(url)!.head, at: NOW + 1 }];
+    reviewer.wrote({ pr: url, head: present(host.pullAt(url), "the pull request at the url").head }, null);
+    present(host.pullAt(url), "the pull request at the url").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: present(host.pullAt(url), "the pull request at the url").head, at: NOW + 1 }];
   }
   await pool.reviewNewHeads();
-  for (const url of urls) host.pullAt(url)!.replies = [{ author: "worker-bot", at: NOW + 2, url: `${url}#c`, text: "This is not a defect in this diff." }];
+  for (const url of urls) present(host.pullAt(url), "the pull request at the url").replies = [{ author: "worker-bot", at: NOW + 2, url: `${url}#c`, text: "This is not a defect in this diff." }];
   waiting.on = true;
   return { pool, host, reviewer, urls, held, rounds: () => made.store.get().entries[0].rounds };
 }
@@ -206,9 +207,9 @@ async function refusableReviewer() {
 
 test("HEY-337: a re-review asked by hand whose claim cannot be made is started by the next sweep, as the log says", async () => {
   const { context, host, reviewer, url, refuse } = await refusableReviewer();
-  host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: headOf(SLOW), at: NOW }];
+  present(host.pullAt(url), "the pull request at the url").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: headOf(SLOW), at: NOW }];
   refuse.next = true;
-  const lines = await logged(async () => { await rereviewOnAsk({ ctx: context, reviewer: context.reviewer!, url, state: (await host.readReviewState(url))! }); });
+  const lines = await logged(async () => { await rereviewOnAsk({ ctx: context, reviewer: present(context.reviewer, "the reviewer agent of the context"), url, state: present(await host.readReviewState(url), "the review state read for the url") }); });
   assert.match(lines.join(""), /could not be made; the next review sweep tries again/);
   assert.deepEqual(reviewer.started, []);
   await reviewNewHeads(context);

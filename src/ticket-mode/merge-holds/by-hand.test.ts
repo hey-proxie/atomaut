@@ -6,6 +6,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { AT_2328, HEAD, NEW_HEAD, push, review } from "../../holds/person-hold.fixtures.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -67,7 +68,7 @@ test("HEY-368: a hand hold the host refused is placed again, though no person ho
 
 test("HEY-368: a hand hold ends when the pull request closes, and the sweep clears the record and the label", async () => {
   const board = world(HAND, entry("failed"));
-  board.host.pullAt(URL)!.state = "closed";
+  present(board.host.pullAt(URL), "the pull request at the address").state = "closed";
   board.set([]);
   assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
   assert.deepEqual(readHolds(board.stateDir), {});
@@ -75,7 +76,7 @@ test("HEY-368: a hand hold ends when the pull request closes, and the sweep clea
 
 test("HEY-368: a disarm made while the sweep was lifting keeps its record, and the label is put back", async () => {
   const board = world({ key: "HEY-299", since: 1 }, entry("finished", "reviewed"));
-  const original = board.host.holdFromQueue!;
+  const original = board.host.holdFromQueue;
   board.host.holdFromQueue = async (url, on) => {
     if (!on) writeHolds(board.stateDir, { [URL]: HAND });
     return original(url, on);
@@ -87,7 +88,7 @@ test("HEY-368: a disarm made while the sweep was lifting keeps its record, and t
 
 test("HEY-368: a hold disarm made is lifted from a run's pull request that closed, so one reopened keeps no label", async () => {
   const board = world(HAND, { ...entry("finished", "ready-pr"), pullStates: { [URL]: "closed" } } as Entry);
-  board.host.pullAt(URL)!.state = "closed";
+  present(board.host.pullAt(URL), "the pull request at the address").state = "closed";
   assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
   assert.deepEqual(readHolds(board.stateDir), {});
 });

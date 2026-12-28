@@ -4,6 +4,7 @@ import { lutimesSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { deployOf } from "../ticket-mode/board-figures/deploy-time.ts";
 import { answerOf, APP, at, PERIOD } from "../ticket-mode/board-figures/flow-figures.test.support.ts";
@@ -52,11 +53,11 @@ test("it opens on the last 7 days, with a row for each repository, and links to 
   assert.equal(whole.time.from, "now-7d");
   assert.deepEqual(whole.templating.list.map(({ name, includeAll }) => [name, includeAll]), [["host", true], ["repository", true]]);
   assert.equal((flows.panels.find(({ type }) => type === "row") as RowPanel | undefined)?.repeat, "repository");
-  assert.deepEqual(flows.links!.map(({ url }) => url), ["/d/what-holds-us-back", "/d/hosts-and-failures"]);
-  for (const name of ["what-holds-us-back.json", "hosts-and-failures.json"]) assert.ok(dashboardFile(name).links!.some(({ url }) => url === "/d/how-work-flows"), name);
+  assert.deepEqual(present(flows.links, "the links of the how-work-flows dashboard").map(({ url }) => url), ["/d/what-holds-us-back", "/d/hosts-and-failures"]);
+  for (const name of ["what-holds-us-back.json", "hosts-and-failures.json"]) assert.ok(present(dashboardFile(name).links, "the links of the dashboard file being checked").some(({ url }) => url === "/d/how-work-flows"), name);
 });
 
-const noValue = (title: string) => flows.panels.find((panel) => panel.title === title)!.fieldConfig!.defaults.noValue;
+const noValue = (title: string) => present(present(flows.panels.find((panel) => panel.title === title), "the flows panel with the given title").fieldConfig, "the field config of the flows panel with the given title").defaults.noValue;
 
 test("each empty panel says why in words", () => {
   for (const title of ["Median time in each stage (over the last 7 days)", "9 in 10 take at most (over the last 7 days)", "Runs behind each figure (over the last 7 days)"]) assert.equal(noValue(title), "This host's board sends no figures");

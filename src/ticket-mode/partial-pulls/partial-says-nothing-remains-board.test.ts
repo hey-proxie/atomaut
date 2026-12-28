@@ -19,7 +19,7 @@ function finishedWith(body: string, partial?: string) {
   const source = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState,
     undoAutomaticCompletion: async (key: string, text: string) => {
       undone.push(key);
-      return tracker.undoAutomaticCompletion!(key, text);
+      return tracker.undoAutomaticCompletion(key, text);
     } };
   const made = poolFixture({ keys: ["NBF-1"] });
   const codeHost = createFakeCodeHost();

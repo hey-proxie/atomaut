@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
@@ -42,7 +43,7 @@ const bodyOf = async (answer: AnswerOf): Promise<unknown> => {
  */
 const keysOf = (body: unknown): string[] => (body as QueueAnswerBody).entries.map((each) => each.ticket.key);
 
-const descriptionOf = (tracker: ReturnType<typeof flakyTracker>): string => tracker.fake.ticketOf("HEY-1")!.description;
+const descriptionOf = (tracker: ReturnType<typeof flakyTracker>): string => present(tracker.fake.ticketOf("HEY-1"), "the ticket HEY-1 in the fake tracker").description;
 const decisionsIn = (tracker: ReturnType<typeof flakyTracker>): number => descriptionOf(tracker).match(/\*\*Decision:\*\*/g)?.length ?? 0;
 
 type Tracker = ReturnType<typeof flakyTracker>;
@@ -54,9 +55,9 @@ const KEPT: readonly Case[] = [
   { name: "add_decision", path: "/api/queue/HEY-1/decision", body: { text: "Ship it.", who: "Dana" }, call: "add_decision HEY-1", lose: "updateTicketText", effects: decisionsIn },
   { name: "comment", path: "/api/tracker/HEY-1/comment", body: { body: "Looks right.", confirm: true }, call: "comment HEY-1", lose: "comment", effects: (tracker) => tracker.posted.length },
   { name: "set_state", path: "/api/tracker/HEY-1/state", body: { state: "Done", reason: "merged", who: "Dana", confirm: true }, call: "set_state HEY-1", lose: "setState",
-    effects: (tracker) => (tracker.fake.ticketOf("HEY-1")!.status === "Done" ? decisionsIn(tracker) : 0) },
+    effects: (tracker) => (present(tracker.fake.ticketOf("HEY-1"), "the ticket HEY-1 in the fake tracker").status === "Done" ? decisionsIn(tracker) : 0) },
   { name: "link", path: "/api/tracker/HEY-1/link", body: relation, call: "link HEY-1", lose: "link", effects: (tracker) => tracker.fake.relations.length * decisionsIn(tracker) },
-  { name: "unlink", path: "/api/tracker/HEY-1/unlink", body: relation, call: "unlink HEY-1", lose: "unlink", arrange: (tracker) => tracker.fake.link!("HEY-1", "HEY-2", "blocks"),
+  { name: "unlink", path: "/api/tracker/HEY-1/unlink", body: relation, call: "unlink HEY-1", lose: "unlink", arrange: (tracker) => tracker.fake.link("HEY-1", "HEY-2", "blocks"),
     effects: (tracker) => (tracker.fake.relations.length === 0 ? decisionsIn(tracker) : 0) },
   { name: "file_ticket", path: "/api/tracker/tickets", body: { title: "A new one", description: "What is wrong.", who: "Dana", confirm: true }, call: 'file_ticket "A new one"', lose: "createTicket", effects: (tracker) => tracker.filed.length },
 ];
@@ -94,23 +95,23 @@ function flakyTracker() {
       throw failures.network();
     });
   const comment = async (key: string, body: string): Promise<void> => {
-    await fake.comment!(key, body);
+    await fake.comment(key, body);
     posted.push({ key, body, createdAt: new Date().toISOString() });
   };
   const createTicket: TicketSource["createTicket"] = async (input) => {
-    const made = await fake.createTicket!(input);
+    const made = await fake.createTicket(input);
     filed.push({ key: made.key, createdAt: new Date().toISOString() });
     return made;
   };
   const dated = async (text: string, options?: SearchOptions) => {
-    const found = await fake.search!(text, options);
+    const found = await fake.search(text, options);
     return found.map((ticket) => ({ ...ticket, createdAt: filed.find(({ key }) => key === ticket.key)?.createdAt }));
   };
   const source: TicketSource = { ...fake,
-    read: through("read", fake.read), me: through("me", fake.me!), search: through("search", dated), blockers: through("blockers", fake.blockers!),
+    read: through("read", fake.read), me: through("me", fake.me), search: through("search", dated), blockers: through("blockers", fake.blockers),
     readComments: through("readComments", async (key: string) => ({ comments: posted.filter((each) => each.key === key).map(({ body, createdAt }) => ({ author: "Dana", body, createdAt })), complete: true })),
-    updateTicketText: through("updateTicketText", fake.updateTicketText!), comment: through("comment", comment), createTicket: through("createTicket", createTicket),
-    setState: through("setState", fake.setState!), link: through("link", fake.link!), unlink: through("unlink", fake.unlink!) };
+    updateTicketText: through("updateTicketText", fake.updateTicketText), comment: through("comment", comment), createTicket: through("createTicket", createTicket),
+    setState: through("setState", fake.setState), link: through("link", fake.link), unlink: through("unlink", fake.unlink) };
   const answering = (): void => {
     state.fault = "none";
     gate.resolve();
@@ -180,7 +181,7 @@ test("HEY-272: someone else's decision that lands before the retry does not brin
   const { tracker, send, done } = await begin(DECIDE, 150);
   tracker.state.lose = "updateTicketText";
   assert.equal(await statusOf(send), 202);
-  await tracker.fake.updateTicketText!("HEY-1", { description: `${descriptionOf(tracker)}* **Decision:** Test it first.\n` });
+  await tracker.fake.updateTicketText("HEY-1", { description: `${descriptionOf(tracker)}* **Decision:** Test it first.\n` });
   await done();
   assert.equal(decisionsIn(tracker), 2);
 });

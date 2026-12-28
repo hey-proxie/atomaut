@@ -53,7 +53,7 @@ async function doneRun(attempt: WriteAttempt, { tickets = {}, tracker = createFa
     calls.push(calls.length + 1);
     const note = await attempt(calls.length);
     if (typeof note === "string") return note;
-    return tracker.complete!(key, comment);
+    return tracker.complete(key, comment);
   } };
   const clock = { now: START };
   const made = poolFixture({ keys: [KEY], max: 1, source, now: () => clock.now, tickets: { workingState: "In Progress", ...tickets } });
@@ -92,7 +92,7 @@ test("a completion that moved the ticket and then failed on the network is not l
   const moved = createFakeTracker([fakeTicket(KEY)]);
   const run = await doneRun(async (tryNumber) => {
     if (tryNumber !== 1) return;
-    await moved.complete!(KEY, "moved, comment lost");
+    await moved.complete(KEY, "moved, comment lost");
     throw networkBlip();
   }, { tracker: moved });
   assert.equal(moved.ticketOf(KEY)?.status, "Done", "the move went through before the failure");

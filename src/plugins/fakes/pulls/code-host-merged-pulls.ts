@@ -7,7 +7,7 @@ import type { FakeMergedPulls, FakeMergedPullsWorld } from "./code-host-merged-p
  * @param seeded the merged pull requests a test seeds, by repository
  * @param world the pull requests and repositories the fake holds, and where the call is recorded
  */
-export function mergedPullsOf(seeded: FakeMergedPulls, world: FakeMergedPullsWorld): Pick<CodeHost, "readMergedPulls"> {
+export function mergedPullsOf(seeded: FakeMergedPulls, world: FakeMergedPullsWorld): Required<Pick<CodeHost, "readMergedPulls">> {
   const isKnown = (repository: string): boolean => seeded.has(repository) || world.repositories.has(repository) || world.pulls.values().some((pull) => pull.repository === repository);
   return {
     async readMergedPulls(repositories, { since, until }) {

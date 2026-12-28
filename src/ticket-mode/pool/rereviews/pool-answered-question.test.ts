@@ -4,6 +4,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { ANSWERED_WAIT_MS } from "../../decisions/answered-question.ts";
@@ -63,7 +64,7 @@ async function endReviewer(run: AskedRun): Promise<void> {
 
 /** A new review of the reviewer's on `run`, posted now at `head`, asking `question`. */
 function postReview(run: AskedRun, head: string, question: string): void {
-  const pull = run.host.pullAt(run.url)!;
+  const pull = present(run.host.pullAt(run.url), "the pull request at the run's url");
   pull.head = head;
   const { state, body } = asking(head, question);
   pull.reviews = [...pull.reviews, { author: REVIEWER_LOGIN, state, commit: head, at: clock.ms, body }];
@@ -227,7 +228,7 @@ test("HEY-466: a stale block under an answered question raises no note, and does
     const entry = run.entry();
     run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...entry, pullHeads: { [run.url]: { head: HEAD, approved: false, review: "changes-requested", blockedSince: 0 } }, blockAsked: { [run.url]: HEAD } }] });
   };
-  const pull = run.host.pullAt(run.url)!;
+  const pull = present(run.host.pullAt(run.url), "the pull request at the run's url");
   pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 0, body: "Too big." }, ...pull.reviews];
   pull.view = { reviews: [{ author: { login: REVIEWER_LOGIN }, state: "CHANGES_REQUESTED", body: "Too big." }] };
   clock.ms += 31 * MINUTE;
@@ -245,7 +246,7 @@ test("HEY-466: a stale block under an answered question raises no note, and does
 
 /** Dates the door's refused copy of `run`'s reviewer by the fixture's clock, which runs far behind the file system's, so it reads as written before the next start. */
 async function dateRefusedCopy(run: AskedRun): Promise<void> {
-  utimesSync((await run.reviewer.verdictFileOf(run.ref))!, clock.ms / 1000, clock.ms / 1000);
+  utimesSync(present(await run.reviewer.verdictFileOf(run.ref), "the verdict file of the run's reviewer"), clock.ms / 1000, clock.ms / 1000);
 }
 
 test("HEY-466: a kept ask whose answered re-review ends with no verdict is still the question", async () => {

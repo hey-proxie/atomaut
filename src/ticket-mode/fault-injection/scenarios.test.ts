@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { faultInjection } from "./command.ts";
@@ -10,7 +11,7 @@ import type { AsyncWork, CommandRun, CountedFetchValue, FetchCounter, Scenario }
 import { stuckOf } from "./stuck-runs.ts";
 import type { ScenarioResult } from "./stuck-runs.types.ts";
 
-const scenarioNamed = (name: string): Scenario => SCENARIOS.find((scenario) => scenario.name === name)!;
+const scenarioNamed = (name: string): Scenario => present(SCENARIOS.find((scenario) => scenario.name === name), "the scenario with the given name");
 
 /** `run`, with `globalThis.fetch` replaced by one that counts its calls and refuses them; it is put back however `run` ends. */
 async function countingFetch<T>(run: AsyncWork<T>): Promise<CountedFetchValue<T>> {
@@ -52,7 +53,7 @@ const pullOf = (key: string): string => fakePullUrl(FIXTURE_REPOSITORY, Number(k
  * @param result the scenario's result
  * @param key the ticket's key
  */
-const logOf = (result: ScenarioResult, key: string): readonly RunEvent[] => result.runs.find((run) => run.key === key)!.log;
+const logOf = (result: ScenarioResult, key: string): readonly RunEvent[] => present(result.runs.find((run) => run.key === key), "the run of the key in the result").log;
 
 test("the command runs every scenario, every run of each recovers or shows its reason, it reports no stuck runs and exits 0, and no call reaches the network", async () => {
   assert.deepEqual(SCENARIOS.map(({ name }) => name), NAMES);

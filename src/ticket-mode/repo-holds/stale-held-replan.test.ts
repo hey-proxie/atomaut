@@ -30,7 +30,7 @@ function heldWithPlan(description: string, over: Partial<TicketSource> = {}) {
   const tracker = createFakeTracker([ticketOf(description)]);
   tracker.attach("NBF-1", PLAN, "# Plan\n");
   const detached: string[][] = [];
-  const source: TicketSource = { ...tracker, detachPlan: async (key, titles) => { detached.push([...titles]); await tracker.detachPlan!(key, titles); }, ...over };
+  const source: TicketSource = { ...tracker, detachPlan: async (key, titles) => { detached.push([...titles]); await tracker.detachPlan(key, titles); }, ...over };
   const board = poolFixture({ keys: ["NBF-1"], source, tickets: PLANNER });
   const stamp = { updatedAt: "2026-10-21T09:00:00.000Z", hash: descriptionHash(PLANNED), files: [PLAN], description: PLANNED, named: [] };
   const held: Queue = { ...board.store.get(), repoHolds: { "agent-org": TRANSFER },

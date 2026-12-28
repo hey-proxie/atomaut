@@ -8,6 +8,7 @@ import { test } from "node:test";
 
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";
 import { boardCounts, countsAtBase } from "./base-counts.test.support.ts";
@@ -45,7 +46,7 @@ function branchOffMain({ made, listed }: MainCounts) {
   repository.branch("changes");
   const moves = new Map<string, string>();
   const atBase = () => countsAtBase(directory, { seeds: SEEDS, environment: {}, git: memoryPinGit(repository), renamed: () => moves });
-  const judge = (base = atBase) => judgeCounts(boardCounts(SEEDS, (file) => repository.files("HEAD").get(file) ?? null), baselineIn(directory).fileCalls!, base);
+  const judge = (base = atBase) => judgeCounts(boardCounts(SEEDS, (file) => repository.files("HEAD").get(file) ?? null), present(baselineIn(directory).fileCalls, "the file calls recorded at the baseline"), base);
   const commit = (file: string, text: string): void => {
     write(file, text);
     repository.commit("change");

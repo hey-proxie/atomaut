@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
@@ -43,7 +44,7 @@ async function blockedRun({ held = true, rounds = 0, roundEnded = true }: Blocke
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds, ...(held && { outcome }) }] });
   const pool = fixture.restart({ codeHost: host, reviewer });
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   const ref = { pr: url, head: HEAD };
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 1, "the first review of the head starts");

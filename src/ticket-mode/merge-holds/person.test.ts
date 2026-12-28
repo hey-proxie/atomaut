@@ -140,7 +140,7 @@ test("HEY-305: a person who drafts it while the label is being lifted keeps the 
   board.seed([]);
   await board.pass();
   board.set([finished({ kind: "reviewed" })]);
-  const hold = board.host.holdFromQueue!.bind(board.host);
+  const hold = board.host.holdFromQueue.bind(board.host);
   board.host.holdFromQueue = async (url, on) => {
     board.host.holdFromQueue = hold;
     board.seed(AT_2328);

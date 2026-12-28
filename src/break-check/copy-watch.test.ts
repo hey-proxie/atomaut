@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { CopyUse } from "./copy-use.ts";
 import type { Reading } from "./copy-use.types.ts";
 import { CopyWatch } from "./copy-watch.ts";
@@ -202,7 +203,7 @@ test("HEY-533: once no further copy can be made none is added, and the cores tha
   await look();
   await look();
   assert.equal(board.added, 0);
-  assert.equal(board.covers.at(-1)!.isAllItCanUse, true);
+  assert.equal(present(board.covers.at(-1), "the last cover the board was given").isAllItCanUse, true);
 });
 
 test("HEY-533: a look that ends after the looks were left does nothing", async () => {

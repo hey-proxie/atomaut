@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { MintClaims } from "./auto-arm-octo-sts.types.ts";
 
@@ -40,9 +41,9 @@ const sub = (tail: string) => `${REPOSITORY_SUB}:${tail}`;
 
 const policyText = read(".github/chainguard/auto-arm.sts.yaml");
 const POLICY = {
-  subject_pattern: field("subject_pattern")!,
-  job_workflow_ref: field("job_workflow_ref")!,
-  event_name: field("event_name")!,
+  subject_pattern: present(field("subject_pattern"), "the subject pattern field of the auto-arm policy"),
+  job_workflow_ref: present(field("job_workflow_ref"), "the job workflow ref field of the auto-arm policy"),
+  event_name: present(field("event_name"), "the event name field of the auto-arm policy"),
 };
 
 /**

@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
@@ -68,7 +69,7 @@ export const watching = async (pool: WatchablePool) => {
   await pool.watchFeedback();
   await settled();
 };
-export const seedQueue = (removals: QueueRemoval[], head = HEAD) => (host: FakeHost) => { Object.assign(host.pullAt(URL)!, { head, queue: removedFrom(...removals) }); };
+export const seedQueue = (removals: QueueRemoval[], head = HEAD) => (host: FakeHost) => { Object.assign(present(host.pullAt(URL), "the pull request at the url"), { head, queue: removedFrom(...removals) }); };
 export const readyPr = { kind: "ready-pr", prs: [PR] } as Outcome;
 export const needsHuman = { kind: "needs-human", reason: "which colour?" } as Outcome;
 /** What a run that asked a question after a round holds: the pull request it answered, as its `review`. */

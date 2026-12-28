@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { dismissFinishedWriters, dismissWriter, emptyQueue, LEGACY_CREATING_FAILURE, LEGACY_REVIEW_FAILURE, loadQueue, markWriterRunning, markWriterStarting, queueWriter, saveQueue, stopWriter, writerEnded, writerFailed, writerOf, writerResumed, writerToStart, writerWaiting } from "../queue-store/queue.ts";
@@ -36,10 +37,12 @@ test("a writer run is queued, starts on a free slot, and holds one while it runs
   assert.equal(writerToStart(queue), undefined, "its slot is held while it starts");
   assert.equal(liveRunCount(queue), 1);
   queue = markWriterRunning(queue, "w1", { workspace: "ws", pane: "p" });
-  assert.equal(writerStatus(writerOf(queue, "w1")!), "writing");
+  const writingRun = present(writerOf(queue, "w1"), "the writer run with id w1");
+  assert.equal(writerStatus(writingRun), "writing");
   queue = writerEnded(queue, "w1", { ended: { tickets: [filed("NBF-1")] }, now: 4 });
   assert.equal(liveRunCount(queue), 0, "a run that has ended holds no slot");
-  assert.equal(writerStatus(writerOf(queue, "w1")!), "done");
+  const doneRun = present(writerOf(queue, "w1"), "the writer run with id w1");
+  assert.equal(writerStatus(doneRun), "done");
   assert.deepEqual(writerOf(queue, "w1")?.tickets, [filed("NBF-1")]);
 });
 
@@ -59,7 +62,8 @@ test("A11-129: a grill run whose agent ends its turn on a question is Waiting, w
   const grill = { ...request, mode: "grill" as const };
   let queue = runningFrom(queueWriter(emptyQueue(1), grill, 1));
   queue = writerWaiting(queue, "w1", { question: "Q1: editable or read-only?", now: 10 });
-  assert.deepEqual([writerStatus(writerOf(queue, "w1")!), writerOf(queue, "w1")?.waiting], ["waiting", { question: "Q1: editable or read-only?", since: 10 }]);
+  const waitingWriter = present(writerOf(queue, "w1"), "the writer run with id w1");
+  assert.deepEqual([writerStatus(waitingWriter), writerOf(queue, "w1")?.waiting], ["waiting", { question: "Q1: editable or read-only?", since: 10 }]);
   assert.equal(liveRunCount(queue), 1, "it holds its slot while the person answers");
   assert.deepEqual(writerWaiting(queue, "w1", { question: "Q1: editable or read-only?", now: 99 }), queue, "the same question keeps its time, so the board is not rewritten each pass");
   queue = writerWaiting(queue, "w1", { question: "Q2: which goal?", now: 20 });
@@ -67,16 +71,18 @@ test("A11-129: a grill run whose agent ends its turn on a question is Waiting, w
   queue = writerResumed(queue, "w1", 30);
   assert.equal(writerOf(queue, "w1")?.waiting, undefined, "the answer clears the wait");
   assert.equal(writerOf(queue, "w1")?.startedAt, 30, "and the working clock starts again from it");
-  assert.equal(writerStatus(writerOf(queue, "w1")!), "writing");
+  const resumedWriter = present(writerOf(queue, "w1"), "the writer run with id w1");
+  assert.equal(writerStatus(resumedWriter), "writing");
   assert.deepEqual(writerResumed(queue, "w1", 40), queue, "a run that is not waiting is unchanged");
 });
 
 test("A11-129: a waiting run that fails or files its tickets is no longer waiting, and the run's terminal is kept on the record", () => {
   const grillQueue = queueWriter(emptyQueue(1), { ...request, mode: "grill" as const }, 1);
   const waiting = writerWaiting(runningFrom(grillQueue), "w1", { question: "a question", now: 3 });
-  const failed = writerOf(writerFailed(waiting, "w1", { failure: "nobody answered its question for 4 hours", now: 4 }), "w1")!;
+  const failed = present(writerOf(writerFailed(waiting, "w1", { failure: "nobody answered its question for 4 hours", now: 4 }), "w1"), "the writer run w1 after it failed");
   assert.deepEqual([writerStatus(failed), failed.waiting, failed.workspace, failed.pane], ["failed", undefined, "ws", "p"], "a failed run keeps its workspace on the record");
-  const done = writerOf(writerEnded(waiting, "w1", { ended: { tickets: [filed("NBF-2")] }, now: 4 }), "w1")!;
+  const endedQueue = writerEnded(waiting, "w1", { ended: { tickets: [filed("NBF-2")] }, now: 4 });
+  const done = present(writerOf(endedQueue, "w1"), "the writer run w1 after it ended");
   assert.equal(done.waiting, undefined, "a run that filed its tickets has its answer, and no question");
 });
 
@@ -109,7 +115,8 @@ test("at most three writer runs are unfinished at once, and a fourth is refused 
 test("a grill run is running while it waits on the person between its questions: it holds its slot, and is not queued again", () => {
   const queue = runningFrom(queueWriter(emptyQueue(1), { ...request, mode: "grill" }, 1));
   assert.equal(writerOf(queue, "w1")?.phase, "running");
-  assert.equal(writerStatus(writerOf(queue, "w1")!), "writing");
+  const grillRun = present(writerOf(queue, "w1"), "the writer run with id w1");
+  assert.equal(writerStatus(grillRun), "writing");
   assert.equal(liveRunCount(queue), 1, "a grill run holds its slot while the person answers");
   assert.equal(writerToStart(queue), undefined, "a running run is not queued again");
 });
@@ -117,7 +124,8 @@ test("a grill run is running while it waits on the person between its questions:
 test("a run that files no ticket and fails says why, and keeps any ticket it made before it stopped", () => {
   const running = runningFrom(queueWriter(emptyQueue(1), request, 1));
   const stopped = writerEnded(running, "w1", { ended: { tickets: [filed("NBF-4")], failure: "its attachment was refused (500)" }, now: 3 });
-  assert.deepEqual([writerStatus(writerOf(stopped, "w1")!), writerOf(stopped, "w1")?.failure], ["failed", "its attachment was refused (500)"]);
+  const failedRun = present(writerOf(stopped, "w1"), "the writer run w1 after it stopped");
+  assert.deepEqual([writerStatus(failedRun), writerOf(stopped, "w1")?.failure], ["failed", "its attachment was refused (500)"]);
   assert.deepEqual(writerOf(stopped, "w1")?.tickets, [filed("NBF-4")], "the ticket stays made, and is shown with the failure");
   assert.equal(writerOf(writerEnded(running, "w1", { ended: { tickets: [] }, now: 3 }), "w1")?.failure, undefined, "a run that ends with no failure is done");
 });
@@ -200,7 +208,8 @@ test("a run an older board left for review is failed, and an older grill run wai
   writeFileSync(path, JSON.stringify(old));
   const loaded = loadQueue(path, 1);
   assert.equal(writerOf(loaded, "w1")?.failure, LEGACY_REVIEW_FAILURE);
-  assert.equal(writerStatus(writerOf(loaded, "w1")!), "failed");
+  const legacyReviewRun = present(writerOf(loaded, "w1"), "the writer run w1 once loaded");
+  assert.equal(writerStatus(legacyReviewRun), "failed");
   assert.deepEqual(writerOf(loaded, "w1")?.tickets, [], "no ticket is made from a draft left for review");
   assert.equal(writerOf(loaded, "w2")?.phase, "running", "its agent is still in its terminal");
   assert.equal(writerOf(loaded, "w2")?.startedAt, undefined, "and its clock starts again: a grill limit counts from the resume, not from an hours-old start");

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { watchedStackMerges } from "./observe/event-checks.ts";
@@ -132,7 +133,8 @@ test("HEY-23: a bot's settle at the very moment the watch began is a sighting", 
 test("HEY-23: a window that closes with no stacked pull request settled is handed to an agent and never closed passed", () => {
   const closing = BEGAN + 30 * DAY;
   const watchedFile = fileOf(watching());
-  assert.equal(windowEnd(checkOf(watchedFile).observe!), closing);
+  const observePart = present(checkOf(watchedFile).observe, "the observe part of the watched check");
+  assert.equal(windowEnd(observePart), closing);
   const open = watchedCheck(facts([]), closing - 1);
   assert.equal(open.runner, "board", "a minute before it closes it is still the board's");
   const closed = watchedCheck(facts([]), closing);

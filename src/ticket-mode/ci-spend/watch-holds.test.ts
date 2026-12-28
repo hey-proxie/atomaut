@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
@@ -70,7 +71,7 @@ test("HEY-122: one ticket is held at most once in half an hour, whatever multipl
   rig.push(1, [job(["macos-14"], 2)]);
   await rig.sweep();
   assert.equal(rig.closes().length, 1);
-  const heldAt = rig.record()!.heldAt!;
+  const heldAt = present(present(rig.record(), "the record of the held ticket").heldAt, "the hold time of the record");
   await rig.resumed();
   rig.push(2, [job(["macos-14"], 3)]);
   await rig.sweep();
@@ -232,7 +233,7 @@ test("HEY-122: old runs read late hold nothing when they arrive with a small new
 /** `rig`'s code host answers that its repository is private, after running `meanwhile`: what happens on the board while the visibility is being asked. */
 function answersAfter(rig: Rig, meanwhile: Meanwhile) {
   rig.fake.seedMergeFlow(REPOSITORY, PRIVATE);
-  const read = rig.fake.readMergeFlow!.bind(rig.fake);
+  const read = rig.fake.readMergeFlow.bind(rig.fake);
   const readMergeFlow: typeof read = async (repository) => {
     meanwhile();
     return read(repository);

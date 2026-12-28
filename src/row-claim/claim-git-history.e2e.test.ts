@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { fixtureGit } from "../lib/git/git-fixture.ts";
+import { present } from "../lib/present.ts";
 import type { Asked, Git, GitFailure, Step } from "./claim-git-history.e2e.types.ts";
 import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
 
@@ -53,7 +54,7 @@ const TALKS = new Set(["merge", "worktree", "checkout", "commit", "reset"]);
 
 function answersOf(git: Git, directory: string): string[] {
   const names = new Map<string, string>();
-  const named = (sha: string) => names.get(sha) ?? names.set(sha, `commit-${names.size}`).get(sha)!;
+  const named = (sha: string) => names.get(sha) ?? present(names.set(sha, `commit-${names.size}`).get(sha), "the name given to the commit");
   return STEPS.map((step) => answerOf({ git, directory, named }, step));
 }
 

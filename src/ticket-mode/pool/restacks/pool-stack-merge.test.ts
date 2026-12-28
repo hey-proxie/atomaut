@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { retargetNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
@@ -93,7 +94,7 @@ test("A11-238: GitHub's refusal shows on the card with its reason, is not asked 
   const note = `GitHub refused the stack merge of ${BOTTOM}: ${REASON}`;
   assert.deepEqual(entry().retargets, { [BOTTOM]: note }, "the run's per-pull-request note is GitHub's reason");
   assert.equal(retargetNote(entry() as never), note, "and the card shows it");
-  host.pullAt(BOTTOM)!.head = MOVED_HEAD;
+  present(host.pullAt(BOTTOM), "the pull request of the bottom member").head = MOVED_HEAD;
   const run = entry();
   (ctx.store.set as QueueSet)({ entries: [{ ...run, pullHeads: { ...run.pullHeads, [BOTTOM]: ready(MOVED_HEAD) } }] } as unknown as Queue);
   await sweep();
@@ -103,7 +104,7 @@ test("A11-238: GitHub's refusal shows on the card with its reason, is not asked 
 
 test("A11-238: a head that moved since the watch read it ready is not asked about until the watch reads the new head", async () => {
   const { host, sweep } = world();
-  host.pullAt(BOTTOM)!.head = MOVED_HEAD;
+  present(host.pullAt(BOTTOM), "the pull request of the bottom member").head = MOVED_HEAD;
   await sweep();
   assert.deepEqual(requested(host), [], "the readiness is of the old head");
 });
@@ -210,7 +211,7 @@ test("A11-238: a base the sweep retargeted this pass does not leave the pull req
   const { host, sweep, entry } = world({
     run: (urls) => finishedRun(urls, { [BOTTOM]: ready(BOTTOM_HEAD), [ABOVE]: ready(ABOVE_HEAD) }, { blockers: [{ key: "NBF-0", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: {} }] }),
   });
-  host.pullAt(BOTTOM)!.base = "nbf-1-fit";
+  present(host.pullAt(BOTTOM), "the pull request of the bottom member").base = "nbf-1-fit";
   host.seedPull(REPOSITORY, 1865, { head: "nbf-1-fit", state: "merged" });
   await sweep();
   assert.deepEqual(host.retargets, [{ url: BOTTOM, base: "main" }], "its base merged, so the sweep moved it to the default branch");

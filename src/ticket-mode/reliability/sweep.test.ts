@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -54,14 +55,14 @@ function world(options: WorldOptions = {}) {
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key, { status: "In Progress", statusType: "started", ...over })));
   const clock = { at: 1_000_000 };
   const served: ServedHolder = { figures: figures(0) };
-  let queue: Queue = enqueue(emptyQueue(3), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0 });
+  let queue: Queue = enqueue(emptyQueue(3), keys.map((key) => present(tracker.ticketOf(key), "the tracker ticket of the given key")), { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const context = { settings: { stateDir: stateDirectory, workingState: "In Progress" }, readMs: 50, store, source: tracker, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" },
     deps: { healthFigures: () => served.figures, runChoice: () => ({ model: "opus", effort: "max" }) } } as never;
   const path = reliabilityWatchesPath(stateDirectory);
   const finishRun = (key: string) => store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, phase: "finished" as const } : entry)) });
   const replaceStateTypes = (replacement: (original: NonNullable<typeof tracker.stateTypes>) => typeof tracker.stateTypes): void => {
-    (tracker as WithStateTypes).stateTypes = replacement(tracker.stateTypes!);
+    (tracker as WithStateTypes).stateTypes = replacement(tracker.stateTypes);
   };
   return {
     stateDir: stateDirectory, tracker, ctx: context, path, finishRun, store, replaceStateTypes, sweep: () => syncReliabilityWatches(context), queue: () => queue, watch: (key = keys[0]) => loadWatches(path).watches[key],
@@ -261,7 +262,7 @@ test("a merge recorded after the close was taken for the fix is the fix: a relea
 
 test("a ticket put back to work after its close was taken for the fix forgets that release, and is not watched from the next close with no fix (A11-345)", async () => {
   const { harness, tool, watch } = await takenForFix();
-  await harness.tracker.restoreState!("A11-345", { from: "In Progress", to: "Done" });
+  await harness.tracker.restoreState("A11-345", { from: "In Progress", to: "Done" });
   await sweepAfter(harness, 60_000);
   assert.deepEqual([watch().state, watch().releaseAtFix], ["open", undefined], "at work again");
   tool.release("1.0.1");
@@ -311,7 +312,7 @@ test("a ticket the person reopened is not reopened by the board, and is watched 
   const harness = world();
   harness.tracker.completeAs("A11-900", "person");
   await harness.sweep();
-  await harness.tracker.restoreState!("A11-900", { from: "In Progress", to: "Done" });
+  await harness.tracker.restoreState("A11-900", { from: "In Progress", to: "Done" });
   harness.serve(figures(50));
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.watch().reopens, harness.tracker.comments.length], ["open", 0, 0]);
@@ -361,7 +362,7 @@ test("a board that serves no figures reads nothing; a tracker that refuses the r
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.watch().reads], ["watching", 0]);
   harness.serve(figures(40));
-  const restore = harness.tracker.restoreState!;
+  const restore = harness.tracker.restoreState;
   (harness.tracker as WithRestoreState).restoreState = async () => { throw new Error("Linear is down"); };
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.tracker.ticketOf("A11-900")?.status], ["breached", "Done"]);
@@ -410,7 +411,7 @@ test("a held watch is not asked of the tracker, and is dropped 30 days after its
 test("a tracker call that never answers ends the sweep as a failure of its step, and the next sweep goes on", async () => {
   const harness = world();
   harness.tracker.completeAs("A11-900", "person");
-  const original = harness.tracker.stateTypes!;
+  const original = harness.tracker.stateTypes;
   harness.replaceStateTypes(() => neverAnswers);
   await harness.sweep();
   assert.equal(harness.watch().state, "open", "the states could not be read in time, so nothing moved");

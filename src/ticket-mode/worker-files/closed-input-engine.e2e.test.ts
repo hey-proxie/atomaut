@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ClosingSettings } from "./closed-input.e2e.types.ts";
 import type { EngineCase, MessagesRequest, ReplyBlock, StandIn } from "./closed-input-engine.e2e.types.ts";
@@ -14,7 +15,7 @@ import { workerSettings } from "./worker-files.ts";
 
 const SETTINGS = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" } }) as ClosingSettings;
 const CLOSING = SETTINGS.hooks.SessionStart[0].hooks[0];
-const SCRIPT = CLOSING.args.at(-1)!;
+const SCRIPT = present(CLOSING.args.at(-1), "the script path of the closing hook");
 
 /** HEY-429's shape: a `cat` nobody feeds, beside a heredoc, which is what left the input open. */
 const COMMAND = `echo "input=$(readlink /proc/$$/fd/0)"; timeout 3 cat > nothing; echo "cat=$?"; echo "hook=\${FROM_HOOK-unset}"\ncat <<'X'\nheredoc intact\nX`;

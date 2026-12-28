@@ -7,6 +7,7 @@
 import { resolve } from "node:path";
 
 import { realLocation } from "../lib/git/real-location.ts";
+import { present } from "../lib/present.ts";
 import type { ClaimGit, OriginCommit, Remote, RemoteCommitOptions } from "./claim-git-memory.test.support.types.ts";
 import { gitRepository, repositoryOver } from "./claim-git-memory-commands.test.support.ts";
 import type { Repository } from "./claim-git-memory-commands.test.support.types.ts";
@@ -49,7 +50,7 @@ function remoteOf(state: State): Remote {
 
 function commitOnOrigin(state: State, { branch, files }: OriginCommit, options: RemoteCommitOptions): string {
   const { message = "work", from = state.defaultBranch, by = FIXTURE } = options;
-  const parent = state.origin.get(branch) ?? state.origin.get(from)!;
+  const parent = state.origin.get(branch) ?? present(state.origin.get(from), "the origin commit of the starting branch");
   const sha = newCommit(state, { parents: [parent], files: { ...filesAt(state, parent), ...files }, message, by });
   state.origin.set(branch, sha);
   return sha;

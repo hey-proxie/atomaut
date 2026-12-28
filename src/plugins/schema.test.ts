@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { buildCatalog, defaultCatalog, pluginNamed } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";
@@ -25,7 +26,7 @@ test("the tracker's settings come from the tracker plugins, after the tracker's 
     "tickets.providers.tracker.takenStates", "tickets.providers.tracker.key", "tickets.providers.tracker.key.path", "tickets.providers.tracker.key.keychain", "tickets.providers.tracker.ticketLabel",
     "tickets.providers.codeHost",
   ]);
-  const linear = pluginNamed(defaultCatalog(), "linear")!.settings;
+  const linear = present(pluginNamed(defaultCatalog(), "linear"), "the bundled linear plugin").settings;
   for (const shared of ["connectors", "workingState", "plannedState", "takenStates"]) {
     assert.deepEqual(defaultSchema().find(({ key }) => key === `tickets.providers.tracker.${shared}`), linear[shared], `${shared} reads as Linear's entry, whichever tracker the catalog lists first`);
   }

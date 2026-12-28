@@ -109,8 +109,8 @@ describe("the read-only gh allowlist covers `gh api`", () => {
     const host = createFakeCodeHost();
     host.rowsWorld.reports.messaging.rest.set(READS[3], { workflow_runs: [] });
     const watched: string[] = [];
-    const asked = host.rows!.restGetAsync;
-    host.rows!.restGetAsync = (request) => { watched.push(request.path); return asked(request); };
+    const asked = host.rows.restGetAsync;
+    host.rows.restGetAsync = (request) => { watched.push(request.path); return asked(request); };
     substituteCodeHost(host);
     assert.deepEqual(await createGhReader().api(READS[3]), { workflow_runs: [] });
     assert.deepEqual(watched, [READS[3]]);
@@ -120,7 +120,7 @@ describe("the read-only gh allowlist covers `gh api`", () => {
 
   test("the real reader's `api` refuses a path that writes before anything is run: the allowlist is a guard on the `run` the operation is handed", async () => {
     const host = createFakeCodeHost();
-    substituteCodeHost({ ...host, rows: { ...host.rows!, restGetAsync: async ({ path, run }) => JSON.parse(await run(["api", path])) } });
+    substituteCodeHost({ ...host, rows: { ...host.rows, restGetAsync: async ({ path, run }) => JSON.parse(await run(["api", path])) } });
     const commands: string[][] = [];
     const reader = createGhReader({ run: async (argv) => { commands.push([...argv]); return '{"workflow_runs": []}'; } });
     assert.deepEqual(await reader.api(READS[3]), { workflow_runs: [] });

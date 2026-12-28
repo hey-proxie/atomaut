@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
@@ -138,7 +139,7 @@ export function run(id: number, jobs: BranchCiRun["jobs"], over: Partial<BranchC
 
 /** `of` as started at `at` (a time as GitHub writes it), running as long as before. */
 export function startedAt(of: BranchCiRun["jobs"][number], at: string) {
-  return { ...of, startedAt: at, completedAt: new Date(Date.parse(at) + Date.parse(of.completedAt!) - Date.parse(of.startedAt!)).toISOString() };
+  return { ...of, startedAt: at, completedAt: new Date(Date.parse(at) + Date.parse(present(of.completedAt, "the completion time of the CI job")) - Date.parse(present(of.startedAt, "the start time of the CI job"))).toISOString() };
 }
 
 /** The board of `world` starts the held run again, two passes of `tick` on, and its worker is working. */

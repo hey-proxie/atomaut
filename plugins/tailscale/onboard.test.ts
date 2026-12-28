@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
@@ -21,7 +22,7 @@ function boardServed(): TailscaleState {
   state.web[`${NAME}:9444`] = { Handlers: { "/": { Proxy: "http://127.0.0.1:7318" } } };
   return state;
 }
-const step = (name: string) => ONBOARD_STEPS.find((candidate) => candidate.name === name)!;
+const step = (name: string) => present(ONBOARD_STEPS.find((candidate) => candidate.name === name), "the onboard step with the given name");
 
 test("the plugin onboards in three steps, each with its explanation", () => {
   assert.deepEqual(ONBOARD_STEPS.map(({ name }) => name), ["tailscale installed", "tailscale operator", "tailnet ports"]);

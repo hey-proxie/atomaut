@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -61,8 +62,8 @@ function boardOf(dailyCap: number, over: Partial<TicketSource> = {}) {
   const searches: string[] = [];
   const open = new Map(RUNS.map((key) => [key, `Run ${key}`]));
   const created: string[] = [];
-  const source = { ...tracker, createTicket: async (input: Parameters<NonNullable<TicketSource["createTicket"]>>[0]) => { created.push(input.title); return tracker.createTicket!(input); },
-    search: async (text: string, options?: SearchOptions) => { if (options?.closed !== true) searches.push(text); return options?.closed === true ? [] : open.keys().map((key) => tracker.ticketOf(key)!).toArray(); }, ...over } as unknown as TicketSource;
+  const source = { ...tracker, createTicket: async (input: Parameters<NonNullable<TicketSource["createTicket"]>>[0]) => { created.push(input.title); return tracker.createTicket(input); },
+    search: async (text: string, options?: SearchOptions) => { if (options?.closed !== true) searches.push(text); return options?.closed === true ? [] : open.keys().map((key) => present(tracker.ticketOf(key), "the tracker ticket under the key")).toArray(); }, ...over } as unknown as TicketSource;
   const clock = { ms: T0 };
   const queue = { value: { entries: RUNS.map((key) => ({ ticket: { key }, phase: "finished", repos: ["atomaut"] }) as unknown as Entry), max: 1, paused: false } as Queue };
   const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap }, writer: { run: "{request} {dir}", model: "sonnet", effort: "medium" } };
@@ -177,7 +178,7 @@ test("HEY-265: a reworded duplicate of an open ticket files nothing while the ca
 
 test("HEY-265: a comment the tracker refuses leaves the finding held, and it is joined later with the run related once", async () => {
   let isFails = true;
-  const board = boardOf(5, { comment: async (key: string, body: string) => { if (isFails) throw new Error("503"); return board.tracker.comment!(key, body); } });
+  const board = boardOf(5, { comment: async (key: string, body: string) => { if (isFails) throw new Error("503"); return board.tracker.comment(key, body); } });
   board.seed("A11-50", SWEEP_TICKET);
   board.found("A11-1", [finding(SWEEP_FOUND)]);
   await board.pass();
@@ -211,7 +212,7 @@ test("HEY-265: a search that fails loses nothing: the finding is held, and filed
 
 test("HEY-265: a finding the tracker refuses to file stays held while it is left alone, and is filed after its run has gone", async () => {
   let isRefuses = true;
-  const board = boardOf(5, { createTicket: async (input) => { if (isRefuses) throw new Error("no"); return board.tracker.createTicket!(input); } });
+  const board = boardOf(5, { createTicket: async (input) => { if (isRefuses) throw new Error("no"); return board.tracker.createTicket(input); } });
   board.found("A11-1", [finding(LEAK)]);
   await board.pass();
   board.leave();
@@ -337,7 +338,7 @@ test("HEY-265: a finding that a person released while the board dropped it is fi
 });
 
 test("HEY-265: a comment that was posted though the tracker reported a failure is not posted again", async () => {
-  const board = boardOf(5, { comment: async (key: string, body: string) => { await board.tracker.comment!(key, body); throw new Error("timed out"); } });
+  const board = boardOf(5, { comment: async (key: string, body: string) => { await board.tracker.comment(key, body); throw new Error("timed out"); } });
   board.seed("A11-50", SWEEP_TICKET);
   board.found("A11-1", [finding(SWEEP_FOUND)]);
   await board.pass();

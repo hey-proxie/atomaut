@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { FLOOR, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, MEMORY_ENV, parseSize, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
@@ -200,7 +201,7 @@ test("HEY-249: with no board on a short host, run waits and goes on when the hos
   const { deps, ran, err } = await command({ served: false });
   const local = [SHORT, SHORT, { jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" } as const];
   const pauses: number[] = [];
-  const code = await main(["run", "--name=suite", "--", "true"], { ...deps, local: async () => local.shift()!, pause: async (ms) => void pauses.push(ms) });
+  const code = await main(["run", "--name=suite", "--", "true"], { ...deps, local: async () => present(local.shift(), "the next local reading of the host"), pause: async (ms) => void pauses.push(ms) });
   assert.deepEqual([code, pauses.filter((ms) => ms !== HOLD_RETRY_MS), ran.length], [0, [...Array.from({ length: 10 }, () => 1000), 5000, 5000], 1]);
   assert.equal(err.filter((line) => line.includes("waiting")).length, 1, "said once");
 });
@@ -259,7 +260,7 @@ test("HEY-291: a run without --elastic gets no share to ask with, keeps its fixe
   };
   assert.equal(await main(["run", "--name=suite", "--jobs=4", "--", "make"], { ...deps, run }), 0);
   assert.deepEqual(out, ["4"]);
-  assert.match(err.at(-1)!, /this lease is fixed/);
+  assert.match(present(err.at(-1), "the last error line of the run"), /this lease is fixed/);
 });
 
 const TOLD = JSON.stringify({ pid: 1, name: "replay", at: 0, startedJobs: 3, perJobBytes: GB });
@@ -297,7 +298,7 @@ test("HEY-291: with no board, an elastic run starts with what the estimate has f
   const local = { ...deps, local: async () => ({ jobs: 4, memoryBytes: 30 * GB, state: "calm" as const, reason: "" }) };
   await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], local);
   assert.deepEqual([ran[0].env[JOBS_ENV], ran[0].env[MEMORY_ENV]], ["4", String(4 * GB)]);
-  const told = JSON.parse(ran[0].env[SHARE_ENV]!);
+  const told = JSON.parse(present(ran[0].env[SHARE_ENV], "the share variable of the first run"));
   assert.deepEqual([told.startedJobs, told.perJobBytes], [4, GB]);
 });
 
@@ -357,7 +358,7 @@ test("HEY-294: a command that ends with 137 past its cap is told why, and keeps 
   const shown = `ActiveState=failed\nResult=oom-kill\nMemoryPeak=${4 * GB}\nMemoryMax=${4 * GB}\n`;
   const { deps, err } = await command({ exit: 137, systemctl: async (commandArguments) => (commandArguments[0] === "show" ? shown : "") });
   assert.equal(await main(["run", "--name=probe", "--jobs=2", "--memory=2G", "--", "make"], deps), 137);
-  assert.match(err.at(-1)!, /^budget: probe was stopped: it grew past 4\.0 GB \(2\.0 GB leased and 2\.0 GB of headroom\)/);
+  assert.match(present(err.at(-1), "the last error line of the run"), /^budget: probe was stopped: it grew past 4\.0 GB \(2\.0 GB leased and 2\.0 GB of headroom\)/);
 });
 
 test("HEY-294: the cap rises to the answer's memory and headroom before the larger number is printed", async () => {

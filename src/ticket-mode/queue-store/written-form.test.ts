@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { sendJsonFor } from "../board-routes/local-http.ts";
 import type { RecordedAnswer } from "../board-routes/local-http.types.ts";
@@ -37,19 +38,19 @@ function olderQueue(): Record<string, unknown> {
   const carrier = { ...named, plannedRepo: "control", projectRepo: "control", talkFrom: withNulls, afterRound: withNulls, cycleRound: { id: "c", sentence: "s", edges: [], before: withNulls } };
   const merged = { kind: "merged", url: URL, at: 1 };
   const runLog = { "NBF-1": [{ ...merged, commit: null, mergedAt: null }], "NBF-2": [merged], "NBF-3": [{ ...merged, commit: "abc", mergedAt: "2026-12-01T00:00:00Z" }] };
-  const writers = queueWriter({ entries: [], max: 3, paused: true }, { id: "w", request: "r", mode: "quick", placement: "auto", form: {}, model: "opus", effort: "high" }, 0).writers!;
+  const writers = present(queueWriter({ entries: [], max: 3, paused: true }, { id: "w", request: "r", mode: "quick", placement: "auto", form: {}, model: "opus", effort: "high" }, 0).writers, "the writer runs of the new queue");
   const tickets = [{ key: "A-1", url: null, inPick: null, project: null }, { key: "A-2", url: null, inPick: false }];
   return { entries: [withNulls, unread, carrier], max: 3, paused: true, runLog, writers: writers.map((run) => ({ ...run, tickets })) };
 }
 
-const mergedOf = (queue: Queue, key: string): RunEvent => queue.runLog![key][0];
+const mergedOf = (queue: Queue, key: string): RunEvent => present(queue.runLog, "the run log of the queue")[key][0];
 const factsOf = ({ projectRepo, hasNoProjectRepo, plannedRepo }: Entry) => ({ projectRepo, hasNoProjectRepo, plannedRepo });
 
 test("an older queue file's `null` project repository loads as read and none, and a missing one as not read", () => {
   const [none, unread, carrier] = loadQueue(olderFile(), 3).entries;
   assert.deepEqual([factsOf(none), factsOf(unread)], [{ projectRepo: undefined, hasNoProjectRepo: true, plannedRepo: undefined }, { projectRepo: undefined, hasNoProjectRepo: undefined, plannedRepo: undefined }]);
   assert.deepEqual([isProjectRepositoryRead(none), isProjectRepositoryRead(unread), isProjectRepositoryRead(carrier)], [true, false, true]);
-  assert.deepEqual([carrier.talkFrom, carrier.afterRound, carrier.cycleRound!.before].map((inside) => factsOf(inside as Entry).hasNoProjectRepo), [true, true, true], "and in the runs it carries");
+  assert.deepEqual([carrier.talkFrom, carrier.afterRound, present(carrier.cycleRound, "the cycle round of the carrier entry").before].map((inside) => factsOf(inside as Entry).hasNoProjectRepo), [true, true, true], "and in the runs it carries");
   assert.deepEqual(["plannedRepo" in none, "assignee" in none.ticket, "projectSummary" in none.ticket], [false, false, false]);
 });
 

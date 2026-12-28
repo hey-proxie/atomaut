@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { paneProgress } from "../../../plugins/atomic-reviewer/progress.ts";
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
@@ -28,7 +29,7 @@ async function board({ start = "started" }: BoardOptions = {}) {
   await reviewerPostsAs(REVIEWER_LOGIN);
   const clock = { now: START };
   const fixture = poolFixture({ keys: ["NBF-1"], now: () => clock.now, tickets: { reviewer: "atomic", drafts: false } });
-  const repository = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
+  const repository = present(reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox")), "the reviewed nbl-ui-netbox repository");
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(repository, 11, { head: HEAD, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
@@ -42,7 +43,7 @@ async function board({ start = "started" }: BoardOptions = {}) {
   const ref = { pr: url, head: HEAD };
   const sweepAt = async (minute: number) => { clock.now = START + minute * MINUTE; await pool.recoverStalledReviewers(); };
   const signals = () => loadSignals(fixture.settings.stateDir).filter(({ kind }) => kind === "reviewer-stalled");
-  return { fixture, clock, host, reviewer, ref, url, sweepAt, signals, pull: host.pullAt(url)!, restartBoard: () => { pool = restart(); return pool; } };
+  return { fixture, clock, host, reviewer, ref, url, sweepAt, signals, pull: present(host.pullAt(url), "the pull request at the url"), restartBoard: () => { pool = restart(); return pool; } };
 }
 
 test("the capacity pane: detected at 2 minutes, continued three times 5 minutes apart, then retired and replaced, with never two reviewers", async () => {
@@ -51,7 +52,7 @@ test("the capacity pane: detected at 2 minutes, continued three times 5 minutes 
   let minute = 0;
   const { retire, start, nudge } = run.reviewer;
   Object.assign(run.reviewer, {
-    nudge: async (...arguments_: Parameters<NonNullable<typeof nudge>>) => { order.push(`nudge ${minute}`); return nudge!(...arguments_); },
+    nudge: async (...arguments_: Parameters<NonNullable<typeof nudge>>) => { order.push(`nudge ${minute}`); return nudge(...arguments_); },
     retire: async (...arguments_: Parameters<typeof retire>) => { order.push(`retire ${minute}`); return retire(...arguments_); },
     start: async (...arguments_: Parameters<typeof start>) => { order.push(`start ${minute}`); assert.equal(await run.reviewer.live(run.ref), false, "the retired one is gone"); return start(...arguments_); },
   });

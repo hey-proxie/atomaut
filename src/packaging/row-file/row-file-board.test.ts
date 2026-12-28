@@ -16,6 +16,7 @@ import { afterEach, test } from "node:test";
 
 import { PROJECT_NUMBER } from "../../board/board-snapshot-scope.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
+import { present } from "../../lib/present.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -98,7 +99,7 @@ function fakeRow(options: FakeRowOptions = {}) {
   world.rows.set(3329, held);
   substituteCodeHost(host);
   const row = { get labels() { return held.labels; }, get status() { return held.boardStatus; }, writes: [] as string[] };
-  const code = host.rows!;
+  const code = host.rows;
   const addToProject = code.addRowToProject;
   code.addRowToProject = (request) => { row.writes.push("item-add"); addToProject(request); };
   const addLabels = code.addLabelsToRowIn;
@@ -290,7 +291,7 @@ function fakeGitHub(options: FakeGitHubOptions = {}) {
     statusMoves: [] as number[], reposNamedByWrites: [] as string[] };
   const filedIn = new Map<string, FakeRow>();
   const labelsIn = (repository: string): string[] => [...(filedIn.get(repository)?.labels ?? [])];
-  const code = host.rows!;
+  const code = host.rows;
   const addToProject = code.addRowToProject;
   code.addRowToProject = (request) => {
     gh.calls.push("addRowToProject");
@@ -324,7 +325,7 @@ function fakeGitHub(options: FakeGitHubOptions = {}) {
     const found = gh.boards.get(`${moving.tracker.board.owner}/${moving.tracker.board.number}`);
     if (found === undefined) return { moved: false as const, reason: "not on the board", notOnBoard: true };
     found.status = status;
-    world.rows.get(900)!.boardStatus = status;
+    present(world.rows.get(900), "the board row numbered 900").boardStatus = status;
     return { moved: true as const };
   };
   const dependencies = (extra: Record<string, unknown> = {}) => ({ run, moveStatus, spawnGh: (argv: string[]) => {

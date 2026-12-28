@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
@@ -26,7 +27,7 @@ test("A11-437: the rerun a reply asks for is stamped after the code host takes i
   const host = createFakeCodeHost();
   host.checksAndClaims.logs.set(SUITE_JOB, "FAIL  src/a.test.ts > a test");
   host.seedPull("a11ign/agent-org", 1946, { head: HEAD });
-  host.pullAt(URL_1)!.replies = [{ author: WORKERS, at: NOW - 5 * MINUTE, url: `${URL_1}#issuecomment-1`, text: "No change: this failure is unrelated to my change, it is the runner's." }];
+  present(host.pullAt(URL_1), "the pull request at the first url").replies = [{ author: WORKERS, at: NOW - 5 * MINUTE, url: `${URL_1}#issuecomment-1`, text: "No change: this failure is unrelated to my change, it is the runner's." }];
   const clock = { at: NOW };
   const rerunFailedChecks = host.rerunFailedChecks.bind(host);
   host.rerunFailedChecks = async (urls) => { clock.at += RERUN_TAKES; return rerunFailedChecks(urls); };

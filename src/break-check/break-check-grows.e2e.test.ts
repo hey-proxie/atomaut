@@ -4,6 +4,7 @@ import { chmodSync, readFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts";
@@ -56,7 +57,7 @@ function notingSystemdRun(): string {
 
 /** The quota, the jobs told and whether a lease is told, of each run `noted`. */
 const runsIn = (noted: string): string[] =>
-  readFileSync(noted, "utf8").trim().split("\n").map((line) => `${/CPUQuota=(\d+%)/.exec(line)![1]} ${/jobs=\S+ share=\S+$/.exec(line)![0]}`);
+  readFileSync(noted, "utf8").trim().split("\n").map((line) => `${present(/CPUQuota=(\d+%)/.exec(line), "the CPU quota written on the line")[1]} ${present(/jobs=\S+ share=\S+$/.exec(line), "the jobs and share text on the line")[0]}`);
 
 /** What `budget run` starts for break-check: break-check in this process in `cwd`, with the environment it is given, telling `print` and calling `beforeAsk` before each ask of the board over `dependencies`. */
 const breakCheckIn = ({ cwd, print, dependencies, beforeAsk }: Inside): CommandDependencies["run"] =>

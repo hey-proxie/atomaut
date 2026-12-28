@@ -242,7 +242,7 @@ test("the whole flow over the fake code host and the real prompts: both steps, a
     await type(input, keys.slice(-1));
   };
   const dependencies = {
-    cwd, home, repositories: host.repositories!, prompts: clackPrompts({ input, output }), out: onboardOutput({ log: (text: string) => { screen.feed(`${text}\n`); frames.push(text); } }, { verbose: false, color: false }),
+    cwd, home, repositories: host.repositories, prompts: clackPrompts({ input, output }), out: onboardOutput({ log: (text: string) => { screen.feed(`${text}\n`); frames.push(text); } }, { verbose: false, color: false }),
     isDirectory: (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } },
     exists: (path: string) => existsSync(path), readFile: (path: string) => readFileSync(path, "utf8"), listDir: (path: string) => { try { return readdirSync(path); } catch { return []; } },
   };

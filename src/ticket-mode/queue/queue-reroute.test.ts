@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, type Entry, type Outcome, type Queue, retry } from "./queue-entries-and-outcomes.ts";
@@ -19,7 +20,7 @@ const runningA = (): Queue => {
 };
 /** `A` finished on `outcome` at 5, from its running run. */
 const finishedA = (outcome: Outcome): Queue => finish(runningA(), "A", { outcome, now: 5 });
-const entry = (queue: Queue): Entry => queue.entries.find((each) => each.ticket.key === "A")!;
+const entry = (queue: Queue): Entry => present(queue.entries.find((each) => each.ticket.key === "A"), "the queue entry of ticket A");
 /** Why `A` on `queue` cannot be retried, or null. */
 const refusalOf = (queue: Queue): string | null => retryRefusal(entry(queue));
 

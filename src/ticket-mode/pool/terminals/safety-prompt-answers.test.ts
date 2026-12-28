@@ -15,6 +15,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
@@ -255,13 +256,13 @@ test("the tracker is asked about finished runs only, its answer is recorded, and
   const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   await pool.refreshTracker();
   assert.deepEqual(asked, [["NBF-1"]], "the queued NBF-2 is not asked about");
-  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-1")!.trackerState, "completed");
+  assert.equal(present(queue.entries.find((entry) => entry.ticket.key === "NBF-1"), "the queue entry of NBF-1").trackerState, "completed");
   await pool.refreshTracker();
   assert.equal(asked.length, 1, "a completed ticket is not asked about again");
   queue = finish(queue, "NBF-2", { outcome: { kind: "crashed", reason: "r" }, now: 6 });
   answer = new Error("Linear answered 500");
   await pool.refreshTracker();
-  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-2")!.trackerState, undefined);
+  assert.equal(present(queue.entries.find((entry) => entry.ticket.key === "NBF-2"), "the queue entry of NBF-2").trackerState, undefined);
 });
 
 test("a run whose pull request merged reads as completed while its ticket is still in progress, and is not asked about again", async () => {

@@ -19,6 +19,7 @@ import { afterEach, beforeEach, test } from "node:test";
 
 import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { branchCheckedOutLocally, carryBranch } from "../../worktree/carry-branch.ts";
@@ -42,15 +43,15 @@ function buildTopology() {
   const memory = memoryClaimGit();
   memory.clone(primary, { "README.md": "primary\n" });
   const origin = memory.remote(primary);
-  const mainSha = origin.head("main")!;
+  const mainSha = present(origin.head("main"), "the head commit of main on the origin");
   const git = (cwd: string, ...arguments_: string[]): string => memory.git(cwd, ...arguments_);
   git(primary, "checkout", "-q", "-b", branch);
   commit(git, { cwd: primary, path: "owner-work.txt", content: "the owner's own work\n", message: "start the branch" });
   git(primary, "push", "-q", "-u", "origin", branch);
-  const branchSha = origin.head(branch)!;
+  const branchSha = present(origin.head(branch), "the head commit of the branch on the origin");
   git(primary, "checkout", "-q", "main");
   git(primary, "worktree", "add", "-q", owner, branch);
-  const run = (command: string, arguments_: string[], options: GitOptions = {}): string => memory.run(options.cwd!)(command, arguments_);
+  const run = (command: string, arguments_: string[], options: GitOptions = {}): string => memory.run(present(options.cwd, "the working folder given in the git options"))(command, arguments_);
   return { root, primary, owner, branch, mainSha, branchSha, origin, git, run };
 }
 
@@ -91,7 +92,7 @@ function assertCarryStampedOnce(topo: Topology, workDirectory: string): void {
 
 /** The topology of the test in hand: built before each test, and removed after it. */
 const fixture: Partial<Record<"topo", Topology>> = {};
-const topoOf = (): Topology => fixture.topo!;
+const topoOf = (): Topology => present(fixture.topo, "the topology built for the test in hand");
 beforeEach(() => { fixture.topo = buildTopology(); });
 afterEach(() => { rmSync(topoOf().root, { recursive: true, force: true }); });
 

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
@@ -15,7 +16,7 @@ const QUEUED: Routes = { "POST /api/writer": (body) => [200, { runs: [run("w1", 
 
 async function call(arguments_: Record<string, unknown>, routes: Routes = QUEUED) {
   const board = fakeBoard(routes);
-  const tool = writerTools({ board }).find(({ name }) => name === "write_tickets")!;
+  const tool = present(writerTools({ board }).find(({ name }) => name === "write_tickets"), "the write_tickets tool");
   return { ...(await tool.call(arguments_)), calls: board.calls };
 }
 

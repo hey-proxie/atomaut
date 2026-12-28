@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { recordingHerdr } from "../packaging/wake/stand-ins-fixture.ts";
 import { closedNote, closedNoteAsync, herdrRun, herdrRunAsync, openPane, openPaneAsync, readAgents, readAgentsAsync } from "./herdr-agents.ts";
@@ -247,6 +248,6 @@ test("HEY-487: openPaneAsync gives the pane its memory folder, as openPane does"
   const memory = { base: temporaryDirectory("async-pane-memory-"), preload: "/state/preload.cjs" };
   const herdr = recordingHerdr();
   await openPaneAsync(async (commandArguments) => herdr.run(commandArguments), "reviewer-1", { env: {}, tmpBase: base, memory });
-  const create = herdr.calls.find((commandArguments) => commandArguments.includes("create"))!;
+  const create = present(herdr.calls.find((commandArguments) => commandArguments.includes("create")), "the herdr call that creates the pane");
   assert.ok(create.includes(`ATOMAUT_MEMORY_FOLDER=${join(memory.base, "run-t-reviewer-1")}`), create.join(" "));
 });

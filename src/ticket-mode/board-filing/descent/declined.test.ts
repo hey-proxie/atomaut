@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { loadLedger, saveLedger, withDropped } from "../ledger.ts";
 import { filingsRoute } from "../route.ts";
 import type { FilingsView } from "../route.types.ts";
@@ -14,11 +15,11 @@ const OTHER = { title: "the doctor misses a full disk", description: "`src/docto
 /** A board whose HEY-257 carries `decision`, and the pass that files its run's findings. */
 function decided(decision: string) {
   const made = chainBoard();
-  made.tracker.seed({ ...made.tracker.ticketOf("HEY-257")!, description: `The ticket.\n\n${decision}` });
+  made.tracker.seed({ ...present(made.tracker.ticketOf("HEY-257"), "the tracker ticket for HEY-257"), description: `The ticket.\n\n${decision}` });
   return made;
 }
 
-const dismissed = (made: ReturnType<typeof chainBoard>) => (filingsRoute({ stateDir: made.stateDir, now: made.now }, { method: "GET", path: "/api/filings", query: new URLSearchParams("state=dismissed") })![1] as FilingsView).groups;
+const dismissed = (made: ReturnType<typeof chainBoard>) => (present(filingsRoute({ stateDir: made.stateDir, now: made.now }, { method: "GET", path: "/api/filings", query: new URLSearchParams("state=dismissed") }), "the answer of the dismissed filings request")[1] as FilingsView).groups;
 
 test("HEY-324: HEY-309's Decisions, word for word, drop both of its finds with the sentence as the reason, and a finding of another kind is filed", async () => {
   const made = decided(NO_MORE_DECISION);
@@ -51,7 +52,7 @@ test("HEY-324: a declined finding is released through the route and filed, even 
   await made.run("HEY-257", [LAST_TWO[0]]);
   made.entries.length = 0;
   const board = { stateDir: made.stateDir, now: made.now };
-  const [status] = filingsRoute(board, { method: "POST", path: "/api/filings/release", body: { id: dismissed(made)[0].id } })!;
+  const [status] = present(filingsRoute(board, { method: "POST", path: "/api/filings/release", body: { id: dismissed(made)[0].id } }), "the answer to releasing the dismissed filing");
   assert.equal(status, 200);
   const filedLater = await made.run("HEY-999", []);
   assert.equal(filedLater.length, 1);
@@ -60,6 +61,6 @@ test("HEY-324: a declined finding is released through the route and filed, even 
 test("HEY-324: a finding dropped for another reason is not released", () => {
   const { stateDir, now } = chainBoard();
   saveLedger(stateDir, withDropped(loadLedger(stateDir), "done", { at: now(), reason: "the step has happened", title: "Publish it", runKey: "HEY-257" }));
-  const [status] = filingsRoute({ stateDir, now }, { method: "POST", path: "/api/filings/release", body: { id: "done" } })!;
+  const [status] = present(filingsRoute({ stateDir, now }, { method: "POST", path: "/api/filings/release", body: { id: "done" } }), "the answer to releasing the filing named done");
   assert.equal(status, 404);
 });

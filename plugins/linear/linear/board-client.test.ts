@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker-records.types.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
@@ -25,16 +26,16 @@ const HELD = String.raw`loop held \d+ ms at longest, \d+ ms in all`;
 
 test("A11-173: comment() is refused when Linear matches no ticket by that key, or answers success false", async () => {
   const none = linear([{ data: { issues: { nodes: [] } } }]);
-  await assert.rejects(linearSource({ key: "k", fetch: none.fetch }).comment!("NBF-9", "c"), /Linear matched no ticket for NBF-9 \(filter: team key NBF, number 9, archived tickets included\)/);
+  await assert.rejects(linearSource({ key: "k", fetch: none.fetch }).comment("NBF-9", "c"), /Linear matched no ticket for NBF-9 \(filter: team key NBF, number 9, archived tickets included\)/);
   const refused = linear([{ data: { issues: { nodes: [{ id: "uuid-1" }] } } }, { data: { commentCreate: { success: false } } }]);
-  await assert.rejects(boardSource(refused.fetch).comment!("NBF-1", "c"), /Linear did not post a comment on NBF-1/);
+  await assert.rejects(boardSource(refused.fetch).comment("NBF-1", "c"), /Linear did not post a comment on NBF-1/);
 });
 
 test("A11-91: updateTicketText() is refused when Linear has no ticket by that key, or answers success false", async () => {
   const missing = linear([{ data: { issues: { nodes: [] } } }]);
-  await assert.rejects(linearSource({ key: "k", fetch: missing.fetch }).updateTicketText!("NBF-1", { title: "t" }), /Linear matched no ticket for NBF-1 \(filter: team key NBF, number 1, archived tickets included\)/);
+  await assert.rejects(linearSource({ key: "k", fetch: missing.fetch }).updateTicketText("NBF-1", { title: "t" }), /Linear matched no ticket for NBF-1 \(filter: team key NBF, number 1, archived tickets included\)/);
   const refused = linear([{ data: { issues: { nodes: [{ id: "uuid-1" }] } } }, { data: { issueUpdate: { success: false } } }]);
-  await assert.rejects(boardSource(refused.fetch).updateTicketText!("NBF-1", { title: "t" }), /did not update the text of NBF-1/);
+  await assert.rejects(boardSource(refused.fetch).updateTicketText("NBF-1", { title: "t" }), /did not update the text of NBF-1/);
 });
 
 /**
@@ -137,7 +138,7 @@ test("A11-359: a mutation is tried again too: a comment whose connection dropped
     }
     return Response.json({ data: { issues: { nodes: [{ id: "id-1" }] } } }, { status: 200 });
   }) as typeof globalThis.fetch;
-  await boardSource(fetch).comment!("NBF-1", "hello");
+  await boardSource(fetch).comment("NBF-1", "hello");
   assert.equal(sent.filter((each) => each === "mutation").length, 2, "the mutation was sent again after it failed");
 });
 
@@ -222,7 +223,7 @@ test("HEY-272: a call that ran out of time says which phase it waited in, in its
   const lines: string[] = [];
   await withSilentServer(async (port) => {
     const fetch = ((_url: string, init: RequestInit) => request(`http://127.0.0.1:${port}`, init)) as typeof globalThis.fetch;
-    await assert.rejects(boardSource(fetch, { log: (line) => { lines.push(line); }, sleep: async () => {} }).viewer!(), /fetch failed/);
+    await assert.rejects(boardSource(fetch, { log: (line) => { lines.push(line); }, sleep: async () => {} }).viewer(), /fetch failed/);
   });
   const phases = String.raw`no answer within 0\.05 s \(connected \d+ ms, sent \d+ ms, no first byte; timer \d+ ms late\)`;
   assert.match(lines[0], new RegExp(String.raw`^Linear: query viewer: \d+ ms \(${HELD}\), sent \d+ B, no answer \(${phases}\)$`));
@@ -237,7 +238,7 @@ test("HEY-272: a call's line says how long the event loop was held while it was 
     return Response.json({ data: { issues: { nodes: [] } } }, { status: 200 });
   }) as typeof globalThis.fetch;
   await linearSource({ key: "k", fetch, log: (line) => { lines.push(line); } }).read("NBF-1");
-  const [, longest, total] = /\(loop held (\d+) ms at longest, (\d+) ms in all\)/.exec(lines[0])!;
+  const [, longest, total] = present(/\(loop held (\d+) ms at longest, (\d+) ms in all\)/.exec(lines[0]), "the loop-held timing in the call line");
   assert.ok(Number(longest) >= 150 && Number(total) >= Number(longest), lines[0]);
 });
 

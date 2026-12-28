@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { capArguments, capOf, oomCountOf, raiseCap, scopeEnd, sliceOf, stoppedWords } from "./command-cap.ts";
 import type { Capped, TellStopped } from "./command-cap.types.ts";
 import type { NextAllowed, UnitControl } from "./index.types.ts";
@@ -26,7 +27,7 @@ function manager(shown: readonly Record<string, string>[], failing?: string) {
       calls.push(commandArguments);
       if (commandArguments[0] === failing) throw new Error(`${failing} refused`);
       if (commandArguments[0] !== "show") return "";
-      const unit = left.length > 1 ? left.shift()! : left[0];
+      const unit = left.length > 1 ? present(left.shift(), "the next unit properties to show") : left[0];
       return Object.entries(unit).map(([name, value]) => `${name}=${value}\n`).join("");
     },
     pause: async (ms) => void pauses.push(ms),
@@ -83,7 +84,7 @@ test("HEY-483: a killed command whose scope does not say oom-kill is told the re
   const { words, told, calls } = await stopOf({ LoadState: "loaded", ActiveState: "inactive", Result: "success", MemoryPeak: "1", MemoryMax: "2" }, { ...PROBE, oomRise: 1 });
   assert.equal(words, "budget: probe was killed (exit code 137), and systemd does not say it was for memory (Result=success)");
   assert.deepEqual([told, calls.map(([verb]) => verb)], [[], ["show"]]);
-  assert.ok(calls[0].at(-1)!.includes("LoadState"), "LoadState is asked for");
+  assert.ok(present(calls[0].at(-1), "the last argument of the first call").includes("LoadState"), "LoadState is asked for");
 });
 
 test("HEY-483: a killed command whose scope is forgotten is told that", async () => {

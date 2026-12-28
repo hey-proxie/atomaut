@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -37,7 +38,7 @@ function world() {
   const source: TicketSource = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState,
     undoAutomaticCompletion: async (key, text) => {
       undone.push(key);
-      return tracker.undoAutomaticCompletion!(key, text);
+      return tracker.undoAutomaticCompletion(key, text);
     } };
   const made = poolFixture({ keys: ["NBF-1"] });
   const codeHost = createFakeCodeHost();
@@ -53,7 +54,7 @@ type World = ReturnType<typeof world>;
  * @param body the pull request's body
  */
 function seed(codeHost: World["codeHost"], url: string, body: string): void {
-  const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
+  const [, repository, number] = present(/github\.com\/(.+)\/pull\/(\d+)$/.exec(url), "the repository and number in the pull url");
   codeHost.seedPull(repository, Number(number), { state: "merged", findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
 }
 
@@ -223,7 +224,7 @@ test("A11-181: a merged pull request the code host cannot read, under an outcome
 test("A11-181: a code host that throws on the read is asked again on the next sweep, as one that answers null is", async () => {
   const made = world();
   let isRefusing = true;
-  const flaky = { ...made.codeHost, readMergedDescription: async (url: string) => { if (isRefusing) throw new Error("gh exploded"); return made.codeHost.readMergedDescription!(url); } };
+  const flaky = { ...made.codeHost, readMergedDescription: async (url: string) => { if (isRefusing) throw new Error("gh exploded"); return made.codeHost.readMergedDescription(url); } };
   const pool = made.restart({ source: made.source, codeHost: flaky });
   seed(made.codeHost, PR, "Closes NBF-1\n");
   finishedOn(made, { partial: DONE_OUTCOME, by: "integration" });

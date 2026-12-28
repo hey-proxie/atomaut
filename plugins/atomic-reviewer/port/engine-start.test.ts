@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
@@ -62,7 +63,7 @@ async function port({ limits, settings = { fallbackEngine: "claude" }, head = "h
     engines: { readLimits: async () => limits, file: { stateDir: stateDirectory, log: () => {} } },
     ...seams,
   }, settings);
-  const prompted = (): string => herd.calls.filter((commandArguments) => commandArguments.includes("prompt")).map((commandArguments) => commandArguments.at(-1)!).at(-1) ?? "";
+  const prompted = (): string => herd.calls.filter((commandArguments) => commandArguments.includes("prompt")).map((commandArguments) => present(commandArguments.at(-1), "the prompt text of the herdr command")).at(-1) ?? "";
   return { port: made, orders, trusted, herd, listed, stateDir: stateDirectory, clock, prompted };
 }
 
@@ -121,7 +122,7 @@ async function cutOff(settings: ReviewerSettings) {
   run.listed.set("reviewer-7", "idle");
   const reviewing = reviewingWith(async (commandArguments) => (commandArguments.includes("read") ? "■ You've hit your usage limit.\n\n› Ask Codex\n" : run.herd.run(commandArguments)));
   const looking = atomicReviewerPort(reviewing, { now: () => DURING, engines: { readLimits: async () => ({ kind: "missing" }), file: { stateDir: run.stateDir, log: () => {} } } }, settings);
-  const look = await looking.progress!({ pr: PR_URL, head: "h1" }) as EngineLook;
+  const look = await looking.progress({ pr: PR_URL, head: "h1" }) as EngineLook;
   const held = readEngines({ stateDir: run.stateDir, log: () => {} }).holds.codex;
   run.listed.clear();
   return { limited: look.limited, held, run };
@@ -154,7 +155,7 @@ test("a dialog in a Claude reviewer's pane is stuck and no key is pressed", asyn
   });
   run.listed.set("reviewer-7", "blocked");
   const looking = atomicReviewerPort(reviewing, { engines: { readLimits: async () => ({ kind: "missing" }), file: { stateDir: run.stateDir, log: () => {} } } });
-  const seen = await looking.unblock!({ pr: PR_URL, head: "h1" });
+  const seen = await looking.unblock({ pr: PR_URL, head: "h1" });
   assert.ok(seen !== null && "stuck" in seen, JSON.stringify(seen));
   assert.deepEqual(keys, []);
 });

@@ -35,9 +35,9 @@ function board({ isPlainFinished = true, ...over }: Partial<TicketSource> & Read
   };
   const tracker: TicketSource = {
     ...fake,
-    changedSince: async (since) => { reads.changedSince.push(since); refuse("changedSince"); return fake.changedSince!(since); },
-    stateTypes: async (keys) => { reads.stateTypes.push([...keys]); refuse("stateTypes"); return fake.stateTypes!(keys); },
-    texts: async (keys) => { reads.texts.push([...keys]); const answer = await fake.texts!(keys); await during.texts?.(); return answer; },
+    changedSince: async (since) => { reads.changedSince.push(since); refuse("changedSince"); return fake.changedSince(since); },
+    stateTypes: async (keys) => { reads.stateTypes.push([...keys]); refuse("stateTypes"); return fake.stateTypes(keys); },
+    texts: async (keys) => { reads.texts.push([...keys]); const answer = await fake.texts(keys); await during.texts?.(); return answer; },
     ...over,
   };
   const fixture = poolFixture({ keys: [WATCHED, PLAIN], now: () => clock.ms, source: tracker });
@@ -71,7 +71,7 @@ test("HEY-288: a changed ticket is read once, although the overlap returns it ag
   const { fake, refresh } = board();
   await refresh();
   await refresh();
-  await fake.updateTicketText!(WATCHED, { description: "Changed." });
+  await fake.updateTicketText(WATCHED, { description: "Changed." });
   const changed = await refresh();
   assert.deepEqual([changed.stateTypes, changed.texts], [[[WATCHED]], [[WATCHED]]]);
   const again = await refresh();
@@ -90,7 +90,7 @@ test("HEY-288: a change made during a read is read at the next refresh, and the 
   const { fake, refresh, during, entry } = board();
   during.texts = async () => {
     during.texts = undefined;
-    await fake.updateTicketText!(WATCHED, { description: "Changed while it was read." });
+    await fake.updateTicketText(WATCHED, { description: "Changed while it was read." });
     fake.setPriority(WATCHED, 1);
   };
   await refresh();
@@ -123,7 +123,7 @@ test("HEY-288: a failed read the query caused does not move the time forward, an
   await refresh();
   await refresh();
   const lastGood = clock.ms - 5 * MINUTE;
-  await fake.setState!(PLAIN, "In Progress");
+  await fake.setState(PLAIN, "In Progress");
   failing.stateTypes = true;
   const refreshResult = await refresh();
   assert.deepEqual(refreshResult.stateTypes, [[PLAIN]]);
@@ -135,7 +135,7 @@ test("HEY-288: a failed read the query caused does not move the time forward, an
 test("HEY-288: the 20-minute full read reads every ticket, and picks up a change the query never reported", async () => {
   const { fake, refresh, entry } = board({ changedSince: async () => [] });
   await refresh();
-  await fake.setState!(PLAIN, "In Progress");
+  await fake.setState(PLAIN, "In Progress");
   const refreshResult = await refresh(18);
   assert.deepEqual(refreshResult.stateTypes, []);
   const full = await refresh(2);

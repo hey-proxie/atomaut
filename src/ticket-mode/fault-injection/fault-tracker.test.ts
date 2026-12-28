@@ -22,7 +22,7 @@ test("with its fault on, every operation rejects as Linear's 5xx does, with the 
   const fault = { on: true };
   const calls = createCallLedger();
   const tracker = faultyTracker(seeded(), fault, calls);
-  for (const operation of [() => tracker.read("FAKE-1"), () => tracker.assigned(), () => tracker.comment!("FAKE-1", "hello")]) {
+  for (const operation of [() => tracker.read("FAKE-1"), () => tracker.assigned(), () => tracker.comment("FAKE-1", "hello")]) {
     await assert.rejects(operation(), (error: StatusError) => error.message === `Linear answered ${FAULT_STATUS}` && error.status === FAULT_STATUS && isTransient(error));
   }
   assert.equal(calls.figures().linear.failures, 3, "each refused call is counted as a failed call to Linear, as the plugin counts it");

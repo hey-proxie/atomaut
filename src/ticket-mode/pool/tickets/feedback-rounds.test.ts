@@ -15,6 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { finish, pauseQueue, recordPullStates, resumeQueue } from "../../queue/queue-transitions.ts";
@@ -34,7 +35,7 @@ test("new review feedback on a run Ready to merge starts a feedback round that r
   await watchRound(pool);
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").rounds, entry("NBF-1").review], ["running", 1, [approvedPr]]);
   assert.equal(entry("NBF-1").feedback, `New review feedback on ${approvedPr.url}, the newest from a11ign-reviewer.`);
-  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start"))!;
+  const start = present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start")), "the herdr call starting the feedback round");
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(tail[0], `New feedback reached this ticket's pull requests. Read ${directory}/brief.md and follow it.`);
   assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"]);
@@ -307,7 +308,7 @@ test("A11-82: tickets queued and planned together whose plans share a path, with
     await settled();
     await ran.pool.tick();
   });
-  const { entry, store } = ran!;
+  const { entry, store } = present(ran, "the fixture of the shared-path tickets");
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["running", "queued"], "two slots free, one shared file: the second waits");
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1: both touch src/a.ts");

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import type { PullRecordComment, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
@@ -80,7 +81,7 @@ test("HEY-327: of the 8 first items only A11-838's stays", async () => {
 /** Dismiss through the route of the board in `stateDirectory` the item whose id `act` gives. */
 function dismissAsActSays(stateDirectory: string, act: string): void {
   const id = /filing_dismiss\(id: "([^"]+)"/.exec(act)?.[1];
-  const [status] = filingsRoute({ stateDir: stateDirectory, now: () => at("23:59:00") }, { method: "POST", path: "/api/filings/dismiss", body: { id, reason: "met by later work" } })!;
+  const [status] = present(filingsRoute({ stateDir: stateDirectory, now: () => at("23:59:00") }, { method: "POST", path: "/api/filings/dismiss", body: { id, reason: "met by later work" } }), "the answer to dismissing the filing");
   assert.equal(status, 200, act);
 }
 
@@ -138,10 +139,10 @@ test("HEY-327: a failed read, an unmerged pull request and a host without readPu
   failing.host.readPullRecord = async () => { throw new Error("rate limited"); };
   assert.deepEqual(await failing.listed(), ["NBF-1"], "a read that throws");
   const older = board({ "NBF-1": ASKED });
-  older.host.readPullRecord = undefined;
+  Reflect.deleteProperty(older.host, "readPullRecord");
   assert.deepEqual(await older.listed(), ["NBF-1"], "a host of 4.3");
   const open = board({ "NBF-1": ASKED });
-  open.host.readPullRecord = async () => ({ state: "open", head: HEAD, reviews: ASKED.reviews!, inlineComments: [] }) as never;
+  open.host.readPullRecord = async () => ({ state: "open", head: HEAD, reviews: present(ASKED.reviews, "the reviews of the asked round"), inlineComments: [] }) as never;
   assert.deepEqual(await open.listed(), ["NBF-1"], "not merged");
 });
 
@@ -149,7 +150,7 @@ test("HEY-327: every merged pull request of the round has to be settled", async 
   const two = board({ "NBF-1": ASKED });
   two.host.seedPull(REPOSITORY, 8, { state: "merged", head: HEAD, record: { inlineComments: [inline(carolAsks("Rename this."))] } });
   const twoRuns = two.runLog["NBF-1"];
-  two.runLog["NBF-1"] = [...twoRuns.slice(0, -1), { at: at("19:01:00"), kind: "round-dropped", cause: "feedback", reason: ASKED.reason!, merged: [urlOf(7), urlOf(8)] }];
+  two.runLog["NBF-1"] = [...twoRuns.slice(0, -1), { at: at("19:01:00"), kind: "round-dropped", cause: "feedback", reason: present(ASKED.reason, "the reason of the asked round"), merged: [urlOf(7), urlOf(8)] }];
   assert.deepEqual(await two.listed(), ["NBF-1"]);
 });
 
@@ -157,13 +158,13 @@ test("HEY-327: a pull request of the round that could not be read as the ticket 
   const unread = board({ "NBF-1": ASKED });
   unread.host.seedPull(REPOSITORY, 8, { state: "open", head: HEAD });
   const unreadRuns = unread.runLog["NBF-1"];
-  unread.runLog["NBF-1"] = [...unreadRuns.slice(0, -1), { at: at("19:01:00"), kind: "round-dropped", cause: "feedback", reason: ASKED.reason!, merged: [urlOf(7)], unread: [urlOf(8)] }];
+  unread.runLog["NBF-1"] = [...unreadRuns.slice(0, -1), { at: at("19:01:00"), kind: "round-dropped", cause: "feedback", reason: present(ASKED.reason, "the reason of the asked round"), merged: [urlOf(7)], unread: [urlOf(8)] }];
   assert.deepEqual(await unread.listed(), ["NBF-1"]);
 });
 
 test("HEY-327: a dismissal made while the pull requests are read is kept", async () => {
   const slow = board({ "NBF-1": { ...ASKED, reviews: [] } });
-  const read = slow.host.readPullRecord!;
+  const read = slow.host.readPullRecord;
   slow.host.readPullRecord = async (url) => {
     saveMarks(slow.stateDirectory, { ...loadMarks(slow.stateDirectory), dismissed: dismissalOf({ number: 7, cause: "feedback", droppedAt: "19:00:00" }) });
     return read(url);
@@ -178,7 +179,7 @@ function board(cases: Readonly<Record<string, Case>>) {
     const [time, author] = each.feedback ?? [];
     host.seedPull(REPOSITORY, each.number, {
       state: "merged", head: HEAD,
-      feedback: time === undefined ? {} : { feedbackAt: at(time), authors: [author!] },
+      feedback: time === undefined ? {} : { feedbackAt: at(time), authors: [present(author, "the author of the seeded feedback")] },
       replies: each.replies ?? [],
       record: each.record === null ? null : { reviews: each.reviews ?? [], inlineComments: each.inline ?? [] },
     });
@@ -188,7 +189,7 @@ function board(cases: Readonly<Record<string, Case>>) {
   const context = { codeHost: host, feedbackIgnores: [REVIEWER], settings: { stateDir: stateDirectory }, store: { get: () => ({ runLog }) }, now: () => at("23:59:00") } as unknown as Parameters<typeof syncDroppedRounds>[0];
   const listed = async (): Promise<string[]> => {
     await syncDroppedRounds(context);
-    return loadSignals(stateDirectory).map(({ key }) => key!).toSorted(compareCodeUnits);
+    return loadSignals(stateDirectory).map(({ key }) => present(key, "the key of a loaded signal")).toSorted(compareCodeUnits);
   };
   return { host, stateDirectory, runLog, ctx: context, listed };
 }

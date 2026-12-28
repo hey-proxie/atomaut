@@ -1,4 +1,5 @@
 // @ts-check
+import { present } from "../../../lib/present.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
@@ -83,7 +84,7 @@ function addLabelTo(world: FakeRowsWorld, { repo: repository, number, label }: P
 
 function reviewDecisionOf(world: FakeRowsWorld, number: number) {
   if (!world.pulls.has(number)) throw new Error(`the fake holds no pull request #${number}`);
-  return world.reports.messaging.reviewDecisions.get(number) ?? world.pulls.get(number)!.reviewDecision ?? null;
+  return world.reports.messaging.reviewDecisions.get(number) ?? present(world.pulls.get(number), "the fake pull request with that number").reviewDecision ?? null;
 }
 
 /**

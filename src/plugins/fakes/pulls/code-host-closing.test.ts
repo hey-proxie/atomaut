@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow, type FakeRowPull } from "../code-host-rows.ts";
 
@@ -21,7 +22,7 @@ function seeded() {
   world.tail.closing.reopenedAt.set(1, "2026-10-02T00:00:00Z");
   world.tail.closing.parents.set(1, 99);
   world.tail.closing.mergeShas.set(10, "abc123");
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a close writes the row: its comment, its state and its time; a row the world does not hold is a refused read, and a close refused for a row throws its error", () => {
@@ -84,11 +85,11 @@ test("the closed rows on the board are one page derived from the world, or the s
 
 test("the claimed rows are the open ones carrying the label with the newest comments of the window, and the total they would make; the head of a pull request and a consumer's file", () => {
   const { world, rows } = seeded();
-  for (const body of ["a", "b", "c"]) world.rows.get(1)!.comments.push({ id: world.nextCommentId++, body, createdAt: "2026-10-01T00:00:00Z", author: "x" });
+  for (const body of ["a", "b", "c"]) present(world.rows.get(1), "the row with number 1 in the world").comments.push({ id: world.nextCommentId++, body, createdAt: "2026-10-01T00:00:00Z", author: "x" });
   const page = rows.claimedRowsWithComments({ repo: "a11ign/a11ign", label: "in-progress", count: 10, window: 2, run: refused });
   assert.deepEqual([page.total, page.rows.map((row) => [row.number, row.commentsTotal, row.comments.map((c) => c.body)])], [1, [[1, 3, ["b", "c"]]]]);
   assert.deepEqual(rows.headBranchAndForkOf({ repo: "a11ign/a11ign", number: 10, run: refused }), { branch: "agent/x-10", fork: false });
-  world.pulls.get(10)!.isCrossRepository = true;
+  present(world.pulls.get(10), "the pull request with number 10 in the world").isCrossRepository = true;
   assert.equal(rows.headBranchAndForkOf({ repo: "a11ign/a11ign", number: 10, run: refused }).fork, true);
   world.tail.closing.consumerFiles.set("a11ign/other:a.json", "{}");
   world.tail.closing.consumerFiles.set("a11ign/other:a.json@abc", "{\"v\":1}");
@@ -99,7 +100,7 @@ test("the claimed rows are the open ones carrying the label with the newest comm
 
 test("a row as `worker:state` reads it carries its comments with an id and an address; no such issue is null; the comments and the state of a row as the sweep freeze reads them", () => {
   const { world, rows } = seeded();
-  world.rows.get(1)!.comments.push({ id: 41, body: "BLOCKED", createdAt: "2026-10-01T00:00:00Z", author: "chairman" });
+  present(world.rows.get(1), "the row with number 1 in the world").comments.push({ id: 41, body: "BLOCKED", createdAt: "2026-10-01T00:00:00Z", author: "chairman" });
   const row = rows.rowWithCommentsOf({ repo: "a11ign/a11ign", number: 1, run: refused });
   assert.deepEqual([row?.state, row?.labels, row?.body, row?.comments], ["OPEN", ["in-progress", "session:a"], "Done-when: x", [{ id: "41", url: "https://github.com/a11ign/a11ign/issues/1#issuecomment-41", body: "BLOCKED", createdAt: "2026-10-01T00:00:00Z" }]]);
   assert.equal(rows.rowWithCommentsOf({ repo: "a11ign/a11ign", number: 404, run: refused }), null);

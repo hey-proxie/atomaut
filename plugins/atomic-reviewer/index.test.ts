@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { ExecResult, OnboardStepDependencies, PluginDependencies, ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
@@ -101,7 +102,7 @@ const stopped = (file: string): ExecResult => (file === "which" ? { status: null
 
 test("HEY-410: a `which` that gave no answer does not say Codex or Claude Code is not on PATH", async () => {
   const rows = await doctorChecks({ fallbackEngine: "claude" }, dependenciesOf({ exec: stopped }));
-  const row = (name: string) => rows.find((each) => each.name === name)!;
+  const row = (name: string) => present(rows.find((each) => each.name === name), "the doctor check row of the named tool");
   assert.deepEqual([row("codex").detail, row("codex").fix, row("codex").repair], ["`which codex` did not answer, so it is not known whether Codex is installed", "run `atomaut doctor` again", undefined]);
   assert.equal(row("second review engine").detail, "`which claude` did not answer, so it is not known whether Claude Code is installed");
   const answer = await onboardSteps[0].run({}, stepDependencies({ exec: stopped }));
@@ -112,6 +113,6 @@ test("HEY-410: `which codex` is asked once, so an answer that was cut is not tur
   let asked = 0;
   const cutOnce = (file: string): ExecResult => (file === "which" && ++asked === 1 ? { status: null, stdout: "", stderr: "", signal: "SIGTERM" } : { status: 1, stdout: "", stderr: "" });
   const checks = await doctorChecks({}, dependenciesOf({ exec: cutOnce }));
-  const row = checks.find((each) => each.name === "codex")!;
+  const row = present(checks.find((each) => each.name === "codex"), "the doctor check row named codex");
   assert.deepEqual([asked, row.detail], [1, "`which codex` did not answer, so it is not known whether Codex is installed"]);
 });

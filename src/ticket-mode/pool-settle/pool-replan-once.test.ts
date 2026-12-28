@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFile
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -56,10 +57,10 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
     calls += 1;
     attempt(calls, key);
     attached.push(key);
-    return tracker.attachPlan!(key, files, state);
+    return tracker.attachPlan(key, files, state);
   } };
   const keys = batch ? [KEY, OTHER] : [KEY];
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => present(tracker.ticketOf(key), "the tracker ticket of the key")), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
@@ -99,7 +100,7 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
   };
   const prompts = () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt"));
   const closed = (workspace: string) => herdr.calls.some((arguments_) => arguments_.includes("close") && arguments_.includes(workspace));
-  const entry = (key = KEY) => queue.entries.find((each) => each.ticket.key === key)!;
+  const entry = (key = KEY) => present(queue.entries.find((each) => each.ticket.key === key), "the queue entry of the ticket");
   const set = (key: string, change: EntryChange) => store.set({ ...store.get(), entries: store.get().entries.map((each) => (each.ticket.key === key ? change(each) : each)) });
   return { settings, store, pool, entry, set, writes, tick, startFresh, prompts, closed, attached, herdrRefuses, runDir: runDirectory, clock };
 }
@@ -297,10 +298,10 @@ test("A11-492: the requeue is a pure step: a live run is stopped where it was, a
   const queued = resumeQueue(enqueue(emptyQueue(2), [ticket(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set([KEY]), choice: { model: "opus", effort: "max" } } }));
   const live = markRunning(markStarting(queued, KEY, { now: 10 }), KEY, { workspace: "w1", pane: "w1:p1" });
   const withSession = { ...live, entries: live.entries.map((each) => ({ ...each, session: "s-old" })) };
-  const fresh = find(requeueFreshPlanner(withSession, KEY, { copies: ["/p/a.md"], refusal: "why", at: 900 }), KEY)!;
+  const fresh = present(find(requeueFreshPlanner(withSession, KEY, { copies: ["/p/a.md"], refusal: "why", at: 900 }), KEY), "the queue entry of the ticket");
   assert.deepEqual([fresh.phase, fresh.queuedAt, fresh.session, fresh.workspace, fresh.previousPlan, fresh.planRefused, fresh.fallbacks], ["queued", 900, undefined, undefined, ["/p/a.md"], "why", ["fresh-planner"]]);
   const ended = finish({ ...live, entries: live.entries.map((each) => ({ ...each, batch: "b0-0" })) }, KEY, { outcome: { kind: "needs-human", reason: "why" }, now: 500 });
-  const retried = find(requeueFreshPlanner(ended, KEY, { copies: [], refusal: "why", at: 900 }), KEY)!;
+  const retried = present(find(requeueFreshPlanner(ended, KEY, { copies: [], refusal: "why", at: 900 }), KEY), "the queue entry of the ticket");
   assert.deepEqual([retried.phase, retried.batch, retried.outcome, retried.fallbacks], ["queued", undefined, undefined, ["fresh-planner"]], "a batch member is planned alone");
   const spent = { ...live, entries: live.entries.map((each) => ({ ...each, fallbacks: ["fresh-planner" as const] })) };
   assert.equal(requeueFreshPlanner(spent, KEY, { copies: [], refusal: "why", at: 900 }), spent);

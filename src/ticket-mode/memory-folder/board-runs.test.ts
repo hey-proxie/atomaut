@@ -1,9 +1,11 @@
 /** HEY-487: the board the instance makes gives its runs their memory folder and holds those folders to their limits. The host's shared memory is a directory, and its sizes are stated. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { closedAfter, socketStateDirectory, until } from "../jobserver/desk.test.support.ts";
@@ -12,9 +14,10 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { startAgent } from "../pool-start/agent-pane-start.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { activateForReview } from "../review-command.ts";
+import { fakeHost, inHerdr } from "../run-scope/scope-fixture.ts";
 import { activeWithReviewing, boardDependenciesOf } from "../server/instance.ts";
 import type { ActivationSeams } from "../server/instance.types.ts";
-import type { Activation, ActivationStandIn, InstanceParts, ReviewersPlace, ReviewersRemembered } from "./board-runs.test.types.ts";
+import type { Activation, ActivationStandIn, InstanceParts, ReviewerScoping, ReviewersPlace, ReviewersRemembered, ReviewersScoped } from "./board-runs.test.types.ts";
 
 const TMPFS = 0x01_02_19_94;
 const GIB = 1024 ** 3;
@@ -32,21 +35,21 @@ function instanceOn(entryBytes: number) {
     live: { thread: null },
     board: () => ({ pool: {}, store: { get: () => emptyQueue(1) } }),
     memoryHost: {
-      place: { root, uid: process.getuid!(), filesystemType: () => TMPFS, access: () => {}, temporaryBase: "/home/a/tmp", accountTemporaryBase: "/home/a/tmp" },
+      place: { root, uid: userInfo().uid, filesystemType: () => TMPFS, access: () => {}, temporaryBase: "/home/a/tmp", accountTemporaryBase: "/home/a/tmp" },
       bytesUnder: async () => entryBytes,
     },
   };
   const made = boardDependenciesOf(...([settings, plugins, around] as unknown as InstanceParts));
   closedAfter(() => made.jobserver.close());
-  return { ...made, base: join(root, `atomaut-${process.getuid!()}`), stateDirectory };
+  return { ...made, base: join(root, `atomaut-${userInfo().uid}`), stateDirectory };
 }
 
 test("HEY-487: a run started by the instance's board gets its memory folder and the preload", async () => {
   const { boardDeps, base, stateDirectory } = instanceOn(0);
   const made = poolFixture({ privateTmpBase: temporaryDirectory("board-run-tmp-") });
   const folder = temporaryDirectory("board-run-folder-");
-  await startAgent(newPoolContext(made.store, { ...made.deps({}), memory: boardDeps.poolDeps!.memory }), { name: "writer-1", folder, dir: folder }, { env: {}, tail: [], what: "the new-ticket run" });
-  const create = made.herdr.calls.find((commandArguments) => commandArguments.includes("create"))!;
+  await startAgent(newPoolContext(made.store, { ...made.deps({}), memory: present(boardDeps.poolDeps, "the pool dependencies of the board").memory }), { name: "writer-1", folder, dir: folder }, { env: {}, tail: [], what: "the new-ticket run" });
+  const create = present(made.herdr.calls.find((commandArguments) => commandArguments.includes("create")), "the herdr call that creates the run");
   assert.ok(create.includes(`ATOMAUT_MEMORY_FOLDER=${join(base, "run-t-writer-1")}`), create.join(" "));
   assert.ok(create.some((argument) => argument.startsWith("NODE_OPTIONS=") && argument.includes(`--require=${join(stateDirectory, "preloads", "memory-folder-")}`)), create.join(" "));
   assert.ok(existsSync(join(base, "run-t-writer-1")));
@@ -74,10 +77,10 @@ async function reviewersPlace(activation: Activation) {
       given.push(deps.reviewing.board().memoryFolders);
       return { codeHost: () => null, reviewer: () => null };
     }) satisfies ActivationStandIn,
-    memoryHost: { place: { root, uid: process.getuid!(), filesystemType: () => TMPFS, access: () => {}, temporaryBase: "/home/a/tmp", accountTemporaryBase: "/home/a/tmp" } },
+    memoryHost: { place: { root, uid: userInfo().uid, filesystemType: () => TMPFS, access: () => {}, temporaryBase: "/home/a/tmp", accountTemporaryBase: "/home/a/tmp" } },
   } as unknown as ActivationSeams;
   await activation({ stateDir: stateDirectory, clones: {}, herdrSession: "s", providers: {}, pick: {} } as never, seams);
-  return { place: given[0], base: join(root, `atomaut-${process.getuid!()}`), stateDirectory };
+  return { place: given[0], base: join(root, `atomaut-${userInfo().uid}`), stateDirectory };
 }
 
 test("HEY-487: a host whose memory cannot be used is said by the board once, not also as its reviewers are set up", async () => {
@@ -114,5 +117,25 @@ for (const [name, activation] of ACTIVATIONS) {
     const { place, base, stateDirectory } = await reviewersPlace(activation);
     assert.equal(place?.base, base);
     assert.ok(place?.preload.startsWith(join(stateDirectory, "preloads", "memory-folder-")), place?.preload);
+  });
+}
+
+for (const [name, activation] of ACTIVATIONS) {
+  test(`HEY-553: ${name} reviewers are given what puts their pane in its scope`, async () => {
+    const shell = 4000;
+    const host = fakeHost({ [shell]: inHerdr() });
+    const given: ReviewerScoping[] = [];
+    const seams = {
+      activate: (async (_providers, _catalog, { deps }) => {
+        given.push((deps.reviewing.board() as ReviewersScoped).scopePane);
+        return { codeHost: () => null, reviewer: () => null };
+      }) satisfies ActivationStandIn,
+      memoryHost: { place: { root: "/nowhere/shm" } },
+      runScopes: host.seams,
+      herdrCall: async () => JSON.stringify({ result: { process_info: { shell_pid: shell } } }),
+    } as unknown as ActivationSeams;
+    await activation({ stateDir: socketStateDirectory(), clones: {}, herdrSession: "s", providers: {}, pick: {} } as never, seams);
+    await given[0]?.("reviewer-7", "w7:p1");
+    assert.match(host.processes[shell]!.cgroup, /\/agent-org-run-reviewer_7-\d+\.scope$/);
   });
 }

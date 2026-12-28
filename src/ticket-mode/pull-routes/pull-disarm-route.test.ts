@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
@@ -43,8 +44,8 @@ function board({ record = QUEUED, pull = {}, entries = [], holds }: World = {}) 
   const stateDirectory = temporaryDirectory("disarm-");
   if (holds !== undefined) writeHolds(stateDirectory, holds);
   const dependencies: PullDisarmDependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: stateDirectory, queue: () => ({ entries }) as unknown as Queue };
-  const disarm = async (body: Record<string, unknown> = DISARM) => (await pullDisarmRoute(dependencies, { method: "POST", path: ROUTE, body }))!;
-  const disarmWith = async (over: Partial<PullDisarmDependencies>, body: Record<string, unknown>) => (await pullDisarmRoute({ ...dependencies, ...over }, { method: "POST", path: ROUTE, body }))!;
+  const disarm = async (body: Record<string, unknown> = DISARM) => present(await pullDisarmRoute(dependencies, { method: "POST", path: ROUTE, body }), "the answer to the disarm request");
+  const disarmWith = async (over: Partial<PullDisarmDependencies>, body: Record<string, unknown>) => present(await pullDisarmRoute({ ...dependencies, ...over }, { method: "POST", path: ROUTE, body }), "the answer to the overridden disarm request");
   const held = async (): Promise<string> => {
     const ticket = await tracker.read("A11-1");
     return ticket?.description ?? "";
@@ -56,7 +57,7 @@ const errorOf = ([status, answer]: [number, unknown]): [number, string] => [stat
 
 test("HEY-368: a queued pull request is recorded as held, then held on the code host, and the answer says its place and checks before", async () => {
   const { host, stateDir, disarm } = board();
-  const original = host.holdFromQueue!;
+  const original = host.holdFromQueue;
   let atCall: Holds = {};
   host.holdFromQueue = async (url, on) => { atCall = readHolds(stateDir); return original(url, on); };
   assert.deepEqual(await disarm({ ...DISARM, who: "Dan" }), [200, { url: URL, head: HEAD, queued: true, armed: true, place: 3, checks: CHECKS, why: null, approved: null }]);
@@ -67,7 +68,7 @@ test("HEY-368: a queued pull request is recorded as held, then held on the code 
 
 test("HEY-368: a run's pull request is taken out with why, which is recorded in the run's Decisions after the dequeue", async () => {
   const { host, disarm, held } = board({ entries: [RUN] });
-  const original = host.holdFromQueue!;
+  const original = host.holdFromQueue;
   let atCall = "";
   host.holdFromQueue = async (url, on) => { atCall = await held(); return original(url, on); };
   const [status, answer] = await disarm({ ...DISARM, why: "to push a correction" });
@@ -166,10 +167,10 @@ testEach("HEY-368 refusal: a host that does not take the hold is a 502 with its 
 
 test("HEY-368 refusal: one that merged while being taken out is said to have merged, its record dropped and the label lifted", async () => {
   const { host, stateDir, disarm, held } = board({ entries: [RUN] });
-  const original = host.holdFromQueue!;
+  const original = host.holdFromQueue;
   host.holdFromQueue = async (url, on) => {
     const done = await original(url, on);
-    host.pullAt(url)!.state = "merged";
+    present(host.pullAt(url), "the pull request at the url").state = "merged";
     return done;
   };
   assert.deepEqual(await disarm({ ...DISARM, why: "x" }), [409, { error: "refused: a11ign/lab#7 merged before it could be taken out of the merge queue" }]);
@@ -199,7 +200,7 @@ testEach<Coverage>("HEY-468: disarm says whether an approval covers the head", [
 
 test("HEY-468: the hold is on the host before the equal-patch read is made", async () => {
   const { host, disarm } = board({ record: { ...QUEUED, reviews: [approvalAt(EARLIER)] }, pull: carried("p2") });
-  const original = host.readEqualPatchApproval!;
+  const original = host.readEqualPatchApproval;
   let atRead: unknown[] = [];
   host.readEqualPatchApproval = async (...arguments_) => { atRead = [...host.queues.holds]; return original(...arguments_); };
   await disarm();

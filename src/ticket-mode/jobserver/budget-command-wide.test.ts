@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { heldJobs } from "../../break-check/share.ts";
+import { present } from "../../lib/present.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { CORES_ENV, JOBS_ENV, SHARE_ENV } from "./budget-arguments.ts";
 import { command, GB } from "./budget-command.test.support.ts";
@@ -17,19 +18,19 @@ async function ranOn(flags: readonly string[], running: readonly string[], over:
   return { ...made, code, started: made.ran[0] as Run | undefined };
 }
 
-const quotaOf = (started: Run | undefined): string[] => started!.argv.filter((argument) => argument.startsWith("CPU"));
+const quotaOf = (started: Run | undefined): string[] => present(started, "the run the command started").argv.filter((argument) => argument.startsWith("CPU"));
 
 test("HEY-528: a test run on 1 free core starts all its workers, with a quota of one core each and its memory", async () => {
   const { started, err } = await ranOn([], ["pnpm", "test"]);
   assert.deepEqual(quotaOf(started), ["CPUQuota=800%", "CPUWeight=25"]);
-  assert.deepEqual([started!.env[JOBS_ENV], started!.env.PYTHON_CPU_COUNT, started!.env[SHARE_ENV]], ["8", "8", undefined]);
+  assert.deepEqual([present(started, "the run the command started").env[JOBS_ENV], present(started, "the run the command started").env.PYTHON_CPU_COUNT, present(started, "the run the command started").env[SHARE_ENV]], ["8", "8", undefined]);
   assert.equal(err[0], "budget: 1 core now of 8, 4.0 GB for suite (no --memory named: may use 8.0 GB, stopped past 12.0 GB; what it does not use goes back) (starts 8 jobs; the board gives it more cores as they come free)");
 });
 
 test("HEY-528: MemoryMax comes from all the workers, not the cores", async () => {
   const { started } = await ranOn(["--jobs=6", "--min-jobs=1", "--memory=6G"], ["pnpm", "test"]);
-  assert.ok(started!.argv.includes(`MemoryMax=${9 * GB}`), started!.argv.join(" "));
-  assert.equal(started!.env[JOBS_ENV], "6");
+  assert.ok(present(started, "the run the command started").argv.includes(`MemoryMax=${9 * GB}`), present(started, "the run the command started").argv.join(" "));
+  assert.equal(present(started, "the run the command started").env[JOBS_ENV], "6");
 });
 
 test("HEY-528: a named total with no --jobs is booked and capped whole, and no worker count lowers it", async () => {
@@ -42,7 +43,7 @@ test("HEY-528: a named total with no --jobs is booked and capped whole, and no w
 
 test("HEY-528: a wide run is told the cores it holds beside its workers, which break-check shares out", async () => {
   const { started } = await ranOn([], ["pnpm", "test"]);
-  assert.deepEqual([started!.env[CORES_ENV], heldJobs(started!.env)], ["1", 1]);
+  assert.deepEqual([present(started, "the run the command started").env[CORES_ENV], heldJobs(present(started, "the run the command started").env)], ["1", 1]);
 });
 
 test("HEY-528: --wide starts a script's suite wide", async () => {
@@ -53,13 +54,13 @@ test("HEY-528: --wide starts a script's suite wide", async () => {
 test("HEY-528: another command, an elastic or one-process one, one that asks for all its jobs or none, and a break check, do not start wide", async () => {
   for (const [flags, running] of [[[], ["make"]], [["--elastic"], ["pnpm", "test"]], [["--single"], ["pnpm", "test"]], [["--jobs=1", "--min-jobs=1"], ["pnpm", "test"]], [[], ["atomaut", "break-check"]]] as const) {
     const { started } = await ranOn(flags, running);
-    assert.deepEqual([started!.env[JOBS_ENV], started!.env[CORES_ENV]], ["1", undefined], `${flags.join(" ")} ${running.join(" ")}`);
+    assert.deepEqual([present(started, "the run the command started").env[JOBS_ENV], present(started, "the run the command started").env[CORES_ENV]], ["1", undefined], `${flags.join(" ")} ${running.join(" ")}`);
   }
 });
 
 test("HEY-528: a run with no scope does not start wide", async () => {
   const { started } = await ranOn([], ["pnpm", "test"], { env: { [RUN_UNIT_ENV]: "" } });
-  assert.equal(started!.env[JOBS_ENV], "1");
+  assert.equal(present(started, "the run the command started").env[JOBS_ENV], "1");
 });
 
 test("HEY-528: --wide with --single or --elastic, and acquire --wide, are usage errors", async () => {

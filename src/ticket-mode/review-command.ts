@@ -16,6 +16,7 @@ import type { HeldGiven, OnDemandGiven, PostedReviewGiven, ReviewAnswer, ReviewC
 import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";
 import type { ReviewerMemory } from "./reviewer-port/reviewer-memory-file.types.ts";
 import { gateReviewJudge, isReviewPostedAt, readReviewerMemory, reviewerMemoryPath, reviewWordAt, startedWords, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
+import { paneScoper } from "./run-scope/cap-pane.ts";
 import type { ActivationSeams } from "./server/instance.types.ts";
 import { readTicketSettings } from "./settings/host-file-reading.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
@@ -57,10 +58,13 @@ async function reviewFromSettings({ url, head }: ReviewCommandArguments): Promis
  * @param seams what activates the plugins and what the memory place is read through, both the machine's unless a test gives others
  * @param seams.activate activates the plugins
  * @param seams.memoryHost what the memory place is read through
+ * @param seams.runScopes what a reviewer's pane is scoped through
+ * @param seams.herdrCall how herdr is asked for that pane's shell
  */
-export async function activateForReview(settings: TicketSettings, memory: ReviewerMemory, { activate = activatePlugins, memoryHost }: ActivationSeams = {}) {
+export async function activateForReview(settings: TicketSettings, memory: ReviewerMemory, { activate = activatePlugins, memoryHost, runScopes, herdrCall }: ActivationSeams = {}) {
   const memoryFolders = memoryPlaceOf({ stateDir: settings.stateDir, say: (line) => process.stderr.write(`${line}\n`), seams: memoryHost?.place });
-  const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, tmpBase: privateBase(), memoryFolders });
+  const scopePane = paneScoper({ herdrSession: settings.herdrSession, runScopes, herdrCall });
+  const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, scopePane, tmpBase: privateBase(), memoryFolders });
   const active = await activate(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), blocks: ["codeHost", "reviewer"] });
   activated(active);
   return active;

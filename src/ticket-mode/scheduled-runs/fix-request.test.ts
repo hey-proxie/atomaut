@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -38,7 +39,7 @@ function board({ fixRedMain }: FixRequestBoardSetup) {
   });
   const red = (workflow: RedWorkflow) => saveScheduledRuns(scheduledRunsPath(stateDirectory), { [REPOSITORY]: { listedAt: 1, workflows: { [TREE]: workflow } } });
   const file = () => {
-    const writer = store.get().writers!.at(-1)!;
+    const writer = present(present(store.get().writers, "the writers list of the store").at(-1), "the last writer in the store");
     store.set(writerEnded(store.get(), writer.id, { ended: { tickets: [{ key: "HEY-600", url: "https://linear.app/x/HEY-600", inPick: true }] }, now: 1 }));
   };
   const asked = () => (store.get().writers ?? []).map(({ request }) => request);

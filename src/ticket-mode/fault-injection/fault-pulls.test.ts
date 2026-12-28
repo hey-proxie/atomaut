@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { runCodeHostConformance } from "../../plugins/conformance/code-host.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -21,9 +22,20 @@ function world() {
  * @param key the ticket's key
  */
 const linked = async (tracker: ReturnType<typeof createFakeTracker>, key: string) => {
-  const states = await tracker.pullStates!([key]);
+  const states = await tracker.pullStates([key]);
   return states.get(key);
 };
+
+/**
+ * Asks the fake code host to rerun the cancelled required check of one pull request, as the board does.
+ * @param host the fake code host that holds the pull request
+ * @param url the pull request's url
+ */
+async function rerunCancelled(host: ReturnType<typeof createFakeCodeHost>, url: string): Promise<void> {
+  const pullRequest = present(host.pullAt(url), "the pull request at the url");
+  const cancelledChecks = present(pullRequest.feedback.cancelledRequired, "the cancelled required checks of the url pull");
+  await host.rerunRuns([present(cancelledChecks[0].detailsUrl, "the details link of the url's cancelled check")]);
+}
 
 test("the code host a scenario seeds with a cancelled check and a removal from the merge queue is the fake that passes the code host contract suite, reading back what was seeded", async () => {
   const { host, pulls } = world();
@@ -31,7 +43,8 @@ test("the code host a scenario seeds with a cancelled check and a removal from t
   const ejected = pulls.open("FIX-2", NOW);
   pulls.cancelCheck(cancelled, "always");
   pulls.eject(ejected, { reason: "failed_checks", actor: QUEUE_ACTOR }, NOW);
-  const job = host.pullAt(cancelled)!.feedback.cancelledRequired![0].detailsUrl!;
+  const pullRequest = present(host.pullAt(cancelled), "the pull request with the cancelled check");
+  const job = present(present(pullRequest.feedback.cancelledRequired, "the cancelled required checks of the cancelled pull")[0].detailsUrl, "the details link of the cancelled check");
   const probe = { pull: ejected, repository: FIXTURE_REPOSITORY, missing: fakePullUrl(FIXTURE_REPOSITORY, 404), self: "fixture-worker", queueFailure: { groupCommit: groupCommitOf(2), job: "install" } };
   const { passed } = await runCodeHostConformance(host, probe);
   assert.ok(passed.includes("readQueueFailure answers null for what it cannot read, and reads the failing job behind a removal"), "the removal's failing run is read as the contract says");
@@ -49,10 +62,10 @@ test("GitHub merges an approved, armed pull request once the board's rerun of it
   pulls.cancelCheck(once, "once");
   pulls.cancelCheck(always, "always");
   pulls.step();
-  assert.deepEqual([host.pullAt(once)!.state, host.pullAt(always)!.state], ["open", "open"], "nothing moves until the board asks");
-  for (const url of [once, always]) await host.rerunRuns!([host.pullAt(url)!.feedback.cancelledRequired![0].detailsUrl!]);
+  assert.deepEqual([present(host.pullAt(once), "the pull request whose check cancels once").state, present(host.pullAt(always), "the pull request whose check always cancels").state], ["open", "open"], "nothing moves until the board asks");
+  for (const url of [once, always]) await rerunCancelled(host, url);
   pulls.step();
-  assert.deepEqual([host.pullAt(once)!.state, host.pullAt(always)!.state], ["merged", "open"]);
+  assert.deepEqual([present(host.pullAt(once), "the pull request whose check cancels once").state, present(host.pullAt(always), "the pull request whose check always cancels").state], ["merged", "open"]);
   assert.deepEqual(await linked(tracker, "FIX-1"), { [once]: "merged" });
   assert.deepEqual(await linked(tracker, "FIX-2"), { [always]: "open" });
   assert.equal(pulls.allMerged(), false);
@@ -63,9 +76,9 @@ test("a pull request removed from the merge queue is back in it, and merges, onl
   const url = pulls.open("FIX-1", NOW);
   pulls.eject(url, { reason: "manual", actor: "fixture-maintainer" }, NOW);
   pulls.step();
-  assert.equal(host.pullAt(url)!.state, "open");
-  await host.requestStackMerge!({ repo: FIXTURE_REPOSITORY, number: 1 });
+  assert.equal(present(host.pullAt(url), "the pull request at the url").state, "open");
+  await host.requestStackMerge({ repo: FIXTURE_REPOSITORY, number: 1 });
   pulls.step();
-  assert.equal(host.pullAt(url)!.state, "merged");
+  assert.equal(present(host.pullAt(url), "the pull request at the url").state, "merged");
   assert.ok(pulls.allMerged());
 });

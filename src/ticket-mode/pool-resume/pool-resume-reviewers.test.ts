@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -81,7 +82,7 @@ test("HEY-141: a restart pass starts the gone reviewer again, counted as a resta
 
 test("HEY-141: a restart starts again the re-review of a block it took, with the re-review's brief, while a person's restart still leaves the block alone", async () => {
   const run = await board();
-  run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
+  present(run.host.pullAt(run.url), "the pull request of the run").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
   run.ctx.reviewerRereviewed.add(`${run.url}@${HEAD}`);
   const answered = { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "fixed in the description" }], body: [{ kind: "added" as const, text: "the description now says it" }] };
   run.ctx.reviewerMemory.looks.set(`${run.url}@${HEAD}`, { at: 2000, body: "", rereview: answered });
@@ -114,7 +115,7 @@ test("HEY-141: a reviewer only the memory file knows of, one `ticket:review` sta
 test("HEY-145: a re-review the board starts again after a restart counts its own attempts, not those of the reviewer the restart took", async () => {
   const run = await board();
   const key = `${run.url}@${HEAD}`;
-  run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
+  present(run.host.pullAt(run.url), "the pull request of the run").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
   run.ctx.reviewerRereviewed.add(key);
   run.ctx.reviewerMemory.looks.set(key, { at: 2000, body: "", rereview: { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "answered" }] } });
   run.ctx.reviewerReposts.set(key, { attempts: 2, reason: "no verdict", since: 2000 });
@@ -138,7 +139,7 @@ test("HEY-145: a re-review the board restarts when the host has no room keeps it
   let free = 0.5;
   const run = await board({ hostView: () => hostWith(free) });
   const key = `${run.url}@${HEAD}`;
-  run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
+  present(run.host.pullAt(run.url), "the pull request of the run").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
   run.ctx.reviewerRereviewed.add(key);
   run.ctx.reviewerMemory.looks.set(key, { at: 2000, body: "", rereview: { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "answered" }] } });
   run.ctx.reviewerReposts.set(key, { attempts: 2, reason: "no verdict", since: 2000 });
@@ -158,7 +159,7 @@ const EARLIER_BLOCK = { author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", comm
 test("HEY-250: a restart that takes the re-review of a rebased head starts it again as a re-review, with what had answered the block, and keeps its look", async () => {
   const run = await board();
   const key = `${run.url}@${HEAD}`;
-  run.host.pullAt(run.url)!.reviews = [EARLIER_BLOCK];
+  present(run.host.pullAt(run.url), "the pull request of the run").reviews = [EARLIER_BLOCK];
   run.ctx.reviewerRereviewed.add(key);
   const answered = { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "fixed in the description" }] };
   run.ctx.reviewerMemory.looks.set(key, { at: 2000, body: "", rereview: answered });
@@ -172,7 +173,7 @@ test("HEY-250: a restart that takes the re-review of a rebased head starts it ag
 test("HEY-250: a restart does not take a reviewer whose refusal over an earlier block still waits to be recorded as lost", async () => {
   const run = await board();
   const ref = { pr: run.url, head: HEAD };
-  run.host.pullAt(run.url)!.reviews = [EARLIER_BLOCK];
+  present(run.host.pullAt(run.url), "the pull request of the run").reviews = [EARLIER_BLOCK];
   run.ctx.reviewerMemory.looks.set(`${run.url}@${HEAD}`, { at: 2000, body: "" });
   await run.reviewer.start(ref);
   const file = join(temporaryDirectory("restart-refused-"), "refused-verdict.md");

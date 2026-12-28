@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -126,16 +127,16 @@ async function disposableBoard(routes: Routes) {
 
 test("A11-507: unlink goes MCP to HTTP to the board's route to the tracker: the removal is recorded in key's Decisions, and the blocker is gone", async () => {
   const tracker = createFakeTracker([fakeTicket("A11-457", { team: "A11" }), fakeTicket("A11-425", { team: "A11" })]);
-  await tracker.link!("A11-425", "A11-457", "blocks");
+  await tracker.link("A11-425", "A11-457", "blocks");
   const dependencies = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
   const routes: Routes = { "POST /api/tracker/A11-425/unlink": async (body) => (await mcpRoutes(dependencies, { method: "POST", path: "/api/tracker/A11-425/unlink", body })) ?? [404, { error: "no route" }] };
   const arguments_ = { key: "A11-425", other: "A11-457", kind: "blocks", reason: "A11-425 was canceled", confirm: true };
   const [first, second] = await whileServed(routes, async (port) => {
-    const tool = boardTools(boardClientOf(port, KEY)).find(({ name }) => name === "unlink")!;
+    const tool = present(boardTools(boardClientOf(port, KEY)).find(({ name }) => name === "unlink"), "the unlink tool");
     return [await tool.call(arguments_), await tool.call(arguments_)];
   });
   assert.deepEqual(first, { text: "removed: A11-425 blocks A11-457; recorded the decision" });
-  const blockers = await tracker.blockers!(["A11-457"]);
+  const blockers = await tracker.blockers(["A11-457"]);
   assert.deepEqual(blockers.get("A11-457"), []);
   assert.match(tracker.ticketOf("A11-425")?.description ?? "", /\* \*\*Decision:\*\* Unlinked: A11-425 blocks A11-457: A11-425 was canceled\n$/);
   assert.deepEqual(second, { text: "no relation: A11-425 blocks A11-457 was not in the tracker, so nothing was removed; recorded the decision" });

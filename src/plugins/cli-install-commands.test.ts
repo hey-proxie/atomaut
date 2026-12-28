@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { planContextOf } from "./cli.ts";
 import { HOST, MESSAGING, projectOf, RUN, type Scratch, scratch, settingsOf } from "./cli-fixture.ts";
 import { pluginHealth } from "./health.ts";
@@ -71,7 +72,7 @@ test("HEY-255: telegram's printed command over voice writes both paths with `~` 
   const project = scratch(projectOf({ provider: "voice", ...core }));
   const host = scratch(HOST, project.hostPath);
   const entries = await entriesOf(host, project);
-  const telegram = entries.find(({ name }) => name === "telegram")!;
+  const telegram = present(entries.find(({ name }) => name === "telegram"), "the telegram entry of the install commands");
   const result = await host.run(...shellWords(telegram.installCommand).slice(2));
   assert.equal(result.status, 0, result.err);
   assert.deepEqual(JSON.parse(project.text()).messaging, { provider: "telegram", enabled: true, ...core, tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman.json" });

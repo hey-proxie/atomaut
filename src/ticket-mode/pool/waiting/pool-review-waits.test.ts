@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
 import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
@@ -122,7 +123,7 @@ test("HEY-495: a push starts the count of moves over", async () => {
 test("HEY-495: a reply by the worker's account starts the count of moves over, and one reply does so once", async () => {
   const run = await movedThreeTimes();
   const author = await run.host.readOwnLogin();
-  run.pull.replies = [{ author: author!, at: T0 + 65 * MIN, url: `${run.url}#comment-1`, text: "answered" }];
+  run.pull.replies = [{ author: present(author, "the login of the worker's own account"), at: T0 + 65 * MIN, url: `${run.url}#comment-1`, text: "answered" }];
   await run.declare(230);
   assert.deepEqual([run.run().phase, run.run().reviewWaits?.[run.url]?.moves], ["running", 0]);
   assert.ok((run.run().reviewWaits?.[run.url]?.since ?? 0) > T0 + 65 * MIN, "the count starts after the reply that restarted it");

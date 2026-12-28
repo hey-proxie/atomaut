@@ -6,6 +6,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { askRefusal } from "../../merge-holds/person.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
@@ -39,7 +40,7 @@ async function firstRun() {
     made.status.set(NAME, "idle");
     await pass();
   };
-  const answer = (result: string) => sessionAnswerRoute({ stateDir: made.settings.stateDir, now: () => clock, queue: made.store.get }, { method: "POST", path: "/api/session-asks/NBF-1/answer", body: { ask: ASK, result } })!;
+  const answer = (result: string) => present(sessionAnswerRoute({ stateDir: made.settings.stateDir, now: () => clock, queue: made.store.get }, { method: "POST", path: "/api/session-asks/NBF-1/answer", body: { ask: ASK, result } }), "the response to answering the session ask");
   return { ...made, pool, host, url, write, pass, answer, holds: () => host.queues.holds.splice(0) };
 }
 
@@ -68,7 +69,7 @@ test("HEY-404: on a board with no reviewer too, a push after the answer lets the
   assert.equal(run.answer("the same output")[0], 200);
   await run.pool.startGreenReviewers();
   assert.deepEqual(run.holds(), [{ url: run.url, on: true }], "held, and the answer alone lifts nothing");
-  run.host.pullAt(run.url)!.head = "h2";
+  present(run.host.pullAt(run.url), "the pull request at the run's url").head = "h2";
   await run.pool.startGreenReviewers();
   await flush();
   assert.deepEqual(run.holds(), [{ url: run.url, on: false }]);

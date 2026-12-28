@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MONITORING_DIR } from "../../monitoring/journal.ts";
 import { syncFailureAlerts } from "../failure-alerts/sweep.ts";
@@ -33,7 +34,7 @@ function machine(over: Partial<UnitsDownSeams> = {}) {
       state.asked.push(arguments_);
       if (state.systemdBroken) return { status: 1, stdout: "", stderr: "Failed to connect to bus" };
       const known = arguments_.slice(arguments_.indexOf("--") + 1).filter((name) => state.shown.has(name));
-      const blocks = known.map((name) => `Id=${name}\nLoadState=${state.shown.get(name)![0]}\nActiveState=${state.shown.get(name)![1]}`);
+      const blocks = known.map((name) => `Id=${name}\nLoadState=${present(state.shown.get(name), "the load and active states of the unit")[0]}\nActiveState=${present(state.shown.get(name), "the load and active states of the unit")[1]}`);
       return { status: 0, stdout: blocks.join("\n\n"), stderr: "" };
     },
     journal: async () => "", read: () => null, portHost: { listeners: () => [], process: () => null },

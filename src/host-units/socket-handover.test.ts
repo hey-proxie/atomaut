@@ -121,7 +121,8 @@ function changed(commandArguments: string[], { units, changes, failing }: Manage
 }
 
 function apply([verb, ...rest]: string[], units: ManagedUnits): void {
-  const unit = rest.at(-1)!;
+  const unit = rest.at(-1);
+  if (unit === undefined) return;
   if (verb === "enable") units.enabled.add(unit);
   else if (verb === "stop") units.active.delete(unit);
   if (verb === "start" || verb === "restart" || rest[0] === "--now") begin(unit, units);

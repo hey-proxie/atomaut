@@ -118,7 +118,7 @@ test("the Linear source reads updatedAt with a ticket and texts in one request",
     k1: { nodes: [] },
     k2: { nodes: [{ description: null, updatedAt: "2026-10-21T10:00:00.000Z", priority: 0 }] },
   } }]);
-  const texts = await linearSource({ key: "k", fetch }).texts!(["NBF-1", "NBF-9999", "VE-2"]);
+  const texts = await linearSource({ key: "k", fetch }).texts(["NBF-1", "NBF-9999", "VE-2"]);
   assert.deepEqual([...texts], [["NBF-1", { description: "Plan this.", updatedAt: "2026-10-21T09:30:00.000Z", priority: 1 }], ["VE-2", { description: "", updatedAt: "2026-10-21T10:00:00.000Z", priority: 0 }]]);
   assert.equal(requests.length, 1, "one request for every key");
   assert.match(JSON.parse(String(requests[0].init.body)).query, /description updatedAt priority/);
@@ -133,7 +133,7 @@ const changedPage = (keys: string[], endCursor: string | null) => ({ data: { iss
 
 test("HEY-288: changedSince() asks for the tickets updated at or after the time, archived ones included, and follows its pages to the end", async () => {
   const { fetch, requests } = linear([changedPage(["HEY-1"], "c1"), changedPage(["HEY-2"], null)]);
-  const changed = await linearSource({ key: "k", fetch }).changedSince!(Date.parse("2026-12-23T16:00:00.000Z"));
+  const changed = await linearSource({ key: "k", fetch }).changedSince(Date.parse("2026-12-23T16:00:00.000Z"));
   assert.deepEqual(changed, [{ key: "HEY-1", updatedAt: "2026-12-23T16:14:25.062Z" }, { key: "HEY-2", updatedAt: "2026-12-23T16:14:25.062Z" }]);
   const [first, second] = requests.map(({ init }) => JSON.parse(String(init.body)) as SentQuery);
   assert.match(first.query, /\$since: DateTimeOrDuration!.*includeArchived: true, filter: \{ updatedAt: \{ gte: \$since \} \}/);
@@ -142,7 +142,7 @@ test("HEY-288: changedSince() asks for the tickets updated at or after the time,
 
 test("HEY-288: changedSince() fails as a whole when a later page does", async () => {
   const { fetch } = linear([changedPage(["HEY-1"], "c1"), { errors: [{ message: "page two refused" }] }]);
-  await assert.rejects(linearSource({ key: "k", fetch }).changedSince!(0), /page two refused/);
+  await assert.rejects(linearSource({ key: "k", fetch }).changedSince(0), /page two refused/);
 });
 
 /**
@@ -195,18 +195,18 @@ async function assertListsWholeScope(pick: PickScope, { filter, variables }: Sco
 
 test("people() counts each page as it arrives, so a page it cannot count ends the read before the next is asked for", async () => {
   const { fetch, requests } = linear([{ data: { issues: { nodes: [{}], pageInfo: { hasNextPage: true, endCursor: "c1" } } } }]);
-  await assert.rejects(linearSource({ key: "k", fetch }).people!(), TypeError);
+  await assert.rejects(linearSource({ key: "k", fetch }).people(), TypeError);
   assert.equal(requests.length, 1);
 });
 
 test("A11-108: me() names the key's person by id and name, or by email when Linear has no name", async () => {
-  assert.deepEqual(await linearSource({ key: "k", fetch: linear([{ data: { viewer: { id: "u-1", name: "Dan Beck", email: "dan@example.com" } } }]).fetch }).me!(), { id: "u-1", name: "Dan Beck" });
-  assert.deepEqual(await linearSource({ key: "k", fetch: linear([{ data: { viewer: { id: "u-1", name: "", email: "dan@example.com" } } }]).fetch }).me!(), { id: "u-1", name: "dan@example.com" });
+  assert.deepEqual(await linearSource({ key: "k", fetch: linear([{ data: { viewer: { id: "u-1", name: "Dan Beck", email: "dan@example.com" } } }]).fetch }).me(), { id: "u-1", name: "Dan Beck" });
+  assert.deepEqual(await linearSource({ key: "k", fetch: linear([{ data: { viewer: { id: "u-1", name: "", email: "dan@example.com" } } }]).fetch }).me(), { id: "u-1", name: "dan@example.com" });
 });
 
 test("A11-69: viewer() names the key's person by name, or by email when Linear has no name", async () => {
-  assert.equal(await linearSource({ key: "k", fetch: linear([{ data: { viewer: { name: "Dan Beck", email: "dan@example.com" } } }]).fetch }).viewer!(), "Dan Beck");
-  assert.equal(await linearSource({ key: "k", fetch: linear([{ data: { viewer: { name: "", email: "dan@example.com" } } }]).fetch }).viewer!(), "dan@example.com");
+  assert.equal(await linearSource({ key: "k", fetch: linear([{ data: { viewer: { name: "Dan Beck", email: "dan@example.com" } } }]).fetch }).viewer(), "Dan Beck");
+  assert.equal(await linearSource({ key: "k", fetch: linear([{ data: { viewer: { name: "", email: "dan@example.com" } } }]).fetch }).viewer(), "dan@example.com");
 });
 
 test("scopedQuery: a person's id is a variable and never in the text; Unassigned asks for tickets with no assignee; Anyone asks for every open ticket", () => {
@@ -226,7 +226,7 @@ test("A11-559: labelled() asks for the label as a variable and for the backlog a
     { data: { issues: { nodes: [node("NBF-1", { createdAt: "2026-12-01T09:00:00.000Z", labels: { nodes: [{ name: "Ticket mode", parent: null }] } })], pageInfo: { hasNextPage: true, endCursor: "c1" } } } },
     { data: { issues: { nodes: [node("NBF-2")], pageInfo: { hasNextPage: false, endCursor: null } } } },
   ]);
-  const found = await linearSource({ key: "k", fetch }).labelled!("Ticket mode");
+  const found = await linearSource({ key: "k", fetch }).labelled("Ticket mode");
   assert.deepEqual(found.map((ticket) => [ticket.key, ticket.createdAt, ticket.labels?.map((label) => label.name)]), [["NBF-1", "2026-12-01T09:00:00.000Z", ["Ticket mode"]], ["NBF-2", undefined, []]], "createdAt is mapped when Linear gives it");
   const first = queried(requests);
   assert.deepEqual(first.variables, { after: null, label: "Ticket mode" }, "the label is a variable");
@@ -248,9 +248,9 @@ test("scoped() reads one page of a scope with the cursor of the next, and the la
     { data: { issues: { nodes: [node("NBF-2")], pageInfo: { hasNextPage: false, endCursor: null } } } },
   ]);
   const source = linearSource({ key: "k", fetch });
-  const first = await source.scoped!("u-7", null);
+  const first = await source.scoped("u-7", null);
   assert.deepEqual([first.tickets.map((t) => t.key), first.next], [["NBF-1"], "c1"]);
-  const last = await source.scoped!("u-7", "c1");
+  const last = await source.scoped("u-7", "c1");
   assert.deepEqual([last.tickets.map((t) => t.key), last.next], [["NBF-2"], null]);
   assert.equal(queried(requests).variables.who, "u-7");
   assert.equal(JSON.parse(String(requests[1].init.body)).variables.after, "c1");
@@ -261,7 +261,7 @@ test("people() counts each person's open tickets and the unassigned ones across 
     { data: { issues: { nodes: [{ assignee: { id: "a", name: "Ana" } }, { assignee: null }, { assignee: { id: "b", name: "Ben" } }], pageInfo: { hasNextPage: true, endCursor: "c1" } } } },
     { data: { issues: { nodes: [{ assignee: { id: "a", name: "Ana" } }, { assignee: null }, { assignee: null }], pageInfo: { hasNextPage: false, endCursor: null } } } },
   ]);
-  const held = await linearSource({ key: "k", fetch }).people!();
+  const held = await linearSource({ key: "k", fetch }).people();
   assert.deepEqual(held, { people: [{ id: "a", name: "Ana", count: 2 }, { id: "b", name: "Ben", count: 1 }], unassigned: 3, total: 6 });
   assert.equal(requests.length, 2);
   const text = queried(requests).query;
@@ -276,7 +276,7 @@ test("A11-116: a ticket carries its project's summary, where its repository is w
   const listedNow = await linearSource({ key: "k", fetch: listed.fetch }).assigned();
   assert.equal(listedNow[0].projectSummary, undefined, "a project with no summary names none");
   const read = linear([{ data: { k0: { nodes: [{ project: { summary: "github.com/a11ign/agent-org" } }] }, k1: { nodes: [{ project: null }] } } }]);
-  const summaries = await linearSource({ key: "k", fetch: read.fetch }).projectSummaries!(["NBF-1", "NBF-2"]);
+  const summaries = await linearSource({ key: "k", fetch: read.fetch }).projectSummaries(["NBF-1", "NBF-2"]);
   assert.deepEqual([...summaries], [["NBF-1", "github.com/a11ign/agent-org"]], "a ticket with no project is left out");
 });
 
@@ -287,11 +287,11 @@ test("a Linear project has no field called summary: its short text is `descripti
   const one = linear([{ data: { issues: { nodes: [node("NBF-1")] } } }]);
   await linearSource({ key: "k", fetch: one.fetch }).read("NBF-1");
   const summaries = linear([{ data: { k0: { nodes: [{ project: null }] } } }]);
-  await linearSource({ key: "k", fetch: summaries.fetch }).projectSummaries!(["NBF-1"]);
+  await linearSource({ key: "k", fetch: summaries.fetch }).projectSummaries(["NBF-1"]);
   const team = linear([{ data: { issues: { nodes: [node("NBF-1")], pageInfo: { hasNextPage: false, endCursor: null } } } }]);
   await linearSource({ key: "k", fetch: team.fetch, pick: { team: "NBF" } }).assigned();
   const people = linear([{ data: { issues: { nodes: [node("NBF-1")], pageInfo: { hasNextPage: false, endCursor: null } } } }]);
-  await linearSource({ key: "k", fetch: people.fetch }).scoped!("anyone", null);
+  await linearSource({ key: "k", fetch: people.fetch }).scoped("anyone", null);
   for (const { requests } of [listing, one, summaries, team, people]) assertNoBareSummary(requests, bare);
 });
 
@@ -312,14 +312,14 @@ test("A11-378: projects() lists the open projects by name across every page, lea
     { data: { projects: { nodes: [{ id: "p2", name: "web", completedAt: null, canceledAt: null }, { id: "p3", name: "old", completedAt: "2026-01-01T00:00:00.000Z", canceledAt: null }], pageInfo: { hasNextPage: true, endCursor: "c1" } } } },
     { data: { projects: { nodes: [{ id: "p1", name: "api", completedAt: null, canceledAt: null }, { id: "p4", name: "gone", completedAt: null, canceledAt: "2026-02-01T00:00:00.000Z" }], pageInfo: { hasNextPage: false, endCursor: null } } } },
   ]);
-  assert.deepEqual(await linearSource({ key: "k", fetch }).projects!(), [{ id: "p1", name: "api" }, { id: "p2", name: "web" }]);
+  assert.deepEqual(await linearSource({ key: "k", fetch }).projects(), [{ id: "p1", name: "api" }, { id: "p2", name: "web" }]);
   assert.equal(requests.length, 2);
   assert.ok(!queried(requests).query.includes("issues"), "a project's tickets are not read with the list of projects");
 });
 
 test("A11-378: projectPage() reads one page of a project's open tickets, the project a variable and never in the text", async () => {
   const { fetch, requests } = linear([{ data: { issues: { nodes: [node("NBF-1", { project: { name: "web", summary: null } })], pageInfo: { hasNextPage: true, endCursor: "c1" } } } }]);
-  const page = await linearSource({ key: "k", fetch }).projectPage!("web \" }", null);
+  const page = await linearSource({ key: "k", fetch }).projectPage("web \" }", null);
   assert.deepEqual([page.tickets.map((t) => t.key), page.next], [["NBF-1"], "c1"]);
   const { query, variables } = queried(requests);
   assert.equal(variables.project, "web \" }");
@@ -329,9 +329,9 @@ test("A11-378: projectPage() reads one page of a project's open tickets, the pro
 test("A11-378: search() asks Linear's search for open tickets with the words as a variable, and empty words ask nothing", async () => {
   const { fetch, requests } = linear([{ data: { searchIssues: { nodes: [node("NBF-4"), node("NBF-9")] } } }]);
   const source = linearSource({ key: "k", fetch });
-  assert.deepEqual(await source.search!(" ".repeat(3)), []);
+  assert.deepEqual(await source.search(" ".repeat(3)), []);
   assert.equal(requests.length, 0);
-  const hits = await source.search!(" queue the ticket ");
+  const hits = await source.search(" queue the ticket ");
   assert.deepEqual(hits.map((t) => t.key), ["NBF-4", "NBF-9"]);
   const { query, variables } = queried(requests);
   assert.equal(variables.term, "queue the ticket");
@@ -340,10 +340,10 @@ test("A11-378: search() asks Linear's search for open tickets with the words as 
 
 test("A11-378: a search for a key puts the open ticket of that key first, once, and leaves a closed one out", async () => {
   const open = linear([{ data: { searchIssues: { nodes: [node("NBF-9"), node("NBF-12")] } } }, { data: { issues: { nodes: [node("NBF-12")] } } }]);
-  const nbfHits = await linearSource({ key: "k", fetch: open.fetch }).search!("nbf-12");
+  const nbfHits = await linearSource({ key: "k", fetch: open.fetch }).search("nbf-12");
   assert.deepEqual(nbfHits.map((t) => t.key), ["NBF-12", "NBF-9"]);
   const closed = linear([{ data: { searchIssues: { nodes: [node("NBF-9")] } } }, { data: { issues: { nodes: [node("NBF-12", { state: { name: "Done", position: 5, type: "completed" } })] } } }]);
-  const closedHits = await linearSource({ key: "k", fetch: closed.fetch }).search!("NBF-12");
+  const closedHits = await linearSource({ key: "k", fetch: closed.fetch }).search("NBF-12");
   assert.deepEqual(closedHits.map((t) => t.key), ["NBF-9"]);
 });
 

@@ -6,6 +6,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { differing, MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { FetchOptions, GitCall, MemoryWorld, StandInCommand } from "./review-git-memory.types.ts";
 import type { GitAsync } from "./reviewer-start-async.types.ts";
@@ -43,7 +44,7 @@ export function write(repository: MemoryRepository, message: string, files: read
 
 /** Moves the file `from` to `to` in `repository` and commits it. */
 export function moveIn(repository: MemoryRepository, from: string, to: string): string {
-  writeFileSync(join(repository.dir, to), repository.files("HEAD").get(from)!);
+  writeFileSync(join(repository.dir, to), present(repository.files("HEAD").get(from), "the head content of the file being moved"));
   rmSync(join(repository.dir, from));
   return repository.commit("move");
 }

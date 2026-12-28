@@ -1,4 +1,15 @@
 import type { Level } from "../../lib/text/level-line.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { ScopeSeams } from "./scope.types.ts";
+
+/** A run's pane with the key its scoping under way is held by. */
+export type KeyedPane = Readonly<{ run: RunPane; key: string }>;
+
+/** What scoping a pane needs, which the pool's context is and a reviewer's board makes for itself. */
+export type CapHost = Pick<PoolContext, "herdrCall" | "now" | "capSaid"> & Readonly<{ settings: Readonly<{ herdrSession: string }>; deps: Readonly<{ runScopes?: ScopeSeams }> }>;
+
+/** What a reviewer board's scoping of a pane is made from. */
+export type ScoperParts = Readonly<{ herdrSession: string; herdrCall?: PoolContext["herdrCall"] | undefined; runScopes?: ScopeSeams | undefined; now?: () => number }>;
 
 /** A run's pane: what the log calls the run, the unit its scope is named after, and the pane. */
 export type RunPane = Readonly<{ label: string; unit: string; pane: string }>;

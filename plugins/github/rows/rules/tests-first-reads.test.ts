@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import { testsFirstReadsOf } from "./tests-first-reads.ts";
 
 const TEST_PATH = "src/packaging/row-specification/tests-first.test.ts";
@@ -71,11 +72,11 @@ test("a row that is not marked is exempt: no tests named is undefined, never an 
 
 test("a reviewer's approval counts only when it is by someone other than the author, carries the line, and read what will merge", () => {
   const via = (review: object, sinceReview: string[] = []) => testsFirstReadsOf(PR, scriptedGh(`Tests-first: ${TEST_PATH}\n`, { reviews: [review], sinceReview }).run);
-  assert.deepEqual(via(APPROVAL)!.approvedBy, ["reviewer-7"], "POSITIVE CONTROL: the whole shape counts");
-  assert.deepEqual(via({ ...APPROVAL, reviewer: "worker-5109" })!.approvedBy, [], "the author cannot approve their own edit");
-  assert.deepEqual(via({ ...APPROVAL, body: "LGTM" })!.approvedBy, [], "an approval without the line did not read the tests");
-  assert.deepEqual(via({ ...APPROVAL, state: "COMMENTED" })!.approvedBy, [], "the line in a bare comment is not an approval");
-  assert.deepEqual(via(APPROVAL, [TEST_PATH])!.approvedBy, [], "the tests moved again after the review, so the reviewer did not read what will merge");
+  assert.deepEqual(present(via(APPROVAL), "the tests-first reads of the approval review").approvedBy, ["reviewer-7"], "POSITIVE CONTROL: the whole shape counts");
+  assert.deepEqual(present(via({ ...APPROVAL, reviewer: "worker-5109" }), "the tests-first reads of a self-approved review").approvedBy, [], "the author cannot approve their own edit");
+  assert.deepEqual(present(via({ ...APPROVAL, body: "LGTM" }), "the tests-first reads of a line-less approval").approvedBy, [], "an approval without the line did not read the tests");
+  assert.deepEqual(present(via({ ...APPROVAL, state: "COMMENTED" }), "the tests-first reads of a commented review").approvedBy, [], "the line in a bare comment is not an approval");
+  assert.deepEqual(present(via(APPROVAL, [TEST_PATH]), "the tests-first reads after a later test change").approvedBy, [], "the tests moved again after the review, so the reviewer did not read what will merge");
 });
 
 test("a read the run refuses THROWS, and so does a pull request with no first commit: core turns either into 'could not ask'", () => {

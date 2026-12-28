@@ -4,6 +4,8 @@ import { fakeRow, fakeWorld, fileOverlapReason, lookupBlockersOf, lookupOpenPrFi
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
+
 const ASKING = 2399;
 /**
  * A held pull request is excluded from the overlap only when every row it closes is blockedBy the asking row, since its wait on that row is no competitor for the files.
@@ -135,6 +137,6 @@ test("#2493 END TO END through the claim's own lookup: a held PR waiting on the 
     "the held PR waiting on the row is skipped; the UNHELD one on the same file still refuses");
   assert.deepEqual(world.calls.filter((call) => call.startsWith("blockedByOf")), [`blockedByOf ${world.repo}#2359`],
     "asked about #2376's closed row only: #2377 does not overlap and #2378 is not held");
-  world.rows.get(2359)!.blockedBy = [];
+  present(world.rows.get(2359), "the row 2359 a held pull waits on").blockedBy = [];
   assert.match(fileOverlapReason([REGION_FILE], prs, { rowNumber: ASKING }).reason as string, /overlaps #2376/);
 });

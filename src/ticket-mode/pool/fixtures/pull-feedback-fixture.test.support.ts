@@ -1,4 +1,5 @@
 /** What a described pull request reads as in a fake code host: its feedback, its checks and the files it changes. */
+import { present } from "../../../lib/present.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { corePolicy } from "../../../plugins/policy.ts";
 import type { Described, Node } from "./pull-feedback-fixture.test.support.types.ts";
@@ -16,8 +17,8 @@ export function feedbackOfDescribed(pull: Described, self: string, ignored: read
 function feedbackParts(pull: Described, self: string, ignored: readonly string[]) {
   const isOther = (author: Node["author"]) => author?.login !== undefined && author.login !== self && !ignored.includes(author.login);
   const items = [
-    ...pull.reviews.nodes.filter((r) => ["COMMENTED", "CHANGES_REQUESTED"].includes(String(r.state)) && isOther(r.author)).map((r) => ({ at: Date.parse(r.submittedAt ?? ""), author: r.author!.login! })),
-    ...pull.comments.nodes.filter((c) => isOther(c.author)).map((c) => ({ at: Date.parse(c.createdAt ?? ""), author: c.author!.login! })),
+    ...pull.reviews.nodes.filter((r) => ["COMMENTED", "CHANGES_REQUESTED"].includes(String(r.state)) && isOther(r.author)).map((r) => ({ at: Date.parse(r.submittedAt ?? ""), author: present(present(r.author, "the author of the review").login, "the login of the review's author") })),
+    ...pull.comments.nodes.filter((c) => isOther(c.author)).map((c) => ({ at: Date.parse(c.createdAt ?? ""), author: present(present(c.author, "the author of the comment").login, "the login of the comment's author") })),
   ];
   const contexts = pull.commits.nodes[0].commit.statusCheckRollup.contexts.nodes;
   const required = new Set(contexts.filter((check) => check.isRequired === true).map((check) => String(check.name)));
@@ -58,5 +59,5 @@ function newestOf(times: (number | null)[]) {
  */
 function filesOfDescribed(page: Partial<Described["files"]> | undefined): Pick<PullFeedback, "files" | "filesComplete"> {
   const valid = typeof page === "object" && Array.isArray(page.nodes) && page.nodes.every((file) => typeof file?.path === "string") && typeof page.pageInfo?.hasNextPage === "boolean";
-  return valid ? { files: page.nodes!.map(({ path }) => path), filesComplete: !page.pageInfo!.hasNextPage } : { files: [], filesComplete: false };
+  return valid ? { files: present(page.nodes, "the file nodes of the page").map(({ path }) => path), filesComplete: !present(page.pageInfo, "the page info of the file list").hasNextPage } : { files: [], filesComplete: false };
 }

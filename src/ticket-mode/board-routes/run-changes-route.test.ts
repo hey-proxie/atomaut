@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -29,7 +30,7 @@ const QUEUE = {
 const ask = (since: string | null, { method = "GET", path = "/api/run-changes", queue = QUEUE } = {}) =>
   runChangesRoute({ now: () => NOW, queue: () => queue }, { method, path, query: new URLSearchParams(since === null ? {} : { since }) });
 
-const readSince = (minutes: number, queue: Queue = QUEUE): RunChangesRead => ask(String(NOW - minutes * MINUTE), { queue })![1] as RunChangesRead;
+const readSince = (minutes: number, queue: Queue = QUEUE): RunChangesRead => present(ask(String(NOW - minutes * MINUTE), { queue }), "the run-changes answer for minutes ago")[1] as RunChangesRead;
 
 const blocked = (at: number, misses?: string[]) => ({ attempts: 0, blocked: { fault: "acceptance", command: "c", reason: "r", at, ...(misses !== undefined && { misses, body: "d" }) } });
 
@@ -60,11 +61,11 @@ test("only the newest changes are answered", () => {
   const log = Array.from({ length: CHANGES_MAX + 5 }, (_, n) => ({ kind: "started", at: NOW - CHANGES_MAX - 5 + n }));
   const { changes } = readSince(1, { entries: [], runLog: { "K-1": log } } as unknown as Queue);
   assert.equal(changes.length, CHANGES_MAX);
-  assert.equal(changes.at(-1)!.at, NOW - 1);
+  assert.equal(present(changes.at(-1), "the newest change of the run changes").at, NOW - 1);
 });
 
 testEach("a since that is no time is refused", [{ name: "none", since: null }, { name: "words", since: "yesterday" }], ({ since }) => {
-  assert.equal(ask(since)![0], 400);
+  assert.equal(present(ask(since), "the run-changes answer for the since value")[0], 400);
 });
 
 testEach("any other request is not this route's", [{ name: "a POST", method: "POST", path: "/api/run-changes" }, { name: "another path", method: "GET", path: "/api/queue" }], ({ method, path }) => {
@@ -80,14 +81,19 @@ test("HEY-375: the send-backs since `since` are counted by kind, with the heads 
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   const record = (kind: string, minutes: number, isUnnamed?: true) => JSON.stringify({ at: NOW - minutes * MINUTE, url: `https://github.com/o/r/pull/${minutes}`, head: "h", kind, unnamed: isUnnamed });
   writeFileSync(join(stateDirectory, "tickets", "send-backs.jsonl"), `${[record("code", 1), record("code", 2, true), record("paperwork", 3), record("held", 4), record("held", 90), "half a li"].join("\n")}\n`);
-  const [, read] = runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir: stateDirectory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 30 * MINUTE) }) })!;
+  const lastThirtyMinutes = { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 30 * MINUTE) }) };
+  const [, read] = present(runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir: stateDirectory }, lastThirtyMinutes), "the run-changes answer for the last thirty minutes");
   assert.deepEqual((read as RunChangesRead).sendBacks, { code: 2, paperwork: 1, unnamed: 1, held: 1 });
 });
 
 test("HEY-393: the pull requests held for paperwork now are answered whatever `since` is, none for no record and null for one that cannot be read", () => {
   const stateDirectory = temporaryDirectory("run-changes-holds-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
-  const holds = () => (runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir: stateDirectory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW) }) })![1] as RunChangesRead).paperworkHolds;
+  const holds = () => {
+    const sinceNow = { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW) }) };
+    const answer = present(runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir: stateDirectory }, sinceNow), "the run-changes answer since the current time");
+    return (answer[1] as RunChangesRead).paperworkHolds;
+  };
   assert.deepEqual(holds(), []);
   const url = "https://github.com/o/r/pull/1";
   const reposts = { [`${url}@old`]: blocked(NOW - 9 * MINUTE, ["a"]), [`${url}@new`]: blocked(NOW - MINUTE, ["b"]), "https://github.com/o/r/pull/2@h": blocked(NOW) };
@@ -102,6 +108,7 @@ test("HEY-427: the board's MCP routes are handed the pool's transcript times, an
   const transcriptAt = () => NOW - 17 * MINUTE;
   const board = { pool: { transcriptAt }, deps: { settings: { providers: { blocks: { reviewer: { enabled: false } } }, clones: {} } }, settings: { stateDir: undefined }, paths: {}, store: { get: () => QUEUE }, now: () => NOW };
   const dependencies = mcpDependenciesOf(board as unknown as Parameters<typeof mcpDependenciesOf>[0]);
-  const [, read] = runChangesRoute(dependencies, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW) }) })!;
+  const sinceNow = { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW) }) };
+  const [, read] = present(runChangesRoute(dependencies, sinceNow), "the run-changes answer from the board's dependencies");
   assert.deepEqual((read as RunChangesRead).latest["K-2"], { at: NOW - 17 * MINUTE, what: "transcript entry" });
 });

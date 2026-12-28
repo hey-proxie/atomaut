@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "n
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
@@ -34,7 +35,7 @@ test("the file as it was written on #2907 is found, and its body is posted throu
     heads: new Map([["reviewer-2907", HEAD]]), checkoutOf: () => tree, mint: async () => null,
     door: async (_file, [number, word, path]) => { posted.push([number, word, readFileSync(path, "utf8")]); } });
   const ref = { pr: `https://github.com/${REPO}/pull/2907`, head: HEAD };
-  const file = (await port.verdictFileOf(ref))!;
+  const file = present(await port.verdictFileOf(ref), "the verdict file found for the pull request");
   assert.equal(file, `${json}.md`);
   assert.equal(statSync(file).mtimeMs, WRITTEN_AT, "it is as old as the JSON, so no later reviewer takes it for its own");
   assert.deepEqual(await port.repostVerdict(ref, file), { posted: true });
@@ -43,7 +44,7 @@ test("the file as it was written on #2907 is found, and its body is posted throu
 
 test("what a repost added to the Markdown is kept while the JSON is no newer", async () => {
   const { tree } = checkout(FIXTURE);
-  const file = (await verdictFileIn(tree, 2907, HEAD))!;
+  const file = present(await verdictFileIn(tree, 2907, HEAD), "the verdict file of pull 2907");
   writeFileSync(file, `${WRITTEN.body}\nadded`);
   assert.equal(await verdictFileIn(tree, 2907, HEAD), file);
   assert.equal(readFileSync(file, "utf8"), `${WRITTEN.body}\nadded`);

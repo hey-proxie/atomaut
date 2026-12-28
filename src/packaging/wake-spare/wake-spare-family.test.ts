@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -116,7 +117,7 @@ test("#2403: `row-claim` creates `session:worker-<n>` before adding it, so the f
   host.rowsWorld.repo = REPO;
   host.rowsWorld.rows.set(2403, fakeRow(host.rowsWorld, 2403, { title: "A row", labels: [], body: "## Region\n\nNo file declared here.\n\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n", onBoard: true }));
   const asked: string[] = [];
-  const watched = Object.fromEntries(Object.entries(host.rows!).map(([name, member]) => [name, typeof member === "function" ? (...arguments_: unknown[]) => {
+  const watched = Object.fromEntries(Object.entries(host.rows).map(([name, member]) => [name, typeof member === "function" ? (...arguments_: unknown[]) => {
       const request = (arguments_[0] ?? {}) as RowsRequest;
       if (name === "ensureLabelIn" && request.name === "session:worker-12") asked.push("created");
       if (name === "setRowLabels" && request.labels?.includes("session:worker-12")) asked.push("added");
@@ -127,5 +128,5 @@ test("#2403: `row-claim` creates `session:worker-<n>` before adding it, so the f
   assert.equal(got.claimed, true);
   assert.deepEqual(asked, ["created", "added"], "created, then added");
   assert.ok(host.rowsWorld.labelsCreated.includes("session:worker-12"), "and created for the row's repository");
-  assert.deepEqual([...host.rowsWorld.rows.get(2403)!.labels].toSorted(compareCodeUnits), [CLAIM_LABEL, "session:worker-12", STARTED_LABEL].toSorted(compareCodeUnits), "the row carries the claim, the session's label and started");
+  assert.deepEqual([...present(host.rowsWorld.rows.get(2403), "the row numbered 2403 of the host").labels].toSorted(compareCodeUnits), [CLAIM_LABEL, "session:worker-12", STARTED_LABEL].toSorted(compareCodeUnits), "the row carries the claim, the session's label and started");
 });

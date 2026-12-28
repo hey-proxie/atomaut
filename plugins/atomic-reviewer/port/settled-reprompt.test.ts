@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { H2, PR_URL, verdictPort } from "./port-fixture.ts";
@@ -24,7 +25,7 @@ test("reprompt sends the gate's verdict prompt to the seat's agent again, naming
   await loadReviewerGate();
   const made = verdictPort(temporaryDirectory("reviewer-prompt-"));
   assert.deepEqual(await made.port.reprompt({ pr: PR_URL, head: "h1" }), { prompted: true });
-  const prompt = made.herd.calls.find((arguments_) => arguments_.includes("prompt"))!;
+  const prompt = present(made.herd.calls.find((arguments_) => arguments_.includes("prompt")), "the herdr prompt call for the reprompt");
   assert.deepEqual(prompt.slice(0, 5), ["--session", "tickets", "agent", "prompt", "reviewer-7"]);
   assert.ok(prompt[5].includes("`h1`"), "the prompt names the head it is for");
 });

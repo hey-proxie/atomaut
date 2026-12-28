@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -55,7 +56,7 @@ test("lookupBlockedByEdge reads exactly this row's blockedBy, each blocker with 
   const world = fakeWorld();
   const result = lookupBlockedByEdge(1852, { run: unreached, repo: world.repo });
   assert.deepEqual(result, { blockedBy: { nodes: [{ number: 5, state: "OPEN" }] } });
-  world.rows.get(5)!.state = "CLOSED";
+  present(world.rows.get(5), "the blocking row numbered 5").state = "CLOSED";
   assert.deepEqual(lookupBlockedByEdge(1852, { run: unreached, repo: world.repo }), { blockedBy: { nodes: [{ number: 5, state: "CLOSED" }] } }, "the state is read each time, not remembered");
 });
 

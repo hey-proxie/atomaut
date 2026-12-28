@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { Blocker, Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
@@ -106,7 +107,7 @@ export async function finishedOn(outcome: Record<string, unknown>, tracker: Tick
 export function mergedWith(outcome: Record<string, unknown>, host = createFakeCodeHost(), state: "open" | "merged" = "merged") {
   const body = typeof outcome.partial === "string" ? `Refs NBF-1\n\nPartial: ${outcome.partial}` : "Closes NBF-1";
   for (const { url } of outcome.prs as PullLink[]) {
-    const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
+    const [, repository, number] = present(/github\.com\/(.+)\/pull\/(\d+)$/.exec(url), "the repository and number in the pull url");
     host.seedPull(repository, Number(number), { state, findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
   }
   return host;
@@ -163,13 +164,13 @@ export function followed(keys: string[], description = FIT) {
  * @param state what the tracker keeps
  */
 function followedRead(state: FollowedState) {
-  return async (key: string) => (state.text.has(key) ? { ...ticket(key), ...state.text.get(key)!, uploads: state.files.get(key)!.keys().toArray() } : null);
+  return async (key: string) => (state.text.has(key) ? { ...ticket(key), ...present(state.text.get(key), "the stored text of the ticket"), uploads: present(state.files.get(key), "the stored files of the ticket").keys().toArray() } : null);
 }
 
 function followedTexts(state: FollowedState) {
   return async (ks: string[]) => {
     state.asked.push([...ks]);
-    return new Map(ks.filter((key) => state.text.has(key)).map((key) => [key, state.text.get(key)!]));
+    return new Map(ks.filter((key) => state.text.has(key)).map((key) => [key, present(state.text.get(key), "the stored text of the ticket")]));
   };
 }
 
@@ -183,7 +184,7 @@ function followedDownload(state: FollowedState) {
 
 function followedAttach(state: FollowedState) {
   return async (key: string, paths: string[]) => {
-    for (const path of paths) state.files.get(key)!.set(basename(path), readFileSync(path, "utf8"));
+    for (const path of paths) present(state.files.get(key), "the stored files of the ticket").set(basename(path), readFileSync(path, "utf8"));
     return null;
   };
 }
@@ -191,7 +192,7 @@ function followedAttach(state: FollowedState) {
 function followedDetach(state: FollowedState) {
   return async (key: string, titles: string[]) => {
     state.detached.push({ key, titles: [...titles] });
-    for (const title of titles) state.files.get(key)!.delete(title);
+    for (const title of titles) present(state.files.get(key), "the stored files of the ticket").delete(title);
   };
 }
 
@@ -228,9 +229,9 @@ export async function queuedBehind(world: ReturnType<typeof followed>, options: 
 export function attachStamped(world: ReturnType<typeof followed>, key: string, given: AttachedDescription) {
   const { description, extra = {} } = given;
   const adr = `${key}-adr-0001-zoom.md`;
-  world.files.get(key)!.set(PLAN_NAME(key), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(description), files: [PLAN_NAME(key), adr], description }));
-  world.files.get(key)!.set(adr, "# ADR\n");
-  for (const [name, body] of Object.entries(extra)) world.files.get(key)!.set(name, body);
+  present(world.files.get(key), "the files of the ticket in the world").set(PLAN_NAME(key), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(description), files: [PLAN_NAME(key), adr], description }));
+  present(world.files.get(key), "the files of the ticket in the world").set(adr, "# ADR\n");
+  for (const [name, body] of Object.entries(extra)) present(world.files.get(key), "the files of the ticket in the world").set(name, body);
 }
 
 /**

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { environment, freshIn, killAll, until } from "../../packaging/slot-ceiling/slot-ceiling.test.support.ts";
 import { locksAreListed } from "../../packaging/slot-ceiling/slot-lock.test.support.ts";
@@ -36,7 +37,7 @@ async function parkedHost(): Promise<ParkedHost> {
   const given = { ...environment(slots.directory), ATOMAUT_HOST: host, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: `${process.pid}:check` };
   const write = (text: string): void => { said.push(text); };
   const isWaitingForCores = (): boolean => said.some((text) => text.includes("a slot is free; waiting for the cores it gave back"));
-  const mine = () => desk.leases().find((lease) => lease.pid === process.pid)!;
+  const mine = () => present(desk.leases().find((lease) => lease.pid === process.pid), "the lease of this test process");
   return { desk, served, slots, environment: given, write, isWaitingForCores, mine, takeCores: () => takeCores(desk) };
 }
 
@@ -73,7 +74,7 @@ async function fullSlots(): Promise<FullSlots> {
     await until("both slots to be locked", () => [0, 1].every((index) => existsSync(lockFileOf(directory, index))) && (!isListed || lockedSlots(directory, [0, 1]) === 2));
   };
   const free = async (isTakenAgain = (): boolean => false): Promise<void> => {
-    for (const locker of lockers) process.kill(-locker.pid!, "SIGKILL");
+    for (const locker of lockers) process.kill(-present(locker.pid, "the process id of the locker"), "SIGKILL");
     await until("both slots to be free", () => !isListed || isTakenAgain() || lockedSlots(directory, [0, 1]) === 0);
   };
   await hold();
@@ -93,7 +94,7 @@ function suiteRun(host: ParkedHost): Wanting {
   const taking = (async () => { release = await takeFor(host); })();
   return { hasSlot: () => release !== null, done: async () => {
     await taking;
-    await release!();
+    await present(release, "the release action for the taken slot")();
   } };
 }
 

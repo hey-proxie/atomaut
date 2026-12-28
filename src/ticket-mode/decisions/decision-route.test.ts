@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
@@ -86,7 +87,7 @@ function losingWrites(given: LosingWrites = {}) {
       if (failing) throw new Error("Linear answered 500\nstack");
       const shown = count.stale < lagging ? "Intro.\n" : written;
       count.stale += 1;
-      return { ...(await tracker.read(key))!, description: shown };
+      return { ...present(await tracker.read(key), "the tracker ticket read for the key"), description: shown };
     } };
   const post = () => decisionRoute({ source, now: () => NOW, landed: ({ description }) => { landed.push(description); }, wait: async () => { count.waits += 1; } }, "A11-1", { text: "Yes.", who: "Dana" });
   return { post, landed, count };
