@@ -1,5 +1,6 @@
 import type { ChangeHint } from "./hint.types.ts";
 import type { SourceBook } from "./source-book.types.ts";
+import type { Schedule } from "./start.types.ts";
 
 export type WebhookSourceDependencies = Readonly<{
   queuePath: string;
@@ -7,7 +8,7 @@ export type WebhookSourceDependencies = Readonly<{
   now: () => number;
   log: (line: string) => void;
   /** Runs `run` every `ms`, and returns what stops it. */
-  schedule: (run: () => void, ms: number) => () => void;
+  schedule: Schedule;
   /** Where each repository's source is kept: it is told of the receiver and the deliveries, and says which repository's deliveries are passed over. */
   book?: SourceBook;
 }>;

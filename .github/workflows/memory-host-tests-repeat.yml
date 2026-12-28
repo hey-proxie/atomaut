@@ -1,0 +1,59 @@
+name: memory-host-tests-repeat
+
+# THE MEMORY HOST TESTS, ON TEN FRESH RUNNERS (HEY-551). They refused a runner at random (run 52368392316): the wait for a quiet disk returned at one quiet look, and the disk stalled again. One green run cannot show that
+# gone, so a pull request that touches the wait or what waits runs the group `memory` on ten runners, and one red run is a red job. Ten runners and not ten loops on one: the fault is a cold disk, and a second run on
+# the same runner reads its modules from memory. It is a workflow of its own, behind `paths`, so the ordinary pull request does not pay for it, and `gate` does not need it. A draft does not run it.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - scripts/host-tests/wait-for-quiet-program.ts
+      - scripts/host-tests/wait-for-quiet.ts
+      - scripts/host-tests/prepare-runner.sh
+      - src/ticket-mode/host-pressure/quiet-samples.ts
+      - src/ticket-mode/host-pressure/ramp.host.test.ts
+      - src/ticket-mode/jobserver/memory-replay.host.test.ts
+      - .github/workflows/memory-host-tests-repeat.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-host-tests-repeat-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  npm_config_fetch_retries: 5
+
+jobs:
+  repeat:
+    if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.5
+      - name: Install from the lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Make the runner able to run the memory group
+        run: scripts/host-tests/prepare-runner.sh memory
+      - name: Every host test of the memory group, then what they left behind
+        run: systemd-run --user --scope --quiet -- node scripts/host-tests/host-tests.ts --group memory --all

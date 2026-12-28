@@ -12,9 +12,10 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { before, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { DISK_PRESSURE, QUIET_LOOKS, waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { present } from "../../lib/present.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
@@ -77,6 +78,11 @@ setTimeout(() => process.exit(0), 360000);
 `;
 
 restoreSessionBus();
+
+/** Reading this file's modules from a cold disk stalls it again (HEY-551), so the tests wait before their first look. A hook runs it, so that the wait is not counted against a test's time. */
+async function waitForQuietDisk(): Promise<void> {
+  if (whyNot() === false) await waitForQuiet(DISK_PRESSURE, QUIET_LOOKS);
+}
 
 /** Why these tests cannot run here, or false. */
 function whyNot(): string | false {
@@ -218,6 +224,8 @@ function assertQuietHostGivesMost(context: TestContext, sample: HostSample): voi
   assert.ok(budget.jobs >= sample.cores - 1 - reserve.tokens, `jobs ${budget.jobs} of ${sample.cores} cores`);
   assert.ok(budget.memoryBytes >= sample.availableBytes * 0.9 - ordinaryFloor(sample) - reserve.memoryBytes, `${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)}`);
 }
+
+before(waitForQuietDisk);
 
 test("HEY-143: a quiet host's budget covers most of it, and memory ramped across three runs is held, frozen and thawed with nothing OOM-killed", { skip: whyNot(), timeout: RAMP_LIMIT_MS + 60_000 }, async (context) => {
   const sample = await liveLook();
