@@ -1,7 +1,10 @@
 /** HEY-533: what the copies are read to use, over made-up files and a clock the test moves */
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
-import { CopyUse, readingOf } from "./copy-use.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { CopyUse, readCopyUnder, readingOf } from "./copy-use.ts";
 import type { Reading } from "./copy-use.types.ts";
 
 const EVERY_MS = 5000;
@@ -120,4 +123,14 @@ test("HEY-533: a copy that began after break-check was stopped is not counted fr
   readings.set("a", reading(0));
   await use.look();
   assert.equal(use.ended("a", { isMemoryStopped: false }).overMs, 0);
+});
+
+test("HEY-533: a scope is read from its five files under the slice, and one that is not there gives no reading", async () => {
+  const slice = temporaryDirectory("copy-use-");
+  mkdirSync(join(slice, "a.scope"));
+  const files = { "cpu.stat": "usage_usec 700\n", "cpu.pressure": PRESSURE(20), "io.pressure": PRESSURE(30), "memory.current": "10000\n", "memory.stat": STAT };
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(slice, "a.scope", name), text);
+  const read = readCopyUnder(slice);
+  assert.deepEqual(await read("a.scope"), { cpuMicros: 700, cpuStallMicros: 20, ioStallMicros: 30, heldBytes: 3100 });
+  assert.equal(await read("gone.scope"), null);
 });

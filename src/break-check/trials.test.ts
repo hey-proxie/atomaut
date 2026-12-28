@@ -307,7 +307,7 @@ const failingInTheFurtherJob: Run = async ({ job, files }) => {
 };
 
 const slowInTheFurtherJob: Run = async ({ job, files }) => {
-  if (job === 1) await new Promise((done) => setImmediate(done));
+  if (job === 1) await new Promise((done) => setTimeout(done, 20));
   return ended({ report: report(files) });
 };
 
@@ -337,7 +337,8 @@ test("HEY-533: an error in a further job ends the check as one in a first job do
 });
 
 test("HEY-533: a fault a further job puts back after the first one is gone is still tried", async () => {
-  const { helpers } = helping({ adding: 1, isWanted: () => true });
+  const asked: boolean[] = [true, true];
+  const { helpers } = helping({ adding: 1, isWanted: () => asked.shift() === true });
   const far = { test: "src/far.test.ts", distance: 9 };
   const { tried } = await runTrials({ faults: faults(2), tests: { "src/a.ts": [NEAR, far] }, jobs: 1, deadline: 10, now: () => 0, run: slowInTheFurtherJob, helpers });
   assert.deepEqual(tried.map(({ outcome }) => outcome.kind), ["not-caught", "not-caught"]);

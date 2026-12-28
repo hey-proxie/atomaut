@@ -212,3 +212,14 @@ test("HEY-533: a look that ends after the looks were left does nothing", async (
   await look();
   assert.deepEqual([board.added, board.covers], [0, [null]]);
 });
+
+test("HEY-533: at the most copies that fit, with faults waiting, the cores that carry the running ones are not given back", async () => {
+  const { board, watch, look } = watched({ held: 4 });
+  const scopes = Array.from({ length: 17 }, (_, index) => `copy-${index}`);
+  for (const scope of scopes) watch.started(scope, []);
+  board.live = scopes.length;
+  board.bytes = MB;
+  await look();
+  await look();
+  assert.deepEqual(board.covers.at(-1), { cores: 5, isAllItCanUse: true });
+});

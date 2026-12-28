@@ -149,8 +149,8 @@ async function tried(trial: CopyTrial, directory: string, stop: AbortSignal): Pr
   const first = resolve(directory, "copy-0");
   await makeCopy(plan.root, first, plan);
   const tree = readerOf(trial) === null ? undefined : await treeOfCopy(first);
-  if (!isOwnForm(plan.options)) return triedInCopies(trial, { directory, stop, tree });
-  return resumed(trial, { directory, stop, tree }, await remainingOf(trial, first));
+  const trying = { directory, stop, tree };
+  return isOwnForm(plan.options) ? resumed(trial, trying, await remainingOf(trial, first)) : triedInCopies(trial, trying);
 }
 
 /** What reads the copies, or null where they cannot be looked at: without scopes, which `scopeName` names, or without break-check's own cgroup, beside which theirs are, that `dependencies` says. */
