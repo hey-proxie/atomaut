@@ -1,10 +1,11 @@
-/** What a wait for a slot does to its lease when the board is away, refuses or keeps the cores too long (HEY-506). */
+/** What a wait for a slot does to its lease when the board is away, refuses or keeps the cores (HEY-506, HEY-546). */
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import type { JobserverClient } from "../ticket-mode/jobserver/index.types.ts";
+import type { JobserverClient, Released } from "../ticket-mode/jobserver/index.types.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { slotLease } from "./parked-lease.ts";
+import { bookBeforeTry, slotLease } from "./parked-lease.ts";
+import type { LeaseRequest, SlotLease } from "./parked-lease.types.ts";
 
 const INSIDE = { ATOMAUT_BUDGET_RUN: "999999999:check" };
 
@@ -46,16 +47,80 @@ test("a board that is away leaves the wait and the run as they are", async () =>
   assert.deepEqual(readdirSync(directory), []);
 });
 
-test("cores that are not back in time are not waited for: the run says so, closes the connection and goes on", async () => {
-  const board = silentBoard();
-  const said: string[] = [];
-  const lease = slotLease(INSIDE, { directories: [temporaryDirectory("parked-")], slots: 2, write: (text) => {
-    said.push(text);
-  }, connect: board.connect, resumeMs: 30 })!;
+const PARKED: Released = { ok: true };
+
+/** A board that resumes at once and answers a park with `parkAnswer`, and what it was asked, with how many connections were made. */
+function willingBoard(parkAnswer: Released = PARKED) {
+  const calls: string[] = [];
+  let connections = 0;
+  const client = {
+    park: async () => noted(calls, "park", parkAnswer),
+    resume: async () => noted(calls, "resume", { ok: true }),
+    close: () => { calls.push("close"); },
+    closed: new Promise<void>(doNothing),
+  } as unknown as JobserverClient;
+  return { calls, connections: () => connections, connect: async () => (connections += 1, client) };
+}
+
+/** `answer`, once `call` is noted in `calls`. */
+function noted<T>(calls: string[], call: string, answer: T): T {
+  calls.push(call);
+  return answer;
+}
+
+const leaseOn = ({ connect }: Pick<LeaseRequest, "connect">): SlotLease => slotLease(INSIDE, { directories: [temporaryDirectory("parked-")], slots: 2, write: doNothing, connect })!;
+
+test("a lease is parked, booked again and parked again over one connection", async () => {
+  const board = willingBoard();
+  const lease = leaseOn(board);
   await lease.park();
+  assert.equal(lease.isParked(), true);
   await lease.resume(process.pid);
-  assert.deepEqual(board.calls, ["park", "resume", "close"]);
-  assert.match(said.join(""), /cores were not back after 0\.03 s/);
+  assert.equal(lease.isParked(), false);
+  await lease.park();
+  assert.equal(lease.isParked(), true);
+  assert.deepEqual(board.calls, ["park", "resume", "park"]);
+  assert.equal(board.connections(), 1);
+});
+
+test("a board that refuses to park leaves the run to wait for its slot alone", async () => {
+  const lease = leaseOn(willingBoard({ ok: false }));
+  await lease.park();
+  assert.equal(lease.isParked(), false);
+  assert.equal(await bookBeforeTry(lease, { mayBeFree: () => false }, 2), true);
+});
+
+test("a parked run tries no slot until one may be free, and then only once its cores are booked", async () => {
+  const board = willingBoard();
+  const lease = leaseOn(board);
+  await lease.park();
+  assert.equal(await bookBeforeTry(lease, { mayBeFree: () => false }, 2), false);
+  assert.deepEqual(board.calls, ["park"]);
+  assert.equal(await bookBeforeTry(lease, { mayBeFree: () => true }, 2), true);
+  assert.deepEqual(board.calls, ["park", "resume"]);
+});
+
+test("a run with its cores in hand, or with no lease, tries the slots without looking", async () => {
+  const looks = { mayBeFree: (): boolean => assert.fail("looked") };
+  assert.equal(await bookBeforeTry(null, looks, 2), true);
+  const unparked = leaseOn(willingBoard());
+  assert.equal(await bookBeforeTry(unparked, looks, 2), true);
+});
+
+test("a wait for cores ends when the lease is let go, and the run is not named as waiting for them afterwards", async () => {
+  const board = silentBoard();
+  const directory = temporaryDirectory("parked-");
+  const silent = await board.connect();
+  const willing = { ...silent, park: async () => PARKED } as JobserverClient;
+  const connect = async (): Promise<JobserverClient> => willing;
+  const lease = slotLease(INSIDE, { directories: [directory], slots: 2, write: doNothing, connect })!;
+  await lease.park();
+  const resumed = lease.resume(process.pid);
+  setTimeout(() => lease.drop(), 30);
+  await resumed;
+  assert.deepEqual(board.calls, ["resume", "close"]);
+  assert.equal(lease.isParked(), false);
+  assert.deepEqual(readdirSync(directory), []);
 });
 
 test("a lease that is let go makes no connection afterwards, so a run that has ended is not kept alive by one", async () => {
@@ -64,4 +129,30 @@ test("a lease that is let go makes no connection afterwards, so a run that has e
   lease.drop();
   await lease.resume(process.pid);
   assert.deepEqual(board.calls, []);
+});
+
+/** A board that hands out a connection of its own each time, whose `park` fails on the first, and how to see each one close. */
+function reconnectingBoard() {
+  const ends: (typeof doNothing)[] = [];
+  const connect = async (): Promise<JobserverClient> => {
+    const isFirst = ends.length === 0;
+    const closed = new Promise<void>((end) => { ends.push(end); });
+    const park = async (): Promise<Released> => {
+      if (isFirst) throw new Error("gone");
+      return PARKED;
+    };
+    return { park, close: doNothing, closed } as unknown as JobserverClient;
+  };
+  return { connect, end: async (index: number) => { ends[index]!(); await new Promise(setImmediate); } };
+}
+
+test("a connection that closes late leaves the lease parked over the one after it, whose own end unparks it", async () => {
+  const board = reconnectingBoard();
+  const lease = leaseOn(board);
+  await lease.park();
+  await lease.park();
+  await board.end(0);
+  assert.equal(lease.isParked(), true);
+  await board.end(1);
+  assert.equal(lease.isParked(), false);
 });

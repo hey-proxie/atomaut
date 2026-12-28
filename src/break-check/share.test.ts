@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { requestOf } from "../ticket-mode/jobserver/budget-arguments.ts";
-import { copyShare, grantedOf, budgetArguments, isInsideBudget, jobsFor } from "./share.ts";
+import { grantedOf, isInsideBudget } from "../suite-slots/leased-start.ts";
+import { copyShare, budgetArguments, jobsFor } from "./share.ts";
 
 const GB = 1024 ** 3;
 

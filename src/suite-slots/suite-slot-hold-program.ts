@@ -14,11 +14,11 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { slotLease } from "./parked-lease.ts";
+import { bookBeforeTry, slotLease } from "./parked-lease.ts";
 import { SlotLooks } from "./suite-slot-looks.ts";
 import type { SlotLease } from "./parked-lease.types.ts";
 import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG, IDLE_ENDS_LOG } from "./suite-slot-record.ts";
-import type { FreeSlot, Hold, HoldRequest, LowRun, SlotRelease, SlotReportOptions, TakenSlot, WaitSay } from "./suite-slot-hold.types.ts";
+import type { FreeSlot, Hold, HoldRequest, LeaseSteps, LowRun, SlotRelease, SlotReportOptions, StopWaiting, TakenSlot, WaitSteps } from "./suite-slot-hold.types.ts";
 import { CONFLICT_EXIT, END_GRACE_MS, IDLE_MS, isInsideSlot, IONICE_CLASS, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments } from "./suite-slots-program.ts";
 
 const MAX_NICE = 19;
@@ -105,14 +105,13 @@ async function underLease(hold: Hold, lease: SlotLease | null): Promise<SlotRele
   }
 }
 
-/** {@link holdSlot} under `lease`, which is parked while `hold` waits and booked again before this answers. */
+/** {@link holdSlot} under `lease`, which is parked while `hold` waits for a slot and booked again before it takes one. */
 async function holdUnder(hold: Hold, lease: SlotLease | null): Promise<SlotRelease> {
   const { slotDir, label, write, env } = hold;
   const { index, waited, holder } = await takeSlot(hold, lease);
   await freeWhenEnded(hold.signal, holder);
   await lowerPriorityOrFree(hold.tools.ionice, holder);
   env[SLOT_ENV] = String(index);
-  await lease?.resume(process.pid);
   if (waited !== null) recordWait({ slotDir, index, waited, label, at: Date.now(), write });
   recordRun({ slotDir, slot: index, slots: SLOT_COUNT, pid: process.pid, label, at: Date.now(), write });
   return releaseOf(env, holder);
@@ -161,27 +160,39 @@ async function endHolder(holder: ChildProcess): Promise<void> {
 async function takeSlot(hold: Hold, lease: SlotLease | null): Promise<TakenSlot> {
   const wait = waitReport({ slotDir: hold.slotDir, slots: SLOT_COUNT, write: hold.write, reportMs: WAIT_REPORT_MS, now: Date.now, label: hold.label });
   const looks = new SlotLooks({ directory: hold.slotDir, flock: hold.tools.flock });
-  const say = async (): Promise<void> => { wait.say(); await lease?.park(); };
-  try {
-    return { ...(await firstFreeSlot(say, hold, looks)), waited: wait.waited() };
-  } finally {
+  const dropLease = (): void => lease?.drop();
+  hold.signal?.addEventListener("abort", dropLease);
+  const stopWaiting: StopWaiting = () => {
+    hold.signal?.removeEventListener("abort", dropLease);
     wait.taken();
     looks.stop();
+  };
+  return waitedSlot({ say: async () => { wait.say(); await lease?.park(); }, book: () => bookBeforeTry(lease, looks, SLOT_COUNT), waited: () => wait.waited(), stop: stopWaiting }, hold, looks);
+}
+
+/** {@link firstFreeSlot} of `hold`, as `looks` allows, with how long it was waited for, by `steps`, which are stopped however it ends. */
+async function waitedSlot(steps: WaitSteps, hold: Hold, looks: SlotLooks): Promise<TakenSlot> {
+  try {
+    return { ...(await firstFreeSlot(steps, hold, looks)), waited: steps.waited() };
+  } finally {
+    steps.stop();
   }
 }
 
-/** The first slot of `hold` that is free, one round of `looks` after another, saying by `say` while all are held, until its signal ends the wait. */
-async function firstFreeSlot(say: WaitSay, hold: Hold, looks: SlotLooks): Promise<FreeSlot> {
+/** The first slot of `hold` that is free, one round of `looks` after another, saying by `steps` that all are held, until its signal ends the wait. */
+async function firstFreeSlot(steps: LeaseSteps, hold: Hold, looks: SlotLooks): Promise<FreeSlot> {
   let taken = await takeFreeSlot(hold, looks);
-  while (taken === null) taken = await takeFreeSlotAfter(say, hold, looks);
+  while (taken === null) taken = await takeFreeSlotAfter(steps, hold, looks);
   return taken;
 }
 
-/** One poll of a wait: `say` that all are held, pause, and try the slots of `hold` again, as `looks` allows. */
-async function takeFreeSlotAfter(say: WaitSay, hold: Hold, looks: SlotLooks): Promise<FreeSlot | null> {
-  await say();
+/** One poll of a wait with `steps`: say that all are held, pause, and try the slots of `hold` again once the cores are booked, as `looks` allows. */
+async function takeFreeSlotAfter(steps: LeaseSteps, hold: Hold, looks: SlotLooks): Promise<FreeSlot | null> {
+  await steps.say();
   await sleep(hold.pollMs, undefined, { signal: hold.signal });
-  return takeFreeSlot(hold, looks);
+  const isBooked = await steps.book();
+  hold.signal?.throwIfAborted();
+  return isBooked ? takeFreeSlot(hold, looks) : null;
 }
 
 /** Try each slot of `hold` once that `looks` does not know to be held: the one taken, or null when all are held. */

@@ -17,7 +17,8 @@ import type { Asked, BreakCheckDependencies, Changed, Checkout, Found, Options, 
 import { canSandbox } from "./isolation.ts";
 import { mergeBaseOf } from "./listing.ts";
 import { isOwnForm, optionsOf } from "./options.ts";
-import { isInsideBudget, jobsFor, MARKER_ENV, underBudget } from "./share.ts";
+import { isInsideBudget } from "../suite-slots/leased-start.ts";
+import { jobsFor, MARKER_ENV, underBudget } from "./share.ts";
 import { reportOf } from "./table.ts";
 
 const USAGE = "usage: atomaut break-check [--base <ref>] [--selector <file>] [--faults <file.json>] [--report <NAME>] [--link <path>] [--fresh] [--minutes <n>] [--memory <size>] [-- <test command>]";
