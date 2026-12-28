@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { memoryRoom } from "./budget.ts";
 import { calledBack, givingBackOf, givingBackWords } from "./called-back.ts";
 import type { Caller, LeaseShape } from "./called-back.types.ts";
 import type { Elastic, Lease, ReadLook } from "./index.types.ts";
@@ -88,4 +89,22 @@ test("HEY-526: a core is never taken from a lease at its floor, however large it
 test("HEY-526: the line names a service's lease by its service", () => {
   const words = givingBackWords({ name: "replay", unit: null, service: "x.service", cores: 2, caller: "A11-1046", more: 1 });
   assert.equal(words, "replay (x.service) gives back 2 cores after its running items: A11-1046 and 1 more wait");
+});
+
+test("HEY-526: an equal part is of exactly what the givers could hold", () => {
+  const read = look(lease("a", 8), fixed(7));
+  assert.deepEqual(most(read, caller("A", 1), caller("B", 3)), [["A", "B"], { a: 1 }]);
+});
+
+test("HEY-526: with the reserve used up, a caller short of memory calls for the cores that free it and no more", () => {
+  const read = look(lease("a", 8), fixed(6));
+  const needed = memoryRoom(read) + 3 * GB;
+  assert.deepEqual(most(read, caller("A", 1, needed)), [["A"], { a: 3 }]);
+});
+
+test("HEY-526: a service's lease, and one of a run that is no ticket's, keep their holder's name", () => {
+  const called = { most: new Map([["a", 5]]), waiting: ["A"] };
+  const [given] = givingBackOf([lease("a", 8, { over: { service: "x.service" } })], called, () => 5);
+  assert.equal(given!.service, "x.service");
+  assert.match(givingBackWords({ name: "replay", unit: "a-board-run", cores: 1, caller: "A", more: 0 }), /^replay \(a-board-run\) gives back/);
 });

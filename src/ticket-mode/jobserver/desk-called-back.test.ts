@@ -260,3 +260,17 @@ test("HEY-526: a queued elastic ask is told it cannot start by its --min-jobs, w
   const one = asked(full.desk, { pid: 1, name: "replay", jobs: 8, elastic: true, wait: true });
   assert.match((one.answers[0] as Reasoned).reason, /^8 jobs \(1 at least\) need 1 of the /);
 });
+
+test("HEY-526: an ask of a run that is no ticket's is named by its unit, and a lease already down to what is called for is told the reason it had", () => {
+  const { desk, world, check } = withCheck(4);
+  world.units[3] = "a-board-run";
+  asked(desk, { pid: 3, name: "suite", jobs: 3, wait: true });
+  world.now += 60_000;
+  assert.equal(desk.givingBack()[0]?.caller, "suite (a-board-run)");
+  const second = withCheck(6);
+  second.world.starts = [{ key: "A11-1046", jobs: 1 }];
+  share(second.desk, askOf(second.check, 5));
+  const settled = second.desk.share(askOf(second.check, 5));
+  assert.ok(settled.ok);
+  assert.deepEqual([settled.jobs, settled.reason, check.jobs], [5, "calm for under 60 s: no growth yet", 8]);
+});
