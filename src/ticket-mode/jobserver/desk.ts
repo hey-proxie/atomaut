@@ -4,6 +4,8 @@
  *
  * A LEASE TAKEN FROM A SERVICE OUTSIDE THE RUNS (HEY-249) records it, so what the service grows by is not counted beside what the lease still reserves.
  *
+ * THE ASKS OF TICKETS THE BOARD QUEUED ITSELF ARE SERVED LAST (HEY-523, `gives-way.ts`).
+ *
  * AN ASK THAT HAS WAITED LONG MAY START ON FEWER JOBS, AND CORES ARE KEPT FOR ONE THAT STILL DOES NOT FIT (HEY-306, `reservation.ts`), so smaller asks that come later do not hold it off for ever.
  *
  * A LEASE WHOSE RUN WAITS FOR A SUITE SLOT IS PARKED (HEY-506, `parking.ts`): it books nothing until `resume`, which asks for exactly what it had and goes first.
@@ -226,8 +228,9 @@ export class Desk {
 
   /** The leases that hold far less than the host could give. */
   small(): SmallLease[] {
-    const growing = this.#ledger.filter((lease) => !isKeptFromGrowing(lease, this.#asks()));
-    return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now(), owed: this.#owed(), kept: this.#reservation() !== null, called: this.#called() }).filter(({ id }) => growing.some((lease) => lease.id === id));
+    const asks = this.#asks();
+    const unable = new Set(this.#ledger.filter((lease) => isKeptFromGrowing(lease, asks)).map(({ id }) => id));
+    return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now(), owed: this.#owed(), kept: this.#reservation() !== null, called: this.#called() }).filter(({ id }) => !unable.has(id));
   }
 
   /** The leases that their CPU quota held back lately. */
@@ -370,7 +373,7 @@ export class Desk {
   /** The reservation that stands now, with `asking` among the asks: that of the first in serving order passed over for long which leases that end could satisfy. It has it until it is given its lease. */
   #reservation(asking?: Waiter): Reservation | null {
     const asks = this.#asks(asking);
-    for (const waiter of inServingOrder(this.#asks())) {
+    for (const waiter of inServingOrder(asks)) {
       const kept = heldBehind(waiter, asks) === undefined ? this.#reservationFor(waiter) : null;
       if (kept !== null) return kept;
     }

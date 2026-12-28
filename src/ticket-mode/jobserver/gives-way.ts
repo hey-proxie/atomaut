@@ -2,8 +2,8 @@
 /**
  * Who gets cores first (HEY-523): the asks of the tickets the board queued itself (`../filled-tickets/filled.ts`) are served after all others, and none takes a core while another ask waits. PURE.
  *
- * ONE EXCEPTION: a filled run that already holds a lease is not held back when it asks again. The ask that waits may need the very cores that lease holds, and the lease may not end until the second ask is served,
- * so both would wait for ever. ADR 0029 excludes such a holder for the same reason. For the same reason its parked lease is booked again first, as any is (HEY-506).
+ * WHO IS NOT HELD BACK, since both would otherwise wait for ever: a filled run that already holds a lease is not held back when it asks again. The ask that waits may need the very cores that lease holds, and the lease may not end until the second ask is served.
+ * ADR 0029 excludes such a holder for the same reason. For the same reason its parked lease is booked again first, as any is (HEY-506).
  *
  * NOR IS A FILLED ASK HELD BEHIND ONE THAT CANNOT START WHILE THE LIVE RUNS LAST (`canStart`): it may wait for the filled run itself to end, which it would not while its command never started.
  *
