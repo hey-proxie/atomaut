@@ -304,7 +304,8 @@ testEach("HEY-514: a first start writes the run's model into its settings",
     made.store.set(isPublish ? { ...queue, publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 0 } } : writer);
     await made.restart({ publisher: createFakePublisher() }).tick();
     const folder = isPublish ? publishFolder(made.settings) : writerFolder(made.settings, "w1");
-    assert.equal(JSON.parse(readFileSync(join(folder, ".claude", "settings.local.json"), "utf8")).model, model);
+    const written = readFileSync(join(folder, ".claude", "settings.local.json"), "utf8");
+    assert.equal(JSON.parse(written).model, model);
   });
 
 test("HEY-514: what the board kept of the old pane's menu is dropped, so the new pane is not told to carry on", async () => {
