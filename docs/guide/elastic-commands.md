@@ -29,7 +29,7 @@ Use `--elastic` when the work is many items that can start at any time. A comman
 
 `atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more. For an elastic lease, "could hold" is no more than its next ask would be given: a core kept for or owed to an ask that waits is not counted.
 
-`atomaut break-check` takes its own lease this way, with `--min-jobs=1`, and asks before each copy (HEY-508).
+`atomaut break-check` takes its own lease this way, with `--min-jobs=1`, and asks before each copy (HEY-508) and, while they run, every 5 seconds. Copies that only wait make room for more, and the lease gives back the cores they cannot use (HEY-533, [development](development.md)).
 
 ## Giving cores back
 

@@ -1,11 +1,11 @@
 /** HEY-439: the variables a run of the tests is not given */
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { closedEnvironment } from "./isolation.ts";
+import { closedEnvironment, isolationOf } from "./isolation.ts";
 
 test("HEY-439: only the tool's variables that name a path are taken out, with the ways to the manager and the ssh agent", () => {
   const environment = { ATOMAUT_HOST: "/h/host.json", AGENT_ORG_HOME: "~/o", ATOMAUT_TICKET: "HEY-1", OTHER_HOME: "/h", HOME: "/h" };
@@ -35,4 +35,14 @@ test("HEY-505: a run is told the person's pnpm home, by pnpm's own order, and no
   assert.equal(pnpmHomeOf({ XDG_DATA_HOME: xdg, HOME: home }), `PNPM_HOME=${join(xdg, "pnpm")}`);
   assert.equal(pnpmHomeOf({ HOME: home }), `PNPM_HOME=${usual}`);
   assert.equal(pnpmHomeOf({ PNPM_HOME: join(home, "none"), HOME: home }), undefined);
+});
+
+test("HEY-533: a further job's folders leave the stand-in as it is, since runs may be reading it", async () => {
+  const directory = temporaryDirectory("isolation-");
+  const job = { directory, root: directory, isSandboxed: false, folder: "", linked: { packages: [], paths: [] } };
+  await isolationOf({ ...job, job: 0 });
+  const standIn = join(directory, "stand-ins", "systemd-run");
+  writeFileSync(standIn, "read by a run");
+  await isolationOf({ ...job, job: 1 });
+  assert.equal(readFileSync(standIn, "utf8"), "read by a run");
 });

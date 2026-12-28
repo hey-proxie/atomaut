@@ -1,6 +1,7 @@
 import type ts from "typescript";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
-import type { CopyPart, Shares, TakePart } from "./held-cores.types.ts";
+import type { RunWait, ScopeWatch } from "./copy-watch.types.ts";
+import type { CopyKind, CopyPart, Held, Shares, TakePart } from "./held-cores.types.ts";
 
 /** One run of changed lines: the new file's lines `from` to `to`, both counted, and the text the old file had in their place. */
 export type Hunk = Readonly<{ from: number; to: number; removed: string }>;
@@ -75,6 +76,8 @@ export type RunEnd = Readonly<{
   isUnknownRunner?: boolean;
   /** The time limit the run was held to, where it had one. */
   timeLimitMs?: number;
+  /** The time limit was reached by a run that more copies than cores ran beside, and that stalled for at least half of its time, so it says nothing (HEY-533). */
+  isCrowded?: boolean;
 }>;
 
 /** One run of the tests: of `files`, in the copy of job `job`, with `fault` or without one. */
@@ -108,8 +111,22 @@ export type Trials = Readonly<{
   changed?: ReadonlySet<string>;
   /** The command is run as it stands, so its one unbroken run decides every fault. */
   isWholeCommand?: boolean;
-  /** Told of each fault as it settles. */
-  onSettled?: (tried: Tried) => void;
+  /** Told of each fault as it settles, and of the copies under way where further ones may be started. */
+  onSettled?: OnSettled;
+  /** What starts further jobs beside the first `jobs` (HEY-533); left out, none is. */
+  helpers?: Helpers;
+}>;
+
+/** The jobs of a trial: the faults that wait for one, the jobs under way, and how to start a further one. */
+export type Team = Readonly<{ waiting: () => number; live: () => number; add: () => void }>;
+
+export type Helpers = Readonly<{
+  /** Told once the first jobs run how to start further ones; the answer says that none is wanted any more. */
+  join: (team: Team) => () => void;
+  /** Whether a further job may take another batch. */
+  isWanted: () => boolean;
+  /** Make ready the copy of the further job `job`; false when none can be made. */
+  prepare: (job: number) => Promise<boolean>;
 }>;
 
 /** An unbroken run that can be compared with, or why there is none. */
@@ -146,7 +163,10 @@ export type BatchRun = Readonly<{ files: readonly string[]; verdict: Verdict | O
 export type Unmade = Readonly<{ kind: "unusable"; why: string }>;
 
 /** A fault, numbered `at`, with the batches of tests still to try it against. */
-export type Waiting = Readonly<{ at: number; attempt: Attempt; batches: readonly string[][] }>;
+export type Waiting = Readonly<{ at: number; attempt: Attempt; batches: readonly string[][]; isRetry?: boolean }>;
+
+/** A run whose time limit says nothing, since the host was too busy. */
+export type Crowded = Readonly<{ kind: "crowded" }>;
 
 /** A fault a job is trying. */
 export type Turn = Readonly<{ job: number; fault: Fault }>;
@@ -164,6 +184,8 @@ export type TrialResults = Readonly<{
   isEveryRow?: boolean;
   /** The command given after `--` cannot be used without a fault: none was tried or settled. */
   broken?: Broken;
+  /** How long the runs that were looked at waited, where the copies were looked at. */
+  waits?: readonly RunWait[];
 }>;
 
 /** The words of each kind of outcome, or null for one that gets no row. */
@@ -199,8 +221,10 @@ export type Ended = Readonly<{ code: number | null; signal: NodeJS.Signals | nul
 export type RunnerSetup = Readonly<{
   /** The run's own directory, for the reports and the list of scopes. */
   directory: string;
-  /** One copy for each job. */
+  /** One copy for each job; a further job's is added when it is made. */
   copies: readonly string[];
+  /** Told of each run's scope, where the copies are looked at. */
+  watch?: ScopeWatch;
   selection: Selection;
   memoryBytes: number;
   /** Takes each run's part of the cores held: its quota, and what its environment is told beside the usual. */
@@ -370,7 +394,7 @@ export type Isolated = Readonly<{ directory: string; root: string; job: number; 
 export type CopyOptions = Readonly<{ linked: Linked; leftOut: string | null; folder: string }>;
 
 /** Where the faults are tried, what stops them, and who is told of each as it settles. */
-export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: (tried: Tried) => void }>;
+export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: OnSettled; tree?: string }>;
 
 /** What a trial in copies printed, and whether its command could not be used without a fault. */
 export type Reported = Readonly<{ report: string; isBroken: boolean }>;
@@ -385,7 +409,7 @@ export type Places = Readonly<{ root: string; realRoot: string; into: string }>;
 export type Seeing = RunnerSetup & Readonly<{ seen: Set<"unittest">; part: CopyPart }>;
 
 /** Where one run goes: its scope, and the quota each unbroken run had, by its test files. */
-export type Placed = Readonly<{ scope: string | null; unbrokenQuotas: Map<string, number> }>;
+export type Placed = Readonly<{ scope: string | null; unbrokenQuotas: Map<string, number>; kind: CopyKind }>;
 
 /** The last of what a command printed, once it ended. */
 export type KeptOutput = () => Promise<string>;
@@ -405,6 +429,9 @@ export type Wanted = Readonly<{ memoryBytes: number; most: number }>;
 /** The faults of a trial that are still to be tried, and those an earlier run settled. */
 export type Remaining = Readonly<{ before: readonly Tried[]; left: readonly Fault[]; journal: Journal }>;
 
+/** A run that ended in a watched scope, and whether the host was too busy for its time limit. */
+export type Watched = Readonly<{ end: LimitedEnd; isCrowded: boolean }>;
+
 /** A run that ended, and what was made for it. */
 export type Ran = Readonly<{ end: LimitedEnd; made: Made }>;
 
@@ -415,7 +442,7 @@ export type Listed = Readonly<{ faults: readonly Fault[]; links: readonly string
 export type Refused = Readonly<{ why: string }>;
 
 /** The copies of a run under its `directory`, and what ends its runs. */
-export type Copied = Readonly<{ directory: string; copies: readonly string[]; signal: AbortSignal }>;
+export type Copied = Readonly<{ directory: string; copies: readonly string[]; isolations: ReadonlyArray<readonly string[]>; held: Held; watch: ScopeWatch | undefined; signal: AbortSignal }>;
 
 /** How a journal is opened: `isFresh` removes what it held. */
 export type Opening = Readonly<{ isFresh: boolean }>;
@@ -424,9 +451,9 @@ export type Opening = Readonly<{ isFresh: boolean }>;
 export type StoppedAt = Readonly<{ done: number; total: number; isFresh: boolean }>;
 
 /** What keeping the faults as they settle needs. */
-export type Keeping = Readonly<{ journal: Journal; settled: Tried[]; stop: AbortSignal; say: () => void }>;
+export type Keeping = Readonly<{ journal: Journal; settled: Tried[]; stop: AbortSignal; say: (underWay?: number) => void }>;
 
-export type OnSettled = (tried: Tried) => void;
+export type OnSettled = (tried: Tried, underWay?: number) => void;
 
 export type Append = (line: string) => void;
 

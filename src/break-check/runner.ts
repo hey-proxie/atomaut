@@ -6,7 +6,7 @@ import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { noteScope } from "./copies.ts";
 import { withFault } from "./faults.ts";
-import type { LimitedEnd, LimitedRun, Ran, Made, Rewritten, RunInCopy, Run, RunEnd, RunnerSetup, RunRequest, Placed, Seeing, TestReport } from "./index.types.ts";
+import type { LimitedEnd, LimitedRun, Ran, Made, Rewritten, RunInCopy, Run, RunEnd, RunnerSetup, RunRequest, Placed, Seeing, TestReport, Watched } from "./index.types.ts";
 import { limitedRun } from "./limited-run.ts";
 import { hasRanLine, reportOfExit } from "./output-verdict.ts";
 import { PauseWatch, unfrozen } from "./pause.ts";
@@ -19,19 +19,20 @@ const TAIL_LINES = 20;
 /** What runs a request: each in a scope of its own, named and noted, where `setup` gives their names, with the part of the cores held that it takes there. */
 export function runnerOf(setup: RunnerSetup): Run {
   let count = 0;
+  const firstJobs = setup.copies.length;
   const seen = new Set<"unittest">();
   const unbrokenQuotas = new Map<string, number>();
   return async (request) => {
     count += 1;
     const scope = setup.scopeName?.(count) ?? null;
     if (scope !== null) await noteScope(setup.directory, scope);
-    return runWithPart({ ...setup, seen }, request, { scope, unbrokenQuotas });
+    return runWithPart({ ...setup, seen }, request, { scope, unbrokenQuotas, kind: request.job >= firstJobs ? "further" : "first" });
   };
 }
 
 /** Run `request` where `placed` says, with a part of the cores that `setup` takes for it and gives back however it ends. */
 async function runWithPart(setup: Omit<Seeing, "part">, request: RunRequest, placed: Placed): Promise<RunEnd> {
-  const part = await setup.takePart();
+  const part = await setup.takePart(placed.kind);
   try {
     return await runWith({ ...setup, part }, request, placed);
   } finally {
@@ -78,10 +79,20 @@ async function whileRewritten({ path, text, original }: Rewritten, run: RunInCop
 async function timedRun(setup: Seeing, request: RunRequest, made: Made): Promise<RunEnd> {
   const pause = new PauseWatch();
   const since = Date.now();
-  const end = await limitedRun(limitedOf(setup, request, made));
+  const { end, isCrowded } = await watchedRun(setup, request, made);
   const stopped = unfrozen(end.stopped, pause);
   pause.end();
-  return { stopped, wallMs: Date.now() - since, ...(await saidBy(setup, request, { end, made })) };
+  return { stopped, wallMs: Date.now() - since, ...(stopped === "time" && isCrowded ? { isCrowded } : {}), ...(await saidBy(setup, request, { end, made })) };
+}
+
+/** The command of `request` run by `setup` in the scope of `made`, which the watch over the copies is told of, and whether it says that the host was too busy for its time limit. */
+async function watchedRun(setup: Seeing, request: RunRequest, made: Made): Promise<Watched> {
+  const { watch } = setup;
+  const { scope } = made;
+  if (scope !== null) watch?.started(scope, request.files);
+  const end = await limitedRun(limitedOf(setup, request, made));
+  const crowding = scope === null ? undefined : watch?.ended(scope, { isMemoryStopped: end.stopped === "memory" });
+  return { end, isCrowded: crowding?.isCrowded === true };
 }
 
 /** What `limitedRun` is given for `request` by `setup`, in `scope` and with the report at `report`: a command given whole has no test file after it, and what it prints is kept. */
