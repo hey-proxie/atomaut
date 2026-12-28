@@ -230,6 +230,8 @@ An installed file stays when its repository cannot be read (a `level=warn` line 
 
 ## On the board
 
+A container of the store that restarted, or was killed for memory, is said on the board of the store host, with its name, how often in the last 24 hours (or since the board last looked, when that is over a day ago) and why: at the container's own limit, while the host was out of memory, or not for memory (read `docker logs`). `needs_attention` lists it in its Health lane, `check_in` counts it under `health:`, and `check_in` also says it on a `Store:` line when the board found it inside the check-in's window. The board reads `docker inspect` and the kernel's lines (`journalctl -k`) at each tracker refresh, which needs no privilege its user does not have; a kill inside a test's own limit names no container of the store and is not counted. The board's first look only takes the restart counts down (HEY-511).
+
 When the board's own host has I/O `full avg10` at 10% or more, the board looks every 5 s for threads of its user's processes that wait for a forced save (`jbd2_log_wait_commit` in `/proc/<pid>/task/<tid>/wchan`), and `check_in` names them under `Pressure:`, by program and run, over the last minute (HEY-487):
 
 ```
