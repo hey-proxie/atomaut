@@ -62,6 +62,7 @@ test("a whole run is started again under a lease `suite`, with its flags, its ou
   writeFileSync(`${leased.seen}.go`, "");
   assert.equal(await leased.exit, 7);
   assert.match(leased.said(), /lease \d+:suite marker undefined flags --no-deprecation/);
+  assert.equal(leased.said().match(/^lease /gm)!.length, 1, "the started process does not go on to run it too");
   await until("the lease to be given back", () => leased.desk.leases().length === 0);
 });
 

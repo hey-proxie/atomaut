@@ -48,6 +48,10 @@ test("a machine where half the cores is one asks for one job and names no least"
   for (const cpus of [1, 2, 3]) assert.deepEqual(await askedOn(cpus), ["budget", "run", "--name=check:changed", "--wide", "--jobs=1", "--", ...COMMAND]);
 });
 
+test("half of four cores is two jobs, from one up", async () => {
+  assert.deepEqual(await askedOn(4), ["budget", "run", "--name=check:changed", "--wide", "--jobs=2", "--min-jobs=1", "--", ...COMMAND]);
+});
+
 test("on a runner, off Linux, inside a budget run or a slot, or with no socket file, the run goes on without asking and says nothing", async () => {
   const cases = [
     host({ env: { CI: "true" } }),
@@ -103,6 +107,7 @@ test("only an `rstest run` that names no test file is a whole run", () => {
   const rstest = ["node", "rstest.js"];
   assert.equal(isWholeRstestRun([...rstest, "run", "--config", "scripts/rstest/rstest.config.ts"]), true);
   assert.equal(isWholeRstestRun([...rstest, "run", "--config", "c.ts", "src/a.test.ts"]), false);
+  assert.equal(isWholeRstestRun([...rstest, "run", "src/a.test.ts"]), false);
   assert.equal(isWholeRstestRun([...rstest, "list"]), false);
   assert.equal(isWholeRstestRun([...rstest]), false);
 });

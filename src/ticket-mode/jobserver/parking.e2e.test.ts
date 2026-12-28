@@ -4,9 +4,10 @@
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { lockedSlots, lockFileOf, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { locksAreListed } from "../../packaging/slot-ceiling/slot-lock.test.support.ts";
@@ -104,6 +105,8 @@ for (const [way, start] of Object.entries(WAYS)) {
     const run = start(host);
     await until("the lease to be parked", () => host.desk.held().jobs === 0);
     const endOther = host.takeCores();
+    await sleep(200);
+    assert.equal(host.isWaitingForCores(), false, "with both slots held it asks for no cores");
     await host.slots.free();
     await until("the run to wait for its cores", host.isWaitingForCores);
     assert.equal(lockedSlots(host.slots.directory, [0, 1]), 0);
@@ -113,7 +116,7 @@ for (const [way, start] of Object.entries(WAYS)) {
     await until("the run to have its slot", run.hasSlot);
     assert.equal(host.mine().jobs, 8);
     await run.done();
-    assert.ok(existsSync(join(host.slots.directory, WAITS_LOG)), "the wait for the slot is recorded");
+    assert.match(readFileSync(join(host.slots.directory, WAITS_LOG), "utf8"), /\t\d+\t[01]\t/, "the wait for the slot is recorded, with how long it was");
   });
 
   test(`${way} that loses the freed slot to a quicker run gives its cores back again`, async () => {
