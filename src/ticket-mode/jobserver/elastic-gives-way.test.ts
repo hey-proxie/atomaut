@@ -27,6 +27,19 @@ test("HEY-523: a person's lease keeps its cores, and takes no more, when filled 
   assert.equal(toldOnFullHost({ filled: [2, 3], others: [2, 3], state: "calm" }), 12);
 });
 
+test("HEY-523: a shortfall smaller than what filled runs hold gives a person's lease no core", () => {
+  const made = madeWith([2]);
+  leaseOf(made, { pid: 2, name: "filled", jobs: 4 });
+  const { pid, name, at, jobs, elastic } = leaseOf(made, { pid: 1, name: "check", jobs: 16, elastic: true });
+  leaseOf(made, { pid: 3, name: "beside", jobs: 1 });
+  made.desk.sweep();
+  made.world.now += 600_000;
+  made.desk.sweep();
+  const answer = made.desk.share({ pid, name, at, startedJobs: elastic!.startedJobs, perJobBytes: elastic!.perJobBytes, running: 1 });
+  assert.ok(answer.ok, JSON.stringify(answer));
+  assert.equal(answer.jobs, jobs);
+});
+
 test("HEY-523: the list of small leases says a person's could hold what a filled one would give back", () => {
   const made = madeWith([2]);
   const blocker = leaseOf(made, { pid: SHELL, name: "blocker", jobs: 10 });
