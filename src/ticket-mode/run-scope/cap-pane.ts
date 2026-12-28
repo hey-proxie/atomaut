@@ -5,31 +5,51 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import { defaultHerdrCall, HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import type { Problem, RunPane, StderrCarrier } from "./cap-pane.types.ts";
-import { paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, scopeShell, shellPidOf } from "./scope.ts";
+import type { ScopePane } from "../reviewer-gate/reviewer-start-async.types.ts";
+import type { CapHost, KeyedPane, Problem, RunPane, ScoperParts, StderrCarrier } from "./cap-pane.types.ts";
+import { liveScopeSeams } from "./live.ts";
+import { paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
+
+/** The scopings under way, by herdr session and pane: one for the process, so the pool's sweep and a reviewer's start do not each make a scope for one pane. */
+const underWayByPane = new Map<string, Promise<void>>();
+
 /**
- * Put the run in the pane `run` of the pool `ctx` in its scope. A pool given no `runScopes` makes none. A pane is taken by one caller at a time, and a second one waits for it: a start and the sweep would
- * otherwise both find the shell in herdr's cgroup and each make a scope.
- * @param context the pool whose pane is capped
+ * What a reviewer's board puts a pane in its scope with, before its agent starts (HEY-553): the unit is the one the sweep names for the seat `label`, so the sweep finds the scope made. It never throws.
+ * @param parts the herdr session, and what a test gives for how herdr is called, the scope seams and the clock: the machine's otherwise
+ * @param parts.herdrSession the session the reviewer's pane is in
+ * @param parts.herdrCall how herdr is asked for the pane's shell
+ * @param parts.runScopes the run scope seams
+ * @param parts.now the clock the scope's name is stamped with
  */
-export async function capPane(context: PoolContext, run: RunPane): Promise<void> {
+export function paneScoper({ herdrSession, herdrCall = defaultHerdrCall, runScopes = liveScopeSeams(), now = Date.now }: ScoperParts): ScopePane {
+  const context: CapHost = { herdrCall, now, settings: { herdrSession }, deps: { runScopes }, capSaid: new Set() };
+  return (label, pane) => capPane(context, { label, unit: runUnitName(label), pane });
+}
+
+/**
+ * Put the run in the pane `run` of the herdr `context` names in its scope. A `context` given no `runScopes` makes none. A pane is taken by one caller at a time, and a second one waits for it: a start and the sweep
+ * would otherwise both find the shell in herdr's cgroup and each make a scope.
+ * @param context the pool, or the reviewer's board, whose pane is capped
+ */
+export async function capPane(context: CapHost, run: RunPane): Promise<void> {
   const seams = context.deps.runScopes;
   if (seams === undefined) return;
-  const underWay = context.capping.get(run.pane);
+  const key = `${context.settings.herdrSession} ${run.pane}`;
+  const underWay = underWayByPane.get(key);
   if (underWay !== undefined) return underWay;
-  const capping = capAndClearing(context, seams, run);
-  context.capping.set(run.pane, capping);
+  const capping = capAndClearing(context, seams, { run, key });
+  underWayByPane.set(key, capping);
   return capping;
 }
 
-async function capAndClearing(context: PoolContext, seams: ScopeSeams, run: RunPane): Promise<void> {
+async function capAndClearing(context: CapHost, seams: ScopeSeams, { run, key }: KeyedPane): Promise<void> {
   try {
     await capAndSay(context, seams, run);
   } finally {
-    context.capping.delete(run.pane);
+    underWayByPane.delete(key);
   }
 }
 
@@ -37,7 +57,7 @@ async function capAndClearing(context: PoolContext, seams: ScopeSeams, run: RunP
  * Put the run in the pane `run` of the pool `ctx` in its scope over `seams`, and say what was wrong.
  * @param context the pool whose pane is capped
  */
-async function capAndSay(context: PoolContext, seams: ScopeSeams, run: RunPane): Promise<void> {
+async function capAndSay(context: CapHost, seams: ScopeSeams, run: RunPane): Promise<void> {
   const problem = await capProblem(context, seams, run);
   if (problem !== null) sayOnce(context, run, problem);
 }
@@ -46,7 +66,7 @@ async function capAndSay(context: PoolContext, seams: ScopeSeams, run: RunPane):
  * Say `problem` for the pane of `run`, once for each `level` while the instance of `ctx` runs: `words` is what was wrong, said. The pane is tried again every minute, and an info line must not silence a later error.
  * @param context the pool whose said problems are kept
  */
-function sayOnce(context: PoolContext, run: RunPane, { words, level }: Problem): void {
+function sayOnce(context: CapHost, run: RunPane, { words, level }: Problem): void {
   const said = `${run.pane} ${level}`;
   if (context.capSaid.has(said)) return;
   context.capSaid.add(said);
@@ -69,7 +89,7 @@ export async function raisePanes(context: PoolContext): Promise<void> {
  * What was wrong with the scope of the run in the pane of `run`, in the pool `ctx`, over `seams`, in the words the log says and at their level, or null.
  * @param context the pool whose pane is capped
  */
-async function capProblem(context: PoolContext, seams: ScopeSeams, run: RunPane): Promise<Problem | null> {
+async function capProblem(context: CapHost, seams: ScopeSeams, run: RunPane): Promise<Problem | null> {
   try {
     const words = await scopeShell(seams, { unit: run.unit, at: context.now(), shellPid: await shellOf(context, run.pane) });
     return words === null ? null : { words, level: words === PROCESS_ENDED_FIRST ? "info" : "error" };
@@ -98,7 +118,7 @@ export const isPaneGone = (error: unknown): boolean => `${(error as StderrCarrie
  * The pid of the shell of `pane`, as the herdr of `ctx` names it. THROWS when it names none.
  * @param context the pool whose herdr names the shell
  */
-export async function shellOf(context: PoolContext, pane: string): Promise<number> {
+export async function shellOf(context: CapHost, pane: string): Promise<number> {
   const info = await context.herdrCall(["--session", context.settings.herdrSession, "pane", "process-info", "--pane", pane], HERDR_CALL_MS);
   const shellPid = shellPidOf(info);
   if (shellPid === null) throw new Error("herdr names no shell for the pane");
