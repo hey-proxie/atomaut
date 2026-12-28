@@ -14,20 +14,23 @@ afterEach(() => forgetActivation());
 
 const EMPTY = { files: [], added: [] };
 const ACCEPTANCE_BODY = `${BODY}\nAcceptance:\n\`\`\`bash\ntrue\n\`\`\`\n`;
+/** A body whose one `Mutation:` section holds a command, which {@link BODY}'s declaration of none would outrank. */
+const MUTATING_BODY = `Closes ${KEY}\n\nAcceptance:\n\`\`\`bash\ntrue\n\`\`\`\n\nMutation:\n\`\`\`bash\npnpm run mutate x\n\`\`\`\n`;
 const settledLine = (state: string) => `pr-open: #12 is ${state}, so its files are not compared with origin/main and its acceptance is not run.\n`;
 
 /**
- * `edit 12` through `main`, and what it sent, said, wrote and ran.
+ * `edit 12` through `main`, with `flags` after the body, and what it sent, said, wrote and ran.
  * @param body the pull request body
  * @param over the seams a test replaces
+ * @param flags further arguments of the edit
  */
-function edit(body: string, over: MainSeams = {}) {
+function edit(body: string, over: MainSeams = {}, flags: readonly string[] = []) {
   const sent: string[][] = [];
   const said: string[] = [];
   const refused: string[] = [];
   const written: string[] = [];
   const ran: string[] = [];
-  const code = main({ argv: ["edit", "12", "--body", body], dependencies: {
+  const code = main({ argv: ["edit", "12", "--body", body, ...flags], dependencies: {
     ticket: ticket(), git: gitFor(EMPTY), prHead: () => ({ ref: BRANCH, oid: "abc1234" }), pullState: () => "MERGED",
     run: (argv) => { sent.push(argv); }, write: (path) => { written.push(path); }, readFile: () => "",
     runAcceptance: (command) => { ran.push(command); return 0; }, runMutation: (command) => { ran.push(command); return 0; },
@@ -38,7 +41,7 @@ function edit(body: string, over: MainSeams = {}) {
 
 for (const state of ["MERGED", "CLOSED"]) {
   test(`HEY-543: the edit of a ${state.toLowerCase()} pull request is sent, and nothing is run or written`, () => {
-    const result = edit(`${ACCEPTANCE_BODY}\nMutation:\n\`\`\`bash\npnpm run mutate x\n\`\`\`\n`, { pullState: () => state });
+    const result = edit(MUTATING_BODY, { pullState: () => state });
     assert.equal(result.code, 0, result.refused);
     assert.equal(result.sent.length, 1);
     assert.deepEqual([result.ran, result.written], [[], []]);
@@ -65,8 +68,31 @@ test("HEY-543: a merged pull request's diff is checked against no Region and ask
 
 test("HEY-543: the state is read of the pull request the edit names, in the repository it names", () => {
   const asked: string[][] = [];
-  edit(BODY, { pullState: (repository, number) => { asked.push([repository, number]); return "MERGED"; } });
-  assert.deepEqual(asked, [[REPO, "12"]]);
+  const pullState: PullStateReader = (repository, number) => { asked.push([repository, number]); return "MERGED"; };
+  edit(BODY, { pullState });
+  edit(BODY, { pullState }, ["--repo", "example/other"]);
+  assert.deepEqual(asked, [[REPO, "12"], ["example/other", "12"]]);
+});
+
+test("HEY-543: the line of a settled pull request names the base the clone's default branch is", () => {
+  const result = edit(BODY, { git: (commandArguments) => (commandArguments[0] === "symbolic-ref" ? "origin/develop" : gitFor(EMPTY)(commandArguments)) });
+  assert.match(result.said, /not compared with origin\/develop /);
+});
+
+test("HEY-543: an edit from a tree that is not the pull request's head is refused before its state is read", () => {
+  const result = edit(BODY, { prHead: () => ({ ref: BRANCH, oid: "def5678" }), pullState: () => { throw new Error("read"); } });
+  assert.equal(result.code, EXIT_NOTHING_SENT);
+  assert.match(result.refused, /PR #12's head is/);
+  assert.doesNotMatch(result.refused, /could not be read/);
+});
+
+test("HEY-543: the edit of an open pull request still runs its acceptance and its `Mutation:` commands, and checks its Region", () => {
+  const open = { pullState: () => "OPEN", git: gitFor(), readFile: () => ACCEPTANCE };
+  const sent = edit(MUTATING_BODY, open);
+  assert.equal(sent.code, 0, sent.refused);
+  assert.deepEqual(sent.ran, ['node -e "process.exit(0)"', "pnpm run mutate x"]);
+  const outside = edit(BODY, { ...open, git: gitFor({ files: ["src/other.ts"] }) });
+  assert.match(outside.refused, /changed outside A11-74's Region/);
 });
 
 const UNREADABLE: [string, PullStateReader][] = [
@@ -106,11 +132,11 @@ test("HEY-543: a merged row's edit is checked against no Region, and its claimed
 });
 
 test("HEY-543: a merged row's bare Closes in another repository is still refused", () => {
-  const lab = "a11ign/lab";
+  const lab = "example/other";
   const result = edit("Closes #4889\n", { ticket: undefined, owner: () => null, code: [{ key: "", repo: REPO }, { key: "lab", repo: lab }],
     git: (commandArguments) => (commandArguments[0] === "remote" ? `https://github.com/${lab}.git` : gitFor(EMPTY)(commandArguments)) });
   assert.equal(result.code, EXIT_NOTHING_SENT);
-  assert.match(result.refused, /`Closes #4889` names an issue of a11ign\/lab/);
+  assert.match(result.refused, /`Closes #4889` names an issue of example\/other/);
   assert.deepEqual(result.sent, []);
 });
 
@@ -128,5 +154,6 @@ for (const [name, environment] of [["a ticket run", { ATOMAUT_TICKET: KEY }], ["
     const given: MainOptions[] = [];
     await runFromCli(environment, { run: (options) => { given.push(options); return 0; }, readTicket: async () => ticket() });
     assert.equal(given[0]?.dependencies?.pullState, defaultPullState);
+    assert.equal(given[0]?.dependencies?.ticket?.key, name === "a row" ? undefined : KEY);
   });
 }

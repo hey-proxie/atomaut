@@ -39,7 +39,7 @@ function installCachingGh(): FreshHeadHost {
 case " $* " in *" -i "*) printf 'HTTP/2.0 200 OK\r\nEtag: "%s"\r\n\r\n' "$(cat "${head}")";; esac
 case "$*" in
   */branches/*) echo stderr-of-branch-read >&2; cat "${head}";;
-  "pr view"*) printf '{"state":"%s"}\n' "$(cat "${head}")";;
+  "pr view 7 --repo ${REPOSITORY} "*) echo stderr-of-state-read >&2; printf '{"state":"%s"}\n' "$(cat "${head}")";;
   */pulls/*) printf '{"ref":"${BRANCH}","oid":"%s"}\n' "$(cat "${head}")";;
 esac
 `, { mode: 0o755 });
@@ -102,5 +102,7 @@ test("HEY-543: a pull request's state is read fresh, so a merge made on the code
   assert.equal(host.cachedPullState(), "OPEN");
   host.push("MERGED");
   assert.equal(host.cachedPullState(), "OPEN", "the cache is live");
+  host.logged.length = 0;
   assert.equal(defaultPullState(REPOSITORY, "7"), "MERGED");
+  assert.deepEqual(host.logged, [], "gh's stderr is kept to the failure");
 });
