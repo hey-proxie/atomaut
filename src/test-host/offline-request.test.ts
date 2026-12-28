@@ -46,3 +46,10 @@ test("options alone are refused too, and an address is renamed, since it is conn
   const [named] = reachedBy({ host: "example.com" }) as [RequestOptions];
   assert.equal(named.host, "example.com");
 });
+
+test("an address given as a URL is judged by its own host, which Node connects to before an `options.host`", () => {
+  const loopback = ["http://127.0.0.1:9/", { host: "other.test" }];
+  assert.deepEqual(reachedBy(...loopback), loopback);
+  const [, options] = reachedBy("https://api.linear.app/", { host: "localhost" }) as [URL, RequestOptions];
+  assert.ok(options.lookup !== undefined, "refused");
+});

@@ -19,7 +19,7 @@ export function offlineRequest(real: Request): Request {
   const call = real as AnyRequest;
   return ((...arguments_: unknown[]) => {
     const { url, options, rest } = partsOf(arguments_);
-    const hostname = options.hostname ?? options.host ?? url?.hostname ?? "localhost";
+    const hostname = options.hostname ?? url?.hostname ?? options.host ?? "localhost";
     if (LOOPBACK.has(hostname) || options.lookup !== undefined || options.socketPath !== undefined) return call(...arguments_);
     const refused = { ...options, lookup: refusing(hostname), ...(isIP(hostname.replaceAll(/^\[|\]$/g, "")) === 0 ? {} : { hostname: NO_HOST, host: NO_HOST }) };
     return call(...(url === undefined ? [refused] : [url, refused]), ...rest);
