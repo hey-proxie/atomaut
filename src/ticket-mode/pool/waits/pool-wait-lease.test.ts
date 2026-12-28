@@ -4,6 +4,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { clockOf } from "../../board-view/update-banner.ts";
@@ -127,6 +128,9 @@ async function waitingRun(waitingOn: unknown, leases: LeaseReply, until?: string
   const pass = async () => { clock += MIN; await pool.tick(); await flush(); };
   const passes = async (count: number) => { for (let i = 0; i < count; i += 1) await pass(); };
   const note = () => workingNote(made.entry("NBF-1"));
-  const due = () => `, until ${clockOf(deadlineOf(made.entry("NBF-1").working!))}`;
+  const due = () => {
+    const working = present(made.entry("NBF-1").working, "the working record of NBF-1");
+    return `, until ${clockOf(deadlineOf(working))}`;
+  };
   return { ...made, pass, passes, prompts, note, due };
 }

@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 import { BODY_RERUN_START_MS, bodyRedOf, soleRunOf } from "./body-rerun.ts";
 import type { Asked, BodyRed } from "./body-rerun.types.ts";
 import { BODY_CHECKS_PATH, parseBodyChecks } from "./list.ts";
 
-const list = parseBodyChecks(readFileSync(new URL(`../../../${BODY_CHECKS_PATH}`, import.meta.url), "utf8"))!;
+const listUrl = new URL(`../../../${BODY_CHECKS_PATH}`, import.meta.url);
+const list = present(parseBodyChecks(readFileSync(listUrl, "utf8")), "the body checks list read from its file");
 const iso = (time: string) => `2026-12-24T${time}Z`;
 const at = (time: string) => Date.parse(iso(time));
 const EDITED = at("20:34:21");

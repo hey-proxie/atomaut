@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
@@ -126,8 +127,11 @@ testEach("a record that cannot be read is said, never written over, and fails th
   assert.throws(() => read());
 });
 
-const routeRead = (directory: string, queue: Queue): RunChangesServed & StateReads =>
-  runChangesRoute({ now: () => NOW, queue: () => queue, stateDir: directory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - MINUTE) }) })![1] as RunChangesServed & StateReads;
+const routeRead = (directory: string, queue: Queue): RunChangesServed & StateReads => {
+  const query = new URLSearchParams({ since: String(NOW - MINUTE) });
+  const reply = present(runChangesRoute({ now: () => NOW, queue: () => queue, stateDir: directory }, { method: "GET", path: "/api/run-changes", query }), "the reply of the run changes route");
+  return reply[1] as RunChangesServed & StateReads;
+};
 
 testEach("the route says how each answer is overruled now", [
   { name: "a running run's own question", entries: [["K-1", answered(NOW)]] as [string, object?][], by: "answer" },
@@ -138,8 +142,9 @@ testEach("the route says how each answer is overruled now", [
 ], ({ entries, by }) => {
   const { directory } = kept(queueWith(["K-1", answered(NOW)]));
   const { autoAnswers } = routeRead(directory, queueWith(...entries));
-  assert.equal(autoAnswers!.since, NOW - MINUTE);
-  assert.deepEqual(autoAnswers!.answers.map(({ key, answer, overruleBy }) => [key, answer, overruleBy]), [["K-1", "agent-org", by]]);
+  assert.equal(present(autoAnswers, "the auto answers of the route read").since, NOW - MINUTE);
+  const { answers } = present(autoAnswers, "the auto answers of the route read");
+  assert.deepEqual(answers.map(({ key, answer, overruleBy }) => [key, answer, overruleBy]), [["K-1", "agent-org", by]]);
 });
 
 test("the route answers null for a record that cannot be read", () => {
@@ -196,14 +201,18 @@ testEach("the run's answer is marked by an overrule that names its time or none,
   const queue = queueWith(["K-1", answered(NOW)]);
   const after = `## Decisions (Dana, 2026-12-27)\n\n* **Decision:** Overrules the automatic answer${named}: no.`;
   const next = personsDecisionLanded(queue, "K-1", { before: "Body.", after, now: NOW + 5 });
-  assert.equal(next.entries[0].autoAnswer!.overruledAt, isMarked ? NOW + 5 : undefined);
+  assert.equal(present(next.entries[0].autoAnswer, "the auto answer of the first entry").overruledAt, isMarked ? NOW + 5 : undefined);
 });
 
 test("the first read opens at the default, and the route opens at an earlier `since` only when it is asked for", () => {
   const { directory, store } = kept();
   store.set(queueWith(["K-1", answered(NOW - 30 * MINUTE)]));
-  const listedBy = (asked: Record<string, string>) =>
-    (runChangesRoute({ now: () => NOW, queue: () => queueWith(), stateDir: directory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 60 * MINUTE), ...asked }) })![1] as RunChangesServed & StateReads).autoAnswers!.answers.length;
+  const listedBy = (asked: Record<string, string>) => {
+    const query = new URLSearchParams({ since: String(NOW - 60 * MINUTE), ...asked });
+    const reply = present(runChangesRoute({ now: () => NOW, queue: () => queueWith(), stateDir: directory }, { method: "GET", path: "/api/run-changes", query }), "the reply to the asked run changes read");
+    const { autoAnswers } = reply[1] as RunChangesServed & StateReads;
+    return present(autoAnswers, "the auto answers of the listing route").answers.length;
+  };
   assert.deepEqual([listedBy({}), listedBy({}), listedBy({ asked: "1" })], [1, 0, 1]);
 });
 

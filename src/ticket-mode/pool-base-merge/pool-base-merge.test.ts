@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { CONFLICT_1, finishedOnPull, logged, MERGE_WITH, nextStepQueue, until, URL, world } from "../fixtures/pool-base-merge-fixture.ts";
 import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import { type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
@@ -37,7 +38,7 @@ test("A11-286: a conflicting pull request of a ticket queued for its next step s
 
   const pushed = finish(markRunning(markStarting(before, KEY, { now: NOW + 1 }), KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
   fixture.store.set(pushed);
-  host.pullAt(URL)!.feedback = {};
+  present(host.pullAt(URL), "the pull request at the url").feedback = {};
   await sweep();
   assert.deepEqual([entry().phase, entry().queuedAt, entry().steps, entry().review, entry().afterRound], ["queued", NOW, nextStep.steps, undefined, undefined], "the next step is back, and no longer waits");
   assert.deepEqual([entry().rounds, entry().conflictRounds], [0, { [URL]: 1 }], "the conflict round it took counts toward no cap, and toward the pull request's own count");
@@ -53,7 +54,7 @@ test("A11-286: a round that ends asking a person keeps the next step waiting", a
   const started = markStarting(fixture.store.get(), KEY, { now: NOW + 1 });
   const asking = finish(markRunning(started, KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, now: NOW + 2 });
   fixture.store.set(asking);
-  host.pullAt(URL)!.feedback = {};
+  present(host.pullAt(URL), "the pull request at the url").feedback = {};
   await sweep();
   assert.deepEqual([entry().phase, entry().afterRound], ["finished", stash], "it still waits");
 });
@@ -88,9 +89,9 @@ test("A11-286: a pull request that is neither behind nor conflicting is left alo
 test("A11-286: a pull request that is behind or conflicts again at a new head is tried again", async () => {
   const { host, sweep, asked, events } = world({ pull: { behind: true } });
   await sweep();
-  host.pullAt(URL)!.head = "the-merge-commit";
+  present(host.pullAt(URL), "the pull request at the url").head = "the-merge-commit";
   await sweep();
-  host.pullAt(URL)!.head = "main-moved-again";
+  present(host.pullAt(URL), "the pull request at the url").head = "main-moved-again";
   await sweep();
   assert.deepEqual([asked(), events()], [3, ["behind", "behind", "behind"]], "asked for each head, and the card says the step once for each");
   assert.deepEqual(host.branchUpdates.asked.map(({ expectedHead }) => expectedHead).slice(1), ["the-merge-commit", "main-moved-again"]);
@@ -179,11 +180,11 @@ test("A11-286: a finished run's own conflicting pull request is merged up to dat
 test("A11-286: a finished run's conflicting pull request that merges up to date starts no round, and the merge is no person's answer to a run that asked one", async () => {
   const queue = replace(finishedOnPull(), KEY, (entry) => ({ ...entry, outcomeHeads: { [URL]: "the-head-it-ended-on" } }));
   const { host, pool, entry, events, asked } = world({ queue });
-  host.pullAt(URL)!.head = "the-head-it-ended-on";
+  present(host.pullAt(URL), "the pull request at the url").head = "the-head-it-ended-on";
   await pool.watchFeedback();
   assert.deepEqual([asked(), entry().phase, entry().rounds, events()], [1, "finished", undefined, ["merging"]], "merged up to date, and no round");
-  host.pullAt(URL)!.head = "the-merge-commit";
-  host.pullAt(URL)!.feedback = {};
+  present(host.pullAt(URL), "the pull request at the url").head = "the-merge-commit";
+  present(host.pullAt(URL), "the pull request at the url").feedback = {};
   await pool.watchFeedback();
   assert.equal(entry().outcomeHeads?.[URL], "the-merge-commit", "the run's outcome head follows the board's own push");
 });
@@ -272,7 +273,7 @@ test("A11-286: a ticket the tracker settled while its round ran does not get its
   const started = markStarting(fixture.store.get(), KEY, { now: NOW + 1 });
   const pushed = finish(markRunning(started, KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
   fixture.store.set(replace(pushed, KEY, (run) => ({ ...run, trackerState: "completed" })));
-  host.pullAt(URL)!.feedback = {};
+  present(host.pullAt(URL), "the pull request at the url").feedback = {};
   await sweep();
   assert.deepEqual([entry().phase, entry().afterRound !== undefined], ["finished", true]);
 });

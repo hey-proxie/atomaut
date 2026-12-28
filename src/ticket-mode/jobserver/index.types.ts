@@ -55,7 +55,7 @@ export type Reserve = Readonly<{ tokens: number; memoryBytes: number }>;
 export type ReadLook = Look & Readonly<{ sample: HostSample }>;
 
 /** What is asked for. `coreCut` says its jobs were cut to the free cores (HEY-306). `memoryBytes` is what is booked, and `allowedBytes` what the command is held to when that is more (HEY-446). `workers` is how many a wide ask starts, whose memory `memoryBytes` is (HEY-528). */
-export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?: number; coreCut?: true; workers?: number }>;
+export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?: number; coreCut?: true; workers?: number; added?: number }>;
 
 /** The answer to a release: whether it was done, and the reason when it was not. */
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
@@ -124,7 +124,7 @@ export type Lease = Readonly<{ id: string; unit: string | null; name: string; co
 export type UnusedBooking = Readonly<{ name: string; bookedBytes: number; peakBytes: number }>;
 
 /** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. `least` is the `--min-jobs` it named, which it gives back down to for those who wait (HEY-526). `workers` makes it a wide lease: the board resizes it, and its memory stays that of all of them (HEY-528). */
-export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; allowedPerJobBytes?: number; most?: number; least?: number; workers?: number }>;
+export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; allowedPerJobBytes?: number; most?: number; least?: number; workers?: number; added?: number }>;
 
 export type Ledger = readonly Lease[];
 

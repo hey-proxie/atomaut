@@ -4,10 +4,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, opendirSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -17,7 +19,7 @@ import type { InfoOverrides, LegacyTemporary, LockedTree, ModeStep, PoolLegacyDe
 import { MAX_REMOVALS_PER_PASS, sweepRunTemporary } from "./run-isolation.ts";
 
 const NOW = Date.UTC(2026, 9, 26, 21, 0, 0);
-const OWN = process.getuid!();
+const OWN = userInfo().uid;
 
 /**
  * A pool context that holds only what the legacy sweep reads: the directory it is given, the clock, and the cursor it keeps.
@@ -71,7 +73,7 @@ test("A11-303: an entry a process has open or stands in is left, whatever it is 
   for (const name of ["held-file", "held-cwd", "held-nested", "free"]) makeAgedTree(root, name, 4 * DAY);
   mkdirSync(join(root, "held-nested", "deep"));
   const proc = fakeProc([[101, "3", join(root, "held-file", "inner")], [102, "cwd", join(root, "held-cwd")], [103, "7", join(root, "held-nested", "deep", "x.log (deleted)")]]);
-  assert.deepEqual([...(await openEntriesOf(root, proc))!].toSorted(compareCodeUnits), ["held-cwd", "held-file", "held-nested"], "the first path segment under the directory, from an fd, a cwd and a deleted file");
+  assert.deepEqual([...present(await openEntriesOf(root, proc), "the entries open in the root directory")].toSorted(compareCodeUnits), ["held-cwd", "held-file", "held-nested"], "the first path segment under the directory, from an fd, a cwd and a deleted file");
   await sweepLegacyTemporary(contextOver({ root, procRoot: proc }), budgetOf());
   assert.deepEqual(names(root), ["held-cwd", "held-file", "held-nested"], "only the one nothing holds is taken");
   const blind = temporaryDirectory("legacy-tmp-");
@@ -215,7 +217,7 @@ test("A11-303: the entry that holds the pool's private base is left, whatever it
   assert.deepEqual(names(root), ["boards"], "the base is the run sweep's to clear, not this one's");
 });
 
-const SKIP_AS_ROOT = { skip: process.getuid!() === 0 ? "root reads any directory" : false };
+const SKIP_AS_ROOT = { skip: userInfo().uid === 0 ? "root reads any directory" : false };
 const modeOf = (path: string): number => lstatSync(path).mode & 0o777;
 
 /** Runs `step`, then gives `path` back the mode that lets the temporary directory be removed. */

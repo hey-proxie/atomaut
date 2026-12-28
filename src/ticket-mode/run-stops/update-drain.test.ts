@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { DrainRecord } from "../../install/update/update-drain.types.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
@@ -103,7 +104,7 @@ test("A11-169: at the deadline each live run is stopped and re-queued, the updat
   writeFileSync(join(made.root, "transcripts", "p", "session-t-nbf-1.jsonl"), "{}\n");
   const calls = made.herdr.calls.length;
   await made.restart({ hook: { node: "/node", bin: "/tool/versions/v0.280.0/src/bin.ts" } }).tick();
-  const round = starts(made.herdr.calls.slice(calls)).find((arguments_) => arguments_.includes("t-nbf-1"))!;
+  const round = present(starts(made.herdr.calls.slice(calls)).find((arguments_) => arguments_.includes("t-nbf-1")), "the start call of run t-nbf-1");
   assert.ok(round.includes("--resume") && round.includes("session-t-nbf-1"), "the round resumes the stopped run's own session");
   assert.equal(made.entry("NBF-1").toolVersion, "v0.280.0", "on the new version");
   assert.equal(made.entry("NBF-1").stoppedForUpdate, undefined, "the stopped line goes when its round starts");

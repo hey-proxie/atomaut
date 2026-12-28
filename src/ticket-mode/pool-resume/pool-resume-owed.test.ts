@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { herdrName } from "../pool/pool.ts";
 import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
@@ -130,7 +131,7 @@ test("HEY-357: a run waiting outside the host whose pane lost its environment is
   boot(run, ["NBF-1"]);
   await run.advance(30_000);
   assert.deepEqual(startedFor(run, before), ["NBF-1"]);
-  assert.match(agentStarts(run).at(-1)!, /You declared a wait on: .*pull\/7/);
+  assert.match(present(agentStarts(run).at(-1), "the last agent start of the run"), /You declared a wait on: .*pull\/7/);
   assert.deepEqual([run.entry("NBF-1").working?.waits?.length, run.entry("NBF-1").working?.until], [1, Date.parse(UNTIL)]);
 });
 
@@ -173,7 +174,8 @@ test("HEY-357: a run already resumed whose key is still in the file is not promp
   boot(run, ["NBF-1"]);
   await run.advance(30_000);
   const record = JSON.parse(readFileSync(restartsFile(run), "utf8")) as object;
-  writeFileSync(restartsFile(run), JSON.stringify({ ...record, owed: { "NBF-1": { restart: "boot", at: run.entry("NBF-1").resume!.at } } }));
+  const resumeRecord = present(run.entry("NBF-1").resume, "the resume record of NBF-1");
+  writeFileSync(restartsFile(run), JSON.stringify({ ...record, owed: { "NBF-1": { restart: "boot", at: resumeRecord.at } } }));
   await newInstance(run);
   assert.deepEqual(run.resumes(PANES["NBF-1"]).map((text) => text.startsWith(RESUME_PROMPT)), [true]);
   assert.deepEqual(owedKeys(run), []);

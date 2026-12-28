@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { cutTo, isTakingLearntTotal, nextAllowed } from "./booking.ts";
@@ -127,7 +128,7 @@ function grown(ask: Partial<Ask>) {
   made.world.peaks = { "cmd:suite": SMALL };
   const answer = asked(made.desk, { pid: 1, elastic: true, jobs: 8, memoryBytes: 16 * GB, ...ask }).answers[0];
   assert.ok(answer.ok);
-  const told = { pid: 1, name: "suite", at: 0, startedJobs: 8, most: 8, perJobBytes: answer.lease.elastic!.perJobBytes, ...(answer.lease.elastic!.allowedPerJobBytes !== undefined && { allowedPerJobBytes: answer.lease.elastic!.allowedPerJobBytes }) };
+  const told = { pid: 1, name: "suite", at: 0, startedJobs: 8, most: 8, perJobBytes: present(answer.lease.elastic, "the elastic terms of the granted lease").perJobBytes, ...(present(answer.lease.elastic, "the elastic terms of the granted lease").allowedPerJobBytes !== undefined && { allowedPerJobBytes: present(answer.lease.elastic, "the elastic terms of the granted lease").allowedPerJobBytes }) };
   made.desk.share({ ...told, running: 0, jobs: 2 });
   const shrunk = made.desk.leases()[0];
   made.world.now += 120_000;

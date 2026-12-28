@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { endLeftBrowsers } from "./end-left-browsers.ts";
@@ -50,9 +51,9 @@ function board({ procs, cmdlines = {}, listFails = false, panesFail = false, ref
     isLoaded: async () => !gone,
     busctl: async (commandArguments) => {
       if (!commandArguments.includes("StopUnit")) return;
-      if (gone) throw new Error(`Call failed: Unit ${commandArguments.at(-2)!} not loaded.`);
+      if (gone) throw new Error(`Call failed: Unit ${present(commandArguments.at(-2), "the unit name in the stop call")} not loaded.`);
       if (refuse !== undefined) throw new Error(refuse);
-      stopped.push(commandArguments.at(-2)!);
+      stopped.push(present(commandArguments.at(-2), "the unit name in the stop call"));
     },
     read: (path) => {
       const text = cmdlines[Number(/^\/proc\/(\d+)\/cmdline$/.exec(path)?.[1])];

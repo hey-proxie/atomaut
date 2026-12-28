@@ -15,6 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { liveRunCount } from "../../queue/live-runs.ts";
@@ -108,7 +109,7 @@ test("a Quick needs-human outcome still ends the run failed, saying why, and a Q
 test("a Grill run that is Waiting fails only when its agent exits, or when nobody answers for 4 hours; a Waiting run is never timed out by its work's limit", async () => {
   const waiting = await workingRun({ id: "w5", mode: "grill" });
   await agentIs(waiting, waiting.name, "done");
-  const waitedSince = (since: number) => waiting.store.set({ ...waiting.store.get(), writers: waiting.store.get().writers!.map((r) => (r.id === "w5" ? { ...r, waiting: { ...r.waiting!, since } } : r)) });
+  const waitedSince = (since: number) => waiting.store.set({ ...waiting.store.get(), writers: present(waiting.store.get().writers, "the writer runs of the waiting fixture").map((r) => (r.id === "w5" ? { ...r, waiting: { ...present(r.waiting, "the waiting state of the w5 run"), since } } : r)) });
   waitedSince(100 - 4 * 60 * 60_000 + 1);
   await waiting.pool.tick();
   assert.equal(waiting.run().phase, "running", "just inside the answer limit it still waits");
@@ -136,7 +137,7 @@ test("a Grill run that is Waiting fails only when its agent exits, or when nobod
  * @param startedAt the time the run is moved to start at, in milliseconds
  */
 function setStartedAt(fixture: ReturnType<typeof writing>, startedAt: number): void {
-  fixture.store.set({ ...fixture.store.get(), writers: fixture.store.get().writers!.map((r) => (r.id === fixture.run().id ? { ...r, startedAt } : r)) });
+  fixture.store.set({ ...fixture.store.get(), writers: present(fixture.store.get().writers, "the writer runs of the writing fixture").map((r) => (r.id === fixture.run().id ? { ...r, startedAt } : r)) });
 }
 
 test("a ticket is filed in each mode by a stubbed writer whose record and outcome agree: the run ends done with the key, and no ticket is queued", async () => {
@@ -157,7 +158,7 @@ test("a ticket is filed in each mode by a stubbed writer whose record and outcom
 test("a grill run's first prompt asks its first question, and its brief names the board's mode, which is not the instruction's", async () => {
   const { pool, dir: directory, fakeHerdr, name } = writing({ request: { mode: "grill" }, tickets: { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}. Mode: {mode}." } } });
   await pool.tick();
-  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(name))!;
+  const start = present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(name)), "the herdr call starting the named grill run");
   assert.ok(start.some((argument) => argument.endsWith("Your first message to me is your first question.")), "the first prompt says the first message is a question");
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /## The mode\n\nThe board chose this run's mode, and it decides how the run works, whatever the instruction under "What to do" says: `grill`\./);
@@ -183,7 +184,7 @@ test("a new-ticket run that never ends is failed after 30 minutes of running, an
   await pool.tick();
   status.set(name, "working");
   await pool.tick();
-  store.set({ ...store.get(), writers: store.get().writers!.map((r) => (r.id === "w3" ? { ...r, startedAt: 100 - 30 * 60_000 - 1 } : r)) });
+  store.set({ ...store.get(), writers: present(store.get().writers, "the writer runs of the new-ticket store").map((r) => (r.id === "w3" ? { ...r, startedAt: 100 - 30 * 60_000 - 1 } : r)) });
   await pool.tick();
   assert.deepEqual([run().phase, run().failure], ["finished", "it did not finish within 30 minutes"]);
   assert.equal(writerStatus(run()), "failed");
@@ -191,10 +192,10 @@ test("a new-ticket run that never ends is failed after 30 minutes of running, an
   const grill = writing({ request: { id: "w4", mode: "grill" } });
   await grill.pool.tick();
   grill.status.set(grill.name, "working");
-  grill.store.set({ ...grill.store.get(), writers: grill.store.get().writers!.map((r) => (r.id === "w4" ? { ...r, startedAt: 100 - 30 * 60_000 - 1 } : r)) });
+  grill.store.set({ ...grill.store.get(), writers: present(grill.store.get().writers, "the writer runs of the grill store").map((r) => (r.id === "w4" ? { ...r, startedAt: 100 - 30 * 60_000 - 1 } : r)) });
   await grill.pool.tick();
   assert.equal(grill.run().phase, "running", "a grill run has longer than the quick limit");
-  grill.store.set({ ...grill.store.get(), writers: grill.store.get().writers!.map((r) => (r.id === "w4" ? { ...r, startedAt: 100 - 4 * 60 * 60_000 - 1 } : r)) });
+  grill.store.set({ ...grill.store.get(), writers: present(grill.store.get().writers, "the writer runs of the grill store").map((r) => (r.id === "w4" ? { ...r, startedAt: 100 - 4 * 60 * 60_000 - 1 } : r)) });
   await grill.pool.tick();
   assert.deepEqual([grill.run().phase, grill.run().failure], ["finished", "it did not finish within 240 minutes"]);
 });
@@ -214,7 +215,7 @@ test("a new-ticket run starts on a free slot, with the writer's model, its brief
   const deny = JSON.parse(readFileSync(join(directory, "deny.json"), "utf8")) as DenyRule[];
   assert.ok(deny.some(({ pattern }) => pattern.includes("ticket:worktree")), "a writer changes no repository: the planning refusals apply to it");
   assert.ok(readFileSync(join(directory, "search-roots.json"), "utf8").includes(JSON.stringify(settings.worktreeRoot)), "a writer is given the folders it may not search (HEY-482)");
-  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(name))!;
+  const start = present(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(name)), "the herdr call starting the named grill run");
   assert.ok(start.includes("opus") && start.includes("high"), "the writer's default model and effort");
   assert.equal(settings.writer?.model, "opus");
   assert.ok(existsSync(join(settings.stateDir, "tickets", "writer", "w1")));
@@ -302,14 +303,14 @@ test("a new-ticket run starts on the model and effort it was queued with, whatev
   const host = { writer: { ...WRITER.writer, model: "haiku", effort: "low" } };
   const stamped = writing({ request: { model: "sonnet", effort: "max" }, tickets: host });
   await stamped.pool.tick();
-  const start = stamped.fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(stamped.name))!;
+  const start = present(stamped.fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(stamped.name)), "the herdr call starting the stamped run");
   assert.ok(start.includes("sonnet") && start.includes("max") && !start.includes("haiku"), "the stamp is in the agent's flags, and the host file's is not");
   const localSettingsPath = join(writerFolder(stamped.settings, "w1"), ".claude", "settings.local.json");
   const settingsFile = JSON.parse(readFileSync(localSettingsPath, "utf8")) as ModelSettings;
   assert.equal(settingsFile.model, "sonnet", "and in the run's settings file");
   const unstamped = writing({ request: {}, tickets: host });
   await unstamped.pool.tick();
-  const hostStart = unstamped.fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(unstamped.name))!;
+  const hostStart = present(unstamped.fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(unstamped.name)), "the herdr call starting the unstamped run");
   assert.ok(hostStart.includes("haiku") && hostStart.includes("low"), "a run with no stamp starts on the host file's");
 });
 

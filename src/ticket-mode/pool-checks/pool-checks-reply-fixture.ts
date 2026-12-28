@@ -1,4 +1,5 @@
 /** The scenario of HEY-256's tests: a red check after a round that ended with no push, and one "not mine" reply on the pull request. A module of its own, so that a test can run it in another process too. */
+import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -23,7 +24,7 @@ export async function answerAfterReplyBy(author: string) {
   const host = createFakeCodeHost();
   host.checksAndClaims.logs.set(SUITE_JOB, "FAIL  src/a.test.ts > a test");
   host.seedPull("a11ign/agent-org", 1946, { head: HEAD });
-  host.pullAt(URL_1)!.replies = [{ author, at: NOW - 5 * MINUTE, url: `${URL_1}#issuecomment-1`, text: NOT_MINE }];
+  present(host.pullAt(URL_1), "the pull request at the first url").replies = [{ author, at: NOW - 5 * MINUTE, url: `${URL_1}#issuecomment-1`, text: NOT_MINE }];
   const context = { codeHost: host, now: () => NOW, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: BOARD } } as unknown as PoolContext;
   const entry = { ticket: { key: "A11-294", description: "" }, paths: [], phase: "finished", startedAt: NOW - 30 * MINUTE, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] },
     pullStates: { [URL_1]: "open" }, checkHeads: { [URL_1]: { head: HEAD, step: "round" } } } as unknown as Entry;

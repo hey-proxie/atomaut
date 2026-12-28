@@ -15,6 +15,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, ut
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { moduleSource } from "../../../lib/source-reading/source-text-reads.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
@@ -183,7 +184,7 @@ test("stopping any ticket of a batch stops its whole run, and a retried ticket i
   store.set(retry(store.get(), "NBF-2", { now: 200 }));
   await pool.tick();
   assert.deepEqual([entry("NBF-2").phase, entry("NBF-2").batch, entry("NBF-2").workspace], ["running", undefined, "w2"]);
-  assert.ok(fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start"))!.includes(herdrName("NBF-2")), "its own run, named after it");
+  assert.ok(present(fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start")), "the last herdr call that starts a run").includes(herdrName("NBF-2")), "its own run, named after it");
   const nbf2BriefPath = join(ticketDirectory(settings, "NBF-2"), "brief.md");
   assert.match(readFileSync(nbf2BriefPath, "utf8"), /^# Plan NBF-2: NBF-2\n/);
 });

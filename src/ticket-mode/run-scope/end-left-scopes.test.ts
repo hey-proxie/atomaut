@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
@@ -49,7 +50,11 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
   const seams: ScopeSeams = {
     ...host.seams,
     isLoaded: async () => !gonePasses.includes(passNumber),
-    read: (path) => (path.endsWith("/environ") ? environs.get(Number(/^\/proc\/(\d+)\//.exec(path)![1])) ?? "" : host.seams.read(path)),
+    read: (path) => {
+      if (!path.endsWith("/environ")) return host.seams.read(path);
+      const processId = present(/^\/proc\/(\d+)\//.exec(path), "the process id in the path")[1];
+      return environs.get(Number(processId)) ?? "";
+    },
     busctl: async (commandArguments) => {
       const at = commandArguments.indexOf("StopUnit");
       if (at === -1) return host.seams.busctl(commandArguments);

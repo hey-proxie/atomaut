@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
@@ -22,7 +23,7 @@ const running = (): Queue => {
 const held = () => requeueForCiHold(running(), "NBF-1", { reason: REASON, now: 100, session: "s1" });
 
 test("A11-261: a live run is stopped and queued again with its session, the reason, and nothing its agent held", () => {
-  const entry = find(held(), "NBF-1")!;
+  const entry = present(find(held(), "NBF-1"), "the held queue entry of NBF-1");
   assert.equal(entry.phase, "queued");
   assert.equal(entry.session, "s1");
   assert.deepEqual(entry.ciHold, { reason: REASON, at: 100, passes: 0 });
@@ -40,24 +41,28 @@ test("A11-261: the queued run is held back through two passes of the board, and 
   let queue = held();
   assert.deepEqual(nextStarts(queue, { load: 1, cores: 14 }), [], "the pass that queued it");
   queue = ageHolds(queue);
-  assert.equal(isCiHeld(find(queue, "NBF-1")!), true);
+  const queueEntry = present(find(queue, "NBF-1"), "the queue entry of NBF-1");
+  assert.equal(isCiHeld(queueEntry), true);
   assert.deepEqual(nextStarts(queue, { load: 1, cores: 14 }), [], "the next pass: held, and the reason is shown");
   queue = ageHolds(queue);
-  assert.equal(isCiHeld(find(queue, "NBF-1")!), false);
+  const releasedEntry = present(find(queue, "NBF-1"), "the queue entry of NBF-1");
+  assert.equal(isCiHeld(releasedEntry), false);
   assert.deepEqual(nextStarts(queue, { load: 1, cores: 14 }).map((entry) => entry.ticket.key), ["NBF-1"], "the one after: released, with no person's hand");
-  assert.equal(find(queue, "NBF-1")!.ciHold?.reason, REASON, "the reason stays for the brief");
+  assert.equal(present(find(queue, "NBF-1"), "the queue entry of NBF-1").ciHold?.reason, REASON, "the reason stays for the brief");
 });
 
 test("A11-261: the card says why a held run waits, until it is released", () => {
   const queue = held();
-  assert.equal(waitNote(find(queue, "NBF-1")!, queue.entries), REASON);
+  const heldEntry = present(find(queue, "NBF-1"), "the queue entry of NBF-1");
+  assert.equal(waitNote(heldEntry, queue.entries), REASON);
   const aged = ageHolds(ageHolds(queue));
-  assert.equal(waitNote(find(aged, "NBF-1")!, queue.entries), null);
+  const agedQueueEntry = present(find(aged, "NBF-1"), "the aged queue entry of NBF-1");
+  assert.equal(waitNote(agedQueueEntry, queue.entries), null);
 });
 
 test("A11-261: a held run resumes its session when it starts", () => {
-  const stopped = find(held(), "NBF-1")!;
-  const live = find(running(), "NBF-1")!;
+  const stopped = present(find(held(), "NBF-1"), "the held queue entry of NBF-1");
+  const live = present(find(running(), "NBF-1"), "the running queue entry of NBF-1");
   assert.equal(doesResumeStoppedSession(stopped), true);
   assert.equal(doesResumeStoppedSession(live), false);
 });
@@ -65,7 +70,7 @@ test("A11-261: a held run resumes its session when it starts", () => {
 test("A11-261: the round that follows a hold is logged as a ci-budget round, drops the hold, and counts toward no cap", () => {
   const aged = ageHolds(ageHolds(held()));
   const queue = markStarting(aged, "NBF-1", { now: 200 });
-  const entry = find(queue, "NBF-1")!;
+  const entry = present(find(queue, "NBF-1"), "the queue entry of NBF-1");
   assert.equal(entry.ciHold, undefined);
   assert.equal(entry.rounds, undefined, `the cap of ${MAX_FEEDBACK_ROUNDS} is for review findings, and a hold is not one`);
   assert.deepEqual(logOf(queue, "NBF-1").at(-1), { kind: "round", cause: "ci-budget", reason: REASON, at: 200 });
@@ -80,14 +85,14 @@ const finishedRun = (): Queue => {
 
 test("A11-261: a finished run is not stopped and nothing holds it: it is told the reason, which its next round, whoever starts it, carries into its brief and drops when it starts", () => {
   const queue = tellFinishedRun(finishedRun(), "NBF-1", REASON);
-  const entry = find(queue, "NBF-1")!;
+  const entry = present(find(queue, "NBF-1"), "the queue entry of NBF-1");
   assert.deepEqual([entry.phase, entry.ciTold, entry.ciHold], ["finished", REASON, undefined]);
   assert.equal(waitNote(entry, queue.entries), null, "the card has no wait to show for a run that waits for nothing");
   const round = reviewRound(entry, entry.outcome && "prs" in entry.outcome ? entry.outcome.prs : [], 100);
   assert.deepEqual([round.ciTold, round.ciHold, round.ciSince], [REASON, undefined, 5], "a round carries what the run was told, and when its CI count began");
   assert.deepEqual(nextStarts({ ...queue, entries: [round] }, { load: 1, cores: 14 }).length, 1, "and is not held back for it");
   const started = markStarting({ ...queue, entries: [round] }, "NBF-1", { now: 200 });
-  assert.equal(find(started, "NBF-1")!.ciTold, undefined);
+  assert.equal(present(find(started, "NBF-1"), "the started queue entry of NBF-1").ciTold, undefined);
   assert.deepEqual(logOf(started, "NBF-1").filter(({ kind }) => kind === "round"), [], "the round is logged by whatever started it, not as a hold");
   assert.equal(tellFinishedRun(running(), "NBF-1", REASON).entries[0].ciTold, undefined, "a live run is stopped, not told");
 });
@@ -95,7 +100,8 @@ test("A11-261: a finished run is not stopped and nothing holds it: it is told th
 test("A11-261: a run that started before the board recorded its first start keeps its latest start as the count's beginning when it is held", () => {
   const live = running();
   const legacy = { ...live, entries: live.entries.map(({ ciSince: _since, ...entry }) => entry) };
-  assert.equal(find(requeueForCiHold(legacy, "NBF-1", { reason: REASON, now: 100, session: "s1" }), "NBF-1")!.ciSince, 5);
+  const requeuedQueueEntry = present(find(requeueForCiHold(legacy, "NBF-1", { reason: REASON, now: 100, session: "s1" }), "NBF-1"), "the requeued queue entry of NBF-1");
+  assert.equal(requeuedQueueEntry.ciSince, 5);
 });
 
 test("A11-261: ageing a queue with no hold changes nothing", () => {

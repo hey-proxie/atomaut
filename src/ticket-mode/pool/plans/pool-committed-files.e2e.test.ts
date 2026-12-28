@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
+import { present } from "../../../lib/present.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { holderClaimOf } from "../../board-view/overlap-hold.ts";
 import { readCommittedFiles, takeWorktreesToRead } from "../../pool-start/pool-overlap.ts";
@@ -43,7 +44,7 @@ function setup(root: string) {
     settings: { worktreeRoot: root, stateDir: join(root, "state"), clones: { [REPO]: join(root, "clone") }, planner: null },
     git: defaultGit, readMs: 10_000, now: () => 1_000_000, recordSaid: new Set<string>(),
   } as unknown as PoolContext;
-  return { ctx: context, entry: (key: string) => held.entries.find((each) => each.ticket.key === key)! };
+  return { ctx: context, entry: (key: string) => present(held.entries.find((each) => each.ticket.key === key), "the queue entry of a ticket key") };
 }
 
 /**
@@ -84,7 +85,7 @@ test("A11-452: the files a run's worktree committed beyond the default branch ar
   const { ctx, entry } = setup(root);
   assert.deepEqual(takeWorktreesToRead(ctx).map((run) => run.ticket.key), ["A11-444"], "a run at work, with a run queued in its repository, is read");
   await readCommittedFiles(ctx, [entry("A11-444")]);
-  assert.deepEqual([...entry("A11-444").committedFiles!].toSorted(compareCodeUnits), [`${REPO}:README.md`, `${REPO}:src/a.ts`]);
+  assert.deepEqual([...present(entry("A11-444").committedFiles, "the committed files of A11-444")].toSorted(compareCodeUnits), [`${REPO}:README.md`, `${REPO}:src/a.ts`]);
   assert.deepEqual(holderClaimOf(entry("A11-444") as never).repoWide, null);
 }));
 
@@ -96,7 +97,7 @@ test("A11-533: files changed and not committed, and new files, are held too, so 
   });
   const { ctx, entry } = setup(root);
   await readCommittedFiles(ctx, [entry("A11-444")]);
-  assert.deepEqual([...entry("A11-444").committedFiles!].toSorted(compareCodeUnits), [`${REPO}:README.md`, `${REPO}:src/new.ts`]);
+  assert.deepEqual([...present(entry("A11-444").committedFiles, "the committed files of A11-444")].toSorted(compareCodeUnits), [`${REPO}:README.md`, `${REPO}:src/new.ts`]);
 }));
 
 test("A11-452: a worktree with no commit records no file, so the run holds its whole repository", inTemporary(async (root) => {

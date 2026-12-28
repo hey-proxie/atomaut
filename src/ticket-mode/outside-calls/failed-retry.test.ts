@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { DrainRecord } from "../../install/update/update-drain.types.ts";
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "../pool/pool.ts";
@@ -83,7 +84,7 @@ test("A11-494: the one retry spends none of the transient retries, and a transie
 });
 
 test("A11-494: a batch's start crash gives each of its tickets the one retry, and a ticket that used it gets none", () => {
-  const both: Queue = { ...starting(), entries: [find(starting(), KEY)!, { ...find(starting(), KEY)!, ticket: { key: "NBF-2" } as never, fallbacks: ["failed-retry"] }] };
+  const both: Queue = { ...starting(), entries: [present(find(starting(), KEY), "the starting entry of the test ticket"), { ...present(find(starting(), KEY), "the starting entry of the test ticket"), ticket: { key: "NBF-2" } as never, fallbacks: ["failed-retry"] }] };
   let ended = both;
   for (const key of [KEY, "NBF-2"]) ended = finishCrashed(ended, key, { err: new Error("bad plan"), now: 5 });
   assert.deepEqual(find(ended, KEY)?.crashRetry, { count: 0, retryAt: 5 + FIRST_WAIT, fallback: true });
@@ -108,7 +109,7 @@ function reseatFailed(fallbacks: readonly "failed-retry"[] | undefined): Queue["
 
 test("A11-494: a run lost in a restart a second time is queued again once at the front, as a fallback; a third loss ends it", () => {
   const running = (queue: Queue): Queue => replace(queue, KEY, (entry) => ({ ...entry, phase: "running" }));
-  const other: Queue["entries"][number] = { ...find(queuedOne(), KEY)!, ticket: { key: "NBF-9" } as never };
+  const other: Queue["entries"][number] = { ...present(find(queuedOne(), KEY), "the queued entry of the test ticket"), ticket: { key: "NBF-9" } as never };
   const once = loseInRestart(running({ ...queuedOne(), entries: [other, ...queuedOne().entries] }), KEY, 10);
   assert.deepEqual([find(once, KEY)?.phase, find(once, KEY)?.lostInRestart], ["queued", { at: 10 }]);
   const twice = loseInRestart(running(once), KEY, 20);
@@ -176,7 +177,7 @@ test("A11-494: a grill run's needs-human is still its question, and no grill run
   await made.pool.tick();
   await settle();
   assert.deepEqual([made.run()?.phase, made.run()?.waiting?.question, made.writers().length], ["running", "Which goal does it serve?", 1]);
-  const failedGrill: WriterRun = { ...made.run()!, phase: "finished", failure: "x" };
+  const failedGrill: WriterRun = { ...present(made.run(), "the current writer run of the fixture"), phase: "finished", failure: "x" };
   assert.equal(isWriterRetryable(failedGrill), false);
   assert.equal(isWriterRetryable({ ...failedGrill, mode: "verify" }), false, "nor a check run");
   assert.equal(isWriterRetryable({ ...failedGrill, mode: "quick", failure: "stopped on the board" }), false, "nor a run a person stopped");
@@ -273,7 +274,7 @@ test("A11-494: a writer run and a publish run stopped for an update are queued a
   let clock = at(13, 0);
   const made = poolFixture({ keys: [], drain, now: () => clock, startUpdate: () => {}, tickets: WRITER });
   const queued = queueWriter(queueWriter(made.store.get(), REQUEST, 0), { ...REQUEST, id: "w2" }, 0);
-  const writers = queued.writers!.map((run) => (run.id === "w1" ? { ...run, phase: "running" as const, workspace: "w8", pane: "w8:p1" } : { ...run, phase: "starting" as const }));
+  const writers = present(queued.writers, "the writer runs of the queue").map((run) => (run.id === "w1" ? { ...run, phase: "running" as const, workspace: "w8", pane: "w8:p1" } : { ...run, phase: "starting" as const }));
   made.store.set({ ...queued, writers, publish: { id: "p1", keys: [], prs: [], phase: "running", queuedAt: 1, workspace: "w9", pane: "w9:p1" } });
   drain.current = { kind: "draining", record: drainRecord() };
   clock = at(14, 31);

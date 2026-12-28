@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
@@ -23,7 +24,7 @@ async function passes(clocks: readonly string[], states: readonly (string | null
     noteWaitDay(context, queueAt(clock), at(clock));
     await settled();
   }
-  return { asked, wait: loadWaitDays(waitDaysPath(stateDirectory))!.days["2026-12-16"].waits["A11-229>A11-232"] };
+  return { asked, wait: present(loadWaitDays(waitDaysPath(stateDirectory)), "the wait-days record in the state directory").days["2026-12-16"].waits["A11-229>A11-232"] };
 }
 
 test("HEY-33: two reads of the host that say merged, ten minutes apart, mark a wait the board still holds as on merged files", async () => {

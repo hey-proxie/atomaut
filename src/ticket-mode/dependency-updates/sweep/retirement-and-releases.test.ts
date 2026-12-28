@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { runningToolVersion } from "../../../install/tool-copy/tool-versions.ts";
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { present } from "../../../lib/present.ts";
 import type { Entry } from "../filed.types.ts";
 import type { TicketRequest } from "../request.types.ts";
 import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
@@ -25,7 +26,7 @@ const retiredLine = (key: string): string => `dependency updates: ${key} retired
 test("a failed major whose pull request merged is dropped", async () => {
   const rig = board();
   const { url } = rig.major({ number: 23, title: "deps: bump eslint from 9.0.0 to 10.0.0", body: "", headRefName: "dependabot/npm_and_yarn/eslint-10.0.0" });
-  rig.host.pullAt(url)!.state = "merged";
+  present(rig.host.pullAt(url), "the pull request of the major bump").state = "merged";
   rig.holds({ "o/r:eslint@10": failedEntry({ attempts: 1 }) });
   await rig.sweep();
   assert.deepEqual(rig.state().tickets, {});
@@ -35,7 +36,7 @@ test("a failed major whose pull request merged is dropped", async () => {
 
 test("a failed red group whose pull request closed is dropped", async () => {
   const rig = board();
-  rig.host.pullAt(rig.group(5725).url)!.state = "closed";
+  present(rig.host.pullAt(rig.group(5725).url), "the pull request of group 5725").state = "closed";
   rig.holds({ "o/r#5725@head-5725": failedEntry() });
   await rig.sweep();
   assert.deepEqual(rig.state().tickets, {});
@@ -69,7 +70,7 @@ test("HEY-27: only failed pull-request keys of a listed repository are retired: 
   const running = board();
   const asked = running.major().url;
   await running.sweep();
-  running.host.pullAt(asked)!.state = "closed";
+  present(running.host.pullAt(asked), "the pull request of the asked major").state = "closed";
   await running.sweep();
   assert.equal(running.state().tickets["o/r:@x/y@2"].state, "requested", "a run that has not ended is left to end");
 });
@@ -85,7 +86,7 @@ test("a repository that could not be listed loses nothing", async () => {
 test("a filed entry stays when its pull request closes", async () => {
   const rig = board();
   const { url } = rig.major({ number: 9, title: "deps: bump transformers from 4.0.0 to 5.0.0", body: "", headRefName: "dependabot/pip/transformers-5.0.0" });
-  rig.host.pullAt(url)!.state = "closed";
+  present(rig.host.pullAt(url), "the pull request of the major bump").state = "closed";
   const filed: Record<string, Entry> = { "o/r:transformers@5": { state: "filed", ticket: "A11-262", queue: true, queued: true } };
   rig.holds(filed);
   await rig.sweep();
@@ -162,7 +163,7 @@ test("HEY-27: a release that cannot be read asks nothing early: the daily rule a
 });
 
 test("HEY-27: a sweep handed no release, as the board's is, runs on the tool version that is running", async () => {
-  const running = runningToolVersion()!;
+  const running = present(runningToolVersion(), "the tool version that is running");
   const same = exhaustedGroup({ handsNoRelease: true });
   same.holds({ "o/r#147@head-147": failedEntry({ ago: TEN_MINUTES, release: running }) }, { "o/r#147": "head-147" });
   await same.sweep();

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { socketStateDirectory } from "../jobserver/desk.test.support.ts";
 import { Jobserver } from "../jobserver/service.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
@@ -29,7 +30,7 @@ async function startsOn(recorded: Recorded) {
   assert.ok(!("unavailable" in sample));
   const reading = heldLoad({ load: recorded.load, cores: CORES }, state, sample.inUse);
   const queue = resumeQueue(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }));
-  return { state: state!.state, why: state!.why, starts: nextStarts(queue, reading).map((entry) => entry.ticket.key) };
+  return { state: present(state, "the hold state of the held load").state, why: present(state, "the hold state of the held load").why, starts: nextStarts(queue, reading).map((entry) => entry.ticket.key) };
 }
 
 /** The reads of the `recorded` host at the time `clock` has reached: its processors spent the share it names of the time between one look and the next. */

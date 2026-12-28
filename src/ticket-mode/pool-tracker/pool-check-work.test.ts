@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
@@ -47,7 +48,7 @@ function world(checks: readonly CheckRecord[], { writer = true, states = new Map
   const queued: (readonly string[])[] = [];
   const fake = createFakeTracker();
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords,
-    stateTypes: async (keys) => { reads.push([...keys]); return new Map(keys.flatMap((key) => (states.has(key) ? [[key, states.get(key)!] as const] : []))); } };
+    stateTypes: async (keys) => { reads.push([...keys]); return new Map(keys.flatMap((key) => (states.has(key) ? [[key, present(states.get(key), "the tracker state of the ticket")] as const] : []))); } };
   const made = poolFixture({ keys: [], max: 3, now: () => clock.at, source,
     tickets: { ...(plan !== undefined && { plan }), ...(writer && { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } }) } });
   const write: PoolDependencies["queueWritten"] = async (keys) => { queued.push(keys); return { queued: keys.length }; };
@@ -265,7 +266,7 @@ test("HEY-470: a retry run that ends records its tickets on the check, and a req
   await board.answers(first.id, { kind: "needs-human", reason: "it could not decide" });
   assert.equal(board.checks()["A-1#1"].work?.tickets, undefined);
   await board.tick();
-  const retry = board.quick().find(({ id }) => id !== first.id)!;
+  const retry = present(board.quick().find(({ id }) => id !== first.id), "the quick run retrying the first request");
   assert.equal(retry.retryOf?.id, first.id);
   writeFileSync(join(writerDirectory(board.settings, retry.id), CREATED_FILE), `${JSON.stringify({ identifier: "NBF-8" })}\n`);
   await board.answers(retry.id, { kind: "created", created: ["NBF-8"] });

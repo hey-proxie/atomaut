@@ -11,6 +11,7 @@ import { delimiter, dirname, join, relative } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -70,7 +71,8 @@ function installPackage(directory: string, name: string): void {
   mkdirSync(stored, { recursive: true });
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(relative(dirname(link), stored), link);
-  writeFileSync(join(directory, "node_modules", ".bin", name.split("/").pop()!), "");
+  const lastSegment = present(name.split("/").pop(), "the last segment of the package name");
+  writeFileSync(join(directory, "node_modules", ".bin", lastSegment), "");
 }
 
 /**

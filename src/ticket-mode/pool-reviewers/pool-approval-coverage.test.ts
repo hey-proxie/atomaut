@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
@@ -70,7 +71,7 @@ async function world({ rollup = APPROVAL_RED, log = refusalLog(APPROVAL_REASON),
   await reviewer.load();
   const pool = fixture.restart({ codeHost: host, reviewer });
   const logReads = (): number => host.calls.filter((call) => call === `readCheckLog ${REFUSAL_JOB}`).length;
-  return { host, reviewer, pool, clock, pull: host.pullAt(url)!, url, logReads, reruns: () => host.checksAndClaims.reruns };
+  return { host, reviewer, pool, clock, pull: present(host.pullAt(url), "the pull request at the url"), url, logReads, reruns: () => host.checksAndClaims.reruns };
 }
 
 /** What the board wrote to its log while `act` ran. */

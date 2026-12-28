@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { FAKE_TRACKER_WRITING } from "../../plugins/fakes/tracker.ts";
 import { connectorsText } from "../brief-text/brief-common.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
@@ -108,7 +109,7 @@ const teamBrief = (team: string | undefined, pickTeam: string | null) =>
  * The Team bullet of a brief: the line `- **Team:**` and the four numbered steps under it.
  * @param brief the brief text the writer builds
  */
-const teamRuleOf = (brief: string): string => /- \*\*Team:\*\*[^\n]*\n(?: {2}\d\. [^\n]*\n?)+/.exec(brief)![0];
+const teamRuleOf = (brief: string): string => present(/- \*\*Team:\*\*[^\n]*\n(?: {2}\d\. [^\n]*\n?)+/.exec(brief), "the team rule of the brief")[0];
 
 const STEP_1_NONE = /1\. \*\*The request's own team:\*\* the request sets no team of its own, so the team of the parent ticket the form names, if it names one\. A parent you choose yourself under Auto placement takes its team in the same way\./;
 const ONLY_TEAM_STEP = /3\. \*\*The workspace's only team:\*\* list the teams with the read-only Fake tools, leave out each team that is retired or archived, and use the one team left when exactly one is\./;

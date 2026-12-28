@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { CheckRecord } from "../../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
@@ -39,7 +40,7 @@ function world(checks: readonly CheckRecord[]) {
   saveChecks(path, { checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
   made.store.set({ ...made.store.get(), runLog: merged });
   const writers = () => made.store.get().writers ?? [];
-  const run = (id: string) => writers().find((one) => one.id === id)!;
+  const run = (id: string) => present(writers().find((one) => one.id === id), "the writer run with the given id");
   const sweep = async () => { await made.pool.refreshTracker(); await settledAll(); };
   const tick = async () => { await made.pool.tick(); await settledAll(); };
   const directoryOf = (id: string) => writerDirectory(made.settings, id);

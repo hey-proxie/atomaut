@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { enqueue, type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
@@ -11,7 +12,7 @@ import type { ScenarioResult } from "./stuck-runs.types.ts";
 const NOW = Date.UTC(2026, 10, 1, 12, 0, 0);
 const queued = (...keys: string[]): Queue => enqueue(emptyQueue(3), keys.map((key) => fakeTicket(key)), { choice: { model: "sonnet", effort: "high" }, now: NOW });
 const changed = (queue: Queue, key: string, over: Partial<Entry>): Queue => replace(queue, key, (entry) => ({ ...entry, ...over }) as Entry);
-const verdictOf = (queue: Queue, key: string) => verdicts(queue, NOW).find((one) => one.key === key)!;
+const verdictOf = (queue: Queue, key: string) => present(verdicts(queue, NOW).find((one) => one.key === key), "the stuck-run verdict of the key");
 
 test("a run In progress whose card says nothing, and a queued run nothing holds, are stuck with no reason shown", () => {
   let queue = queued("FIX-1", "FIX-2");

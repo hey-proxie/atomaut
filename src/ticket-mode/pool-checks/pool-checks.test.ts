@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -246,7 +247,7 @@ test("A11-215: a check red on main is recorded as waited on main; one red only o
   const elsewhere = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["lint"], { files: ["src/other/thing.ts"] }) }] };
   const reds = foreignRedsOf(context, [{ entry: mine, open: [{ url: OWN_URL, read }] }, elsewhere]);
   const found = await reds(mine, OWN_URL);
-  assert.deepEqual([[...found.names], [...found.onMain], [...found.mainPassing!]], [["ui", "lint"], ["ui"], ["typecheck"]], "main's reading is kept apart from the other run's red check");
+  assert.deepEqual([[...found.names], [...found.onMain], [...present(found.mainPassing, "the checks passing on main")]], [["ui", "lint"], ["ui"], ["typecheck"]], "main's reading is kept apart from the other run's red check");
   const answer = await answerChecks(context, mine, { open: [{ url: OWN_URL, read }], foreign: reds });
   assert.deepEqual(Object.keys(answer.heads[OWN_URL]?.notOurs ?? {}), ["ui", "lint"], "both are held as not this run's");
   assert.deepEqual(answer.heads[OWN_URL]?.waitingOnMain, ["ui"], "but only the one red on main is waited on main");

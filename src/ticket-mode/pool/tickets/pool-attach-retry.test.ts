@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
@@ -87,7 +88,7 @@ async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spe
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const entry = (key: string) => queue.entries.find((item) => item.ticket.key === key)!;
+  const entry = (key: string) => present(queue.entries.find((item) => item.ticket.key === key), "the queue entry of a ticket key");
   const directory = batch ? batchDirectory(settings, "b0-0") : ticketDirectory(settings, keys[0]);
   const planFile = join(directory, "plan", ...(batch ? [keys[0]] : []), PLAN_FILE);
   for (const key of keys) writePlanFile(join(directory, "plan", ...(batch ? [key] : [])), key);

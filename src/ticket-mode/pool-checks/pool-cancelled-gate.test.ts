@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost, type FakePull, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
@@ -186,13 +187,13 @@ test("A11-403: the card's line goes when the head moves, and when the cancelled 
   const { host, pool, cardLine } = world();
   for (let watch = 0; watch < 3; watch += 1) await pool.watchFeedback();
   assert.ok(cardLine() !== null, "POSITIVE CONTROL: the stop is shown");
-  host.pullAt(URL)!.head = "c0ffee00d1b24e3b5828da68e14db3d2540d87f3";
+  present(host.pullAt(URL), "the pull request at the url").head = "c0ffee00d1b24e3b5828da68e14db3d2540d87f3";
   await pool.watchFeedback();
   assert.equal(cardLine(), null, "a new head");
-  host.pullAt(URL)!.head = HEAD;
+  present(host.pullAt(URL), "the pull request at the url").head = HEAD;
   await pool.watchFeedback();
   assert.ok(cardLine() !== null, "the old head, read again, is still stopped: the log is what bounds it");
-  host.pullAt(URL)!.feedback = incident({ cancelledRequired: [], blocked: false });
+  present(host.pullAt(URL), "the pull request at the url").feedback = incident({ cancelledRequired: [], blocked: false });
   await pool.watchFeedback();
   assert.equal(cardLine(), null, "the cancelled runs no longer block it");
 });
@@ -212,7 +213,7 @@ test("A11-342: a new head is a new case: the run that is cancelled at it is reru
   const { host, pool, reruns, events } = world();
   await pool.watchFeedback();
   const next = "c0ffee00d1b24e3b5828da68e14db3d2540d87f3";
-  host.pullAt(URL)!.head = next;
+  present(host.pullAt(URL), "the pull request at the url").head = next;
   await pool.watchFeedback();
   assert.equal(reruns().length, 2, "one rerun for each head");
   assert.deepEqual(events().map((event) => (event.kind === "cancelled-rerun" ? event.head : "")), [HEAD, next]);

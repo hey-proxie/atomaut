@@ -4,6 +4,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { isStaleBlockNote, STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
 import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
@@ -233,7 +234,7 @@ test("HEY-250: after a restart nothing is recorded or started again, and a recor
   const run = await rebased();
   await run.refuse();
   const pool = run.restartWith((kept) => {
-    const look = kept.looks.get(run.key)!;
+    const look = present(kept.looks.get(run.key), "the remembered look for the run");
     delete look.refusedOver;
   });
   await run.sweep(3, pool);
@@ -258,7 +259,7 @@ test("HEY-250: with both routes ended and the block standing past the limit, the
   const run = await rebased();
   run.pull.feedback = { verdictAtHead: "none", reviewDecision: "changes-requested" };
   await run.refuse();
-  run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.entry(), standoff: { ...run.entry().standoff!, stage: "done" } }] });
+  run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.entry(), standoff: { ...present(run.entry().standoff, "the standoff record of the run"), stage: "done" } }] });
   await run.pool.watchFeedback();
   assert.equal(run.entry().pullHeads?.[run.url]?.review, "changes-requested");
   clock.ms += (STALE_BLOCK_MINUTES + 1) * MINUTE;

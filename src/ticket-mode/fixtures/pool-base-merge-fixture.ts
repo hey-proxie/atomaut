@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
@@ -122,7 +123,7 @@ function watchesOf(host: ReturnType<typeof createFakeCodeHost>, fixture: ReturnT
     await pool.startReadsSettled();
     await new Promise((resolve) => setTimeout(resolve, 20));
   };
-  const entry = (): Entry => find(fixture.store.get(), KEY)!;
+  const entry = (): Entry => present(find(fixture.store.get(), KEY), "the queue entry of the fixture ticket");
   const events = () => logOf(fixture.store.get(), KEY).filter((event) => event.kind === "base-merge").map((event) => (event.kind === "base-merge" ? event.step : ""));
   const asked = () => host.branchUpdates.asked.length;
   return { sweep, entry, events, asked };

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { setSignals } from "../board-signals/store.ts";
 import type { HostSample } from "./sample.types.ts";
@@ -78,7 +79,7 @@ test("HEY-159: memory pressure is Relief's: nothing is named or stopped while it
 test("HEY-159: when no run has half of the bytes the signal says so, and nothing is stopped", async () => {
   const host = rig();
   host.put(...pane(FIRST, 10, { diskBytes: GB }), ...pane(SECOND, 20, { diskBytes: GB }), ...pane(THIRD, 30, { diskBytes: GB }));
-  const grow = (): void => { for (const pid of [13, 23, 33]) { const each = host.table.get(pid)!; host.table.set(pid, { ...each, diskBytes: each.diskBytes + 100 * MB }); } };
+  const grow = (): void => { for (const pid of [13, 23, 33]) { const each = present(host.table.get(pid), "the process being grown in the loop"); host.table.set(pid, { ...each, diskBytes: each.diskBytes + 100 * MB }); } };
   await host.looks(11 * MINUTE_LOOKS, grow, IO_FULL);
   const [signal] = host.signals();
   assert.equal(signal.kind, "pressure-cause");
@@ -117,7 +118,7 @@ test("HEY-159: a hold survives one quiet look and ends after three, which emptie
 test("HEY-159: a cpu hold names and stops the run that used the CPU, by CPU ticks", async () => {
   const host = rig();
   host.put(...pane(FIRST, 10, { command: "node burn.js", cpuTicks: 10 }), ...pane(SECOND, 20));
-  const grow = (): void => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, cpuTicks: reader.cpuTicks + 450 }); };
+  const grow = (): void => { const reader = present(host.table.get(13), "the process with pid 13"); host.table.set(13, { ...reader, cpuTicks: reader.cpuTicks + 450 }); };
   await host.looks(5 * MINUTE_LOOKS + 1, grow, CPU_SOME);
   assert.match(host.signals()[0].reason, /^HEY-1's command `node burn\.js` \(pid 13\) used [\d.]+ CPU min in 5 min while cpu some held 1 start; the board stops it at 10 min$/);
   await host.looks(5 * MINUTE_LOOKS, grow, CPU_SOME);
@@ -129,7 +130,7 @@ test("HEY-159: a cpu hold names and stops the run that used the CPU, by CPU tick
 test("HEY-159: a heavy command in a budget scope is a command, though its parent is outside the run", async () => {
   const host = rig();
   host.put(proc({ pid: 10, ppid: 1, unit: FIRST, command: "bash" }), proc({ pid: 11, ppid: 10, unit: FIRST, command: "claude" }), proc({ pid: 40, ppid: 1, unit: FIRST, budget: true, command: "dd if=big of=/dev/null", diskBytes: GB }), ...pane(SECOND, 20));
-  const grow = (): void => { const dd = host.table.get(40)!; host.table.set(40, { ...dd, diskBytes: dd.diskBytes + 300 * MB }); };
+  const grow = (): void => { const dd = present(host.table.get(40), "the command process with pid 40"); host.table.set(40, { ...dd, diskBytes: dd.diskBytes + 300 * MB }); };
   await host.looks(10 * MINUTE_LOOKS + 1, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 40"]);
 });
@@ -137,7 +138,7 @@ test("HEY-159: a heavy command in a budget scope is a command, though its parent
 test("HEY-159: the pane's shell and the agent are never the command, though they move the most", async () => {
   const host = rig();
   host.put(proc({ pid: 10, ppid: 1, unit: FIRST, command: "bash", diskBytes: GB }), proc({ pid: 11, ppid: 10, unit: FIRST, command: "claude", diskBytes: GB }), ...pane(SECOND, 20));
-  const grow = (): void => { for (const pid of [10, 11]) { const each = host.table.get(pid)!; host.table.set(pid, { ...each, diskBytes: each.diskBytes + 500 * MB }); } };
+  const grow = (): void => { for (const pid of [10, 11]) { const each = present(host.table.get(pid), "the process being grown in the loop"); host.table.set(pid, { ...each, diskBytes: each.diskBytes + 500 * MB }); } };
   await host.looks(10 * MINUTE_LOOKS + 3, grow, IO_FULL);
   assert.deepEqual(host.sent, []);
   assert.match(host.signals()[0].reason, /HEY-1 caused it .* no command of it runs that may be stopped/);
@@ -150,7 +151,7 @@ test("HEY-159: a frozen run is left out, and after a stop the clocks start again
   await host.looks(10 * MINUTE_LOOKS + 1, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 13"]);
   host.put(...pane(THIRD, 30, { command: "second reader", diskBytes: GB }));
-  const second = (): void => { const reader = host.table.get(33)!; host.table.set(33, { ...reader, diskBytes: reader.diskBytes + 300 * MB }); };
+  const second = (): void => { const reader = present(host.table.get(33), "the process with pid 33"); host.table.set(33, { ...reader, diskBytes: reader.diskBytes + 300 * MB }); };
   host.table.delete(13);
   await host.looks(5 * MINUTE_LOOKS - 1, second, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 13"], "not before the clocks have run again");
@@ -211,7 +212,7 @@ test("HEY-326: with no start held, the run that reads most of a pressed disk is 
   host.put(...pane(FIRST, 10, { command: "grep -r foresay /home" }), ...pane(SECOND, 20));
   host.state.held = 0;
   host.state.disk = 0;
-  const grow = (): void => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, readBytes: reader.readBytes + 100 * MB }); host.state.disk! += 100 * MB; };
+  const grow = (): void => { const reader = present(host.table.get(13), "the process with pid 13"); host.table.set(13, { ...reader, readBytes: reader.readBytes + 100 * MB }); host.state.disk = present(host.state.disk, "the host disk figure in the state") + 100 * MB; };
   await host.looks(5, grow, IO_FULL);
   assert.equal(host.told.length, 1);
   assert.match(host.told[0], /^agent-org-run-HEY_1: The board sees your command `grep -r foresay \/home` \(pid 13\) stalling the host's disk/);
@@ -254,7 +255,7 @@ test("HEY-351: a parent's own CPU time is counted in full while its children end
   host.put(...pane(FIRST, 10, { cpuTicks: 450 }), ...pane(SECOND, 20));
   let childPid = 13;
   const grow = (): void => {
-    const shell = host.table.get(12)!;
+    const shell = present(host.table.get(12), "the parent process with pid 12");
     host.table.delete(childPid);
     childPid += 100;
     host.put({ ...shell, cpuTicks: shell.cpuTicks + 450 }, proc({ pid: childPid, ppid: 12, unit: FIRST, cpuTicks: 450 }));
@@ -374,7 +375,7 @@ test("HEY-381: a stopped tool shell is named by the command it was asked to run,
   const host = rig();
   bareShell(host);
   const preamble = `/bin/bash -c source /home/a/.claude/shell-snapshots/snapshot-bash-1.sh 2>/dev/null || true && ${"shopt -u extglob && ".repeat(8)}`;
-  host.put({ ...host.table.get(12)!, command: `${preamble}eval 'for f in big*; do\n sha256sum "$f"; done' < /dev/null && pwd -P >| /tmp/cwd` });
+  host.put({ ...present(host.table.get(12), "the parent process with pid 12"), command: `${preamble}eval 'for f in big*; do\n sha256sum "$f"; done' < /dev/null && pwd -P >| /tmp/cwd` });
   const grow = oneAfterAnother(host);
   await host.looks(10 * MINUTE_LOOKS + 1, grow, IO_FULL);
   const asked = 'for f in big*; do sha256sum "$f"; done';
@@ -416,7 +417,7 @@ test("HEY-464: a thawed run is not blamed for what it moved before the hold", as
 test("HEY-464: a thawed run is not blamed for the CPU time it used before the hold", async () => {
   const host = rig();
   host.put(...pane(FIRST, 10, { cpuTicks: 1500 * 6000 }), ...pane(SECOND, 20));
-  const grow = (): void => host.put({ ...host.table.get(23)!, cpuTicks: host.table.get(23)!.cpuTicks + 450 });
+  const grow = (): void => host.put({ ...present(host.table.get(23), "the process with pid 23"), cpuTicks: present(host.table.get(23), "the process with pid 23").cpuTicks + 450 });
   await whileFrozen(host, FIRST, () => host.looks(5, grow, CPU_SOME));
   await host.looks(5 * MINUTE_LOOKS - 4, grow, CPU_SOME);
   assert.equal(host.signals()[0].key, "HEY-2");
@@ -492,7 +493,7 @@ test("HEY-464: an unread process of a frozen run does not keep the board from st
   host.put(...pane(FIRST, 10, { unread: true }), ...pane(SECOND, 20));
   const grow = (): void => move(host, 23, 100 * MB);
   await host.look(IO_FULL);
-  host.put({ ...host.table.get(13)!, cpuTicks: 450 });
+  host.put({ ...present(host.table.get(13), "the process with pid 13"), cpuTicks: 450 });
   await whileFrozen(host, FIRST, () => host.looks(10 * MINUTE_LOOKS, grow, IO_FULL));
   assert.deepEqual(host.sent, ["SIGTERM 23"]);
 });
