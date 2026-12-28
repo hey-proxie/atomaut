@@ -105,7 +105,7 @@ function sized({ jobs, coresUsed }: Lease, now: number): CoresUsed {
   return { jobs, resizedAt: now, ...held, ...fixedMarkOf(coresUsed) };
 }
 
-/** Whether the window of `record` is over at `now`. PURE. */
+/** Whether the window that began `since` then is over at `now`. PURE. */
 const isOver = ({ since }: Watched["record"], now: number): boolean => now - since >= IDLE_WINDOW_MS;
 
 /** The `lease` with its `record`, the window closed and a new one begun, at the `cores` used now, when it is over at `now`. PURE. */
