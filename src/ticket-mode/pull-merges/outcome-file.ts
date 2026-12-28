@@ -6,12 +6,12 @@
  * board never changes what the worker wrote: it adds `merged` and `closed` beside it (`BOARD_KEYS`), once every pull request of the run has ended, with the commit that merged each and when. The kind is never touched, so the pool and the Stop
  * hook read the rewritten file as they read the first.
  */
-import { existsSync, readFileSync, renameSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { attempt } from "../../lib/attempt.ts";
+import type { Stats } from "node:fs";
+import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import type { ClosedTimes, EndedPull, SettledPulls } from "./outcome-file.types.ts";
+import type { ClosedTimes, EndedPull, OutcomeFiles, ReadOutcomeWrite, SettledPulls, SettledWrite, SettledWriteResult } from "./outcome-file.types.ts";
 import { readOrNull } from "../../lib/unreadable.ts";
 
 /**
@@ -46,18 +46,60 @@ function mergedOf(url: string, events: readonly RunEvent[]): EndedPull | null {
   return event?.kind === "merged" && event.commit !== undefined ? { merged: { url, commit: readOrNull(event.commit), at: event.mergedAt ?? null } } : null;
 }
 
+/** The writes under way, by the outcome file's path. */
+const writes = new Map<string, Promise<SettledWriteResult>>();
+
 /**
- * Add `settled`'s lists to the outcome file at `path`, keeping every field the worker wrote, and say whether it wrote. The file is written beside the old one and renamed over it, so no reader sees a half-written file. A file that already carries
- * the same lists is not written again, a file that is missing or is no JSON object is not touched, and the lists of a file this wrote before are replaced. IMPURE: reads and writes `path`.
+ * The end of the write of the outcome file at `path` that is under way, or null when none is. A run that starts again waits for it before its folder is cleared, so a rename cannot put the old outcome back.
+ * @param path the run's `outcome.json`
+ */
+export function writeUnderWay(path: string): Promise<void> | null {
+  const write = writes.get(path);
+  return write === undefined ? null : ended(write);
+}
+
+async function ended(write: Promise<SettledWriteResult>): Promise<void> {
+  await Promise.allSettled([write]);
+}
+
+/**
+ * Add `settled`'s lists to the outcome file at `path`, keeping every field the worker wrote, without holding the thread. The file is written beside the old one and renamed over it, so no reader sees a half-written file. Answers `left` for a file
+ * that already carries the same lists, is missing or is no JSON object, and `superseded`, with nothing changed, when the file changed or the lists stopped being wanted while it was written. IMPURE: reads and writes `path`.
  * @param path the run's `outcome.json`
  * @param settled the pull requests of the run that ended
+ * @param write the file calls, and whether these lists are still the ones to write
  */
-export function didWriteSettled(path: string, settled: SettledPulls): boolean {
-  const written = existsSync(path) ? objectIn(readFileSync(path, "utf8")) : null;
-  if (written === null || typeof written.kind !== "string") return false;
-  if (JSON.stringify(written.merged) === JSON.stringify(settled.merged) && JSON.stringify(written.closed) === JSON.stringify(settled.closed)) return false;
-  replaceFile(path, { ...written, merged: settled.merged, closed: settled.closed });
-  return true;
+export function writeSettled(path: string, settled: SettledPulls, write: SettledWrite): Promise<SettledWriteResult> {
+  const done = forgetting(path, addSettled(path, settled, write));
+  writes.set(path, done);
+  return done;
+}
+
+async function forgetting(path: string, write: Promise<SettledWriteResult>): Promise<SettledWriteResult> {
+  try {
+    return await write;
+  } finally {
+    writes.delete(path);
+  }
+}
+
+async function addSettled(path: string, settled: SettledPulls, write: SettledWrite): Promise<SettledWriteResult> {
+  const { files } = write;
+  const read = await statOrNull(files, path);
+  const written = read === null ? null : objectIn(await files.readFile(path, "utf8"));
+  if (read === null || written === null || typeof written.kind !== "string") return "left";
+  if (JSON.stringify(written.merged) === JSON.stringify(settled.merged) && JSON.stringify(written.closed) === JSON.stringify(settled.closed)) return "left";
+  return replaceFile(path, { ...written, merged: settled.merged, closed: settled.closed }, { ...write, read });
+}
+
+/**
+ * What the file at `path` is now, or null when it cannot be had, such as when there is none.
+ * @param files the file calls
+ * @param path the file's path
+ */
+async function statOrNull(files: OutcomeFiles, path: string): Promise<Stats | null> {
+  const found = await attemptAsync(() => files.stat(path));
+  return found.ok ? found.value : null;
 }
 
 /**
@@ -72,13 +114,27 @@ function objectIn(text: string): Record<string, unknown> | null {
 
 /**
  * Write `content` as the JSON of the file at `path`: beside it first, then renamed over it, with the time the file had. THE FILE KEEPS ITS TIME because the pool reads a time past the run end as the worker's new outcome (`watchParked`), and this is the board's write.
+ * Just before the rename it asks again whether the file is the one that was read and the lists are still wanted: an outcome the worker wrote meanwhile stays.
  * @param path the file's path
  * @param content the object to write
+ * @param write the file calls, what the file was when it was read, and whether the lists are still wanted
  */
-function replaceFile(path: string, content: Readonly<Record<string, unknown>>): void {
-  const next = `${path}.board.next`;
-  const { atime, mtime } = statSync(path);
-  writeFileSync(next, `${JSON.stringify(content, null, 2)}\n`);
-  utimesSync(next, atime, mtime);
-  renameSync(next, path);
+async function replaceFile(path: string, content: Readonly<Record<string, unknown>>, write: ReadOutcomeWrite): Promise<SettledWriteResult> {
+  const { files, read } = write, next = `${path}.board.next`;
+  await files.writeFile(next, `${JSON.stringify(content, null, 2)}\n`);
+  await files.utimes(next, read.atime, read.mtime);
+  const now = await statOrNull(files, path);
+  if (isSameFile(read, now) && write.isStillWanted()) {
+    await files.rename(next, path);
+    return "written";
+  }
+  await files.rm(next, { force: true });
+  return "superseded";
 }
+
+/**
+ * Whether `now` is the file that was `read`, unchanged. PURE.
+ * @param read what the file was when it was read
+ * @param now what it is, or null when it cannot be had
+ */
+const isSameFile = (read: Stats, now: Stats | null): boolean => now?.mtimeMs === read.mtimeMs && now.size === read.size && now.ino === read.ino;

@@ -27,6 +27,7 @@ import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { writeUnderWay } from "../pull-merges/outcome-file.ts";
 import { isShutToStarts, unlessRebootHeld } from "./start-holds.ts";
 import { settleStart } from "./start-dialogs.ts";
 import { startAgent } from "./agent-pane-start.ts";
@@ -258,6 +259,8 @@ async function startRoundOf(context: PoolContext, entry: Entry): Promise<void> {
   const started = await roundToStart(context, entry);
   if (started === null) return;
   const { round, queuedRun } = started;
+  const writing = writeUnderWay(join(runPlace(context, round).dir, OUTCOME_FILE));
+  if (writing !== null) await writing;
   const { folder, dir, resume } = await prepare(context, round);
   if (!(await didOpenRun({ ctx: context, entry: round, folder, dir, resume }))) return;
   await takeTicket(context, queuedRun);

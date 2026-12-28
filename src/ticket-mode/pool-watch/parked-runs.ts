@@ -8,7 +8,9 @@ import { markResumed, unpark } from "../queue/queue-transitions.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE, STOP_COUNT_FILE } from "../worker-files/worker-files.ts";
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { rmSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { markOutcomeStale, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { Entry, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
@@ -16,7 +18,7 @@ import { proposedEdit } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { Listed } from "./run-state.types.ts";
-import type { WatchOneParkedPr, UnparkedRunInput } from "./parked-runs.types.ts";
+import type { WatchOneParkedPr, UnparkedRunInput, OutcomeRead, ReadRun, RunFilter } from "./parked-runs.types.ts";
 
 /**
  * A finished run that is not parked, whose outcome file the pool could not read (A11-118).
@@ -36,33 +38,87 @@ const doesEndUnreadable = (fresh: WrittenOutcome | null): fresh is WrittenOutcom
 
 /**
  * Each parked run's status, from the same listing: one whose agent works again resumes, one that wrote a new outcome has ended again, and one
- * whose workspace is gone is unparked.
+ * whose workspace is gone is unparked. The outcome files are read first, without holding the thread. Null, and nothing awaited, when no run is parked.
  * @param context the pool
  * @param listing the status listing of this pass or look
- * @param listing.status each running run's status, by its label
- * @param listing.quick whether a quick look took it
  */
-export function watchParked(context: PoolContext, { status, quick }: Listed): void {
-  const watched = new Set<string>();
-  const parkedEntries = context.store.get().entries.filter(isParked);
-  for (const entry of parkedEntries) {
-    watchOneParked({ context, entry, status, watched, quick });
-  }
+export function watchParked(context: PoolContext, listing: Listed): Promise<void> | null {
+  const parked = firstOfEachRun(context, isParked);
+  return parked.length === 0 ? null : watchParkedRuns(context, parked, listing);
 }
 
+async function watchParkedRuns(context: PoolContext, parked: readonly Entry[], { status, quick }: Listed): Promise<void> {
+  const reads = await readOutcomes(context, parked);
+  for (const { entry, text } of stillAsRead(context, reads, isParked)) watchOneParked({ context, entry, text, status, quick });
+}
 
+/**
+ * The runs of the queue that `isWatched` keeps, one for each run: a batch's tickets share one, watched through the first.
+ * @param context the pool
+ * @param isWatched which runs to keep
+ */
+function firstOfEachRun(context: PoolContext, isWatched: RunFilter): Entry[] {
+  const runs = new Map<string, Entry>();
+  const watched = context.store.get().entries.filter(isWatched);
+  for (const entry of watched) {
+    const { name } = runPlace(context, entry);
+    if (!runs.has(name)) runs.set(name, entry);
+  }
+  return runs.values().toArray();
+}
 
-function watchOneParked({ context, entry, status, watched, quick }: WatchOneParkedPr): void {
+/**
+ * The text of each run's outcome file written after the run finished, read one file at a time. A run whose file cannot be read is logged and left out, so the others are still watched.
+ * @param context the pool
+ * @param runs the runs as the queue holds them
+ */
+async function readOutcomes(context: PoolContext, runs: readonly Entry[]): Promise<OutcomeRead[]> {
+  const reads: OutcomeRead[] = [];
+  for (const entry of runs) {
+    const read = await attemptAsync(() => readOutcome(context, entry));
+    if (read.ok) reads.push(read.value);
+    else log(`${entry.ticket.key}: its ${OUTCOME_FILE} could not be read: ${messageOf(read.error)}; it is read again at the next pass`);
+  }
+  return reads;
+}
+
+async function readOutcome(context: PoolContext, entry: Entry): Promise<OutcomeRead> {
+  const path = join(runPlace(context, entry).dir, OUTCOME_FILE);
+  return { key: entry.ticket.key, finishedAt: entry.finishedAt, text: await textWrittenSince(path, entry.finishedAt ?? 0) };
+}
+
+/**
+ * The text of the file at `path`, or null when there is none, it cannot be had, or it was written no later than `since`.
+ * @param path the file's path
+ * @param since the time in ms
+ */
+async function textWrittenSince(path: string, since: number): Promise<string | null> {
+  const found = await attemptAsync(() => stat(path));
+  return found.ok && found.value.mtimeMs > since ? await readFile(path, "utf8") : null;
+}
+
+/**
+ * The runs read that the queue still holds as they were: `isWatched` keeps them, and they finished when they had. A run that changed during the read is left to the next pass.
+ * @param context the pool
+ * @param reads what was read of each run
+ * @param isWatched which runs are still wanted
+ */
+function stillAsRead(context: PoolContext, reads: readonly OutcomeRead[], isWatched: RunFilter): ReadRun[] {
+  return reads.flatMap(({ key, finishedAt, text }) => {
+    const entry = context.store.get().entries.find((each) => each.ticket.key === key);
+    return entry !== undefined && isWatched(entry) && entry.finishedAt === finishedAt ? { entry, text } : [];
+  });
+}
+
+function watchOneParked({ context, entry, text, status, quick }: WatchOneParkedPr): void {
   const { name } = runPlace(context, entry);
-  if (watched.has(name)) return;
-  watched.add(name);
   const seen = status.get(name);
   if (seen === undefined) {
     unparkMissedRun(context, entry, { name, quick });
     return;
   }
   context.misses.delete(name);
-  reviveParkedRun(context, entry, seen);
+  reviveParkedRun(context, { entry, text }, seen);
 }
 
 function unparkMissedRun(context: PoolContext, entry: Entry, { name, quick }: UnparkedRunInput): void {
@@ -72,8 +128,8 @@ function unparkMissedRun(context: PoolContext, entry: Entry, { name, quick }: Un
   updateEach(context, runMembers(context, entry), unpark);
 }
 
-function reviveParkedRun(context: PoolContext, entry: Entry, seen: string): void {
-  const fresh = newOutcome(context, entry);
+function reviveParkedRun(context: PoolContext, { entry, text }: ReadRun, seen: string): void {
+  const fresh = newOutcome(entry, text);
   if (seen === "working") {
     if (fresh === null) resume(context, entry);
     else markLive(context, entry);
@@ -124,34 +180,32 @@ function resume(context: PoolContext, entry: Entry): void {
  * The outcome a parked run's worker wrote after the run parked, or null. A file written before then, or one that says what the run parked on,
  * is the old outcome: the run parked on it. The board's `refused` mark on a kind it refused is never stored, so it is set aside for the comparison too (A11-489).
  * A proposed edit is stored with the ticket's text the board read, which the file never holds, so that text is set aside for the comparison.
- * @param context the pool
  * @param entry the run as the queue holds it
+ * @param text what its outcome file holds, or null when none was written since the run finished
  */
-function newOutcome(context: PoolContext, entry: Entry): WrittenOutcome | null {
-  const path = join(runPlace(context, entry).dir, OUTCOME_FILE);
-  if (!existsSync(path) || statSync(path).mtimeMs <= (entry.finishedAt ?? 0)) return null;
-  const outcome = parseOutcome(readFileSync(path, "utf8"), { talk: entry.talk === true });
+function newOutcome(entry: Entry, text: string | null): WrittenOutcome | null {
+  if (text === null) return null;
+  const outcome = parseOutcome(text, { talk: entry.talk === true });
   const edit = proposedEdit(entry);
   const stored = edit === undefined ? entry.outcome : { ...entry.outcome, edit: { ...edit, base: undefined } };
   return JSON.stringify({ ...outcome, refused: undefined }) === JSON.stringify(stored) ? null : outcome;
 }
 
-export function rereadUnreadable(context: PoolContext): void {
-  const watched = new Set<string>();
-  const unreadableEntries = context.store.get().entries.filter(isUnreadable);
-  for (const entry of unreadableEntries) {
-    if (isFirstWatchOf(watched, runPlace(context, entry).name)) rereadUnreadableRun(context, entry);
-  }
+/**
+ * Read each unreadable finished run's outcome file again, without holding the thread, and settle the run on one that now ends it. Null, and nothing awaited, when no run is unreadable.
+ * @param context the pool
+ */
+export function rereadUnreadable(context: PoolContext): Promise<void> | null {
+  const unreadable = firstOfEachRun(context, isUnreadable);
+  return unreadable.length === 0 ? null : rereadUnreadableRuns(context, unreadable);
 }
 
-function rereadUnreadableRun(context: PoolContext, entry: Entry): void {
-  const fresh = newOutcome(context, entry);
-  if (!doesEndUnreadable(fresh)) return;
-  settle(context, context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key) ?? entry, fresh);
+async function rereadUnreadableRuns(context: PoolContext, unreadable: readonly Entry[]): Promise<void> {
+  const reads = await readOutcomes(context, unreadable);
+  for (const run of stillAsRead(context, reads, isUnreadable)) rereadUnreadableRun(context, run);
 }
 
-function isFirstWatchOf(watched: Set<string>, name: string): boolean {
-  if (watched.has(name)) return false;
-  watched.add(name);
-  return true;
+function rereadUnreadableRun(context: PoolContext, { entry, text }: ReadRun): void {
+  const fresh = newOutcome(entry, text);
+  if (doesEndUnreadable(fresh)) settle(context, entry, fresh);
 }

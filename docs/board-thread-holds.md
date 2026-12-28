@@ -39,6 +39,17 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 | `plugins/linear/call-log.ts` `writeFileSync` | 1,302 | **Left**: a plugin may import only types from the core, so it cannot use the shared writer. |
 | `queue-store/files.ts` `renameSync` | 1,142 | **Left**: the queue's `queue.json` export, part of the queue store's synchronous save, which compares the file's identity right after writing it. |
 
+## What later live lines named (HEY-512)
+
+| Named on `agents` | Longest, ms | What became of it |
+| --- | --- | --- |
+| `pull-merges/outcome-file.ts` `readFileSync` | 24,200 | The pass reads and writes with `node:fs/promises`, one file at a time, and a run whose lists are the ones it last wrote is not read again. After a start each file is read once. A run that starts again waits for a write of its own file. |
+| `queue-store/database.ts` `exec` | 2,013 | **Fewer, not gone.** The checkpoint thread itself caused an `fsync` inside `COMMIT`: once it has copied the whole log, the next commit starts the log again and forces the new header to the disk, under `synchronous = NORMAL` too. The thread ran `PASSIVE` each second, so this was up to once a second. It now checkpoints only a log of 16,384 pages (64 MB). One forced write for each restart of the log is left. |
+
+The watch of parked and unreadable runs, which read an outcome file for each such run in every pass, reads with `node:fs/promises` too.
+
+A loss of power may lose the commits the system had not yet written: by default about the last 30 s, where the checkpoint of each second made it about the last second. The database stays whole (ADR 0024). The end of the process loses nothing.
+
 ## Also left
 
 - `after-merge/store.ts` still writes synchronously (named once live, 2,436 ms). Its writes record runs the queue database has just committed; written later, a killed board would queue such a run again.
