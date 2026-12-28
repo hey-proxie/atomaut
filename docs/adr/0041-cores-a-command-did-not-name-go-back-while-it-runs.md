@@ -14,5 +14,8 @@ A command under `budget run` with no `--jobs` booked every free core until it en
 
 - A command that is quiet for over 3 minutes and then starts many workers has them on few cores until it grows. A lease grows only on a host that has been calm for 60 seconds. `--jobs` prevents this.
 - `$ATOMAUT_BUDGET_JOBS` stays what it was at the start, so it can be more than the lease holds.
+- No more goes back at a look than the processors that stand idle, so work outside the scope, in a container say, is not booked twice. On a host whose processors are all in use, nothing goes back.
+- A lease whose command makes scopes of its own, as break-check does, has all it gave back booked to it again, and is not watched after that.
+- It grows by the rules of a wide lease, so a queued ticket's command stays small while a person's ask waits.
 - Memory does not follow the cores. ADR 0039 has its own rule.
 - After a restart of the board, a command has its first number of cores again until a window has passed.

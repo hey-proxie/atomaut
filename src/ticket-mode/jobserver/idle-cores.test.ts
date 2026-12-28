@@ -68,9 +68,12 @@ test("HEY-541: a lease whose command made a scope of its own is left alone, and 
   const withPart = host({ over: { scopes: [...scopes, part] } });
   assert.equal(windowed(fixed(), withPart).elastic, undefined);
   const gave = windowed(fixed(), host());
-  const restored = look(gave, withPart, IDLE_WINDOW_MS + 1);
-  assert.equal(restored.elastic?.most, 12);
+  const shrunk = { ...gave, jobs: 2 };
+  const restored = look(shrunk, withPart, IDLE_WINDOW_MS + 1);
+  assert.deepEqual([restored.jobs, restored.elastic?.most], [12, 12]);
   assert.deepEqual(idleLeases([{ ...restored, jobs: 2 }]), []);
+  const parked = { ...shrunk, jobs: 0, parked: { jobs: 2, memoryBytes: GB } };
+  assert.deepEqual(look(parked, withPart, IDLE_WINDOW_MS + 1), parked);
   assert.equal(look(restored, host(), 2 * IDLE_WINDOW_MS).elastic?.most, 12);
 });
 
