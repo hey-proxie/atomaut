@@ -270,7 +270,7 @@ async function startOnPorts(directory: string, { port, uiPort }: PortPair, { gat
  * What a test asks of the board in `directory` while it runs, each through a file there that a preload reads or writes.
  * @param directory the throwaway folder
  */
-function controlsOf(directory: string): Pick<Throwaway, "holdBoardThread" | "startPass" | "hasSettled"> {
+export function controlsOf(directory: string): Pick<Throwaway, "holdBoardThread" | "startPass" | "hasSettled"> {
   const settled = join(directory, PASS_SETTLED);
   return {
     holdBoardThread: () => { writeFileSync(join(directory, "board-thread.start"), ""); },

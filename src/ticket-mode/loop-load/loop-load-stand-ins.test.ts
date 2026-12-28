@@ -10,6 +10,7 @@ import { parseHostConfig } from "../../host/host-config.ts";
 import { startupGhWrapper } from "../../host-units/gh-wrapper-and-notes.ts";
 import { createWrapper } from "../../../plugins/github/wrapper.ts";
 import { memoryBaseIn, removeEmptyMemoryBase, throwaway } from "../../../scripts/loop-load-stand-ins.ts";
+import { controlsOf } from "../../../scripts/loop-load-program.ts";
 import { BASE_ENV, privateBase } from "../../test-host/private-temporary.ts";
 import { LEGACY_TMP_ROOT_ENV, legacyRootOf } from "../run-environment/legacy-temporary.ts";
 import { accountMemoryBase } from "../memory-folder/place.ts";
@@ -48,6 +49,13 @@ test("HEY-539: a quiet board spaces the stall look and the review start as far a
   assert.deepEqual([env.ATOMAUT_STALL_LOOK_MS, env.ATOMAUT_REVIEW_START_MS, env.ATOMAUT_TICK_MS], ["600000", "600000", "5000"]);
   const busy = await throwawayIn(temporaryDirectory("loop-load-stand-ins-busy-"));
   assert.deepEqual([busy.env.ATOMAUT_STALL_LOOK_MS, busy.env.ATOMAUT_TICK_MS], [process.env.ATOMAUT_STALL_LOOK_MS, "1000"]);
+});
+
+test("HEY-539: a board that has started has not yet passed", () => {
+  const directory = temporaryDirectory("hey-539-settled-");
+  const { hasSettled } = controlsOf(directory);
+  writeFileSync(join(directory, "pass.settled"), "started");
+  assert.deepEqual([hasSettled("started"), hasSettled("passed")], [true, false]);
 });
 
 test("the throwaway is laid again in the same folder, as a start on other ports does", async () => {
