@@ -12,8 +12,8 @@ const URL = "https://github.com/a11ign/agent-org/pull/244";
 const MIN = 60_000;
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** A further part of step 3 of 4, idle on a `working` note, whose pull request (body: a part) has merged. */
-async function waitingOnBreakCheck() {
+/** A further part of step 3 of 4, running, with a way to write its outcome and to merge its pull request, whose body says it is a part. */
+async function runningPart() {
   const clock = { ms: Date.UTC(2026, 11, 28, 4, 0, 0) };
   const made = world(() => clock.ms);
   const [queued] = made.store.get().entries;
@@ -30,14 +30,23 @@ async function waitingOnBreakCheck() {
     await made.pool.tick();
     await settle();
   };
-  await write({ kind: "working", reason: "the break check is running", waitingOn: "the break check", until: "2026-12-29T00:00:00Z" });
-  made.store.set({ ...made.store.get(), entries: [{ ...run(made), opened: [{ repo: "agent-org", url: URL }] }] });
-  seedMerged(made.codeHost, URL, "Refs NBF-1\n\nPartial: step 2 of 4\nPart-of: step 3 of 4\n");
-  made.tracker.linkPull("NBF-1", URL, "merged");
+  const merge = () => {
+    made.store.set({ ...made.store.get(), entries: [{ ...run(made), opened: [{ repo: "agent-org", url: URL }] }] });
+    seedMerged(made.codeHost, URL, "Refs NBF-1\n\nPartial: step 2 of 4\nPart-of: step 3 of 4\n");
+    made.tracker.linkPull("NBF-1", URL, "merged");
+  };
   const pass = async () => { clock.ms += MIN; await made.pool.tick(); await settle(); };
   const sent = () => made.herdr.calls.filter((call) => call.includes("prompt")).map((call) => String(call.at(-1)));
   const prompts = () => sent().filter((prompt) => prompt.includes("merged, so your wait is over"));
-  return { made, write, pass, prompts };
+  return { made, write, merge, pass, prompts };
+}
+
+/** {@link runningPart}, idle on a `working` note when its pull request merges. */
+async function waitingOnBreakCheck() {
+  const part = await runningPart();
+  await part.write({ kind: "working", reason: "the break check is running", waitingOn: "the break check", until: "2026-12-29T00:00:00Z" });
+  part.merge();
+  return part;
 }
 
 async function settle(): Promise<void> {
@@ -65,3 +74,11 @@ for (const [kind, outcome] of Object.entries(OUTCOMES)) {
     assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /step 4 of 4/i);
   });
 }
+
+test("HEY-530: a run that ends on its merged pull request with no note before has step 4 queued with no timer's refresh", async () => {
+  const { made, write, merge } = await runningPart();
+  merge();
+  await write(OUTCOMES["ready-pr"]);
+  await settle();
+  assert.deepEqual([run(made).phase, run(made).steps?.at(-1)?.step], ["queued", 3]);
+});

@@ -155,11 +155,9 @@ function recordPullsRead(context: PoolContext, entry: Entry, { outcome, readable
 /** The pull requests the worker of `entry` was told had merged. PURE. */
 const toldMergedOf = (entry: Entry): string[] => Object.entries(entry.working?.fed ?? {}).filter(([, record]) => record.sig === MERGED_SIG).map(([url]) => url);
 
-/**
- * Tells the pool of `context` that each ticket of the run `entry` ended with the pull requests at `urls` merged (HEY-530), when there is one and the run ends off a `working` note: the next step was then lost to its wait. Any other end is followed by the tracker's timer.
- */
+/** Tells the pool of `context` that each ticket of the run `entry` ended with the pull requests at `urls` merged, when there is one (HEY-530): the next step then waits for no timer. */
 function tellMergedEnd(context: PoolContext, entry: Entry, urls: readonly string[]): void {
-  if (urls.length === 0 || entry.working === undefined) return;
+  if (urls.length === 0) return;
   for (const member of runMembers(context, entry)) context.mergedEnd.run(member.ticket.key, urls);
 }
 
