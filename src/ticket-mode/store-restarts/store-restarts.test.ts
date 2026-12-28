@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { PROJECT } from "../../monitoring/install-program.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
-import { LATE_MS, LISTED_MS } from "./look.ts";
+import { LISTED_MS } from "./look.ts";
 import { journalAnswer, PROJECT_LABEL } from "./read.ts";
 import type { FixtureContainer, KernelLine } from "./store-restarts.types.ts";
 import { storeRecordPath, syncStoreRestarts } from "./sweep.ts";
@@ -152,20 +152,61 @@ test("a kill whose restart Docker counts a look later is still its reason, and i
   const board = host();
   await board.look();
   await board.look();
-  board.kill(containerKill(), MINUTE + LATE_MS / 2);
+  board.kill(containerKill(), MINUTE + 30_000);
   board.state.containers = [container({ restarts: 1 })];
   assert.match(await board.reason(), /restarted 1 time .* killed it for memory 1 time/);
   board.state.containers = [container({ restarts: 2 })];
   assert.match(await board.reason(), /restarted 2 times .* killed it for memory 1 time.*the rest ended for another reason/);
 });
 
-test("the kernel's lines are asked from shortly before the last look", async () => {
+test("the kernel's lines are asked for the last 24 hours, or from the last look when that is longer ago", async () => {
   const board = host();
   await board.look();
-  const last = board.state.now;
   board.state.containers = [container({ restarts: 1 })];
   await board.look();
-  assert.deepEqual(board.calls.find(([program]) => program === "journalctl"), ["journalctl", "-k", "--output=json", "--no-pager", "--grep", "oom-kill:", `--since=@${(last - LATE_MS) / 1000}`]);
+  const near = board.state.now;
+  board.state.containers = [container({ restarts: 2 })];
+  await board.look((2 * LISTED_MS) / MINUTE);
+  const asked = board.calls.filter(([program]) => program === "journalctl").map((call) => call.at(-1));
+  assert.deepEqual(asked, [`--since=@${(near - LISTED_MS) / 1000}`, `--since=@${near / 1000}`]);
+});
+
+test("a kill not counted yet is counted after quiet looks, and one older than 24 hours is not", async () => {
+  const board = host();
+  await board.look();
+  board.kill();
+  await board.look();
+  await board.look(60);
+  board.state.containers = [container({ restarts: 1 })];
+  assert.match(await board.reason(), /killed it for memory 1 time/);
+  const old = host();
+  await old.look();
+  old.kill();
+  await old.look();
+  await old.look(LISTED_MS / MINUTE);
+  old.state.containers = [container({ restarts: 1 })];
+  assert.match(await old.reason(), /not for memory/);
+});
+
+test("after 24 hours with no look, the line names the gap and not the last 24 hours", async () => {
+  const board = host();
+  await board.look();
+  board.state.containers = [container({ restarts: 10 })];
+  assert.deepEqual(await board.reasons((3 * LISTED_MS) / MINUTE), [`${NAME} restarted 10 times since 2026-12-27 23:01Z, when the board had last looked; not for memory: read \`docker logs ${NAME}\``]);
+});
+
+test("a kill in such a gap is counted, with its own time", async () => {
+  const board = host();
+  await board.look();
+  board.kill();
+  board.state.containers = [container({ restarts: 1 })];
+  assert.match(await board.reason(), /last at 23:01Z/);
+  const gap = host();
+  await gap.look();
+  gap.kill();
+  gap.state.containers = [container({ restarts: 1 })];
+  const [line] = await gap.reasons((3 * LISTED_MS) / MINUTE);
+  assert.match(line ?? "", /restarted 1 time since 2026-12-27 23:01Z, when the board had last looked, last at 23:01Z; the kernel killed it for memory 1 time/);
 });
 
 test("the first look only takes the counts down, and a kill before it is never counted", async () => {

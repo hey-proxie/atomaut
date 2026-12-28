@@ -27,7 +27,7 @@ export type KernelRead = Readonly<{ lines: readonly KernelLine[] }> | Readonly<{
 export type Kill = Readonly<{ at: number; ownLimit: boolean }>;
 
 /** What one look found new of one container. */
-export type Rise = Readonly<{ name: string; at: number; restarts: number; kills: readonly Kill[]; limitBytes: number; unread?: string }>;
+export type Rise = Readonly<{ name: string; at: number; restarts: number; kills: readonly Kill[]; limitBytes: number; unread?: string; unseenSince?: number }>;
 
 /** What is remembered of a container: its restart count, the last kill counted, and whether Docker's `OOMKilled` was seen true. */
 export type Kept = Readonly<{ restarts: number; killedUpTo: number; oomSeen: boolean }>;

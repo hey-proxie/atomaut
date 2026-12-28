@@ -75,7 +75,7 @@ function sayUnread(context: Board, { say }: StoreRestartSeams, error: unknown): 
 async function recordLook(context: Board, record: StoreRecord | null, seams: StoreRestartSeams): Promise<StoreRecord["rises"]> {
   const at = context.now();
   const containers = await containersOf(seams);
-  const kernel = record !== null && isKernelReadNeeded(record, containers) ? await kernelLinesSince(seams, linesFrom(record)) : { lines: [] };
+  const kernel = record !== null && isKernelReadNeeded(record, containers) ? await kernelLinesSince(seams, linesFrom(record, at)) : { lines: [] };
   const next = recordAfter({ record, containers, kernel, at });
   const text = JSON.stringify(next, null, 2);
   void writeKept(storeRecordPath(context.settings.stateDir), `${text}\n`);

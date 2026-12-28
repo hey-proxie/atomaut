@@ -24,9 +24,19 @@ function sentenceOf(name: string, rises: readonly Rise[]): string {
   const kills = rises.flatMap((rise) => rise.kills);
   const what = restarts > 0 ? `restarted ${timesWords(restarts)}` : "was killed for memory";
   const count = restarts > 0 ? "" : killCountWords(kills.length);
-  const last = new Date(Math.max(...rises.map(lastOf))).toISOString().slice(11, 16);
-  return `${name} ${what}${count} in the last 24 hours, last at ${last}Z${reasonWords(name, { rises, restarts, kills })}`;
+  return `${name} ${what}${count} ${whenWords(rises)}${reasonWords(name, { rises, restarts, kills })}`;
 }
+
+/** Over what time the `rises` happened, and when last. A look after a long gap does not know when a restart was, so it names the gap, and a last time only from a kill. PURE. */
+function whenWords(rises: readonly Rise[]): string {
+  const gaps = rises.flatMap(({ unseenSince }) => unseenSince ?? []);
+  if (gaps.length === 0) return `in the last 24 hours, last at ${clockWords(Math.max(...rises.map(lastOf)))}`;
+  const kills = rises.flatMap((rise) => rise.kills);
+  const last = kills.length === 0 ? "" : `, last at ${clockWords(Math.max(...kills.map((kill) => kill.at)))}`;
+  return `since ${new Date(Math.min(...gaps)).toISOString().slice(0, 10)} ${clockWords(Math.min(...gaps))}, when the board had last looked${last}`;
+}
+
+const clockWords = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 
 const lastOf = ({ at, kills }: Rise): number => (kills.length === 0 ? at : Math.max(...kills.map((kill) => kill.at)));
 

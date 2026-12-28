@@ -4,8 +4,6 @@ import type { Kept, KernelRead, Kill, Found, KnownLook, Look, Rise, Seen, StoreC
 
 /** How long a rise is listed. */
 export const LISTED_MS = 24 * 60 * 60 * 1000;
-/** How far before the last look a kill is still taken: Docker counts a restart a moment after the kernel writes its line. A kill already counted is never counted again. */
-export const LATE_MS = 60_000;
 
 /** The record after `look`: every container's count, and a rise for each that restarted or was killed. A board with no record only takes the counts down. PURE. */
 export function recordAfter(look: Look): StoreRecord {
@@ -26,8 +24,8 @@ export const listedRises = (rises: readonly Rise[], at: number): Rise[] => rises
 export const isKernelReadNeeded = (record: StoreRecord | null, containers: readonly StoreContainer[]): boolean =>
   record !== null && containers.some((container) => container.oomKilled || restartsSince(record, container) > 0);
 
-/** The time from which the kernel's lines are asked: a little before the last look of `record`. PURE. */
-export const linesFrom = (record: StoreRecord): number => record.lookedAt - LATE_MS;
+/** The time from which the kernel's lines are asked at `at`: as long as a rise is listed, or from the last look of `record` when that is longer ago. PURE. */
+export const linesFrom = (record: StoreRecord, at: number): number => Math.min(at - LISTED_MS, record.lookedAt);
 
 const firstKept = ({ restarts, oomKilled }: StoreContainer, at: number): Kept => ({ restarts, killedUpTo: at, oomSeen: oomKilled });
 
@@ -47,7 +45,7 @@ function restartsSince(record: StoreRecord, { id, restarts }: StoreContainer): n
 function seenOf(container: StoreContainer, look: KnownLook): Seen {
   const { id, restarts, oomKilled } = container;
   const known = look.record.containers[id];
-  const counted = Math.max(known?.killedUpTo ?? 0, linesFrom(look.record));
+  const counted = Math.max(known?.killedUpTo ?? 0, linesFrom(look.record, look.at));
   const rose = restartsSince(look.record, container);
   const kills = oomKilled || rose > 0 ? killsOf(id, look.kernel, counted) : [];
   const kept = { restarts, killedUpTo: Math.max(known?.killedUpTo ?? 0, ...kills.map((kill) => kill.at)), oomSeen: oomKilled };
@@ -68,8 +66,12 @@ function riseOf({ id, name, oomKilled, limitBytes }: StoreContainer, found: Foun
   const { kernel, record, at } = look;
   const isUnreadKill = oomKilled && "unread" in kernel && record.containers[id]?.oomSeen !== true;
   if (!isUnreadKill && rose === 0 && kills.length === 0) return [];
-  return [{ name, at, restarts: rose, kills, limitBytes, ...("unread" in kernel ? { unread: kernel.unread } : {}) }];
+  const unread = "unread" in kernel ? { unread: kernel.unread } : {};
+  return [{ name, at, restarts: rose, kills, limitBytes, ...unread, ...gapOf(record, at) }];
 }
+
+/** When the record was last looked at (`lookedAt`), for a rise at `at` whose restarts may be older than a rise is listed: a board that was stopped, or could not read Docker, does not know when they were. PURE. */
+const gapOf = ({ lookedAt }: StoreRecord, at: number): Pick<Rise, "unseenSince"> => (at - lookedAt < LISTED_MS ? {} : { unseenSince: lookedAt });
 
 /**
  * The kills after `after` of a task of the container `id`, by the `kernel`'s lines. Only a line whose `task_memcg` holds the whole id counts, so a kill inside a limit a test set on its own scope never does. PURE.
