@@ -12,13 +12,13 @@ import type { WorkRecord } from "./work-under-way.types.ts";
 const UNDER_WAY = new WeakMap<object, Set<WorkRecord>>();
 
 /**
- * {@link underWay}, for work its starter neither awaits nor catches: ending with what the register holds keeps a failure of it reported as unhandled.
+ * {@link underWay}, for a starter that neither awaits nor catches the work: what it gives back ends with what the register holds, so a failure of the work is still reported as unhandled.
  * @param owner the pool the work is of
  * @param name what the work is
  * @param work the work under way
  */
-export function startUnawaited(owner: object, name: string, work: Promise<unknown>): void {
-  void endingWith(underWay(owner, name, work), () => {});
+export function underWayStillReported<T>(owner: object, name: string, work: Promise<T>): Promise<T | void> {
+  return endingWith(underWay(owner, name, work), () => {});
 }
 
 /**

@@ -28,8 +28,8 @@ import { recordWorkTickets } from "../after-merge/work.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 import { withoutBoardRecords } from "../decisions/board-records.ts";
-import { endingWith } from "../../lib/running-work.ts";
-import { underWay } from "../pool/work-under-way.ts";
+import { underWayStillReported } from "../pool/work-under-way.ts";
+
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
  * the record the hook kept, read back from the tracker, and shown, and the run ends with them. A quick run's `needs-human` ends it failed, with its reason,
@@ -42,7 +42,7 @@ import { underWay } from "../pool/work-under-way.ts";
  * @param given.text the outcome the run's agent wrote, as read
  */
 export function finishWriter(context: PoolContext, run: WriterRun, given: WriterFinish): Promise<void> {
-  return endingWith(underWay(context, `the end of the new-ticket run ${run.id}`, finishOutcome(context, run, given)), () => {});
+  return underWayStillReported(context, `the end of the new-ticket run ${run.id}`, finishOutcome(context, run, given));
 }
 
 async function finishOutcome(context: PoolContext, run: WriterRun, { place, text }: WriterFinish): Promise<void> {

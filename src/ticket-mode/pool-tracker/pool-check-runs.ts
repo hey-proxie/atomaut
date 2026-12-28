@@ -24,8 +24,7 @@ import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "../queue/writer-modes.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "../dependency-updates/request.ts";
 import type { CapabilityRequest, CloseResult, InstalledTest, ReadyRun, OpenVerdict, BoardRequest, VerifyBrief } from "./pool-check-runs.types.ts";
-import { endingWith } from "../../lib/running-work.ts";
-import { underWay } from "../pool/work-under-way.ts";
+import { underWayStillReported } from "../pool/work-under-way.ts";
 
 /** Who asked, on a new-ticket request the board makes itself: it waits its turn as an agent's does, and is not taken for a person's. */
 const BOARD_ASKS = "board";
@@ -60,7 +59,7 @@ function verifyRunBrief(file: ChecksFile, id: string, { directory, settings }: V
  * @param text the final output of its agent, the outcome it wrote
  */
 export function finishCheckRun(context: PoolContext, run: WriterRun, text: string): Promise<void> {
-  return endingWith(underWay(context, `the end of the check run ${run.id}`, finishCheck(context, run, text)), () => {});
+  return underWayStillReported(context, `the end of the check run ${run.id}`, finishCheck(context, run, text));
 }
 
 async function finishCheck(context: PoolContext, run: WriterRun, text: string): Promise<void> {

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { contextWorkNames, contextWorkSettled, startUnawaited, underWay, workNames, workSettled } from "./work-under-way.ts";
+import { contextWorkNames, contextWorkSettled, underWay, underWayStillReported, workNames, workSettled } from "./work-under-way.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
@@ -113,7 +113,7 @@ function hearingAlone(listener: NodeJS.UnhandledRejectionListener): WatchAction 
 
 test("HEY-537: a failure of work its starter does not await is still reported as unhandled", async () => {
   const lost = new Error("lost");
-  assert.equal(await unhandledFrom(() => startUnawaited({}, "lost", Promise.reject(lost))), lost);
+  assert.equal(await unhandledFrom(() => { void underWayStillReported({}, "lost", Promise.reject(lost)); }), lost);
 });
 
 /** Each case starts one piece of work by the function that defines it, and names what the register calls it. */
