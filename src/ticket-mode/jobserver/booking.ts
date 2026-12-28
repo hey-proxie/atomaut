@@ -66,11 +66,13 @@ function historyKey(peaks: Peaks, { name, command }: Pick<Ask, "name" | "command
 /** Whether `ask` is given its command's learnt total whatever cores are free: it names no memory and no jobs, is not elastic, and `peaks` have a history of its command, or of its name while it has none. PURE. */
 export const isTakingLearntTotal = (peaks: Peaks, ask: Ask): boolean => ask.memoryBytes === undefined && ask.jobs === undefined && !isElasticAsk(ask) && learntTotal(peaks, ask) !== undefined;
 
-/** What the next run of the command `lease` holds will be allowed when it names no memory, by `peaks`, on the host of `sample`. PURE. */
+/** What the next run of the command `lease` holds will be allowed when it names no memory, by `peaks`, on the host of `sample`: a wide one is asked for again as its workers (HEY-528). PURE. */
 export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAllowed {
   const { pid, name, command, single, asked, elastic } = lease;
-  const again: Ask = { pid, name, ...(command === undefined ? {} : { command }), ...(single === true ? { single } : {}), ...(asked === undefined ? {} : { jobs: asked }), ...(elastic === undefined ? {} : { elastic: true }) };
-  const jobs = asked ?? lease.jobs;
+  const declared = elastic?.workers ?? asked;
+  const isAskedElastic = elastic !== undefined && elastic.workers === undefined;
+  const again: Ask = { pid, name, ...(command === undefined ? {} : { command }), ...(single === true ? { single } : {}), ...(declared === undefined ? {} : { jobs: declared }), ...(isAskedElastic ? { elastic: true } : {}) };
+  const jobs = declared ?? lease.jobs;
   const isTotal = single === true || isTakingLearntTotal(peaks, again);
   const wanted = isTotal ? learntTotal(peaks, again)! : jobs * allowedPerJob(peaks, again, jobs);
   const nextBytes = heldToHost(wanted, sample);

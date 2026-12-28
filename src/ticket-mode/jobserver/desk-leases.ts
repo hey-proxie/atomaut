@@ -5,6 +5,7 @@ import type { Maker } from "./desk-leases.types.ts";
 import type { Waiter } from "./desk.types.ts";
 import type { HoldAsk, Lease, ShareAsk, Wanted } from "./index.types.ts";
 import { usedNow } from "./ledger.ts";
+import { wideElastic } from "./wide.ts";
 
 /** The lease for what `ask` says its process has, made by `maker`. */
 export function heldLease(maker: Maker, ask: HoldAsk): Lease {
@@ -12,7 +13,13 @@ export function heldLease(maker: Maker, ask: HoldAsk): Lease {
   const asker = { pid, unit: maker.seams.unitOf(pid) };
   const has = { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), ...(asked === undefined ? {} : { jobs: asked }), ...(single === true ? { single } : {}) };
   const made = leaseOf(maker, { asker, ask: has }, { jobs, memoryBytes, ...(allowedBytes === undefined ? {} : { allowedBytes }) });
-  return { ...made, at, ...(ask.givesBack === true ? { givesBack: true as const } : {}), ...(baselineBytes === undefined ? {} : { baselineBytes }), ...(elastic === undefined ? {} : { elastic, recalled: true as const }) };
+  return { ...made, at, ...(ask.givesBack === true ? { givesBack: true as const } : {}), ...(baselineBytes === undefined ? {} : { baselineBytes }), ...elasticHeld(elastic) };
+}
+
+/** What a lease put back keeps of its `elastic` record. An elastic one is marked `recalled`, for its holder's next `share` to correct; a wide one is not, since no `share` comes, and it keeps the most its workers held (HEY-528). */
+function elasticHeld(elastic: HoldAsk["elastic"]): Pick<Lease, "elastic" | "recalled" | "mostJobs"> {
+  if (elastic === undefined) return {};
+  return elastic.workers === undefined ? { elastic, recalled: true } : { elastic, mostJobs: elastic.workers };
 }
 
 /** The elastic lease that `ask` names, made by `maker` from what its holder says. */
@@ -27,11 +34,12 @@ export function madeAgain(maker: Maker, ask: ShareAsk): Lease {
   return { ...made, at: ask.at, elastic: { startedJobs, perJobBytes, ...allowed, ...(most === undefined ? {} : { most }), ...(least === undefined ? {} : { least }) } };
 }
 
-/** The lease, made from the `seams` and the `ledger` of a maker, that gives the `ask` of its `asker` what is `wanted`. */
-export function leaseOf({ seams, ledger }: Maker, { ask, asker }: Pick<Waiter, "ask" | "asker">, wanted: Wanted): Lease {
+/** The lease, made from the `seams` and the `ledger` of a maker, that gives the `ask` of its `asker` what is `wanted`: a wide one when it names `workers`. */
+export function leaseOf({ seams, ledger }: Maker, { ask, asker }: Pick<Waiter, "ask" | "asker">, { workers, ...wanted }: Wanted): Lease {
   const service = asker.unit === null ? seams.serviceOf(ask.pid) : null;
   const lease = { id: seams.newId(), unit: asker.unit, name: ask.name, ...wanted, pid: ask.pid, at: seams.now(), baselineBytes: usedNow(ledger, seams.look().sample, { unit: asker.unit, service }), ...(service === null ? {} : { service }) };
   const named = { ...lease, ...(ask.command === undefined ? {} : { command: ask.command }), ...(ask.jobs === undefined ? {} : { asked: ask.jobs }), ...(ask.single === true ? { single: true as const } : {}) };
-  const scoped = ask.scope === undefined ? named : { ...named, scope: ask.scope };
+  const widened = workers === undefined ? named : { ...named, mostJobs: workers, elastic: wideElastic(seams.peaks(), ask, { ...wanted, workers }) };
+  const scoped = ask.scope === undefined ? widened : { ...widened, scope: ask.scope };
   return ask.detached === true ? { ...scoped, detached: true } : scoped;
 }

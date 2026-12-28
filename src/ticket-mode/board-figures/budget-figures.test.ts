@@ -103,3 +103,11 @@ test("HEY-496: a name that has gone is sent as 0, and owed no more once that 0 h
   const third = figures({ earlier: sentNames(second) });
   assert.deepEqual(valuesOf(third, "atomaut_cores_leased"), {});
 });
+
+test("HEY-528: the free cores that leases could hold and the age of the oldest line are sent for wide and for fixed leases", () => {
+  const couldHold = { cores: { wide: 3, fixed: 0 }, seconds: { wide: 120, fixed: 0 } };
+  const samples = figures({ host: view([], { couldHold }) });
+  const sent = (name: string) => samples.filter((sample) => sample.labels.__name__ === name).map((sample) => [sample.labels.lease, sample.value]);
+  assert.deepEqual(sent("atomaut_cores_could_hold"), [["wide", 3], ["fixed", 0]]);
+  assert.deepEqual(sent("atomaut_could_hold_seconds"), [["wide", 120], ["fixed", 0]]);
+});

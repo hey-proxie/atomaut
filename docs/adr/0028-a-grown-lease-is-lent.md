@@ -14,3 +14,4 @@ A lease of the jobserver was fixed when it was granted, so a long command that s
 - For a short while more jobs can be under way than there are cores: a run starts on lent cores before the command's next ask. Memory is never lent.
 - A command whose items are long gives cores back slowly.
 - Scripts in other repositories rely on `atomaut budget share` printing one whole number of at least 1, so that output must stay as it is.
+- A test run's lease is resized by the board itself and books the memory of all its workers, so its growth lends no memory ([ADR 0040](0040-a-test-run-starts-with-more-workers-than-cores.md)).

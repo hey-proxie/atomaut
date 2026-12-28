@@ -239,6 +239,7 @@ const OPTIONAL: Readonly<Record<string, ValueTest>> = {
   single: (value) => typeof value === "boolean",
   elastic: (value) => typeof value === "boolean",
   capsApart: (value) => typeof value === "boolean",
+  wide: (value) => typeof value === "boolean",
 };
 
 const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1;
@@ -270,8 +271,8 @@ export const REASON_LIMIT = 500;
 /** Whether `value` is what an elastic lease keeps. PURE. */
 function isElasticPart(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
-  const { startedJobs, perJobBytes, allowedPerJobBytes, most, least } = value as Message;
-  return isCount(startedJobs) && isBytes(perJobBytes) && (perJobBytes as number) > 0 && optional(isBytes)(allowedPerJobBytes) && optional(isCount)(most) && optional(isCount)(least);
+  const { startedJobs, perJobBytes, allowedPerJobBytes, most, least, workers } = value as Message;
+  return isCount(startedJobs) && isBytes(perJobBytes) && (perJobBytes as number) > 0 && optional(isBytes)(allowedPerJobBytes) && [most, least, workers].every(optional(isCount));
 }
 
 /** The parts of a `hold`, as {@link SHARE_PARTS} are those of a `share`. */

@@ -1,0 +1,79 @@
+// @ts-check
+/**
+ * The arithmetic of a wide lease (HEY-528, `docs/adr/0040-a-test-run-starts-with-more-workers-than-cores.md`). PURE.
+ *
+ * A WIDE LEASE is that of a command that may start with more workers than it has cores: its `elastic` record names its `workers`. Its scope's CPU quota holds it to its cores, the board resizes it at each look, and
+ * its memory, booked for all the workers from the start, never follows them.
+ */
+import { allowedPerJob, cutTo, isTakingLearntTotal, totalFor } from "./booking.ts";
+import { budgetFor, memoryRoom } from "./budget.ts";
+import { sizedByAsk } from "./desk-whole.ts";
+import { owedJobs, resizedTo } from "./elastic.ts";
+import type { ElasticLease } from "./elastic.types.ts";
+import { isWide } from "./ledger.ts";
+import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Waiter } from "./desk.types.ts";
+import type { Ask, Elastic, Lease, Ledger, Look, ReadLook, Wanted } from "./index.types.ts";
+import type { Cut, InTotal, NextJobs, WideWanted } from "./wide.types.ts";
+
+/** How long the quota a wide run starts with, of a core a worker, is left alone, so that its runner sizes its pool from it. */
+export const WIDE_START_MS = 10_000;
+
+/**
+ * What the wide ask of `waiter` is sized at on `look` by the `peaks`: its `workers` and the memory of them all. The workers are its `--jobs`, else the larger of the cores free now and half the host's, both cut to what
+ * the free memory holds. Its jobs are its `--jobs` as any ask's are, and without one the cores it would have had were it not wide. A total of memory, named or learnt, is booked whole, as it is for any other ask.
+ * PURE.
+ */
+export function wideSized(waiter: Waiter, look: Look, peaks: Peaks): Wanted {
+  const { ask } = waiter;
+  const plain = sizedByAsk(waiter, look, peaks);
+  if (ask.jobs !== undefined) return withWorkers(plain);
+  const workers = Math.max(budgetFor(waiter.asker, look).jobs, Math.ceil(look.sample.cores / 2));
+  if (ask.memoryBytes !== undefined || isTakingLearntTotal(peaks, ask)) return inTotal(peaks, ask, { plain, workers });
+  const wide = withWorkers(sizedByAsk({ ...waiter, ask: { ...ask, jobs: workers } }, look, peaks));
+  return { ...wide, jobs: Math.min(wide.jobs, plain.jobs) };
+}
+
+/** `plain`, what `ask` is sized at whose memory is a total, with as many of the `workers` as a total it named holds by the `peaks`, and no fewer than its jobs. PURE. */
+function inTotal(peaks: Peaks, ask: Ask, { plain, workers }: InTotal): Wanted {
+  const held = ask.memoryBytes === undefined ? workers : totalFor(peaks, ask, { total: ask.memoryBytes, declared: workers }).jobs;
+  return { ...plain, workers: Math.max(plain.jobs, held) };
+}
+
+/** `wanted`, which is sized at its jobs, with that many workers. PURE. */
+const withWorkers = (wanted: Wanted): Wanted => ({ ...wanted, workers: wanted.jobs });
+
+/** What the lease of `ask`, given what is `wanted`, keeps: what it started with, what each of its workers takes, and the `--min-jobs` it named, by the `peaks`. PURE. */
+export function wideElastic(peaks: Peaks, ask: Ask, wanted: WideWanted): Elastic {
+  const { jobs, workers, memoryBytes, allowedBytes = memoryBytes } = wanted;
+  const perJobBytes = memoryBytes / workers;
+  const allowed = allowedBytes === memoryBytes ? allowedPerJob(peaks, ask, workers) : allowedBytes / workers;
+  const least = ask.minJobs === undefined ? {} : { least: ask.minJobs };
+  return { startedJobs: jobs, perJobBytes, ...(allowed > perJobBytes ? { allowedPerJobBytes: allowed } : {}), most: workers, ...least, workers };
+}
+
+/** What `ask` is given of the `sized` it asks for, cut to fewer `jobs` cores by the `peaks`: a wide ask keeps the memory of all its workers. PURE. */
+export const cutAsk = (peaks: Peaks, ask: Ask, { sized, jobs }: Cut): Wanted => (ask.wide === true ? { ...sized, jobs } : cutTo(peaks, ask, { jobs, basis: sized.jobs }));
+
+/** The wide leases of `ledger` that the board resizes: those not parked, the oldest first. PURE. */
+export const resizable = (ledger: Ledger): Lease[] => ledger.filter((lease) => isWide(lease) && lease.parked === undefined).toSorted((a, b) => a.at - b.at);
+
+/**
+ * The wide `lease` as it is after a look, by the `next` jobs: what it may have under way (`share`) and the most it may hold for those who wait (`called`). It is never under what it started with, whatever the
+ * host's state, but for a call-back, and is not raised by that floor once it has gone under it. PURE.
+ */
+export function wideResized(lease: ElasticLease, { share, called }: NextJobs): Lease {
+  return resizedTo(lease, Math.max(share, Math.min(lease.jobs, lease.elastic.startedJobs, called)));
+}
+
+/** The jobs owed to the `claims` of the asks that wait, on `look`, by `lease` or by all leases: a wide one owes nothing to an ask short of memory, which its cores would not free. PURE. */
+export function owedBy(lease: Lease | undefined, claims: readonly Wanted[], look: ReadLook): number {
+  const owed = lease !== undefined && isWide(lease) ? claims.filter((wanted) => isMemoryFree(wanted, look)) : claims;
+  return owedJobs(owed, look);
+}
+
+/** Whether the memory that the ask `wanted` takes is free on `look`. PURE. */
+const isMemoryFree = (wanted: Wanted, look: Look): boolean => "unavailable" in look.sample || wanted.memoryBytes <= memoryRoom({ ...look, sample: look.sample });
+
+/** Whether any of the `claims` is short of memory on `look`. PURE. */
+export const isAnyShort = (claims: readonly Wanted[], look: Look): boolean => claims.some((wanted) => !isMemoryFree(wanted, look));

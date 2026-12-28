@@ -37,7 +37,7 @@ async function saidAfter(limits: CpuLimits, logged: readonly string[]): Promise<
 function look(ownQuota?: number, commandQuota?: number): LimitsLook {
   const scope = (name: string, quota: number | undefined) => scopeSample({ unit: UNIT, scope: name, bytes: 1, ...(quota === undefined ? {} : { quota }) });
   const lease: Lease = { id: "a", unit: UNIT, name: "work", jobs: 16, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0, scope: COMMAND };
-  return { leases: [lease], waiting: 0, sample: hostSample({ scopes: [scope(OWN, ownQuota), scope(COMMAND, commandQuota)] }) };
+  return { leases: [lease], waiting: 0, now: 60_000, sample: hostSample({ scopes: [scope(OWN, ownQuota), scope(COMMAND, commandQuota)] }) };
 }
 
 test("HEY-477: a scope is written its quota in microseconds a second, and one with no limit systemd's infinity", async () => {

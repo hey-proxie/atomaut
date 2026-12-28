@@ -35,8 +35,8 @@ test("HEY-434: a command that is not known is given what is free, and no reason 
 });
 
 const WINNING_FLAGS = [
-  [["--jobs=4"], [4, false, false]],
-  [["--jobs=4", "--min-jobs=2"], [4, false, false]],
+  [["--jobs=4"], [4, false, true]],
+  [["--jobs=4", "--min-jobs=2"], [4, false, true]],
   [["--elastic"], [12, false, true]],
   [["--single"], [1, true, false]],
 ] as const;

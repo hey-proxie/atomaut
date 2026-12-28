@@ -6,13 +6,13 @@ import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import type { Pressure, PressureState } from "../host-pressure/state.types.ts";
 
 /** What `budget` was asked by its arguments: the flags, the words that are none, and the command after `--`. */
-export type BudgetRequest = Readonly<{ name?: string; jobs?: number; minJobs?: number; memoryBytes?: number; running?: number; wait: boolean; single: boolean; elastic: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
+export type BudgetRequest = Readonly<{ wide?: boolean; name?: string; jobs?: number; minJobs?: number; memoryBytes?: number; running?: number; wait: boolean; single: boolean; elastic: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
 
 /** How a share is come by: the jobserver, which rejects when it does not answer, this machine's own estimate, where its notes go, the host's journal (nowhere when absent), and how it waits (a timer when absent). */
 export type ShareSeams = Readonly<{ connect: () => Promise<JobserverClient>; local: () => Promise<Budget>; err: (line: string) => void; journal?: (line: string) => void; pause?: (ms: number) => Promise<unknown> }>;
 
 /** A share of the host: its figures, the lease it is held by, and how to give it back by closing. */
-export type Share = Readonly<{ lease: string; jobs: number; memoryBytes: number; bookedBytes?: number; perJobBytes?: number; allowedPerJobBytes?: number; coreCut?: true; close: () => void }>;
+export type Share = Readonly<{ lease: string; jobs: number; workers?: number; memoryBytes: number; bookedBytes?: number; perJobBytes?: number; allowedPerJobBytes?: number; coreCut?: true; close: () => void }>;
 
 /** What the command reads and does on the machine: its share seams, its unit control and its own process figures. */
 export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Readonly<{
@@ -50,8 +50,8 @@ export type Reserve = Readonly<{ tokens: number; memoryBytes: number }>;
 /** A look at a host that can be read. */
 export type ReadLook = Look & Readonly<{ sample: HostSample }>;
 
-/** What is asked for. `coreCut` says its jobs were cut to the free cores (HEY-306). `memoryBytes` is what is booked, and `allowedBytes` what the command is held to when that is more (HEY-446). */
-export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?: number; coreCut?: true }>;
+/** What is asked for. `coreCut` says its jobs were cut to the free cores (HEY-306). `memoryBytes` is what is booked, and `allowedBytes` what the command is held to when that is more (HEY-446). `workers` is how many a wide ask starts, whose memory `memoryBytes` is (HEY-528). */
+export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?: number; coreCut?: true; workers?: number }>;
 
 /** The answer to a release: whether it was done, and the reason when it was not. */
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
@@ -79,8 +79,8 @@ export type JobserverClient = Readonly<{
   close: () => void;
 }>;
 
-/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). `capsApart` says its client caps by `allowedBytes`, so it may be booked at less (HEY-446). `command` is what the command is, whatever it is named (`command-key.ts`, HEY-467). */
-export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; command?: string; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean; capsApart?: boolean }>;
+/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). `capsApart` says its client caps by `allowedBytes`, so it may be booked at less (HEY-446). `command` is what the command is, whatever it is named (`command-key.ts`, HEY-467). `wide` may start more workers than it is given cores (HEY-528). */
+export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; command?: string; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean; capsApart?: boolean; wide?: boolean }>;
 
 /** What the holder of an elastic lease asks (HEY-291): what it was given when it started, which a restarted board makes its lease from; the items still `running`; and the most it can use from now on (`jobs`). */
 export type ShareAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; allowedPerJobBytes?: number; least?: number; running: number; jobs?: number }>;
@@ -117,8 +117,8 @@ export type Lease = Readonly<{ id: string; unit: string | null; name: string; co
 /** A lease that has booked far more than it ever used, as an ask that waits for memory is told of it (HEY-525). */
 export type UnusedBooking = Readonly<{ name: string; bookedBytes: number; peakBytes: number }>;
 
-/** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. `least` is the `--min-jobs` it named, which it gives back down to for those who wait (HEY-526). */
-export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; allowedPerJobBytes?: number; most?: number; least?: number }>;
+/** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. `least` is the `--min-jobs` it named, which it gives back down to for those who wait (HEY-526). `workers` makes it a wide lease: the board resizes it, and its memory stays that of all of them (HEY-528). */
+export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; allowedPerJobBytes?: number; most?: number; least?: number; workers?: number }>;
 
 export type Ledger = readonly Lease[];
 

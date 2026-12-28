@@ -398,3 +398,19 @@ test("HEY-523: the jobserver reads from the board's queue whose asks go last", a
   await until(() => reasons.length > 0);
   assert.match(reasons[0]!, /waits behind person/);
 });
+
+test("HEY-528: a round that cores are called back for waits beside the asks, so the limits leave nothing free", async () => {
+  const round = { phase: "queued", ticket: { key: "A11-1046", description: "", labels: [] }, review: [{ url: "https://github.com/me/atomaut/pull/1" }], fitWait: { wait: "waits for CPU", brief: "needs 1 core", on: "load" } };
+  const queue = { entries: [ENTRY, round] } as unknown as Queue;
+  const stateDirectory = socketStateDirectory();
+  const looks: LimitsLook[] = [];
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: () => ({ queue, clones: ["atomaut"], plans: false }), log: () => {}, seams: seams({ some: 0, scopes: {}, clock: 0 }), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 0,
+    limits: async (look) => void looks.push(look) });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  await client.acquire({ pid: 1, name: "suite", jobs: 8, minJobs: 1, scope: "s.scope", wide: true }, () => {});
+  await jobserver.tick();
+  assert.equal(looks.at(-1)?.waiting, 1);
+});

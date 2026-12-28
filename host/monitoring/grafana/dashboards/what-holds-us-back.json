@@ -425,6 +425,112 @@
       }
     },
     {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Free cores a run could have held",
+      "description": "Free cores that a live lease could have held: wide leases, which the board resizes, and fixed ones. Each point is the core-minutes in its step, so at a step of one minute it is the cores. The legend's total is the core-minutes over the time shown.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "1m",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "sum"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (lease) (sum_over_time(atomaut_cores_could_hold{host=~\"$host\"}[$__interval]))",
+          "legendFormat": "{{lease}} leases"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "min": 0,
+          "noValue": "This host's board sends no figures",
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Oldest 'could hold' line",
+      "description": "How long the oldest 'could hold' line of atomaut budget has stood. A wide lease's should stay under 300 seconds.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (lease) (atomaut_could_hold_seconds{host=~\"$host\"})",
+          "legendFormat": "{{lease}} leases"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "min": 0,
+          "noValue": "This host's board sends no figures",
+          "decimals": 0,
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 300
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
       "id": 13,
       "type": "timeseries",
       "title": "Commands waiting for cores",
@@ -434,7 +540,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 29,
         "w": 8,
         "h": 8
       },
@@ -481,7 +587,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 21,
+        "y": 29,
         "w": 8,
         "h": 8
       },
@@ -520,7 +626,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 21,
+        "y": 29,
         "w": 8,
         "h": 8
       },
@@ -567,7 +673,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 37,
         "w": 20,
         "h": 8
       },
@@ -706,7 +812,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 29,
+        "y": 37,
         "w": 4,
         "h": 8
       },
@@ -761,7 +867,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 45,
         "w": 12,
         "h": 8
       },
@@ -799,7 +905,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 37,
+        "y": 45,
         "w": 12,
         "h": 8
       },
@@ -872,7 +978,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -908,7 +1014,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 45,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -953,7 +1059,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 45,
+        "y": 53,
         "w": 8,
         "h": 8
       },

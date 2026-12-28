@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { attemptAsync } from "../lib/attempt.ts";
-import { JOBS_ENV, MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
+import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { BYTES_PER_GB } from "../ticket-mode/jobserver/budget.ts";
 import { BREAK_CHECK_LEASE } from "../ticket-mode/jobserver/lease-parts.ts";
 import type { CopyShare, Granted, ShareWait, Waited, Wanted } from "./index.types.ts";
@@ -19,8 +19,8 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** Where the part that `budget run` started writes that it has its share and its suite slot. */
 export const MARKER_ENV = "ATOMAUT_BREAK_CHECK_GRANTED";
 
-/** The cores `environment` says are held: the jobs of its share, and one with none. PURE. */
-export const heldJobs = (environment: NodeJS.ProcessEnv): number => Number(environment[JOBS_ENV] ?? 1);
+/** The cores `environment` says are held: those a wide run started with, else the jobs of its share, and one with none. PURE. */
+export const heldJobs = (environment: NodeJS.ProcessEnv): number => Number(environment[CORES_ENV] ?? environment[JOBS_ENV] ?? 1);
 
 /** What Python 3.13 and later answers `os.cpu_count()` with. */
 const PYTHON_CPUS_ENV = "PYTHON_CPU_COUNT";

@@ -94,7 +94,8 @@ function boardShare(seams: ShareSeams, ask: Ask, { client, answer }: Asked): Sha
 function shareGiven({ id, coreCut, jobs, memoryBytes, allowedBytes, elastic }: Lease): Omit<Share, "close"> {
   const held = allowedBytes === undefined ? { memoryBytes } : { memoryBytes: allowedBytes, bookedBytes: memoryBytes };
   const perJob = elastic === undefined ? {} : { perJobBytes: elastic.perJobBytes, ...(elastic.allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes: elastic.allowedPerJobBytes }) };
-  return { lease: id, ...(coreCut === undefined ? {} : { coreCut }), jobs, ...held, ...perJob };
+  const workers = elastic?.workers === undefined ? {} : { workers: elastic.workers };
+  return { lease: id, ...(coreCut === undefined ? {} : { coreCut }), jobs, ...workers, ...held, ...perJob };
 }
 
 /** What the holder of the `lease` the board gave `ask` tells a board that no longer has it. PURE. */

@@ -43,15 +43,24 @@ export function budgetSamples(sample: MakeSample, reads: BudgetReads): Sample[] 
 /** What the host has and has free, made with `sample`, or nothing for a `host` that cannot be read: an estimate must not look like a reading. PURE. */
 function hostSamples(sample: MakeSample, host: HostView | undefined): Sample[] {
   if (host === undefined || "unavailable" in host.sample) return [];
-  const { sample: read, ledger, runs = 0 } = host;
+  const { sample: read, ledger, runs = 0, couldHold } = host;
   const held = runCores(ledger, read, runs);
   return [
     sample("atomaut_cores_total", read.cores),
     sample("atomaut_cores_free", freeTokens(ledger, read, held)),
-    sample("atomaut_cores_runs", held),
-    sample("atomaut_cores_services", serviceTokens(unleasedServices(ledger, read.services))),
+    sample("atomaut_cores_runs", held), sample("atomaut_cores_services", serviceTokens(unleasedServices(ledger, read.services))),
     sample("atomaut_memory_free_bytes", freeMemory(ledger, read)),
+    ...couldHoldSamples(sample, couldHold),
   ];
+}
+
+/** The free cores that leases could hold and how long the oldest line has stood, made with `sample`, for the wide and the fixed leases, or nothing before the first look (`couldHold`). PURE. */
+function couldHoldSamples(sample: MakeSample, couldHold: HostView["couldHold"]): Sample[] {
+  if (couldHold === undefined) return [];
+  return (["wide", "fixed"] as const).flatMap((lease) => [
+    sample("atomaut_cores_could_hold", couldHold.cores[lease], { lease }),
+    sample("atomaut_could_hold_seconds", couldHold.seconds[lease], { lease }),
+  ]);
 }
 
 /** The figures with a `name`, each with the values it adds up and how: the leases of the `host`, named by the ticket key prefixes `teams`, and the asks `forCores`. PURE. */

@@ -35,21 +35,32 @@ export const freeTokens = (ledger: Ledger, host: Pick<HostSample, "cores" | "ser
 export const tokensLeft = (ledger: Ledger, { cores, services }: Pick<HostSample, "cores" | "services">, runCores: number): number =>
   cores - runCores - serviceTokens(unleasedServices(ledger, services)) - ledger.reduce((sum, lease) => sum + lease.jobs, 0);
 
+/** Whether `lease` is a wide one: its `elastic` record names its `workers` (HEY-528). PURE. */
+export const isWide = (lease: Pick<Lease, "elastic">): boolean => lease.elastic?.workers !== undefined;
+
 /** `ledger` with no lease counted past the jobs it started with: what an elastic lease holds above them is lent, and a waiting ask and the start of a run may count on it (HEY-291). PURE. */
 export const heldFirm = (ledger: Ledger): Ledger => ledger.map((lease) => (lease.elastic === undefined ? lease : { ...lease, jobs: Math.min(lease.jobs, lease.elastic.startedJobs) }));
 
 /** `ledger` as it is once every elastic lease has given back what it has on loan, its jobs and their memory: what an ask that waits is sized by (HEY-291). PURE. */
-export const loansReturned = (ledger: Ledger): Ledger =>
-  ledger.map((lease) => (lease.elastic === undefined || lease.jobs <= lease.elastic.startedJobs ? lease : { ...lease, jobs: lease.elastic.startedJobs, memoryBytes: Math.round(lease.elastic.startedJobs * lease.elastic.perJobBytes) }));
+export const loansReturned = (ledger: Ledger): Ledger => ledger.map(returned);
+
+/** `lease` with what it has on loan given back: a wide one gives back cores and keeps its memory (HEY-528). PURE. */
+function returned(lease: Lease): Lease {
+  const { elastic, jobs } = lease;
+  if (elastic === undefined || jobs <= elastic.startedJobs) return lease;
+  const memory = isWide(lease) ? {} : { memoryBytes: Math.round(elastic.startedJobs * elastic.perJobBytes) };
+  return { ...lease, ...memory, jobs: elastic.startedJobs };
+}
 
 
-/** What the leases of `ledger` have on loan. PURE. */
+/** What the leases of `ledger` have on loan. A wide lease lends cores and no memory (HEY-528). PURE. */
 export function lentBy(ledger: Ledger): Lent {
-  const loans = ledger.flatMap(({ jobs, elastic }) => (elastic === undefined || jobs <= elastic.startedJobs ? [] : { jobs: jobs - elastic.startedJobs, perJobBytes: elastic.perJobBytes }));
+  const loans = ledger.flatMap(({ jobs, elastic }) => (elastic === undefined || jobs <= elastic.startedJobs ? [] : { jobs: jobs - elastic.startedJobs, perJobBytes: elastic.perJobBytes, isWide: elastic.workers !== undefined }));
+  const paying = loans.filter((loan) => !loan.isWide);
   return {
     jobs: loans.reduce((sum, loan) => sum + loan.jobs, 0),
-    memoryBytes: loans.reduce((sum, loan) => sum + loan.jobs * loan.perJobBytes, 0),
-    leastPerJobBytes: Math.min(...loans.map((loan) => loan.perJobBytes)),
+    memoryBytes: paying.reduce((sum, loan) => sum + loan.jobs * loan.perJobBytes, 0),
+    leastPerJobBytes: Math.min(...paying.map((loan) => loan.perJobBytes)),
   };
 }
 
