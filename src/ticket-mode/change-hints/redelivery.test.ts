@@ -3,14 +3,17 @@
  */
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import type { Fetch } from "../../event-tunnel.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { hintedBoard } from "./fixture.ts";
 import { MAX_ASKS_PER_LOOK, REDELIVERY_LOOK_MS, redeliveryLook, startRedelivery } from "./redelivery.ts";
 import type { DeliveryAttempt } from "./redelivery.types.ts";
+import { startChangeHints } from "./start.ts";
+import type { Schedule, Stop } from "./start.types.ts";
 
 const NOW = Date.parse("2026-12-25T12:00:00Z");
 const MINUTE = 60_000;
@@ -114,4 +117,33 @@ test("HEY-414: with an App it looks every minute, and not at the start", () => {
   assert.deepEqual(timers, [REDELIVERY_LOOK_MS]);
   assert.equal(REDELIVERY_LOOK_MS, MINUTE);
   assert.deepEqual(host.calls, []);
+});
+
+test("a host file that stops declaring its receiver during a start leaves the look for failed deliveries on the queue the start found", async () => {
+  const github = board([{ id: "1", guid: "stored" }, { id: "2", guid: "lost" }], { stored: ["stored"] });
+  const home = temporaryDirectory("redelivery-start-");
+  const path = join(home, "host.json");
+  const scheduler = { mode: "github-apps", ...github.deps.app };
+  const receiver = { port: 9000, secretPath: join(home, "secret"), tunnel: "tailscale" };
+  mkdirSync(join(home, "state", "events"), { recursive: true });
+  writeFileSync(join(home, "state", "events", "queue.jsonl.seen"), "stored\n");
+  writeFileSync(path, JSON.stringify({ stateDir: join(home, "state"), github: { identity: { scheduler } }, events: { source: "webhook", receiver } }));
+  const looks = new Map<number, Stop>();
+  const schedule: Schedule = (run, ms) => {
+    looks.set(ms, run);
+    writeFileSync(path, JSON.stringify({ github: { identity: { scheduler } } }));
+    return nothingStops;
+  };
+  const { pool } = await hintedBoard();
+  const { now, fetch } = github.deps;
+  const lostAsked = Promise.withResolvers<string>();
+  const log = (line: string): void => {
+    github.logged.push(line);
+    if (line.includes("lost again")) lostAsked.resolve(line);
+  };
+  const stop = await startChangeHints({ env: { ATOMAUT_HOST: path }, stateDir: home, home, log, now, fetch, schedule, reads: pool.hintedReads() });
+  looks.get(REDELIVERY_LOOK_MS)?.();
+  await lostAsked.promise;
+  stop();
+  assert.deepEqual(github.asked(), ["2"], "the delivery the receiver stored is not asked for again");
 });

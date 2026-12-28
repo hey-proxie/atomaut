@@ -1,4 +1,4 @@
-Two rare faults are gone. A `break-check` run whose scope could not start (`systemd-run` or its folder missing, no process left to give) leaves no abort listener behind, where a later abort threw a TypeError that nothing caught. A board start reads the queue of the webhook receiver from the host file once and gives it to both the source and the look for failed deliveries, where a second read could answer null after an edit and the look then read `null.seen`.
+Two rare faults are gone. A `break-check` run whose scope could not start (`systemd-run` or its folder missing, no process left to give) leaves no abort listener behind, where a later abort threw a TypeError that nothing caught. A board start reads the queue of the webhook receiver from the host file once and gives it to both the source and the look for failed deliveries, where a second read could answer null after an edit and the look then read `null.seen`. For its test, a start can be given its timer and its fetch.
 
 Acceptance:
 

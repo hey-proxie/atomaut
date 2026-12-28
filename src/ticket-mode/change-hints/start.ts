@@ -63,12 +63,14 @@ async function redeliveryOf(dependencies: SourceDependencies, queuePath: string)
  * @param dependencies.log the log
  * @param dependencies.home the home directory
  * @param dependencies.now the clock
+ * @param dependencies.schedule how a look is repeated
+ * @param dependencies.fetch what asks GitHub
  * @param queuePath the queue the receiver appends to
  */
-async function startedRedelivery({ env: environment, log, home = homedir(), now = Date.now }: SourceDependencies, queuePath: string): Promise<Stop> {
+async function startedRedelivery({ env: environment, log, home = homedir(), now = Date.now, schedule = everyMs, fetch }: SourceDependencies, queuePath: string): Promise<Stop> {
   const app = await schedulerApp(hostFilePath(environment, home));
   const { startRedelivery } = await import("./redelivery.ts");
-  return startRedelivery({ app, queuePath, log, now, schedule: everyMs });
+  return startRedelivery({ app, queuePath, log, now, schedule, ...(fetch !== undefined && { fetch }) });
 }
 
 /** The App of `github.identity.scheduler` in the host file at `path`, or null when that role is not an App's. */
@@ -154,9 +156,9 @@ async function receiverQueueOf({ env: environment, log, home = homedir() }: Sour
  * @param dependencies the state directory, the log, the clock and the book
  */
 async function sourceFrom(queue: string | null | Unreadable, dependencies: SourceDependencies): Promise<ChangeHintSource> {
-  const { stateDir: stateDirectory, log, now = Date.now, book } = dependencies;
+  const { stateDir: stateDirectory, log, now = Date.now, book, schedule = everyMs } = dependencies;
   if (typeof queue !== "string") return pollSource(book, queue === null ? "none" : "unreadable");
-  return webhookSource({ queuePath: queue, cursorPath: join(stateDirectory, CURSOR_ENTRY), now, log, schedule: everyMs, book });
+  return webhookSource({ queuePath: queue, cursorPath: join(stateDirectory, CURSOR_ENTRY), now, log, schedule, book });
 }
 
 /**
