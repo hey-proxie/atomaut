@@ -69,7 +69,7 @@ async function stop(sync: Sync, key: string): Promise<void> {
   if (held === undefined) return;
   if (at - held.liveAt >= WAIT_LAPSES_MS) return void memory.registered.delete(key);
   const stopped = await attemptAsync(() => context.fleetReads.fleetTrial(stopArguments(key)));
-  if (!stopped.ok) return failed(sync, { about: `call:${key}`, ticket: key, error: stopped.error });
+  if (!stopped.ok) return noteFailure(sync, { about: `call:${key}`, ticket: key, error: stopped.error });
   memory.wentWell(`call:${key}`);
   memory.registered.delete(key);
 }
@@ -87,13 +87,13 @@ async function refresh(sync: Sync, waiter: BoxWaiter): Promise<readonly Ask[]> {
   const held = { want: waiter.want.join(" "), calledAt: at, liveAt: memory.registered.get(key)?.liveAt ?? at };
   memory.registered.set(key, held);
   const called = await attemptAsync(async () => answerOf(await context.fleetReads.fleetTrial(waitArguments(waiter))));
-  if (called.ok) return answered(sync, { key, held, answer: called.value });
-  failed(sync, { about: `call:${key}`, ticket: key, error: called.error });
+  if (called.ok) return recordAnswer(sync, { key, held, answer: called.value });
+  noteFailure(sync, { about: `call:${key}`, ticket: key, error: called.error });
   return [];
 }
 
 /** The asks of the `refreshed` wait's answer, after noting that the fleet has that wait as of `sync`. */
-function answered(sync: Sync, refreshed: Refreshed): readonly Ask[] {
+function recordAnswer(sync: Sync, refreshed: Refreshed): readonly Ask[] {
   const { memory, at } = sync;
   const { key, held, answer } = refreshed;
   const { asks, skipped, unread } = answer;
@@ -112,7 +112,7 @@ function answerOf(text: string): WaitAnswer {
 }
 
 /** A `failure` of a call of `sync`: a client with no `trial` turns the feature off for a while, and any other failure is said once. */
-function failed(sync: Sync, failure: Failure): void {
+function noteFailure(sync: Sync, failure: Failure): void {
   const { about, ticket, error } = failure;
   if (error instanceof FleetClientAbsent || error instanceof FleetTrialUnknown) return sync.memory.turnOff(sync.at, messageOf(error));
   sync.memory.sayOnce(about, `${ticket}: ${messageOf(error)}`);
@@ -127,16 +127,16 @@ async function deliverAll(sync: Sync, asks: readonly Ask[]): Promise<void> {
 /** Types `ask` into its holder's pane unless that was done already in `sync`'s board, then says it was told. */
 async function deliver(sync: Sync, ask: Ask): Promise<void> {
   const { context, memory } = sync;
-  if (!memory.untold.has(ask.id) && !(await typed(sync, ask))) return;
+  if (!memory.untold.has(ask.id) && !(await typeAsk(sync, ask))) return;
   const about = `tell:${ask.holder}`;
   const told = await attemptAsync(() => context.fleetReads.fleetTrial(toldArguments(ask.id)));
-  if (!told.ok) return failed(sync, { about, ticket: ask.holder, error: told.error });
+  if (!told.ok) return noteFailure(sync, { about, ticket: ask.holder, error: told.error });
   memory.untold.delete(ask.id);
   memory.wentWell(about);
 }
 
 /** Types `ask` of `sync` into the pane of its holder's live run, and answers whether the pane took it. */
-async function typed(sync: Sync, ask: Ask): Promise<boolean> {
+async function typeAsk(sync: Sync, ask: Ask): Promise<boolean> {
   const { context, memory } = sync;
   const about = `tell:${ask.holder}`;
   if (!isLiveRun(context, ask.holder)) {
@@ -145,7 +145,7 @@ async function typed(sync: Sync, ask: Ask): Promise<boolean> {
   }
   const sent = await attemptAsync(() => tellFromBoard(context, ask.holder, ask.text));
   if (sent.ok) memory.untold.add(ask.id);
-  else failed(sync, { about, ticket: ask.holder, error: sent.error });
+  else noteFailure(sync, { about, ticket: ask.holder, error: sent.error });
   return sent.ok;
 }
 
