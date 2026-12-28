@@ -110,19 +110,13 @@ jobs:
           git -C "$project" add -A
           git -C "$project" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m "the fixture project"
           echo "ATOMAUT_HOST=$project/.agent-org/host.json" >> "$GITHUB_ENV"
-      # `yaml` and `typescript` are the tool's own; `@rstest/core` and `@hey-proxie/toolchain` are the runner (a11ign/a11ign#3738). The ranges repeat `package.json`'s devDependencies,
-      # because this job installs by name and not from it: move them together.
-      # `@hey-proxie/toolchain` is EXACT, not a range (a11ign/a11ign#4308): 0.1.6 was published with no `dist/`, so the `^0.1.2` install resolved it and every `merge_group` run failed with
-      # `Cannot find module '.../@hey-proxie/toolchain/dist/rstest-config.mjs'`. 0.11.0 ships `dist/` (its tarball holds `dist/rstest-config.mjs` and `dist/lib/git-sandbox.mjs`) and exports the `./lib/*` subpaths the
-      # tool imports (`product-home`, `tree-wide-guard`, `walk-scope-declaration`, `walk-scope-discovery`, `ci-changed`, `git-sandbox`); move this pin deliberately, to a release that still does.
-      # `@rspack/binding-linux-x64-gnu` is the native binding `rstest` runs on. It is an OPTIONAL dependency of `@rspack/binding`, and this install is by name with no lockfile, so npm can leave it out
-      # without failing the install: the suite then exits on `Cannot find module '@rspack/binding-linux-x64-gnu'` before it lists a test file (merge_group runs 38804076077 and 38804306712, 2026-10-15).
-      # So the binding is named at the version the first install resolved. It is a second install of the whole set, not an install of the binding alone: an install that names only the binding prunes the rest.
+      - name: pnpm, which installs the lockfile, and through which `packaging/installed-layout/installed-layout.e2e.test.ts` installs the tool as a project would (a runner image carries npm, not pnpm)
+        run: npm install --global pnpm@10.34.5
+      # FROM THE LOCKFILE, AS `lint` DOES (HEY-536): this workflow writes no version of a package `package.json` declares, so a Dependabot update moves what this job installs with no edit
+      # here. `src/packaging/ci-workflow/workflow-package-versions.test.ts` refuses one that comes back. The lockfile also holds `@rspack/binding-linux-x64-gnu`, the native binding `rstest`
+      # runs on. `npm install --global`, and not `pnpm/action-setup`, puts pnpm beside `node`, where a test that builds its own `PATH` finds it.
       - name: Install the tool's dependencies
-        run: |
-          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1"
-          BINDING=$(node -p "require('./node_modules/@rspack/binding/package.json').version")
-          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1" "@rspack/binding-linux-x64-gnu@$BINDING"
+        run: pnpm install --frozen-lockfile --ignore-scripts
       # WHAT THE BODY DECLARES MUST MATCH WHAT GITHUB WILL CLOSE, FOR THIS REPOSITORY'S OWN PULL REQUESTS (a11ign/agent-org#863). The check ran only in a11ign/a11ign's `ci.yml`, whose
       # `prRepo` defaults to a11ign/a11ign, so an agent-org pull request was never put to it: a11ign/a11ign#4904 and #4906 were both agent-org pull requests (#782, #770) closed on merge and not
       # on outcome, and the refusal agent-org#838 builds could not have reached them. It is a step of `suite` and not a job of its own because `gate` already needs `suite` (a skipped or failed
@@ -144,17 +138,15 @@ jobs:
           PR_BODY="$(gh api "repos/$REPOSITORY/pulls/$NUMBER" --jq '(.body // "") | sub("[\\r\\n]+$"; "")')"
           export PR_BODY
           node src/closes-mismatch-check.ts "$NUMBER" "$REPOSITORY"
-      - name: pnpm, which `packaging/installed-layout/installed-layout.e2e.test.ts` installs the tool through as a project would (a runner image carries npm, not pnpm)
-        run: npm install --global pnpm@10.34.5
       # THE RUNNER IS RSTEST (a11ign/a11ign#3738, ADR 0043 Decision 3, #3549 item 3). `scripts/rstest/rstest.config.ts` is a thin call into `@hey-proxie/toolchain`'s shared config, run from this
-      # checkout's root. The build cache is on in CI only (the package's `isCi`), keyed on this repository's two inputs
-      # (there is no lockfile here: the install above is by name) and printed HIT or MISS; rstest writes it under the config's root, which is this checkout, in `node_modules/.cache/rstest-*`.
+      # checkout's root. The build cache is on in CI only (the package's `isCi`), keyed on this repository's inputs,
+      # the lockfile among them because it decides what is installed, and printed HIT or MISS; rstest writes it under the config's root, which is this checkout, in `node_modules/.cache/rstest-*`.
       - uses: actions/cache@v6
         id: rstest-build-cache
         with:
           path: node_modules/.cache/rstest-*
           # One cache per shard: a shard builds only its own files, and a key the four shared would keep whichever shard saved first.
-          key: rstest-build-${{ runner.os }}-shard-${{ matrix.shard }}-of-${{ strategy.job-total }}-${{ hashFiles('package.json', 'scripts/rstest/rstest.config.ts') }}
+          key: rstest-build-${{ runner.os }}-shard-${{ matrix.shard }}-of-${{ strategy.job-total }}-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'scripts/rstest/rstest.config.ts') }}
       - name: rstest build cache HIT or MISS, printed so the run log can be quoted
         run: |
           echo "rstest build cache: ${{ steps.rstest-build-cache.outputs.cache-hit == 'true' && 'HIT' || 'MISS' }}"
@@ -227,14 +219,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24.21.0
-      - name: Install the dev dependencies the program imports types from (typescript, @types/node, yaml)
-        # The toolchain is named EXACT beside `package.json`'s range for the same reason as in `suite` (a11ign/a11ign#4308): a range once resolved 0.1.6, which has no `dist/`.
-        run: npm install --no-package-lock --no-save "@hey-proxie/toolchain@0.18.1"
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.5
+      - name: Install from the lockfile, which holds the types the program imports (typescript, @types/node, yaml) and the toolchain
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: tsc --noEmit over tsconfig.json
         run: npm run typecheck
       # THE LAYOUT CHECK (a11ign/a11ign#4211, ADR 0043 Decision 7; the check is a11ign/a11ign#4210, published in `@hey-proxie/toolchain`). This repository is the standard's model -- one package at the root, one
       # README, no workspace that lists packages (`src/project/layout-check.ts` wraps the toolchain's check and reads a root-only `pnpm-workspace.yaml` as settings, ADR 0023) -- so the step is the negative control that lives in a real repository: it must PASS here, and a change that makes this a monorepo would turn `gate` red. It runs in this job
-      # because `gate` waits for it and the install above already holds the pinned `@hey-proxie/toolchain`. At 0.11.0 `dist/layout-check.mjs` begins `#!/usr/bin/env node`, so the published one-liner
+      # because `gate` waits for it and the install above already holds the locked `@hey-proxie/toolchain`. At 0.11.0 `dist/layout-check.mjs` begins `#!/usr/bin/env node`, so the published one-liner
       # (`npx --package @hey-proxie/toolchain layout-check`) can run it; this step still calls it by path, which needs no `npx` resolution and fires the same file's main guard.
       - name: The layout check -- a single-package repository has its package at the root, with no workspace that lists packages
         run: node src/project/layout-check.ts
@@ -413,7 +407,7 @@ jobs:
 
   # A PULL REQUEST THAT CHANGES HOW THIS TREE INSTALLS DRY-RUNS THE RELEASE'S VERSION STEP (agent-org#888; chairman, agent-org#885 class 3 and a11ign/a11ign#4988). agent-org#871 changed the install, passed
   # this file's `suite`, and the first sign of the break was five failed releases on `main`: nothing on the pull request ran the path the release takes (`release-per-merge.yml`'s `version` job: with
-  # a lockfile, `pnpm install --frozen-lockfile`, the repository's OWN `changeset version`, then `pnpm install --lockfile-only`; without one, `pnpm dlx @changesets/cli@<changesets-version> version`).
+  # a lockfile, `pnpm install --frozen-lockfile`, the repository's OWN `changeset version`, then `pnpm install --lockfile-only`; a tree with no lockfile fails the step, since this workflow writes no version to fetch).
   # This job runs those commands, in a scratch clone of the candidate tree, and writes nothing: `contents: read`, no credential kept by the checkout, no push, no token.
   #
   # IT RUNS ON EVERY EVENT AND DOES ITS WORK ONLY WHEN THE CHANGE TOUCHES `package.json`, `pnpm-lock.yaml`, `.npmrc` OR `.github/workflows/`. GitHub filters `paths:` per WORKFLOW and not per job, and a
@@ -425,7 +419,7 @@ jobs:
   # `npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund`. The step is that, on a clone of the candidate commit. It cannot see a change in a11ign's script, and a change here that
   # makes the clone uninstallable fails it.
   #
-  # THE TOOLS ARE THE RELEASE'S, NOT THIS FILE'S: `PNPM_VERSION`, `CHANGESETS_VERSION` and the Node below repeat `release.yml`'s `pnpm-version`, `changesets-version` and `node-version`, and
+  # THE TOOLS ARE THE RELEASE'S, NOT THIS FILE'S: `PNPM_VERSION` and the Node below repeat `release.yml`'s `pnpm-version` and `node-version`, and
   # `src/packaging/release/release-dry-run.test.ts` fails when they differ, so a dry run is never a pass on a toolchain the release does not use. It versions EVERY changeset in the tree, where the release
   # versions only those no tag has consumed: a superset, so a failure the release would meet is met here (the release's `plan` step reads which changesets a tag consumed; this job has no such step and does not need one to reach the same install and `changeset version`).
   #
@@ -437,7 +431,6 @@ jobs:
       contents: read
     env:
       PNPM_VERSION: 10.34.5
-      CHANGESETS_VERSION: 3.2.0
     steps:
       - uses: actions/checkout@v7
         id: checkout
@@ -482,13 +475,11 @@ jobs:
           scratch="$RUNNER_TEMP/release-dry-run"
           git clone --quiet "file://$GITHUB_WORKSPACE" "$scratch"
           cd "$scratch"
-          if [ -f pnpm-lock.yaml ]; then
-            pnpm install --frozen-lockfile
-            pnpm exec changeset version
-            pnpm install --lockfile-only
-          else
-            pnpm dlx "@changesets/cli@$CHANGESETS_VERSION" version
-          fi
+          # pnpm installs a tree that declares nothing with no lockfile at all, so the absence is judged here.
+          [ -f pnpm-lock.yaml ] || { echo "there is no pnpm-lock.yaml, so there is no locked changeset CLI to version with"; exit 1; }
+          pnpm install --frozen-lockfile
+          pnpm exec changeset version
+          pnpm install --lockfile-only
       - name: The consumer's install of the candidate tree -- what a11ign's agent-org-newest-tag runs on a tag
         if: steps.touched.outputs.touched == 'true'
         run: |
@@ -510,7 +501,9 @@ jobs:
   # IT RUNS ON EVERY EVENT AND DOES ITS WORK ONLY WHEN THE CHANGE TOUCHES `pnpm-lock.yaml` OR `ui/pnpm-lock.yaml`, for the reason `release-dry-run` gives: an untouched change is a `success` here, never a skip, and `gate` accepts `success` alone.
   # The paths are judged against the first parent of the checked-out commit (`HEAD^1`): the base of a pull request's merge ref, of a merge-queue entry, and the previous `main` on a push. The checkout is two commits deep for that.
   #
-  # THE CLI NEEDS `yaml` ALONE. It is installed in a scratch folder beside a copy of `src/release-age/` and `src/lib/git-environment.ts`, so this job installs nothing of the repository's own tree.
+  # THE CLI RUNS FROM THE CHECKOUT, after a frozen lockfile install (HEY-536) of THE BASE'S lockfile: the one under judgement cannot supply the `yaml` that judges it, and the base's has
+  # passed this hold. `vendor/` comes with it, since the base's manifest names a tarball there. The CLI reads both revisions with `git show`, so the files put back change nothing it compares.
+  # `--ignore-scripts` keeps every package's scripts from running.
   # EXIT 2 IS THE REGISTRY NOT ANSWERING and its lines carry the network code (`ETIMEDOUT`, `ECONNRESET`), so `dependabot-auto.yml`'s `red` job reads an outage as infrastructure and reruns the job once.
   release-age:
     runs-on: ubuntu-latest
@@ -544,6 +537,10 @@ jobs:
             echo "touched=false" >> "$GITHUB_OUTPUT"
             echo "no lockfile changed: nothing new to hold for the release-age window"
           fi
+      - uses: pnpm/action-setup@v6
+        if: steps.touched.outputs.touched == 'true'
+        with:
+          version: 10.34.5
       - uses: actions/setup-node@v7
         if: steps.touched.outputs.touched == 'true'
         with:
@@ -552,12 +549,9 @@ jobs:
         if: steps.touched.outputs.touched == 'true'
         run: |
           set -euo pipefail
-          tool="$RUNNER_TEMP/release-age"
-          mkdir -p "$tool/src/release-age" "$tool/src/lib"
-          cp src/release-age/release-age.ts src/release-age/release-age-cli.ts src/release-age/release-age-cli-program.ts "$tool/src/release-age/"
-          cp src/lib/git-environment.ts "$tool/src/lib/"
-          (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "yaml@^2.9.0")
-          node "$tool/src/release-age/release-age-cli.ts" --base HEAD^1 --head HEAD --lockfile pnpm-lock.yaml --lockfile ui/pnpm-lock.yaml --checkout "$GITHUB_WORKSPACE"
+          git checkout HEAD^1 -- package.json pnpm-lock.yaml pnpm-workspace.yaml vendor
+          pnpm install --frozen-lockfile --ignore-scripts
+          node src/release-age/release-age-cli.ts --base HEAD^1 --head HEAD --lockfile pnpm-lock.yaml --lockfile ui/pnpm-lock.yaml --checkout "$GITHUB_WORKSPACE"
 
   # A PULL REQUEST THAT LOSES A TEST TITLE SAYS WHY (HEY-356). #2717 split test files, left out the new ones and took 415 tests off `main` with every check green: a test that is gone cannot fail, and no file imports a test file.
   # `src/test-titles/` compares the titles of the merge base with those of the head from git blobs, running no test. A title that is gone needs a `Tests-removed: <how many> -- <why>` line in the body.
@@ -565,7 +559,7 @@ jobs:
   # IT HAS NO `if:`, so it is never skipped and `gate` accepts `success` alone. A `merge_group` or `push` run has no pull request body to read (several pull requests can share one queue commit), so it
   # succeeds without comparing: the pull request's own run decided. A body edit reruns the job through `pr-body-edit.yml`, so the body is READ LIVE, as the Closes step reads it, and assigned on its own line so a failed read fails the step.
   #
-  # THE CLI NEEDS `typescript` ALONE. It is installed in a scratch folder beside a copy of `src/test-titles/` and `src/lib/git-environment.ts`, so this job installs nothing of the repository's own tree.
+  # THE CLI RUNS FROM THE CHECKOUT, after the frozen lockfile install (HEY-536), so its `typescript` is the locked one. It reads both sides from git blobs, so the install changes nothing it compares.
   # The checkout is the merge ref of the pull request: its first parent is the base and its second the head, and the CLI takes their merge base, which needs the history.
   test-titles:
     runs-on: ubuntu-latest
@@ -591,6 +585,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        if: github.event_name == 'pull_request'
+        with:
+          version: 10.34.5
       - uses: actions/setup-node@v7
         if: github.event_name == 'pull_request'
         with:
@@ -605,12 +603,8 @@ jobs:
           set -euo pipefail
           PR_BODY="$(gh api "repos/$REPOSITORY/pulls/$NUMBER" --jq '.body // ""')"
           export PR_BODY
-          tool="$RUNNER_TEMP/test-titles"
-          mkdir -p "$tool/src/test-titles" "$tool/src/lib"
-          cp src/test-titles/read-titles.ts src/test-titles/test-titles.ts src/test-titles/test-titles-cli.ts src/test-titles/test-titles-cli-program.ts "$tool/src/test-titles/"
-          cp src/lib/git-environment.ts "$tool/src/lib/"
-          (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "typescript@^6.0.3")
-          node "$tool/src/test-titles/test-titles-cli.ts" --base HEAD^1 --head HEAD^2 --checkout "$GITHUB_WORKSPACE"
+          pnpm install --frozen-lockfile --ignore-scripts
+          node src/test-titles/test-titles-cli.ts --base HEAD^1 --head HEAD^2 --checkout "$GITHUB_WORKSPACE"
 
   # A CHANGED END-TO-END TEST IS ALSO RUN SLOWLY (HEY-441). A test whose count of started programs depends on the machine's speed passed its own pull request and then took two others out of the merge queue.
   # `scripts/slow-core/` chooses the end-to-end files the pull request affects and runs each three times: normally, with every program the test ends ended a second late, and on one core shared with a busy process.
@@ -663,10 +657,8 @@ jobs:
       - name: Install the tool's dependencies, and pnpm, as `suite` does
         if: steps.chosen.outputs.files
         run: |
-          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1"
-          BINDING=$(node -p "require('./node_modules/@rspack/binding/package.json').version")
-          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1" "@rspack/binding-linux-x64-gnu@$BINDING"
           npm install --global pnpm@10.34.5
+          pnpm install --frozen-lockfile --ignore-scripts
       - name: The affected files, run normally, with programs ended late and on a slow core
         if: steps.chosen.outputs.files
         env:

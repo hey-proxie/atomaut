@@ -22,7 +22,7 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { importHistory } from "../fixtures/git-history.ts";
 import { CI, consumerStep, jobOf, releaseCall, touchedStep, versionStep } from "./release-dry-run-fixture.ts";
 import type { Step } from "./release-dry-run-fixture.types.ts";
-import type { BranchesOfOneBase, Fixture, ShimPaths, StepRunOptions, TouchedCase } from "./release-dry-run.e2e.types.ts";
+import type { BranchesOfOneBase, Fixture, ShimPaths, TouchedCase } from "./release-dry-run.e2e.types.ts";
 
 const SCRATCH = temporaryDirectoryForFile("release-dry-run-");
 const REAL_PNPM = spawnSync("bash", ["-c", "command -v pnpm"], { encoding: "utf8" }).stdout.trim();
@@ -90,9 +90,9 @@ function files(kind: Fixture): Record<string, string> {
   }
 }
 
-function runStep(step: Step, cwd: string, options: StepRunOptions = {}) {
+function runStep(step: Step, cwd: string) {
   assert.ok(step.run, "the step to run was not found in ci.yml");
-  const { dir, log } = shims(options);
+  const { dir, log } = shims();
   const outputFile = join(dir, "github-output");
   writeFileSync(outputFile, "");
   const script = join(dir, "step.sh");
@@ -114,16 +114,14 @@ function runStep(step: Step, cwd: string, options: StepRunOptions = {}) {
 
 /**
  * Recorders: a command named here logs its argv to `$SHIM_LOG`; `npx pnpm@<v> ...` runs the real pnpm (offline fixtures need no registry), and any other npx is refused.
- * @param options the recorder settings
- * @param options.fake the commands that log and exit 0 instead of running
  */
-function shims(options: StepRunOptions = {}): ShimPaths {
+function shims(): ShimPaths {
   const directory = fresh("shims");
   const log = join(directory, "log");
   writeFileSync(log, "");
   const script = (name: string, body: string) => { writeFileSync(join(directory, name), `#!/bin/bash\n${body}\n`); chmodSync(join(directory, name), 0o755); };
   script("npx", `echo "npx $*" >> "$SHIM_LOG"\ncase "$1" in pnpm@*) shift; exec "${REAL_PNPM}" "$@";; esac\necho "unexpected npx $*" >&2; exit 97`);
-  script("pnpm", `echo "pnpm $*" >> "$SHIM_LOG"\n${options.fake?.includes("pnpm") ? "exit 0" : `exec "${REAL_PNPM}" "$@"`}`);
+  script("pnpm", `echo "pnpm $*" >> "$SHIM_LOG"\nexec "${REAL_PNPM}" "$@"`);
   script("npm", `echo "npm $*" >> "$SHIM_LOG"\nexit 0`);
   return { dir: directory, log };
 }
@@ -167,10 +165,11 @@ test("the version step FAILS on a fixture whose lockfile omits @changesets/cli (
   assert.ok(ran.calls.includes("pnpm exec changeset version"), `the version command never ran: ${ran.calls}`);
 });
 
-test("a tree with no lockfile takes the release's `pnpm dlx @changesets/cli@<version> version` path", () => {
-  const ran = runStep(versionStep(CI), repository("no-lockfile", "package.json"), { fake: ["pnpm"] });
-  assert.equal(ran.status, 0, ran.output);
-  assert.deepEqual(ran.calls.filter((c) => c.startsWith("pnpm ")), [`pnpm dlx @changesets/cli@${String(releaseCall()["changesets-version"])} version`]);
+test("the version step FAILS on a tree with no lockfile, which has no locked CLI to version with", () => {
+  const ran = runStep(versionStep(CI), repository("no-lockfile", "package.json"));
+  assert.notEqual(ran.status, 0, `the dry run passed a tree with no lockfile:\n${ran.output}`);
+  assert.match(ran.output, /there is no pnpm-lock\.yaml/);
+  assert.deepEqual(ran.calls.filter((c) => c.startsWith("pnpm ")), []);
 });
 
 test("the consumer step installs a tree with a lockfile as `pnpm@<release's pnpm> install --frozen-lockfile --ignore-scripts`", () => {

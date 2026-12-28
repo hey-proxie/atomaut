@@ -5,7 +5,7 @@
  * THE EXEMPT LIST (HEY-208) is `minimumReleaseAgeExclude` of the `pnpm-workspace.yaml` beside each lockfile, read at `--base`: the file pnpm reads for that lockfile, and a pull request cannot exempt its own new entries by editing it.
  *
  * EXIT 0 when nothing is held, 1 when an entry is held, 2 when the registry could not answer. A lockfile absent at the base counts as empty, so every entry of a new one is checked.
- * THE ONLY IMPORT OF THIS REPOSITORY IS `../lib/git-environment.ts` (which imports nothing): the CI job copies `release-age.ts`, `release-age-cli.ts` and that file into a scratch folder with `yaml`.
+ * The CI job runs it from the checkout, over a frozen install of the BASE's lockfile, so the lockfile under judgement supplies none of the packages that judge it.
  * The error lines carry the network error's code (`ETIMEDOUT`, `ECONNRESET`), so `dependabot-auto.yml`'s `red` job reads an outage as infrastructure and reruns it once.
  */
 import { execFileSync } from "node:child_process";
