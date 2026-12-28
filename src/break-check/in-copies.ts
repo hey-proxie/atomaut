@@ -7,6 +7,7 @@ import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
+import { heldCoresOf } from "./held-cores.ts";
 import { isolationOf, unsafeWithoutSandbox } from "./isolation.ts";
 import type { BreakCheckDependencies, Copied, CopyTrial, Fault, Found, Journal, Keeping, OnSettled, Options, Plan, Remaining, Reported, Run, ScopeName, Selection, Tried, TrialResults, Trying } from "./index.types.ts";
 import { openJournal } from "./journal.ts";
@@ -15,7 +16,6 @@ import { isOwnForm } from "./options.ts";
 import { WHOLE_COMMAND } from "./output-verdict.ts";
 import { runnerOf } from "./runner.ts";
 import { scopeNameOf } from "./scope-name.ts";
-import { copyShare } from "./share.ts";
 import { progressWords, reportOf, stoppedWords } from "./table.ts";
 import { runTrials } from "./trials.ts";
 
@@ -192,8 +192,8 @@ function endingAt(deadline: number, stop: AbortSignal): AbortSignal {
 /** The runner of a trial in the `copies` under `directory`, whose runs `signal` ends: of its `plan`, by its `selection`, in scopes `scopeName` names, started with `scopeOptions`, sandboxed where `isSandboxed`, over `dependencies`. */
 async function runnerIn({ dependencies, plan, selection, scopeName, scopeOptions, isSandboxed }: CopyTrial, { directory, copies, signal }: Copied): Promise<Run> {
   const isolations = await Promise.all(copies.map((_, job) => isolationOf({ ...plan, directory, job, isSandboxed })));
-  const { quotaPercent, told } = copyShare(dependencies.environment, plan.jobs);
-  return runnerOf({ directory, copies, selection, isolations, folder: plan.folder, extra: told, quotaPercent, memoryBytes: plan.options.memoryBytes, scopeName, scopeOptions, control: dependencies.control, signal });
+  const takePart = heldCoresOf({ ...dependencies.shares, environment: dependencies.environment, copies: plan.jobs, say: dependencies.complain });
+  return runnerOf({ directory, copies, selection, isolations, folder: plan.folder, takePart, memoryBytes: plan.options.memoryBytes, scopeName, scopeOptions, control: dependencies.control, signal });
 }
 
 /** What the reader has to know beside the table: how the run went, which `scopeName` says, and the files of `faults` that are not among `files`. */
