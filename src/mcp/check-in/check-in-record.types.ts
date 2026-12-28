@@ -1,7 +1,7 @@
 import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { ListedAnswers, RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
-import type { UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
+import type { ToldRepository } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";
 import type { AttentionLane } from "../attention/lanes.types.ts";
 import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.types.ts";
 import type { SendBackCounts } from "../../ticket-mode/paperwork/send-backs.types.ts";
@@ -40,7 +40,7 @@ export type CheckIn = Readonly<{
   /** The automatic answers since the last check-in (HEY-52), unreadable when their record cannot be read, absent when the board does not say. */
   autoAnswers?: ListedAnswers | Unreadable;
   /** The approved pull requests that are neither armed nor queued, by repository, null when the board could not list them. */
-  unqueued: readonly UnqueuedRepository[] | null;
+  unqueued: readonly ToldRepository[] | null;
   /** What is new to the retro or has doubled (HEY-440), none when the board has nothing to say. */
   retro: readonly string[];
 }>;

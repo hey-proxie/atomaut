@@ -45,7 +45,7 @@ const AUTHOR = "author { login __typename }";
 export const HOLD_WINDOW = 100;
 
 /** HEY-305: what a person's hold is read from, in a connection of its own: `queueOf` reads every node of the other one. */
-const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: [CONVERT_TO_DRAFT_EVENT, READY_FOR_REVIEW_EVENT, ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT, PULL_REQUEST_REVIEW]) { nodes {
+const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: [CONVERT_TO_DRAFT_EVENT, READY_FOR_REVIEW_EVENT, ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT, PULL_REQUEST_REVIEW, AUTO_MERGE_ENABLED_EVENT, AUTO_SQUASH_ENABLED_EVENT, AUTO_REBASE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT]) { nodes {
     __typename
     ... on ConvertToDraftEvent { createdAt actor { login } }
     ... on ReadyForReviewEvent { createdAt actor { login } }
@@ -53,6 +53,10 @@ const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: 
     ... on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } }
     ... on HeadRefForcePushedEvent { createdAt }
     ... on PullRequestReview { state commit { oid } }
+    ... on AutoMergeEnabledEvent { createdAt actor { login } }
+    ... on AutoSquashEnabledEvent { createdAt actor { login } }
+    ... on AutoRebaseEnabledEvent { createdAt actor { login } }
+    ... on AutoMergeDisabledEvent { createdAt actor { login } }
   } }`;
 
 /** What is asked of each check of a head's rollup, on its first page and on every later one. */
