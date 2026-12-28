@@ -95,7 +95,7 @@ export const scopeProperties = ({ memoryBytes, timeLimitMs, quotaPercent }: Limi
 ];
 
 const started = (command: readonly string[], { cwd, environment, isCaptured }: LimitedRun): ChildProcess =>
-  spawn(command[0]!, command.slice(1), { cwd, env: environment, stdio: isCaptured ? ["ignore", "pipe", "pipe"] : "ignore", detached: true });
+  spawn(command[0], command.slice(1), { cwd, env: environment, stdio: isCaptured ? ["ignore", "pipe", "pipe"] : "ignore", detached: true });
 
 /** Settles when `child` exits; a command that cannot start rejects. */
 const exitOf = (child: ChildProcess): Promise<Ended> => new Promise((done, failed) => {

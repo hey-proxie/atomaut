@@ -112,8 +112,8 @@ test("with no messaging configured, it is one comment on the epic, carrying the 
   const result = posted(await post(delivery));
   assert.equal(result.destination, "tracker-comment");
   assert.equal(epic.comments.length, 1, "one comment, on the epic");
-  assert.equal(result.ref, String(epic.comments[0]!.id), "the reference is the posted comment's id");
-  const body = epic.comments[0]!.body;
+  assert.equal(result.ref, String(epic.comments[0].id), "the reference is the posted comment's id");
+  const body = epic.comments[0].body;
   assert.ok(body.startsWith(`${DAYS_MARKER}\n`), body);
   assert.ok(body.endsWith(result.text), "the comment is the same text the channel would have been sent");
 });

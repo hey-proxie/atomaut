@@ -28,32 +28,32 @@ test("a listed file that waits by asking again has more room, and still a limit"
   const most = withMargin(LISTED, SPAWN_WAIT_MARGIN_PERCENT);
   assert.ok(most > withMargin(LISTED));
   assert.deepEqual(spawnProblems([spawned(most)], list), []);
-  assert.match(spawnProblems([spawned(most + 1)], list)[0]!, new RegExp(`its limit is ${most} `));
+  assert.match(spawnProblems([spawned(most + 1)], list)[0], new RegExp(`its limit is ${most} `));
 });
 
 test("ACCEPTANCE: a file over its limit is named with its count, its limit, its most used commands and the helper to use", () => {
   const [unlisted] = spawnProblems([endToEnd(TEST_SPAWN_LIMIT + 1)], { files: {} });
-  assert.match(unlisted!, /src\/a\.e2e\.test\.ts started 51 programs, and its limit is 50 \(most: git rev-parse 51\).*`copiedRepository` \(src\/lib\/test-runs\/copied-repository-fixture\.ts\)/);
+  assert.match(unlisted, /src\/a\.e2e\.test\.ts started 51 programs, and its limit is 50 \(most: git rev-parse 51\).*`copiedRepository` \(src\/lib\/test-runs\/copied-repository-fixture\.ts\)/);
   const [listed] = spawnProblems([spawned(withMargin(LISTED) + 1, "node")], { files: { "src/a.test.ts": LISTED } });
-  assert.match(listed!, new RegExp(`its limit is ${withMargin(LISTED)} \\(most: node .*\`runNode\``));
+  assert.match(listed, new RegExp(`its limit is ${withMargin(LISTED)} \\(most: node .*\`runNode\``));
 });
 
 test("NEGATIVE CONTROL: an entry that is no longer needed is reported, and one a run could still exceed the limit is not", () => {
   const [stale] = spawnProblems([spawned(0)], { files: { "src/a.test.ts": LISTED } });
-  assert.match(stale!, /needs no entry any more: take it out of spawn-limits\.baseline\.json/);
+  assert.match(stale, /needs no entry any more: take it out of spawn-limits\.baseline\.json/);
   assert.deepEqual(spawnProblems([spawned(TEST_SPAWN_LIMIT)], { files: { "src/a.test.ts": LISTED } }), [], "at the limit, the margin over it is still needed");
   assert.deepEqual(spawnProblems([spawned(0)], { files: { "src/b.test.ts": LISTED }, light: { "src/c.test.ts": 3 } }), [], "an entry of a file this shard did not run is not judged");
 });
 
 test("ACCEPTANCE: a unit test file that is not listed starts no program, and the line names the two ways out", () => {
   const [refused] = spawnProblems([spawned(1)], { files: {} });
-  assert.match(refused!, /src\/a\.test\.ts started 1 programs, and a unit test starts none \(most: git rev-parse 1\)\. Hand the decision its facts, or move the case that needs the real thing to a `\*\.e2e\.test\.ts`\./);
+  assert.match(refused, /src\/a\.test\.ts started 1 programs, and a unit test starts none \(most: git rev-parse 1\)\. Hand the decision its facts, or move the case that needs the real thing to a `\*\.e2e\.test\.ts`\./);
   assert.deepEqual(spawnProblems([spawned(0)], { files: {} }), []);
 });
 
 test("ACCEPTANCE: the same one program passes in a file named `*.e2e.test.ts`, which is refused over the limit", () => {
   assert.deepEqual(spawnProblems([endToEnd(1)], { files: {} }), []);
-  assert.match(spawnProblems([endToEnd(TEST_SPAWN_LIMIT + 1)], { files: {} })[0]!, /its limit is 50 /);
+  assert.match(spawnProblems([endToEnd(TEST_SPAWN_LIMIT + 1)], { files: {} })[0], /its limit is 50 /);
 });
 
 test("ACCEPTANCE: a number in `light` allows itself and a retry's room, and no more", () => {
@@ -62,16 +62,16 @@ test("ACCEPTANCE: a number in `light` allows itself and a retry's room, and no m
   const allowed = spawned(lightLimit(1));
   assert.deepEqual(spawnProblems([allowed], ONE_PROGRAM_ALLOWED), []);
   const over = spawned(lightLimit(1) + 1);
-  assert.match(spawnProblems([over], ONE_PROGRAM_ALLOWED)[0]!, /started 4 programs, and its limit is 3 /);
+  assert.match(spawnProblems([over], ONE_PROGRAM_ALLOWED)[0], /started 4 programs, and its limit is 3 /);
 });
 
 test("NEGATIVE CONTROL: a `light` entry of a file that starts nothing is reported, and so is a heavy entry that has become light", () => {
   const [unneeded] = spawnProblems([spawned(0)], { files: {}, light: { [UNIT]: 3 } });
-  assert.match(unneeded!, /needs no entry any more: take it out of spawn-limits\.baseline\.json/);
+  assert.match(unneeded, /needs no entry any more: take it out of spawn-limits\.baseline\.json/);
   const [moved] = spawnProblems([spawned(3)], { files: { [UNIT]: LISTED } });
-  assert.match(moved!, /too few for `files`: move its entry to `light` in spawn-limits\.baseline\.json, at 3\./);
+  assert.match(moved, /too few for `files`: move its entry to `light` in spawn-limits\.baseline\.json, at 3\./);
   const [endToEndEntry] = spawnProblems([endToEnd(3)], { files: { [E2E]: LISTED } });
-  assert.match(endToEndEntry!, /needs no entry any more/, "an end-to-end file needs no number under the limit");
+  assert.match(endToEndEntry, /needs no entry any more/, "an end-to-end file needs no number under the limit");
 });
 
 test("the counts a run writes are not tracked: every check that counts rewrites them, and a commit of everything took them along (HEY-389)", () => {

@@ -41,9 +41,9 @@ test("with no report path set, marking does nothing", () => {
 
 test("each refused run adds its directory, and the run of any of them is refused and no other", () => {
   const [report, first, second, other] = ["report-", "first-", "second-", "other-"].map((prefix) => temporaryDirectory(`run-refusal-${prefix}`));
-  const summaryPath = join(report!, "summary.json");
-  for (const directory of [first!, second!]) markRunRefused({ [SUMMARY_REPORT_ENV]: summaryPath }, directory);
-  assert.deepEqual([first!, second!, other!].map((root) => isRunRefused(summaryPath, root)), [true, true, false]);
+  const summaryPath = join(report, "summary.json");
+  for (const directory of [first, second]) markRunRefused({ [SUMMARY_REPORT_ENV]: summaryPath }, directory);
+  assert.deepEqual([first, second, other].map((root) => isRunRefused(summaryPath, root)), [true, true, false]);
   assert.equal(isRunRefused(summaryPath, process.cwd()), false, "the mark's last newline names no directory, the current one included");
 });
 

@@ -27,7 +27,7 @@ export const commit: Command = (state, folder, commandArguments) => {
 
 /** The message of a commit: the stopped merge's own, or what follows `-m` in `commandArguments`. Takes `merging`. */
 function messageOf(commandArguments: string[], merging: Merging | undefined): string {
-  return merging?.message ?? commandArguments[commandArguments.indexOf("-m") + 1]!;
+  return merging?.message ?? commandArguments[commandArguments.indexOf("-m") + 1];
 }
 
 /** Git refuses a commit with a file left unmerged, or with nothing staged and no merge to end. Takes `state`, `folder`, `files`, `empty`. */
@@ -50,11 +50,11 @@ function identityOf(state: State): Identity {
 export const merge: Command = (state, folder, commandArguments) => {
   if (commandArguments.includes("--abort")) return abort(state, folder);
   const [ref] = flagless(commandArguments);
-  const [ours, theirs] = [headSha(state, folder), commitAt(state, folder, ref!)];
+  const [ours, theirs] = [headSha(state, folder), commitAt(state, folder, ref)];
   if (history(state, ours).has(theirs)) return "Already up to date.\n";
   if (history(state, theirs).has(ours)) return fastForward(state, folder, theirs);
   if (commandArguments.includes("--ff-only")) throw failed(128, "fatal: Not possible to fast-forward, aborting.");
-  return threeWay(state, folder, { theirs, by: identityOf(state), message: mergeMessage(state, ref!) });
+  return threeWay(state, folder, { theirs, by: identityOf(state), message: mergeMessage(state, ref) });
 };
 
 /** What git calls the merge of `ref` when no `-m` does. Takes `state`. */
@@ -141,9 +141,9 @@ function fetchOne(state: State, folder: string, branch: string): void {
 export const push: Command = (state, folder, commandArguments) => {
   reachable(state);
   const [, refspec] = flagless(commandArguments);
-  const [from, to = from] = refspec!.split(":", 2);
-  const name = to!.replace(/^refs\/heads\//, "");
-  const sha = commitAt(state, folder, from!);
+  const [from, to = from] = refspec.split(":", 2);
+  const name = to.replace(/^refs\/heads\//, "");
+  const sha = commitAt(state, folder, from);
   const forced = commandArguments.includes("-f") || commandArguments.includes("--force");
   assertAccepted(state, { name, lost: !forced && doesLeaveBehind(state, name, sha) });
   state.origin.set(name, sha);
@@ -182,21 +182,21 @@ export const log: Command = (state, folder, commandArguments) => {
   const [range = "HEAD"] = flagless(commandArguments);
   const shas = commandArguments.includes("-1") ? [commitAt(state, folder, range)] : between(state, folder, range);
   const ordered = commandArguments.includes("--reverse") ? [...shas].toReversed() : shas;
-  return lines(ordered.map((sha) => format.replaceAll(/%(?:ct|cn|ce|s|n)/g, (field) => FIELDS[field]!(state.commits.get(sha)!))));
+  return lines(ordered.map((sha) => format.replaceAll(/%(?:ct|cn|ce|s|n)/g, (field) => FIELDS[field](state.commits.get(sha)!))));
 };
 
 /** The commits of `<a>..<b>`, newest first. Takes `state`, `folder`, `range`. */
 export function between(state: State, folder: string, range: string): string[] {
   const [from, to] = range.split("..", 2);
-  const had = history(state, commitAt(state, folder, from!));
-  return [...history(state, commitAt(state, folder, to!))].filter((sha) => !had.has(sha));
+  const had = history(state, commitAt(state, folder, from));
+  return [...history(state, commitAt(state, folder, to))].filter((sha) => !had.has(sha));
 }
 
 /** `diff --name-only --diff-filter=U`, and `diff --stat <a>..<b>`. Takes `state`, `folder`, `commandArguments`. */
 export const diff: Command = (state, folder, commandArguments) => {
   if (commandArguments.includes("--diff-filter=U")) return lines([...(state.merging.get(realLocation(folder))?.unmerged ?? [])]);
   if (!commandArguments.includes("--stat")) throw new Error(`the in-memory git does not know \`git diff ${commandArguments.join(" ")}\``);
-  const [from, to] = flagless(commandArguments)[0]!.split("..").map((ref) => filesAt(state, commitAt(state, folder, ref)));
-  const changed = [...new Set([...Object.keys(from!), ...Object.keys(to!)])].filter((path) => from![path] !== to![path]);
+  const [from, to] = flagless(commandArguments)[0].split("..").map((ref) => filesAt(state, commitAt(state, folder, ref)));
+  const changed = [...new Set([...Object.keys(from), ...Object.keys(to)])].filter((path) => from[path] !== to[path]);
   return lines(changed.map((path) => ` ${path} | 1 +`));
 };

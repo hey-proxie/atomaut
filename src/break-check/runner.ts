@@ -55,7 +55,7 @@ async function runWith(setup: Seeing, request: RunRequest, { scope, unbrokenQuot
 async function runIn(setup: Seeing, request: RunRequest, scope: string | null): Promise<RunEnd> {
   const report = join(setup.directory, `job-${request.job}`, "report.json");
   await rm(report, { force: true });
-  return withFaultIn(setup.copies[request.job]!, request.fault, () => timedRun(setup, request, { scope, report }));
+  return withFaultIn(setup.copies[request.job], request.fault, () => timedRun(setup, request, { scope, report }));
 }
 
 /** What `run` answers while `fault` is written into the copy at `copy`, which is as it was afterwards. A file that is not the one the fault was placed in is not broken. */
@@ -101,7 +101,7 @@ function limitedOf(setup: Seeing, request: RunRequest, { scope, report }: Made):
   const { command, bailArguments, isWholeCommand } = setup.selection;
   const tests = isWholeCommand ? [] : request.files;
   return {
-    command: [...setup.isolations[request.job]!, ...command, ...(request.bail ? bailArguments : []), ...tests], cwd: join(setup.copies[request.job]!, setup.folder), environment: environmentOf(setup, report), isCaptured: isWholeCommand,
+    command: [...setup.isolations[request.job], ...command, ...(request.bail ? bailArguments : []), ...tests], cwd: join(setup.copies[request.job], setup.folder), environment: environmentOf(setup, report), isCaptured: isWholeCommand,
     memoryBytes: setup.memoryBytes, timeLimitMs: request.timeLimitMs, quotaPercent: setup.part.quotaPercent, scope, ...(setup.scopeOptions !== undefined && { scopeOptions: setup.scopeOptions }), control: setup.control, signal: setup.signal,
   };
 }
@@ -110,7 +110,7 @@ function limitedOf(setup: Seeing, request: RunRequest, { scope, report }: Made):
 async function saidBy(setup: Seeing, request: RunRequest, { end, made }: Ran): Promise<Omit<RunEnd, "stopped" | "wallMs">> {
   const printed = setup.selection.isWholeCommand ? { tail: tailOf(end.output) } : {};
   if (setup.selection.isByExitCode) return { ...printed, ...judgedByExit(setup.seen, request, end) };
-  return { ...printed, report: await reportAt(made.report, setup.copies[request.job]!) };
+  return { ...printed, report: await reportAt(made.report, setup.copies[request.job]) };
 }
 
 /** What the exit `code` and `output` of a run say; the run without a `fault` tells `seen` which runner it is. */

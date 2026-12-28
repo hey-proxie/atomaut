@@ -265,7 +265,7 @@ test("HEY-396 (b): pr says the queue run built an older head, so the failure is 
   assert.deepEqual(await queueLineOf({ ...EJECTED, head: "57901891bc9ea7f3432cfe17d27a029ce467fa60", queueRun }),
     ["merge queue: last taken out 2026-12-25 06:12Z: failed_checks; failed in the queue run: lint; that run built 9e91300, not the head 5790189, so the failure is not the head's"]);
   const [queueLine] = await queueLineOf({ ...EJECTED, queueRun: { ...queueRun, builtHead: null } });
-  assert.match(queueLine!, /; which head that run built could not be read$/);
+  assert.match(queueLine, /; which head that run built could not be read$/);
 });
 
 test("HEY-396 (a): pr says a head has no check run and what starts the checks", async () => {

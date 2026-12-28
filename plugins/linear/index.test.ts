@@ -52,7 +52,7 @@ test("the registry finds the plugin as the bundled tracker linear, from its mani
   assert.deepEqual(plugin.tooling.writer?.attachTools, ["mcp__linear__prepare_attachment_upload", "mcp__linear__create_attachment_from_upload"]);
   assert.deepEqual(plugin.tooling.writer?.priorities, { urgent: 1, high: 2, medium: 3, low: 4, none: 0 });
   for (const connector of plugin.tooling.connectors) assert.equal(connector.startsWith("^mcp__linear__"), true);
-  for (const pattern of plugin.tooling.connectors) assert.equal(new RegExp(pattern).test(plugin.tooling.writer!.createTool), false, `${pattern} lets a worker call the create tool`);
+  for (const pattern of plugin.tooling.connectors) assert.equal(new RegExp(pattern).test(plugin.tooling.writer.createTool), false, `${pattern} lets a worker call the create tool`);
 });
 
 test("the plugin has no dependencies and its entry exports what the loader needs", () => {

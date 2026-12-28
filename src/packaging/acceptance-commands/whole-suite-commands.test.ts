@@ -150,7 +150,7 @@ function assertWholeSuiteRecognisedAndRefused(command: string): void {
   assert.equal(verdict.verdict, "refused",
     `${command} must be refused, not handed to the runner -- that is the 2026-09-09 failure: a red `
     + "check naming an author for a line they never wrote");
-  assert.match(verdict.reason!, /\.test\.ts/, "the refusal must NAME a file, or it is not followable");
+  assert.match(verdict.reason, /\.test\.ts/, "the refusal must NAME a file, or it is not followable");
 }
 
 test("DIRECTION 2 -- `npm run test:org` and `npm run test:all` are RECOGNISED and charged their own "
@@ -172,11 +172,11 @@ test("a CHAINED whole-suite command is charged the UNION of every script it name
   assert.equal(verdict.verdict, "refused",
     "the chain runs `test:org` in a job with no history; reading it as runnable hands the runner a command "
     + "that goes red naming an author for a line they never wrote");
-  const named = verdict.reason!.match(/[\w.-]+\.test\.ts/)?.[0];
+  const named = verdict.reason.match(/[\w.-]+\.test\.ts/)?.[0];
   assert.ok(named, `the refusal must NAME a file, or it is not followable: ${verdict.reason}`);
   const ts = suiteTestFiles("test:ts");
   const org = suiteTestFiles("test:org");
-  assert.ok(org.some((f: string) => f.endsWith(named!)) && ts.every((f: string) => !f.endsWith(named!)),
+  assert.ok(org.some((f: string) => f.endsWith(named)) && ts.every((f: string) => !f.endsWith(named)),
     `${named} must come from the SECOND script's population -- a refusal sourced from \`test:ts\` alone `
     + "would pass this test while the union was still never taken");
   assert.equal(classifyCommand("npm run test:ts", { capabilities: caps }).verdict, "runnable",

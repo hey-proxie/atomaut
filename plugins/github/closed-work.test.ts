@@ -17,7 +17,7 @@ test("A11-249: a closed pull request's commits and files are read from the compa
   assert.deepEqual(found, { number: 14, url: URL, base: "main", branch: "admin/a11-229-x", head: HEAD, filesComplete: true,
     commits: [{ sha: FIRST, subject: "feat(check-report): refuse unknown options" }, { sha: HEAD, subject: "test: a browser.newContext() suite" }], files: ["src/check-report.ts", "test/context.test.ts"] });
   assert.deepEqual(calls[0], ["pr", "view", URL, "--json", "number,state,baseRefName,headRefName,headRefOid"]);
-  assert.deepEqual(calls[1]!.slice(0, 3), ["api", "--paginate", `repos/o/r/compare/main...${HEAD}?per_page=100`], "the head's SHA, so a deleted branch is still read");
+  assert.deepEqual(calls[1].slice(0, 3), ["api", "--paginate", `repos/o/r/compare/main...${HEAD}?per_page=100`], "the head's SHA, so a deleted branch is still read");
   assert.ok(calls.flat().every((argument) => !argument.includes("admin/a11-229-x")), "the branch's name is never asked about");
 });
 
@@ -31,7 +31,7 @@ test("A11-249: the pages of a long compare are joined, a commit or a file that t
   const calls: string[][] = [];
   const found = readClosedWork(URL, github(pull({ baseRefName: "release/1.x" }), ["T 2", commit(FIRST, "one"), file("a.ts"), "T 2", commit(second, "two"), file("a.ts"), file("b.ts")].join("\n"), calls));
   assert.deepEqual([found?.commits.map(({ sha }) => sha), found?.files], [[FIRST, second], ["a.ts", "b.ts"]]);
-  assert.equal(calls[1]![2], `repos/o/r/compare/release/1.x...${HEAD}?per_page=100`);
+  assert.equal(calls[1][2], `repos/o/r/compare/release/1.x...${HEAD}?per_page=100`);
 });
 
 test("A11-249: a list of files that reaches GitHub's cap is read in part, and says so", () => {
@@ -102,7 +102,7 @@ test("A11-477: an OPEN pull request's work is read the way a closed one's is: th
   const found = await readOpenWorkAsync(URL, githubAsync(pull({ state: "OPEN" }), [`T 1`, commit(HEAD, "feat: carry me"), file("src/a.ts"), ""].join("\n"), calls));
   assert.deepEqual(found, { number: 14, url: URL, base: "main", branch: "admin/a11-229-x", head: HEAD, filesComplete: true, commits: [{ sha: HEAD, subject: "feat: carry me" }], files: ["src/a.ts"] });
   assert.deepEqual(calls[0], ["pr", "view", URL, "--json", "number,state,baseRefName,headRefName,headRefOid"]);
-  assert.deepEqual(calls[1]!.slice(0, 3), ["api", "--paginate", `repos/o/r/compare/main...${HEAD}?per_page=100`]);
+  assert.deepEqual(calls[1].slice(0, 3), ["api", "--paginate", `repos/o/r/compare/main...${HEAD}?per_page=100`]);
 });
 
 test("A11-477: readOpenWorkAsync is null for a closed or merged pull request and for a compare shorter than its own total, and readClosedWorkAsync is still null for an open one", async () => {

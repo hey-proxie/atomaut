@@ -71,7 +71,7 @@ async function checkIn(answer: ExecResult, { repositories = REPOSITORIES, args: 
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
     ...(!older && { "GET /api/pulls/unqueued": () => unqueuedRoute({ codeHost, repositories: async () => repositories, now: () => at, stateDir: stateDirectory }) }),
   };
-  const { text } = await checkInTools({ board: fakeBoard(routes), now: () => at })[0]!.call(arguments_);
+  const { text } = await checkInTools({ board: fakeBoard(routes), now: () => at })[0].call(arguments_);
   return { text, calls };
 }
 
@@ -146,7 +146,7 @@ test("HEY-396: a repository GitHub cannot resolve is named as not read beside th
 test("HEY-396: detail: true carries the list under unqueued, and null when it is unread", async () => {
   const detailed = await checkIn(ALL_READ, { args: { detail: true } });
   const read = JSON.parse(detailed.text) as UnqueuedReading;
-  assert.deepEqual(read.unqueued[0]!.pulls[0]!.removal.failedJobs, ["lint"]);
+  assert.deepEqual(read.unqueued[0].pulls[0].removal.failedJobs, ["lint"]);
   const unreadDetailed = await checkIn(ALL_READ, { args: { detail: true }, older: true });
   const unread = JSON.parse(unreadDetailed.text) as OlderBoardReading;
   assert.equal(unread.unqueued, null);

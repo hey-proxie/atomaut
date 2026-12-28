@@ -36,8 +36,8 @@ const PROTECTED_WITHOUT_CONTEXTS = { name: "main", protected: true, protection: 
 /** A `run` that plays a NON-ADMIN credential: every `branches/main/protection*` path is a 404, as GitHub answers `a11ign-ai-workers`, and `branches/main` answers `body`. It logs every request. */
 function nonAdmin(body: object) {
   return recording((arguments_: string[]) => {
-    if (arguments_[1]!.includes("branches/main/protection")) throw new Error("gh: Not Found (HTTP 404)");
-    if (arguments_[1]!.endsWith("branches/main")) return body;
+    if (arguments_[1].includes("branches/main/protection")) throw new Error("gh: Not Found (HTTP 404)");
+    if (arguments_[1].endsWith("branches/main")) return body;
     throw new Error(`unexpected gh call: ${arguments_.join(" ")}`);
   });
 }
@@ -86,16 +86,16 @@ test("#249/#2995: the rows a pull request closes are resolved by GitHub, each wi
     { number: 12, repo: "a11ign/lab", title: "a row", labels: ["in-progress", "session:a"] },
     { number: 13, repo: undefined, title: "other", labels: [] },
   ]);
-  assert.ok(read.asked[0]!.includes("owner=a11ign") && read.asked[0]!.includes("name=agent-org") && read.asked[0]!.includes("number=148"), read.asked[0]!.join(" "));
-  assert.match(read.asked[0]!.find((argument) => argument.startsWith("query="))!, /closingIssuesReferences\(first:20\)/);
+  assert.ok(read.asked[0].includes("owner=a11ign") && read.asked[0].includes("name=agent-org") && read.asked[0].includes("number=148"), read.asked[0].join(" "));
+  assert.match(read.asked[0].find((argument) => argument.startsWith("query="))!, /closingIssuesReferences\(first:20\)/);
   assert.throws(() => closingIssuesOf({ repo: REPO, number: 148, run: recording({ data: { repository: { pullRequest: null } } }).run }), "a pull request GitHub did not return THROWS: no answer is not 'closes nothing'");
 });
 
 test("#2810: the newest thirty open and merged pull requests are read with their bodies and the rows GitHub resolved", () => {
   const read = recording({ data: { repository: { pullRequests: { nodes: [{ number: 9, body: null, closingIssuesReferences: { nodes: [{ number: 4 }] } }, { number: 8, body: "Closes #3", closingIssuesReferences: { nodes: [] } }] } } } });
   assert.deepEqual(recentClosesPrsOf({ repo: REPO, run: read.run }), [{ number: 9, body: "", resolved: [4] }, { number: 8, body: "Closes #3", resolved: [] }]);
-  assert.ok(read.asked[0]!.includes("count=30"));
-  assert.match(read.asked[0]!.find((argument) => argument.startsWith("query="))!, /pullRequests\(states:\[OPEN,MERGED\],first:\$count,orderBy:\{field:CREATED_AT,direction:DESC\}\)/, "#2830: OPEN and MERGED pull requests, newest first by creation, so one open pre-outage PR cannot veto the pass");
+  assert.ok(read.asked[0].includes("count=30"));
+  assert.match(read.asked[0].find((argument) => argument.startsWith("query="))!, /pullRequests\(states:\[OPEN,MERGED\],first:\$count,orderBy:\{field:CREATED_AT,direction:DESC\}\)/, "#2830: OPEN and MERGED pull requests, newest first by creation, so one open pre-outage PR cannot veto the pass");
   assert.throws(() => recentClosesPrsOf({ repo: REPO, run: refused }), /HTTP 502/);
 });
 

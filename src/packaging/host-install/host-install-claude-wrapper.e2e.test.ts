@@ -63,7 +63,7 @@ test("1. a standing seat other than ceo is resumed with exactly one --settings, 
   assert.equal(scene.run({ STUB_LABEL: "product-manager" }, "--resume", "70f008a4").status, 0);
   const commandArguments = scene.received();
   assert.deepEqual(commandArguments, ["--resume", "70f008a4", "--settings", SETTINGS]);
-  assert.equal(JSON.parse(commandArguments![3]).autoMemoryEnabled, false);
+  assert.equal(JSON.parse(commandArguments[3]).autoMemoryEnabled, false);
 });
 
 test("1. the control: ceo's workspace is NOT switched, so a wrapper that always adds the flag is told apart", () => {

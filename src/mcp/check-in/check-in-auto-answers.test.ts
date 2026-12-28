@@ -15,7 +15,7 @@ const listed = (key: string, more: object = {}) =>
 async function checkIn(autoAnswers: unknown, arguments_: Record<string, unknown> = {}): Promise<string> {
   const changes = { changes: [{ key: "K-5", kind: "started", model: "opus", effort: "high", instance: null, at: NOW - MINUTE }], latest: {}, ...(autoAnswers !== undefined && { autoAnswers }) };
   const [tool] = checkInTools({ board: fakeBoard({ [`GET /api/run-changes?since=${SINCE}`]: changes }), now: () => NOW });
-  const { text } = await tool!.call(arguments_);
+  const { text } = await tool.call(arguments_);
   return text;
 }
 

@@ -288,7 +288,7 @@ export function hasLockFile(directory: string, index: number): boolean {
 export function isLockOn(line: string, { dev: device, ino }: SlotFile): boolean {
   const [, major, minor, inode] = FLOCK_LINE.exec(line) ?? [];
   if (inode !== ino.toString()) return false;
-  return Number.parseInt(major!, 16) === majorOf(device) && Number.parseInt(minor!, 16) === minorOf(device);
+  return Number.parseInt(major, 16) === majorOf(device) && Number.parseInt(minor, 16) === minorOf(device);
 }
 
 /** The major half of `device`, a Linux device number as `stat` gives it. */

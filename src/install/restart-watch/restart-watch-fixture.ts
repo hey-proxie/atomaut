@@ -12,7 +12,7 @@ export const MINUTE = 60_000;
 
 /** The service manager and journal of the loaded services, as `run` answers them: each of `units` has started `counts` times, is in `state` and logs `log` on `platform`. */
 const answering = ({ units, counts, state, log, platform }: Loaded) => (file: string, arguments_: string[]) => {
-  const name = Object.keys(units).find((key) => arguments_.join(" ").includes(units[key]!.id)) as ServiceName | undefined;
+  const name = Object.keys(units).find((key) => arguments_.join(" ").includes(units[key].id)) as ServiceName | undefined;
   if (name === undefined) return { status: 113, stdout: "", stderr: "" };
   if (file === "journalctl") return { status: 0, stdout: log, stderr: "" };
   const stdout = platform === "darwin" ? `\tstate = ${state}\n\truns = ${counts[name]}\n\tlast exit code = 1\n` : `NRestarts=${counts[name]}\nExecMainStatus=1\nActiveState=${state}\n`;

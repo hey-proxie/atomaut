@@ -18,7 +18,7 @@ const ROUTES: Routes = { "GET /api/queue": queue(3), "POST /api/max": (body) => 
 async function call(arguments_: Record<string, unknown>) {
   const board = fakeBoard(ROUTES);
   const [tool] = maxTools({ board });
-  return { tool: tool!, ...(await tool!.call(arguments_)), calls: board.calls };
+  return { tool: tool, ...(await tool.call(arguments_)), calls: board.calls };
 }
 
 test("HEY-447: a confirmed set_max posts the page's route and answers the old and new number and how many are queued", async () => {
@@ -38,7 +38,7 @@ test("HEY-447: the number already in force is said, and nothing is sent", async 
 /** What set_max says to `arguments_` on `board`: its answer, or what it threw. */
 async function answerText(board: ReturnType<typeof fakeBoard>, arguments_: Record<string, unknown>): Promise<string> {
   try {
-    const answer = await maxTools({ board })[0]!.call(arguments_);
+    const answer = await maxTools({ board })[0].call(arguments_);
     return answer.text;
   } catch (error) {
     return (error as Error).message;
@@ -65,7 +65,7 @@ test("HEY-447: two boards, each with its own port and key, are each set by their
   assert.deepEqual([await numberOf(first.client), await numberOf(second.client)], [5, 12]);
 });
 
-const setMax = (client: BoardClient, max: number) => maxTools({ board: client })[0]!.call({ max, confirm: true });
+const setMax = (client: BoardClient, max: number) => maxTools({ board: client })[0].call({ max, confirm: true });
 
 async function numberOf(client: BoardClient): Promise<number> {
   const read = (await client.read("/api/queue")) as ReturnType<typeof queue>;

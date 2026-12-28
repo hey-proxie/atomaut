@@ -101,8 +101,8 @@ function assertShellCommandWords(root: string): void {
   assert.deepEqual(shellFiles(root), ["host/mentions.sh", "host/no-extension", "host/runs.sh"], "scripts by extension or shebang; a template and a fixture are not read");
   const inventory = buildInventory(root);
   assert.deepEqual(Object.keys(inventory.files).toSorted(byText), ["host/no-extension", "host/runs.sh"]);
-  assert.equal(inventory.files["host/runs.sh"]!.spawns, 3, "a plain command, a command substitution and a path to the binary");
-  assert.equal(inventory.files["host/no-extension"]!.spawns, 1);
+  assert.equal(inventory.files["host/runs.sh"].spawns, 3, "a plain command, a command substitution and a path to the binary");
+  assert.equal(inventory.files["host/no-extension"].spawns, 1);
 }
 
 test("the scan reads src/, scripts/ and plugins/, and a missing directory is not an error", () => {

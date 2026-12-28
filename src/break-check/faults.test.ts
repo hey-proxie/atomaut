@@ -45,7 +45,7 @@ test("HEY-439: one operand of &&, || and ?? is dropped, and each of a chain by i
 test("HEY-439: the last argument of a call is dropped, the only one when the function here takes it as optional", () => {
   assert.equal(broken("run(a, b);")["drop the argument `b` of `run`"], "run(a);");
   assert.equal(broken("run(a);")["drop the argument `a` of `run`"], undefined);
-  assert.match(broken("function run(a = 1) {}\nrun(b);")["drop the argument `b` of `run`"]!, /\nrun\(\);$/);
+  assert.match(broken("function run(a = 1) {}\nrun(b);")["drop the argument `b` of `run`"], /\nrun\(\);$/);
 });
 
 test("HEY-439: a parameter or destructured default is made to apply always", () => {

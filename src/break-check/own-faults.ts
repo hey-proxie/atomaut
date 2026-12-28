@@ -38,7 +38,7 @@ async function faultOfEntry(entry: unknown, at: number, facts: CheckoutFacts): P
   if ("why" in read) return `${who}: ${read.why}`;
   const found = occurrencesOf(read.text, entry.old);
   if (found.length !== 1) return `${who}: old occurs ${found.length} times in ${file}, and it must occur exactly once`;
-  return placed({ ...entry, path: file }, { source: read.text, start: found[0]!, facts });
+  return placed({ ...entry, path: file }, { source: read.text, start: found[0], facts });
 }
 
 async function placed({ name, path, old, new: text }: OwnFault, { source, start, facts }: Placing): Promise<Fault> {

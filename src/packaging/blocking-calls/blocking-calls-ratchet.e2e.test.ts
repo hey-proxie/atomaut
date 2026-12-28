@@ -59,12 +59,12 @@ test("ACCEPTANCE: an execFileSync added to src/ticket-mode/pool-start/pool-start
 
 test("every form is refused in a file of src/ticket-mode/ and of plugins/, and none is refused in a test file, outside the folders, in a baselined file or in a named command", { timeout: ESLINT_TIMEOUT_MS }, () => {
   const baseline = baselineIn(ROOT);
-  const command = Object.keys(baseline.commands)[0]!;
-  const where = { board: "src/ticket-mode/pool-start/pool-start.ts", plugin: "plugins/github/pull-view.ts", test: "src/ticket-mode/pool-start.test.ts", outside: "src/lib/pool-start.ts", baselined: baseline.files[0]!, command };
+  const command = Object.keys(baseline.commands)[0];
+  const where = { board: "src/ticket-mode/pool-start/pool-start.ts", plugin: "plugins/github/pull-view.ts", test: "src/ticket-mode/pool-start.test.ts", outside: "src/lib/pool-start.ts", baselined: baseline.files[0], command };
   const cases = Object.entries(FORMS).flatMap(([form, text]) => Object.entries(where).map(([place, filePath]) => ({ form, place, filePath, text })));
   const reports = restrictedSyntaxReports(cases);
   for (const [index, { form, place, filePath }] of cases.entries()) {
-    const refused = reports[index]!.some((message) => BAN.test(message));
+    const refused = reports[index].some((message) => BAN.test(message));
     assert.equal(refused, place === "board" || place === "plugin", `${form} in ${filePath} (${place}): ${refused ? "refused" : "allowed"}`);
   }
   const asynchronous = restrictedSyntaxReports([{ filePath: where.board, text: 'import { execFile } from "node:child_process";\nexport const list = (ctx: { herdrCall: (a: string[]) => Promise<string> }) => { execFile("ls"); return ctx.herdrCall(["agent", "list"]); };\n' }]);
@@ -77,7 +77,7 @@ test("the baseline says only what is true: every listed file and every named com
   const baseline = baselineIn(ROOT);
   const listed = [...baseline.files, ...Object.keys(baseline.commands)];
   const reports = restrictedSyntaxReports(listed.map((file) => ({ filePath: join(dirname(file), "blocking-calls-probe.ts"), text: readFileSync(join(ROOT, file), "utf8") })));
-  const clean = listed.filter((_, index) => reports[index]!.every((message) => !BAN.test(message)));
+  const clean = listed.filter((_, index) => reports[index].every((message) => !BAN.test(message)));
   assert.deepEqual(clean, [], `these files make no synchronous spawn or herdr call any more: take them out of ${BASELINE_FILE}`);
   assert.deepEqual(baseline.files, baseline.files.toSorted(compareCodeUnits),"the files are sorted, so two pull requests that each drop one merge without a conflict");
 });

@@ -129,10 +129,10 @@ const kernelRecords = (lines: readonly string[], minute = 0): string[] =>
 test("HEY-439: a memory kill is an error unless the kernel named a scope of break-check just before it", () => {
   for (const [scope, errors] of MEMORY_KILLS) assertKillErrors(scope, errors);
   const [named, killed] = memoryKillLines("atomaut-break-check-1-1.scope");
-  assert.equal(errorCount(kernelRecords([killed!])), 1, "a kill nothing named");
-  const late = [...kernelRecords([named!]), ...kernelRecords([killed!], 1)];
+  assert.equal(errorCount(kernelRecords([killed])), 1, "a kill nothing named");
+  const late = [...kernelRecords([named]), ...kernelRecords([killed], 1)];
   assert.equal(errorCount(late), 1, "a kill long after the name");
-  const atLimit = [...kernelRecords([named!]), ...kernelRecords([killed!], 1 / 60)];
+  const atLimit = [...kernelRecords([named]), ...kernelRecords([killed], 1 / 60)];
   assert.equal(errorCount(atLimit), 1, "a kill as long after the name as the two may lie apart");
 });
 
@@ -143,8 +143,8 @@ function assertKillErrors(scope: string, errors: number): void {
 
 test("HEY-439: only the kernel's own lines are read as its kill, and only networkd's as a missing link", () => {
   const [, killed] = memoryKillLines("b.service");
-  assert.equal(memoryKillOf("b.service", killed!), null);
-  assert.equal(shapeOf({ PRIORITY: "3", SYSLOG_IDENTIFIER: "b" }, killed!).level, "error");
+  assert.equal(memoryKillOf("b.service", killed), null);
+  assert.equal(shapeOf({ PRIORITY: "3", SYSLOG_IDENTIFIER: "b" }, killed).level, "error");
   const link = 'Interface "veth0a1" not found.';
   assert.match(link, SHAPE_RULES.containerLink);
   assert.equal(shapeOf({ PRIORITY: "3", _SYSTEMD_UNIT: "b.service" }, link).level, "error");

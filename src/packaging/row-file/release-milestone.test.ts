@@ -39,9 +39,9 @@ test("#1011 FOLLOWABILITY: filing again with the refusal's OWN suggestion passes
   const suggested = /--milestone <one of "([^"]+)"/.exec(milestoneRefusal(["CI reset", "Road to version one"]));
   assert.ok(suggested, "the refusal must name a milestone a reader can copy");
   const { code, created } = fileWith(["--title", "a real row", "--body", COMPLETE_BODY,
-    "--session=worker-contracts", "--milestone", suggested![1]]);
+    "--session=worker-contracts", "--milestone", suggested[1]]);
   assert.equal(code, 0, "obeying the refusal must file the row");
-  assert.ok((created as unknown as string[]).includes(suggested![1]));
+  assert.ok((created as unknown as string[]).includes(suggested[1]));
 });
 
 test("#1011: `--label out-of-release` with no milestone is ALLOWED -- the deliberate escape", () => {

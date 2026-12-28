@@ -72,7 +72,7 @@ test("on real git, a release with a newer dependency is installed in a worktree 
     });
     assert.deepEqual([trees.length, headTag(host), installedIn(host.tool)], [1, "v1.0.1", "2.0.0"]);
     assert.deepEqual(worktrees(host), [`worktree ${host.tool}`]);
-    assert.deepEqual([trees[0]!, join(host.tool, "node_modules.superseded")].filter(existsSync), []);
+    assert.deepEqual([trees[0], join(host.tool, "node_modules.superseded")].filter(existsSync), []);
   });
 });
 

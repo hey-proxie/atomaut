@@ -37,8 +37,8 @@ function answer(state: MemoryRepositoryState, arguments_: string[]): string {
   const paths = arguments_.includes("--") ? arguments_.slice(arguments_.indexOf("--") + 1) : [];
   if (command === "ls-files") return lines(filesOf(commitAt(state, "HEAD")).filter(under(paths)));
   if (command === "tag" && arguments_[1] === "--list") return lines(tagsOf(state));
-  if (command === "rev-list" && arguments_[1] === "--count") return `${behind(state, arguments_[2]!, paths)}\n`;
-  if (command === "diff" && arguments_[2] === "--name-only") return lines(changedSinceFork(state, arguments_[3]!, paths));
+  if (command === "rev-list" && arguments_[1] === "--count") return `${behind(state, arguments_[2], paths)}\n`;
+  if (command === "diff" && arguments_[2] === "--name-only") return lines(changedSinceFork(state, arguments_[3], paths));
   throw new Error(`the in-memory rule repository does not know \`git ${arguments_.join(" ")}\``);
 }
 
@@ -70,8 +70,8 @@ const changedBy = (commit: MemoryCommit) => filesOf(commit).filter((file) => com
  */
 function behind(state: MemoryRepositoryState, range: string, paths: string[]): number {
   const [from, to] = range.split("..", 2);
-  const had = new Set(history(commitAt(state, from!)));
-  return history(commitAt(state, to!)).filter((commit) => !had.has(commit) && changedBy(commit).some(under(paths))).length;
+  const had = new Set(history(commitAt(state, from)));
+  return history(commitAt(state, to)).filter((commit) => !had.has(commit) && changedBy(commit).some(under(paths))).length;
 }
 
 function history(commit: MemoryCommit | null): MemoryCommit[] {
@@ -86,8 +86,8 @@ function history(commit: MemoryCommit | null): MemoryCommit[] {
  */
 function changedSinceFork(state: MemoryRepositoryState, range: string, paths: string[]): string[] {
   const [left, right] = range.split("...", 2);
-  const tip = commitAt(state, right!);
-  const ofLeft = new Set(history(commitAt(state, left!)));
+  const tip = commitAt(state, right);
+  const ofLeft = new Set(history(commitAt(state, left)));
   const fork = history(tip).find((commit) => ofLeft.has(commit));
   return filesOf(tip).filter((file) => tip.files.get(file) !== fork?.files.get(file)).filter(under(paths));
 }

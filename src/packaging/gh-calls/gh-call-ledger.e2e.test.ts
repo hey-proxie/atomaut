@@ -208,7 +208,7 @@ test("#3466: the file is TRIMMED at its bound, keeping the newest whole lines", 
 async function fillLedger(sandbox: Host, { calls, at }: LedgerFill): Promise<void> {
   await sandbox.run({ A11Y_GH_LEDGER_NOW: at(0) }, "pr", "list");
   const [real] = sandbox.lines();
-  writeFileSync(sandbox.ledger, Array.from({ length: calls }, (_, i) => `${real!.split(at(0)).join(at(i))}\n`).join(""));
+  writeFileSync(sandbox.ledger, Array.from({ length: calls }, (_, i) => `${real.split(at(0)).join(at(i))}\n`).join(""));
 }
 
 test("#3466: output and exit status are BYTE-IDENTICAL with the ledger, without it, and with no wrapper at all", () => {

@@ -153,15 +153,15 @@ function operationsReachedIn(source: string): string[] {
 
 function membersThroughAliases(source: string, accessors: string): string[] {
   const aliases = source.matchAll(new RegExp(String.raw`\bconst (\w+) = (?:${accessors})\(\)(?!\.)`, "g")).toArray();
-  return aliases.flatMap((alias) => source.matchAll(new RegExp(String.raw`(?<![.\w])${alias[1]}\.(\w+)`, "g")).map((member) => member[1]!).toArray());
+  return aliases.flatMap((alias) => source.matchAll(new RegExp(String.raw`(?<![.\w])${alias[1]}\.(\w+)`, "g")).map((member) => member[1]).toArray());
 }
 
 function membersNamedDirectly(source: string, accessors: string): string[] {
   const reaches = source.matchAll(new RegExp(String.raw`\bdelegates?\(([^)]*)\)|\b(?:${accessors})\(\)\.(\w+)|\{([^{}]*)\}\s*=\s*(?:${accessors})\(\)(?!\.)`, "g"));
   return [...reaches].flatMap(([, delegated, member, destructured]) => {
     if (member !== undefined) return [member];
-    if (destructured !== undefined) return destructured.split(",").map((name) => name.split(":", 1)[0]!.trim());
-    return delegated!.matchAll(/"(\w+)"/g).map((name) => name[1]!).toArray();
+    if (destructured !== undefined) return destructured.split(",").map((name) => name.split(":", 1)[0].trim());
+    return delegated.matchAll(/"(\w+)"/g).map((name) => name[1]).toArray();
   });
 }
 
