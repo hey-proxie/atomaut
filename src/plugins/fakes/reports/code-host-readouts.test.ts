@@ -48,6 +48,9 @@ test("the workflow, its file, its schedule runs and the report issue's comments 
   const { world, rows } = seeded();
   assert.deepEqual(rows.workflowDefinitionOf({ repo: REPO, workflow: "ci-health.yml", run: refused }), { path: ".github/workflows/ci-health.yml", state: "active" });
   assert.equal(rows.rawFileTextOf({ repo: REPO, path: ".github/workflows/ci-health.yml", run: refused }), "cron: 43 6 * * 1");
+  world.tail.readouts.files.set(`${REPO}:ops/a.json@release`, "of the branch");
+  assert.equal(rows.rawFileTextOf({ repo: REPO, path: "ops/a.json", ref: "release", run: refused }), "of the branch", "a branch's file is its own");
+  assert.throws(() => rows.rawFileTextOf({ repo: REPO, path: "ops/a.json", run: refused }), /ops\/a.json/);
   assert.deepEqual(rows.scheduledRunsOf({ repo: REPO, workflow: "ci-health.yml", perPage: 100, run: refused })?.map((run) => run.id), [2], "only the runs a schedule started");
   assert.deepEqual(rows.reportCommentBodiesOf({ repo: REPO, issue: 928, perPage: 100, since: null, run: refused }), ["old", "new"]);
   assert.deepEqual(rows.reportCommentBodiesOf({ repo: REPO, issue: 928, perPage: 100, since: "2026-10-05T06:43:00Z", run: refused }), ["new"], "since the slot: the comment before it is not returned");
