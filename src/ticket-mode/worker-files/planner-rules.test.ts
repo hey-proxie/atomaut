@@ -60,9 +60,9 @@ test("A11-171: a batch's brief tells its planner that a person may answer in the
 
 test("A11-77: a batch's brief teaches the wait field: stacking for code that builds on the blocker's diff, merged for work that needs its change live", () => {
   const brief = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones: { a: "/a" }, run: "plan {keys} into {dir}" });
-  for (const part of ["\"wait\": \"merged\"", "A ticket waits until every ticket in its `after` has merged, in the same repository or another, and then starts on the default branch.",
-    "GitHub will not auto-merge a pull request stacked on another's (HEY-184), so the board starts no stacked run, and `wait` no longer changes that.",
-    "and its worker starts only once they are done, or, where it stacks on one, on that one's branch."]) {
+  for (const part of ["With no `wait`, a ticket starts once the branch of the ticket in its `after` is pushed, when both land in the same repository",
+    "With more than one of them unfinished, it waits until one is left.", "With `\"wait\": \"merged\"` it waits until that ticket has merged.",
+    "A ticket in another repository is always waited for until it merges.", "and its worker starts only once they are done, or, where it stacks on one, on that one's branch."]) {
     assert.ok(brief.includes(part), part);
   }
 });

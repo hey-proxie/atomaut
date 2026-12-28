@@ -104,8 +104,9 @@ function overlapReasons(entry: ViewEntry, entries: readonly ViewEntry[]): string
 function blockerWait(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): string {
   if (isStoppedFor(entry, blocker)) return `Waits for ${blocker.key} to be done: its worker waits on it`;
   if (isCrashedBlocker(entry, blocker, entries)) return crashedWait(blocker.key);
-  const chained = buildableBase(entry, blocker, entries) === null ? pushStepWait(blocker, entries) : stackDepthWait(blocker, entries);
-  if (chained !== null) return chained;
+  if (buildableBase(entry, blocker, entries) !== null) return stackDepthWait(blocker, entries) ?? `Waits for ${blocker.key} to merge: a run builds on one unmerged branch at a time`;
+  const pushStep = pushStepWait(blocker, entries);
+  if (pushStep !== null) return pushStep;
   const held = holdReason(entry, blocker, entries);
   if (held !== null) return `Waits for ${blocker.key} (${held})`;
   if (repositoryOf(entry) === null) return `Waits for ${blocker.key}: no repository is planned for this ticket, so it cannot stack`;

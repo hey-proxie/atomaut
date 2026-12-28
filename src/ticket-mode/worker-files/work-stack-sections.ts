@@ -18,7 +18,7 @@ import { repeatingPassText } from "../brief-text/repeating-pass-text.ts";
 import { stepPartText } from "../brief-text/step-part-text.ts";
 import type { StackRepositoryInput, StackOverlapInput, StackBasesInput, StackStepInput } from "./work-stack-sections.types.ts";
 
-/** How a run recorded as stacked opens its pull request, on a machine that keeps drafts and on one that does not (A11-116): with no `--base`, since a pull request is based on the default branch (HEY-184). */
+/** How a stacked run opens its pull request, on a machine that keeps drafts and on one that does not (A11-116): with no `--base`, since a pull request is based on the default branch (HEY-184). */
 export const STACK_OPENED_AS_DRAFT = "`gh pr create --draft`";
 export const STACK_OPENED_READY = "`gh pr create`, ready";
 
@@ -116,16 +116,26 @@ ${bases.map(stackLine).join("\n")}
 `;
 }
 
+/** What a stacked run is told of its pull request: none until the one it builds on has merged, how it waits for that, and what it brings in then; it opens it with `opening`. PURE. */
+const waitForMergeText = (opening: string): string => `2. Open no pull request while the pull request of the branch you build on is open, or before it has one: your diff would carry that unreviewed work, and an approval of yours would merge it. This changes when you take the pull request step below.
+   - When your work is ready, end the round with a \`working\` outcome, \`"waitingOn": [{ "pullRequest": "<its pull request url>", "until": "merged" }]\`, and an \`until\` time.
+   - If the branch has no pull request yet, look with \`gh pr list --head <branch>\`. If there is still none, end with a \`working\` outcome whose \`waitingOn\` is a sentence saying what you wait for and whose \`until\` is 30 minutes ahead, then look again.
+   - Once it has merged, bring in its final head (\`git fetch origin pull/<n>/head\`, then \`git merge FETCH_HEAD\`), then \`git fetch origin\` and merge \`origin/<the repository's default branch>\`. Re-run the checks, then open your pull request with ${opening}, with no \`--base\` (HEY-184). Never rebase or force-push.
+   - If it was closed without merging, look for the replacement pull request of that ticket. If there is none, wait on \`{ "ticket": "<KEY>", "until": "done" }\`.
+`;
+
+/** What a stacked run is told only of a stack that is already open, which drains through the retarget and the stack merge. */
+const OPEN_STACK_RULES = `6. Only if your pull request was already open while the one it builds on was still open: once that one has merged, atomaut retargets yours to the default branch itself. It then merges the default branch into yours. If that conflicts, you get a conflict round that names the pull request that merged: merge the default branch in, keep both changes, re-run the checks and push. Until it retargets, or when that pull request's branch was merged without being deleted, your pull request's base can be a stale branch. That is expected, not a failure: do not retarget, rebase, push or merge to fix it.
+7. Only for such an already open stack: a stacked step needs no person to merge: once your pull request is approved, its required checks are green and the ones below it have merged, the arm bot merges it with GitHub's stack merge, up to yours and no further, and the board hands it back to the arm bot when needed. Never unstack a stack, since another ticket builds on it: \`gh stack unstack\` is the person's, and the hook refuses it.
+`;
+
 function stackRulesText({ repo, worktreeCommand, opening, overlap }: StackRepositoryInput): string {
   return `
-1. Build on the one your plan says this ticket builds on, or on the last one listed when the plan does not say. Make your worktree from its branch: \`${worktreeCommand} ${repo} --from <branch>\`. Check the branch first: with its pull request, \`gh pr view <its pull request url> --json headRefName\`, and use that one where it differs from the branch above; with none, \`git ls-remote origin <branch>\`.
-2. Open your pull request in place of the pull request step below: ${opening}, with no \`--base\`. A pull request is based on the default branch (HEY-184): GitHub will not auto-merge a stacked one, and the hook refuses \`--base\`. Its diff carries the branch you build on until that merges, so list that branch's files in \`Outside-Region:\` lines.
-3. Run no \`gh stack\` command: the hook refuses them all.
-4. Say in your pull request body which branch, and which pull request if there is one, yours builds on.
-5. The branch you build on may move while you work. Never rebase it, merge it in, or force-push while you work: atomaut merges that branch into yours for you after you stop. If that merge conflicts, a round after that starts with the conflict, and that round merges the branch in by hand. If \`git fetch\` shows that branch rewritten, that is expected: finish your work.
-6. Once the pull request yours is stacked on has merged, atomaut retargets yours to the default branch itself. It then merges the default branch into yours. If that conflicts, you get a conflict round that names the pull request that merged: merge the default branch in, keep both changes, re-run the checks and push. Until it retargets, or when that pull request's branch was merged without being deleted, your pull request's base can be a stale branch. That is expected, not a failure: do not retarget, rebase, push or merge to fix it.
-7. A stacked step needs no person to merge: once your pull request is approved, its required checks are green and the ones below it have merged, the arm bot merges it with GitHub's stack merge, up to yours and no further, and the board hands it back to the arm bot when needed. Never unstack a stack, since another ticket builds on it: \`gh stack unstack\` is the person's, and the hook refuses it.
-${overlapText(overlap)}`;
+1. Build on the one your plan says this ticket builds on, or on the last one listed when the plan does not say. Make your worktree from its branch: \`${worktreeCommand} ${repo} --from <branch>\`. Check the branch first: with its pull request, \`gh pr view <its pull request url> --json headRefName\`, and use that one where it differs from the branch above; with none, \`git ls-remote origin <branch>\`. Build, test and commit there.
+${waitForMergeText(opening)}3. Run no \`gh stack\` command: the hook refuses them all.
+4. Say in your pull request body which branch, and which pull request if there is one, yours was built on.
+5. The branch you build on may move while you work. Never rebase it, merge it in, or force-push while you work: atomaut merges that branch into yours for you after you stop. The one exception is the merge of its final head in item 2, once it has merged. If atomaut's merge conflicts, a round after that starts with the conflict, and that round merges the branch in by hand. If \`git fetch\` shows that branch rewritten, that is expected: finish your work.
+${OPEN_STACK_RULES}${overlapText(overlap)}`;
 }
 
 /**

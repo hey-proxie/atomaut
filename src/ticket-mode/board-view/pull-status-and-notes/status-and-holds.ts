@@ -12,7 +12,7 @@ import { HANDED_BACK, type ViewBlocker, type ViewEntry } from "../view-types-and
 import type { RunStatus } from "../view-types-and-filters.types.ts";
 import { isStoppedFor, doesNeverFinish, sequencedBlockers, stackBlockersOf, hasTicketWaitEnded, doesWaitEndIn } from "../waits-on.ts";
 import { hasUnread, isBroken, liveWord, partialMergeOf, partialWord, arePullsMerged } from "./blocker-facts.ts";
-import { stackBaseOf } from "./blocker-stacking.ts";
+import { isStackedOn, stackBaseOf } from "./blocker-stacking.ts";
 import type { StackBase } from "./blocker-stacking.types.ts";
 
 /**
@@ -27,8 +27,8 @@ function isDone(blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean {
 }
 
 /**
- * The blockers a run starts on top of rather than waits for. A blocker not yet done is one the run can stack on in its repository ({@link stackBaseOf}):
- * the run branches from the blocker's branch, and its pull request, when it opens one, is based on the blocker's branch. A run with no repository
+ * The blockers a run starts on top of rather than waits for. A blocker not yet done is one the run can start on in its repository ({@link startingBaseOf}):
+ * the run branches from the blocker's branch, and opens its pull request on the default branch once the blocker's has merged (HEY-184). A run with no repository
  * stacks on nothing, and a finished run is stacked on nothing any more.
  * @param entry the run
  * @param entries the board's runs
@@ -36,10 +36,29 @@ function isDone(blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean {
 export function stackedOn(entry: ViewEntry, entries: readonly ViewEntry[]): StackBase[] {
   if (entry.phase === "finished") return [];
   return stackBlockersOf(entry, entries).flatMap((blocker) => {
-    const base = isDoneFor(entry, blocker, entries) ? null : stackBaseOf(entry, blocker, entries);
+    const base = isDoneFor(entry, blocker, entries) ? null : startingBaseOf(entry, blocker, entries);
     return base === null ? [] : [base];
   });
 }
+
+/**
+ * What a run starts on for `blocker`, or null when it waits for it: {@link stackBaseOf}, and for a run not stacked on the blocker yet, only when that is the sole blocker still unfinished and the run is
+ * not one that plans. A worktree is made from one branch, so it would lack the code of a second unfinished blocker. {@link stackedOn} and {@link blockersHolding} both read this, so they cannot disagree. PURE.
+ * @param entry the run
+ * @param blocker the ticket the run would start on
+ * @param entries the board's runs
+ */
+function startingBaseOf(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): StackBase | null {
+  const base = stackBaseOf(entry, blocker, entries);
+  if (base === null || isStackedOn(entry, blocker)) return base;
+  if (entry.plan !== undefined || isStoppedFor(entry, blocker)) return null;
+  const unfinished = sequencedBlockers(entry).filter((each) => isUnfinishedFor(entry, each, entries));
+  return unfinished.length === 1 && unfinished[0].key === blocker.key ? base : null;
+}
+
+/** Whether `blocker` is not done for the run `entry`, over the runs `entries`: one its worker stopped for is until the tracker ends that wait, any other until it is done ({@link isDoneFor}) or the planner broke a wait cycle at it. PURE. */
+const isUnfinishedFor = (entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean =>
+  (isStoppedFor(entry, blocker) ? !hasTicketWaitEnded(blocker.state) : !isBroken(entry, blocker) && !isDoneFor(entry, blocker, entries));
 
 /**
  * Whether a blocker is done for a run: the tracker completed it, canceled it or marked it a duplicate ({@link doesWaitEndIn}: the last two will never finish, A11-497), else nothing holds it ({@link holdReason}) and either its
@@ -77,7 +96,7 @@ export function holdReason(entry: ViewEntry, blocker: ViewBlocker, entries: read
  * merged ({@link arePullsMerged}), whatever state its ticket is in: a ticket whose pull request said `Refs` stays In Progress after the merge (A11-154).
  * That lets go only a blocker nothing more is coming from ({@link holdReason}): one with a live run holds, whatever its pull requests so far did, and so does one whose merged pull request
  * declared itself partial (A11-206). A canceled or duplicate blocker lets go at once: it will never finish, so nothing it promised is worth waiting for, and the card says so ({@link releasedNote}, A11-497). Waiting is not on order: an unblocked run queued later starts first. A blocker the run can
- * be stacked on ({@link stackedOn}) does not hold it back. A run the board stopped for a wait on other tickets is held by each of them until the tracker reads it completed, canceled or a duplicate, whether or not the tracker lists
+ * start on ({@link stackedOn}) does not hold it back, whether or not the blocker's own run is still live. A queued run that plans is held by no blocker, since only the run that builds needs their code. A run the board stopped for a wait on other tickets is held by each of them until the tracker reads it completed, canceled or a duplicate, whether or not the tracker lists
  * it as a blocker yet, and is never stacked on it ({@link blockersOf}, {@link hasTicketWaitEnded}). A review round on a pull request that is open waits on none of its ticket's other blockers: the pull request exists, and
  * what the round answers (a review, a conflict, a removal from the merge queue) does not need them finished ({@link sequencedBlockers}).
  * A planner's round for a wait cycle waits on nothing, so its blockers add no wait and no cycle edge: it decides which blocker its ticket's run stops waiting on.
@@ -85,8 +104,17 @@ export function holdReason(entry: ViewEntry, blocker: ViewBlocker, entries: read
  * @param entries the board's runs
  */
 export function waitsOn(entry: ViewEntry, entries: readonly ViewEntry[]): ViewBlocker[] {
+  return entry.phase === "queued" && entry.plan !== undefined ? [] : blockersHolding(entry, entries);
+}
+
+/**
+ * The blockers a run cannot start building before: what {@link waitsOn} holds a run back by, and for a queued run that plans, which starts anyway, what its ticket still waits for. PURE.
+ * @param entry the run
+ * @param entries the board's runs
+ */
+export function blockersHolding(entry: ViewEntry, entries: readonly ViewEntry[]): ViewBlocker[] {
   if (entry.cycleRound !== undefined) return [];
-  return sequencedBlockers(entry).filter((blocker) => (isStoppedFor(entry, blocker) ? !hasTicketWaitEnded(blocker.state) : !isBroken(entry, blocker) && !isDoneFor(entry, blocker, entries) && stackBaseOf(entry, blocker, entries) === null));
+  return sequencedBlockers(entry).filter((blocker) => isUnfinishedFor(entry, blocker, entries) && (isStoppedFor(entry, blocker) || startingBaseOf(entry, blocker, entries) === null));
 }
 
 /** The statuses of a run that waits on a review or a merge: the ones a board note (a stale block, a reviewer on a dialog, a reviewer herdr will not start) may turn into Needs you without taking the run's work from it. */

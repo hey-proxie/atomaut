@@ -5,7 +5,7 @@ export { isParked } from "./crashed-blockers.ts";
 export { repositoryOfPull, repositoryLabel } from "./pull-status-and-notes/repository-labels.ts";
 export { stackBaseOf } from "./pull-status-and-notes/blocker-stacking.ts";
 export type { StackBase } from "./pull-status-and-notes/blocker-stacking.types.ts";
-export { stackedOn, waitsOn, WAITS_ON_REVIEW, hasBoardNote, runStatus, workStatus } from "./pull-status-and-notes/status-and-holds.ts";
+export { stackedOn, waitsOn, blockersHolding, WAITS_ON_REVIEW, hasBoardNote, runStatus, workStatus } from "./pull-status-and-notes/status-and-holds.ts";
 export { stackNote, rebaseNote } from "./pull-status-and-notes/stack-notes.ts";
 export { releasedNote, waitNote } from "./pull-status-and-notes/waits-text.ts";
 export { workingNote, verdictNote, retargetNote, overrideNote } from "./pull-status-and-notes/run-notes.ts";
