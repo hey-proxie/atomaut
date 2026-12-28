@@ -19,17 +19,19 @@
  * `work-tick` must call the teardown on a quiet gate, where a merge produces no order and `wake` never runs, and `wake` must register what it starts: neither is reachable by a test that injects the seam.
  * A reviewer order's own `fallback` is never consulted, since it would name another instance.
  */
+import { agents, reviewOrder } from "../../wake-reviewer-instance/reviewer-instance-fixture.ts";
+
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { REVIEWER_CAUSES, spawnableReviewer, isReviewerOrder } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
-import { reviewerEnvironment, reviewCheckoutPath } from "../../ticket-mode/reviewer-gate/reviewer-environment.ts";
-import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
 import { parityOwner } from "../../review/review-attribution.ts";
-import { agents, reviewOrder } from "../../wake-reviewer-instance/reviewer-instance-fixture.ts";
+import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import { reviewCheckoutPath,reviewerEnvironment } from "../../ticket-mode/reviewer-gate/reviewer-environment.ts";
+import { isReviewerOrder,REVIEWER_CAUSES, spawnableReviewer } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";
 
 test("#2401 (1b): the reviewer's own account is `/home/agent/reviewer/gh`, never the workers' -- and an "

@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
 import { after, test } from "node:test";
-import { haikuBriefEnabled, haikuBriefTail, PUBLISHED_TEXT_SHA256, QUOTE_LINE, STOP_EARLY_TEXT, VERIFY_TEXT } from "../../sessions/haiku-brief.ts";
+
 import { HOST_CONFIG_ENV, parseHostConfig } from "../../host/host-config.ts";
-import { SUPPORTED_SCHEMA } from "../../project/project-config.ts";
-import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { testEach } from "../../lib/test-each.ts";
+import { SUPPORTED_SCHEMA } from "../../project/project-config.ts";
+import { haikuBriefEnabled, haikuBriefTail, PUBLISHED_TEXT_SHA256, QUOTE_LINE, STOP_EARLY_TEXT, VERIFY_TEXT } from "../../sessions/haiku-brief.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import type { HostBody } from "./wake-haiku-brief.types.ts";
 
 const HAIKU = "claude-haiku-5-5";

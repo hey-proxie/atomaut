@@ -1,6 +1,6 @@
 // @ts-check
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueueStore } from "../pool/pool-context.types.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 /** A function run with no arguments, such as a save that waits or a clock's call. */
 export type Task = () => void;

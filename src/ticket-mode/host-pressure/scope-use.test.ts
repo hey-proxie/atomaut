@@ -1,6 +1,7 @@
 /** HEY-446: what each scope of the runs' slice used over the last 30 seconds */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
 import { scopeWatch } from "./scope-use.ts";
 

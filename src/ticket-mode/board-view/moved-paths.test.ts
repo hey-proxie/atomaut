@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { movedLine, throughMoves } from "./moved-paths.ts";
 import type { MovedPath, ReplanMove } from "./moved-paths.types.ts";
 

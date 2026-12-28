@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "./pool-fixture.ts";
-import { EXPOSURE_EVERY_MS, serveCheckBy } from "./pool-exposure.ts";
-import { duringBoardStop, markBoardStopping, takingStopBack } from "./board-stop.ts";
-import { notingSignals } from "./serve-check-child/serve-check-child.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
-import type { RunResult } from "../../install/service/index.types.ts";
+import { test } from "node:test";
+
 import type { ServeCheck } from "../../install/service.ts";
-import type { AsyncBody } from "./pool-exposure.types.ts";
+import type { RunResult } from "../../install/service/index.types.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
+import { duringBoardStop, markBoardStopping, takingStopBack } from "./board-stop.ts";
 import type { Release } from "./index.types.ts";
 import type { BoardState } from "./pool-exposure.test.types.ts";
+import { EXPOSURE_EVERY_MS, serveCheckBy } from "./pool-exposure.ts";
+import type { AsyncBody } from "./pool-exposure.types.ts";
+import { poolFixture } from "./pool-fixture.ts";
+import { notingSignals } from "./serve-check-child/serve-check-child.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
 

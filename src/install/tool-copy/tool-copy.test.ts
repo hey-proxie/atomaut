@@ -6,15 +6,16 @@
  *
  * What git answers is held to git in `tool-copy-git.e2e.test.ts`, which also compares real checkouts end to end.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { installAt, memoryHistory } from "./tool-copy-history.test.support.ts";
-import { compareWithInstalled, copyVersion, realCopySeams } from "./tool-copy.ts";
 import type { CopyComparison, CopySeams } from "./index.types.ts";
+import { compareWithInstalled, copyVersion, realCopySeams } from "./tool-copy.ts";
+import { installAt, memoryHistory } from "./tool-copy-history.test.support.ts";
 
 /** Git is never asked: a case that reaches it fails by throwing. */
 const refuse = (): never => { throw new Error("git must not be asked for two release folders"); };

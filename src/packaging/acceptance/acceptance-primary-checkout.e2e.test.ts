@@ -1,9 +1,9 @@
 /** The cases of `acceptance-primary-checkout.test.ts` that read the path from a host's declaration, which is read once per process. One child answers the three. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";

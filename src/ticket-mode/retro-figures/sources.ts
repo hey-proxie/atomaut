@@ -5,10 +5,10 @@ import { loadSendBacks } from "../paperwork/send-backs.ts";
 import { SPAN_CHECKS } from "../span-record/checks.ts";
 import { loadSpanRecord, spanRecordPath } from "../span-record/file.ts";
 import { loadWaitDays, waitDaysPath } from "../wait-days/file.ts";
-import { loadRetroRecord } from "./record.ts";
-import { readHost } from "./host-reads.ts";
 import type { OwnSources, Sources, Window } from "./figures.types.ts";
+import { readHost } from "./host-reads.ts";
 import type { HostAsk, HostRead, OwnAsk, Source } from "./host-reads.types.ts";
+import { loadRetroRecord } from "./record.ts";
 
 /** What stands for a code host that was not read. */
 const NO_HOST: HostRead = { pulls: null, removals: [], pullsBeforeRead: false, notRead: [] };

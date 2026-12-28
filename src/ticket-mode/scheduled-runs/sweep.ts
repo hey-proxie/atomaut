@@ -6,25 +6,25 @@
  * writes one `scheduled-run-failed` signal for each red workflow, which `needs_attention` lists. The fix ticket is asked for by the dependency sweep (`fix-request.ts`). Only for a workflow that is red are two further reads made:
  * its file (`readRepoPath`), to drop one that is gone or no longer scheduled, and its standing (`readWorkflowStanding`), since a push or a manual run that passed is not in the listing. A read that fails changes nothing.
  */
+import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { firstErrorLine } from "../../lib/text/first-error-line.ts";
+import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { setSignals } from "../board-signals/store.ts";
-import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
-import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { UNREAD_LINE } from "../release-runs/sweep.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import type { DeclaredIn } from "../workflow-startups/detect.types.ts";
 import { declaredBy, servedRepositories } from "../workflow-startups/sweep.ts";
 import { judged } from "./judge.ts";
-import { forgetUnserved, forgetWorkflows, keptWorkflows, lookAtWaiting, waitingRuns } from "./unacquired.ts";
 import { isRed, loadScheduledRuns, redWorkflows, runAddress, saveScheduledRuns, scheduledRunsPath } from "./state.ts";
-import type { BoardSignal } from "../board-signals/store.types.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
 import type { RedWorkflow, RepositoryRecord, ScheduledRunsRecord, WorkflowRecord } from "./state.types.ts";
 import type { FailedStanding, ItemRead, RepositoryRead, ScheduledReads } from "./sweep.types.ts";
-import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { forgetUnserved, forgetWorkflows, keptWorkflows, lookAtWaiting, waitingRuns } from "./unacquired.ts";
 
 /** How often each repository's scheduled runs are listed. */
 export const READ_EVERY_MS = 10 * 60 * 1000;

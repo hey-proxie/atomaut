@@ -13,8 +13,8 @@ import { clock, counted, nearestRank } from "../../lib/text/reading-words.ts";
 import { parseDraws } from "../../ticket-mode/page-reports/page-draws.ts";
 import type { StoredDraw } from "../../ticket-mode/page-reports/page-draws.types.ts";
 import type { PageName } from "../../ticket-mode/page-reports/page-reports.ts";
-import type { Check } from "./rows/check-row.types.ts";
 import type { DrawCounts, SlowPage } from "./doctor-draws.types.ts";
+import type { Check } from "./rows/check-row.types.ts";
 
 const HOUR_MS = 60 * 60_000;
 /** A page whose first loads have a p95 over this fails the row. */

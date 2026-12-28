@@ -1,16 +1,16 @@
 import { ErrorState } from "../lifecycle/ErrorState.tsx";
-import { isSettingsPage } from "./routes.ts";
-import type { Page } from "./routes.types.ts";
-import { ProjectsAndGoals } from "./ProjectsAndGoals.tsx";
-import { SettingsNav } from "./SettingsNav.tsx";
-import { Sidebar } from "./Sidebar.tsx";
-import { useShell } from "./ShellProvider.tsx";
 import { DrainBanner } from "../updating/DrainBanner.tsx";
 import { UpdatingScreen } from "../updating/UpdatingScreen.tsx";
 import { useUpdateReport } from "../updating/use-update-report.ts";
-import { useDrawReport } from "./use-draw-report.ts";
 import type { PageProps } from "./index.types.ts";
+import { ProjectsAndGoals } from "./ProjectsAndGoals.tsx";
+import { isSettingsPage } from "./routes.ts";
+import type { Page } from "./routes.types.ts";
+import { SettingsNav } from "./SettingsNav.tsx";
 import type { Layout, ShellFrameProps, ShellMainProps, ShellSidebarProps } from "./ShellFrame.types.ts";
+import { useShell } from "./ShellProvider.tsx";
+import { Sidebar } from "./Sidebar.tsx";
+import { useDrawReport } from "./use-draw-report.ts";
 
 /**
  * The pages that carry the drain banner: the two the Draining boards draw.

@@ -1,29 +1,30 @@
 /** Builds the ticket settings from a host file's parsed JSON, one group of fields at a time, in the order the file's keys are read and refused. This module imports neither host-config.ts nor project-config.ts: both resolve a project declaration at import, and ticket mode runs on a machine that declares none. */
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
+
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
 import { eventSourcesOf } from "../change-hints/setting.ts";
+import type { SchemaEntry } from "../config-schema/config-schema.types.ts";
 import { defaultTicketStateDirectory } from "../jobserver/ticket-state-directory.ts";
 import { neverHoldOf } from "../never-hold/setting.ts";
 import { pricesOf } from "../outcomes/prices-config.ts";
-import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
 import { isActive, PROVIDER_BLOCKS, resolveProviders } from "../providers/providers.ts";
-import type { BlockReport } from "../providers/setting-reads.types.ts";
 import type { Providers } from "../providers/providers.types.ts";
+import type { BlockReport } from "../providers/setting-reads.types.ts";
+import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
+import { defaultBinDirectory } from "../worker-files/worker-files.ts";
+import { autoAnswerOf, hasDesignTools, isCaptureOn, isDraftsOn, isFixRedMainOn, isLessonsOn, isLocalReviewOn, isReadinessOn,pickOf, prReviewOf } from "./feature-readers.ts";
+import type { TicketSettings } from "./index.types.ts";
+import { instanceOf } from "./instance-identity.ts";
+import { plannerOf, planPattern, writerOf } from "./planning-readers.ts";
+import { portsOf, refuseUnservablePorts } from "./ports.ts";
+import { isReviewerRequired,publisherOf, publishWhenOf } from "./publisher-readers.ts";
+import { fleetCommandOf, workerLimitsOf } from "./run-limits.ts";
+import { denyRules, pluginList, preflightOf, reviewCommentsOf, terminalTemplate } from "./run-rule-readers.ts";
+import type { Head, ParseGiven, Parts } from "./settings-parse.types.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
-import { defaultBinDirectory } from "../worker-files/worker-files.ts";
-import { instanceOf } from "./instance-identity.ts";
-import { hasDesignTools, autoAnswerOf, isCaptureOn, isDraftsOn, isFixRedMainOn, isLessonsOn, isLocalReviewOn, prReviewOf, pickOf, isReadinessOn } from "./feature-readers.ts";
-import { portsOf, refuseUnservablePorts } from "./ports.ts";
-import { planPattern, plannerOf, writerOf } from "./planning-readers.ts";
-import { publisherOf, publishWhenOf, isReviewerRequired } from "./publisher-readers.ts";
-import { denyRules, pluginList, preflightOf, reviewCommentsOf, terminalTemplate } from "./run-rule-readers.ts";
-import { fleetCommandOf, workerLimitsOf } from "./run-limits.ts";
-import type { TicketSettings } from "./index.types.ts";
-import type { Head, ParseGiven, Parts } from "./settings-parse.types.ts";
-import type { SchemaEntry } from "../config-schema/config-schema.types.ts";
 import { connectorPatterns, repositoryNameOf, takenStatesOf, ticketKeyOf } from "./tracker-readers.ts";
 import { absolutePath, isObject, positiveInteger, settingOf, stateName } from "./value-readers.ts";
 

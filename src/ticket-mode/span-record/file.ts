@@ -4,6 +4,7 @@
  */
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { MemberTest, TextReader } from "./file.types.ts";
 import type { SpanRecord } from "./record.types.ts";

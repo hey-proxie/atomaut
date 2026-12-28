@@ -1,12 +1,12 @@
 // @ts-check
-import type { TicketRequest } from "../dependency-updates/request.types.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
+import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import { MAX_LINES, quotable } from "../dependency-updates/ticket-request.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { FixFacts, Held, HeldUnowned, QueueEntry, UnownedPull } from "./fix-request.types.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { currentFix, isFixMergedOn } from "./fix-record.ts";
+import type { FixFacts, Held, HeldUnowned, QueueEntry, UnownedPull } from "./fix-request.types.ts";
 
 /** The goal label every fix ticket carries: the fix is the board's own work, holding its runs' pull requests. The A11ign team has no Bucket label group, so the request names no Bucket (the plan of A11-428). */
 export const FIX_GOAL_LABEL = "Ticket mode";

@@ -1,21 +1,22 @@
 /** HEY-120: an expired Claude login makes the board hold every start and every run at the login screen, raise ONE needs-you item naming the host and the command, and resume the runs when a read says the login works. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { loadSignals, boardSignalsPath, setSignals } from "../../board-signals/store.ts";
-import { deliberateHold } from "../../pool-start/pool-start.ts";
-import { loginAct, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS } from "../../claude-account/claude-login.ts";
-import type { ClaudeLoginReads } from "../../claude-account/claude-login.types.ts";
-import { reasonOf } from "../../board-view/run-reason.ts";
+import { test } from "node:test";
+
+import { boardSignalsPath, loadSignals, setSignals } from "../../board-signals/store.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { reasonOf } from "../../board-view/run-reason.ts";
+import { LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS,loginAct, loginSentence } from "../../claude-account/claude-login.ts";
+import type { ClaudeLoginReads } from "../../claude-account/claude-login.types.ts";
 import { IDLE_RESUME_MS } from "../../pool-resume/pool-resume.ts";
-import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { Login, RequeueEvent } from "./pool-claude-login.types.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { deliberateHold } from "../../pool-start/pool-start.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { Login, RequeueEvent } from "./pool-claude-login.types.ts";
 
 const T0 = Date.UTC(2026, 11, 15, 18, 20, 0);
 const MIN = 60_000;

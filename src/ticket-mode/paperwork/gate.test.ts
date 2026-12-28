@@ -1,18 +1,19 @@
 /** HEY-375: the board starts no reviewer for a head whose paperwork is incomplete. */
-import { testEach } from "../../lib/test-each.ts";
-import { loadSendBacks, reasonOfReview } from "./send-backs.ts";
-import type { ReasonCase } from "./send-backs.types.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+
+import { testEach } from "../../lib/test-each.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { lineWith, MADE_UP_SECRETS } from "../../monitoring/secrets.test.support.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { addFollowed, FOLLOWED_FILE, loadFollowed } from "../followed-pulls/store.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
+import { addFollowed, FOLLOWED_FILE, loadFollowed } from "../followed-pulls/store.ts";
+import { pathsAsRegion } from "../plan-claims/overlap.ts";
+import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -22,16 +23,16 @@ import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { recordAsks } from "../review-blocks/ask-worker.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import type { PaperworkAnswer } from "./command-read.types.ts";
-import { pathsAsRegion } from "../plan-claims/overlap.ts";
-import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import type { PaperworkAnswer } from "./command-read.types.ts";
+import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
+import { paperworkHold } from "./gate.ts";
+import type { MissesOf, PullRun, RecordedKind, StderrRestore, StderrWork } from "./gate.types.ts";
+import { paperworkHoldsNow } from "./held-now.ts";
 import { paperworkOf } from "./misses.ts";
 import type { Miss } from "./misses.types.ts";
-import type { MissesOf, PullRun, RecordedKind, StderrRestore, StderrWork } from "./gate.types.ts";
-import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
-import { paperworkHoldsNow } from "./held-now.ts";
-import { paperworkHold } from "./gate.ts";
+import { loadSendBacks, reasonOfReview } from "./send-backs.ts";
+import type { ReasonCase } from "./send-backs.types.ts";
 import { readTold, setDigest } from "./told.ts";
 
 const HEAD = "a".repeat(40);
@@ -332,7 +333,7 @@ async function board({ held = true, miss = { kind: "region" as const, what: "src
   await reviewer.load();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
   const queue = fixture.store.get();
-  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: START, ...(held ? { outcome, pullStates: { [url]: "open" as const } } : {}) }] });
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: START, ...(held && { outcome, pullStates: { [url]: "open" as const } }) }] });
   const asked: string[] = [];
   const facts = { broken: false };
   const paperwork = async (address: string): Promise<PaperworkAnswer> => {

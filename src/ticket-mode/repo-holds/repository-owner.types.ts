@@ -1,5 +1,5 @@
-import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 

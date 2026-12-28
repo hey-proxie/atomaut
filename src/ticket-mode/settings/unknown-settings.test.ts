@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { knownHostFile, knownTreeOf, knowsName } from "./unknown-settings.ts";
+import { test } from "node:test";
+
 import { unknownSettingSayer } from "./unknown-setting-notice.ts";
+import { knownHostFile, knownTreeOf, knowsName } from "./unknown-settings.ts";
 
 test("takes out each name no row describes, at any depth and inside list items, and names it", () => {
   const host = { clones: {}, extra: 1, tickets: { newThing: true, idleFill: { perDay: 2, newPart: 1 }, monitoring: { logs: "http://l", traces: "http://t" }, deny: [{ pattern: "x", reason: "y", level: 1 }],

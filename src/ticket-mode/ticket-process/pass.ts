@@ -10,18 +10,18 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import type { TicketProcessStep } from "../queue/run-log.types.ts";
 import { lastLines } from "./output-log.ts";
-import { allRecordsAsync, isLiveStatus, processUnit, TICKET_UNIT, ticketKeysIn, unitKeyOf, writeNote } from "./record.ts";
-import { listed, portsText, printable } from "./words.ts";
-import type { AllRecords, ProcessRecord, ProcessStatus } from "./record.types.ts";
 import type { Memory, Pass } from "./pass.types.ts";
+import { allRecordsAsync, isLiveStatus, processUnit, TICKET_UNIT, ticketKeysIn, unitKeyOf, writeNote } from "./record.ts";
+import type { AllRecords, ProcessRecord, ProcessStatus } from "./record.types.ts";
+import { listed, portsText, printable } from "./words.ts";
 
 /** How long a process that says it lives may have no unit: the time from its record to its unit. */
 const LAUNCH_GRACE_MS = 60_000;

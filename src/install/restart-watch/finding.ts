@@ -3,11 +3,11 @@
  * @module
  */
 import { errorLineOf } from "./error-line.ts";
+import type { ReadSoFar, Restarting,RestartSeams } from "./finding.types.ts";
 import { readServices } from "./reading.ts";
 import type { Reading } from "./reading.types.ts";
 import { countingSamples, samplesOf, samplesPath } from "./samples.ts";
 import type { Sample } from "./samples.types.ts";
-import type { ReadSoFar, RestartSeams, Restarting } from "./finding.types.ts";
 
 export const RESTART_LIMIT = 10;
 

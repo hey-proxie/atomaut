@@ -5,10 +5,11 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readdir, rmdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { DirectoryDetail, EntryDetail, FileDirectoryOptions, FindLeaksOptions, FinishRun, FinishRunOptions, Leak, LeakReportRequest, RunRootOptions, SuiteRun } from "./private-temporary.types.ts";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { markRunRefused } from "./run-refusal.ts";
 import { SESSION_TMPDIR_ENV } from "../ticket-mode/memory-folder/environment.ts";
+import type { DirectoryDetail, EntryDetail, FileDirectoryOptions, FindLeaksOptions, FinishRun, FinishRunOptions, Leak, LeakReportRequest, RunRootOptions, SuiteRun } from "./private-temporary.types.ts";
+import { markRunRefused } from "./run-refusal.ts";
 
 /** The env var the globalSetup publishes the run root in, and the workers read it from. */
 export const RUN_ROOT_ENV = "A11Y_PRIVATE_TMP_RUN";
@@ -223,11 +224,16 @@ export function leakReport(leaks: Leak[]): string[] {
 
 function describeDetail(detail: EntryDetail): string {
   switch (detail.kind) {
-    case "vanished": return `${detail.name}: vanished before it could be read`;
-    case "unreadable": return `${detail.name}: unreadable (${detail.reason})`;
-    case "file": return `${detail.name}: file, modified ${ago(detail.ageMs)} before the teardown`;
-    case "other": return `${detail.name}: not a file or directory, modified ${ago(detail.ageMs)} before the teardown`;
-    case "directory": return describeDirectory(detail);
+    case "vanished": { return `${detail.name}: vanished before it could be read`;
+    }
+    case "unreadable": { return `${detail.name}: unreadable (${detail.reason})`;
+    }
+    case "file": { return `${detail.name}: file, modified ${ago(detail.ageMs)} before the teardown`;
+    }
+    case "other": { return `${detail.name}: not a file or directory, modified ${ago(detail.ageMs)} before the teardown`;
+    }
+    case "directory": { return describeDirectory(detail);
+    }
   }
 }
 

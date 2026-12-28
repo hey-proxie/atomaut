@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { readOpenPullHeads } from "./open-pull-heads.ts";
 
 const REPO = "a11ign/agent-org";

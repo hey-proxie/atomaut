@@ -1,18 +1,19 @@
 /**
  * THE CONTRACT of the review's stand-in git (`review-git-memory.test.support.ts`): one list of the calls a review makes, run against real git through `defaultGitAsync` and against the stand-in.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
+import type { CaseOutcome, GitWorld, GitWorldCase, GitWorldMaker } from "./review-git-memory.types.ts";
 import { defaultGitAsync } from "./reviewer-start-async.ts";
 import { gitReason, REVIEW_GIT } from "./reviewer-start-steps.ts";
-import { commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
-import type { GitWorld, CaseOutcome, GitWorldCase, GitWorldMaker } from "./review-git-memory.types.ts";
 const sources = copiedRepository("review-git-contract-", (root) => {
   const origin = join(root, "origin");
   const clone = join(root, "clone");

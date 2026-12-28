@@ -8,9 +8,9 @@
 import type { Ending, EndSeams } from "./end-others.types.ts";
 
 /** How long what is told to end has before it is killed: well inside the unit's own `TimeoutStopSec`. */
-const END_MS = 8_000;
+const END_MS = 8000;
 const END_LOOK_MS = 100;
-const MS_PER_SECOND = 1_000;
+const MS_PER_SECOND = 1000;
 
 /** What is recorded of a process that had to be killed. */
 export const KILLED = `killed: still running ${END_MS / MS_PER_SECOND} s after it was told to end`;

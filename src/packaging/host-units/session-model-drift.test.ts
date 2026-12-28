@@ -2,18 +2,20 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { after, test } from "node:test";
+import "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
-import "../host-units-project.ts";
-import { withEffort, settings, hostWithOneUnit, answered, sessionsDirectory, rosterSeats, tierRows, keys, inTemporaryDirectory } from "./host-units-fixture.ts";
-import { hostUnitDrift, permissionModeDrift, modelEffortDrift, sessionModelDrift } from "../../host-units.ts";
+import { after, test } from "node:test";
+
+import { hostUnitDrift, modelEffortDrift, permissionModeDrift, sessionModelDrift } from "../../host-units.ts";
 import { lastModelIn } from "../../host-units/gh-wrapper-and-notes.ts";
-import { DECLARED_CLAUDE_MODELS, PROFILES, CLAUDE_EFFORTS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
+import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { CLAUDE_EFFORTS, DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL,PROFILES } from "../../worker-profile.ts";
+import { answered, hostWithOneUnit, inTemporaryDirectory,keys, rosterSeats, sessionsDirectory, settings, tierRows, withEffort } from "./host-units-fixture.ts";
 import type { EffortSetting } from "./index.types.ts";
 import type { SessionProfile } from "./session-model-drift.types.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 
 after(standInForFile(hostProbes));
 

@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { fileLedger, queuedToday, withQueued } from "./ledger.ts";
-import { idleFillQueueView } from "./figures.ts";
 import { idleFillText } from "../board-view/idle-fill-text.ts";
+import { idleFillQueueView } from "./figures.ts";
+import { fileLedger, queuedToday, withQueued } from "./ledger.ts";
 
 const NOON = Date.UTC(2026, 11, 6, 12);
 const DAY = 24 * 60 * 60_000;

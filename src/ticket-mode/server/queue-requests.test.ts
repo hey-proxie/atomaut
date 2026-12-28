@@ -1,17 +1,18 @@
 /**
  * Tests of queueing tickets through the board: the queue's entries, the models and efforts they carry, planning a queue's tickets first, and the refusals of an unknown model, ticket or amend.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { refusal } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { ticket, KEY, board, planningBoard } from "./board-fixture.ts";
+import { board, KEY, planningBoard,ticket } from "./board-fixture.ts";
 
 test("A11-219: /api/queue sends a run's worker, and its own read sends its planned steps, current step and event log, which the server's own queueing began", async () => {
   const served = board();

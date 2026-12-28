@@ -10,11 +10,12 @@
  * The fake code host answers the named operations `pr-open` asks of its rows, each by an argument list that names the step.
  * `--repo` is still the caller's to say, so the head is the tree's own either way.
  */
-import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { main, EXIT_NOTHING_SENT } from "./pr-open.ts";
+import { afterEach, beforeEach,test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { EXIT_NOTHING_SENT,main } from "./pr-open.ts";
 import type { Drive, DriveOptions } from "./pr-open-other-repository-branch.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

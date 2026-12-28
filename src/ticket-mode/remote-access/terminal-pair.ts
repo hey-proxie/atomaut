@@ -1,5 +1,6 @@
 // @ts-check
 import { join } from "node:path";
+
 import { pluginConfigDirectory } from "../../install/terminal.ts";
 import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { type Queue, writerStatus } from "../queue/queue-entries-and-outcomes.ts";
@@ -17,7 +18,7 @@ const placeOf = (values: TerminalValues | null): Place | null =>
  * @param arguments_ the run that ended: how it ended (outcome), its id or a ticket's key (run), which kind of run it was (kind), and why it failed or finished, when it says (reason)
  */
 const ended = (arguments_: EndedRun): TerminalRun =>
-  ({ state: "ended", outcome: arguments_.outcome, run: arguments_.run, kind: arguments_.kind, ...(arguments_.reason === undefined ? {} : { reason: arguments_.reason }) });
+  ({ state: "ended", outcome: arguments_.outcome, run: arguments_.run, kind: arguments_.kind, ...(arguments_.reason !== undefined && { reason: arguments_.reason }) });
 
 /**
  * The run that holds the terminal a link names: `live` when a run's agent is in it now (a ticket run, parked or running; a new-ticket run or a publish run

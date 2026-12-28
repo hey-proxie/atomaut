@@ -1,6 +1,7 @@
 /** HEY-523: how elastic leases split the cores between the runs of a person's tickets and of those the board queued itself */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";

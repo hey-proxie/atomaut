@@ -8,6 +8,7 @@
  * day), and the pane, where Claude Code draws it above its limit menu. Both are read here; finding the session's transcript and pane is the caller's.
  */
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+
 import type { ReplyText, ResetWords, SaidLine, SpentAllowance, TranscriptEntry, WallClock, WallDate } from "./account-limit-message.types.ts";
 
 /**

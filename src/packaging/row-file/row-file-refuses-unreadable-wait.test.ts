@@ -2,11 +2,12 @@
  * Every case goes through `fileRefusalReason` or `promoteRefusalReason`, never the new predicate alone, so a predicate that is right but not wired in fails here.
  * A `Waiting-for:` the gate cannot read is refused where it is written, because `parseWaits` keeps it as unreadable and nothing acts on one.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { parseWaits,WAIT_STATES } from "../../holds/wait-condition.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { promoteRefusalReason } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { WAIT_STATES, parseWaits } from "../../holds/wait-condition.ts";
 
 const COMPLETE_BODY = "## Region\n\nscripts/foo.ts\n\n"
   + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"

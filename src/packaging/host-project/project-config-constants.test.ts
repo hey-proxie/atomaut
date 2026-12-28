@@ -2,11 +2,11 @@
  * The constants every importer reads are fixed when a module is loaded, so this file sets `$ATOMAUT_HOST` before it imports them, and it serves one project.
  * The reader itself is `project-config.test.ts`.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after,test } from "node:test";
 
 const DIRECTORY = mkdtempSync(join(tmpdir(), "project-config-constants-"));
 after(() => rmSync(DIRECTORY, { recursive: true, force: true }));

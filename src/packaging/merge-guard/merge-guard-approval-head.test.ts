@@ -3,11 +3,12 @@
  * Replaces GitHub's `require_last_push_approval`, which marked an approval stale on every merge-base change
  * (a11ign#4980). Commits are given as a graph: `own` is `main...head`, parents point at earlier shas.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { approvalHeadReasons, latestApprovals } from "../../merge-guard/approval-head-rule.ts";
-import { mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
+import { mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
 import type { CommitSinceApproval } from "./merge-guard-approval-head.types.ts";
 
 const APPROVED_SHA = "aaaaaaaaaaaa";

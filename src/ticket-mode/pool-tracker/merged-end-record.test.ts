@@ -1,6 +1,7 @@
 /** HEY-530: what a merged end records on the finished run, and when it starts no refresh. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { refreshAfterMergedEnd } from "./merged-end-refresh.ts";

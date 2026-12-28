@@ -6,30 +6,31 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+
 import type { BodyReport, DiffReading } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { regionPassLine, regionRefusalText, regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
 import { readTreeRoot } from "../../region-paths/tree-root.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
-import { defaultCatalog } from "../../plugins/registry.ts";
+import { afterMergeRunsOf } from "../after-merge/body-part.ts";
+import type { TicketFacts } from "../paperwork/misses.types.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
 import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import { stepRegionName, stepRegionOf } from "../plan-claims/step-region.ts";
-import { refuse, ticketClosesReport } from "../ticket-source/ticket-references.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
-import { READY_FILE } from "../worker-files/worker-files.ts";
-import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews } from "./local-review-record.ts";
-import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
-import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { afterMergeRunsOf } from "../after-merge/body-part.ts";
-import type { TicketFacts } from "../paperwork/misses.types.ts";
-import type { GitSync } from "./index.types.ts";
-import type { BodyReportsOptions, ChangesetOptions, ContextInputs, DiffNames, LocalReviewStepInputs, PreReviewReport, RegionCheckInputs, RegionFilesInputs, RegionVerdictInputs, StepCheck, StepVerdict, TicketChecks, TicketChecksInputs, TicketContext, TicketEnvironment, TicketPlaceInputs, TicketReadDependencies, TicketRegion, TrackerOpener } from "./pr-open-ticket.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { refuse, ticketClosesReport } from "../ticket-source/ticket-references.ts";
+import { READY_FILE } from "../worker-files/worker-files.ts";
+import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
+import type { GitSync } from "./index.types.ts";
+import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews } from "./local-review-record.ts";
+import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
+import type { BodyReportsOptions, ChangesetOptions, ContextInputs, DiffNames, LocalReviewStepInputs, PreReviewReport, RegionCheckInputs, RegionFilesInputs, RegionVerdictInputs, StepCheck, StepVerdict, TicketChecks, TicketChecksInputs, TicketContext, TicketEnvironment, TicketPlaceInputs, TicketReadDependencies, TicketRegion, TrackerOpener } from "./pr-open-ticket.types.ts";
 export { ticketClosesReport } from "../ticket-source/ticket-references.ts";
 
 /**

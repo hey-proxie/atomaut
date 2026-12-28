@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { changedLines, keepPrevious, stampOf } from "./keep-previous.ts";
 import type { KeepRequest } from "./keep-previous.types.ts";

@@ -19,8 +19,8 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { TICKET_UNIT } from "../ticket-process/record.ts";
 import { endLeftBrowsers } from "./end-left-browsers.ts";
-import { boardOf, currentScopeTimes, openPanes } from "./end-left-scopes.ts";
 import type { Memory, Pass, PlacedPath, Placing, ProcessSeams, ProcInfo, RunStrays, SparedWorld, Stray, StrayKnown, StrayWorld } from "./end-left-processes.types.ts";
+import { boardOf, currentScopeTimes, openPanes } from "./end-left-scopes.ts";
 import { runUnitName } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
 

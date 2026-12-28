@@ -6,9 +6,9 @@
  * looked up in the run log, which is cut to its last events and would forget one. The record is carried by every requeue the board makes, so a run's rounds and fresh agents share it and a fallback never loops; a person's
  * Retry starts the ticket with none, so their Retry gets each fallback again.
  */
-import { find, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
-import type { FallbackSite, Fallbacks, FreshRun } from "./fallback-once.types.ts";
+import type { Fallbacks, FallbackSite, FreshRun } from "./fallback-once.types.ts";
 
 /** The site of the one automatic retry a run that ended Failed gets, whatever the cause (A11-494). */
 export const FAILED_RETRY: FallbackSite = "failed-retry";

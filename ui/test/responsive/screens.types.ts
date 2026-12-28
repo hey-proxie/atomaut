@@ -1,4 +1,5 @@
 import type { Page } from "playwright-core";
+
 import type { Size } from "../../../src/ticket-mode/ui-server/capture.types.ts";
 
 /**

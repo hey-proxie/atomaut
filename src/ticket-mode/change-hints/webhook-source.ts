@@ -11,14 +11,14 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { hintOf } from "./hint.ts";
 import type { ChangeHintSource } from "./hint.types.ts";
 import { readTail } from "./queue-tail.ts";
-import type { WebhookSourceDependencies, Report, Memory } from "./webhook-source.types.ts";
+import type { Memory,Report, WebhookSourceDependencies } from "./webhook-source.types.ts";
 import type { Looker } from "./webhook-source.types.ts";
 
 /** How often the queue is looked at, in ms. */
-export const LOOK_MS = 2_000;
+export const LOOK_MS = 2000;
 
 /** The most delivery ids remembered, so one stored twice gives one hint. */
-const REMEMBERED_IDS = 1_000;
+const REMEMBERED_IDS = 1000;
 
 /**
  * The source over the queue `deps` names.

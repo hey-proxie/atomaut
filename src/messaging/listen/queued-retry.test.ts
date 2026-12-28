@@ -1,7 +1,9 @@
 /** The listener asks for what is queued to be delivered every minute, and stops asking when it ends. */
-import { rs } from "@rstest/core";
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+
+import { rs } from "@rstest/core";
+
 import { retryQueuedEveryMinute } from "../listen-program.ts";
 
 const MINUTE = 60_000;

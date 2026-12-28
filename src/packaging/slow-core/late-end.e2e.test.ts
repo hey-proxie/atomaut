@@ -1,8 +1,9 @@
 /** HEY-441: with programs ended late, a signal arrives late, a question whether a process lives does not, and the programs started are not patched. */
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess,spawn } from "node:child_process";
 import { once } from "node:events";
 import { test } from "node:test";
+
 import { LATE_MS } from "../../../scripts/slow-core/late-end-setup.ts";
 import type { End, WaitingChild } from "./late-end.e2e.types.ts";
 

@@ -3,9 +3,10 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { changedSince, type CheckPlan,mergeBaseOf, planChecksIn, readTree } from "../../../scripts/check-plan-program.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { changedSince, mergeBaseOf, planChecksIn, readTree, type CheckPlan } from "../../../scripts/check-plan-program.ts";
 import { memoryPlanGit } from "../plan-git/plan-git-memory.test.support.ts";
 import type { Checkout, Tree } from "./check-changed-checkout.test.support.types.ts";
 

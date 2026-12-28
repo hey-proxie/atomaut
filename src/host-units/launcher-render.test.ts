@@ -6,13 +6,15 @@
  *
  * The import of `../packaging/host-units-project.ts` stays first: it makes a fixture project that `host-units.ts` resolves at import.
  */
-import { test } from "node:test";
+import "../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import "../packaging/host-units-project.ts";
-import { installTool, renderedIn, shippedScriptText, homeHostConfig } from "./launcher-render.test.support.ts";
+import { homeHostConfig,installTool, renderedIn, shippedScriptText } from "./launcher-render.test.support.ts";
 
 const { launcherText } = await import("../install/shell-command/launcher.ts");
 

@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { kindOf, suggestionOf, suggestionView } from "./suggest-model.ts";
 import type { RunCounts, RunOf } from "./suggest-model.types.ts";
@@ -40,7 +41,7 @@ function runs(model: string, effort: string, { passed, failed, from = 0, ...extr
 function runOf({ pullNumber, model, effort, verdicts, repos = ["agent-org"], labels = ["dependency-update"] }: RunOf): OutcomeRecord {
   const pr = `https://github.com/a11ign/agent-org/pull/${pullNumber}`;
   const reviews = verdicts.map((verdict, at) => ({ pr, head: `h${at}`, verdict, posted: AT + at, at: AT + at }));
-  return outcomeRecordOf({ ticket: `A11-${pullNumber}`, model, effort, repos, labels, prs: [pr] }, { since: AT - 10_000, rounds: [{ startedAt: AT - 5_000, endedAt: AT, outcome: "ready-pr", tokens: {} }], reviews });
+  return outcomeRecordOf({ ticket: `A11-${pullNumber}`, model, effort, repos, labels, prs: [pr] }, { since: AT - 10_000, rounds: [{ startedAt: AT - 5000, endedAt: AT, outcome: "ready-pr", tokens: {} }], reviews });
 }
 
 test("31 past dependency-update runs in atomaut on sonnet/medium, 94% first pass, suggest sonnet/medium with its rate and n", () => {

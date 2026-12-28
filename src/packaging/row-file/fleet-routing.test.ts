@@ -3,16 +3,18 @@
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
 import "./declared-project.test.support.ts";
-import { afterEach, test } from "node:test";
+
 import assert from "node:assert/strict";
-import { testEachWith } from "../../lib/test-each.ts";
-import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
-import { NOT_A_COMMIT } from "../../specs/region-paths.ts";
-import { startability, subjectAndRegionFacts } from "../../row-reachability-program.ts";
+import { afterEach, test } from "node:test";
+
 import { declarationDisagreement, fleetOrLabAcceptance, untrimmedFleetMention } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { testEachWith } from "../../lib/test-each.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { directoryRegionWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
 import { withAcceptanceLane } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { forgetActivation } from "../../plugins/active.ts";
+import { startability, subjectAndRegionFacts } from "../../row-reachability-program.ts";
+import { NOT_A_COMMIT } from "../../specs/region-paths.ts";
 import { COMPLETE_BODY, fileCapturingStderr, testInProject } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());

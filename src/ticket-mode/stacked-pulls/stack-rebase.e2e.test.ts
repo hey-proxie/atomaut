@@ -2,10 +2,11 @@
  * The merge of a blocker's branch with real git and the real `git` seam: what it pushes, what a conflict leaves, and what a refused push leaves.
  * `stack-rebase.test.ts` holds every case over the in-memory git.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";

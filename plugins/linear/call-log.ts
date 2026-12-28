@@ -1,6 +1,7 @@
 // @ts-check
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { Attempt, CallCounts, CallLog, CallLogOptions, SnapshotKeeper } from "./call-log.types.ts";
 
 /** The window the rate is kept over. */
@@ -10,7 +11,7 @@ export const CALLS_FILE = "linear-calls.json";
 /** The longest a snapshot goes unwritten while calls are made. */
 const WRITE_EVERY_MS = 15_000;
 /** A failure is written sooner, so doctor sees a bad hour as it starts. */
-const WRITE_AFTER_FAILURE_MS = 1_000;
+const WRITE_AFTER_FAILURE_MS = 1000;
 /** The rate doctor flags: more than one failure in a hundred calls. */
 export const FLAGGED_FAILURES = 1;
 export const PER_CALLS = 100;

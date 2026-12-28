@@ -1,17 +1,17 @@
 /**
  * `BACKLOG_LABEL` is imported from `project-vocabulary.ts`, not `claim-labels.ts`: `backlog` is not one of that file's four claim-lifecycle labels, and `READY_LABEL` stays there.
  */
-import { flagValue } from "../lib/cli-flags.ts";
-import { filedByLine } from "../row-claim-program.ts";
 import { PROJECT_NUMBER } from "../board/board-snapshot.ts";
-import { REPO } from "../project/project-identity.ts";
-import { DEFECT_LABEL } from "../failures/defect-class-line.ts";
-import { homeProjectDeclaration } from "../project/project-config.ts";
-import { boardItemOf } from "../ticket-port/project-membership.ts";
-import { rows } from "../plugins/rows.ts";
 import { READY_LABEL, STATE_LABELS } from "../claims/claim-labels.ts";
-import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE, LANE_PREFIX, LANES_FILE_PATH } from "../project/project-vocabulary.ts";
-import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KIND_LABELS, READY_FLAG, defaultRun, openRowTitled, titleFromArgv } from "./issue-body-and-region-checks.ts";
+import { DEFECT_LABEL } from "../failures/defect-class-line.ts";
+import { flagValue } from "../lib/cli-flags.ts";
+import { rows } from "../plugins/rows.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { REPO } from "../project/project-identity.ts";
+import { BACKLOG_LABEL, LANE_PREFIX, LANES_FILE_PATH,OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../project/project-vocabulary.ts";
+import { filedByLine } from "../row-claim-program.ts";
+import { boardItemOf } from "../ticket-port/project-membership.ts";
+import { ALLOW_SAME_TITLE_FLAG, defaultRun, KIND_FLAG, KIND_LABELS, openRowTitled, READY_FLAG, titleFromArgv } from "./issue-body-and-region-checks.ts";
 import type { Tracker } from "./issue-body-and-region-checks.types.ts";
 import type { FetchBoardStatusOptions, FilingBoarding, FilingExpectation, FilingReadBack, LabelOccurrence, OpenMilestonesOptions, ParentRef, ReleaseExpectation } from "./title-kind-and-label-refusals.types.ts";
 export { laneLabelsFor } from "./region-lane-labels.ts";

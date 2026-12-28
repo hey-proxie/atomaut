@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import { test } from "node:test";
+
 import type { MergedFindings } from "../../plugins/contracts/code-host.types.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { saveFindings } from "./findings-file.ts";
 
 const URL = "https://github.com/a11ign/announcement-emulator/pull/89";

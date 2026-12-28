@@ -4,11 +4,12 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { tokensOfResult } from "../src/run-eval/worker.ts";
 import { ANSWER_TIMEOUT_MS, resultOf } from "../src/ticket-mode/decisions/auto-answer.ts";
 import { judgementOf, judgePrompt, kindScoresOf, publicResultOf, replay } from "../src/ticket-mode/decisions/auto-answer-replay.ts";
 import type { ReplayCase, ReplayResult } from "../src/ticket-mode/decisions/auto-answer-replay.types.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
-import { tokensOfResult } from "../src/run-eval/worker.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 

@@ -1,19 +1,19 @@
 // @ts-check
-import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { attempt } from "../lib/attempt.ts";
 import { singleQuoted } from "../lib/text/single-quoted.ts";
+import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { concernSettingsOf, DEFAULT_PROVIDER, isActive } from "../ticket-mode/providers/providers.ts";
-import { blockOf, CONCERN_LABEL } from "./concerns.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
+import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts";
 import type { Concern, ProviderBlock } from "./concerns.ts";
-import type { CatalogPlugin, Catalog } from "./manifest.types.ts";
+import { blockOf, CONCERN_LABEL } from "./concerns.ts";
+import type { ConfigOptions, GivenSettings, InstallOptions, Place, Plan, PlanContext, ReplacementOf, Target, UninstalledSaid } from "./manage.types.ts";
+import type { Catalog,CatalogPlugin } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { enableRefusal, fakeRefusal, onlyOneSentence } from "./rules.ts";
 import { messagingPlaceOf } from "./view.ts";
 import type { MessagingState } from "./view.types.ts";
-import type { ConfigOptions, GivenSettings, InstallOptions, Plan, PlanContext, Place, ReplacementOf, Target, UninstalledSaid } from "./manage.types.ts";
-import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
-import type { Providers } from "../ticket-mode/providers/providers.types.ts";
-import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts";
 
 /** A command the plugin CLI refuses, with the sentence that says why and what to do. */
 export class PluginCommandRefusal extends Error {}
@@ -111,7 +111,7 @@ export function planInstall(name: string, options: InstallOptions, context: Plan
   refuseUneditedPlaceholders(plugin, options.sets);
   const changes: Change[] = [...dropped, { key: keyOf(place, "provider"), value: plugin.name }, { key: keyOf(place, "enabled"), value: true }, ...concernKept, ...settingChanges(place, options.sets), ...givenChanges(place, options.given ?? {})];
   const said = replaced === null ? `installed ${name} as the ${CONCERN_LABEL[plugin.concern]}` : `installed ${name} as the ${CONCERN_LABEL[plugin.concern]}, replacing ${replaced}`;
-  return { changes, said, file: place.file, ...(replaced === null ? {} : { leaves: leavingOf(target, context.catalog) }) };
+  return { changes, said, file: place.file, ...(replaced !== null && { leaves: leavingOf(target, context.catalog) }) };
 }
 
 function refuseBeforeInstall(target: Target, providers: Providers): void {

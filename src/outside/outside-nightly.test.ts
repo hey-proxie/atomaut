@@ -3,15 +3,15 @@
  * The fake gate gives a tip its check run as soon as it is dispatched, as the real dispatch does within seconds.
  * The workflow is checked for properties that workflow-paths.ts does not check, since that file only checks that the paths it names exist.
  */
-import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse as parseYaml } from "yaml";
-import { findingKey, isAlreadyReported, isOutsideNightlyOn, JOBS, OUTSIDE_NIGHTLY_FLAG, RECENT_MINUTES, runJobs } from "./outside-nightly.ts";
-import type { CommentRowReads, Dependencies, IssueComment, IssueWorldOptions, MergedRowSpec, NightlyWorkflow, Reads, RestoreConsole } from "./outside-nightly.types.ts";
+
 import { closeOnePr } from "../close-rows-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import type { CommentRead } from "../plugins/contracts/code-host-rows.ts";
@@ -19,6 +19,8 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { sweepTrunk } from "../trunk/trunk-sweep.ts";
 import type { VerifyEffects } from "../verify-row.types.ts";
+import { findingKey, isAlreadyReported, isOutsideNightlyOn, JOBS, OUTSIDE_NIGHTLY_FLAG, RECENT_MINUTES, runJobs } from "./outside-nightly.ts";
+import type { CommentRowReads, Dependencies, IssueComment, IssueWorldOptions, MergedRowSpec, NightlyWorkflow, Reads, RestoreConsole } from "./outside-nightly.types.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const made: string[] = [];

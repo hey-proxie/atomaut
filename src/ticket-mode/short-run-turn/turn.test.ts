@@ -1,8 +1,9 @@
 /** HEY-284: the order the queued short runs are offered a slot, who is taken for a person, what holds each, and how the queue serves them */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { startPlaces } from "../start-order/start-place.ts";

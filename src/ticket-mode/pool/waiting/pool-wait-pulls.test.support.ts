@@ -1,14 +1,15 @@
 /** A run that waits on a pull request, as the tests of the wait's watch build it. */
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import type { PoolDependencies } from "../pool-seams.types.ts";
-import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { PromptRefusal, TestClock, TickingPool, WaitingRunOptions, WrittenTo } from "./pool-wait-pulls.types.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { PoolDependencies } from "../pool-seams.types.ts";
+import type { PromptRefusal, TestClock, TickingPool, WaitingRunOptions, WrittenTo } from "./pool-wait-pulls.types.ts";
 
 export const NAME = herdrName("NBF-1");
 export const PANE = "w1:p1";

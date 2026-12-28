@@ -1,6 +1,7 @@
 /** HEY-263: which tickets the walk finds nobody working on: a chain, a loop, and every way a blocker is alive. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { walkWaits } from "./detect.ts";

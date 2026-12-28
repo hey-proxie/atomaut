@@ -1,17 +1,18 @@
 /** HEY-258: every run is started with the board's host file in its Claude settings, and a start whose host file cannot be read is refused before a workspace opens. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
-import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
+import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { EmptyHostWork, HostFileFixture } from "./pool-start-host-file.types.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 import { isHostFileReadable } from "../run-environment/host-file-check.ts";
-import assert from "node:assert/strict";
+import type { EmptyHostWork, HostFileFixture } from "./pool-start-host-file.types.ts";
 
 const HOST_FILE = "/work/.agent-org/host.json";
 const TICKETS = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." },
@@ -35,7 +36,7 @@ async function withEmptyHostEnvironment(work: EmptyHostWork): Promise<void> {
 }
 
 const newTicketRun = (fixture: HostFileFixture, mode: "quick" | "verify" = "quick"): void => {
-  fixture.store.set(queueWriter(fixture.store.get(), { id: "w1", request: "file it", mode, placement: "auto", form: {}, ...(mode === "verify" ? { checks: ["NBF-9#1"] } : {}) }, 0));
+  fixture.store.set(queueWriter(fixture.store.get(), { id: "w1", request: "file it", mode, placement: "auto", form: {}, ...((mode === "verify") && { checks: ["NBF-9#1"] }) }, 0));
 };
 const publishRun = (fixture: HostFileFixture): void => {
   fixture.store.set({ ...fixture.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 0 } });

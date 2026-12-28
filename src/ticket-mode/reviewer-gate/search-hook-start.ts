@@ -4,15 +4,16 @@
  *
  * @module
  */
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { execFile, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
+
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { codexReview } from "../../run-eval/codex-reviewer.ts";
 import type { ReviewAsk } from "../../run-eval/codex-reviewer.types.ts";
-import { firstLine } from "../../agents/herdr-agents.ts";
 import { readTicketSettings } from "../settings/settings.ts";
 import { searchRootsOf } from "../wide-search/search-roots.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";

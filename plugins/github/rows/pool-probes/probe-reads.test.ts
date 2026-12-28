@@ -2,8 +2,9 @@
  * A11-160 (step 9): THE TICK SNAPSHOT'S CONDITIONAL PROBE AND HOW GITHUB'S `-i` BLOCK IS READ (moved from `src/packaging/tick/tick-snapshot.test.ts` and `src/events/event-drift.test.ts`). The tick DECIDES what a status and a tag mean (a 304 is
  * no change, a 404 is a repository with no Actions); here is what is SENT (`api -i`, the held tag as `If-None-Match`) and how the answer is read.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { AnsweringRun, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";

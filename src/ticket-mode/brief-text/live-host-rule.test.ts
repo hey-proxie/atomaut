@@ -1,12 +1,13 @@
 /**
  * HEY-74: a worker keeps the live `ATOMAUT_HOST`, so its brief says why, and how to run tests with it set.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
-import { LIVE_HOST_RULE } from "./live-host-rule.ts";
-import { TICKET_ENV } from "../worktree-command.ts";
 import { briefText } from "../worker-files/worker-files.ts";
+import { TICKET_ENV } from "../worktree-command.ts";
+import { LIVE_HOST_RULE } from "./live-host-rule.ts";
 
 const brief = () => briefText({
   ticket: { key: "ENG-1", title: "t", url: "https://linear.app/x/ENG-1", branch: "me/eng-1", description: "d" } as Parameters<typeof briefText>[0]["ticket"],

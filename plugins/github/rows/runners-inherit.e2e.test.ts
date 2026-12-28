@@ -2,15 +2,16 @@
  * A11-160 (step 9): THE RUNNER `pr-open` ASKS THE CODE HOST FOR GIVES `gh` THE TERMINAL, NO BOUND, AND THE VARIABLES THE GATE'S WRAPPER READS, ON THE CHILD ALONE. `pr:open create` is the one call whose output the author
  * reads as it is printed, and the wrapper exits 75 for a create it held for a rate limit: the status must come back, and the variable that lets the create through (#4397) must be on the child and on nothing else.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { ExitStatusError } from "../../../src/crash-recover.types.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { realExec } from "../../../src/plugins/real-seams.ts";
 import { runnerWith } from "./runners.ts";
 import type { RestoreEnvironmentOptions } from "./runners-inherit.types.ts";
-import type { ExitStatusError } from "../../../src/crash-recover.types.ts";
 
 test("#4898 AND #4397 THROUGH THE REAL PROCESS: the child carries the variable and this process does not; the wrapper's exit 75 comes back as a failure with that status", () => {
   const root = temporaryDirectory("runners-inherit-");

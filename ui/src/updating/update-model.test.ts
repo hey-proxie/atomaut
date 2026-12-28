@@ -42,48 +42,48 @@ describe("underwayOf: the reason the page has to think an update is in progress"
 
 describe("trackAfter: an outage is a run of reconnecting polls", () => {
   it("starts at the first failed poll, remembering what the last good read said", () => {
-    expect(trackAfter(IDLE, failed(NORMAL, 1_000))).toEqual({ outage: { since: 1_000, known: NORMAL }, back: null });
+    expect(trackAfter(IDLE, failed(NORMAL, 1000))).toEqual({ outage: { since: 1000, known: NORMAL }, back: null });
   });
 
   it("keeps the outage's first failure and what was known then through the polls that fail after it", () => {
-    const first = trackAfter(IDLE, failed(NORMAL, 1_000));
-    expect(trackAfter(first, failed(NORMAL, 6_000))).toBe(first);
+    const first = trackAfter(IDLE, failed(NORMAL, 1000));
+    expect(trackAfter(first, failed(NORMAL, 6000))).toBe(first);
   });
 
   it("is Back when the first good read after the outage is on another version, as the version it read", () => {
-    const out = trackAfter(IDLE, failed(NORMAL, 1_000));
+    const out = trackAfter(IDLE, failed(NORMAL, 1000));
     expect(trackAfter(out, good({ version: "v0.280.0", note: null, next: null }))).toEqual({ outage: null, back: { to: "v0.280.0", release: "normal" } });
   });
 
   it("names the version actually read, not the one that was expected", () => {
-    const out = trackAfter(IDLE, failed(NORMAL, 1_000));
+    const out = trackAfter(IDLE, failed(NORMAL, 1000));
     expect(trackAfter(out, good({ version: "v0.281.0", note: null, next: null })).back).toEqual({ to: "v0.281.0", release: "normal" });
   });
 
   it("is a breaking Back when the outage began with a drain note", () => {
-    const out = trackAfter(IDLE, failed(BREAKING, 1_000));
+    const out = trackAfter(IDLE, failed(BREAKING, 1000));
     expect(trackAfter(out, good({ version: "v0.280.0", note: null, next: null })).back).toEqual({ to: "v0.280.0", release: "breaking" });
   });
 
   it("is a normal Back when the outage began on an instance that sends no drain note at all", () => {
-    const out = trackAfter(IDLE, failed({ version: "v0.273.0", next: "v0.280.0" }, 1_000));
+    const out = trackAfter(IDLE, failed({ version: "v0.273.0", next: "v0.280.0" }, 1000));
     expect(trackAfter(out, good({ version: "v0.280.0", note: null, next: null })).back).toEqual({ to: "v0.280.0", release: "normal" });
   });
 
   it("is no Back when the instance came back on the same version: a plain restart, or an update that did not apply", () => {
-    const out = trackAfter(IDLE, failed(NORMAL, 1_000));
+    const out = trackAfter(IDLE, failed(NORMAL, 1000));
     expect(trackAfter(out, good(CALM))).toEqual(IDLE);
   });
 
   it("is no Back when a version is not known on either side", () => {
-    const unknownOutage = trackAfter(IDLE, failed(null, 1_000));
+    const unknownOutage = trackAfter(IDLE, failed(null, 1000));
     expect(trackAfter(unknownOutage, good(CALM))).toEqual(IDLE);
-    const normalOutage = trackAfter(IDLE, failed(NORMAL, 1_000));
+    const normalOutage = trackAfter(IDLE, failed(NORMAL, 1000));
     expect(trackAfter(normalOutage, good(null))).toEqual(IDLE);
   });
 
   it("is a Back after an outage that began with no reason to think of an update, when the version changed", () => {
-    const out = trackAfter(IDLE, failed(CALM, 1_000));
+    const out = trackAfter(IDLE, failed(CALM, 1000));
     expect(trackAfter(out, good({ version: "v0.280.0", note: null, next: null })).back).toEqual({ to: "v0.280.0", release: "normal" });
   });
 
@@ -93,21 +93,21 @@ describe("trackAfter: an outage is a run of reconnecting polls", () => {
   });
 
   it("ends the outage with no screen on a state that is not a restart: an answered error, an unreachable SSH connection, loading", () => {
-    const out = trackAfter(IDLE, failed(NORMAL, 1_000));
-    for (const state of ["error", "unreachable", "loading"] as const) expect(trackAfter(out, { state, update: NORMAL, at: 2_000 })).toEqual(IDLE);
+    const out = trackAfter(IDLE, failed(NORMAL, 1000));
+    for (const state of ["error", "unreachable", "loading"] as const) expect(trackAfter(out, { state, update: NORMAL, at: 2000 })).toEqual(IDLE);
   });
 
   it("starts the outage again, and the Slow clock with it, after one that ended", () => {
-    const began = trackAfter(IDLE, failed(NORMAL, 1_000));
-    const ended = trackAfter(began, { state: "error", update: NORMAL, at: 2_000 });
-    expect(trackAfter(ended, failed(NORMAL, 9_000)).outage).toEqual({ since: 9_000, known: NORMAL });
+    const began = trackAfter(IDLE, failed(NORMAL, 1000));
+    const ended = trackAfter(began, { state: "error", update: NORMAL, at: 2000 });
+    expect(trackAfter(ended, failed(NORMAL, 9000)).outage).toEqual({ since: 9000, known: NORMAL });
   });
 
   it("keeps Back through good reads, and drops it when a new outage begins", () => {
-    const reached = trackAfter(IDLE, failed(NORMAL, 1_000));
+    const reached = trackAfter(IDLE, failed(NORMAL, 1000));
     const back = trackAfter(reached, good({ version: "v0.280.0", note: null, next: null }));
     expect(trackAfter(back, good({ version: "v0.280.0", note: null, next: null }))).toBe(back);
-    expect(trackAfter(back, failed(CALM, 9_000)).back).toBeNull();
+    expect(trackAfter(back, failed(CALM, 9000)).back).toBeNull();
   });
 });
 

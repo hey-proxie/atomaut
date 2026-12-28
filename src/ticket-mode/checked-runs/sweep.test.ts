@@ -1,21 +1,22 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { closeCheck, seedChecks } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, changeChecks } from "../after-merge/store.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
-import type { StaysOpenCase, HeldQueue, FailingOn, Closing } from "./sweep.types.ts";
+import type { Closing,FailingOn, HeldQueue, StaysOpenCase } from "./sweep.types.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const PULL = "https://github.com/a11ign/agent-org/pull/1";

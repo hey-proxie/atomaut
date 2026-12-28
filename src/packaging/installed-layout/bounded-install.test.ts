@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
 import { runBounded } from "./bounded-install.test.support.ts";
 
 /** Long enough for Node to start and print on a busy runner, which a stopped run's output depends on. */
-const LIMIT_MS = 3_000;
+const LIMIT_MS = 3000;
 
 /**
  * A stand-in for `pnpm add`, run by Node from a script.
@@ -43,6 +44,6 @@ test("a program that cannot be started is reported by the reason, not by an empt
 });
 
 test("the helper is named as test support, so the scans of the product leave it out", () => {
-  const supportFile = fileURLToPath(new URL("./bounded-install.test.support.ts", import.meta.url));
+  const supportFile = fileURLToPath(new URL("bounded-install.test.support.ts", import.meta.url));
   assert.deepEqual(withoutTestSupport([supportFile]), []);
 });

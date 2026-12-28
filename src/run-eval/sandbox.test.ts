@@ -1,7 +1,8 @@
 /** The eval's sandbox as decided: what the worker's environment holds, and what the throwaway clone asks of git. What git and a shell then do is in `sandbox.e2e.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { cloneAt, offlineEnvironment } from "./sandbox.ts";
 

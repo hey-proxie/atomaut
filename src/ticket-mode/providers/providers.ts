@@ -22,22 +22,22 @@
  * PURE: the caller passes the parsed host file, and nothing is read here. Each setting comes back as its RAW value and the key it was read from, so
  * the validators in `settings.ts` check it under the name the person wrote, and so a refusal names where the bad value is.
  */
-import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
-import { PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
 import type { ProviderBlock } from "../../plugins/concerns.ts";
+import { PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { blockSettings, defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
 import { quoted } from "../../plugins/rules.ts";
 import { PUBLISH_WHEN } from "../board-view/publish-when.ts";
-import { isObject, providerOf } from "./provider-naming.ts";
-import { choose, defaultNamed, found, ownOf, plain, reportOf, sourceOf, isSameList, isSameValue } from "./setting-reads.ts";
-import type { Named } from "./provider-naming.types.ts";
-import type { AliasRead, BlockReport, Found, Setting } from "./setting-reads.types.ts";
-import type { CodeHostInputs, ExposureNamingInputs, NoPublisherInputs, OwnReader, OwnSettingsInputs, Providers, PublishAliasInputs, ReadInputs, ReportsInputs, TailnetInputs, TrackerKeyInputs, UnnamedPublishInputs, UnnamedReviewerInputs } from "./providers.types.ts";
+import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { knownHostFile } from "../settings/unknown-settings.ts";
-export { choosable, concernSettingsOf, DEFAULT_PROVIDER } from "./provider-naming.ts";
+import { isObject, providerOf } from "./provider-naming.ts";
+import type { Named } from "./provider-naming.types.ts";
+import type { CodeHostInputs, ExposureNamingInputs, NoPublisherInputs, OwnReader, OwnSettingsInputs, Providers, PublishAliasInputs, ReadInputs, ReportsInputs, TailnetInputs, TrackerKeyInputs, UnnamedPublishInputs, UnnamedReviewerInputs } from "./providers.types.ts";
+import { choose, defaultNamed, found, isSameList, isSameValue,ownOf, plain, reportOf, sourceOf } from "./setting-reads.ts";
+import type { AliasRead, BlockReport, Found, Setting } from "./setting-reads.types.ts";
 export type { ProviderBlock } from "../../plugins/concerns.ts";
 export { PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
+export { choosable, concernSettingsOf, DEFAULT_PROVIDER } from "./provider-naming.ts";
 
 
 /**

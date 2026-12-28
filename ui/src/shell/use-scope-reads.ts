@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+
 import { scopeToRead } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { Client } from "../api/client.ts";
 import type { People, Ticket, TicketView } from "../api/types.ts";
 import { projectRead } from "./shell-model.ts";
-import type { FollowupReadsInputs, MarkRead, OnDemandReadsInputs, PageReader, PageTicketsCallback, ReadContext, ReadOnce, ReadOnceInputs, ReadRefs, ReadsWhen, FoundState, ProgressState, ScopeReads } from "./use-scope-reads.types.ts";
+import type { FollowupReadsInputs, FoundState, MarkRead, OnDemandReadsInputs, PageReader, PageTicketsCallback, ProgressState, ReadContext, ReadOnce, ReadOnceInputs, ReadRefs, ReadsWhen, ScopeReads } from "./use-scope-reads.types.ts";
 
 /**
  * The reads that follow the first list. The parents, the people and the projects are read after it (the instance works the parents out from the tickets it last listed) and after the first paint, so

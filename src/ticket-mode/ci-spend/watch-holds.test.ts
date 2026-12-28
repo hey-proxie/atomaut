@@ -1,15 +1,16 @@
 /**
  * HEY-122: the CI hold is for new CI only and at most one in half an hour, a run in public repositories is warned and never held, and the budget is read from the host file on every sweep. The board is `watch.test.support.ts`'s.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { ciViewOf } from "./view.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";
+import { ciViewOf } from "./view.ts";
 import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, startedAt, T0 } from "./watch.test.support.ts";
 import type { Meanwhile, Restore, Rig, TalkFlag, Tick } from "./watch.types.ts";
 

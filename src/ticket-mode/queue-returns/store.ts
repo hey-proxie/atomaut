@@ -5,6 +5,7 @@
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import type { Change, Next, QueueReturn, QueueReturns } from "./queue-returns.types.ts";
 
 /** How long an entry is kept after the board last looked at it: one of a pull request still watched is never dropped, or its head would be put back a second time. */

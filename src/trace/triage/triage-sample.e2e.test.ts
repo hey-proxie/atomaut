@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { loadLabels, main, renderPrompt } from "./triage-sample-program.ts";
 
-const SCRIPT = fileURLToPath(new URL("./triage-sample.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("triage-sample.ts", import.meta.url));
 const run = (...arguments_: string[]) => spawnSync(process.execPath, [SCRIPT, ...arguments_], { encoding: "utf8" });
 
 test("run as a program it prints the prompt and exits 0, and refuses with its usage and exit 1", async () => {

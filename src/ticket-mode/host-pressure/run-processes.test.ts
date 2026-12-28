@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostDiskBytes } from "./host-disk.ts";
 import { liveProcSeams, parseIo, parseStat, readRunProcesses, startTimeOf } from "./run-processes.ts";
@@ -107,7 +108,7 @@ test("HEY-159: a process's start time is read again by pid, and is null once it 
 test("HEY-326: the host's disk figure counts the physical disks of /proc/diskstats alone, and is null on a host that shows none", async () => {
   const stats = " 259 0 nvme0n1 5 0 200 0 5 0 1000 0\n 253 0 dm-0 5 0 200 0 5 0 1000 0\n";
   const seams = { list: async () => ["nvme0n1", "dm-0"], read: async () => stats, exists: async (path: string) => path === "/sys/block/nvme0n1/device" };
-  assert.deepEqual(await hostDiskBytes(seams), { read: 200 * 512, written: 1_000 * 512 });
+  assert.deepEqual(await hostDiskBytes(seams), { read: 200 * 512, written: 1000 * 512 });
   assert.equal(await hostDiskBytes({ ...seams, exists: async () => false }), null);
 });
 

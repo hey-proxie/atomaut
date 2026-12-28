@@ -1,8 +1,9 @@
 // @ts-check
 import { readFileSync } from "node:fs";
+
 import type { Manifest } from "./connectors.types.ts";
 
-const { agentOrg } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as Manifest;
+const { agentOrg } = JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8")) as Manifest;
 
 /**
  * Linear's MCP tools a worker may call: its reads, and a comment on its own ticket. Never a save of an issue, a state or a relation.

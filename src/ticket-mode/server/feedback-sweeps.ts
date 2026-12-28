@@ -2,9 +2,9 @@
  * The cadences of the board's timers (A11-106, A11-306) and the sweeps `serve` schedules on them: each sweep, the line its failure is said as, and the interval it runs on.
  */
 import { CLONE_INSTALL_MS } from "../clone-install/sweep.ts";
-import type { BoardSweeps, EverySchedule, FeedbackPool, FeedbackSweep, LedgerSweepsGiven, StalledReviewersGiven, TurnRun, SweepRun, Settled } from "./feedback-sweeps.types.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
 import { log } from "../pool/pool-state.ts";
+import type { BoardSweeps, EverySchedule, FeedbackPool, FeedbackSweep, LedgerSweepsGiven, Settled,StalledReviewersGiven, SweepRun, TurnRun } from "./feedback-sweeps.types.ts";
 
 /** How often the tracker is asked whether finished runs' tickets are done. A merge is not urgent news, and every read is a Linear request. */
 export const TRACKER_MS = 120_000;

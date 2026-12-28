@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import type { Release, StderrAct } from "../index.types.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import type { Release, StderrAct } from "../index.types.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

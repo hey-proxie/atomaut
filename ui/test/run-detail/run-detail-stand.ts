@@ -80,7 +80,7 @@ export const RUNS_OF: Readonly<Record<State, StateRuns>> = {
 };
 
 const STARTED = (run: RunFields): RunEvent => ({ at: run.startedAt as number, kind: "started", model: "sonnet", effort: "high", instance: "agents" });
-const FINISHED = (run: RunFields, outcome: string, reason?: string): RunEvent => ({ at: run.finishedAt as number, kind: "finished", outcome, ...(reason === undefined ? {} : { reason }) });
+const FINISHED = (run: RunFields, outcome: string, reason?: string): RunEvent => ({ at: run.finishedAt as number, kind: "finished", outcome, ...(reason !== undefined && { reason }) });
 const QUEUED_PLAN_FIRST = (run: RunFields): RunEvent => ({ at: run.queuedAt as number, kind: "queued", model: "sonnet", effort: "high", planFirst: true });
 const QUEUED = (run: RunFields): RunEvent => ({ at: run.queuedAt as number, kind: "queued", model: "sonnet", effort: "high", planFirst: false });
 
@@ -113,8 +113,8 @@ export const TERMINAL = "https://worker.example/{workspace}/{pane}";
 export function detailStand(state: State, { runs, terminal, post, queueFails }: DetailStandOptions = {}): Stand {
   return {
     connections: [PERSONAL],
-    ...(state === "loading" ? { holdInstance: true } : {}),
-    instances: { personal: { config: queueingConfig({ terminal: terminal ?? null } as never), queue: queueOf(runs ?? RUNS_OF[state].runs, runs === undefined ? runLogOf(state) : undefined), ...(post === undefined ? {} : { post }), ...(queueFails === undefined ? {} : { queueFails }) } },
+    ...((state === "loading") && { holdInstance: true }),
+    instances: { personal: { config: queueingConfig({ terminal: terminal ?? null } as never), queue: queueOf(runs ?? RUNS_OF[state].runs, runs === undefined ? runLogOf(state) : undefined), ...(post !== undefined && { post }), ...(queueFails !== undefined && { queueFails }) } },
   };
 }
 
@@ -124,7 +124,7 @@ export function detailStand(state: State, { runs, terminal, post, queueFails }: 
  * @param runLog what the board recorded of the runs, by ticket key
  */
 export function queueOf(runs: readonly RunFields[], runLog?: Readonly<Record<string, readonly RunEvent[]>>): QueueView {
-  return { entries: runs as unknown as ViewEntry[], max: 10, paused: false, pulls: { [LAB_PULL.url]: "approved at 1f6009d" }, update: { note: null, version: "v0.286.1" }, writers: [], held: null, claimWarning: null, ...(runLog === undefined ? {} : { runLog }) } as unknown as QueueView;
+  return { entries: runs as unknown as ViewEntry[], max: 10, paused: false, pulls: { [LAB_PULL.url]: "approved at 1f6009d" }, update: { note: null, version: "v0.286.1" }, writers: [], held: null, claimWarning: null, ...(runLog !== undefined && { runLog }) } as unknown as QueueView;
 }
 
 /**

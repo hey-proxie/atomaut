@@ -10,6 +10,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSeat, SESSION } from "./seat.test.support.ts";
 import { LIAISON_SEAT } from "./seat.ts";

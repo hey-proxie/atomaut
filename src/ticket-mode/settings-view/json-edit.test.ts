@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { spliceJson } from "./json-edit.ts";
 
 /** A file shaped like the real host file: prose keys between keys, two-space indent, and no final newline. */
@@ -23,7 +24,7 @@ test("a value is replaced and every byte outside it is kept: prose, key order, i
 
 test("a value written as an object or a list is laid out as its siblings are", () => {
   const next = spliceJson(HOST, [{ path: ["tickets", "deny"], value: [{ pattern: "rm -rf", reason: "no" }] }]);
-  assert.match(next, /\n    "deny": \[\n      \{\n        "pattern": "rm -rf",\n        "reason": "no"\n      \}\n    \]\n  \}/);
+  assert.match(next, /\n {4}"deny": \[\n {6}\{\n {8}"pattern": "rm -rf",\n {8}"reason": "no"\n {6}\}\n {4}\]\n {2}\}/);
   assert.equal(next.split("\n").filter((line) => line.includes("\"_note\"")).length, 1, "the prose key is still there, once");
 });
 
@@ -44,7 +45,7 @@ test("a new key is added at the end of its object, indented as its siblings are"
 test("a key under a key the file does not hold adds the rest of the path, as nested objects", () => {
   const next = spliceJson(HOST, [{ path: ["tickets", "linearKey", "path"], value: "/k/linear" }]);
   assert.deepEqual(JSON.parse(next).tickets.linearKey, { path: "/k/linear" });
-  assert.match(next, /"_after": "Also kept\.",\n    "linearKey": \{\n      "path": "\/k\/linear"\n    \}\n  \}/);
+  assert.match(next, /"_after": "Also kept\.",\n {4}"linearKey": \{\n {6}"path": "\/k\/linear"\n {4}\}\n {2}\}/);
 });
 
 test("an object written on one line takes its new member on that line", () => {

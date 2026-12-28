@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { type ServiceName,unitFor } from "../service.ts";
 import { didUpdate } from "../update.ts";
-import { toolVersionAt } from "./tool-versions.ts";
-import { currentVersionName, withUpdateLock } from "./tool-install.ts";
-import { unitFor, type ServiceName } from "../service.ts";
 import { updateFixture } from "../update/update-fixture.ts";
+import { currentVersionName, withUpdateLock } from "./tool-install.ts";
+import { toolVersionAt } from "./tool-versions.ts";
 
 /**
  * An install at v0.1.0 in version folders, with the process running from it, and v0.2.0 cut since.

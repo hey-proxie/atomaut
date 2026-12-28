@@ -9,19 +9,19 @@
  * A Region touching two lanes gets both labels, never one picked silently, and a Region touching none gets `lane:any`, a real answer and not a fallback.
  * Backfilling pre-existing rows is out of scope, so this reaches only rows filed from here on.
  */
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { fetchLabels as fetchIssueLabels } from "./row-claim-program.ts";
 import { launchGate } from "./board/board-snapshot-scope.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
-import { loadLanes } from "./ownership/lane-ownership.ts";
 import { DISTINCT_FROM_FLAG, duplicateRowCheck } from "./duplicate-row.ts";
 import type { DuplicateCheck } from "./duplicate-row.types.ts";
-import type { BoardRowDependencies } from "./row-file.types.ts";
 import { homeHostConfig, primarySettingsOf, stateEntryPath } from "./host/host-config.ts";
-import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG, bodyFromArgv, defaultRun, titleFromArgv } from "./row-file/issue-body-and-region-checks.ts";
-import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals.ts";
-import { BOARD_FLAG, PROMOTE_FLAG, boardArgvRefusal, boardExisting, chooseTracker, createIssue, ensureLabelsOn, moveTrackerStatus, promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks.ts";
 import type { HostConfig } from "./host/host-config.types.ts";
+import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { loadLanes } from "./ownership/lane-ownership.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
+import { fetchLabels as fetchIssueLabels } from "./row-claim-program.ts";
+import type { BoardRowDependencies } from "./row-file.types.ts";
+import { ALLOW_SAME_TITLE_FLAG, bodyFromArgv, defaultRun, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, titleFromArgv,TRACKER_FLAG } from "./row-file/issue-body-and-region-checks.ts";
+import { BOARD_FLAG, boardArgvRefusal, boardExisting, chooseTracker, createIssue, ensureLabelsOn, moveTrackerStatus, PROMOTE_FLAG, promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks.ts";
+import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals.ts";
 
 /**
  * The discovery guard in `cli-flags.test.ts` requires every file that reads argv to call `refuseUnknownFlags`, and this file is not exempt.
@@ -44,7 +44,7 @@ export async function main() {
 
 function refuseUnknownRowFileFlags(): void {
   refuseUnknownFlags([...KNOWN_GH_ISSUE_CREATE_FLAGS, "--session=", READY_FLAG, PROMOTE_FLAG, BOARD_FLAG, "--lane=", TRACKER_FLAG, ROADMAP_FLAG, KIND_FLAG, `${KIND_FLAG}=`, ALLOW_SAME_TITLE_FLAG, DISTINCT_FROM_FLAG],
-    { entry: new URL("./commands/row-file-cli.ts", import.meta.url).href, command: "pnpm run row-file" });
+    { entry: new URL("commands/row-file-cli.ts", import.meta.url).href, command: "pnpm run row-file" });
 }
 
 /**

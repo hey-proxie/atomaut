@@ -1,15 +1,16 @@
 /** `check_in`: the whole of a check-in in one read, each part answering although another does not. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { oneLine } from "../cap.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import { A11_232, A11_256_ASK, healthOf, MINUTE, NOW, queueOf, REAL_CASES } from "../board/board-cases.test.support.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes, Work } from "../board/fake-board.test.support.types.ts";
-import type { AsksJson, CheckInRecordJson, PaperworkHoldsJson, WaitingRoundsJson, TimedWork, TimerDone } from "./check-in-tool.types.ts";
+import { oneLine } from "../cap.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
+import type { AsksJson, CheckInRecordJson, PaperworkHoldsJson, TimedWork, TimerDone,WaitingRoundsJson } from "./check-in-tool.types.ts";
 
 const GB = 1024 ** 3;
 const SINCE = NOW - 20 * MINUTE;
@@ -360,9 +361,9 @@ const healthHolding = (loopHolds: object) => ({ ...healthOf({}), figures: { ...h
 
 test("HEY-490: the host part says how often the board thread was held and the longest, with its call and nearest frame", async () => {
   const said = async (loopHolds: object) => textOf({ ...ROUTES, "GET /api/health": healthHolding(loopHolds) });
-  assert.match(await said({ lastHour: 4, longestMs: 4_251, longestIn: "lstatSync at src/a.ts:105 < src/b.ts:142" }),
+  assert.match(await said({ lastHour: 4, longestMs: 4251, longestIn: "lstatSync at src/a.ts:105 < src/b.ts:142" }),
     /\nHost: .*(\n.*)*\nBoard thread: held over 1 s 4 times in the last hour, the longest 4\.3 s in lstatSync at src\/a\.ts:105\n/);
-  assert.match(await said({ lastHour: 1, longestMs: 1_200, longestIn: "no JavaScript frame" }), /\nBoard thread: held over 1 s 1 time in the last hour, the longest 1\.2 s in no JavaScript frame\n/);
+  assert.match(await said({ lastHour: 1, longestMs: 1200, longestIn: "no JavaScript frame" }), /\nBoard thread: held over 1 s 1 time in the last hour, the longest 1\.2 s in no JavaScript frame\n/);
   assert.match(await said({ lastHour: 0, longestMs: 0, longestIn: null }), /\nBoard thread: no hold over 1 s in the last hour\n/);
   assert.doesNotMatch(await textOf(ROUTES), /Board thread/);
 });

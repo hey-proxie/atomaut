@@ -1,9 +1,9 @@
-import { NewTicketDialog } from "../new-ticket/NewTicketDialog.tsx";
 import { manualOptionsOf } from "../new-ticket/new-ticket-model.ts";
+import { NewTicketDialog } from "../new-ticket/NewTicketDialog.tsx";
 import { useNewTicketRequest } from "../new-ticket/use-new-ticket-request.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { improveRequest } from "./readiness-model.ts";
 import type { ImproveDialogProps } from "./ImproveDialog.types.ts";
+import { improveRequest } from "./readiness-model.ts";
 
 /**
  * The New ticket dialog, filled in with the ticket a low readiness score was pressed on, its score and its reasons (A11-443). The person reads the request and sends it, or changes it first;

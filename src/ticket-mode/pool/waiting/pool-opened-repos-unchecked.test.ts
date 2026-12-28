@@ -1,11 +1,12 @@
-import { test } from "node:test";
-import type { PoolContext } from "../pool-context.types.ts";
-import { watchableOpened } from "./pool-opened-repos.ts";
-import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { OpenedPull } from "../../pull-reading/opened-record.types.ts";
-import type { LoggedBody } from "./index.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { OpenedPull } from "../../pull-reading/opened-record.types.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import type { LoggedBody } from "./index.types.ts";
+import { watchableOpened } from "./pool-opened-repos.ts";
 
 /**
  * This file never loads the reviewer's gate, so mapping a repository to a clone THROWS ("the gate is not loaded"): the case where the board cannot say which clone an address is in. It is its own file because the gate, once loaded by any

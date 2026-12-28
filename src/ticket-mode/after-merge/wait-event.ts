@@ -2,9 +2,9 @@
 /**
  * The event a postponed After-merge check waits for (HEY-469): how a verifier run names it, the words it is told in, and which checks it makes due before their `dueAt`. All PURE.
  */
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { canonicalPull, isSamePull } from "../board-view/pull-url.ts";
 import { PULL_REQUEST_URL } from "../wait-on/wait-parse.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CheckRecord, ChecksFile } from "./check-record.types.ts";
 import type { Merge } from "./installed.types.ts";
 import type { EventFacts, WaitingOnEvent, WaitsFor } from "./wait-event.types.ts";

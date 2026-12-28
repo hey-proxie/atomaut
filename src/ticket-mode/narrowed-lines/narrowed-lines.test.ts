@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { FIELD_CHARS, holdsLine, plannedNarrowings } from "./narrowed-lines.ts";
+import { addedNarrowingStop, narrowingStop } from "./narrowing-check.ts";
 import { heldNarrowings, isWritten, narrowingText, unwrittenNarrowings, withNarrowings } from "./narrowing-entry.ts";
 import { judgementsOf, judgeNarrowings, judgePrompt } from "./narrowing-judge.ts";
-import { addedNarrowingStop, narrowingStop } from "./narrowing-check.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const LINE = "Every `gh` call is logged.";
 const TICKET = `## Problem\n\nOnly prose here is no contract.\n\n## Done when\n\n* ${LINE} A second\n  sentence wraps.\n\n\`\`\`\nA fenced line.\n\`\`\`\n\n## Decisions (a person, 2026-12-01)\n\n* **Decision:** filed it\n`;

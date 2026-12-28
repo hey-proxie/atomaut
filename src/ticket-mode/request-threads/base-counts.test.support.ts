@@ -4,6 +4,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { pinGitCli } from "../../lib/git/pin-git.ts";
 import { resolveBase } from "../../lib/test-runs/pin-ratchet.ts";
 import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";

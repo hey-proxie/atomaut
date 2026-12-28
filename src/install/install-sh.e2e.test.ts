@@ -9,11 +9,12 @@
  * THE PATH IS BUILT, NOT INHERITED (A11-185). Whether npm or corepack is found is the point of several cases, so the PATH holds node, the programs
  * install.sh itself runs, and whatever stubs a case adds: never `/usr/bin`, which can hold an npm of its own.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PINNED_PNPM, INSTALL_FLAGS, ESCAPE, IS_SCRIPT_UTIL_LINUX, currentOf, dependencyRelease, fixture, install, installOnTerminal, lastLine, launch, oldNodeDirectory, shown, stub, toolsDirectory } from "./install-sh-fixture.ts";
+import { test } from "node:test";
+
+import { currentOf, dependencyRelease, ESCAPE, fixture, install, INSTALL_FLAGS, installOnTerminal, IS_SCRIPT_UTIL_LINUX, lastLine, launch, oldNodeDirectory, PINNED_PNPM, shown, stub, toolsDirectory } from "./install-sh-fixture.ts";
 
 const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 

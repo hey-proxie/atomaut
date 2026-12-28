@@ -1,11 +1,12 @@
 /** module: HEY-297 -- a run whose whole overlap is one file of pull requests in review starts beside them */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { overlapHolders, overlapHits, overlapWait } from "./overlap-hold.ts";
+import { overlapHits, overlapHolders, overlapWait } from "./overlap-hold.ts";
 import { waitNote } from "./pull-status-and-notes.ts";
-import type { ViewEntry } from "./view-types-and-filters.ts";
 import type { HoldCase } from "./small-review-overlap.types.ts";
+import type { ViewEntry } from "./view-types-and-filters.ts";
 
 const urlOf = (number: number): string => `https://github.com/hey-proxie/atomaut/pull/${number}`;
 

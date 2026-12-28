@@ -1,9 +1,10 @@
 /**
  * The suite's `node:http` and `node:https` stay off the network (`offline-request.ts`), read with a fake real `request`. The LIVE claim, that a run's own requests are refused, is in `offline-fetch.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RequestOptions } from "node:http";
+import { test } from "node:test";
+
 import { offlineRequest } from "./offline-request.ts";
 import type { AnyRequest, Request } from "./offline-request.types.ts";
 

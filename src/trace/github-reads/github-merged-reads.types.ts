@@ -1,8 +1,8 @@
 import type { ProjectDeclaration } from "../../project/project-config.types.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
+import type { TraceEvent } from "../store.ts";
 import type { budgetedGh } from "./github-budget.ts";
 import type { Gh } from "./github-events.types.ts";
-import type { TraceEvent } from "../store.ts";
 
 /** What a run may take as read of GitHub's reading of a subject: `unchanged(path)` is true when the run got a 304 for it, `forget(path)` drops its validator. */
 export type KeptValidators = { unchanged: (path: string) => boolean; forget: (path: string) => void; };

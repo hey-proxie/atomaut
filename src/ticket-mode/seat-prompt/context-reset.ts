@@ -5,10 +5,10 @@
  */
 
 import { herdrAgentName, herdrReason, ORG_SESSION } from "../../agents/herdr-agents.ts";
+import type { ContextPreparation, HerdrRun, PrepareContextOptions, SettleOptions, SettleRun, Sleeper } from "./context-reset.types.ts";
 import { CONTEXT_ACTION, keepsContext, overThreshold, recentOrderAction } from "./context-window.ts";
 import { sessionsFile } from "./handoff-queue.ts";
 import { NO_CLOCK } from "./order-clock.ts";
-import type { ContextPreparation, HerdrRun, PrepareContextOptions, SettleOptions, SettleRun, Sleeper } from "./context-reset.types.ts";
 
 /** How long to wait for a busy agent to reach a settled state before giving up on the clear. */
 export const CLEAR_TIMEOUT_MS = 30_000;
@@ -27,7 +27,7 @@ export const CLEAR_REFUSAL_EXCERPT = 80;
  * How long to let a `/clear` land before typing the order after it. A DELAY, NOT A SYNCHRONISATION PRIMITIVE: `/clear` moves neither the agent's status nor its `state_change_seq`, so there is nothing to wait for.
  * Measured on the live org, 2s and 5s both produced clean prompts where 0s did not, and five is the one with margin, at a cost of five seconds of a tick that runs every two minutes.
  */
-export const CLEAR_SETTLE_MS = 5_000;
+export const CLEAR_SETTLE_MS = 5000;
 
 /**
  * What happens to the window before an order, for every path that delivers one (`deliver` here, `clearThenPrompt` in `prompt-session.ts`): a per-row instance ({@link isPerRowInstance}) and a persistent seat ({@link isPersistentRole}) keep it and are `/compact`ed over {@link COMPACT_THRESHOLD_TOKENS}; any other standing seat reads the clock second ({@link recentOrderAction}), since a persistent seat never reaches it. Both callers go through here, because fixing one leaves the reviewer wiped by its own author.

@@ -1,7 +1,7 @@
 /**
  * The text each DORA metric prints: counts, durations, and the caveats that say a rate is a count of events and not a trend.
  */
-import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MINUTES_PER_HOUR, MINUTES_PER_DAY } from "./reading-rules.ts";
+import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MINUTES_PER_DAY,MINUTES_PER_HOUR } from "./reading-rules.ts";
 
 /** @param frequency @returns {string} */
 export function frequencyText(frequency: any): string {

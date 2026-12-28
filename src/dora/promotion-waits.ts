@@ -1,11 +1,11 @@
 /**
  * How long each version waited between `next` and `latest`, read from the promotion records in its GitHub Release notes.
  */
-import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MS_PER_MINUTE, PERCENT } from "./reading-rules.ts";
-import { median } from "./median-of.ts";
 import { isUnreadable } from "../lib/unreadable.ts";
 import type { Unreadable } from "../lib/unreadable.types.ts";
+import { median } from "./median-of.ts";
 import type { ChannelBlocks, ChannelBlocksOptions, UndefinedChannels, UnknownWait, UnreadableChannels, Wait, WaitOptions } from "./promotion-waits.types.ts";
+import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MS_PER_MINUTE, PERCENT } from "./reading-rules.ts";
 
 /**
  * The line a promotion leaves in its Release's notes: written by the code repository's `release.yml` (`promotion-record`) and read by `scripts/release-promote.mjs`, which this leaf

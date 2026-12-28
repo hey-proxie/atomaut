@@ -2,8 +2,8 @@
 import type { GuardCheckRun } from "../../contracts/code-host-rows.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { CheckRunBrief, RowsQueue } from "../../contracts/code-host-rows-queue.types.ts";
-import { mergeOperations } from "./code-host-merge.ts";
 import type { FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
+import { mergeOperations } from "./code-host-merge.ts";
 import type { FakeQueue, GhFailure } from "./code-host-queue.types.ts";
 import { isClosedUnmerged } from "./pull-closed.ts";
 

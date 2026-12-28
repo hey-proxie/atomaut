@@ -1,9 +1,9 @@
-import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import type { TicketRequest } from "./request.types.ts";
 import type { DependencyState, Entry } from "./filed.types.ts";
+import type { TicketRequest } from "./request.types.ts";
 
 /** What the dependency sweep is given: the code host, the tracker and the queue, the state file, the repositories and the board's settings, and the clock and log. */
 export type DependencySweepDependencies = Readonly<{

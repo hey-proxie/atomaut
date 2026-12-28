@@ -1,11 +1,12 @@
-import { parseLedger } from "./parse-ledger.ts";
-import { readFileSync, writeFileSync } from "node:fs";
-import { test } from "node:test";
-import { host } from "./wrapper-host-fixture.ts";
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { test } from "node:test";
+
 import { main } from "../gh-ledger-program.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { parseLedger } from "./parse-ledger.ts";
+import { host } from "./wrapper-host-fixture.ts";
 
 const ISSUE_CLOSERS = '{ repository(owner: "a11ign", name: "agent-org") { issue(number: 7) { closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } } } }';
 

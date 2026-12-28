@@ -1,18 +1,19 @@
-import type { ScratchBody, SettingsReader } from "./pr-open-ticket-ticket-reads.types.ts";
-import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KEY, BRANCH, TREE, REGION, BODY, ticket, gitFor, open } from "./pr-open-ticket-fixture.ts";
+import { afterEach, beforeEach,test } from "node:test";
+
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { type Ticket, type TicketSource } from "../ticket-source/source.ts";
-import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { readTicketContext, ticketPaperworkOf } from "./pr-open-ticket.ts";
 import { READY_FILE } from "../worker-files/worker-files.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { readTicketContext, ticketPaperworkOf } from "./pr-open-ticket.ts";
+import { BODY, BRANCH, gitFor, KEY, open,REGION, ticket, TREE } from "./pr-open-ticket-fixture.ts";
+import type { ScratchBody, SettingsReader } from "./pr-open-ticket-ticket-reads.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());

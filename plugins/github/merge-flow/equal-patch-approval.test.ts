@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { gitPatchId, readEqualPatchApproval } from "./equal-patch-approval.ts";
 import type { PatchIdOf, ReviewedCommit, StubOptions, StubReview } from "./equal-patch-approval.types.ts";
 

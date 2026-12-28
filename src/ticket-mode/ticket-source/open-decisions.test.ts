@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BEHAVIOUR_BY_PLANNER, isBehaviourOpen, doesChangeScreen, missingBehaviour, openDecisionOf, sectionsNeeded, settledDescription } from "./open-decisions.ts";
+import { test } from "node:test";
+
+import { BEHAVIOUR_BY_PLANNER, doesChangeScreen, isBehaviourOpen, missingBehaviour, openDecisionOf, sectionsNeeded, settledDescription } from "./open-decisions.ts";
 
 /** A11-125's item 4, as it was queued: a decision left open inside a numbered acceptance item. */
 const A11_125 = `## Acceptance

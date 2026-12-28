@@ -1,9 +1,9 @@
+import { idleFillText } from "../../../src/ticket-mode/board-view/idle-fill-text.ts";
 import type { InterventionsView, WeekCi } from "../api/types.ts";
 import { settingsSectionHref } from "../shell/routes.ts";
 import { PauseIcon } from "./icons.tsx";
-import { idleFillText } from "../../../src/ticket-mode/board-view/idle-fill-text.ts";
-import { poolOf, poolWords } from "./runs-model.ts";
 import type { CiWeeksNoteProps, FlakyTestsProps, HealthNumberProps, OrgChecksProps, PoolBarProps, PoolControlsProps, PoolNotesProps, PoolSlotRowProps, PoolSlotsProps, PoolTitleProps } from "./PoolBar.types.ts";
+import { poolOf, poolWords } from "./runs-model.ts";
 import { useCiWeeks } from "./use-ci-weeks.ts";
 import { useFlakes } from "./use-flakes.ts";
 import { useHealth } from "./use-health.ts";

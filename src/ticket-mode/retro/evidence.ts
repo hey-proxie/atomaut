@@ -62,21 +62,31 @@ function noteEvidence({ ticket, event, runsOf, byRepo }: EvidenceNote): void {
  */
 export function itemOf(event: RunEvent): ItemText | null {
   switch (event.kind) {
-    case "needs-you": return { source: "needs-you", text: event.reason };
-    case "auto-answered": return { source: "needs-you:answered", text: `a question the answerer settled from what is written down: ${event.answer}` };
-    case "round": return fixRoundItem(event);
-    case "verdict": return verdictItem(event);
-    case "rereview": return rereviewItem(event);
-    default: return endItemOf(event);
+    case "needs-you": { return { source: "needs-you", text: event.reason };
+    }
+    case "auto-answered": { return { source: "needs-you:answered", text: `a question the answerer settled from what is written down: ${event.answer}` };
+    }
+    case "round": { return fixRoundItem(event);
+    }
+    case "verdict": { return verdictItem(event);
+    }
+    case "rereview": { return rereviewItem(event);
+    }
+    default: { return endItemOf(event);
+    }
   }
 }
 
 function endItemOf(event: RunEvent): ItemText | null {
   switch (event.kind) {
-    case "cap": return capItem(event);
-    case "standoff": return standoffItem(event);
-    case "finished": return finishedItem(event);
-    default: return null;
+    case "cap": { return capItem(event);
+    }
+    case "standoff": { return standoffItem(event);
+    }
+    case "finished": { return finishedItem(event);
+    }
+    default: { return null;
+    }
   }
 }
 

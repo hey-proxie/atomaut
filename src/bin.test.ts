@@ -1,6 +1,7 @@
 /** HEY-123: `bin.ts` keeps the rule it applies for launchd from the program it runs. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { programEnvironment } from "./bin-program.ts";
 
 const UNDER_LAUNCHD = { ATOMAUT_REFUSED_EXIT: "0" };

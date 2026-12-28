@@ -7,7 +7,7 @@ import { overlapWait } from "../overlap-hold.ts";
 import type { OverlapWait } from "../overlap-hold.types.ts";
 import { holdsNote, reservationNote, reservedBy } from "../overlap-reserve.ts";
 import type { ViewBlocker, ViewEntry } from "../view-types-and-filters.ts";
-import { isStoppedFor, doesNeverFinish, repositoryOf, sequencedBlockers } from "../waits-on.ts";
+import { doesNeverFinish, isStoppedFor, repositoryOf, sequencedBlockers } from "../waits-on.ts";
 import { brokenAt, isWaitingToMerge } from "./blocker-facts.ts";
 import { buildableBase } from "./blocker-stacking.ts";
 import { holdReason, waitsOn } from "./status-and-holds.ts";

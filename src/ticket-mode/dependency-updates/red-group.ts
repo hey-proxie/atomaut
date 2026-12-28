@@ -4,8 +4,8 @@ import type { DependencyPull } from "../../plugins/contracts/code-host.types.ts"
 import { redGroupKey } from "./classify.ts";
 import { isDue, releaseOf } from "./context.ts";
 import type { SweepContext } from "./context.types.ts";
-import type { AskForTicket } from "./request.types.ts";
 import type { FailedCheck, GroupPull, RedGroup, RerunOfHead } from "./red-group.types.ts";
+import type { AskForTicket } from "./request.types.ts";
 import { MAX_JOBS, redGroupRequest } from "./ticket-request.ts";
 import type { FailingJob } from "./ticket-request.types.ts";
 

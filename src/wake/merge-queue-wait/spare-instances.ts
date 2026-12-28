@@ -2,6 +2,7 @@
  * Which engineer roles the roster marks spare.
  */
 import { readFileSync } from "node:fs";
+
 import { roleBriefPath } from "../../project/project-roles.ts";
 import { familyMember } from "../../pulls/arm-pr-program.ts";
 import type { SpareEntries, SpareRoster } from "./spare-instances.types.ts";

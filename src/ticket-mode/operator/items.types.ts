@@ -1,6 +1,6 @@
 import type { AttentionKind } from "../../mcp/needs-attention.ts";
+import type { Offered, OperatorItem, OperatorLedger, Routed } from "./index.types.ts";
 import type { Action } from "./items.ts";
-import type { OperatorLedger, Offered, OperatorItem, Routed } from "./index.types.ts";
 
 /** What the operator is offered besides `needs_attention`'s kinds: a ticket the board filed that is open, off the board and unqueued. */
 export type OperatorKind = AttentionKind | "filed-unqueued";

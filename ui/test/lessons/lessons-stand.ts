@@ -4,8 +4,9 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Lesson, writeLessons } from "../../../src/ticket-mode/retro/lessons-store.ts";
+
 import { lessonsRoute } from "../../../src/ticket-mode/retro/lessons-route.ts";
+import { type Lesson, writeLessons } from "../../../src/ticket-mode/retro/lessons-store.ts";
 import { HERE, standFetch } from "../fixtures.ts";
 import type { LessonsAnswerInputs, LessonsFetch, LessonsFetchOptions } from "./lessons-stand.types.ts";
 

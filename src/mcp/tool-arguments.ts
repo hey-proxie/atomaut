@@ -7,7 +7,7 @@ const TICKET_KEY = /^[A-Za-z0-9_-]+$/;
 
 /** The schema of an object tool input with `properties`, of which `required` must be given. */
 export const objectSchema = (properties: Readonly<Record<string, unknown>>, required: readonly string[] = []) =>
-  ({ type: "object", properties, ...(required.length === 0 ? {} : { required }), additionalProperties: false });
+  ({ type: "object", properties, ...(required.length > 0 && { required }), additionalProperties: false });
 
 export const DETAIL_SCHEMA = {
   type: "boolean",

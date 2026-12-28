@@ -1,19 +1,20 @@
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
+import { after, test } from "node:test";
 import { gunzipSync } from "node:zlib";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { currentStepOf } from "../board-view/plan-steps.ts";
-import { unlistedPulls } from "./board-view.ts";
 import { cutListNote, footprintOf, overlapWait } from "../board-view/overlap-hold.ts";
+import { currentStepOf } from "../board-view/plan-steps.ts";
+import { shownStatus, stackedOn, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { readoptNote } from "../board-view/readopt-note.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { shownStatus, stackedOn, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { learnsLine, ticketChangeLine } from "../board-view/ticket-change.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { hostShapedQueue, serveBoard } from "./queue-view-fixture.ts";
-import { listEntry, LIST_FIELDS, queueView, shownEntry, type QueueView } from "./queue-view.ts";
+import { unlistedPulls } from "./board-view.ts";
+import { LIST_FIELDS, listEntry, type QueueView,queueView, shownEntry } from "./queue-view.ts";
 import type { HoldsPathsEntry, PackedOptions, QueueEntryView, ReadResult } from "./queue-view.types.ts";
+import { hostShapedQueue, serveBoard } from "./queue-view-fixture.ts";
 
 /**
  * What a client sends the instance: the key and the host the instance answers to, as the page's service does, and `Accept-Encoding: gzip` unless `packed` is false.
@@ -24,7 +25,7 @@ import type { HoldsPathsEntry, PackedOptions, QueueEntryView, ReadResult } from 
  */
 function read(path: string, { packed = true }: PackedOptions = {}) {
   return new Promise<ReadResult>((done, fail) => {
-    const headers = { host: served.host, "x-ticket-token": served.key, ...(packed ? { "accept-encoding": "gzip" } : {}) };
+    const headers = { host: served.host, "x-ticket-token": served.key, ...(packed && { "accept-encoding": "gzip" }) };
     request({ socketPath: served.socket, path, headers }, (response) => {
       const chunks: Buffer[] = [];
       response.on("data", (chunk: Buffer) => { chunks.push(chunk); });

@@ -13,15 +13,16 @@
  */
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
-import { herdrRows } from "../doctor/rows/herdr-rows.ts";
+
 import { report } from "../doctor/report.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
-import { herdrInstallDirectory, installHerdr, realHerdrInstallDependencies, TOOL_HERDR_VERSION } from "./herdr-install.ts";
-import { herdrVersionOf } from "./herdr-program.ts";
+import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { herdrStep, whichOn } from "../onboard.ts";
 import { runProgram } from "../programs/plugin-install.ts";
-import type { HerdrInstall, Machine, ScratchResult, ScratchSeams, StepDependencies, StepThrow } from "./herdr-scratch.types.ts";
+import { herdrInstallDirectory, installHerdr, realHerdrInstallDependencies, TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import type { HerdrInstallDependencies } from "./herdr-install.types.ts";
+import { herdrVersionOf } from "./herdr-program.ts";
+import type { HerdrInstall, Machine, ScratchResult, ScratchSeams, StepDependencies, StepThrow } from "./herdr-scratch.types.ts";
 
 const USAGE = "usage: atomaut onboard:herdr-check <dir>  (a directory that is absent or empty)";
 

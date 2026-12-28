@@ -1,6 +1,7 @@
-import { test } from "node:test";
+import { declaredRegionFiles, fileOverlapReason, pr } from "../row-claim-file-overlap-rule/row-claim-file-overlap-fixture.ts";
+
 import assert from "node:assert/strict";
-import { fileOverlapReason, declaredRegionFiles, pr } from "../row-claim-file-overlap-rule/row-claim-file-overlap-fixture.ts";
+import { test } from "node:test";
 
 test("#462's own acceptance shape: a CONSTRUCTED overlap refuses, naming the other PR and the files", () => {
   const { reason } = fileOverlapReason(

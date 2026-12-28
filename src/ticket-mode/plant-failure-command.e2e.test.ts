@@ -1,9 +1,10 @@
 /** HEY-412: the planted unit's script, run as systemd runs it: a first run, then the restart. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { failsOnce } from "./plant-failure-command.ts";
 

@@ -1,6 +1,7 @@
 /** The pass over a real checkout with real git: it fetches, sees the checkout behind, runs the command, and records it. `mover.test.ts` holds every case. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { checkoutFixture, git, headOf, refOf } from "./checkout-fixture.ts";
 import { projectCheckoutPass } from "./mover.ts";

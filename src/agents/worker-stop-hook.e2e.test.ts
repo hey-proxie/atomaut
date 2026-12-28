@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { HOST_FILE } from "./worker-stop-hook.test.support.ts";
 
 const { main } = await import("./worker-stop-hook.ts");

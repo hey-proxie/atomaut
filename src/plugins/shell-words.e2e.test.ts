@@ -1,7 +1,8 @@
 /** THE CONTRACT of `shellWords`: a person pastes a printed command into a shell, so the stand-in splits it as bash does. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+
 import { singleQuoted } from "../lib/text/single-quoted.ts";
 import { shellWords } from "./shell-words.test.support.ts";
 

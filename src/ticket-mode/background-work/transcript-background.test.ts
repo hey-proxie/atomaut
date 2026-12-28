@@ -1,8 +1,9 @@
 /** HEY-94: the board reads a run's background work from its transcript, once per change of the file. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -54,7 +55,7 @@ function poolWith(sessions: Record<string, string>) {
   const transcripts = temporaryDirectory("transcript-background-");
   const project = join(transcripts, "-ticket-folder");
   mkdirSync(project, { recursive: true });
-  const context = { claudeSessions: new Map(Object.entries(sessions)), transcripts, now: () => 1_000 } as unknown as PoolContext;
+  const context = { claudeSessions: new Map(Object.entries(sessions)), transcripts, now: () => 1000 } as unknown as PoolContext;
   const fileOf = (session: string) => join(project, `${session}.jsonl`);
   const write = (session: string, text: string, mtime: number) => {
     writeFileSync(fileOf(session), text);

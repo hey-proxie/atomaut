@@ -13,18 +13,19 @@
  *     rehearsed;
  *   - the import of the batch helper from the gate runs nothing and makes no cycle (condition 4 of the Region).
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { claimRow, CLAIM_LABEL } from "../../row-claim-program.ts";
-import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
+
 import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { GhAnswer, GhCall, Act, SaidAloud } from "../../row-claim.types.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
+import type { Act, GhAnswer, GhCall, SaidAloud } from "../../row-claim.types.ts";
+import { CLAIM_LABEL,claimRow } from "../../row-claim-program.ts";
+import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { FailedChild, RowFakeOptions, StderrRestore } from "./row-claim-reads-together.types.ts";
 
 afterEach(() => forgetActivation());

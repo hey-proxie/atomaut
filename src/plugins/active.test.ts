@@ -1,21 +1,22 @@
-import { test } from "node:test";
-import { receivingCodeHost } from "./code-host-answers.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+
 import { attempt } from "../lib/attempt.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { activatePlugins, activeCodeHost, forgetActivation, loadActive, PluginActivationRefusal, realPluginDependencies } from "./active.ts";
+import type { AccessorCall, AskActive, ProvidersAndCatalog, RefusedConcern } from "./active.types.ts";
+import { receivingCodeHost } from "./code-host-answers.ts";
 import { NO_MESSAGING_HELPERS, NO_PUBLISHING_HELPERS } from "./code-host-slot.ts";
-import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
+import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { createFakeTracker, fakeTicket } from "./fakes/tracker.ts";
 import type { PluginModule } from "./manifest.types.ts";
 import { buildCatalog, defaultCatalog } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";
-import type { AccessorCall, AskActive, ProvidersAndCatalog, RefusedConcern } from "./active.types.ts";
 
 const ROOT = "/checkout";
 const checkout = (concerns: Readonly<Record<string, string>>): PackageFiles => {

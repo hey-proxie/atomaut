@@ -3,11 +3,12 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import type { HistoryCommits } from "./index.types.ts";
 import { buildHistory, installAt } from "./tool-copy-history.test.support.ts";
 import type { UnrelatedFolders } from "./tool-copy-real.test.support.types.ts";
-import type { HistoryCommits } from "./index.types.ts";
 
 export const real = copiedRepository("tool-copy-contract-", (root) => {
   const { tool } = installAt(join(root, "tool"), "v0.304.1");

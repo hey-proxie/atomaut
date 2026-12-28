@@ -1,8 +1,9 @@
 /** HEY-533: how many copies may run by what they use, and a whole made-up trial on a clock the test moves */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { coresFor, coverOf, lowLooksAfter, mayRunOf, mostCopies } from "./more-copies.ts";
+
 import { LEASE, madeUpTrial } from "./more-copies.test.support.ts";
+import { coresFor, coverOf, lowLooksAfter, mayRunOf, mostCopies } from "./more-copies.ts";
 
 const MB = 1024 ** 2;
 const GB = 1024 * MB;

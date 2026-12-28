@@ -5,6 +5,7 @@
  * WHEN IN DOUBT A COMMAND IS UNKNOWN, and is given what any other is: a shell, a script, a package script and a wrapper option that is not read here.
  */
 import { basename } from "node:path";
+
 import type { KnownCommand, Wrapper, WrapperOptions } from "./one-process.types.ts";
 
 const TIMEOUT_OPTIONS: WrapperOptions = { flags: ["--foreground", "--preserve-status", "-v"], valued: ["-s", "-k"], attached: /^--(?:signal|kill-after)=/ };

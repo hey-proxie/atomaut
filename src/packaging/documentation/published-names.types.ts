@@ -1,6 +1,6 @@
+import type { CodeRepository, HomeProject, HomeWhere, ProjectDeclaration, Tracker } from "../../project/project-config.ts";
 import type { OrgSidePullRequest, OrgSideVerdict, ShadowAcceptance } from "../../specs/acceptance-commands.ts";
 import type { AcceptanceSource } from "../../specs/acceptance-file.ts";
-import type { CodeRepository, HomeProject, HomeWhere, ProjectDeclaration, Tracker } from "../../project/project-config.ts";
 
 /** Every type that moved to a types file and that a published entry point still has to give, each imported from that entry point. */
 export type PublishedTypes = {

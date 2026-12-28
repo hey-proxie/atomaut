@@ -1,8 +1,9 @@
 /** HEY-37: the doctor's "host-check history" row, over the last 7 days of readings. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hostHistoryRows } from "./doctor-host-history.ts";
+import { test } from "node:test";
+
 import type { HistoryEntry, Reading } from "../host/host-check-history.types.ts";
+import { hostHistoryRows } from "./doctor-host-history.ts";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;

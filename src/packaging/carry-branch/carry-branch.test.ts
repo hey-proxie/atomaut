@@ -11,16 +11,18 @@
  * The tree-wide guard population is declared here, never inferred from source text.
  * `carryBranch` writes the host's worktree-removal log, so that log is pointed at a scratch directory before any test runs.
  */
-import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, realpathSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { carryBranch, branchCheckedOutLocally } from "../../worktree/carry-branch.ts";
+import { afterEach,beforeEach, test } from "node:test";
+
 import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";
-import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import { branchCheckedOutLocally,carryBranch } from "../../worktree/carry-branch.ts";
+import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import type { CarriedDiffstat, CarryRefusal, CommitSpec, GitCall, GitOptions, RemovalLineWithDisk, StampCall } from "./carry-branch.types.ts";
 
 process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("carry-removal-log-"), "worktree-removals");

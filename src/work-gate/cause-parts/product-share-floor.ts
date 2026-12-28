@@ -2,8 +2,8 @@
  * The product share of engineer starts (#3820, #3929, #4399): the floor the offer holds the engineer pool to, the starts memory it is read from, and the line the gate
  * prints when the shelf is empty. `rows-offer.ts` orders the rows and re-exports these names.
  */
-import { regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
 import { toolRepositoryIn } from "../../project/project-config.ts";
+import { regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
 import type { ProductDeclaration, RegionPaths, RowKind } from "./product-share-floor.types.ts";
 
 /**

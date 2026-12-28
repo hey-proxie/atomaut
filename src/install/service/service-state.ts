@@ -1,15 +1,16 @@
 // @ts-check
 /** Whether each service is registered and runs, its old-named units, and whether automatic updates are off. */
 import { join } from "node:path";
+
+import { updatesOffPath } from "../update/update-safety.ts";
+import type { DisabledProbe, ScheduleNames, ServiceDependencies, ServiceState, Unit } from "./index.types.ts";
 import { IO_NOT_DELEGATED } from "./service-memory.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
+import type { AsyncRun, OldUnitNames, StateProbe } from "./service-state.types.ts";
+import { SERVICE_NAMES, type ServiceName,UPDATER } from "./service-types.ts";
 import { unitEnvironment } from "./unit-environment.ts";
 import type { UnitEnvironment } from "./unit-environment.types.ts";
-import { updatesOffPath } from "../update/update-safety.ts";
 import { launchdTarget, systemdUserDirectory, unitFor } from "./unit-files.ts";
-import { SERVICE_NAMES, UPDATER, type ServiceName } from "./service-types.ts";
-import type { DisabledProbe, ScheduleNames, ServiceDependencies, ServiceState, Unit } from "./index.types.ts";
-import type { AsyncRun, OldUnitNames, StateProbe } from "./service-state.types.ts";
 
 /**
  * Whether automatic updates are off on purpose: nothing runs them, and they are marked so or registered with a timer that a person disabled. A disabled timer beside an old-named unit is an unfinished rename, not a choice.

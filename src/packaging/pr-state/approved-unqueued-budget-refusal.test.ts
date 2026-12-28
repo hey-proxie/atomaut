@@ -2,14 +2,15 @@
  * The `unread` stamp keeps a refused day from ending a streak: without it, 10-10 and 10-11 would be two days and an incident would file.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { after, afterEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../../failures/failure-ledger.ts";
-import { APPROVED_UNQUEUED_KIND, READING_ROW, type MergedPr, type OpenPr, type ReviewRead, postApprovedUnqueued } from "../../pulls/approved-unqueued-program.ts";
-import { forgetActivation, seeded as seededIn, type Seed } from "../../plugins/fakes/pulls/approved-unqueued-world.test.support.ts";
+import { forgetActivation, type Seed,seeded as seededIn } from "../../plugins/fakes/pulls/approved-unqueued-world.test.support.ts";
+import { APPROVED_UNQUEUED_KIND, type MergedPr, type OpenPr, postApprovedUnqueued,READING_ROW, type ReviewRead } from "../../pulls/approved-unqueued-program.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-11T12:00:00Z");

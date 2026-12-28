@@ -2,12 +2,14 @@
  * a11ign/a11ign#3849: the timer's families and report, the shipped service's directives, `host:install`'s copy of the tmpfiles rule, and the
  * user tmpfiles rule read from the shipped file.
  */
-import { test } from "node:test";
+import { formatDryRunReport, fresh, installTmpfiles, leftover, noPause, run, toolForm } from "./janitor-fixture.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fresh, noPause, run, leftover, formatDryRunReport, installTmpfiles, toolForm } from "./janitor-fixture.ts";
-import { shipped, directives } from "./timer-and-rules.test.support.ts";
+import { test } from "node:test";
+
+import { directives,shipped } from "./timer-and-rules.test.support.ts";
 
 test("A11-348: the report tallies thousands of young aged entries by reason instead of printing each", () => {
   const root = fresh("aged-tally");

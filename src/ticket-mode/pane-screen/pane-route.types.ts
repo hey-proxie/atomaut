@@ -1,8 +1,7 @@
-import type { PaneTail } from "./pool-pane-read.types.ts";
-import type { LeakPattern } from "./pane-redact.types.ts";
-
 import { type Phase } from "../queue/queue-entries-and-outcomes.ts";
+import type { LeakPattern } from "./pane-redact.types.ts";
 import type { Redaction } from "./pane-redact.types.ts";
+import type { PaneTail } from "./pool-pane-read.types.ts";
 import type { PanePrompt } from "./safety-prompt.types.ts";
 
 /** The seams of the pane route: the clock and the pool's pane read. */

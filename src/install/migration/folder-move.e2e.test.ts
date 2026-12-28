@@ -1,11 +1,12 @@
 /**
  * HEY-280: a folder move under a live git worktree, with real git.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { migrateStateDirectories } from "./state-directory-migration.ts";

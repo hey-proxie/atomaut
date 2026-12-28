@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+
 import { realLocation } from "../lib/git/real-location.ts";
 import type { Commit, Head, Identity, State } from "./claim-git-memory-state.test.support.types.ts";
 

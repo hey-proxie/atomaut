@@ -1,18 +1,18 @@
 // @ts-check
-import { earlierPullsOf } from "../board-view/plan-steps.ts";
-import type { OpenedPull } from "../brief-text/brief-ticket-text.types.ts";
-import { readFeedbackOf } from "./read-feedback.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
-import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import type { Entry, PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
-import type { Keywords } from "../ticket-source/source.ts";
-import { declarationOf, referencesIn } from "../ticket-source/ticket-references.ts";
-import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
+import { earlierPullsOf } from "../board-view/plan-steps.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import type { OpenedPull } from "../brief-text/brief-ticket-text.types.ts";
+import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import type { Entry, PullRequest } from "../queue/queue-entries-and-outcomes.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import type { Keywords } from "../ticket-source/source.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { declarationOf, referencesIn } from "../ticket-source/ticket-references.ts";
 import type { Candidate } from "./opened-pulls.types.ts";
+import { readFeedbackOf } from "./read-feedback.ts";
 
 /**
  * Whether `body` has a `Closes` or `Refs` line that names `key`: the pull request is the ticket's, not a mention of it. PURE.

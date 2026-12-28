@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue } from "./queue-entries-and-outcomes.ts";

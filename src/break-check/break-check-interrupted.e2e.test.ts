@@ -1,6 +1,7 @@
 /** HEY-439: a Ctrl-C during a fault held in a scope leaves no scope listed */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { appears, EMPTY, ENDLESS, failedScopesOf, repository, startedBreakCheck } from "./break-check.e2e.test.support.ts";
 import { scopeProperties } from "./limited-run.ts";

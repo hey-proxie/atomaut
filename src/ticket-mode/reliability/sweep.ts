@@ -1,26 +1,27 @@
 // @ts-check
-import { boardGuard } from "../missing-tickets/board.ts";
-import { forgetMissing, GONE, postOnTicket } from "../missing-tickets/post.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { withinTime } from "../../install/time-limit.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { toolPinOf } from "../pool-prepare/pool-pin.ts";
-import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { dismiss, enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { factOf, isUnreadable } from "../../lib/unreadable.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { heldBySweep, isInstalled, mergesIn } from "../after-merge/installed.ts";
 import type { Merge } from "../after-merge/installed.types.ts";
+import { boardGuard } from "../missing-tickets/board.ts";
+import { forgetMissing, GONE, postOnTicket } from "../missing-tickets/post.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { toolPinOf } from "../pool-prepare/pool-pin.ts";
+import { dismiss, enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { BACKFILLED, figureOfDescription, readFigure, RELIABILITY_LABEL } from "./figures.ts";
-import { reopenComment, readingsOf } from "./text.ts";
 import { changeWatches, loadWatches, reliabilityWatchesPath } from "./store.ts";
-import { advance, newWatch, doesOweReopen, reopened, reopenStepDone } from "./watch.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { Facts, Watch } from "./watch.types.ts";
-import type { DoStepJob, ParsedPackage, Step, SweepRead } from "./sweep.types.ts";
 import type { WatchesFile } from "./store.types.ts";
-import { factOf, isUnreadable } from "../../lib/unreadable.ts";
+import type { DoStepJob, ParsedPackage, Step, SweepRead } from "./sweep.types.ts";
+import { readingsOf,reopenComment } from "./text.ts";
+import { advance, doesOweReopen, newWatch, reopened, reopenStepDone } from "./watch.ts";
+import type { Facts, Watch } from "./watch.types.ts";
 
 /** The state a reopened ticket is put in when the board's settings name no working state: the one a team starts its work in. */
 const REOPEN_STATE = "Todo";
@@ -355,5 +356,5 @@ function withTicketsFigure(watch: Watch | undefined, ticket: Ticket): Watch {
   if (watch === undefined) return newWatch({ key: ticket.key, title: ticket.title, url: ticket.url, origin: "ticket" }, spec, why);
   if (watch.origin === "backfill" || watch.state === "held") return watch;
   const rest = withoutKeys(watch, "why");
-  return { ...rest, title: ticket.title, spec, ...(why === undefined ? {} : { why }) };
+  return { ...rest, title: ticket.title, spec, ...(why !== undefined && { why }) };
 }

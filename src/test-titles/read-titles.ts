@@ -3,7 +3,9 @@
  * A test is a call of a name of `TITLE_CALLS`, of an import alias of `test` or `it`, or of a wrapper: a function that titles a test with its first parameter, declared in the file or imported by name from a relative path. `describe` is only a container: the whole file is walked, and its own title is not counted.
  */
 import { posix } from "node:path";
+
 import ts from "typescript";
+
 import type { Import, Names, Title } from "./read-titles.types.ts";
 
 /** The names whose call registers a test. */

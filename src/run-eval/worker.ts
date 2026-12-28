@@ -1,13 +1,13 @@
 // @ts-check
-import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
-import { firstPrompt, briefText, protectedPaths, workerFlags, workerSettings } from "../ticket-mode/worker-files/worker-files.ts";
+import { attempt } from "../lib/attempt.ts";
 import { briefLessons } from "../ticket-mode/retro/lessons-brief.ts";
 import type { RepositoryLessons } from "../ticket-mode/retro/lessons-brief.types.ts";
 import { reposWithLessons } from "../ticket-mode/retro/lessons-store.ts";
+import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
+import { briefText, firstPrompt, protectedPaths, workerFlags, workerSettings } from "../ticket-mode/worker-files/worker-files.ts";
 import type { Tokens } from "../trace/pricing/tokens.ts";
 import { tokensOf } from "../trace/pricing/tokens.ts";
 import { STAND_INS } from "./sandbox.ts";
-import { attempt } from "../lib/attempt.ts";
 import type { EvalBriefOptions, EvalSettingsOptions, HostLessonsOptions, ResultUsage, WorkerArgumentsOptions } from "./worker.types.ts";
 
 /**
@@ -50,8 +50,8 @@ export function evalBrief({ ticket, attachments, parent, place, host, repo, now 
   return briefText({
     ticket, folder: place.folder, ticketDir: place.ticketDir, attachments, parent: parent ?? undefined, clones: place.clones, repo,
     worktreeCommand: `${place.standIns}/${STAND_INS.worktree}`, prOpenCommand: `${place.standIns}/${STAND_INS.prOpen}`,
-    ...(host.localReview ? { localReviewCommand: `${place.standIns}/${STAND_INS.reviewLocal}` } : {}),
-    ...(host.notes === undefined ? {} : { notes: host.notes }), connectors: [], drafts: host.drafts, designTools: false, capture: false, prReview: host.prReview ?? undefined, keywords: host.keywords,
+    ...(host.localReview && { localReviewCommand: `${place.standIns}/${STAND_INS.reviewLocal}` }),
+    ...(host.notes !== undefined && { notes: host.notes }), connectors: [], drafts: host.drafts, designTools: false, capture: false, prReview: host.prReview ?? undefined, keywords: host.keywords,
     read: ticketReadOf(ticket, now), lessons: host.lessons.filter((found) => found.repo === repo),
   });
 }

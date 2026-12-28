@@ -2,6 +2,7 @@
  * This module is pure apart from the one file it is handed and the view it is injected with. The clock is an argument, never read here.
  */
 import { readFileSync } from "node:fs";
+
 import { attempt } from "../lib/attempt.ts";
 import type { FileRead, PrEntry, PrListRead, PrListRequest, UnreadableFile } from "./pr-list-memory.types.ts";
 export type { PrEntry, PrListRead } from "./pr-list-memory.types.ts";

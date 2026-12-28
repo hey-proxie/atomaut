@@ -11,6 +11,7 @@
  * SELF-CONTAINED ON PURPOSE. The CI job runs `release-age-cli.ts` after installing `yaml` alone, so this file imports `yaml` and nothing of this repository.
  */
 import { parse } from "yaml";
+
 import type { Answer, CauseCode, CheckReleaseAgeArguments, Clock, CodedError, Dated, ErrorCode, Excluded, Forget, JsonFetch, KeptPackument, LockEntry, LockfileShape, PackumentReader, PackumentTimes, PublishedAt, Unreadable, Verdict } from "./release-age.types.ts";
 
 /** pnpm 11+'s built-in `minimumReleaseAge`, in minutes. The hosts apply it, and this repository overrides it only through `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. */

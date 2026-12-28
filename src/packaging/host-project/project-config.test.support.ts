@@ -2,8 +2,9 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { PROJECT_DECLARATION_PATH } from "../../project/project-config.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { PROJECT_DECLARATION_PATH } from "../../project/project-config.ts";
 import type { CarrierCandidate, FixtureRun } from "./project-config.types.ts";
 
 export const A11IGN_LITERAL = "a11ign/a11ign";

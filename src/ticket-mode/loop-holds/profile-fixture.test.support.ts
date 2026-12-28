@@ -21,7 +21,7 @@ const FUNCTIONS: Record<string, readonly [string, string, number]> = {
   ledger: ["timed", new URL("../instance-health/blocking-ledger.ts", import.meta.url).href, 87],
   seam: ["run", new URL("../../plugins/real-seams.ts", import.meta.url).href, 9],
   execFileSync: ["execFileSync", "node:child_process", 1],
-  tick: ["tick", new URL("./watcher.ts", import.meta.url).href, 0],
+  tick: ["tick", new URL("watcher.ts", import.meta.url).href, 0],
 };
 /** What calls a made function when a stack does not say. */
 const CALLERS: Record<string, readonly string[]> = { found: ["gather"] };
@@ -33,7 +33,7 @@ const CALLERS: Record<string, readonly string[]> = { found: ["gather"] };
 export function profileOf(samples: readonly MadeSample[]): CpuProfile {
   const tree = new MadeTree();
   const ids = samples.map(([stack]) => tree.nodeOf(pathOf(stack)));
-  const timeDeltas = samples.map(([, ms]) => ms * 1_000);
+  const timeDeltas = samples.map(([, ms]) => ms * 1000);
   return { nodes: tree.nodes, samples: ids, timeDeltas, startTime: 0, endTime: timeDeltas.reduce((sum, each) => sum + each, 0) };
 }
 

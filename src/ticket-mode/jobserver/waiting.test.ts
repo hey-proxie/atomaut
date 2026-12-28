@@ -1,12 +1,13 @@
 /** HEY-525: an ask that waits for memory is told who holds what it does not use */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB } from "../host-pressure/samples.test.support.ts";
 import type { Lease, WaitingAsk } from "./index.types.ts";
 import { unusedBookings } from "./memory-return.ts";
 import { waitingLine } from "./waiting.ts";
 
-const leaseOf = (name: string, booked: number, peak?: number): Lease => ({ id: name, unit: null, name, jobs: 1, memoryBytes: booked * GB, pid: 1, at: 0, baselineBytes: 0, ...(peak === undefined ? {} : { peakBytes: peak * GB }) });
+const leaseOf = (name: string, booked: number, peak?: number): Lease => ({ id: name, unit: null, name, jobs: 1, memoryBytes: booked * GB, pid: 1, at: 0, baselineBytes: 0, ...(peak !== undefined && { peakBytes: peak * GB }) });
 
 const WAITING: WaitingAsk = { name: "reading", unit: "agent-org-run-A11_1052", jobs: 1, since: 0, waitedMs: 60_000, reason: "waits for memory: needs about 1.0 GB, 0.1 GB free" };
 

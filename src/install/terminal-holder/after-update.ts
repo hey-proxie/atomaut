@@ -7,8 +7,8 @@
  * What it says goes to `warn` and is never returned: a returned line restarts the tool's services, and a port another program holds would do that at every update.
  * @module
  */
-import { restartFreedTerminal, ServiceRefusal, unitFor, type ServiceDependencies, type Unit } from "../service.ts";
 import { attempt } from "../../lib/attempt.ts";
+import { restartFreedTerminal, type ServiceDependencies, ServiceRefusal, type Unit,unitFor } from "../service.ts";
 import type { WarnLine } from "../service/index.types.ts";
 
 /**

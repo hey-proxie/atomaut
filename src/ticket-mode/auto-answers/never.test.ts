@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { barredQuestion, barredText } from "./never.ts";
 
 const AGAINST = { ticket: "Fix the toast.", sources: [] };

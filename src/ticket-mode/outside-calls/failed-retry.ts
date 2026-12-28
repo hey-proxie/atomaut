@@ -81,7 +81,7 @@ function queuedOrRefused(queue: Queue, request: Parameters<typeof queueWriter>[1
 /** The request that retries the writer run `run`, which failed with `failure`: the same request, model and placement, under the id `<id>-retry`, naming what it retries. PURE. */
 function retryRequestOf(run: WriterRun, failure: string): Parameters<typeof queueWriter>[1] {
   const { id, request, mode, placement, form, model, effort, team, ticket, startedFrom, boardRecords, queueAfter } = run;
-  const copied = { ...(team === undefined ? {} : { team }), ...(ticket === undefined ? {} : { ticket }), ...(startedFrom === undefined ? {} : { startedFrom }), ...(boardRecords === undefined ? {} : { boardRecords }), ...(queueAfter === undefined ? {} : { queueAfter }) };
+  const copied = { ...(team !== undefined && { team }), ...(ticket !== undefined && { ticket }), ...(startedFrom !== undefined && { startedFrom }), ...(boardRecords !== undefined && { boardRecords }), ...(queueAfter !== undefined && { queueAfter }) };
   return { id: retryIdOf(id), request, mode, placement, form, model, effort, ...copied, retryOf: { id, failure } };
 }
 
@@ -100,5 +100,5 @@ export function retryPublish(queue: Queue, now: number): Queue {
   const { publish } = queue;
   if (publish?.failure === undefined) return queue;
   const { id, keys, prs, checks, failure } = publish;
-  return { ...queue, publish: { id, keys, prs, ...(checks === undefined ? {} : { checks }), phase: "queued", queuedAt: now, retried: { failure, at: now } } };
+  return { ...queue, publish: { id, keys, prs, ...(checks !== undefined && { checks }), phase: "queued", queuedAt: now, retried: { failure, at: now } } };
 }

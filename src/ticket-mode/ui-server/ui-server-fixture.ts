@@ -1,24 +1,25 @@
-import { createServer } from "node:http";
-import type { IncomingMessage } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
 import { createConnections } from "../remote-access/connections.ts";
-import { createRemotes } from "../remote-access/remote.ts";
+import type { Connection } from "../remote-access/connections.types.ts";
 import { createLastKnown, lastKnownDirectory } from "../remote-access/last-known.ts";
+import { createRemotes } from "../remote-access/remote.ts";
+import type { Runner } from "../remote-access/remote.types.ts";
 import { httpForward } from "../remote-access/remote-proxy.ts";
+import type { Forward } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createUi } from "../ui-server.ts";
-import type { Connection } from "../remote-access/connections.types.ts";
-import type { Runner } from "../remote-access/remote.types.ts";
-import type { Forward } from "../remote-access/remote-proxy.types.ts";
-import type { AddressInfo } from "node:net";
 import type { PairCode } from "./index.types.ts";
 import type { FixtureHandlerFactory, ForwardedCall, ForwarderOptions, InstanceOptions, LocalInstance, SshRunnerOptions, SshRunOptions, UiOptions } from "./ui-server-fixture.types.ts";
 
@@ -82,7 +83,7 @@ export async function ui(list: readonly Connection[], { refusal, sshFails = fals
   const connections = connectionsOf(list, local, ssh.runner);
   const forward = forwarderFor({ lookupFails, remembering, forwarded });
   const sessions = browserSessions(browserSessionsPath(local.stateDir), () => 7);
-  const served = await listen((port) => createUi({ port, key: local.key, sessions, read: { connections: list, refusal: refusal ?? null, migrated: null }, connections, forward, uiBuilds, noBuild, ...(healBuild === undefined ? {} : { healBuild }), ...(remembering === undefined ? {} : { lastKnown: createLastKnown(lastKnownDirectory(remembering.stateDir)) }) }).handle);
+  const served = await listen((port) => createUi({ port, key: local.key, sessions, read: { connections: list, refusal: refusal ?? null, migrated: null }, connections, forward, uiBuilds, noBuild, ...(healBuild !== undefined && { healBuild }), ...(remembering !== undefined && { lastKnown: createLastKnown(lastKnownDirectory(remembering.stateDir)) }) }).handle);
   const close = async () => { await served.close(); await local.close(); };
   return { ...served, local, ssh, forwarded, close, [Symbol.asyncDispose]: close };
 }
@@ -150,7 +151,7 @@ function sshRunner({ fails = false }: SshRunnerOptions = {}) {
   const runner: Runner = {
     run: sshRun({ fails, ran }),
     start: (argv) => { ran.push(argv); return { exited: new Promise(() => {}), stop: () => {} }; },
-    freePort: async () => 50001,
+    freePort: async () => 50_001,
     privateSocket: () => ({ path: "/private/board.sock", remove: () => {} }),
     listening: async () => true,
   };

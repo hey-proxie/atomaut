@@ -5,9 +5,9 @@
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { ghRun, trackerRepository, codeRepository, pullPages, listUntilShort, rowName } from "./tracker-walk.ts";
-import type { LabelledIssue } from "./index.types.ts";
 import type { BranchAgesRead, ClaimActivity, DeadClaimFacts, MinuteOf, StaleClaim } from "./dead-claims.types.ts";
+import type { LabelledIssue } from "./index.types.ts";
+import { codeRepository, ghRun, listUntilShort, pullPages, rowName,trackerRepository } from "./tracker-walk.ts";
 
 /**
  * The line names the criterion it applied, so a reader can tell a changed rule from a changed row. It is pure, so the string can be tested without spawning `gh`.
@@ -82,7 +82,7 @@ function minutesOfEach(numbers: number[], minuteOf: MinuteOf): Map<number, numbe
 function claimMinuteOf(number: number): number | null {
   try {
     const at = hostRows().newestLabeledAtOf({ repo: trackerRepository(), number, label: CLAIM_LABEL, run: ghRun() });
-    return at ? Math.floor((Date.now() - Date.parse(at)) / 60000) : null;
+    return at ? Math.floor((Date.now() - Date.parse(at)) / 60_000) : null;
   } catch {
     return null;
   }
@@ -95,7 +95,7 @@ function claimMinuteOf(number: number): number | null {
 function commentMinuteOf(number: number): number | null {
   try {
     const at = hostRows().newestCommentAtOf({ repo: trackerRepository(), number, run: ghRun() });
-    return at ? Math.floor((Date.now() - Date.parse(at)) / 60000) : null;
+    return at ? Math.floor((Date.now() - Date.parse(at)) / 60_000) : null;
   } catch {
     return null;
   }

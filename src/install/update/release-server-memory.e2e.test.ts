@@ -1,16 +1,17 @@
 /**
  * THE CONTRACT of the release downloads' stand-in: one list of cases, run against the real `curl`, `tar` and static server and against `release-server-memory.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import type { ProgramFailure } from "./index.types.ts";
-import type { DownloadWorld } from "./release-server-memory.types.ts";
 import { memoryExec, publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
+import type { DownloadWorld } from "./release-server-memory.types.ts";
 
 const worlds: [string, DownloadWorld][] = [
   ["real", { exec: execFileSync, publish: publishUiAsset, serve: startReleaseServer }],

@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { endedPage, isEnded, sameTerminal } from "../ui-server.ts";
-import { pairedCookie, ui, WORK, type Served } from "./ui-server-fixture.ts";
 import type { CallCount } from "./index.types.ts";
+import { pairedCookie, type Served,ui, WORK } from "./ui-server-fixture.ts";
 
 const PLAIN = "http://127.0.0.1:7318/?ws=w1";
 

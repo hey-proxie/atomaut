@@ -11,17 +11,18 @@
  */
 import { existsSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { OutcomeKind } from "../ticket-source/outcome.ts";
-import { markOutcomeStale } from "./pool-outcome.ts";
+
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { isPlanning, isSameRun, log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { isPlanning, log, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-state.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import type { ParkedUnlessSentBack, RefusedOutcome, SendBack, HeldWork } from "./pool-outcome-send-back.types.ts";
 import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
+import type { OutcomeKind } from "../ticket-source/outcome.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import { markOutcomeStale } from "./pool-outcome.ts";
+import type { HeldWork,ParkedUnlessSentBack, RefusedOutcome, SendBack } from "./pool-outcome-send-back.types.ts";
 
 /** The file in a run's folder that says the board has sent a refused outcome back to the run's worker: the refusal's words and when. */
 export const OUTCOME_SENT_BACK_FILE = "outcome-sent-back.json";

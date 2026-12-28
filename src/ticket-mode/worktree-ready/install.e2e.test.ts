@@ -1,11 +1,12 @@
 /**
  * A new worktree's dependencies, installed by the real pnpm (HEY-298). The one dependency is a folder of the fixture, so nothing reaches a registry.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
@@ -121,7 +122,7 @@ test("a signal that ends the command ends the pnpm it started", { timeout: PNPM_
   const pidFile = join(directory, "pid");
   write(directory, {
     "pnpm.cjs": `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,
-    "run.mjs": `import { runPnpm } from ${JSON.stringify(new URL("./install.ts", import.meta.url).href)};\nawait runPnpm([], ${JSON.stringify(directory)}, 30000);\n`,
+    "run.mjs": `import { runPnpm } from ${JSON.stringify(new URL("install.ts", import.meta.url).href)};\nawait runPnpm([], ${JSON.stringify(directory)}, 30000);\n`,
   });
   const command = spawn(process.execPath, [join(directory, "run.mjs")], { env: { ...process.env, npm_execpath: join(directory, "pnpm.cjs") }, stdio: "ignore" });
   await until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8") !== "");

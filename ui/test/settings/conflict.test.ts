@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { previewEdit, saveEdit, SettingsEditRefusal } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { CONFLICT_SENTENCE, isConflict } from "../../src/settings/settings-model.ts";
 

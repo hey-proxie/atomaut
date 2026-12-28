@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const { default: suite } = await import(pathToFileURL(join(process.env.SLOW_CORE_ROOT!, "scripts", "rstest", "rstest.config.ts")).href);
-const lateEnd = process.env.SLOW_CORE_LATE_END === "1" ? [fileURLToPath(new URL("./late-end-setup.ts", import.meta.url))] : [];
+const lateEnd = process.env.SLOW_CORE_LATE_END === "1" ? [fileURLToPath(new URL("late-end-setup.ts", import.meta.url))] : [];
 
 const TEST_LIMIT_MS = 60_000;
 

@@ -1,11 +1,12 @@
 /** HEY-541: a lease whose command named no cores gives back those it does not use, and grows again when it gets busy */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+
 import type { ScopeSample } from "../host-pressure/sample.types.ts";
-import type { Desk } from "./desk.ts";
+import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
+import type { Desk } from "./desk.ts";
 import type { BeforeLook, MovedWorld, StartedIdle, Step, Stepping } from "./idle-cores.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
 

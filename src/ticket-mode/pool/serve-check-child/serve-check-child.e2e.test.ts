@@ -7,6 +7,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { defaultServiceDependencies, unitFor } from "../../../install/service.ts";
 import { runNode } from "../../../lib/stand-ins/canary-run-fixture.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";

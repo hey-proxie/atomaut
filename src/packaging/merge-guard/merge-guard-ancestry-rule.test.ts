@@ -4,8 +4,9 @@
  * was committed while the branch still does not CONTAIN that commit, which is what ordinary concurrent
  * merging produces. `null` must never fall through to "contains it" -- that IS the false pass #182 fixed.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ancestryReason } from "../../merge-guard/ancestry-rule.ts";
 
 test("behindBy: 0 raises no reason -- the common, up-to-date case", () => {

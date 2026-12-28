@@ -1,15 +1,16 @@
 /** HEY-306: a wide ask is served though small ones keep coming: it may start on fewer jobs, and the cores that come free are kept for it */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { connectJobserver } from "./client.ts";
-import type { ShareAsk } from "./index.types.ts";
 import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
-import type { Asked, LeastOption, Small, WaitedAndJobs } from "./reservation.types.ts";
-import type { Desk } from "./desk.ts";
 import type { World } from "./desk.test.support.types.ts";
+import type { Desk } from "./desk.ts";
+import type { ShareAsk } from "./index.types.ts";
 import type { Lease } from "./index.types.ts";
 import { capacityOf, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS } from "./reservation.ts";
+import type { Asked, LeastOption, Small, WaitedAndJobs } from "./reservation.types.ts";
 import { serveJobserver } from "./socket.ts";
 
 

@@ -2,15 +2,16 @@
 /**
  * Nothing may import or name the update-branch sweep, which is deleted: the merge queue builds every PR on `main` itself, so a job that pushed `main` into armed PRs only manufactured heads.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 
 const ATOMAUT_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const SCRIPT_NAME = "update-branch-sweep";

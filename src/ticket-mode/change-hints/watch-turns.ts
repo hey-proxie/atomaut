@@ -1,6 +1,6 @@
 import { onceEnded, startAfter } from "../../lib/running-work.ts";
-import type { TurnPass } from "./watch-turns.types.ts";
 import { underWay } from "../pool/work-under-way.ts";
+import type { TurnPass } from "./watch-turns.types.ts";
 // @ts-check
 /**
  * The order of a board's feedback watches, full and of one repository (HEY-287): one at a time. One asked for during another runs after it, because the one under way may already have read the old state.

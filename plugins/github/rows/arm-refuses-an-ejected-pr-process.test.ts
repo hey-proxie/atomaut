@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { casesFor, CONTROLS, REPO } from "./arm-refuses-an-ejected-pr.test.support.ts";
 import { inProcessSweep } from "./sweep-drive.test.support.ts";
 

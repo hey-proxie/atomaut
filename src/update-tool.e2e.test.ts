@@ -4,16 +4,18 @@
  * The case (7) clone is made before the release tags exist, because a clone taken after them copies every tag.
  */
 import "./packaging/host-units-project.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { updateTool } from "./update-tool-program.ts";
-import { liveToolVersion } from "./lib/versions/tool-version.ts";
-import { withGitSandbox } from "./lib/git/git-sandbox.ts";
-import type { CloneScratch } from "./update-tool.types.ts";
+import { test } from "node:test";
+
 import { realWorld } from "./install/update/release-world-real.ts";
+import { withGitSandbox } from "./lib/git/git-sandbox.ts";
+import { liveToolVersion } from "./lib/versions/tool-version.ts";
+import type { CloneScratch } from "./update-tool.types.ts";
+import { updateTool } from "./update-tool-program.ts";
 
 /**
  * git in the directory `directory`, every `GIT_*` variable stripped. Real git is used, not a fake, because a fake answers any argv and would pass a flag git rejects (exit 129).

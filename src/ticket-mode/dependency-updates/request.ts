@@ -1,7 +1,7 @@
 // @ts-check
-import { queueWriter } from "../queue-store/queue.ts";
 import { MAX_WRITER_RUNS, type WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "../queue/writer-modes.ts";
+import { queueWriter } from "../queue-store/queue.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { placementOf } from "../run-filing/writer-placement.ts";
 import { firstLine, sayOnce } from "./context.ts";

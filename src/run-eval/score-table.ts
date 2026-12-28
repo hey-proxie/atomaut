@@ -1,9 +1,9 @@
 /**
  * What a ticket scored, and the table and the totals a run prints from its results.
  */
-import { COLUMNS, layOut } from "./table.ts";
-import type { Stopped } from "./store.types.ts";
 import type { ReportFields, TicketResult } from "./score-table.types.ts";
+import type { Stopped } from "./store.types.ts";
+import { COLUMNS, layOut } from "./table.ts";
 
 /**
  * The line that says a run stopped at the token cap, how far it got and which tickets it never started. PURE.

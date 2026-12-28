@@ -10,6 +10,7 @@
  * `register` is the call that makes each test; it defaults to `test`, and a test of this helper passes a recorder to see what would be registered.
  */
 import { test } from "node:test";
+
 import type { CaseBody, EachOptions, NamedCase } from "./test-each.types.ts";
 
 /**

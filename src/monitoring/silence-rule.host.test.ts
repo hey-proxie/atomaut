@@ -1,9 +1,10 @@
 /**
  * The "a host sends no numbers" rule (HEY-295): what Grafana raises from it over a throwaway store started from the installed files. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WAIT_MS, firesExactly, firingAlerts, skip, startStore } from "./store-fixture.ts";
+import { test } from "node:test";
+
+import { firesExactly, firingAlerts, skip, startStore,WAIT_MS } from "./store-fixture.ts";
 import type { Store } from "./store-fixture.types.ts";
 
 const MINUTE_MS = 60_000;

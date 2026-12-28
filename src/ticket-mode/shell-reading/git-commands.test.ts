@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMMIT_SUBCOMMANDS, commandsRun, gitSubcommands, pushesOf } from "./git-commands.ts";
+import { test } from "node:test";
+
 import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
+import { commandsRun, COMMIT_SUBCOMMANDS, gitSubcommands, pushesOf } from "./git-commands.ts";
 
 const commits = (command: string): string[] => gitSubcommands(command).filter((subcommand) => COMMIT_SUBCOMMANDS.has(subcommand));
 

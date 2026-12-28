@@ -1,10 +1,11 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+
 import { hostFilePath } from "../../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import type { MessagingSite } from "../config.types.ts";
-import { loadMessagingModule, messagingPluginDependencies } from "./plugin.ts";
 import type { FlagReading, LineWriter, PairMainOptions, SitePlaces } from "./pair.types.ts";
+import { loadMessagingModule, messagingPluginDependencies } from "./plugin.ts";
 
 export const EXIT = Object.freeze({ paired: 0, notPaired: 1, refused: 2 });
 

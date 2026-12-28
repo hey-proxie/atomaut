@@ -1,7 +1,7 @@
 import type { HostMemory } from "../host-memory/reading.types.ts";
-import type { Psi } from "./psi.types.ts";
 import type { MemorySeams } from "../host-memory/reading.types.ts";
 import type { ProcessorTicks } from "./processor-use.types.ts";
+import type { Psi } from "./psi.types.ts";
 import type { ProcSeams } from "./run-processes.types.ts";
 
 export type Resource = "memory" | "cpu" | "io";

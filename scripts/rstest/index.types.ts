@@ -1,5 +1,6 @@
-import type { OldTexts } from "./declaration-graph.types.ts";
 import ts from "typescript";
+
+import type { OldTexts } from "./declaration-graph.types.ts";
 
 
 

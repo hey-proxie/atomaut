@@ -1,5 +1,6 @@
 /** PURE over the runner it is handed: this file spawns nothing. */
 import { isAbsolute, join } from "node:path";
+
 import type { Account, AsyncProgramRunner, ExtensionVersion, Program, ProgramRunner, StackExtension, StacksReading, WorkersCarrying } from "./stack-extension.types.ts";
 
 export const STACK_EXTENSION = "github/gh-stack";

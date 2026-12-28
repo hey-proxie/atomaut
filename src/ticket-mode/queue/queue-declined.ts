@@ -1,7 +1,7 @@
 // @ts-check
 
-import { replace, type Queue } from "./queue-entries-and-outcomes.ts";
 import type { DeclinedPromptAt } from "./queue-declined.types.ts";
+import { type Queue,replace } from "./queue-entries-and-outcomes.ts";
 
 /**
  * The pool answered a Claude Code safety prompt on this run No: it is recorded, with the count of declines so far, and the run is not waiting on a person.

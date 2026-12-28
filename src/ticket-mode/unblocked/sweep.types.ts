@@ -1,6 +1,6 @@
 import type { BoardSignal } from "../board-signals/store.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import type { Listed, Seen } from "./detect.types.ts";
 
 /** What the sweep remembers between passes, in memory: what it has seen, when the tracker was last read, the tickets and blockers it listed, who holds each, the queue's refusals and what it has already said. */

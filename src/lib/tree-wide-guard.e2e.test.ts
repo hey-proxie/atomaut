@@ -1,12 +1,13 @@
 /** #1503: the discovery over a real repository and the verdict read off a real `node --test`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runTreeWideGuards, treeWideGuardFilesIn } from "./guards/tree-wide-guard-org-side.ts";
-import { sandboxGitEnvironment } from "./git-environment.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "./code-unit-order.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
+import { runTreeWideGuards, treeWideGuardFilesIn } from "./guards/tree-wide-guard-org-side.ts";
 import { temporaryDirectory } from "./temporary-fixture.ts";
 
 const MARKED = `import { test } from "node:test";\nimport { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";\ndeclareTreeWideGuard();\ntest("x", () => {});\n`;

@@ -1,19 +1,20 @@
 /**
  * HEY-287: the `gh-listen` source: which pull requests are listened to, the hints it reports, restarts, giving a repository up after three failures, and the source and reason each repository is shown with.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
 import { MAX_LISTENERS } from "./event-source.ts";
 import type { EventSourceSetting, ReceiverState } from "./event-source.types.ts";
 import { hintedBoard, settled } from "./fixture.ts";
 import type { ChangeHint } from "./hint.types.ts";
 import { GIVE_UP_MS, listenSource, STAYED_MS } from "./listen-source.ts";
+import type { WantsRepository } from "./listen-source.types.ts";
 import { sourceBook } from "./source-book.ts";
 import { startChangeHints } from "./start.ts";
-import type { WantsRepository } from "./listen-source.types.ts";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 
@@ -129,7 +130,7 @@ test("HEY-287: a listener that exits is started again, and three failures in a r
 
 test("HEY-287: a listener that attaches and ends at once is not restarted for ever", () => {
   const run = sourced([pull(1)]);
-  for (let turn = 0; turn < 3; turn += 1) attachAndEnd(run, pull(1), 1_000);
+  for (let turn = 0; turn < 3; turn += 1) attachAndEnd(run, pull(1), 1000);
   run.look();
   assert.equal(run.started.length, 3);
 });
@@ -169,7 +170,7 @@ async function booked(setting: EventSourceSetting, receiver: ReceiverState = "no
   book.listeningFrom(() => new Map([["hey-proxie/atomaut", { ...listening }]]));
   const row = () => {
     const { source, reason, failing } = book.rows()![0];
-    return { source, reason, ...(failing ? { failing } : {}) };
+    return { source, reason, ...(failing && { failing }) };
   };
   assert.equal(book.listens("hey-proxie/atomaut"), false, "nothing is listened to before the receiver is looked for");
   book.receiverIs(receiver);

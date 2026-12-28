@@ -56,7 +56,7 @@ function issueJsonOf(world: Pick<World, "held" | "milestones" | "tick">, issue: 
     assignee: issue.assignee === null ? null : { id: 7, login: issue.assignee }, milestone: world.milestones.find(({ number }) => number === issue.milestone) ?? null,
     parent_issue_url: issue.parent === null ? null : `https://api.github.com${BASE}/issues/${issue.parent}`,
     sub_issues_summary: { total: children.length, completed: children.filter((child) => child.state === "closed").length },
-    ...(issue.pullRequest === true ? { pull_request: {} } : {}),
+    ...((issue.pullRequest === true) && { pull_request: {} }),
   };
 }
 
@@ -253,5 +253,5 @@ function addBlocker({ held, json }: World, issue: FakeIssue, blockerId: unknown)
 /** The fields a PATCH of an issue with `body` changes: its title, its text, and its state with the reason GitHub gives it. */
 function patchOf(body: Record<string, unknown>): Partial<FakeIssue> {
   const state: Partial<FakeIssue> = body.state === "closed" || body.state === "open" ? { state: body.state, state_reason: body.state === "open" ? "reopened" : (body.state_reason ?? "completed") as string } : {};
-  return { ...(typeof body.title === "string" ? { title: body.title } : {}), ...(typeof body.body === "string" ? { body: body.body } : {}), ...state };
+  return { ...((typeof body.title === "string") && { title: body.title }), ...((typeof body.body === "string") && { body: body.body }), ...state };
 }

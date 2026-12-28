@@ -1,9 +1,9 @@
 /**
  * `pr:hold`'s command line refuses a condition outside the grammar.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const HOLD_ENTRY = fileURLToPath(new URL("../../commands/pulls/pr-hold-cli.ts", import.meta.url));

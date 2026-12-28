@@ -1,18 +1,18 @@
 /**
  * The fake code host has no program, so tests that reach `gh` hand it a runner.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { survey } from "../readings/survey-program.ts";
-import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { survey } from "../readings/survey-program.ts";
 import type { BatchAnswers, RecordingHost } from "./survey-helper.types.ts";
 
 /**

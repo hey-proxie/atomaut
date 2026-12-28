@@ -3,17 +3,17 @@
  * CHECK THE WEB TERMINAL (A11-66).
  */
 
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import type { TerminalAnsweringInput } from "./terminal-rows.types.ts";
-import { ok, withRepair, failed } from "./check-row.ts";
-import type { Check } from "./check-row.types.ts";
-import { loopbackPort, DEFAULT_TERMINAL_PORT, terminalAddress } from "../../terminal.ts";
-import { registeredCheck } from "./service-rows.ts";
-import { startRepair } from "../atomaut-repairs.ts";
 import type { Repair } from "../../../plugins/manifest.types.ts";
-import { guardedRepair } from "../doctor-repair.ts";
-import { namedBlock } from "./host-file-rows.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
+import { DEFAULT_TERMINAL_PORT, loopbackPort, terminalAddress } from "../../terminal.ts";
+import { startRepair } from "../atomaut-repairs.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { guardedRepair } from "../doctor-repair.ts";
+import { failed,ok, withRepair } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
+import { namedBlock } from "./host-file-rows.ts";
+import { registeredCheck } from "./service-rows.ts";
+import type { TerminalAnsweringInput } from "./terminal-rows.types.ts";
 
 const ONBOARD_TERMINAL = "run `atomaut onboard`, which installs herdr web ui, writes `tickets.terminal` and starts the terminal service";
 

@@ -1,16 +1,17 @@
 /** #744: the command started as CI starts it, over a host file of its own whose project declares two trackers (`closes-mismatch-check.test.ts` holds the rest). */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { ClaimedRow } from "./closes-mismatch-check-program.ts";
-import type { ClaimedWorld } from "./closes-mismatch-check.e2e.types.ts";
-import { temporaryDirectory } from "./lib/temporary-fixture.ts";
-import { FIXTURE, FIXTURE_DECLARATION, OTHER_BRANCH, OTHER_ROWS, ROWS } from "./closes-mismatch-check.test.support.ts";
 
-const CHECK_CLI = fileURLToPath(new URL("./closes-mismatch-check.ts", import.meta.url));
+import type { ClaimedWorld } from "./closes-mismatch-check.e2e.types.ts";
+import { FIXTURE, FIXTURE_DECLARATION, OTHER_BRANCH, OTHER_ROWS, ROWS } from "./closes-mismatch-check.test.support.ts";
+import type { ClaimedRow } from "./closes-mismatch-check-program.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
+
+const CHECK_CLI = fileURLToPath(new URL("closes-mismatch-check.ts", import.meta.url));
 
 const issuesOf = (list: ClaimedRow[]) => ({ data: { repository: { issues: { totalCount: list.length,
   nodes: list.map((r) => ({ number: r.number, comments: { totalCount: r.comments.length, nodes: r.comments } })) } } } });

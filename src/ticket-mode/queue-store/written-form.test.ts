@@ -2,17 +2,18 @@
 /**
  * One empty value per type: a queue written by an older release holds `null` in some places and leaves others out. Both load to what they meant, and what this board writes, to disk and over HTTP, is the form that release reads.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { sendJsonFor } from "../board-routes/local-http.ts";
 import type { RecordedAnswer } from "../board-routes/local-http.types.ts";
-import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { isProjectRepositoryRead } from "../queue/project-repository-read.ts";
+import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { markMergedWith } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { openQueueFiles } from "./files.ts";

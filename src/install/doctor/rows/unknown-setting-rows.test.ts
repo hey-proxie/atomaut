@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { knownTreeOf } from "../../../ticket-mode/settings/unknown-settings.ts";
 import { dependencies } from "../fake-machine-fixture.ts";
 import { hostCheck } from "./host-file-rows.ts";

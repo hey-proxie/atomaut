@@ -5,10 +5,11 @@
  * "first and second are not escalated" half, and a count kept per session would pass every single-claim case. Driven through `deliver`, the path
  * that types an order, because a check over `addressed` alone passes with `deliver` never reaching it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { armOf, ARM, CALM_FINISH_PARAGRAPH } from "../../worker-profile.ts";
+import { ARM, armOf, CALM_FINISH_PARAGRAPH } from "../../worker-profile.ts";
 
 const AT = 1_791_000_000_000;
 /** Row 4046 is calm and 4047 is control, and both are unbatched (half of each number is odd), so neither carries the round-trips paragraph this file does not read. */

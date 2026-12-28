@@ -1,5 +1,5 @@
-import type { FigureSpec } from "./figures.types.ts";
 import type { Unreadable } from "../../lib/unreadable.types.ts";
+import type { FigureSpec } from "./figures.types.ts";
 
 /** What a watch is doing: waiting for the ticket to be completed (`open`), watching its figure (`watching`), breached and not yet reopened (`breached`), reopened by the board (`reopened`), or its window closed clean (`held`). */
 export type WatchState = "open" | "watching" | "breached" | "reopened" | "held";

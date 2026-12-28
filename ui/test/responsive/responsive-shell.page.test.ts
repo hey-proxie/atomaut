@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { Locator, Page } from "playwright-core";
+
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { boxOf, isDrawn, hitProblems, LANDSCAPE, openAt, PHONE, TABLET } from "./layout.ts";
-import { bell, expectStuckUnderBar, HIT_TARGET, openScreen, projectChip, rows, runRows, scopeDialog, searchButton, TAB_BAR, tabBar, TOP_BAR, topBar } from "./screens.ts";
 import type { SharedSite } from "../site.types.ts";
+import { boxOf, hitProblems, isDrawn, LANDSCAPE, openAt, PHONE, TABLET } from "./layout.ts";
+import { bell, expectStuckUnderBar, HIT_TARGET, openScreen, projectChip, rows, runRows, scopeDialog, searchButton, TAB_BAR, tabBar, TOP_BAR, topBar } from "./screens.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

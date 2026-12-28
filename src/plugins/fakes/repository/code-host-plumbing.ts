@@ -1,8 +1,8 @@
 // @ts-check
-import type { RowsPlumbing } from "../../contracts/code-host-rows-plumbing.types.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
-import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
+import type { RowsPlumbing } from "../../contracts/code-host-rows-plumbing.types.ts";
 import type { WorldRead } from "../checks/code-host-gate.types.ts";
+import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import type { FakePlumbing } from "./code-host-plumbing.types.ts";
 
 export const emptyPlumbing = (): FakePlumbing => ({ releases: new Map(), ciRuns: new Map(), runLogs: new Map(), evalPulls: new Map() });

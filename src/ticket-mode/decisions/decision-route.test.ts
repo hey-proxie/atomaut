@@ -1,17 +1,18 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { withAnswer, withDecision } from "./answer-decision.ts";
-import { decisionRoute } from "./decision-route.ts";
-import type { LosingWrites, OverTracker, ViewerGate } from "./decision-route.types.ts";
 import { answerFixture } from "../pool/fixtures/pool-answer-fixture.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { withAnswer, withDecision } from "./answer-decision.ts";
+import { decisionRoute } from "./decision-route.ts";
+import type { LosingWrites, OverTracker, ViewerGate } from "./decision-route.types.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
@@ -121,7 +122,7 @@ testEach("the route refuses a malformed request with a 400, and writes nothing",
   { name: "no text", body: {}, error: "text must be the decision, and it is empty" },
   { name: "empty text", body: { text: " ".repeat(3) }, error: "text must be the decision, and it is empty" },
   { name: "text that is not a string", body: { text: 7 }, error: "text must be the decision, and it is empty" },
-  { name: "over-long text", body: { text: "x".repeat(4_001) }, error: "the decision is over 4000 characters" },
+  { name: "over-long text", body: { text: "x".repeat(4001) }, error: "the decision is over 4000 characters" },
   { name: "a who over two lines", body: { text: "Yes.", who: "Dana\nBeck" }, error: "who is one line of at most 60 characters" },
   { name: "a who that is not a string", body: { text: "Yes.", who: 3 }, error: "who is one line of at most 60 characters" },
 ], async ({ body, error }) => {

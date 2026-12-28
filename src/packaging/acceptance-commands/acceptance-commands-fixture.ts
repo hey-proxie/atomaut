@@ -1,15 +1,16 @@
 /**
  * Shared setup for the acceptance-commands tests: a fixture project the classifier reads in place, and the trees its closure readers walk.
  */
-import { before } from "node:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
+import { before } from "node:test";
+
 import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Said, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { FixtureProject } from "./acceptance-commands-fixture.types.ts";
 
 /** #1604: these subtests read a11ign's own resource and corpus ban (the `RESOURCES` declaration in `.agent-org/project.json`), its tracked `packages/` tree and its `REAL_FILE` twin (docs/project-tree-dependency.md, row 1604). The fixture declares a different list and has no `packages/` tree, so they skip there and run wherever the tracked `packages/` tree is present. */

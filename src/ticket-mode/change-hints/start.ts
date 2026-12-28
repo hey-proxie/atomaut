@@ -5,6 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import type { App } from "../../event-tunnel.types.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
@@ -15,8 +16,8 @@ import type { ListenSource } from "./listen-source.types.ts";
 import type { PoolReads } from "./pool-reads.types.ts";
 import { readRequests } from "./read-requests.ts";
 import type { SourceBook } from "./source-book.types.ts";
+import type { HostFile,SourceDependencies, Stop, WithReads } from "./start.types.ts";
 import { webhookSource } from "./webhook-source.ts";
-import type { SourceDependencies, WithReads, Stop, HostFile } from "./start.types.ts";
 
 /** What ticket mode's cursor in the receiver's queue is called, under the board's state directory. */
 export const CURSOR_ENTRY = "tickets/github-events.cursor";

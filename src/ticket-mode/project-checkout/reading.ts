@@ -9,8 +9,8 @@
  * THE READING IS LOCAL: git in the checkout and the record the pass kept, and never a fetch, because each host read is given five seconds. A checkout that is not a git repository, or has no origin ref yet, says nothing.
  */
 import { behindOf, isDetached, knownOriginRef } from "./behind.ts";
-import type { CheckoutAlert, ReadingDependencies, SentenceSubject } from "./reading.types.ts";
 import { projectsOfHost } from "./projects.ts";
+import type { CheckoutAlert, ReadingDependencies, SentenceSubject } from "./reading.types.ts";
 import { readRecord } from "./record.ts";
 import type { CheckoutRecord } from "./record.types.ts";
 

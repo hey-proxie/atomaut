@@ -1,18 +1,18 @@
 // @ts-check
 /** Each route sits behind the instance's key, as every route does. */
-import { followUpWritten, isFollowUpDecided } from "./follow-up.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
+import { isBadName, WHO_CHARS } from "../decisions/answer-decision.ts";
+import { log } from "../pool/journal-entry.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { checkNow } from "./check-now.ts";
-import { personCloseRefusal } from "./person-close.ts";
+import type { CheckRecord, CheckResult, ChecksFile } from "./checks.ts";
+import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts } from "./checks.ts";
+import type { CloseRequest, Transition } from "./checks.types.ts";
+import { followUpWritten, isFollowUpDecided } from "./follow-up.ts";
 import { parkCheck } from "./park.ts";
 import type { ParkRequest } from "./park.types.ts";
-import { log } from "../pool/journal-entry.ts";
-import { isBadName, WHO_CHARS } from "../decisions/answer-decision.ts";
-import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts } from "./checks.ts";
-import type { CheckRecord, CheckResult, ChecksFile } from "./checks.ts";
-import type { CloseRequest, Transition } from "./checks.types.ts";
-import type { AfterMergeQueueView, AfterMergeTicketView, PostponedCheck, PostponedRecord, ActRequest, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition } from "./route.types.ts";
+import { personCloseRefusal } from "./person-close.ts";
+import type { ActRequest, AfterMergeQueueView, AfterMergeTicketView, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition,PostponedCheck, PostponedRecord } from "./route.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 
 /** `GET /api/after-merge/audit` (A11-302): whether any open check is still on the retired runner or is an org check past three days outside its window: the runnable form of the ticket's After-merge line. */
@@ -98,7 +98,7 @@ function checkNowAnswer(path: string, id: string, { body, now }: ActRequest): [n
   const { confirm, who } = body;
   if (confirm !== true) return [400, { error: `check_now on ${id} needs confirm: true` }];
   if (!isAbsentOrName(who)) return [400, { error: `check_now on ${id}: who is one line of at most ${WHO_CHARS} characters` }];
-  const answer = answerOf(path, (checks) => checkNow(checks, id, { now, ...(who === undefined ? {} : { who }) }));
+  const answer = answerOf(path, (checks) => checkNow(checks, id, { now, ...(who !== undefined && { who }) }));
   if (answer[0] === 200) log(`the After-merge check ${id} is due now, by check_now${who === undefined ? "" : ` asked by ${who}`}`);
   return answer;
 }
@@ -153,7 +153,7 @@ function closerOf(body: Json): Pick<CloseRequest, "by" | "who"> {
   if (!ROUTE_CLOSERS.has(body.by)) throw new Error("by must be agent or person: the person's session runs no check, and the board closes its own");
   const { who } = body;
   if (!isAbsentOrName(who)) throw new Error(`who is one line of at most ${WHO_CHARS} characters`);
-  return { by: body.by as CloseRequest["by"], ...(who === undefined ? {} : { who }) };
+  return { by: body.by as CloseRequest["by"], ...(who !== undefined && { who }) };
 }
 
 /**
@@ -166,7 +166,7 @@ const unreadableSentence = (error: unknown): string => `the After-merge checks c
 const postponedChecks = (file: ChecksFile, now: number): PostponedCheck[] =>
   Object.values(file.checks)
     .filter((check) => isPostponed(check, now))
-    .map(({ id, dueAt, readAgain, waitsFor }) => ({ id, dueAt, times: readAgain.times, why: readAgain.why, ...(waitsFor === undefined ? {} : { waitsFor }) }))
+    .map(({ id, dueAt, readAgain, waitsFor }) => ({ id, dueAt, times: readAgain.times, why: readAgain.why, ...(waitsFor !== undefined && { waitsFor }) }))
     .toSorted((a, b) => a.dueAt - b.dueAt);
 
 /** Whether `check` is an open `agent` check a `read-again` holds until after `now`. PURE. */

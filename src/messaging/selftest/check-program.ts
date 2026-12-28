@@ -1,6 +1,6 @@
-
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+
 import { hostFilePath } from "../../install/paths.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
@@ -14,7 +14,7 @@ import type { CheckPlace, CheckPorts, CheckUid, Judged, MessagingCheckInput, Ver
  * @param argv the arguments after the program's own name
  */
 export function printCheck(argv: string[]): number {
-  refuseUnknownFlags(["--root="], { entry: new URL("./check.ts", import.meta.url).href, argv, command: "atomaut messaging:check" });
+  refuseUnknownFlags(["--root="], { entry: new URL("check.ts", import.meta.url).href, argv, command: "atomaut messaging:check" });
   const { exitCode, lines } = runMessagingCheck(checkedPlace(argv));
   process.stdout.write(`${lines.join("\n")}\n`);
   return exitCode;

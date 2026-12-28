@@ -4,20 +4,22 @@
  *
  * `host-units-project.ts` is the FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
  */
-import { after, test } from "node:test";
+import "../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import "../packaging/host-units-project.ts";
+import { after, test } from "node:test";
+
 import { hostInstallUnattended, hostUnitDrift, hostUnitsInstallWithNode, missingUnitNodes, upkeepSteps } from "../host-units.ts";
-import { installUnitNode } from "./unit-node.ts";
-import { bareHost, SERVICE } from "./unit-node.test.support.ts";
-import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import { hostProbes } from "../lib/stand-ins/host-probes.test.support.ts";
+import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { defaultPlace } from "../monitoring/install-program.ts";
 import { secretPatterns } from "../monitoring/journal.ts";
 import { collectorUnit, vectorConfig } from "../monitoring/render.ts";
+import { bareHost, SERVICE } from "./unit-node.test.support.ts";
+import { installUnitNode } from "./unit-node.ts";
 import type { ManagerCall } from "./unit-node.types.ts";
 
 after(standInForFile(hostProbes));

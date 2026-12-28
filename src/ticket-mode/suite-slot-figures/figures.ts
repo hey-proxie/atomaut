@@ -1,6 +1,6 @@
 /** The figures of the suite slots (HEY-506), beside `atomaut_cores_*`, and the line for a run ended idle. PURE. No ticket key is in a label. */
-import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import { span } from "../../suite-slots/suite-slots-program.ts";
+import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { Look, ReadingTime, SlotReading, SlotsReading } from "./figures.types.ts";
 
 const MS_PER_SECOND = 1000;

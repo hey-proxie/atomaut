@@ -5,18 +5,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
-import { createFakeProvider } from "../providers/fake-provider.ts";
-import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
-import { READ_METHODS, assertReadOnlyGh, createGhReader, runWatch } from "../watch-program.ts";
-import type { Source } from "../watch.types.ts";
-import { briefSource } from "../brief-source.test.support.ts";
-import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";
-import type { ArgvBuilders, NextNumber, NumberedRow, ObservedRow, PullSpec, SentMessage, WatchRigOptions } from "./requests.types.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakeRowPull } from "../../plugins/fakes/messages/code-host-messaging.ts";
-import { ACT, CHECKED, LINES, ONLY_YOU, OPTION_LINES, REPO, RECOMMEND, TRADE_OFF, WHAT, brief, goodReads, readOnlyFixture, row } from "./requests-fixture.ts";
+import { briefSource } from "../brief-source.test.support.ts";
+import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import type { Source } from "../watch.types.ts";
+import { assertReadOnlyGh, createGhReader, READ_METHODS, runWatch } from "../watch-program.ts";
+import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";
+import type { ArgvBuilders, NextNumber, NumberedRow, ObservedRow, PullSpec, SentMessage, WatchRigOptions } from "./requests.types.ts";
+import { ACT, brief, CHECKED, goodReads, LINES, ONLY_YOU, OPTION_LINES, readOnlyFixture, RECOMMEND, REPO, row,TRADE_OFF, WHAT } from "./requests-fixture.ts";
 
 const START = Date.parse("2026-10-02T09:00:00Z");
 const MINUTE = 60_000;
@@ -56,7 +56,7 @@ const dayAt = (day: number) => `2026-09-${String(day).padStart(2, "0")}T08:00:00
 const later = () => Date.parse("2026-10-02T09:10:00Z");
 /** The bell control character, and the right-to-left override, as the request text carries them. */
 const BELL = "\u{7}";
-const RLO = "\u{202e}";
+const RLO = "\u{202E}";
 /** `WHAT` with the bell and the override in its text. */
 const WHAT_REVERSED = `What is happening: bell${BELL} and${RLO} reversed`;
 /**

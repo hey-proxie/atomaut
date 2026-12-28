@@ -1,12 +1,13 @@
 /** The README's example instruction is the one a host file starts from, so it is held to the same rule as the built-in one. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { FAKE_TRACKER_WRITING } from "../../plugins/fakes/tracker.ts";
+import { connectorsText } from "../brief-text/brief-common.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
-import { workerSettings, writerBriefText, writerPrompt } from "./worker-files.ts";
-import { connectorsText } from "../brief-text/brief-common.ts";
-import { FAKE_TRACKER_WRITING } from "../../plugins/fakes/tracker.ts";
 import { ticket } from "./brief-fixture.ts";
+import { workerSettings, writerBriefText, writerPrompt } from "./worker-files.ts";
 
 const WRITER = { run: "Run the a11ign:create-ticket skill for this request: {request}.", clones: { "nbl-ui-netbox": "/r/netbox" } };
 

@@ -1,21 +1,22 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { ACCESS_EVIDENCE_SENTENCE, ESCALATION_RULE } from "../decisions/escalation.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { ACCESS_EVIDENCE_SENTENCE, ESCALATION_RULE } from "../decisions/escalation.ts";
-import { gitErrorText, isAccessRefusal, isPullQueuedRefusal, pullSettledPrompt, PUSH_ERROR_CHARS, PUSH_TRIES, isLostPushClaim } from "./pool-push-check.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
+import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { briefText } from "../worker-files/worker-files.ts";
-import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
+import { gitErrorText, isAccessRefusal, isLostPushClaim,isPullQueuedRefusal, pullSettledPrompt, PUSH_ERROR_CHARS, PUSH_TRIES } from "./pool-push-check.ts";
 import type { FakeHead, GitCall, HandBackOptions, PushScript } from "./pool-push-check.types.ts";
-import assert from "node:assert/strict";
 import { poolWorkSettled } from "./pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
@@ -43,7 +44,7 @@ async function handedBack({ push, outcome = CLAIM, checkout = true, branch, brok
   const made = poolFixture({ keys: [KEY], max: 1 });
   const fake = pushingGit(push);
   const herdrAsync: PoolDependencies["herdrAsync"] = async (arguments_) => (promptAsync !== undefined && arguments_.includes("prompt") ? promptAsync(arguments_) : made.herdr.run(arguments_));
-  const pool = made.restart({ git: fake.git, ...(promptAsync === undefined ? {} : { herdrAsync }) });
+  const pool = made.restart({ git: fake.git, ...(promptAsync !== undefined && { herdrAsync }) });
   fake.head.branch = branch ?? made.entry(KEY).ticket.branch;
   fake.head.broken = broken;
   await pool.tick();

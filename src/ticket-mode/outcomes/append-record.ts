@@ -2,8 +2,8 @@
 
 import { attempt } from "../../lib/attempt.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { appendOutcome, outcomesPath } from "./outcome-record.ts";
 import type { OutcomeRecord } from "./index.types.ts";
+import { appendOutcome, outcomesPath } from "./outcome-record.ts";
 
 /**
  * Append `record` to the outcome log in `stateDirectory`, or say on the board's log why it could not be written.

@@ -1,14 +1,15 @@
 /**
  * Tests of the plugins page: the concerns it lists, Disable and Enable, Install and Uninstall, and the refusal of an action.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { board } from "./board-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
 import type { Acted, PluginRef, PluginsView } from "./plugins.types.ts";
-import assert from "node:assert/strict";
 
 const FRESH_BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };
 /**

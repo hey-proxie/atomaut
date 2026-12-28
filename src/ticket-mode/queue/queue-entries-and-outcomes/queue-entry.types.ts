@@ -1,30 +1,30 @@
 /** One ticket's entry on the queue: the fields a run keeps from its queueing to its outcome, and the phase and model choice it runs on. Types only. */
-import type { MovedPath, ReplanMove } from "../../board-view/moved-paths.types.ts";
-import type { QueueHead } from "../../board-view/queue-head.types.ts";
 import type { CancelledStop } from "../../board-view/cancelled-rerun-words.types.ts";
-import type { AfterMergeLine, CheckHead, PullHead, StackBaseRecord, WaitOn } from "../../board-view/view-types-and-filters.ts";
+import type { MovedPath, ReplanMove } from "../../board-view/moved-paths.types.ts";
 import type { OverlapStackRecord } from "../../board-view/overlap-stack.types.ts";
 import type { MergedStep, PlanStep, StepBase } from "../../board-view/plan-steps.types.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../../board-view/pull-declared.types.ts";
-import type { Blocker, PullState, StateMove, Ticket } from "../../ticket-source/source.ts";
+import type { QueueHead } from "../../board-view/queue-head.types.ts";
+import type { AfterMergeLine, CheckHead, PullHead, StackBaseRecord, WaitOn } from "../../board-view/view-types-and-filters.ts";
 import type { CiHold } from "../../ci-spend/store.types.ts";
-import type { PlannedStep } from "../../plan-claims/plan-step-sections.types.ts";
-import type { CrashRetry } from "../../outside-calls/crash-retry.types.ts";
 import type { OutcomeRun } from "../../outcomes/index.types.ts";
+import type { CrashRetry } from "../../outside-calls/crash-retry.types.ts";
 import type { FallbackSite, FreshAgent } from "../../outside-calls/fallback-once.types.ts";
-import type { RunWorker } from "../queue-run-detail.types.ts";
-import type { PluginCopy, StoppedForUpdate } from "../queue-pins.types.ts";
+import type { PlannedStep } from "../../plan-claims/plan-step-sections.types.ts";
+import type { ReviewWait } from "../../review-waits/review-waits.types.ts";
+import type { Blocker, PullState, StateMove, Ticket } from "../../ticket-source/source.ts";
+import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
+import type { AutoAnswer } from "../auto-answer-record.types.ts";
 import type { StoppedForBlocker } from "../queue-blocker-wait.types.ts";
-import type { Learned, PlannedAgainst, TicketChange } from "../queue-ticket-text.types.ts";
-import type { Standoff } from "../queue-standoff.types.ts";
-import type { ApprovedPull } from "../run-log.types.ts";
-import type { FindingRounds } from "../queue-finding-rounds.types.ts";
 import type { CapRound, TicketWait } from "../queue-cap.types.ts";
 import type { BrokenBlocker, CycleRound } from "../queue-cycle.types.ts";
-import type { ReviewWait } from "../../review-waits/review-waits.types.ts";
-import type { AutoAnswer } from "../auto-answer-record.types.ts";
+import type { FindingRounds } from "../queue-finding-rounds.types.ts";
+import type { PluginCopy, StoppedForUpdate } from "../queue-pins.types.ts";
+import type { RunWorker } from "../queue-run-detail.types.ts";
+import type { Standoff } from "../queue-standoff.types.ts";
+import type { Learned, PlannedAgainst, TicketChange } from "../queue-ticket-text.types.ts";
+import type { ApprovedPull } from "../run-log.types.ts";
 import type { Outcome, PullRequest, WorkingNote } from "./run-outcome.types.ts";
-import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
 
 export type Phase = "queued" | "starting" | "running" | "finished";
 

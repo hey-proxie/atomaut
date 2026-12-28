@@ -84,7 +84,7 @@ function placeReviewer(wake: SessionWake, target: ReviewedPullRequest, context: 
  * @param options.transcripts the transcripts read
  */
 function emptyReading({ row, claimants, bySession, transcripts }: EmptyReadingInput): RowReading {
-  const base = { row: row.row, ...(row.key ? { key: row.key } : {}), repo: row.repo, mergedAt: row.mergedAt, wakes: 0, workerWakes: 0, reviewerWakes: 0, afterOpened: 0, afterMerged: 0, stale: 0, bytes: 0, causes: {} };
+  const base = { row: row.row, ...(row.key && { key: row.key }), repo: row.repo, mergedAt: row.mergedAt, wakes: 0, workerWakes: 0, reviewerWakes: 0, afterOpened: 0, afterMerged: 0, stale: 0, bytes: 0, causes: {} };
   if (claimants.length === 0) return { ...base, measured: false, unmeasured: "no claimant recorded for the row" };
   for (const { session } of claimants) {
     const reason = claimantReasonOf(session, transcripts, bySession);

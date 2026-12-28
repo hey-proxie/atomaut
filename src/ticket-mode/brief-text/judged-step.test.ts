@@ -1,7 +1,8 @@
 /** @file The step a pull request is judged against (HEY-323), one case for each way its lines and the run's record can read. */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { judgedStepOf } from "./judged-step.ts";
 
 const URL = "https://github.com/o/r/pull/9";

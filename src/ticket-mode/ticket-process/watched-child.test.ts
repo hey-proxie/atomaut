@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
+
 import { watched } from "./watched-child.ts";
 import type { CleanDetail } from "./watched-child.types.ts";
 

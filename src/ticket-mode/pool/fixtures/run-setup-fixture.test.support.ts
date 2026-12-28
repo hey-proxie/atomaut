@@ -1,20 +1,21 @@
 /** The fakes a pool test starts from: the tracker, herdr, a run's setup and transcript, and the git and batch helpers the run tests share. */
-import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterMergeChecksPath } from "../../after-merge/store.ts";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { herdrName, ticketDirectory, batchDirectory } from "../pool.ts";
-import { finish, resumeQueue } from "../../queue/queue-transitions.ts";
-import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
-import type { Outcome, Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../../queue-store/queue.ts";
-import { parseTicketSettings } from "../../settings/settings.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
-import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../../../plugins/fakes/publisher.ts";
 import { reviewerOver } from "../../../plugins/fakes/reviewer.ts";
+import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
+import { afterMergeChecksPath } from "../../after-merge/store.ts";
+import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { Outcome, Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
+import { finish, resumeQueue } from "../../queue/queue-transitions.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { parseTicketSettings } from "../../settings/settings.ts";
+import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
+import { batchDirectory,herdrName, ticketDirectory } from "../pool.ts";
 import { herdr } from "./herdr-stand-in-fixture.test.support.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
 import type { AsyncAct, BlockerGiven, CallLog, Captured, CompletingOptions, CompletingTrackerGiven, ExtrasGiven, InitialQueueGiven, PostedComment, QueueStore, SetupGiven, TrustRecord } from "./run-setup-fixture.types.ts";
@@ -137,9 +138,9 @@ function extrasOf(given: ExtrasGiven) {
   const { root, settings, pluginRecord, gh, codeHost, reviewerPort, preflight, wait, queueWritten, git } = given;
   return {
     pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(),
-    ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
-    ...(settings.publish === null ? {} : { publisher: createFakePublisher({ connectors: settings.publish.connectors, agent: { model: settings.publish.model, effort: settings.publish.effort } }) }),
-    ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), ...programStandIns(), ...(git ? { git } : {}),
+    ...(reviewerPort && { reviewer: reviewerOver(reviewerPort) }),
+    ...(settings.publish !== null && { publisher: createFakePublisher({ connectors: settings.publish.connectors, agent: { model: settings.publish.model, effort: settings.publish.effort } }) }),
+    ...(preflight && { preflight }), ...(wait && { wait }), ...(queueWritten && { queueWritten }), ...programStandIns(), ...(git && { git }),
   };
 }
 

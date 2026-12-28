@@ -8,11 +8,11 @@
  */
 import type { AlreadyDisarmed, Disarmed, RecordedWhy } from "../../ticket-mode/pull-routes/pull-disarm-route.types.ts";
 import { actionTool } from "../action-tools.ts";
+import { oneLine } from "../cap.ts";
+import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { DisarmToolDependencies } from "./disarm-tool.types.ts";
-import { oneLine } from "../cap.ts";
-import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { checksLine, PULL_SCHEMA } from "./pull-tools.ts";
 
 const DISARMS_ON_HOST = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
@@ -45,7 +45,7 @@ async function disarmPull(dependencies: DisarmToolDependencies, toolArguments: A
   const who = optionalText(toolArguments, "who");
   const unconfirmed = confirmRefusal(toolArguments, `taking ${oneLine(pull, 80)} out of the merge queue`);
   if (unconfirmed !== null) return unconfirmed;
-  const answer = (await dependencies.board.send("/api/pulls/disarm", { pull, ...(why === undefined ? {} : { why }), ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Disarmed | AlreadyDisarmed;
+  const answer = (await dependencies.board.send("/api/pulls/disarm", { pull, ...(why !== undefined && { why }), ...(who !== undefined && { who }), confirm: true }, { accepts: true })) as Disarmed | AlreadyDisarmed;
   if ("already" in answer) return { text: `${answer.url} is already out of the merge queue and held by disarm: nothing was changed` };
   return { text: disarmedText(answer, why) };
 }

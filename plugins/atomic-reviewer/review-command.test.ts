@@ -1,4 +1,8 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import type { ReviewClaimEntry, ReviewState } from "../../src/plugins/contracts/code-host.types.ts";
+import type { ReviewerPort } from "../../src/plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";
@@ -6,9 +10,6 @@ import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-p
 import { atomicReviewerPort as portOver } from "./port.ts";
 import type { PortOptions } from "./port/port-fixture.types.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
-import type { ReviewClaimEntry, ReviewState } from "../../src/plugins/contracts/code-host.types.ts";
-import type { ReviewerPort } from "../../src/plugins/contracts/reviewer.types.ts";
-import assert from "node:assert/strict";
 
 const PLUGIN = "https://github.com/a11ign/plugin/pull/7";
 const HEAD = "3aeaba9bd".padEnd(40, "0");

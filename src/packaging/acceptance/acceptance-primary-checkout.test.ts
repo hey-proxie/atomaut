@@ -1,8 +1,8 @@
 /**
  * No test here reaches a real `gh`: `checkBody` is handed an injected `run`, and `pr-open.ts`'s `defaultGh`, which spawns `gh`, is never taken.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { acceptancePathsReason, cdIntoCheckout, primaryCheckoutCdReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 

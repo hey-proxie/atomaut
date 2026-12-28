@@ -1,4 +1,4 @@
-import type { BlankCommentsOptions, Reader, CodeFrame, CodeFrameInput, Comment, ElementFrame, Frame, JsxSetting, Step, TagFrame, TemplateFrame } from "./blank-comments.types.ts";
+import type { BlankCommentsOptions, CodeFrame, CodeFrameInput, Comment, ElementFrame, Frame, JsxSetting, Reader, Step, TagFrame, TemplateFrame } from "./blank-comments.types.ts";
 /**
  * COPIED FROM `@hey-proxie/toolchain/lib/blank-comments` at 0.18.1 (the original came from this file, HEY-81, HEY-88, HEY-99; moved by A11-615, a11ign/toolchain#82): the tick's own copy, so `row-claim.ts` runs before any install (ADR 0040, decision 4; agent-org#522).
  * COMPARED IN `src/packaging/bootstrap-copies/bootstrap-copies-match-toolchain.test.ts`: by exported names and by behaviour, against the toolchain version `package.json` declares.

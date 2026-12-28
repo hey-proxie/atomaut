@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { holderMove, LONG_WAIT_MS, longWaits, longWaitSentence, waitedWords, waitTarget } from "./long-waits.ts";
-import type { ViewEntry } from "./view-types-and-filters.ts";
-import { clockOf } from "./update-banner.ts";
 import { dayOf } from "./run-reason.ts";
+import { clockOf } from "./update-banner.ts";
+import type { ViewEntry } from "./view-types-and-filters.ts";
 
 const HOUR = 60 * 60_000;
 const NOW = 100 * HOUR;
@@ -33,7 +34,7 @@ test("A11-298: a wait on the same ticket for more than two hours is listed, with
 
 test("A11-298: two hours exactly, less, a wait that began on another ticket, or no wait at all is not listed", () => {
   const holder = running("A11-232", { paths: FILES });
-  const waiting = (since: ViewEntry["waitSince"]) => entry("A11-229", { paths: FILES, ...(since === undefined ? {} : { waitSince: since }) });
+  const waiting = (since: ViewEntry["waitSince"]) => entry("A11-229", { paths: FILES, ...(since !== undefined && { waitSince: since }) });
   assert.equal(LONG_WAIT_MS, 2 * HOUR);
   assert.deepEqual(longWaits([waiting({ on: "A11-232", since: NOW - 2 * HOUR }), holder], NOW), []);
   assert.deepEqual(longWaits([waiting({ on: "A11-232", since: NOW - 10 * 60_000 }), holder], NOW), []);

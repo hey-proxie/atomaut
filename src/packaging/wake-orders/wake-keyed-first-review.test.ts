@@ -15,11 +15,11 @@
  * the old text where it is still right. POSITIVE CONTROLS ARE IN THIS FILE, each next to the assertion it serves (`.claude/rules/guards-and-assertions.md`).
  * The readers take the project from `$ATOMAUT_HOST` at import, so the host file is written and the environment set before the dynamic imports below.
  */
-import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach,test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 /** The clone the recorded keyed project's host names for the key `agent-org`. */

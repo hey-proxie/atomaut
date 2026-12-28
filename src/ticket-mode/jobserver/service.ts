@@ -7,20 +7,21 @@
  */
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { OwnResource } from "../board-load/share.types.ts";
 import type { BudgetView } from "../board-routes/budget-route.types.ts";
-import type { HostView } from "../host-pressure/admission.types.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
 import { loadPeaks, peakLearner, savePeaks, withPeak } from "../host-pressure/peaks.ts";
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
+import { processorWatch } from "../host-pressure/processor-use.ts";
 import { runKeysOf } from "../host-pressure/run-keys.ts";
 import { liveSampleSeams, SAMPLE_MS, takeSample } from "../host-pressure/sample.ts";
 import type { HostSample, Sample, SampleSeams } from "../host-pressure/sample.types.ts";
 import { scopeWatch } from "../host-pressure/scope-use.ts";
 import { serviceWatch } from "../host-pressure/services.ts";
-import { processorWatch } from "../host-pressure/processor-use.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
@@ -30,17 +31,17 @@ import type { CouldHold } from "./could-hold.types.ts";
 import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";
 import { isFilledUnit } from "./gives-way.ts";
-import { runCores } from "./run-cores.ts";
 import type { SmallLease } from "./index.types.ts";
 import type { Lease } from "./index.types.ts";
+import type { WaitingAsk } from "./index.types.ts";
+import { runCores } from "./run-cores.ts";
+import type { JobserverOptions, Learner, ReadFile, SmallView } from "./service.types.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
 import type { JobserverSocket, Serving } from "./socket.types.ts";
-import type { JobserverOptions, Learner, ReadFile, SmallView } from "./service.types.ts";
-import type { WaitingAsk } from "./index.types.ts";
 import { waitingStarts } from "./waiting-starts.ts";
 
 /** A holder tries again every 2 s, so each has at least two chances in this long. */
-export const SETTLE_MS = 5_000;
+export const SETTLE_MS = 5000;
 
 export class Jobserver {
   readonly #options: JobserverOptions;
@@ -109,10 +110,10 @@ export class Jobserver {
   /** What `GET /api/budget` answers. */
   view(): BudgetView {
     const small = new Map(this.#desk.small().map((each) => [each.id, each]));
-    const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service === undefined ? {} : { service }), ...tooSmall(small.get(id)) }));
+    const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service !== undefined && { service }), ...tooSmall(small.get(id)) }));
     const waiting = this.waiting();
     const runs = this.#runs();
-    return { budget: this.#desk.budget(null), runs, runCores: runCores(this.#desk.leases(), this.#sample, runs), leases, ...(waiting.length === 0 ? {} : { waiting }) };
+    return { budget: this.#desk.budget(null), runs, runCores: runCores(this.#desk.leases(), this.#sample, runs), leases, ...(waiting.length > 0 && { waiting }) };
   }
 
   /** The asks that wait for a lease, in the order they asked. */
@@ -122,7 +123,7 @@ export class Jobserver {
 
   /** The host as last looked at, with the leases, the learnt peaks and the live runs. */
   hostView(): HostView {
-    return { sample: this.#sample, state: this.#pressure, ledger: this.#desk.leases(), peaks: this.#peaks, runs: this.#runs(), ...(this.#figures === undefined ? {} : { couldHold: this.#figures }) };
+    return { sample: this.#sample, state: this.#pressure, ledger: this.#desk.leases(), peaks: this.#peaks, runs: this.#runs(), ...(this.#figures !== undefined && { couldHold: this.#figures }) };
   }
 
   async close(): Promise<void> {

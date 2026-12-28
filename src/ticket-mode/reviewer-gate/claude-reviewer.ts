@@ -6,19 +6,20 @@
  */
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { defaultTrustDirectories } from "../run-environment/claude-trust.ts";
-import { claudeSearchHooks } from "./search-hook.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import type { ClaudeReviewerEnvironmentOptions, ClaudeReviewerOptions, PrepareSeams, ReviewerEnvironment, TrustWrite } from "./claude-reviewer.types.ts";
+import { claudeSearchHooks } from "./search-hook.ts";
 
 /** A wrong approval merges bad code, and these reviews are few. */
 export const CLAUDE_REVIEWER_EFFORT = "high";
 
 /** The script every shell command of a Claude reviewer runs through. */
-export const CLAUDE_REVIEWER_SHELL = fileURLToPath(new URL("./claude-reviewer-shell.sh", import.meta.url));
+export const CLAUDE_REVIEWER_SHELL = fileURLToPath(new URL("claude-reviewer-shell.sh", import.meta.url));
 
 /** How long the check of the sandbox and each git question may take. */
 const PREPARE_MS = 30_000;
@@ -49,7 +50,7 @@ export function claudeReviewerArguments({ model, hidden, environment = process.e
 function settingsOf(hidden: string | undefined, environment: ReviewerEnvironment, guarded: SearchRoots | undefined): string {
   const folders = [hidden, environment.CLAUDE_CONFIG_DIR, environment.CODEX_HOME].filter((directory): directory is string => directory !== undefined && directory !== "");
   const deny = ["Read(~/.claude/**)", "Read(~/.claude.json*)", "Read(~/.codex/**)", "Read(~/.ssh/**)", "Read(//proc/**)", ...folders.map((directory) => `Read(/${resolve(directory)}/**)`)];
-  return JSON.stringify({ autoMemoryEnabled: false, skipDangerousModePermissionPrompt: true, permissions: { deny }, ...(guarded === undefined ? {} : { hooks: claudeSearchHooks(guarded) }) });
+  return JSON.stringify({ autoMemoryEnabled: false, skipDangerousModePermissionPrompt: true, permissions: { deny }, ...(guarded !== undefined && { hooks: claudeSearchHooks(guarded) }) });
 }
 
 /**
@@ -59,7 +60,7 @@ function settingsOf(hidden: string | undefined, environment: ReviewerEnvironment
  * @param reviewer.hidden the tickets' state folder, which its commands may not read
  */
 export const claudeReviewerEnvironment = ({ checkout, hidden }: ClaudeReviewerEnvironmentOptions): Record<string, string> => ({
-  CLAUDE_CODE_SHELL_PREFIX: CLAUDE_REVIEWER_SHELL, ATOMAUT_REVIEW_CHECKOUT: checkout, ...(hidden === undefined ? {} : { ATOMAUT_REVIEW_HIDDEN: hidden }),
+  CLAUDE_CODE_SHELL_PREFIX: CLAUDE_REVIEWER_SHELL, ATOMAUT_REVIEW_CHECKOUT: checkout, ...(hidden !== undefined && { ATOMAUT_REVIEW_HIDDEN: hidden }),
 });
 
 /**

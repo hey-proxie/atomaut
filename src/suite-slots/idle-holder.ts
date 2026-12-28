@@ -3,9 +3,10 @@
  * The rule is a part of the watch's `sh` ({@link IDLE_FUNCTIONS}), so both kinds of holder have it.
  */
 import { join } from "node:path";
+
+import type { IdleArgumentsInput, IdleRun } from "./idle-holder.types.ts";
 import { IDLE_ENDS_LOG, ON_LEASE_PREFIX, textOf, WAITING_PREFIX } from "./suite-slot-record.ts";
 import { span } from "./suite-slot-wait-report.ts";
-import type { IdleArgumentsInput, IdleRun } from "./idle-holder.types.ts";
 
 /** How long a holder may do nothing before it is ended. There is no environment override, which a hung run could inherit. */
 export const IDLE_MS = 180_000;

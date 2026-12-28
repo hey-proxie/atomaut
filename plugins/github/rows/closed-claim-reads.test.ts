@@ -2,12 +2,13 @@
  * agent-org#1113, #948 (moved here by A11-160, step 6): THE CLOSED-CLAIM READ IS OVER REST, and how it reads GitHub's answers. The paths asked, the paging of the comments, the `--slurp` of the timeline, the 404 that is an absent row and
  * the body that is not JSON are the operation's, `closedClaimedRowsOf`, and are held here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import { createRows } from "./index.ts";
 import type { IssueFixtureOptions, RefusedRunError, SeamCall, SeamRunner } from "./closed-claim-reads.types.ts";
+import { createRows } from "./index.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/agent-org";

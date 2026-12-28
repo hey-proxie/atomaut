@@ -1,27 +1,28 @@
 /**
  * HEY-392: a queued ticket whose repository the board cannot push to is moved to the board that owns it, or is told why it stays.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Connection } from "../remote-access/connections.types.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { syncAwayMoves } from "./away-moves.ts";
-import { moveRecordOf, saveMoveRecord } from "./move-record.ts";
-import { checkTransfers } from "./transfer-check.ts";
-import { unconfirmedMoves } from "./unconfirmed-moves.ts";
-import type { Connection } from "../remote-access/connections.types.ts";
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { BoardOptions, EntriesChange } from "./away-moves.types.ts";
+import { moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import { syncRepositoryMoves } from "./moved-signals.ts";
 import type { OwningBoardDependencies } from "./owning-board.types.ts";
-import assert from "node:assert/strict";
+import { checkTransfers } from "./transfer-check.ts";
+import { unconfirmedMoves } from "./unconfirmed-moves.ts";
 
 const CLONE = "agent-org";
 const NAME = "hey-proxie/atomaut";

@@ -3,18 +3,19 @@
  * The entry guard compares realpaths, since a bare file:// comparison misreads a path with a space in it or a symlinked checkout.
  */
 import { execFileSync } from "node:child_process";
-import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { outsideArmOn } from "../pulls/arm-pr-program.ts";
+
+import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "../ci/newest-check-run.ts";
+import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "../ci/newest-check-run.ts";
+import { outsideArmOn } from "../pulls/arm-pr-program.ts";
 import type { GitRunner } from "./index.types.ts";
 import type {
-  AgeAgainstThreshold, ArmedPr, ConflictFinding, ExamineResult, FailedGateInput, FailedGateVerdict, FailedGitCall,
+  AgeAgainstThreshold, ArmedPr, ArmedPrCheckInput,
+ConflictFinding, ExamineResult, FailedGateInput, FailedGateVerdict, FailedGitCall,
   FindingSinks, GateRunsInput, HeadDateRunner, MergeTreeConflict, NeverScheduledInput, PrCheckInput, PrFinding, QueuedPr,
-  StallVerdict, StalledInput, SupersessionInput, SupersessionVerdict, SupersedingGateVerdict, ArmedPrCheckInput,
-} from "./queue-stalled.types.ts";
+StalledInput,   StallVerdict, SupersedingGateVerdict, SupersessionInput, SupersessionVerdict, } from "./queue-stalled.types.ts";
 /**
  * A lookup that failed exits CANNOT_ASK, which is inconclusive and never read as fine.
  */
@@ -41,7 +42,7 @@ const gh: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments
  * The report reads and reports: the flag only decides whether the copy run from outside the project exists, which is made only when the project's `decisions.json` switches `outside.arm` on.
  */
 export function main() {
-  refuseUnknownFlags(["--outside-switches="], { entry: new URL("./queue-stalled.ts", import.meta.url).href, command: "node packages/agent-org/src/queue/queue-stalled.ts" });
+  refuseUnknownFlags(["--outside-switches="], { entry: new URL("queue-stalled.ts", import.meta.url).href, command: "node packages/agent-org/src/queue/queue-stalled.ts" });
   exitUnlessOutsideArmed(flagValue(process.argv, "outside-switches"));
   const repository = repositoryFromEnvironmentOrExit();
   const prs = listOpenPullsOrExit(repository);
@@ -193,14 +194,14 @@ function tooRecentVerdict({ ageMs, thresholdMs }: AgeAgainstThreshold): StallVer
   return {
     stalled: false, code: "TOO_RECENT",
     reason: `no check runs yet, but only ${Math.round(ageMs / 1000)}s old -- below the `
-      + `${Math.round(thresholdMs / 60000)}m floor for ordinary Actions scheduling latency`,
+      + `${Math.round(thresholdMs / 60_000)}m floor for ordinary Actions scheduling latency`,
   };
 }
 
 function unscheduledVerdict(ageMs: number): StallVerdict {
   return {
     stalled: true, code: "NEVER_SCHEDULED",
-    reason: `open, not draft, ${Math.round(ageMs / 60000)}m old with zero check runs on its head -- `
+    reason: `open, not draft, ${Math.round(ageMs / 60_000)}m old with zero check runs on its head -- `
       + "GitHub did not schedule anything for this commit",
   };
 }
@@ -328,8 +329,8 @@ function waitingVerdict(gateConclusion: string | null): StallVerdict {
 function conflictVerdict({ ageMs, thresholdMs }: AgeAgainstThreshold): StallVerdict {
   if (ageMs < thresholdMs) return {
     stalled: false, code: "TOO_RECENT",
-    reason: `conflict detected but only armed ${Math.round(ageMs / 60000)}m ago -- below the `
-      + `${Math.round(thresholdMs / 60000)}m floor against a stale local view of origin/main`,
+    reason: `conflict detected but only armed ${Math.round(ageMs / 60_000)}m ago -- below the `
+      + `${Math.round(thresholdMs / 60_000)}m floor against a stale local view of origin/main`,
   };
   return {
     stalled: true, code: "CONFLICTING",

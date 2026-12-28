@@ -9,14 +9,14 @@
  */
 import { isWithin } from "../herdr/herdr-place.ts";
 import type { Run } from "../service.ts";
-import type { Listener, PortHost, PortHolder, ProcessFacts, Service } from "./index.types.ts";
 import type { HeldUnit, Judging, Machine, Target } from "./holder.types.ts";
+import type { Listener, PortHolder, PortHost, ProcessFacts, Service } from "./index.types.ts";
 
 /** The variables a server must share with the unit, and the only ones read from its environment. */
 export const SAME_AS_UNIT = ["PORT", "HERDR_SOCKET", "HERDR_PLUGIN_STATE_DIR", "HERDR_PLUGIN_CONFIG_DIR"] as const;
 
 const TERM_WAIT_MS = 10_000;
-const KILL_WAIT_MS = 2_000;
+const KILL_WAIT_MS = 2000;
 const POLL_MS = 250;
 
 /**

@@ -1,9 +1,10 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { UpAt } from "./servers-ready.types.ts";
-import { PATIENCE_MS, PROBE_EVERY_MS, SLOW_PROBE_EVERY_MS, speechServers, didServersAnswer } from "./servers-ready.ts";
+import { test } from "node:test";
+
 import { voiceSettings } from "../settings.ts";
+import { didServersAnswer,PATIENCE_MS, PROBE_EVERY_MS, SLOW_PROBE_EVERY_MS, speechServers } from "./servers-ready.ts";
+import type { UpAt } from "./servers-ready.types.ts";
 
 const SERVERS = speechServers(voiceSettings({}));
 

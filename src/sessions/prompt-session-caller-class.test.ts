@@ -5,15 +5,16 @@
  * `Class: <key>` token or is `unclassified`. `chairman-correction` is written by no one here: the host runs every session as one uid and has no root-owned file naming
  * the chairman, so a text that SAYS it is the chairman, or names that class, is not it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promptOrQueue, orderClass, failureLedgerPath, STANCE, EXIT } from "./prompt-session-program.ts";
+import { test } from "node:test";
+
 import { parseFailureLedger } from "../failures/failure-ledger.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ClassKeyed, SendOptions } from "./prompt-session-caller-class.types.ts";
+import { EXIT,failureLedgerPath, orderClass, promptOrQueue, STANCE } from "./prompt-session-program.ts";
 
 const NOW = Date.UTC(2026, 9, 9, 12);
 const agents = (status: string) => [{ label: "liaison", status }];
@@ -40,7 +41,7 @@ function sendInto(directory: string, text: string, { sender, status = "working",
   const reported: string[] = [];
   const path = join(directory, "queue");
   const code = promptOrQueue({ run: () => "{}", label: "liaison", text, agents: agents(status), path, stance: STANCE.ORDER, sender: sender ?? null, sleep: () => {}, now: NOW,
-    ledger: { report: (line) => { reported.push(line); }, ...(append ? { append: append as never } : {}) } });
+    ledger: { report: (line) => { reported.push(line); }, ...(append && { append: append as never }) } });
   const entries = ledgerEntriesAt(path);
   const queued = (() => { try { return readFileSync(path, "utf8").trim().length > 0; } catch { return false; } })();
   return { code, entries, reported, queued };

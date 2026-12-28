@@ -1,10 +1,11 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import type { Release, StderrAct } from "../index.types.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { ConflictingStackOver } from "./pool-restack-order.types.ts";
-import type { Release, StderrAct } from "../index.types.ts";
-import assert from "node:assert/strict";
 
 
 const REPOSITORY = "a11ign/agent-org";

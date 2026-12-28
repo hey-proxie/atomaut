@@ -1,6 +1,8 @@
 import { act, render } from "@testing-library/react";
-import { PAGE_NAMES, type PageName } from "../../../src/ticket-mode/page-reports/page-reports.ts";
+
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import { roundsOf } from "../../../src/ticket-mode/page-reads/page-reads.ts";
+import { PAGE_NAMES, type PageName } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { PERSONAL, queueOf, standFetch } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";
@@ -16,7 +18,6 @@ import { RunsApp } from "../runs/RunsApp.tsx";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
 import { BACKLOG } from "../tickets/tickets-harness.tsx";
 import { App } from "./App.tsx";
-import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import type { HeldRequest, OpenedPage, PageOpener } from "./page-reads.types.ts";
 
 beforeEach(() => {

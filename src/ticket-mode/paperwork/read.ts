@@ -2,9 +2,9 @@
  * The facts of one pull request's paperwork, read through the code host and `git` in the repository's clone (HEY-375). Every outside call is a seam, and a fact that cannot be read throws.
  */
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import { isSettledPull } from "../../pulls/settled-pull.ts";
 import { treeRootOf } from "../../region-paths/tree-root.ts";
 import { ACCEPTANCE_DIR, isAcceptancePath } from "../../specs/acceptance-file.ts";
-import { isSettledPull } from "../../pulls/settled-pull.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { paperworkOf } from "./misses.ts";
 import type { PaperworkFacts } from "./misses.types.ts";

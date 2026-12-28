@@ -16,16 +16,17 @@
  * Every test changes ONE thing from the case before it, so a refusal cannot pass by never being reached, and a `clear` cannot pass by
  * the verdict never asking. The mutants the row ran are pasted in its `.acceptance` file.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { runArmPr, EXIT } from "../../pulls/arm-pr-program.ts";
-import { refusalBeforeArming } from "../../pulls/auto-arm-sweep-program.ts";
-import { crossRepositoryRedMarker, crossRepositoryRedVerdict, declaredTickets, failingFilesFromRstestLog } from "../../pulls/cross-repository-red.ts";
+import { afterEach, test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import { BODY, DECLARED_BODY, FILES, LAB, LAB81_LEG_LOG, LAB81_LEG_LOG_LINES, LEG, PRIMARY, PR_HEAD, STEP, TRUNK_RUN, failLine, labWorld, logOf } from "../fixtures/cross-repository-red-world.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { EXIT,runArmPr } from "../../pulls/arm-pr-program.ts";
+import { refusalBeforeArming } from "../../pulls/auto-arm-sweep-program.ts";
+import { crossRepositoryRedMarker, crossRepositoryRedVerdict, declaredTickets, failingFilesFromRstestLog } from "../../pulls/cross-repository-red.ts";
+import { BODY, DECLARED_BODY, failLine, FILES, LAB, LAB81_LEG_LOG, LAB81_LEG_LOG_LINES, labWorld, LEG, logOf,PR_HEAD, PRIMARY, STEP, TRUNK_RUN } from "../fixtures/cross-repository-red-world.ts";
 import type { LabOptions } from "../fixtures/cross-repository-red-world.types.ts";
 import type { SweepOptions, VerdictKind } from "./cross-repository-red-refusal.types.ts";
 

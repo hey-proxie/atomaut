@@ -1,9 +1,9 @@
-import type { gatherRun } from "./pool-prepare.ts";
+import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { BatchTicket } from "../worker-files/plan-brief.types.ts";
 import type { DenyRule } from "../settings/index.types.ts";
-import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
+import type { BatchTicket } from "../worker-files/plan-brief.types.ts";
+import type { gatherRun } from "./pool-prepare.ts";
 
 /** A run as the pool prepares it: its folder, its run folder and the session it resumes, if any. */
 export type PreparedRun = { folder: string; dir: string; resume?: string };

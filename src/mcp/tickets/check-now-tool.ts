@@ -2,11 +2,11 @@
 /** module: `atomaut mcp`'s `check_now` (HEY-469): an After-merge check that waits for a time is due now. A run never calls it: it is this server's, so the ticket hook refuses it under any server name. */
 import { MAX_BOARD_CHECK_RUNS } from "../../ticket-mode/after-merge/verify.ts";
 import { actionTool, CHANGES } from "../action-tools.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
 import type { ActionDependencies } from "../action-tools.types.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
 import type { CheckNowBody, NamedCheck } from "./check-now-tool.types.ts";
 
 const CHECK_ID = /^([A-Za-z0-9_-]+)#([1-9]\d*)$/;
@@ -27,7 +27,7 @@ async function callNow(board: BoardClient, arguments_: Arguments): Promise<ToolA
   const unconfirmed = confirmRefusal(arguments_, `reading the After-merge check ${id} now`);
   if (unconfirmed !== null) return unconfirmed;
   const who = optionalText(arguments_, "who");
-  const body: CheckNowBody = { confirm: true, ...(who === undefined ? {} : { who }) };
+  const body: CheckNowBody = { confirm: true, ...(who !== undefined && { who }) };
   await board.send(`${path}/check-now`, body);
   return { text: `${id} is due now; a verifier run takes it at a tracker refresh once a check-run place is free (at most ${MAX_BOARD_CHECK_RUNS} run at once)` };
 }

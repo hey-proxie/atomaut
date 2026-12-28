@@ -5,8 +5,8 @@
  * AN ADOPTED CHECK IS ONE THE BOARD CAN DECIDE FROM WHAT IT HOLDS, though its plan named a runner that cannot. Only the record changes: its line, its ticket and its plan stay as they were written.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { CheckRecord, ChecksFile } from "./checks.ts";
 import type { Adopted } from "./adopted.types.ts";
+import type { CheckRecord, ChecksFile } from "./checks.ts";
 import type { ObserveSpec } from "./observe.ts";
 
 const DAY_MS = 24 * 60 * 60_000;

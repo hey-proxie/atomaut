@@ -1,23 +1,23 @@
-import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";
-import { withDecision } from "../../decisions/answer-decision.ts";
+import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
 import { contestedBlocks } from "../../board-view/stale-block.ts";
+import { withDecision } from "../../decisions/answer-decision.ts";
+import { boardRecordsOf, isSameApartFromRecords } from "../../decisions/board-records.ts";
 import { recordDecision } from "../../decisions/decision-route.ts";
-import type { PoolContext } from "../pool-context.types.ts";
-import { dateOf } from "../pool-answer.ts";
-import { log, update } from "../pool-state.ts";
 import { moveBriefing, recordAnswer } from "../../queue/queue-answer.ts";
 import { clearDecisionsPending } from "../../queue/queue-decisions.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { contestOpened, decisionRecorded } from "../../queue/queue-standoff.ts";
 import type { Decided, PlannerDecision } from "../../queue/queue-standoff.types.ts";
-import type { RefusedBody, WrittenDecision } from "./pool-deciding.types.ts";
-import { isReviewerAuthor, replyAuthorsOf } from "../../reviewer-port/reviewer-port.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
-import { standoffDecisionText, isRereviewComment } from "../../round-limits/standoff-words.ts";
+import { isReviewerAuthor, replyAuthorsOf } from "../../reviewer-port/reviewer-port.ts";
 import { overrideRefusal } from "../../round-limits/standoff-override.ts";
+import { isRereviewComment,standoffDecisionText } from "../../round-limits/standoff-words.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
-import { boardRecordsOf, isSameApartFromRecords } from "../../decisions/board-records.ts";
+import { dateOf } from "../pool-answer.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import { log, update } from "../pool-state.ts";
+import type { RefusedBody, WrittenDecision } from "./pool-deciding.types.ts";
 
 /** The most of the worker's replies a stand-off keeps, in characters. */
 export const REPLIES_KEPT = 6000;

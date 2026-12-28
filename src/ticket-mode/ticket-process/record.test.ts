@@ -1,9 +1,10 @@
 /** HEY-473: that a process had to be killed is written to the state of its own start only */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { stateWith, START } from "./process.test.support.ts";
-import { writeKill, readState, writeState } from "./record.ts";
+import { START,stateWith } from "./process.test.support.ts";
+import { readState, writeKill, writeState } from "./record.ts";
 
 test("HEY-473: the detail is kept on a stopped state of the same start, with its status as the stop made it", () => {
   const directory = temporaryDirectory("ticket-process-record-");

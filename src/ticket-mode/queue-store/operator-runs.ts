@@ -11,12 +11,13 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+
 import { queueFileOf } from "../../install/instance-queue.ts";
-import { isRunRecord, KEEP_DAYS, ledgerPath, loadLedger } from "../operator/ledger.ts";
 import type { OperatorLedger, RunRecord } from "../operator/index.types.ts";
+import { isRunRecord, KEEP_DAYS, ledgerPath, loadLedger } from "../operator/ledger.ts";
 import { inTransaction, openBesideThread } from "./database.ts";
-import { DATABASE_FILE } from "./outside-file.ts";
 import type { BoardWork, RunsPlace, RunsWork, StoredRunRow } from "./operator-runs.types.ts";
+import { DATABASE_FILE } from "./outside-file.ts";
 
 const KEEP_MS = KEEP_DAYS * 24 * 60 * 60 * 1000;
 

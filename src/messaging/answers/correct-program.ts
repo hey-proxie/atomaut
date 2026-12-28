@@ -1,7 +1,7 @@
+import type { Outcome } from "../ledger/record.types.ts";
 import { alreadyDone, attribution, carryOut, checkMessage, finished, quoted, readRowOrRefuse, runCommand, stepsDone } from "../ledger/record-program.ts";
 import { NEEDS_CHAIRMAN, requestEvent, requestKey } from "../sources/requests.ts";
-import type { Outcome } from "../ledger/record.types.ts";
-import type { AcceptedMessage, BriefCheck, CorrectMainDependencies, CorrectionRequest, CorrectorDependencies, PlanBuilder, PlannedCorrection, Said, VerbInput } from "./correct.types.ts";
+import type { AcceptedMessage, BriefCheck, CorrectionRequest, CorrectMainDependencies, CorrectorDependencies, PlanBuilder, PlannedCorrection, Said, VerbInput } from "./correct.types.ts";
 
 /**
  * The closed set, pinned by the test: a fourth verb changes what the liaison may do.

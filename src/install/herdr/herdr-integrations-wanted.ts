@@ -4,6 +4,7 @@
  * @module
  */
 import { delimiter, isAbsolute, join } from "node:path";
+
 import { HERDR_INTEGRATIONS, type HerdrIntegration } from "../herdr-upkeep.ts";
 import type { OpencodeHost } from "./herdr-integrations-wanted.types.ts";
 

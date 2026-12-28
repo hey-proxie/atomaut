@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
+import { test } from "node:test";
+
 import { door, PRE_3030 } from "./verdict-door.test.support.ts";
 
 test("the plugin ships the verdict door and the program that installs it, as absolute paths of files that are there", () => {

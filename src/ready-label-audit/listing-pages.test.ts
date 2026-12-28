@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { substituteCodeHost } from "../plugins/active.ts";
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import { issuePages, pullPages } from "./tracker-walk.ts";

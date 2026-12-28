@@ -3,17 +3,19 @@
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
 import "./declared-project.test.support.ts";
-import { afterEach, test } from "node:test";
+
 import assert from "node:assert/strict";
-import { boardAndVerify } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { labelSetForPromotion, promoteArgvRefusal, promoteFromArgv, promoteRefusalReason, promoteRow, promotionLabelsSettled, unverifiedPromotionFields } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { afterEach, test } from "node:test";
+
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
-import { COMPLETE_BODY, capturingWrites } from "./row-file-fixture.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { boardAndVerify } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { labelSetForPromotion, promoteArgvRefusal, promoteFromArgv, promoteRefusalReason, promoteRow, promotionLabelsSettled, unverifiedPromotionFields } from "../../row-file/roadmap-and-milestone-checks.ts";
 import type { BoardOutcome, BoardStepGiven, FailedBoardOutcome, FakeRowOptions, LabelWrite } from "./board-and-promotion.types.ts";
+import { capturingWrites,COMPLETE_BODY } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 

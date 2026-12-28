@@ -1,12 +1,13 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Git } from "./index.types.ts";
-import { addCloneToHostFile, cloneKeyOf, cloneRoot, ensureCloned, namedIn, ownersOf, readOrganisation, readOrganisationAsync, unclonedOf, isRateLimited } from "./org-repos.ts";
+import { addCloneToHostFile, cloneKeyOf, cloneRoot, ensureCloned, isRateLimited,namedIn, ownersOf, readOrganisation, readOrganisationAsync, unclonedOf } from "./org-repos.ts";
 import type { HostFileRecord, OwnerLogin, StallHandle, Unreadable } from "./org-repos.types.ts";
-import assert from "node:assert/strict";
 
 /** A machine with clones of acme/web (held as `main-app`) and acme/tools, and an organisation that also holds acme/corpus, acme/.github and an archived repository the listing leaves out. */
 function machine() {

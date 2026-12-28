@@ -1,16 +1,17 @@
 /** HEY-284: a short run that is due takes the next free slot before the ticket runs choose */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { testEach } from "../../lib/test-each.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { testEach } from "../../lib/test-each.ts";
-import { saveChecks, afterMergeChecksPath } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
+import { afterMergeChecksPath,saveChecks } from "../after-merge/store.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { poolWorkSettled, createKnownPool, releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import { PLANNER, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
+import { createKnownPool, poolWorkSettled, releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 import type { Fixture, FullBoardOptions, QueuedRun, Standoff } from "./fill.types.ts";
@@ -162,7 +163,7 @@ test("HEY-284: a due run does not take the slot kept for an urgent run that was 
  * `preflightFails`, a preflight that fails. The pool that queued the round shares the queue, so its woken pass ends before the board is set up.
  */
 async function decidingRound({ load = 1, change = (queue) => queue, preflightFails = false, waited = 5 * MINUTE }: Standoff = {}) {
-  const run = await standoffRun({ tickets: { ...PLANNER, ...(preflightFails ? { preflight: [{ name: "login", run: "check-login", timeoutSeconds: 30 }] } : {}) }, tracker: trackerWith("x"), plan: "# Plan\n\n- The bundle stays under 200 KB.\n" });
+  const run = await standoffRun({ tickets: { ...PLANNER, ...(preflightFails && { preflight: [{ name: "login", run: "check-login", timeoutSeconds: 30 }] }) }, tracker: trackerWith("x"), plan: "# Plan\n\n- The bundle stays under 200 KB.\n" });
   const { fixture } = run;
   await run.startRereview("Plan cannot be met: the plan's own 200 KB limit is below the entry point's 300 KB.");
   fixture.store.set({ ...fixture.store.get(), paused: true });
@@ -176,7 +177,7 @@ async function decidingRound({ load = 1, change = (queue) => queue, preflightFai
   fixture.store.set(change({ ...fixture.store.get(), paused: false, max: 1, entries: [{ ...queued, queuedAt }, ready] }));
   let asked = 0;
   const failing = async () => { asked += 1; return { status: 1, timedOut: false, output: "EXPIRED" }; };
-  const pool = fixture.restart({ now: () => Date.now(), load: () => ({ load, cores: 16 }), ...(preflightFails ? { preflight: failing } : {}) });
+  const pool = fixture.restart({ now: () => Date.now(), load: () => ({ load, cores: 16 }), ...(preflightFails && { preflight: failing }) });
   await pool.tick();
   const phase = (key: string): string | undefined => fixture.store.get().entries.find((entry) => entry.ticket.key === key)?.phase;
   return { decider: phase("NBF-1"), other: phase("NBF-2"), starts: fixture.herdr.calls.filter((arguments_) => arguments_.includes("create")).length, asked, pool };

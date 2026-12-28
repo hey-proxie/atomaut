@@ -1,19 +1,19 @@
 // @ts-check
 import { singleQuoted } from "../lib/text/single-quoted.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import { isActive } from "../ticket-mode/providers/providers.ts";
-import { blockOf, CONCERN_LABEL, CONCERNS, REQUIRED_CONCERNS } from "./concerns.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import type { Concern } from "./concerns.ts";
-import { installCommandOf, messagingReport, planDisable, planEnable, planInstallOrSwitch, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
+import { blockOf, CONCERN_LABEL, CONCERNS, REQUIRED_CONCERNS } from "./concerns.ts";
+import type { ConcernEntry, ControlName, Controls, Drawn, Empty, Failure, FieldOfInput, Flags, HealthInput, HealthState, InstallSetting, InstallSetup, PluginEntry, PluginHealth, PluginStateFlags, SecretCommand, SecretField, SecretHost } from "./health.types.ts";
+import { installCommandOf, messagingReport, planDisable, planEnable, planInstallOrSwitch, planUninstall, PluginCommandRefusal, replacementOf } from "./manage.ts";
 import type { PlanContext, PlanMaker } from "./manage.types.ts";
-import type { PluginCheck, CatalogPlugin } from "./manifest.types.ts";
+import type { CatalogPlugin,PluginCheck } from "./manifest.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
 import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";
 import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 import { messagingKeyAt, messagingPlaceOf, PROJECT_MESSAGING, whereOf } from "./view.ts";
-import type { FieldOfInput, InstallSetup, HealthState, PluginStateFlags, ControlName, Failure, SecretField, SecretCommand, Controls, InstallSetting, PluginEntry, Empty, ConcernEntry, PluginHealth, HealthInput, Flags, Drawn, SecretHost } from "./health.types.ts";
-import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
-import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 
 const UNREAD_FIX = "update atomaut, or update the plugin to a contract major atomaut reads";
 const REFUSED_PACKAGE_FIX = "fix the plugin's package.json, or remove the plugin";

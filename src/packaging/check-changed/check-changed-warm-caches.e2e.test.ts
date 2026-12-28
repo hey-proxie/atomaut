@@ -6,20 +6,21 @@
  * Each case is a clone in a temporary directory with a linked worktree of it. The lint cases use a rule that records every file it is asked to lint, so a result served from the cache is one
  * the rule never saw.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { main } from "../../../scripts/check-changed-program.ts";
 import { eslintEntryOf, runKeyedEslint } from "../../../scripts/lint-cache.ts";
-import { publishCaches, seedCaches, gitCommonDirectory, TSC_CACHE } from "../../../scripts/warm-caches.ts";
+import { gitCommonDirectory, publishCaches, seedCaches, TSC_CACHE } from "../../../scripts/warm-caches.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
-import type { CloneProject } from "./check-changed-warm-caches.types.ts";
 import type { LintClone } from "./check-changed-warm-caches.e2e.types.ts";
+import type { CloneProject } from "./check-changed-warm-caches.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const ESLINT_TIMEOUT_MS = 60_000;

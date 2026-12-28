@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import type { RunnerCall } from "./claim-runner.types.ts";

@@ -1,6 +1,7 @@
 /** HEY-526: `--min-jobs` goes with `--elastic`, and not with `--single` */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { requestOf } from "./budget-arguments.ts";
 
 test("HEY-526: --elastic takes a --min-jobs, which --single still does not", () => {

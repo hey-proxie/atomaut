@@ -1,15 +1,16 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";
-import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
+import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import type { DoorRunAsync } from "../../../src/plugins/manifest.types.ts";
+import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { atomicReviewerPort as portOver, verdictFileIn as verdictFileOver, verdictReader } from "../port.ts";
-import type { CheckConclusion, PortOptions, ReviewInput, Reviewed, Status, StartingPortOptions, TokenMint, VerdictTree, HeldPull } from "./port-fixture.types.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
+import type { CheckConclusion, HeldPull,PortOptions, Reviewed, ReviewInput, StartingPortOptions, Status, TokenMint, VerdictTree } from "./port-fixture.types.ts";
 
 export const PR_URL = `https://github.com/${REPO}/pull/7`;
 export const at = (ms: number) => new Date(ms).toISOString();
@@ -62,9 +63,9 @@ function holdPull(host: ReturnType<typeof createFakeCodeHost>, pr: HeldPull, url
   if (match === null) return;
   const checks = (pr.checks ?? GREEN) as CheckConclusion[];
   host.seedPull(match[1], Number(match[2]), {
-    head: pr.head, state: (pr.state ?? "OPEN").toLowerCase() as "open" | "merged" | "closed", trust: pr.outside === true ? "outside" : "inside", settled: checks.every(({ conclusion }) => conclusion === "SUCCESS"), ...(pr.unrequiredRed === undefined ? {} : { unrequiredRed: pr.unrequiredRed }),
-    reviews: ((pr.reviews ?? []) as Reviewed[]).map((r) => ({ author: r.author.login, state: r.state, commit: r.commit.oid, at: Date.parse(r.submittedAt), ...(r.body === undefined ? {} : { body: r.body }) })),
-    ...(pr.base === undefined ? {} : { view: { baseRefName: pr.base } }),
+    head: pr.head, state: (pr.state ?? "OPEN").toLowerCase() as "open" | "merged" | "closed", trust: pr.outside === true ? "outside" : "inside", settled: checks.every(({ conclusion }) => conclusion === "SUCCESS"), ...(pr.unrequiredRed !== undefined && { unrequiredRed: pr.unrequiredRed }),
+    reviews: ((pr.reviews ?? []) as Reviewed[]).map((r) => ({ author: r.author.login, state: r.state, commit: r.commit.oid, at: Date.parse(r.submittedAt), ...(r.body !== undefined && { body: r.body }) })),
+    ...(pr.base !== undefined && { view: { baseRefName: pr.base } }),
   });
 }
 
@@ -84,7 +85,7 @@ function reviewClaimWriter(statuses: Status[]): CodeHost["writeReviewClaim"] {
  */
 export function startingPort({ reviews = [] as unknown[], statuses = [] as Status[], unrequiredRed }: StartingPortOptions = {}) {
   const herd = herdr(new Map());
-  const fake = ghFor({ head: "h1", reviews, statuses, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
+  const fake = ghFor({ head: "h1", reviews, statuses, ...(unrequiredRed !== undefined && { unrequiredRed }) });
   const spawned: unknown[] = [];
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(fake),
     spawn: async (order) => { spawned.push(order); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },

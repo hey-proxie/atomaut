@@ -94,7 +94,7 @@ function moveToClosed(state: FakeHerdrState, label: string, id: string): void {
 }
 
 function agentListStep(state: FakeHerdrState): string {
-  const own = [...state.status].map(([label, s]) => ({ name: null, workspace_id: workspaceOf(state, label), ...(state.sessionless.on ? {} : { agent_session: { value: `session-${label}` } }), agent_status: s }));
+  const own = [...state.status].map(([label, s]) => ({ name: null, workspace_id: workspaceOf(state, label), ...(!state.sessionless.on && { agent_session: { value: `session-${label}` } }), agent_status: s }));
   return JSON.stringify({ result: { agents: own } });
 }
 

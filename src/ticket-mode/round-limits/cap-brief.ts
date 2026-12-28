@@ -1,18 +1,18 @@
 // @ts-check
 import { AUTOMATIC_RANK } from "../auto-answers/entry.ts";
-import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { readLine } from "../brief-text/brief-ticket-text.ts";
-import { CAP_DECISION_FILE } from "./cap-files.ts";
-import { MAX_CAP_PLANS } from "../queue/queue-cap.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
+import { MAX_CAP_PLANS } from "../queue/queue-cap.ts";
+import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { AmendedPlanFolders, CapPlanBriefInput, WhatToDoInput } from "./cap-brief.types.ts";
 import type { CapFacts } from "./cap-brief.types.ts";
+import { CAP_DECISION_FILE } from "./cap-files.ts";
 
 /** The words a deciding agent reads on a machine whose tracker takes no plans (A11-495): its decision alone is recorded. */
 export const NO_AMENDED_PLAN = "This machine attaches no plans: decide `round` or `waiting` and write no amended plan.";

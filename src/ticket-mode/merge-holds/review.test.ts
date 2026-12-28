@@ -4,9 +4,10 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
+
 import { CHAIRMAN_LOGINS } from "../../review/review-trust.ts";
-import { queueNote } from "../board-view/run-reason.ts";
 import { loadSignals } from "../board-signals/store.ts";
+import { queueNote } from "../board-view/run-reason.ts";
 import { followBoard } from "../followed-pulls/fixture.ts";
 import { loadFollowed } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -14,9 +15,9 @@ import { startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
 import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { holdNoteOf } from "./person.ts";
+import type { BoardRun, PullReview, PushedOptions } from "./review.test.types.ts";
 import type { ReviewStamp } from "./review.types.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
-import type { BoardRun, PullReview, PushedOptions } from "./review.test.types.ts";
 
 const DAY = 24 * 60 * 60_000;
 const TAKEN_OUT = `Taken out of the merge queue: ${REVIEWER_LOGIN} asked for changes at h2. It goes back in once a review approves`;

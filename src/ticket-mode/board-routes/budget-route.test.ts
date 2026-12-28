@@ -1,6 +1,7 @@
 /** HEY-143: `GET /api/budget` answers the budget, its state and the leases, and nothing else does */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { budgetRoute } from "./budget-route.ts";
 import type { BudgetView } from "./budget-route.types.ts";
 

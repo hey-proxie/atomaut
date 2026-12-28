@@ -1,6 +1,7 @@
 /** HEY-439: faults that never end, each stopped by the limit of its own scope */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { assertBothStopped, EMPTY, ENDLESS, failedScopesOf, repository } from "./break-check.e2e.test.support.ts";
 import { scopeProperties } from "./limited-run.ts";

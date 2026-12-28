@@ -1,14 +1,15 @@
 /** HEY-18: the cases of `onboard:transcript` that need the program really started, and the real spies. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { hostMachine, MACHINE_WIDE,transcripts } from "./onboard-transcript.test.support.ts";
 import { main } from "./onboard-transcript.ts";
-import { hostMachine, transcripts, MACHINE_WIDE } from "./onboard-transcript.test.support.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 

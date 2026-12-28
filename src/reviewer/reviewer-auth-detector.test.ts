@@ -18,8 +18,8 @@
  *
  * The wiring is tested as well, in `reviewer-auth-gate.test.ts`: a test that injects the seam cannot see a deleted call in the gate's `main`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 const LOGGED_OUT_STARTUP = "Welcome to Codex, OpenAI's command-line coding agent\n  Sign in with ChatGPT\n  or connect an API key";
 

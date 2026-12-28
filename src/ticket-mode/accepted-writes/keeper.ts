@@ -8,14 +8,14 @@ import { isTransient } from "../outside-calls/outside-client.ts";
 import { Entry } from "./entry.ts";
 import type { Tried } from "./entry.types.ts";
 import type { Answer, Body, Write } from "./index.types.ts";
+import type { Keeper, KeeperDependencies, KeyedChoice,OptionalErrorBody, QueueEntryBody, QueueViewBody } from "./keeper.types.ts";
 import { loadWrites, saveWrites } from "./record.ts";
 import type { SavedWrite } from "./record.types.ts";
-import type { KeeperDependencies, Keeper, OptionalErrorBody, QueueEntryBody, QueueViewBody, KeyedChoice } from "./keeper.types.ts";
 import { type Watch, watched } from "./scope.ts";
 import { signatureOf, writeOf } from "./writes.ts";
 
 /** The waits before the first, second and third try again, in ms; every later one waits the last. */
-export const TRY_WAITS_MS: readonly number[] = [5_000, 30_000, 120_000, 300_000];
+export const TRY_WAITS_MS: readonly number[] = [5000, 30_000, 120_000, 300_000];
 /** How long after it was accepted a write is still tried. */
 export const GIVE_UP_MS = 24 * 60 * 60_000;
 /** How long the end of a write answered "not yet" is held for a repeat. */
@@ -40,7 +40,7 @@ function slimmed(answer: Answer, keys: readonly string[]): Answer {
   if (!Array.isArray(entries)) return answer;
   const wanted = new Set([...keys, ...(Array.isArray(choices) ? choices.map((each: KeyedChoice) => String(each.key).toUpperCase()) : [])]);
   const named = entries.filter((each: QueueEntryBody) => wanted.has(String(each.ticket?.key).toUpperCase()));
-  return [answer[0], { entries: named, ...(choices === undefined ? {} : { choices }) }];
+  return [answer[0], { entries: named, ...(choices !== undefined && { choices }) }];
 }
 
 /** Whether `watch`'s try failed because of the tracker: its last call's failure, or what the route `thrown`, is one a later try can get past. */
@@ -229,7 +229,7 @@ class Writes implements Keeper {
   #save(): void {
     const kept = this.#entries.values().filter((entry) => entry.write.kept && entry.acceptedAt !== null).toArray();
     saveWrites(this.#deps.path, kept.map(({ signature, path, body, startedAt, acceptedAt, finishedAt, end }) => ({
-      signature, path, body, startedAt, acceptedAt: acceptedAt as number, ...(end === null ? {} : { finishedAt: finishedAt as number, answer: end.answer }),
+      signature, path, body, startedAt, acceptedAt: acceptedAt as number, ...(end !== null && { finishedAt: finishedAt as number, answer: end.answer }),
     })));
   }
 }

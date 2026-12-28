@@ -1,10 +1,10 @@
 import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { AnswersSince, KeptAnswer } from "../auto-answers/record.types.ts";
-import type { LastEvent } from "../stalls/detect.types.ts";
 import type { PaperworkHold } from "../paperwork/held-now.types.ts";
 import type { SendBackCounts } from "../paperwork/send-backs.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
+import type { LastEvent } from "../stalls/detect.types.ts";
 
 /** What the route reads through: the board's clock, its queue (absent on a board that serves none) and, when its pool reads them, when each run's transcripts last grew. */
 export type RunChangesDependencies = Readonly<{ now: () => number; queue?: () => Queue; stateDir?: string; transcriptAt?: (entry: Entry) => number | null }>;

@@ -6,7 +6,7 @@ import type { RUNGS } from "./pr-ownership.ts";
 export type Claim = { row: number, branch: string | null, session: string, trackerRepo?: string, soleHolder?: boolean };
 
 /** A `gh pr list --json` object, open or merged, as the ownership rungs read it. */
-export type OwnablePr = { headRefName?: string, title?: string, labels?: ({ name?: string } | string)[] };
+export type OwnablePr = { headRefName?: string, title?: string, labels?: (string | { name?: string })[] };
 
 /** A pull request the ownership test builds: its number, head, title, labels, merge date and repository. */
 export type FixturePr = { number: number; headRefName?: string; title?: string; labels?: { name: string }[]; mergedAt?: string; repoKey?: string; reviewDecision: string | null };

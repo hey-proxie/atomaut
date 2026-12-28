@@ -2,13 +2,14 @@
  * The cases of `wake-reviewer-instance.test.ts` (which says what is pinned) that are about programs: the review checkout with real git, and the wake entry as the tick starts it.
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { prepareReviewCheckout, removeReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
+import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { prepareReviewCheckout, removeReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";
 
 test("#2401 (7e): the checkout is REAL git, not only a fake -- fetched from `refs/pull/<n>/head`, re-pointed on a push, "

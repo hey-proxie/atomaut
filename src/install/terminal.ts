@@ -15,11 +15,12 @@
  * PURE: what is installed is read by the caller and passed in.
  */
 import { isAbsolute, join } from "node:path";
+
+import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat/seat-session.ts";
+import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
+import { pluginEntries } from "./herdr/herdr-plugins.ts";
 import type { Environment } from "./paths.types.ts";
 import type { TerminalFromSource, TerminalOptions, TerminalProgram, TerminalTarget } from "./terminal.types.ts";
-import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat/seat-session.ts";
-import { pluginEntries } from "./herdr/herdr-plugins.ts";
-import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 
 /** The plugin, as `herdr plugin install` takes it: its GitHub repository. `plugins.json` is read by that source, never by the manifest id, which a release can rename (A11-287). */
 export const TERMINAL_PLUGIN = "devswha/herdr-web-ui";
@@ -177,7 +178,7 @@ function terminalEnvironment({ env: environment, home, session, port, root, path
     HOST: "127.0.0.1",
     HERDR_SOCKET: herdrSocket(environment, home, session),
     HERDR_PLUGIN_ROOT: release || root,
-    ...(release ? { HERDR_SOCKET_PATH: herdrSocket(environment, home, session), OVIS_SOURCE_ROOT: release, OVIS_PLUGIN_CHECKOUT: root } : {}),
+    ...(release && { HERDR_SOCKET_PATH: herdrSocket(environment, home, session), OVIS_SOURCE_ROOT: release, OVIS_PLUGIN_CHECKOUT: root }),
     ...pluginDirectoryVariables(home, session),
     HERDR_WEB_TELEMETRY: "0",
     PATH: bun === null ? path : withBunFirst(bun, path),

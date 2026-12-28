@@ -10,10 +10,10 @@
  * with no end notice in the transcript. A caller that knows when the current process started passes it, and work launched before it is not live (HEY-182).
  */
 
-import type { Answer, BlockContent, Kind, Launch, Launcher, LiveBackgroundWork, Notice, PaneBackgroundWork, TextBlock, Tally, ToolInput } from "./background-work.types.ts";
+import type { Answer, BlockContent, Kind, Launch, Launcher, LiveBackgroundWork, Notice, PaneBackgroundWork, Tally, TextBlock, ToolInput } from "./background-work.types.ts";
 
 /** How long before the process's start a launch may be recorded and still count as live: the wall clock and the tick-based start time disagree by about this much. */
-export const PROCESS_START_SLACK_MS = 5_000;
+export const PROCESS_START_SLACK_MS = 5000;
 
 /** How many pieces of background work `work` holds, of every kind: the one count the stop hook and the board both read, so a kind added later is in both. */
 export function liveCount(work: LiveBackgroundWork): number {

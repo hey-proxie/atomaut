@@ -7,8 +7,8 @@
  */
 import { parsePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { readReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import type { ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
+import { readReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { isMoved, movedAddress } from "./moves.ts";
 import type { RepositoryMoves } from "./moves.types.ts";
 
@@ -25,7 +25,7 @@ export function moveQueuePulls(queue: Queue, moves: RepositoryMoves | undefined)
   const runLog = queue.runLog === undefined ? undefined : movedDeep(moves, queue.runLog) as NonNullable<Queue["runLog"]>;
   const publish = queue.publish === undefined ? undefined : movedDeep(moves, queue.publish) as NonNullable<Queue["publish"]>;
   if (entries === queue.entries && runLog === queue.runLog && publish === queue.publish) return queue;
-  return { ...queue, entries, ...(runLog === undefined ? {} : { runLog }), ...(publish === undefined ? {} : { publish }) };
+  return { ...queue, entries, ...(runLog !== undefined && { runLog }), ...(publish !== undefined && { publish }) };
 }
 
 /**

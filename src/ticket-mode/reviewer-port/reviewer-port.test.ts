@@ -1,28 +1,29 @@
-import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { reviewerOver } from "../../plugins/fakes/reviewer.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { runActions, runStatus } from "../board-view/pull-status-and-notes.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool/pool.ts";
-import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewVerdict, standingBlock, earlierBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, reviewedRepositoriesOf, reviewWordAt, writeReviewerMemory, isReviewPostedAt } from "./reviewer-port.ts";
-import type { ReviewerPort, ReviewerRef } from "./reviewer-port.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { Look, StartRefusal } from "./reviewer-memory-file.types.ts";
-import type { CheckResult, CheckRunStub, CommitStatus, PullFixture, ReviewedEntry, ReviewInput, ReviewStub } from "./reviewer-port.types.ts";
-import assert from "node:assert/strict";
 import { APP } from "./reviewer-port.test.support.ts";
+import type { ReviewerPort, ReviewerRef } from "./reviewer-port.ts";
+import { answerableReview, decisionVerdict, earlierBlock, earlierReviewWord, gateReviewJudge, isReviewerAuthor, isReviewPostedAt,loadReviewerGate, noReviewerMemory, readReviewerMemory, replyAuthorsOf, reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerLogin, reviewVerdict, reviewWordAt, standingBlock, takeReviewerApp, takeWorkersLogin, writeReviewerMemory } from "./reviewer-port.ts";
+import type { CheckResult, CheckRunStub, CommitStatus, PullFixture, ReviewedEntry, ReviewInput, ReviewStub } from "./reviewer-port.types.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 

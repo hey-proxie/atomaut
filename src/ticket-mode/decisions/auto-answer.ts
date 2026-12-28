@@ -3,14 +3,15 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { ESCALATION_ITEMS, escalationItem } from "./escalation.ts";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { AUTOMATIC_RANK, withoutAutomaticAnswers } from "../auto-answers/entry.ts";
+import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswerSettings } from "../settings/index.types.ts";
-import { decisionsOf } from "./ticket-decisions.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Answerer, Decided, NeedsHuman, Reply, ReplyFields, ResultFields, Source, SourceReads, WrittenEntry } from "./auto-answer.types.ts";
-import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
+import { ESCALATION_ITEMS, escalationItem } from "./escalation.ts";
+import { decisionsOf } from "./ticket-decisions.ts";
 
 /** The most characters of one source the model is given, and of all of them together. */
 export const SOURCE_CHARS = 12_000;

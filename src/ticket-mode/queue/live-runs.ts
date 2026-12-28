@@ -1,6 +1,6 @@
 // @ts-check
-import { type Entry, isLive, LIVE, type Queue, isWriterLive } from "./queue-entries-and-outcomes.ts";
 import type { LiveRun } from "./live-runs.types.ts";
+import { type Entry, isLive, isWriterLive,LIVE, type Queue } from "./queue-entries-and-outcomes.ts";
 
 /**
  * How many runs are live, by {@link liveRunsOf}'s rule. `atomaut update` reads it to leave the instance alone while a worker is mid-turn. PURE.

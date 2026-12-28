@@ -2,12 +2,12 @@
  * The two refusals a hold meets before anything is written: a `--until` target nobody is working (#4661), and a hold that would close a
  * cycle of waits (#1396). Each reads the target and its pull requests through the code host reads, and refuses only on a positive reading.
  */
+import { closedRefsOf } from "../board-truth-audit/row-readings.ts";
 import { holdCycleOf, holdCycleText, refKey } from "../holds/hold-cycle.ts";
 import type { CycleParty } from "../holds/hold-cycle.types.ts";
-import { closedRefsOf } from "../board-truth-audit/row-readings.ts";
+import { declaredWaitsOf,MANUAL_WAIT_HOURS, parseWaits, waitItemOf } from "../holds/wait-condition.ts";
 import { holdTargetIdleReason } from "../pulls/pr-hold-state.ts";
 import type { PullRequestRef } from "../pulls/pr-hold-state.types.ts";
-import { parseWaits, MANUAL_WAIT_HOURS, waitItemOf, declaredWaitsOf } from "../holds/wait-condition.ts";
 import { mention, readPullRequest, readTargetFacts } from "./host-reads.ts";
 import type { HeldPr } from "./host-reads.types.ts";
 import type { CycleRefusal, TargetWithKey } from "./target-refusals.types.ts";

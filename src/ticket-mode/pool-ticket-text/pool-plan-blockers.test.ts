@@ -1,21 +1,22 @@
-import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { TrackerOverride } from "./pool-plan-blockers.types.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { herdrName, type QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
+import type { TrackerOverride } from "./pool-plan-blockers.types.ts";
 
 const PLANNED = "NBF-1";
 const BLOCKER = "NBF-2";

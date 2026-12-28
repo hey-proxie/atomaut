@@ -3,8 +3,8 @@
  * `atomaut mcp`'s `retro` (HEY-440): where the time went and what keeps coming back, through the board's `GET /api/retro`. A run's own way to the same answer is `atomaut retro`.
  * @module
  */
-import { retroText } from "../../ticket-mode/retro-figures/text.ts";
 import type { RetroAnswer } from "../../ticket-mode/retro-figures/figures.types.ts";
+import { retroText } from "../../ticket-mode/retro-figures/text.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
@@ -36,6 +36,6 @@ async function retro(dependencies: ReadDependencies, toolArguments: Arguments): 
 
 /** The retro from `since` to `until`, as `board` answers it. */
 export async function askRetro(board: BoardClient, { since, until }: RetroAsk): Promise<RetroAnswer> {
-  const query = new URLSearchParams({ ...(since === undefined ? {} : { since: String(since) }), ...(until === undefined ? {} : { until: String(until) }) });
+  const query = new URLSearchParams({ ...(since !== undefined && { since: String(since) }), ...(until !== undefined && { until: String(until) }) });
   return (await board.read(`/api/retro?${query}`)) as RetroAnswer;
 }

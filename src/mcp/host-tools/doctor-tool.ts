@@ -3,12 +3,12 @@ import { DOCTOR_MS } from "../../ticket-mode/after-merge/host-doctor.ts";
 import type { DoctorLine } from "../../ticket-mode/after-merge/observe.ts";
 import type { DoctorAnswer } from "../../ticket-mode/board-routes/doctor-route.types.ts";
 import { actionTool } from "../action-tools.ts";
-import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
-import type { DoctorDependencies } from "./doctor-tool.types.ts";
 import { detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { READ_ONLY } from "../read-tools.ts";
+import { DETAIL_SCHEMA, isDetailWanted,objectSchema } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { DoctorDependencies } from "./doctor-tool.types.ts";
 
 /**
  * How long the read waits for the board's answer: the doctor's own limit, and half a minute for the board to answer. The board runs the doctor in a child of its own, which takes minutes, so no other read waits this long.

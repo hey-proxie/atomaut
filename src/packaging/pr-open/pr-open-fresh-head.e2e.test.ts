@@ -2,16 +2,17 @@
  * HEY-540: `pr:open` reads the head it compares with this tree past the `gh` wrapper's read cache. The real wrapper runs with its cache ON over a stub
  * `gh-real` that prints the head held in a file, so a push is a change of that file that drops no entry, as a real one is not a `gh` call.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
 import { realExec } from "../../plugins/real-seams.ts";
 import { rows } from "../../plugins/rows.ts";
-import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { defaultBranchHead, defaultPrHead, defaultPullState } from "../../pr-open/git-and-row-reads.ts";
 import { editTreeRefusal } from "../../pr-open/tree-and-author-refusals.ts";
 import { renderedWrapper } from "../gh-wrapper/gh-wrapper-run.test.support.ts";

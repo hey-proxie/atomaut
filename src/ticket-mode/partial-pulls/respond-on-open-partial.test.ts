@@ -1,15 +1,16 @@
 /** HEY-206: a partial run whose pull request is open and whose ticket reads Completed is answered by Respond, and a state set with `set_state` is read again. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { unsettledKeys } from "../queue/queue-transitions.ts";
-import { mcpDependenciesOf } from "../server/route-dependencies.ts";
 import type { Board } from "../server/board-types.types.ts";
+import { mcpDependenciesOf } from "../server/route-dependencies.ts";
 
 const STEP_1_PR = "https://github.com/a11ign/agent-org/pull/144";
 const PR = "https://github.com/a11ign/agent-org/pull/145";

@@ -2,9 +2,10 @@
 /** The output of a ticket process (HEY-261): one file that is moved aside when it is full, so a server that runs for a day cannot fill the disk */
 import { appendFileSync, readFileSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
-import { LOG_FILE, OLD_LOG_FILE } from "./record.ts";
 import type { OutputAppend } from "./output-log.types.ts";
+import { LOG_FILE, OLD_LOG_FILE } from "./record.ts";
 
 /** The most the file holds before it is moved to the old one, which it replaces. */
 export const MAX_LOG_BYTES = 20 * 1024 * 1024;

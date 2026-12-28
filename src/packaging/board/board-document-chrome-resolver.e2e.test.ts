@@ -1,9 +1,10 @@
 /**
  * The search for Chrome on this machine's real disk and PATH: a host without Chrome skips, and with CI=true it fails instead.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { test } from "node:test";
+
 import { resolveChromeBinary } from "../../board/board-document.ts";
 import type { ChromeProbe } from "./board-document-chrome-resolver.e2e.types.ts";
 

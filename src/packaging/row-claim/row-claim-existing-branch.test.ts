@@ -10,20 +10,21 @@
  *   - REFUSAL: a branch a tree already stands on is refused even when it is this row's own;
  *   - a claim that LOSES after an adoption removes its tree and KEEPS the branch, whose commits no remote may hold.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { afterEach, test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { claimRecordComment } from "../../row-claim-program.ts";
-import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { claimWithWorktree } from "../../row-claim-program.ts";
-import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import { REPO } from "../../project/project-identity.ts";
 import type { ClaimTreeDependencies } from "../../row-claim.types.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
+import { claimWithWorktree } from "../../row-claim-program.ts";
 import type { BranchSeed, ClaimInOptions, ClaimReason, Refusal, ScratchAct } from "./row-claim-existing-branch.types.ts";
 
 const ROW = 1285;

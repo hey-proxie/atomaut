@@ -1,5 +1,5 @@
-import { SaveStateText } from "./SaveStateText.tsx";
 import type { ChoiceControlProps, ChoiceGroupProps, ChoiceKind, ChoiceOptionsProps, ChoiceSectionProps, ChoiceSelectProps, DefaultsGroup, GroupHeadingProps } from "./ChoiceSection.types.ts";
+import { SaveStateText } from "./SaveStateText.tsx";
 
 const NEW_RUNS: DefaultsGroup = {
   id: "new-runs", title: "New runs", model: "model", effort: "effort",

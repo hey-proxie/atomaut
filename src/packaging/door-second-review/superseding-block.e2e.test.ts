@@ -2,12 +2,13 @@
  * agent-org#514: an approval may supersede the same account's standing CHANGES_REQUESTED at an equal patch, when it names the block.
  * A repeat of the same state is refused before the body is read for a name, so one body that names the block stands for every way of naming it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, NEW_WORK, openerAt, reviewAt, posted, runDoor } from "./second-review-fixture.ts";
-import type { Review, Scenario } from "./index.types.ts";
+import { test } from "node:test";
 
-const BLOCK_ID = 4210512001;
+import type { Review, Scenario } from "./index.types.ts";
+import { AFTER_MERGE_OF_MAIN, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, NEEDS_JQ, NEW_WORK, openerAt, posted, reviewAt, runDoor } from "./second-review-fixture.ts";
+
+const BLOCK_ID = 4_210_512_001;
 
 /**
  * The standing block, with an id of the length a real review has, so a number in the body cannot meet it by chance.
@@ -126,7 +127,7 @@ function assertSupersededOnce(superseding: Review, verdict: Scenario["verdict"],
 }
 
 test("514 (6) a block is superseded ONCE: after the APPROVE posts, a second APPROVE naming either review, or a CHANGES_REQUESTED, refuses", { skip: NEEDS_JQ }, () => {
-  const superseding: Review = { ...reviewAt({ commit: FIRST, state: "APPROVED", when: "2026-10-09T15:10:00Z", body: `${openerAt(FIRST)}\n\n${NAMES_BY_ID}` }), id: 4210512002 };
+  const superseding: Review = { ...reviewAt({ commit: FIRST, state: "APPROVED", when: "2026-10-09T15:10:00Z", body: `${openerAt(FIRST)}\n\n${NAMES_BY_ID}` }), id: 4_210_512_002 };
   for (const [verdict, body] of [
     ["convinced", NAMES_BY_ID],
     ["convinced", "Supersedes review 4210512002."],

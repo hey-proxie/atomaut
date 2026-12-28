@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 test("run as a program, it ends with exit 2 without a --file", () => {

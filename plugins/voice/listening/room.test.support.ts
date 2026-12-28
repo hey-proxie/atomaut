@@ -1,13 +1,13 @@
 // @ts-check
 /** A room for the listener's tests (`listen.test.ts`, `listen-voiceprint.test.ts`): frames are made here, and each utterance's loudness says which words Whisper "hears" in it. */
+import type { InboundEvent, ListenOptions } from "../../../src/messaging/providers/provider-contract.types.ts";
 import type { FrontAnswer } from "../front.types.ts";
 import type { TextCarrier } from "../index.types.ts";
+import { DEFAULTS } from "../settings.ts";
+import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
 import { runListener } from "./listen.ts";
 import type { ListenerPorts } from "./listen.types.ts";
 import type { Room, Run, SayOptions, Scene, Wake } from "./room.test.support.types.ts";
-import { DEFAULTS } from "../settings.ts";
-import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
-import type { InboundEvent, ListenOptions } from "../../../src/messaging/providers/provider-contract.types.ts";
 
 export const BASE_AMPLITUDE = 6000;
 const AMPLITUDE_STEP = 100;
@@ -129,9 +129,9 @@ class FakeRoom implements Room {
       settings: this.#settings, frames: this.#frames(), transcribe: async (samples) => this.#transcribe(samples),
       queue: { isBusy: () => this.#isQueued, isPlaying: () => this.#isPlaying }, now: () => this.#at, onHearing: () => {},
       send: async ({ text }) => { this.did.push(`say ${text}`); }, interrupt: async () => this.#interrupted(), earcon: async (name) => { this.did.push(`earcon ${name}`); },
-      ...(front === undefined ? {} : { front }),
-      ...(isEnrolledVoice === undefined ? {} : { isEnrolledVoice: (samples: Int16Array) => isEnrolledVoice(this.#wordsIn(samples)) }),
-      ...(finishedTurn === undefined ? {} : { finishedTurn: (samples: Int16Array) => { this.did.push(`turn asked ${this.#wordsIn(samples)}`); return finishedTurn(this.#wordsIn(samples)); } }),
+      ...(front !== undefined && { front }),
+      ...(isEnrolledVoice !== undefined && { isEnrolledVoice: (samples: Int16Array) => isEnrolledVoice(this.#wordsIn(samples)) }),
+      ...(finishedTurn !== undefined && { finishedTurn: (samples: Int16Array) => { this.did.push(`turn asked ${this.#wordsIn(samples)}`); return finishedTurn(this.#wordsIn(samples)); } }),
     };
   }
 
@@ -139,7 +139,7 @@ class FakeRoom implements Room {
   options(): ListenOptions {
     const { forward, onIntent, endWhenQuiet } = this.#run;
     return {
-      ...(endWhenQuiet === undefined ? {} : { endWhenQuiet }),
+      ...(endWhenQuiet !== undefined && { endWhenQuiet }),
       inbound: { handle: () => ({ action: "drop", reason: "unused" }), accept: (event) => this.#accepted(event) },
       offsets: { read: () => this.#offset, write: (value) => { this.#offset = value; this.did.push("offset"); } },
       chairman: { userId: 1, chatId: 1 }, sleep: async () => {}, log: (line) => { this.logged.push(line); },

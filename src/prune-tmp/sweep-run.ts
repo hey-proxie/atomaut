@@ -4,13 +4,13 @@
 import { isSetAsideByBoard } from "../lib/state-files/set-aside.ts";
 import { isYoungByItself } from "./entry-age-and-owner.ts";
 import { agedFamilyOf, familyOf, relativeUnder } from "./family-names.ts";
-import { heldEntries, processStrings, selfSessions } from "./process-holds.ts";
+import type { Authorities, PruneReport, SweepRun } from "./index.types.ts";
 import { openPullRequestsOnce } from "./open-pull-requests.ts";
+import { heldEntries, processStrings, selfSessions } from "./process-holds.ts";
 import { ACTIVITY_WINDOW_MS, MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS, RemovalBudget } from "./run-options.ts";
 import { sweepOne } from "./sweep-one.ts";
-import { refuse, youngAgedReason } from "./verdicts.ts";
-import type { Authorities, PruneReport, SweepRun } from "./index.types.ts";
 import type { SweepStart } from "./sweep-run.types.ts";
+import { refuse, youngAgedReason } from "./verdicts.ts";
 
 
 export function startRun({ tmpRoot, now, topRead, queue, deps }: SweepStart): SweepRun {

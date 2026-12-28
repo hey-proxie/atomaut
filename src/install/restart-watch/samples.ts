@@ -4,6 +4,7 @@
  * @module
  */
 import { join } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
 import { agentOrgHome } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";

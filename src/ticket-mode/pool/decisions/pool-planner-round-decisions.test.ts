@@ -2,16 +2,15 @@
  * HEY-195: a planner's round (round cap, stand-off) does not brief the worker, so a Decisions change that lands before or during it is answered by the worker round after it. Built on `pool-fixture.ts` as `pool-decisions-change.test.ts` is: a finished
  * run NBF-1 holding pull request 1, briefed with `BEFORE`, whose ticket the tracker says is `AFTER` once a test changes it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync,readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { DECISIONS_CHANGED } from "../../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../../decisions/decisions-files.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { settled } from "../standoff/pool-standoff-fixture.ts";
 import { capDecided, capPlannerRound } from "../../queue/queue-cap.ts";
 import { isPlannersRound } from "../../queue/queue-decisions.ts";
 import { type Entry, type Outcome, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
@@ -19,9 +18,11 @@ import { plannerDecided, standoffRound } from "../../queue/queue-standoff.ts";
 import { respond } from "../../queue/queue-transitions.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import type { QueueChange } from "../pool-state.types.ts";
-import type { RoundMark, WorkerRoundBrief } from "./pool-planner-round-decisions.types.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { QueueChange } from "../pool-state.types.ts";
+import { settled } from "../standoff/pool-standoff-fixture.ts";
+import type { RoundMark, WorkerRoundBrief } from "./pool-planner-round-decisions.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const MIN = 60_000;

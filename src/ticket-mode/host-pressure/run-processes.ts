@@ -9,13 +9,14 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
-import { hostDiskBytes, liveDiskSeams } from "./host-disk.ts";
 import type { ProcessIdentity } from "./hold.types.ts";
+import { hostDiskBytes, liveDiskSeams } from "./host-disk.ts";
 import type { DiskBytes } from "./host-disk.types.ts";
-import type { RunProcess, ProcSeams, Where, ProcFile } from "./run-processes.types.ts";
-import type { SliceDirectory, ProcessReads, PidRef, ProcessFiles, StatAndCmdline, StatLine } from "./run-processes.types.ts";
+import type { ProcFile,ProcSeams, RunProcess, Where } from "./run-processes.types.ts";
+import type { PidRef, ProcessFiles, ProcessReads, SliceDirectory, StatAndCmdline, StatLine } from "./run-processes.types.ts";
 
 
 

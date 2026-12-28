@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockersOf, declaredWaits, doesNeverFinish, hasTicketWaitEnded, doesWaitEndIn, waitersOn } from "./waits-on.ts";
-import type { ViewEntry } from "./view-types-and-filters.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { ViewEntry } from "./view-types-and-filters.ts";
+import { blockersOf, declaredWaits, doesNeverFinish, doesWaitEndIn, hasTicketWaitEnded, waitersOn } from "./waits-on.ts";
 
 const entry = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", ...over }) as unknown as ViewEntry;
 const blocker = (key: string, state = "started") => ({ key, state, status: "In Progress" });

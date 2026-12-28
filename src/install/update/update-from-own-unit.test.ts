@@ -2,10 +2,11 @@
  * HEY-280: what an update of a host with old-named units leaves behind. The program's own `main` runs here and starts nothing
  * (`update-cut-short-in-process.test.support.ts`); the runs that have to be a process, the one in its own unit and the killed ones, are in `update-from-own-unit.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { byText } from "../../lib/text/by-text.ts";
 import { cutShortHost, LEFT_AT, oldNamedHost, SHIPPED_OLD_COMMAND } from "./update-cut-short-fixture.ts";
 import { assertFinished, migrateHere, ON_SYSTEMD, RENAMED } from "./update-cut-short-in-process.test.support.ts";

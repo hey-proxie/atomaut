@@ -1,15 +1,13 @@
 /** What `gh-author-fallback.test.ts` and `gh-author-fallback.e2e.test.ts` both use. */
 import { writeFileSync } from "node:fs";
-
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { renderWrapper } from "../../../plugins/github/wrapper.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { SUPPORTED_SCHEMA } from "../../project/project-config.ts";
-
-import { renderWrapper } from "../../../plugins/github/wrapper.ts";
 import { wrapperInputsOf } from "../../plugins/host-place.ts";
+import { SUPPORTED_SCHEMA } from "../../project/project-config.ts";
 
 export const HOST = {
   schema: SUPPORTED_SCHEMA, home: "/home/h", binDir: "/home/h/bin", primary: "p", projects: [{ id: "p", checkout: "/home/h/p" }],

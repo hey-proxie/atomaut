@@ -1,23 +1,25 @@
 /** HEY-321: a board with no monitoring store counts its own host's journal by the rules the store's lines are made with. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { parse } from "yaml";
+
+import { scopeNameOf } from "../../break-check/scope-name.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "../line-cases.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
-import { endOf } from "./reader.ts";
-import { scopeNameOf } from "../../break-check/scope-name.ts";
-import { EVENT_IDS, JOB_LINE_IDS, KILL_RULES, kindOf, memoryKillOf, SHAPE_RULES, shapeOf } from "./rules.ts";
 import type { VectorTemplate } from "./own-journal.types.ts";
+import { endOf } from "./reader.ts";
+import { EVENT_IDS, JOB_LINE_IDS, KILL_RULES, kindOf, memoryKillOf, SHAPE_RULES, shapeOf } from "./rules.ts";
 import { JournalTally } from "./tally.ts";
 
 const SINCE = Date.parse("2026-12-23T00:00:00Z");
 const FAILED = "d9b373ed55a64feb8242e02dbe79a49c";
 const RESTART = "5eb03494b6584870a536b337290809b3";
-const REPLACEMENT_CHARACTER = "\u{fffd}";
+const REPLACEMENT_CHARACTER = "\u{FFFD}";
 
 const record = (fields: Record<string, unknown>, minute = 0): string =>
   JSON.stringify({ _HOSTNAME: "agents", __REALTIME_TIMESTAMP: String((SINCE + minute * 60_000) * 1000), ...fields });
@@ -149,7 +151,7 @@ test("HEY-439: only the kernel's own lines are read as its kill, and only networ
 });
 
 test("HEY-439: every name break-check gives a scope is one the rules judge nothing of", () => {
-  for (const unit of [undefined, "agent-org-run-t_HEY_1_worker"]) assertUnjudged(scopeNameOf({ unit, since: 1798300000000, pid: 12 }, 3));
+  for (const unit of [undefined, "agent-org-run-t_HEY_1_worker"]) assertUnjudged(scopeNameOf({ unit, since: 1_798_300_000_000, pid: 12 }, 3));
 });
 
 function assertUnjudged(name: string): void {

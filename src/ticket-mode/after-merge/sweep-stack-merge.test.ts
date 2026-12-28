@@ -1,17 +1,18 @@
 /**
  * HEY-23: the sweep reads the stacked pull requests of a repository only while a check watches them, throttled, logs a source it cannot read, and only ever reads
  */
-import type { Restore, WorkStep } from "./sweep-stack-merge.types.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost, StackSettle } from "../../plugins/contracts/code-host.types.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckRecord } from "./checks.ts";
 import { parseObserve } from "./observe.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import { syncAfterMergeChecks } from "./sweep.ts";
+import type { Restore, WorkStep } from "./sweep-stack-merge.types.ts";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

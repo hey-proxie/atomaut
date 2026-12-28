@@ -1,14 +1,14 @@
-import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { clockOf } from "../../../src/ticket-mode/board-view/update-banner.ts";
+import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { BACKGROUND_WAIT_MS } from "../../../src/ticket-mode/board-view/wait-deadline.ts";
-import { boardRuns, queueWith, queuedRun, working } from "../../test/runs/runs-stand.ts";
+import { boardRuns, queuedRun, queueWith, working } from "../../test/runs/runs-stand.ts";
 import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 import type { QueueView } from "../api/types.ts";
 import type { RunEntry } from "./index.types.ts";
-import type { KeyedTicket } from "./runs-model.types.ts";
 import {
-  countText, filteredRuns, filterFrom, footerOf, groupsOf, hasSlot, length, noteLines, noteOf, paged, PAGE_SIZE, poolOf, poolWords, railOf, RAIL_HEADS, since, timingOf, tokensOf,
+  countText, filteredRuns, filterFrom, footerOf, groupsOf, hasSlot, length, noteLines, noteOf, PAGE_SIZE, paged, poolOf, poolWords, RAIL_HEADS, railOf, since, timingOf, tokensOf,
 } from "./runs-model.ts";
+import type { KeyedTicket } from "./runs-model.types.ts";
 
 /**
  * Orders two strings by their code units, as the plain sort did.

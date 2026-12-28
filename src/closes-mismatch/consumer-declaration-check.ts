@@ -3,12 +3,12 @@
  * The consumer-declaration direction of the closes check: whether the consumer files that a pull request's `Consumer-declaration:` lines name
  * hold the value those lines declare. Each file is read through the code host, and each line that does not hold is named.
  */
-import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { closesReferences } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { parseConsumerDeclarations, valueAtKey, doesValueMatch, CONSUMER_DECLARATION_KEYWORD } from "../project/consumer-declaration.ts";
-import type { ConsumerDeclaration, ConsumerDeclarationError } from "../project/consumer-declaration.types.ts";
+import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
+import { CONSUMER_DECLARATION_KEYWORD,doesValueMatch, parseConsumerDeclarations, valueAtKey } from "../project/consumer-declaration.ts";
+import type { ConsumerDeclaration, ConsumerDeclarationError } from "../project/consumer-declaration.types.ts";
 import type { ConsumerDeclarationReport, ConsumerDeclarationVerdict, ConsumerFileReader, ConsumerJsonRead, ConsumerTextReader } from "./consumer-declaration-check.types.ts";
 
 /**
@@ -115,5 +115,5 @@ function readEachFileOnce(read: ConsumerFileReader): ConsumerFileReader {
  * @param ref the commit to read the file at, when given
  */
 export function lookupConsumerFile(repository: string, path: string, ref?: string): string | null {
-  return lookup(() => rows().consumerFileTextOf({ repo: repository, path, ...(ref === undefined ? {} : { ref }), run: gh }));
+  return lookup(() => rows().consumerFileTextOf({ repo: repository, path, ...(ref !== undefined && { ref }), run: gh }));
 }

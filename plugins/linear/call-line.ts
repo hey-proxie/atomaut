@@ -6,8 +6,8 @@
  * the operation's name and size, never its variables.
  */
 
-import { loopDelay } from "./loop-delay.ts";
 import type { FetchFailure, GraphQLBody, LineEnder, LoggedCall } from "./call-line.types.ts";
+import { loopDelay } from "./loop-delay.ts";
 
 /** The response headers Linear states its limits and a query's cost in. */
 const LIMIT_HEADERS = /^(x-ratelimit-|x-complexity$|retry-after$)/;

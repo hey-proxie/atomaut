@@ -6,15 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { createInbound } from "../inbound.ts";
 import { createAnswers } from "../answers.ts";
-import { createFakeProvider } from "../providers/fake-provider.ts";
-import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
-import type { ButtonAction, ListenerHalf, WatcherInput } from "./watch-buttons.types.ts";
-import type { RequestRow } from "../sources/requests.types.ts";
-import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
-import { runWatch } from "../watch-program.ts";
 import { briefSource } from "../brief-source.test.support.ts";
+import { createInbound } from "../inbound.ts";
+import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
+import type { RequestRow } from "../sources/requests.types.ts";
+import { runWatch } from "../watch-program.ts";
+import type { ButtonAction, ListenerHalf, WatcherInput } from "./watch-buttons.types.ts";
 
 const REPO = "a11ign/a11ign";
 const ROW = 3423;

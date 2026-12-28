@@ -1,6 +1,6 @@
 import { AttentionBadge } from "../plugins/AttentionBadge.tsx";
-import { SETTINGS_SECTIONS, settingsSectionHref } from "./routes.ts";
 import type { PageProps } from "./index.types.ts";
+import { SETTINGS_SECTIONS, settingsSectionHref } from "./routes.ts";
 import type { SettingsLinkProps } from "./SettingsNav.types.ts";
 
 /** The Settings sub-nav of the Settings and Plugins pages: its four sections, the current one marked, and the Plugins link with the number of plugins that need attention. At 1024px and below it is the strip of pills under the top bar.

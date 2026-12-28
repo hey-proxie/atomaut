@@ -10,9 +10,9 @@
  * A PLUGIN IMPORTS CORE'S TYPES ONLY (ADR 0001). Every runtime helper reaches it through `create(settings, deps)`.
  */
 import type { Tooling } from "./manifest.types.ts";
-export type { FinalRefusal } from "./final-refusal.types.ts";
 export type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.types.ts";
-export type { Repair, Catalog, CatalogPlugin, ExecOptions, ExecResult, OnboardStep, PluginDependencies, RepairRuns } from "./manifest.types.ts";
+export type { FinalRefusal } from "./final-refusal.types.ts";
+export type { Catalog, CatalogPlugin, ExecOptions, ExecResult, OnboardStep, PluginDependencies, Repair, RepairRuns } from "./manifest.types.ts";
 
 
 

@@ -1,6 +1,8 @@
 /** The `pages` project drives the built site, so it refuses to start before `pnpm ui:build`. */
 import { fileURLToPath } from "node:url";
+
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
+
 import { budgetWorkers } from "../scripts/test-workers.ts";
 import { leaseWholeRun } from "../src/suite-slots/leased-start.ts";
 import { holdSuiteSlot } from "../src/suite-slots/suite-slot-hold-program.ts";
@@ -25,7 +27,7 @@ const pool = typeof shared.pool === "string" ? { type: shared.pool } : shared.po
 
 export default {
   ...shared,
-  ...(workers === null ? {} : { pool: { ...pool, maxWorkers: workers } }),
+  ...(workers !== null && { pool: { ...pool, maxWorkers: workers } }),
   reporters: [...[shared.reporters ?? []].flat(), ...runLimitReporters(process.env)],
   projects: [
     { name: "components", ...hosted, include: ["src/**/*.test.{ts,tsx}"], setupFiles: [hostSetup, "./test/clear-tab-storage.ts"], testEnvironment: "happy-dom", tools: { swc: { jsc: { transform: { react: { runtime: "automatic" } } } } } },

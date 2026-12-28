@@ -3,34 +3,35 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { createInterface } from "node:readline/promises";
 import type { Interface } from "node:readline/promises";
-import type { MuteTyping } from "./machine-dependencies.types.ts";
+import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
+
+import { defaultGh } from "../../lib/versions/tool-version-agreement-program.ts";
 import { realExec } from "../../plugins/active.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { defaultGh } from "../../lib/versions/tool-version-agreement-program.ts";
-import { asAccount } from "../gh-account.ts";
-import { ensureBun, realBunDependencies } from "../programs/bun.ts";
-import { chromiumReport } from "../programs/chromium.ts";
-import { defaultDoctorDependencies } from "../doctor/machine-dependencies.ts";
 import { diagnose } from "../doctor/diagnose.ts";
+import { defaultDoctorDependencies } from "../doctor/machine-dependencies.ts";
+import { asAccount } from "../gh-account.ts";
 import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
-import { newestPluginTag } from "../herdr-upkeep.ts";
 import { defaultMoveDependencies, startHerdr } from "../herdr/herdr-move.ts";
-import { clackPrompts } from "../prompts.ts";
-import { runProgram } from "../programs/plugin-install.ts";
+import { newestPluginTag } from "../herdr-upkeep.ts";
+import { keepListener } from "../listener-upkeep.ts";
 import { readOrNull } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";
-import { keepListener } from "../listener-upkeep.ts";
+import { ensureBun, realBunDependencies } from "../programs/bun.ts";
+import { chromiumReport } from "../programs/chromium.ts";
+import { runProgram } from "../programs/plugin-install.ts";
+import { clackPrompts } from "../prompts.ts";
 import type { ServiceDependencies } from "../service.ts";
 import { startService } from "../service.ts";
 import { realShellDependencies } from "../shell-command/shell-command.ts";
 import { herdrConfigDirectory } from "../terminal.ts";
 import { toolDirectory } from "../tool-copy/tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
+import type { MuteTyping } from "./machine-dependencies.types.ts";
 import type { OnboardDependencies } from "./run-inputs.types.ts";
 import { startEach } from "./service-starts.ts";
 

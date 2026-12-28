@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { REQUEST_MARKERS, isAnnouncementAsking, isAskingSomething } from "./audit.ts";
+import { isAnnouncementAsking, isAskingSomething,REQUEST_MARKERS } from "./audit.ts";
 
 describe("an announcement that asks the chairman something is flagged", () => {
   test("a line ending in `?` is flagged, and the same sentence stated is not", () => {

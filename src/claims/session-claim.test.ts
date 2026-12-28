@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { sessionClaim } from "./session-claim.ts";
-import type { ClaimDependencies } from "./session-claim.types.ts";
-import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
-import { labelAfterCreate, unstampableRefusal } from "../pulls/pr-open.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { labelAfterCreate, unstampableRefusal } from "../pulls/pr-open.ts";
+import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
+import { sessionClaim } from "./session-claim.ts";
+import type { ClaimDependencies } from "./session-claim.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());

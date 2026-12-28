@@ -1,14 +1,15 @@
 /** module: HEY-264 -- a run waits on one job or one artifact of a CI run, and a wait on a whole run that no runner takes wakes the worker once */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { test } from "node:test";
+
 import type { CiJob, CiRun } from "../../../plugins/contracts/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

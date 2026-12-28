@@ -2,18 +2,19 @@
  * Every fact read here (herdr, GitHub, the cycle ledger) is injected, so the row's Acceptance command runs without a token.
  * It is its own file because `wake.test.ts` spawns `route`, which reaches `gh`, and the token-less acceptance job refused it.
  */
-import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { unknownSessionLabels, labelArmedPr } from "../../pulls/arm-pr-program.ts";
-import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
-import { labelAfterCreate } from "../../pulls/pr-open.ts";
+import { afterEach, beforeEach,test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { claimRow, CLAIM_LABEL, STARTED_LABEL } from "../../row-claim-program.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { labelArmedPr,unknownSessionLabels } from "../../pulls/arm-pr-program.ts";
+import { labelAfterCreate } from "../../pulls/pr-open.ts";
+import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
+import { CLAIM_LABEL, claimRow, STARTED_LABEL } from "../../row-claim-program.ts";
 import type { HostMember, Restore, RowsRequest } from "./wake-spare-family.test.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

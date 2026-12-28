@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import { blockerEdgesOf, seatOf } from "./pool-cycle.ts";
 

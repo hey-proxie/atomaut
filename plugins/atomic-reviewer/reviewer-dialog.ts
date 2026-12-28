@@ -1,7 +1,7 @@
 // @ts-check
-import type { AnswerableTrust, AnswerDialogOptions, PaneDialog } from "./reviewer-dialog.types.ts";
 import type { ReviewerDialog } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewerBoard } from "../../src/plugins/manifest.types.ts";
+import type { AnswerableTrust, AnswerDialogOptions, PaneDialog } from "./reviewer-dialog.types.ts";
 
 /** The trust answers a seat's head gets before the dialog is reported as stuck: a dialog that comes back after two answers is not one an answer cures, and a loop must reach a person. */
 export const MAX_TRUST_ANSWERS = 2;
@@ -65,7 +65,7 @@ const isAnswerable = (trust: PaneDialog["trust"], answers: number): trust is Ans
  * @param args.press sends `enter` and answers whether herdr took it
  */
 export async function answerDialog({ seen, answers, ensure, press }: AnswerDialogOptions): Promise<ReviewerDialog> {
-  const stuck = { stuck: seen.first, text: seen.text, ...(seen.trust === null ? {} : { trust: true as const }) };
+  const stuck = { stuck: seen.first, text: seen.text, ...(seen.trust !== null && { trust: true as const }) };
   const { trust } = seen;
   if (!isAnswerable(trust, answers)) return stuck;
   const ensured = ensure(trust.root);

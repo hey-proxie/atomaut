@@ -3,13 +3,14 @@
  * This is the only thing that moves a version, and it proves the move before it keeps it. The seams that need a project are imported inside `liveDeps`, so a test that injects them resolves no project.
  */
 import { dirname, join } from "node:path";
-import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
-import type { FailureEvent } from "../failures/failure-ledger.types.ts";
-import { SMOKES, TOOLS, describe, hostSeams } from "../agent-tool-update/host-seams.ts";
+
+import { describe, hostSeams,SMOKES, TOOLS } from "../agent-tool-update/host-seams.ts";
 import type { SmokeKind, SmokeRaw, Tool, Versions } from "../agent-tool-update/index.types.ts";
 import { awaitIdleSeats } from "../agent-tool-update/seat-holds.ts";
+import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
+import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import type { DialogOf, Dependencies, InstalledReading, InstallToolOptions, KeptBound, MoveErrorOptions, MoveOutcome, MovePhaseBound, Options, Outcome, PlainDialog, Plan, ProfileKinds, Result, RevertBound, RevertReadBack, RevertToolOptions, SmokeResult, StillAfterRevertOptions } from "./agent-tool-update.types.ts";
+import type { Dependencies, DialogOf, InstalledReading, InstallToolOptions, KeptBound, MoveErrorOptions, MoveOutcome, MovePhaseBound, Options, Outcome, PlainDialog, Plan, ProfileKinds, Result, RevertBound, RevertReadBack, RevertToolOptions, SmokeResult, StillAfterRevertOptions } from "./agent-tool-update.types.ts";
 
 /** The incident's kind, the epic's class. Not seeded in `FAILURE_KINDS`, which a test pins at the six first-move kinds; `repeatsIn` reads any key. */
 export const TOOL_DRIFT_KIND = "tool-drift-interactive-prompt";
@@ -55,7 +56,7 @@ function commandOptions(argv: string[]): Options {
     check: argv.includes("--check"),
     session: flagValue(argv, "session"),
     letFinish: (flagValue(argv, "let-finish") ?? "").split(",").map((s) => s.trim()).filter((s) => s !== ""),
-    ...(Number.isFinite(waitMinutes) && waitMinutes > 0 ? { waitMs: waitMinutes * 60_000 } : {}),
+    ...(Number.isFinite(waitMinutes) && waitMinutes > 0 && { waitMs: waitMinutes * 60_000 }),
   };
 }
 

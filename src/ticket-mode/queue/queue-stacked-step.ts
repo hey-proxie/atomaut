@@ -1,12 +1,12 @@
 // @ts-check
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { find, replace, reviewRound, SETTLED } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { logEvent, shortReason } from "./run-log.ts";
+import { find, replace, reviewRound, SETTLED } from "./queue-entries-and-outcomes.ts";
 import { hasRoundsLeft } from "./queue-round-cap.ts";
 import type { StackedStep, UnansweredStep } from "./queue-stacked-step.types.ts";
+import { logEvent, shortReason } from "./run-log.ts";
 export { isStepPaused as stepPaused } from "../board-view/step-stack.ts";
 
 

@@ -1,8 +1,8 @@
-import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
+import { newestLabeller } from "../cause-parts/emergency-priority-reading.ts";
 import type { GhRun } from "../index.types.ts";
+import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
 import type { ChairmanIgnored, ChairmanLabeller, ChairmanReading } from "../rows-offer.types.ts";
 import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";
-import { newestLabeller } from "../cause-parts/emergency-priority-reading.ts";
 
 export { EMERGENCY_PRIORITY_LABEL, EMERGENCY_PRIORITY_OFF, EMERGENCY_SETTER_LOGINS, ORG_BLOCKING_INCIDENT_KEYS, parseEmergencyPriorityOption, readEmergencyPriority, readEmergencyPriorityOption } from "../cause-parts/emergency-priority-reading.ts";
 export type { EmergencyHonoured, EmergencyIgnored, EmergencyPriorityOption, EmergencyReading } from "../cause-parts/emergency-priority-reading.types.ts";

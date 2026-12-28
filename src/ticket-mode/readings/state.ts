@@ -9,10 +9,11 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { BoardSignal } from "../board-signals/store.types.ts";
-import { daysBetween, periodStart } from "./reading.ts";
-import type { Reading } from "./reading.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { Reading } from "./reading.ts";
+import { daysBetween, periodStart } from "./reading.ts";
 import type { Miss } from "./reading.types.ts";
 import type { PeriodDates, ReadingsRecord, SeenReading } from "./state.types.ts";
 

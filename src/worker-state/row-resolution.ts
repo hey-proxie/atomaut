@@ -2,14 +2,14 @@
  * Resolves the row a declaration names, and the row it waits on, against the trackers the project declares, and checks a `done` reading against that row. A reference that does not name its tracker is refused, never defaulted to another tracker's row.
  */
 import { claimRecordOf } from "../claims/claim-record.ts";
-import { rows } from "../plugins/rows.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
-import type { Declaration, DoneWhenReading, Gh, Refusal, RowLook } from "./index.types.ts";
+import { rows } from "../plugins/rows.ts";
 import { failureLine } from "./command-output.ts";
+import type { Declaration, DoneWhenReading, Gh, Refusal, RowLook } from "./index.types.ts";
 import type {
   CandidatesArguments, CandidatesOutcome, ChosenRowArguments, ClosedRowArguments, DoneItemsArguments, DoneItemsOutcome, FoundRow, HeldRow, ReadingCheck, ReadingsOutcome,
-  ResolveBlockedOutcome, ResolveDoneDependencies, ResolveDoneOutcome, ResolveRowRefDependencies, ResolvedRowRef, RowLookupArguments, RowLookupOutcome, RowReadDependencies, RowRef,
-  RefusedOutcome, TrackerRef, TrackersNamedOutcome,
+  RefusedOutcome,   ResolveBlockedOutcome, ResolveDoneDependencies, ResolveDoneOutcome, ResolvedRowRef, ResolveRowRefDependencies, RowLookupArguments, RowLookupOutcome, RowReadDependencies, RowRef,
+TrackerRef, TrackersNamedOutcome,
 } from "./row-resolution.types.ts";
 
 /**

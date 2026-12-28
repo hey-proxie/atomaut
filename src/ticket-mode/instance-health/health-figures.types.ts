@@ -1,7 +1,7 @@
-import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.types.ts";
-import type { CallFigures, CallFigure } from "../outside-calls/call-outcomes.types.ts";
-import type { LoopReading, LoopSpan } from "./loop-delay.types.ts";
 import type { LoopHoldFigures } from "../loop-holds/loop-holds.types.ts";
+import type { CallFigure,CallFigures } from "../outside-calls/call-outcomes.types.ts";
+import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.types.ts";
+import type { LoopReading, LoopSpan } from "./loop-delay.types.ts";
 
 /** A loop delay over a stretch: p50 and p99 in ms. */
 export type Percentiles = Readonly<{ p50Ms: number; p99Ms: number }>;

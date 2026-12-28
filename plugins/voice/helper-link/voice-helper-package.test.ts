@@ -1,12 +1,14 @@
 // @ts-check
 /** The voice helper's source, build and signing step, checked on a machine that has no Mac, no Swift and no microphone: `build.sh` runs against stand-ins for the programs it calls. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { parseDocument } from "yaml";
+
+import type { WorkflowStep } from "../index.types.ts";
 import { HELPER_PROTOCOL_VERSION } from "./helper-client.ts";
 import { read } from "./voice-helper-files.test.support.ts";
-import type { WorkflowStep } from "../index.types.ts";
 
 const workflow = new URL("../../../.github/workflows/voice-helper.yml", import.meta.url).pathname;
 

@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cachedTailnetName, parseServeStatus, parseStatus, pathState, portState, readTailnetName, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILSCALE_MISSING, tailnetHosts, tailnetOrigins, tailnetTerminal } from "./tailnet.ts";
+import { test } from "node:test";
+
+import { cachedTailnetName, parseServeStatus, parseStatus, pathState, portState, readTailnetName, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, tailnetHosts, tailnetOrigins, tailnetTerminal,TAILSCALE_MISSING } from "./tailnet.ts";
 import type { TailscaleResult } from "./tailnet.types.ts";
 
 const status = () => JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7", "fd7a::7"] } });
@@ -114,7 +115,7 @@ test("the name is read once it is read, and asked again no sooner than ten secon
   assert.equal(await name(), null, "the first read finds none");
   assert.equal(await name(), null, "a read within ten seconds is not asked again");
   assert.equal(asked, 1);
-  clock = 9_999;
+  clock = 9999;
   assert.equal(await name(), null);
   assert.equal(asked, 1);
   clock = 10_000;

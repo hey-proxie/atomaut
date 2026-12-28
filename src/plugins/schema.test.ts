@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
-import { defaultSchema, keysOfOtherPlugins, schemaOf } from "./schema.ts";
 import { buildCatalog, defaultCatalog, pluginNamed } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { defaultSchema, keysOfOtherPlugins, schemaOf } from "./schema.ts";
 
 const short = (keys: ReadonlySet<string>) => [...keys].map((key) => key.replace("tickets.providers.tracker.", "")).toSorted(compareCodeUnits);
 

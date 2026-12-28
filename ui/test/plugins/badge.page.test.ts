@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { BrowserContext } from "playwright-core";
+
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { boardSizedStand, HERE } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
@@ -8,10 +10,10 @@ import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { answerOf, claudePlugin, failing, routePlugins, standOf as pluginsOf } from "./plugins-stand.ts";
-import type { PluginsStand } from "./plugins-stand.types.ts";
 import type { SharedSite } from "../site.types.ts";
 import type { PathAndWidth } from "./badge.page.types.ts";
+import { answerOf, claudePlugin, failing, routePlugins, standOf as pluginsOf } from "./plugins-stand.ts";
+import type { PluginsStand } from "./plugins-stand.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

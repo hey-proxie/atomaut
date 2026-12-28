@@ -9,11 +9,12 @@
  * POSITIVE CONTROLS, NAMED: the same Region under the same repository with the key ABSENT is `product` (so "org" is the key's doing, not the
  * Region's), and `packages/judge/` is `product` in every fixture (so a rule that read everything as org would fail it).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rowKind, productRegionsOf } from "../../work-gate/causes/rows-offer.ts";
-import { adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { productRegionsOf,rowKind } from "../../work-gate/causes/rows-offer.ts";
+import { adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";
 import type { ToolingSettings } from "./product-share-adopter-facing.types.ts";
 
 const CODE = [

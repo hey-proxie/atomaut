@@ -1,9 +1,10 @@
 /**
  * a11ign/agent-org#3640: what is checked from the door's TEXT, with no program started. The door is run, and mutated, in `door-refuses-stale-head.e2e.test.ts` and `door-stale-head-mutants-*.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { DOOR, EXIT_HEAD_MOVED, EXIT_MALFORMED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, READING_MUTANTS, STALE_HEAD_MUTANTS, UNREADABLE_MUTANTS } from "../door-stale-head/stale-head-cases-fixture.ts";
 
 test("the new code is its own: not 0, and none of the codes the door already had", () => {

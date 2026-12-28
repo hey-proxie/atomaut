@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { minutesOf, osOf, runsSince, spendByHead, totalsOf, weightOf } from "./weigh.ts";
 import type { RunFields } from "./weigh.types.ts";

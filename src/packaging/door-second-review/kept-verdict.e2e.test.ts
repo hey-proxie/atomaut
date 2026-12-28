@@ -1,11 +1,10 @@
-
 /**
  * A11-290: a re-review refused for an equal patch keeps a copy of its verdict file beside it; the refusals that post nothing keep none.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
-import { NEEDS_JQ, EXIT_SECOND_REVIEW, FIRST, AFTER_MERGE_OF_MAIN, openerAt, reviewAt, posted, runDoor } from "./second-review-fixture.ts";
+import { AFTER_MERGE_OF_MAIN, EXIT_SECOND_REVIEW, FIRST, NEEDS_JQ, openerAt, posted, reviewAt, runDoor } from "./second-review-fixture.ts";
 
 test("A11-290: a re-review refused for an equal patch leaves a copy of its verdict file beside it, word for word, and says so", { skip: NEEDS_JQ }, () => {
   const { status, kept, stderr, calls } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt({ commit: AFTER_MERGE_OF_MAIN, state: "CHANGES_REQUESTED", when: "2026-10-02T18:12:56Z" })], verdict: "not-convinced", body: "The 200 KB limit is still exceeded: dist/app.js is 340 KB." });

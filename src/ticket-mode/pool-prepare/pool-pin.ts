@@ -2,10 +2,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { toolVersionAt } from "../../install/tool-copy/tool-versions.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { PinRecord } from "./pool-pin.types.ts";
 import type { PluginCopy, ToolPin } from "../queue/queue-pins.types.ts";
+import type { PinRecord } from "./pool-pin.types.ts";
 
 /**
  * The tool folder a hook command runs: `<root>/src/bin.ts`'s root, and the version that folder is (its name under `versions/`, else its package's).
@@ -16,7 +17,7 @@ import type { PluginCopy, ToolPin } from "../queue/queue-pins.types.ts";
 export function toolPinOf(context: Pick<PoolContext, "hook">): ToolPin {
   const toolRoot = dirname(dirname(context.hook.bin));
   const toolVersion = toolVersionAt(toolRoot);
-  return { toolRoot, ...(toolVersion === null ? {} : { toolVersion }) };
+  return { toolRoot, ...(toolVersion !== null && { toolVersion }) };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

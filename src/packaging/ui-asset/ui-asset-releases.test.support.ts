@@ -3,8 +3,9 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryTagGit } from "./ui-asset-git-memory.test.support.ts";
 import type { NoReleaseFixture, ReleaseCut, TagActs } from "./ui-asset-releases.test.support.types.ts";

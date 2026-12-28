@@ -19,7 +19,7 @@ const MOVED = group({ id: "found:HEY-138:gg", title: "a defect in a moved reposi
 const RELEASED = group({ id: "found:HEY-9:hh", title: "a filing a person released", why: "cap", state: "released", at: 1 });
 
 const view = (groups: readonly FilingGroupView[]): FilingsView => ({ at: Date.now(), state: "held", groups });
-const standWith = (filings: InstanceAnswers["filings"]): Stand => ({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: queueWith([run]), ...(filings === undefined ? {} : { filings }) } } });
+const standWith = (filings: InstanceAnswers["filings"]): Stand => ({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: queueWith([run]), ...(filings !== undefined && { filings }) } } });
 
 const region = () => screen.getByRole("region", { name: "Held filings" });
 /** The text of each of the section's rows and group headings, top to bottom. */

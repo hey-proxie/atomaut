@@ -1,15 +1,16 @@
 /**
  * `tryResolveTypescript` returns each place's rejection beside its `null`, so a caller that can go on without a parser can name the fallback in its refusal.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import type { ProjectTypescriptResolver } from "./resolve-typescript.types.ts";
 
-const RESOLVER = fileURLToPath(new URL("./resolve-typescript.ts", import.meta.url));
+const RESOLVER = fileURLToPath(new URL("resolve-typescript.ts", import.meta.url));
 const WITH_API = "module.exports = { version: VERSION, ScriptTarget: { Latest: 99 }, createSourceFile() {}, forEachChild() {} };";
 /**
  * TypeScript 7 is the native compiler: `require("typescript")` returns it without throwing and `ts.ScriptTarget` is `undefined`, so resolving the project's copy

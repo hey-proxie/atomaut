@@ -1,19 +1,20 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
-import { newPoolContext } from "../pool/pool-context.ts";
+import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import { herdrName } from "../pool/pool.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
 import { logOf } from "../queue/run-log.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
-import { RESUME_PROMPT } from "./resume-prompt.ts";
-import { answerResumeMenu } from "./resume-menu.ts";
 import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
 import type { BootedMenuOptions, LiveRun } from "./resume-menu.test.types.ts";
+import { answerResumeMenu } from "./resume-menu.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
 
 const KEY = "NBF-1";
 const MENU = paneFixture("resume-menu");

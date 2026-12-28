@@ -2,10 +2,10 @@
 /**
  * It imports core's types only (ADR 0001). It is imported only when a host enables the plugin, since the registry reads the manifest's agentOrg data without it.
  */
-import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { slackChecks } from "./checks.ts";
 import type { Publisher } from "../../src/plugins/contracts/publisher.types.ts";
-import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginCheck,PluginSettings } from "../../src/plugins/manifest.types.ts";
+import { slackChecks } from "./checks.ts";
 export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
 
 /** The model and effort the publish run runs on when the block names none: a cheap, quick run, since it only posts. */

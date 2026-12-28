@@ -6,15 +6,15 @@
  * directory is a real linked worktree of a throwaway repository, because the working directory is the thing under test and an in-process
  * call would only ever see this test's own. A sibling directory that only starts with the primary's name is not inside the primary checkout, so a leading `cd` into it runs as written.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 
 const SRC = new URL("../../", import.meta.url);
 const ACCEPTANCE_COMMANDS = new URL("acceptance-commands/suite-and-checkout-commands.ts", SRC).href;

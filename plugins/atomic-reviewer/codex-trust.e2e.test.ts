@@ -1,9 +1,10 @@
 /** The clone root Codex is told to trust is what `git` answers for a checkout, so these ask the real `git`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { canonicalPath, cloneRootOf, codexTrustSeam, readTrustConfig, trustLevelOf } from "./codex-trust.ts";
 

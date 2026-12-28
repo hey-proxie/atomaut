@@ -1,7 +1,8 @@
 /** usePoll reads on focus, and the current data it hands a link builder. */
 import { act, renderHook } from "@testing-library/react";
+
 import { usePoll } from "./use-poll.ts";
-import { ok, held, advance, seen, setVisibility, LOCAL, scriptedPoll, polling, scripted, restart, focusWindow } from "./use-poll-fixture.ts";
+import { advance, focusWindow,held, LOCAL, ok, polling, restart, scripted, scriptedPoll, seen, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();
@@ -14,22 +15,22 @@ afterEach(() => {
 describe("usePoll reads again on focus and when the page is shown (A11-211)", () => {
   it("reads at once when the window gains focus, without waiting for the 5s timer", async () => {
     const { calls, start } = await scriptedPoll([ok([1])]);
-    await advance(1_000);
+    await advance(1000);
     await act(async () => { focusWindow(); });
     await advance(0);
-    expect(seen(calls, start)).toEqual([0, 1_000]);
-    await advance(5_000);
-    expect(seen(calls, start)).toEqual([0, 1_000, 6_000]);
+    expect(seen(calls, start)).toEqual([0, 1000]);
+    await advance(5000);
+    expect(seen(calls, start)).toEqual([0, 1000, 6000]);
   });
 
   it("reads at once when the page is shown, and the failures in a row are forgotten so the next wait is 2s", async () => {
     const { calls, start } = await scriptedPoll<number[]>([restart(), restart(), restart(), restart(), restart(), restart(), ok([1])]);
-    await advance(2_000 + 4_000 + 8_000);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000, 14_000]);
+    await advance(2000 + 4000 + 8000);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000, 14_000]);
     await act(async () => { setVisibility("visible"); });
     await advance(0);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000, 14_000, 14_000]);
-    await advance(1_999);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000, 14_000, 14_000]);
+    await advance(1999);
     expect(calls).toHaveLength(5);
     await advance(1);
     expect(seen(calls, start).slice(5)).toEqual([16_000]);
@@ -37,11 +38,11 @@ describe("usePoll reads again on focus and when the page is shown (A11-211)", ()
 
   it("resets the backoff on focus", async () => {
     const { calls, start } = await scriptedPoll<number[]>([restart()]);
-    await advance(2_000 + 4_000 + 8_000);
+    await advance(2000 + 4000 + 8000);
     await act(async () => { focusWindow(); });
     await advance(0);
-    await advance(2_000);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000, 14_000, 14_000, 16_000]);
+    await advance(2000);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000, 14_000, 14_000, 16_000]);
   });
 
   it("makes one read when a focus and a return to the page land together", async () => {
@@ -83,7 +84,7 @@ describe("usePoll.current, the data fresh enough to build a link from (A11-211)"
   it("resolves to the held data while it was read no more than 5s ago, and reads nothing", async () => {
     const { read, calls } = scripted([ok([1]), ok([2])]);
     const { result } = await polling(read);
-    await advance(4_999);
+    await advance(4999);
     expect(await result.current.current()).toEqual([1]);
     expect(calls).toHaveLength(1);
   });
@@ -93,7 +94,7 @@ describe("usePoll.current, the data fresh enough to build a link from (A11-211)"
     const { read, calls } = scripted([ok([1]), ok([2]), ok([3])]);
     const { result } = await polling(read);
     setVisibility("hidden");
-    await advance(5_001);
+    await advance(5001);
     expect(calls).toHaveLength(1);
     let found: number[] | null = null;
     await act(async () => { found = await result.current.current(); });
@@ -106,7 +107,7 @@ describe("usePoll.current, the data fresh enough to build a link from (A11-211)"
     const { read } = scripted<number[]>([ok([1]), restart()]);
     const { result } = await polling(read);
     setVisibility("hidden");
-    await advance(5_001);
+    await advance(5001);
     let found: number[] | null = [0];
     await act(async () => { found = await result.current.current(); });
     expect(found).toBeNull();
@@ -133,7 +134,7 @@ describe("usePoll.current, the data fresh enough to build a link from (A11-211)"
     await advance(0);
     const first = result.current.readAt;
     expect(first).toBe(Date.now());
-    await advance(5_000);
+    await advance(5000);
     expect(result.current.state).toBe("reconnecting");
     expect(result.current.readAt).toBe(first);
   });

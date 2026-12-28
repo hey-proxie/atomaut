@@ -1,30 +1,31 @@
 #!/usr/bin/env node
+import type { ExecFileException } from "node:child_process";
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+
+import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
 import { activatePlugins, realPluginDependencies as realPluginDependencies } from "../src/plugins/active.ts";
 import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
+import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
 import { rows } from "../src/plugins/rows.ts";
 import { defaultSchema } from "../src/plugins/schema.ts";
 import { barMain, compareMain, main, parseArgs as parseArguments } from "../src/readings/run-eval.ts";
 import type { RunEvalDependencies } from "../src/readings/run-eval.types.ts";
-import { hostLessons } from "../src/run-eval/worker.ts";
-import type { Revision } from "../src/run-eval/store.types.ts";
+import { codexReview } from "../src/run-eval/codex-reviewer.ts";
 import { parseKey, withKey } from "../src/run-eval/key.ts";
 import type { KeySetting } from "../src/run-eval/key.types.ts";
-import { codexReview } from "../src/run-eval/codex-reviewer.ts";
 import { reviewerProgram } from "../src/run-eval/local-review.ts";
+import type { Revision } from "../src/run-eval/store.types.ts";
+import { hostLessons } from "../src/run-eval/worker.ts";
 import { outcomesPath } from "../src/ticket-mode/outcomes/outcome-record.ts";
 import { readChoice } from "../src/ticket-mode/read-routes.ts";
+import type { TicketSettings } from "../src/ticket-mode/settings/index.types.ts";
 import { hostFilePath, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { DEFAULT_KEYWORDS } from "../src/ticket-mode/ticket-source/source.ts";
-import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
-import type { ExecFileException } from "node:child_process";
-import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
-import type { TicketSettings } from "../src/ticket-mode/settings/index.types.ts";
 
 const HOUR = 3_600_000;
 const BIG_BUFFER = 256 * 1024 * 1024;
@@ -141,7 +142,7 @@ const runTests: RunEvalDependencies["test"] = async ({ cwd, command, env }) => {
 
 function hostOf(settings: TicketSettings, tracker: ActiveTracker): RunEvalDependencies["host"] {
   return {
-    ...(settings.brief === null ? {} : { notes: readFileSync(settings.brief, "utf8") }),
+    ...(settings.brief !== null && { notes: readFileSync(settings.brief, "utf8") }),
     plugins: settings.plugins, drafts: settings.drafts, prReview: settings.prReview, localReview: settings.localReview === true, keywords: tracker.keywords ?? DEFAULT_KEYWORDS, binDir: settings.binDir,
     lessons: hostLessons({ on: settings.lessons === true, stateDir: settings.stateDir, log: (line) => process.stderr.write(`run-eval: ${line}\n`) }),
   };

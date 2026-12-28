@@ -13,6 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import type { PromptReading, Proof, SpecDraft, SpecResult, TestRun, WriteSpecInput } from "./spec-writer.types.ts";
 

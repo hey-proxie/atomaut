@@ -3,9 +3,10 @@
  * Each external call is behind an argument, so a test drives them against a scratch home. The tool and smoke names those seams answer for live here too.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { herdrAgentName, readAgents } from "../agents/herdr-agents.ts";
 import type { CloseWorkspaceOptions, CodexCaller, CodexOnceOptions, DaemonSettingsOff, HostPaths, HostSeamsOptions, OpenScratchPaneOptions, ReadVersion, ScratchWorkspace, SeamContext, StartOutcome, StartScratchOptions, StderrCause } from "./host-seams.types.ts";
 import type { HerdrRunner, ProgramRunner, SmokeEntry, SmokeKind, SmokeRaw, Tool, Versions } from "./index.types.ts";
@@ -260,7 +261,7 @@ function openScratchPane({ herdr, name, product, startArguments, noteWorkspace }
   if (typeof workspace !== "string" || typeof pane !== "string") return { opened: false, why: "herdr's workspace answer names no pane" };
   const start = startScratchAgent({ herdr, name, product, pane, startArguments });
   const screen = readScratchScreen(herdr, name);
-  return { opened: true, started: start.started, pane: screen, ...(start.why === undefined ? {} : { why: start.why }) };
+  return { opened: true, started: start.started, pane: screen, ...(start.why !== undefined && { why: start.why }) };
 }
 
 /**

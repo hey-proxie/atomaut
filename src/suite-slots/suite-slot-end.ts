@@ -6,8 +6,9 @@
  * `check:changed`) went on running under `systemd --user`, outside the slot limit. The descendants are listed BEFORE the first signal is sent, because an orphan can no longer be found from the command.
  */
 import type { ChildProcess } from "node:child_process";
-import { descendantsOf } from "./suite-slot-record.ts";
+
 import type { TextWriter } from "./index.types.ts";
+import { descendantsOf } from "./suite-slot-record.ts";
 
 /** How long what a signalled run started has to end before it is sent `SIGKILL`: shorter than the ceiling's 30 s, because whoever sent the signal is waiting for the run to end. */
 export const SIGNAL_GRACE_MS = 5000;

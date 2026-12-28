@@ -4,8 +4,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { FixtureCommit } from "./clone-history-fixture.types.ts";
 
 const WHO = "t <t@example.invalid> 1700000000 +0000";

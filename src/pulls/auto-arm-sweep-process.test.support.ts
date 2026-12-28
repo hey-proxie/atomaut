@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import type { GhCases, Swept } from "./auto-arm-sweep-process.test.support.types.ts";
 
 /** What the `calls` a sweep made to `gh` come to, with what it `said` and its exit `status`. */
@@ -13,7 +14,7 @@ export const sweptFrom = (said: readonly string[], status: number | null, calls:
   said: said.join(""), status, merged: calls.some((call) => call.startsWith("pr merge")), commented: calls.filter((call) => call.startsWith("pr comment")),
 });
 
-const SWEEP = fileURLToPath(new URL("./auto-arm-sweep.ts", import.meta.url));
+const SWEEP = fileURLToPath(new URL("auto-arm-sweep.ts", import.meta.url));
 /** The sweep's own name for its wait override, written out so this file imports nothing of the tool before a test has set its host file. */
 const WAIT_ENV = "ATOMAUT_SWEEP_WAIT_MS";
 

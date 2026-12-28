@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 test("run as a program, it says who owns the tree it is given", () => {

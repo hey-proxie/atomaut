@@ -3,12 +3,13 @@
  * THE `host file tool` ROW (HEY-400): a `tool` that is not the installed version fails, with both versions and the command that mends it.
  */
 import { realpathSync } from "node:fs";
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { toolRepair } from "../atomaut-repairs.ts";
-import { installedToolLink } from "../../tool-copy/tool-versions.ts";
-import { toolDirectory as toolDirectory } from "../../tool-copy/tool-versions.ts";
+
 import { judgeHostTool } from "../../tool-copy/host-tool.ts";
 import type { HostTool } from "../../tool-copy/host-tool.types.ts";
+import { installedToolLink } from "../../tool-copy/tool-versions.ts";
+import { toolDirectory as toolDirectory } from "../../tool-copy/tool-versions.ts";
+import { toolRepair } from "../atomaut-repairs.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { failed, ok, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { hostText, textOrNull } from "./host-file-rows.ts";

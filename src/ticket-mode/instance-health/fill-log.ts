@@ -1,7 +1,7 @@
 // @ts-check
 import { newFillState } from "./health-figures.ts";
-import type { Clock } from "./index.types.ts";
 import type { FillState, HeldRun } from "./health-figures.types.ts";
+import type { Clock } from "./index.types.ts";
 
 /** What the pool remembers of its `fill()` passes, in memory. Each method records one thing a pass reports; {@link FillLog.read} gives a copy to read the figures from. */
 export class FillLog {

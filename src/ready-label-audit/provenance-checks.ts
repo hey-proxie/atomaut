@@ -3,8 +3,8 @@
  */
 import { attributionFor, fetchClosedRowEvents, fetchClosingPullRequest, PROVENANCE_REQUIRED_FROM, reportableUnattributable, unattributableClosedRows } from "../claims/claim-provenance.ts";
 import type { ClosingPr } from "../claims/claim-provenance.types.ts";
-import { fetchOpenIssues } from "./tracker-walk.ts";
 import type { ClosedRowCounts, ClosingPrReader, ProvenanceDependencies, TextWriter, VerdictWriters } from "./provenance-checks.types.ts";
+import { fetchOpenIssues } from "./tracker-walk.ts";
 
 /**
  * Reports closed rows whose claimant cannot be recovered. The label is removed when a row closes, but the event that applied it stays on the timeline, so a closed row can still name its claimant.

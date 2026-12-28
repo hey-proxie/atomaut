@@ -7,32 +7,33 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { isCheckRun } from "../after-merge/verify.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { overlapRecordOf, overlapStackOf } from "../board-view/overlap-stack.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { keysWithStackAbove } from "../board-view/stack-wait.ts";
-import { MAX_WRITER_RUNS, replace } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Queue, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
-import { placementOf } from "../run-filing/writer-placement.ts";
-import { entryAsRead, runLogAsRead, writtenForm } from "./written-form.ts";
-import { notQueued } from "../queue/queue-after-writing.ts";
-import { isCheckRun } from "../after-merge/verify.ts";
-import { isCiHeld } from "../ci-spend/hold.ts";
-import { startReadHold, isPathsUnread } from "../queue/start-reads.ts";
-import { logOf } from "../queue/run-log.ts";
-import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-order/order.ts";
-import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/after-priority.ts";
-import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
-import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { isCiHeld } from "../ci-spend/hold.ts";
 import { hasLoginHold } from "../claude-account/claude-login.ts";
-import { heldRepositoryOf } from "../repo-holds/holds.ts";
+import { notQueued } from "../queue/queue-after-writing.ts";
+import { isCyclePlanner } from "../queue/queue-cycle.ts";
+import type { Entry, Queue, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
+import { MAX_WRITER_RUNS, replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { ToolPin } from "../queue/queue-pins.types.ts";
-import type { LegacyDraft, LegacyRun, Offer, Offering, SavedQueue, SpentAllowance, StartGiven, StartWalk, WalkReading, WriterChange, WriterEndedGiven, WriterFailedGiven, WriterPlace, WriterStoppedGiven, WriterWaitingGiven } from "./queue.types.ts";
+import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
+import { logOf } from "../queue/run-log.ts";
+import { isPathsUnread,startReadHold } from "../queue/start-reads.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
+import { placementOf } from "../run-filing/writer-placement.ts";
+import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { isAwaitingReadsAfterPlanning } from "../start-order/kept-slot.ts";
+import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-order/order.ts";
 import { isPassedOver } from "./passed-over.ts";
+import type { LegacyDraft, LegacyRun, Offer, Offering, SavedQueue, SpentAllowance, StartGiven, StartWalk, WalkReading, WriterChange, WriterEndedGiven, WriterFailedGiven, WriterPlace, WriterStoppedGiven, WriterWaitingGiven } from "./queue.types.ts";
+import { entryAsRead, runLogAsRead, writtenForm } from "./written-form.ts";
 
 /**
  * Record that the board completed the ticket of the finished run `key`, so it is not completed again.
@@ -350,7 +351,7 @@ export const markWriterStarting = (queue: Queue, id: string, now: number): Queue
  * @param pin the copy of atomaut the run starts with
  */
 export const recordWriterPin = (queue: Queue, id: string, pin: ToolPin): Queue =>
-  replaceWriter(queue, id, (run) => ({ ...run, toolRoot: pin.toolRoot, ...(pin.toolVersion === undefined ? {} : { toolVersion: pin.toolVersion }) }));
+  replaceWriter(queue, id, (run) => ({ ...run, toolRoot: pin.toolRoot, ...(pin.toolVersion !== undefined && { toolVersion: pin.toolVersion }) }));
 
 export const markWriterRunning = (queue: Queue, id: string, given: WriterPlace): Queue =>
   replaceWriter(queue, id, (run) => ({ ...run, phase: "running", workspace: given.workspace, pane: given.pane }));
@@ -399,7 +400,7 @@ export const writerResumed = (queue: Queue, id: string, now: number): Queue =>
 export function writerEnded(queue: Queue, id: string, given: WriterEndedGiven): Queue {
   const { ended, now } = given;
   return replaceWriter(queue, id, (run) => ({ ...notWaiting(run), phase: "finished", finishedAt: now, tickets: ended.tickets, failure: ended.failure,
-    ...(ended.afterWriting === undefined ? {} : { afterWriting: ended.afterWriting }) }));
+    ...(ended.afterWriting !== undefined && { afterWriting: ended.afterWriting }) }));
 }
 
 /**
@@ -437,7 +438,7 @@ export const STOPPED_ON_THE_BOARD = "stopped on the board";
 export const stopWriter = (queue: Queue, id: string, given: WriterStoppedGiven): Queue => {
   const { now, stopped = { tickets: [], problem: null } } = given;
   return replaceWriter(queue, id, (run) => (run.phase === "finished" ? run : { ...notWaiting(run), phase: "finished", finishedAt: now, tickets: stopped.tickets, failure: joined(STOPPED_ON_THE_BOARD, stopped.problem),
-    ...(run.queueAfter === undefined ? {} : { afterWriting: notQueued("the request was stopped on the board") }) }));
+    ...(run.queueAfter !== undefined && { afterWriting: notQueued("the request was stopped on the board") }) }));
 };
 
 /**

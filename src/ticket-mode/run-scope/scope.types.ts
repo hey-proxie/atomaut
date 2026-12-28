@@ -1,5 +1,5 @@
-import type { Failure } from "./forget-failed-scopes.types.ts";
 import type { UnitSeams } from "../ticket-process/machine.types.ts";
+import type { Failure } from "./forget-failed-scopes.types.ts";
 
 /** Whether the user manager still has `unit` loaded; rejects when it cannot be asked. */
 export type IsLoaded = (unit: string) => Promise<boolean>;

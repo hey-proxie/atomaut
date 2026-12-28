@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
+
 import type { EditFile, PluginsAnswer, SettingsView } from "../api/types.ts";
 import type { Editing } from "../settings/HostFileSection.types.ts";
-import type { Changes } from "./use-changes.types.ts";
-import type { Tab } from "./PluginTabs.types.ts";
 import type { useChangeFlows, usePluginsReads } from "./PluginsPage.tsx";
+import type { Tab } from "./PluginTabs.types.ts";
+import type { Changes } from "./use-changes.types.ts";
 /** The tab, the concern whose card is open, and the setters of both. */
 export type PluginsViews = Readonly<{ tab: Tab; setTab: (tab: Tab) => void; open: string | null; setOpen: (concern: string | null) => void }>;
 

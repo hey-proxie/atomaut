@@ -1,14 +1,14 @@
 /**
  * No `gh` is reached here: every case runs on the fake code host's world. An `Acceptance:` command may never use `gh`, because the acceptance job runs author-written commands under read-only, tracker-less credentials. What the real pulls API answers is not checked here; `npm run branches:stranded` checks it live. The four-hour threshold is safe because update-branch stopped PRs drifting unattended, so an old PR is genuinely abandoned rather than merely stale. A stale closure keeps its branch, since the work on it is rebuilt from the branch. A hand-written fixture row is not evidence of what the queue does, so `_source` must say whether each row is recorded or why it is constructed.
  */
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  fetchPushedBranches, fetchAllPRHeadRefs, fetchOpenPRs, branchesWithNoPR, aheadCount, strandedCandidates,
-  PR_LIST_LIMIT, PR_PAGE_SIZE, MAX_PR_PAGES } from "../../worktree/stranded-branches.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import {
+aheadCount, branchesWithNoPR, fetchAllPRHeadRefs, fetchOpenPRs,   fetchPushedBranches, MAX_PR_PAGES,  PR_LIST_LIMIT, PR_PAGE_SIZE, strandedCandidates } from "../../worktree/stranded-branches.ts";
 import { BRANCHES, currentHost, recordedRun, resetHost, runCli, seedPulls, world } from "./stranded-branches-fixture.ts";
 
 beforeEach(resetHost);

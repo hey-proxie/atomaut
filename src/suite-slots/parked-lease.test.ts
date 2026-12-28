@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import type { JobserverClient, Released } from "../ticket-mode/jobserver/index.types.ts";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { JobserverClient, Released } from "../ticket-mode/jobserver/index.types.ts";
 import { bookBeforeTry, slotLease } from "./parked-lease.ts";
 import type { LeaseRequest, SlotLease } from "./parked-lease.types.ts";
 

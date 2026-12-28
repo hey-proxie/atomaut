@@ -1,16 +1,17 @@
 /** HEY-284: board_status lists the queued short runs, and why each waits */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
+import type { ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.types.ts";
 import { healthOf, MINUTE, NOW, queueOf } from "../board/board-cases.test.support.ts";
-import type { ShortRunsSetup } from "./short-runs-status.types.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { readTools } from "../read-tools.ts";
-import type { ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.types.ts";
+import type { ShortRunsSetup } from "./short-runs-status.types.ts";
 
 const run = (named: Pick<ShortRunTurn, "kind" | "name" | "id">, ago: number, key?: string): ShortRunTurn =>
-  ({ ...named, ...(key === undefined ? {} : { key }), queuedAt: NOW - ago * MINUTE, by: "board", hold: null, due: ago >= 5 });
+  ({ ...named, ...(key !== undefined && { key }), queuedAt: NOW - ago * MINUTE, by: "board", hold: null, due: ago >= 5 });
 
 const WRITER = run({ kind: "writer", name: "the writer run wmxyz2cjs-2", id: "wmxyz2cjs-2" }, 26, "HEY-279");
 const CHECK = run({ kind: "check", name: "the verifier run cmxyzpuoa0", id: "cmxyzpuoa0" }, 25, "HEY-279");

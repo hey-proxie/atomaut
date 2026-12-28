@@ -7,15 +7,16 @@
  *
  * END TO END: every case runs the script itself. The releases are made once, and each case gets a copy, which keeps the file under its 50 programs (src/test-host/test-spawn-limit.ts).
  */
-import { test } from "node:test";
-import type { ReleaseOptions } from "./install-sh-command.types.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import type { ReleaseOptions } from "./install-sh-command.types.ts";
 import { programPath } from "./install-sh-fixture.ts";
 import { launcherText } from "./shell-command/launcher.ts";
 

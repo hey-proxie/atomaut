@@ -1,7 +1,7 @@
 // @ts-check
 /** This file reads no file: texts in, texts out. */
-import { FINDINGS_HEADING, findingsSection, unnamedIn } from "./plan-stamp.ts";
 import type { FindingsGiven, FindingsMiss, GivenRowCandidate, MissedTicket, RetriedFile } from "./blocker-findings-check.types.ts";
+import { FINDINGS_HEADING, findingsSection, unnamedIn } from "./plan-stamp.ts";
 
 /**
  * What the plan files (the texts of every `.md` file in the plan's folder) miss of `given`, the pull requests whose findings the planner was given, or null when nothing is missing. A plan given none is

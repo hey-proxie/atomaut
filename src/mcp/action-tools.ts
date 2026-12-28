@@ -1,14 +1,13 @@
 // @ts-check
-import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { pullNumberOf } from "../ticket-mode/board-view/plan-steps.ts";
+import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { isParked, runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
+import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.types.ts";
 import { queueToContinue } from "../ticket-mode/queue/queue-next-step.ts";
 import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.types.ts";
-import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, keysArgument, objectSchema, optionalFlag, optionalText, textArgument } from "./tool-arguments.ts";
-import type { Arguments } from "./tool-arguments.types.ts";
+import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.types.ts";
 import type { ActionDependencies, ListedAsk, ModelAndEffort, NamedModelAndEffort, PausedBody, PauseWording, QueueAnswerChoices, RunActionSpec, ToolRun } from "./action-tools.types.ts";
 import type { BoardClient } from "./board/board-client.types.ts";
 import { entryOf, readAsks, readConfig, readEntry, readQueue } from "./board/board-reads.ts";
@@ -16,7 +15,8 @@ import type { QueueRead } from "./board/board-reads.types.ts";
 import { oneLine } from "./cap.ts";
 import { answerOrRefusal } from "./protocol.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
-import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, keysArgument, objectSchema, optionalFlag, optionalText, textArgument } from "./tool-arguments.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 
 const refused = (text: string): ToolAnswer => ({ text, isError: true });
 
@@ -166,7 +166,7 @@ async function addDecision(dependencies: ActionDependencies, toolArguments: Argu
   const key = keyArgument(toolArguments);
   const text = textArgument(toolArguments, "text");
   const who = optionalText(toolArguments, "who");
-  const written = (await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/decision`, { text, ...(who === undefined ? {} : { who }) }, { accepts: true })) as Partial<DecisionWritten>;
+  const written = (await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/decision`, { text, ...(who !== undefined && { who }) }, { accepts: true })) as Partial<DecisionWritten>;
   const under = written.heading === undefined ? "" : ` under "${written.heading}"`;
   return { text: written.added === false ? `${key}'s Decisions already end with that decision${under}: nothing was written again` : `recorded the decision in ${key}'s Decisions${under}` };
 }
@@ -351,7 +351,7 @@ async function queueTickets(dependencies: ActionDependencies, toolArguments: Arg
   const choice = await choiceFor(dependencies, named);
   const plan = optionalFlag(toolArguments, "plan") ?? true;
   const isKeepExisting = named.model === undefined && named.effort === undefined;
-  const queue = await dependencies.board.send("/api/queue", { keys, model: choice.model, effort: choice.effort, plan, ...(isKeepExisting ? { keepExisting: isKeepExisting } : {}) }, { accepts: true });
+  const queue = await dependencies.board.send("/api/queue", { keys, model: choice.model, effort: choice.effort, plan, ...(isKeepExisting && { keepExisting: isKeepExisting }) }, { accepts: true });
   const choices = queuedChoices(queue);
   if (choices === null) return { text: `the board did not say what it recorded for ${keys.join(", ")}; read ticket(<key>, detail) to check${keys.map((key) => phaseAfter(queue, key)).join("")}` };
   return { text: `${queuedWords(choices, plan ? ", planned first where unplanned" : "", queue)}${choices.map(({ key }) => phaseAfter(queue, key)).join("")}` };

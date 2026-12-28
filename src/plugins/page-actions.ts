@@ -1,11 +1,11 @@
 // @ts-check
-import type { PluginCliDependencies } from "./cli.types.ts";
 import { planContextOf, writePlan } from "./cli.ts";
-import { planDisable, planEnable, planInstallOrSwitch, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
+import type { PluginCliDependencies } from "./cli.types.ts";
+import { planDisable, planEnable, planInstallOrSwitch, planUninstall, PluginCommandRefusal, replacementOf } from "./manage.ts";
 import type { GivenSettings, PlanContext } from "./manage.types.ts";
-import { pluginNamed } from "./registry.ts";
 import type { ActionDone, ActionPlanner } from "./page-actions.types.ts";
 import type { ActionRequest } from "./page-actions.types.ts";
+import { pluginNamed } from "./registry.ts";
 
 export const PAGE_ACTIONS = ["install", "enable", "disable", "uninstall"] as const;
 export type PageAction = (typeof PAGE_ACTIONS)[number];
@@ -28,7 +28,7 @@ export function actionRequestOf(body: Readonly<Record<string, unknown>>): Action
   if (typeof action !== "string" || !(PAGE_ACTIONS as readonly string[]).includes(action)) throw new PluginCommandRefusal(`action must be one of ${PAGE_ACTIONS.join(", ")}`);
   if (typeof name !== "string" || name === "") throw new PluginCommandRefusal("name must be the plugin's name");
   if (typeof base !== "string" || base === "") throw new PluginCommandRefusal("base must be the hash of the file as you read it: read the plugins again");
-  return { action: action as PageAction, name, base, confirmed: confirmed === true, ...(settings === undefined ? {} : { settings: givenOf(settings) }) };
+  return { action: action as PageAction, name, base, confirmed: confirmed === true, ...(settings !== undefined && { settings: givenOf(settings) }) };
 }
 
 /**

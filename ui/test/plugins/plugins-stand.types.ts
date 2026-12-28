@@ -1,8 +1,8 @@
 import type { ClaudePlugins } from "../../../src/plugins/attention.types.ts";
 import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
 import type { MessagingState } from "../../../src/plugins/view.types.ts";
-import type { PluginActionDone, PluginsAnswer, SecretDone } from "../../src/api/types.ts";
 import type { Fetch } from "../../src/api/request.types.ts";
+import type { PluginActionDone, PluginsAnswer, SecretDone } from "../../src/api/types.ts";
 import type { Failure, Request } from "../fixtures.types.ts";
 import type { Files, SettingsStand } from "../settings/settings-stand.types.ts";
 

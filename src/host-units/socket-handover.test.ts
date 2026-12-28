@@ -1,17 +1,19 @@
 /**
  * The handover of a port to its socket (HEY-414), with a fake manager that remembers what it was told. No unit of this host is asked about.
  */
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+
 import { parseHostConfig } from "../host/host-config.ts";
 import { hostUnitsUpkeep } from "../host-units.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { unitDrift } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 import { handOverSocket } from "./socket-handover.ts";
 import type { HandoverDependencies, ManagedUnits, ManagerChanges, ManagerStart } from "./socket-handover.types.ts";
-import { unitDrift } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 
 const SOCKET = "p-event-receiver.socket";
 const SERVICE = "p-event-receiver.service";

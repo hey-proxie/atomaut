@@ -1,18 +1,18 @@
 // @ts-check
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { reviewAtHead } from "../pool-settle/pool-settle.ts";
-import { overrunAt, doesHoldCancelledRuns } from "../overrun/overrun-step.ts";
-import { log, update } from "../pool/pool-state.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logEvent, logOf, shortReason } from "../queue/run-log.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
 import type { CancelledRerun, CancelledStop } from "../board-view/cancelled-rerun-words.types.ts";
-import { cancelledStep } from "../pr-state-machine/pr-state-machine.ts";
-import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
+import { doesHoldCancelledRuns,overrunAt } from "../overrun/overrun-step.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { OpenPull, RerunEvent, PullHead, PlannedRerun, RunsInProgressInput } from "./pool-cancelled-gate.types.ts";
+import { log, update } from "../pool/pool-state.ts";
+import { reviewAtHead } from "../pool-settle/pool-settle.ts";
+import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
+import { cancelledStep } from "../pr-state-machine/pr-state-machine.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { logEvent, logOf, shortReason } from "../queue/run-log.ts";
+import type { OpenPull, PlannedRerun, PullHead, RerunEvent, RunsInProgressInput } from "./pool-cancelled-gate.types.ts";
 export { MAX_CANCELLED_RUNS } from "../board-view/cancelled-rerun-words.ts";
 export { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 
@@ -184,5 +184,5 @@ async function rerunOne(context: PoolContext, { key, pull, plan }: Readonly<Plan
   if (rerunRuns === undefined) return;
   const refused = await rerunRuns.call(context.codeHost, [runs[0]]);
   const why = refused === null ? undefined : (shortReason(refused) ?? "no reason given");
-  recordRerun(context, key, { url, head, checks: checksOf(read), ...(why === undefined ? {} : { refused: why }) });
+  recordRerun(context, key, { url, head, checks: checksOf(read), ...(why !== undefined && { refused: why }) });
 }

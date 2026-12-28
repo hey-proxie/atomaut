@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 
 const PR_NUMBER = 1877;
 const PR = `https://github.com/a11ign/agent-org/pull/${PR_NUMBER}`;
@@ -24,8 +25,8 @@ function finishedWith(body: string, partial?: string) {
   const codeHost = createFakeCodeHost();
   codeHost.seedPull("a11ign/agent-org", PR_NUMBER, { state: "merged", findings: { title: `Pull request ${PR_NUMBER}`, number: PR_NUMBER, body, sections: [] } });
   const [entry] = made.store.get().entries;
-  const outcome = { kind: "ready-pr" as const, prs: [{ repo: "agent-org", url: PR }], ...(partial === undefined ? {} : { partial }) };
-  made.store.set({ ...made.store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(partial === undefined ? {} : { partial }) }] });
+  const outcome = { kind: "ready-pr" as const, prs: [{ repo: "agent-org", url: PR }], ...(partial !== undefined && { partial }) };
+  made.store.set({ ...made.store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(partial !== undefined && { partial }) }] });
   tracker.linkPull("NBF-1", PR, "merged");
   return { tracker, undone, store: made.store, pool: made.restart({ source, codeHost }) };
 }

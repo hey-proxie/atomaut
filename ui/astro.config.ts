@@ -1,7 +1,9 @@
+import { fileURLToPath } from "node:url";
+
 import react from "@astrojs/react";
 import type { AstroIntegration } from "astro";
 import { defineConfig } from "astro/config";
-import { fileURLToPath } from "node:url";
+
 import { instanceProxy, runRemoteInfo } from "./dev/instance-proxy.ts";
 import { BASE } from "./src/shell/routes.ts";
 

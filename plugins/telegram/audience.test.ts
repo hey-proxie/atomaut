@@ -11,9 +11,9 @@ import { createMessenger } from "../../src/messaging/core.ts";
 import { createLedger } from "../../src/messaging/ledger/ledger.ts";
 import { AUDIENCE, runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
-import { createTelegramProvider as create } from "./send.ts";
 import type { RecordedRequest, TelegramWireOptions, TextMessage } from "./audience.types.ts";
 import type { FakeFetchInit } from "./index.types.ts";
+import { createTelegramProvider as create } from "./send.ts";
 
 /**
  * The provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging`.
@@ -24,7 +24,7 @@ const createTelegramProvider = (options: Omit<Parameters<typeof create>[0], "red
 const START = Date.parse("2026-10-10T09:00:00Z");
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 const ASK_CHAT = 4242;
-const CHANNEL_CHAT = -1009876543210;
+const CHANNEL_CHAT = -1_009_876_543_210;
 
 const scratch = mkdtempSync(join(tmpdir(), "telegram-audience-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

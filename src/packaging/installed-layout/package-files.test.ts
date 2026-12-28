@@ -3,9 +3,10 @@
  * Its packer expands a `files` entry such as `!src/**\/*.test.ts` to one ignore rule for each file it matches, and tries every file of the tree against each rule, so the install slows with
  * (test files x files) until the 120 s limit of `installed-layout.e2e.test.ts` stops it. A nested `.npmignore` is one rule for its whole folder.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import type { PackageManifest } from "./package-files.test.types.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");

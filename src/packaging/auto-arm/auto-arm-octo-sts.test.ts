@@ -10,12 +10,13 @@
  * `relay` holds GITHUB_TOKEN on purpose: it mints nothing and only dispatches.
  * The policy admits no pull_request_target claim: GitHub refuses to start that trigger on a public repository, and no job here runs on it.
  */
-import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
-import type { MintClaims } from "./auto-arm-octo-sts.types.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { testEach } from "../../lib/test-each.ts";
+import type { MintClaims } from "./auto-arm-octo-sts.types.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (path: string) => readFileSync(`${ROOT}${path}`, "utf8");

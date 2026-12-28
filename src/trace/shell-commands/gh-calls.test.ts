@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
 import { topCallers } from "../../gh-ledger/top-callers.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { emptyState } from "../ingest/ingest-state.ts";
+import type { TraceEvent } from "../store.ts";
+import { openTraceIndex, readStore } from "../store.ts";
 import { callsOfLedgerText, ghCallLines, ghIngestLines, ingestGhCalls, keyed, summarize } from "./gh-calls.ts";
 import type { FindFields, LineFields, TurnFields } from "./gh-calls.types.ts";
-import { openTraceIndex, readStore } from "../store.ts";
-import type { TraceEvent } from "../store.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const at = (iso: string): number => Date.parse(iso);
 /** Every ledger is a file this test writes: nothing here reads a real ledger, the home directory or GitHub. */

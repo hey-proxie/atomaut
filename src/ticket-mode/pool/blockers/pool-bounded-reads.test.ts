@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool-fixture.ts";
-import { whyNothingStarts } from "../../pool-start/pool-start.ts";
-import { waitNote } from "../../board-view/pull-status-and-notes.ts";
+import { test } from "node:test";
+
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
+import { waitNote } from "../../board-view/pull-status-and-notes.ts";
+import { whyNothingStarts } from "../../pool-start/pool-start.ts";
 import type { Blocker, TicketSource } from "../../ticket-source/source.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import type { AsyncBody } from "./pool-bounded-reads.types.ts";
 
 const fake = createFakeTracker();
@@ -104,7 +105,7 @@ test("a run whose project was read and names no repository is not read again fro
   const source: TicketSource = { ...base, blockers: async (keys) => none(keys), projectSummaries: async () => { throw new Error("Linear answered 503"); } };
   const { pool, entry, store } = world(["NBF-1", "NBF-2"], source);
   const summary = "github.com/a11ign/nbl-ui-netbox";
-  store.set({ ...store.get(), entries: store.get().entries.map((item) => ({ ...item, ticket: { ...item.ticket, projectSummary: summary }, ...(item.ticket.key === "NBF-1" ? { hasNoProjectRepo: true as const } : {}) })) });
+  store.set({ ...store.get(), entries: store.get().entries.map((item) => ({ ...item, ticket: { ...item.ticket, projectSummary: summary }, ...((item.ticket.key === "NBF-1") && { hasNoProjectRepo: true as const }) })) });
   await logged(() => pool.tick());
   assert.deepEqual([entry("NBF-1").projectRepo, entry("NBF-1").hasNoProjectRepo, entry("NBF-2").projectRepo], [undefined, true, "nbl-ui-netbox"]);
 });

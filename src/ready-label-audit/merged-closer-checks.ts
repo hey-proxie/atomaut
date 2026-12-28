@@ -1,11 +1,11 @@
 /**
  * The checks for rows that a merged pull request already closes, and for closed rows that rest only on a pull request that never merged.
  */
+import { CLAIM_LABEL,READY_LABEL } from "../claims/claim-labels.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
-import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { codeRepository, fetchClosedCompletedIssues, fetchOpenIssuesChecked, ghRun, listUntilShort, pullPages, readRefusing, rowName, trackerRepository } from "./tracker-walk.ts";
 import type { ClosedIssue, LabelledIssue } from "./index.types.ts";
-import type { AlreadyMergedRow, ClosedPr, ClosingPrRef, CloserPair, ReopenedRow, SoleUnmergedCloserRow, SoleUnmergedRead } from "./merged-closer-checks.types.ts";
+import type { AlreadyMergedRow, ClosedPr, CloserPair, ClosingPrRef, ReopenedRow, SoleUnmergedCloserRow, SoleUnmergedRead } from "./merged-closer-checks.types.ts";
+import { codeRepository, fetchClosedCompletedIssues, fetchOpenIssuesChecked, ghRun, listUntilShort, pullPages, readRefusing, rowName, trackerRepository } from "./tracker-walk.ts";
 
 /**
  * Reports open rows that a merged pull request already declares closed. Every row advertising a live state is checked, ready or claimed, since a check filtered to one label would miss the other.

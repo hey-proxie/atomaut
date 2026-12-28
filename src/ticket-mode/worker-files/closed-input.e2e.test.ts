@@ -1,14 +1,15 @@
 /** HEY-430: the script a worker's settings add to `CLAUDE_ENV_FILE`, run as Claude Code runs it, before a command in the command's shell, whose standard input the test holds open. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { ClosingSettings,HeldRun, HeldRunOptions } from "./closed-input.e2e.types.ts";
 import { workerSettings } from "./worker-files.ts";
-import type { HeldRun, HeldRunOptions, ClosingSettings } from "./closed-input.e2e.types.ts";
 
 /** Long enough that a loaded runner does not end a command that would have ended. */
 const ENDS_WITHIN_MS = 30_000;

@@ -1,10 +1,10 @@
 // @ts-check
 /** Reads a plan's `Observe:` field, with its `Pass:` and `Window:` fields, into a check's spec, or says why the text is not one. */
-import { CI_TOTAL_WINDOW_MIN_MS, DAY_MS, HOUR_MS, LOOP_HOUR_WINDOW_MIN_MS, MINUTE_MS, PULL_URL, WINDOW_MAX_MS, WINDOWED_KINDS } from "./watch-model.ts";
-import type { ObserveSpec, PassMode, Windowed, WindowedSpec } from "./watch-model.types.ts";
-import type { ObserveFields, WindowFloor } from "./spec-parsing.types.ts";
 import type { RunEventKind } from "../../queue/run-log.types.ts";
 import type { Wait } from "../../wait-on/index.types.ts";
+import type { ObserveFields, WindowFloor } from "./spec-parsing.types.ts";
+import { CI_TOTAL_WINDOW_MIN_MS, DAY_MS, HOUR_MS, LOOP_HOUR_WINDOW_MIN_MS, MINUTE_MS, PULL_URL, WINDOW_MAX_MS, WINDOWED_KINDS } from "./watch-model.ts";
+import type { ObserveSpec, PassMode, Windowed, WindowedSpec } from "./watch-model.types.ts";
 
 /** The specs, as a plan writes them: the kind, then its one argument. */
 export const OBSERVE_FORMS = [
@@ -73,11 +73,16 @@ export function parseObserve(text: string, fields: ObserveFields = {}): ObserveS
  */
 function firstFamilySpec(kind: string | undefined, commandArguments: readonly string[], unknown: string): ObserveSpec | string {
   switch (kind) {
-    case "sweep-ticket": return sweepTicketSpec(commandArguments, unknown);
-    case "review": return reviewSpec(commandArguments, unknown);
-    case "queue-merge": return queueMergeSpec(commandArguments, unknown);
-    case "wake": return wakeSpec(commandArguments, unknown);
-    default: return unknown;
+    case "sweep-ticket": { return sweepTicketSpec(commandArguments, unknown);
+    }
+    case "review": { return reviewSpec(commandArguments, unknown);
+    }
+    case "queue-merge": { return queueMergeSpec(commandArguments, unknown);
+    }
+    case "wake": { return wakeSpec(commandArguments, unknown);
+    }
+    default: { return unknown;
+    }
   }
 }
 
@@ -140,13 +145,20 @@ function wakeSpec(commandArguments: readonly string[], unknown: string): Observe
 function windowedSpec(kind: string, commandArguments: readonly string[], fields: ObserveFields): WindowedSpec | string {
   const unknown = unknownSpecOf(kind, commandArguments);
   switch (kind) {
-    case "run-log": return runLogSpec(commandArguments, fields);
-    case "merge-queue": return mergeQueueSpec(commandArguments, fields, unknown);
-    case "ci-history": return ciHistorySpec(commandArguments, fields, unknown);
-    case "doctor": return doctorSpec(commandArguments, fields, unknown);
-    case "stack-merge": return stackMergeSpec(commandArguments, fields, unknown);
-    case "ci-total": case "loop-hour": return argumentlessSpec(kind, commandArguments, fields);
-    default: return releaseAssetsSpec(commandArguments, fields, unknown);
+    case "run-log": { return runLogSpec(commandArguments, fields);
+    }
+    case "merge-queue": { return mergeQueueSpec(commandArguments, fields, unknown);
+    }
+    case "ci-history": { return ciHistorySpec(commandArguments, fields, unknown);
+    }
+    case "doctor": { return doctorSpec(commandArguments, fields, unknown);
+    }
+    case "stack-merge": { return stackMergeSpec(commandArguments, fields, unknown);
+    }
+    case "ci-total": case "loop-hour": { return argumentlessSpec(kind, commandArguments, fields);
+ }
+    default: { return releaseAssetsSpec(commandArguments, fields, unknown);
+    }
   }
 }
 
@@ -176,7 +188,7 @@ function runLogSpec(commandArguments: readonly string[], fields: ObserveFields):
   if (!RUN_EVENT_KINDS.includes(first as RunEventKind)) return `\`run-log\` names the event kind "${first ?? ""}", which is not one of ${RUN_EVENT_KINDS.join(", ")}`;
   const rest = commandArguments.slice(1).join(" ");
   const window = windowedOf(fields, "run-log", ["absent", "present"]);
-  return typeof window === "string" ? window : { kind: "run-log", event: first as RunEventKind, ...(rest === "" ? {} : { match: rest }), ...window };
+  return typeof window === "string" ? window : { kind: "run-log", event: first as RunEventKind, ...(rest !== "" && { match: rest }), ...window };
 }
 
 /**
@@ -193,7 +205,7 @@ function mergeQueueSpec(commandArguments: readonly string[], fields: ObserveFiel
   if (first === undefined || !REPOSITORY.test(first)) return unknown;
   const rest = commandArguments.slice(1).join(" ");
   const window = windowedOf(fields, "merge-queue", ["absent", "present"]);
-  return typeof window === "string" ? window : { kind: "merge-queue", repository: first, ...(rest === "" ? {} : { match: rest }), ...window };
+  return typeof window === "string" ? window : { kind: "merge-queue", repository: first, ...(rest !== "" && { match: rest }), ...window };
 }
 
 /**
@@ -209,7 +221,7 @@ function ciHistorySpec(commandArguments: readonly string[], fields: ObserveField
   const [first, second, third] = commandArguments;
   if (!isRepository(first) || !hasArguments(commandArguments, 2, 3)) return unknown;
   const window = windowedOf(fields, "ci-history", ["absent", "present"]);
-  return typeof window === "string" ? window : { kind: "ci-history", repository: first, workflow: second, ...(third === undefined ? {} : { branch: third }), ...window };
+  return typeof window === "string" ? window : { kind: "ci-history", repository: first, workflow: second, ...(third !== undefined && { branch: third }), ...window };
 }
 
 /**

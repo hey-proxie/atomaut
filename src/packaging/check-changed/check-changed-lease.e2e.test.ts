@@ -3,14 +3,15 @@
  * served socket, and the slot folder is the case's own. Never the host's board or slots.
  */
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess,spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { pathToFileURL, fileURLToPath } from "node:url";
-import { budgetWorkers } from "../../../scripts/test-workers.ts";
+import { fileURLToPath,pathToFileURL } from "node:url";
+
 import { memoryLimit } from "../../../scripts/memory-limit.ts";
+import { budgetWorkers } from "../../../scripts/test-workers.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { startLeased } from "../../suite-slots/leased-start.ts";
 import { lockedSlots, lockFileOf } from "../../suite-slots/suite-slot-record.ts";

@@ -2,8 +2,8 @@
 /**
  * `close_pr` closes nothing a person has not decided to close, so only persons and the board's answer routes write Decisions: the ticket hook keeps runs out of them.
  */
-import { linesOf } from "../decisions/ticket-decisions.ts";
 import { decisionsWithoutAutomatic } from "../auto-answers/entry.ts";
+import { linesOf } from "../decisions/ticket-decisions.ts";
 import type { ClosingPull } from "./pull-close-decision.types.ts";
 
 const CLOSE_WORD = /\bclos(?:e|es|ed|ing)\b/i;

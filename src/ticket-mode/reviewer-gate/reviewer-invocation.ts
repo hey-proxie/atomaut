@@ -4,20 +4,21 @@
  * @module
  */
 
-import { profileFor, agentArguments } from "../../worker-profile.ts";
-import { herdrStartRefusal, herdrReason, agentStartArguments } from "../../agents/herdr-agents.ts";
-import type { ReviewTrust } from "../../review/review-trust.ts";
-import { OUTSIDE, outsideReviewerEnvironment, INSIDE, outsideReviewArguments } from "../../review/review-trust.ts";
-import type { Depth } from "../../review/review-depth.types.ts";
-import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";
-import { join } from "node:path";
-import { homedir } from "node:os";
-import { reviewerInstance } from "../../review/review-attribution.ts";
-import { reviewCloneOf } from "./review-checkout.ts";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+import { agentStartArguments,herdrReason, herdrStartRefusal } from "../../agents/herdr-agents.ts";
+import { reviewerInstance } from "../../review/review-attribution.ts";
+import type { Depth } from "../../review/review-depth.types.ts";
+import type { ReviewTrust } from "../../review/review-trust.ts";
+import { INSIDE, OUTSIDE, outsideReviewArguments,outsideReviewerEnvironment } from "../../review/review-trust.ts";
 import { BASE_ENV } from "../../test-host/private-temporary.ts";
-import { CLAUDE_REVIEWER_EFFORT, claudeReviewerArguments } from "./claude-reviewer.ts";
 import { runTemporaryDirectory } from "../../test-host/session-temporary.ts";
+import { agentArguments,profileFor } from "../../worker-profile.ts";
+import { CLAUDE_REVIEWER_EFFORT, claudeReviewerArguments } from "./claude-reviewer.ts";
+import { reviewCloneOf } from "./review-checkout.ts";
+import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";
 import type { AgentStatusHolder, CauseOrder, CodexConfigRead, InvocationResult, LabelledWorkspaceAgent, PaneEnvironmentOptions, ReviewerEntry, ReviewerInstanceOrder, ReviewerStartAnswer, ReviewerStartOrder, SessionCauseOrder, SpawnInvocationOptions, StartedReviewer, StartOrder, WorkspaceAgent } from "./reviewer-invocation.types.ts";
 
 /**

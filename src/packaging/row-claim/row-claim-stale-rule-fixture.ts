@@ -3,13 +3,14 @@
  * and a removal that runs after a test's steps.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { CommitFileOptions, GitRunner, SyntheticRepository, TestSteps } from "./row-claim-stale-rule-fixture.types.ts";
-import { workTreeOf } from "../../row-claim/stale-rule-guard.ts";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { workTreeOf } from "../../row-claim/stale-rule-guard.ts";
+import type { CommitFileOptions, GitRunner, SyntheticRepository, TestSteps } from "./row-claim-stale-rule-fixture.types.ts";
 
 /**
  * THE TOOL'S ROOT AND ITS REPOSITORY, found from this file's own location and git, never by counting directories (#3041). `src/packaging/..` is

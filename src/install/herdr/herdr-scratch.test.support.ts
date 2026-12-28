@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { HERDR_MANIFEST_URL, herdrAsset, TOOL_HERDR_VERSION } from "./herdr-install.ts";

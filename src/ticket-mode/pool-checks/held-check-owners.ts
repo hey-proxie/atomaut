@@ -3,21 +3,19 @@
  * Who owns each red check a held pull request waits on: the ticket its body or its log names, else the board's fix ticket for it, and the record the
  * hold is kept in at the pull request's head (A11-179, A11-428).
  */
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
-
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { type CheckHead } from "../board-view/view-types-and-filters.ts";
+import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
 import type { FixOwner } from "../main-red/fix-owners.types.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
-import { type CheckHead } from "../board-view/view-types-and-filters.ts";
-
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { ownerOfRed } from "../ticket-source/ticket-references.ts";
-import { heldNote } from "./held-pull-update.ts";
 import { readCheck } from "./check-log-reading.ts";
-import type { HeldRead, HeldOwners, HeldOwnersPr, NotOursHeadPr, NotOursAnswerInput, HeldReadsInput, NamedCheck, OwnersFixInput, HeldCheckInput } from "./held-check-owners.types.ts";
+import type { HeldCheckInput,HeldOwners, HeldOwnersPr, HeldRead, HeldReadsInput, NamedCheck, NotOursAnswerInput, NotOursHeadPr, OwnersFixInput } from "./held-check-owners.types.ts";
+import { heldNote } from "./held-pull-update.ts";
 
 /**
  * The record for a head whose red checks are all ones the run cannot mend (A11-179): they fail on the default branch, or on pull requests that touch none of the run's files. No round is started and
@@ -83,8 +81,8 @@ function notOursHead(pr: NotOursHeadPr): CheckHead {
   const note = heldNote(outside.map(({ name }) => name), owners, fixes);
   const waiting = [...new Set([...(sameHead ? known?.waitingOnMain ?? [] : []), ...Object.keys(owners).filter((name) => reds.onMain.has(name))])].filter((name) => Object.hasOwn(owners, name));
   return {
-    head: read.head!, step: "not-ours", note, notOurs: owners, ...(waiting.length === 0 ? {} : { waitingOnMain: waiting }),
-    ...(Object.keys(unowned).length === 0 ? {} : { unowned }), ...(Object.keys(filed).length === 0 ? {} : { fixes: filed }), ...(applied.length === 0 ? {} : { applied }),
+    head: read.head!, step: "not-ours", note, notOurs: owners, ...(waiting.length > 0 && { waitingOnMain: waiting }),
+    ...(Object.keys(unowned).length > 0 && { unowned }), ...(Object.keys(filed).length > 0 && { fixes: filed }), ...(applied.length > 0 && { applied }),
   };
 }
 

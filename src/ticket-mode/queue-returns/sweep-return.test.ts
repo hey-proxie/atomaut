@@ -3,14 +3,15 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { addFollowed } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
-import type { Answer, AskedPull, World } from "./fixture.types.ts";
 import { ARMED_EVENTS, ejection, logOf, REAL, recordedFailure, WORDS } from "./fixture.ts";
+import type { Answer, AskedPull, World } from "./fixture.types.ts";
 
 const REPOSITORY = "hey-proxie/atomaut";
 const URL = `https://github.com/${REPOSITORY}/pull/3070`;

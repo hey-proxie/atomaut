@@ -1,13 +1,14 @@
 /**
  * The Linear source's reads of what a ticket links to (its uploads, pull requests, blockers and state types), and addBlockers, which records blockers.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
 import { downloadName, linearSource, pullState, uploadLinks } from "../linear.ts";
-import { attached, linear, blocked, created, notCreated } from "./linear-fixture.ts";
+import { attached, blocked, created, linear, notCreated } from "./linear-fixture.ts";
 
 test("download() fetches each Linear upload the description links to, with the key, and skips one that will not load", async () => {
   const loadable = "https://uploads.linear.app/org/a/one";

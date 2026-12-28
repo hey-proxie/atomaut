@@ -1,10 +1,11 @@
 /**
  * A11-558 over a real clone: `read.test.ts` answers git from plain data, and only real git shows the declaration is taken from what the clone's default branch holds.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

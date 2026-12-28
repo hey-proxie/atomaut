@@ -1,8 +1,8 @@
 // @ts-check
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows.ts";
-import type { ClosedRowsQuery, FakeGate, FakeRowEvent, LabelHistorySeed, WorldRead } from "./code-host-gate.types.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
+import type { ClosedRowsQuery, FakeGate, FakeRowEvent, LabelHistorySeed, WorldRead } from "./code-host-gate.types.ts";
 
 export type { FakeJob, FakeRowEvent } from "./code-host-gate.types.ts";
 
@@ -238,8 +238,8 @@ function labelHistoryReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledE
 function timelineReads(world: FakeRowsWorld): Pick<CodeHostRows, "rowTimelineOf" | "commentActivityOf" | "commentBodiesOfRow" | "newestCommentsOf"> {
   return {
     rowTimelineOf: ({ number }) => [
-      ...eventsOf(world, number).map((event) => ({ event: event.event as string, label: { name: event.label }, ...(event.actor === null ? {} : { actor: event.actor }), created_at: event.at })),
-      ...commentsOfRow(world, number).map((c) => ({ event: "commented", ...(c.author === undefined ? {} : { actor: c.author }), id: c.id, created_at: c.createdAt })),
+      ...eventsOf(world, number).map((event) => ({ event: event.event as string, label: { name: event.label }, ...(event.actor !== null && { actor: event.actor }), created_at: event.at })),
+      ...commentsOfRow(world, number).map((c) => ({ event: "commented", ...(c.author !== undefined && { actor: c.author }), id: c.id, created_at: c.createdAt })),
     ].toSorted((a, b) => a.created_at.localeCompare(b.created_at)),
     commentActivityOf: ({ number }) => commentsOfRow(world, number).map((c) => ({ author: c.author ?? "", at: c.createdAt, body: c.body.slice(0, 200) })),
     commentBodiesOfRow: ({ number }) => rowOf(world, number).comments.map((c) => c.body),

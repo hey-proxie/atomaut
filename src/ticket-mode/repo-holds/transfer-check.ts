@@ -13,16 +13,16 @@
  * Once the answers are recorded, `applyMoves` (`repo-moves/apply.ts`) rewrites the old addresses the board still keeps.
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
-import { log, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, update } from "../pool/pool-state.ts";
+import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import { applyMoves } from "../repo-moves/apply.ts";
 import { forgetMove, recordMove } from "../repo-moves/moves.ts";
-import { holdWords, transferHold, holdRepository, releaseRepository } from "./holds.ts";
-import { checkPushAccess, noteRepositoryName } from "./push-access.ts";
-import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { holdRepository, holdWords, releaseRepository,transferHold } from "./holds.ts";
+import { checkPushAccess, noteRepositoryName } from "./push-access.ts";
 import type { Answer } from "./transfer-check.types.ts";
 
 /** How long an answer for a clone is kept before the code host is asked again. */

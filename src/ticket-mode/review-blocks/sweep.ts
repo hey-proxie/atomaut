@@ -5,16 +5,16 @@
  *
  * It reads the reviewers' memory, which a restart keeps, and runs nothing. The pool drops a block when its head moves, its review is posted or its reviewer is restarted, and the signal goes with it.
  */
-import { missList } from "../paperwork/list.ts";
-import { pullLabel } from "../board-view/pull-label.ts";
-import { inPersonsHandsOf } from "../followed-pulls/following.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { inPersonsHandsOf } from "../followed-pulls/following.ts";
+import { missList } from "../paperwork/list.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { couldNotRun } from "./block.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { BlockedAt, BlockedPull, HeldBlock } from "./sweep.types.ts";
 
 const MS_PER_MINUTE = 60_000;

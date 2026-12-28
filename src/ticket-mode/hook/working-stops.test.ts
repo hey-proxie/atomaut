@@ -2,12 +2,13 @@
  * A `working` outcome at a stop: what lets it through (live background work, or a declared wait the board wakes the worker for), and what refuses it.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { MAX_STOP_REFUSALS, main, stopVerdict } from "../hook.ts";
+import { main, MAX_STOP_REFUSALS, stopVerdict } from "../hook.ts";
 
 /** A transcript that starts a background shell and does not end it: the live work that wakes a worker whose `working` is let through (A11-85). */
 const LIVE_SHELL = [

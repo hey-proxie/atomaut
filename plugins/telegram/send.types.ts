@@ -4,7 +4,7 @@ import type { FakeFetchInit, LinePrinter } from "./index.types.ts";
 import type { TelegramSendError } from "./send.ts";
 
 /** One answer a test's fake Telegram gives: a status with its body and headers, a failure, or `"hang"`, which never answers and rejects only when the request's own signal aborts, as a real fetch does. */
-export type SendReply = { status?: number; body?: Record<string, any>; headers?: Record<string, string> } | Error | "hang";
+export type SendReply = Error | "hang" | { status?: number; body?: Record<string, any>; headers?: Record<string, string> };
 
 /** The options of the test harness: the replies the fake gives, in order, and the bot token the provider is built with. */
 export type HarnessOptions = { script?: SendReply[]; token?: string; };
@@ -91,7 +91,7 @@ export type RetryFlag = { retried: boolean; };
 export type FailedAttempt = { ok: false; error: TelegramSendError; };
 
 /** What one attempt came to: Telegram's `result`, or the failure. */
-export type Attempted = { ok: true; result: Record<string, any>; } | FailedAttempt;
+export type Attempted = FailedAttempt | { ok: true; result: Record<string, any>; };
 
 /** The options of a TelegramSendError: the HTTP status and the retry wait Telegram asked for, when it gave them. */
 export type TelegramSendErrorOptions = { status?: number; retryAfter?: number; };

@@ -8,8 +8,8 @@
 
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { CONTEXT_PLACEHOLDER } from "./delivered-text.ts";
-import { FYI_STALE_MS, declaresDecision, isLeadSeat, waitedFor } from "./handoff-queue.ts";
-import type { FoldedFyis, LeadTest, SessionKeyed, BatchableHandoff, BatchBudget, BatchedEntry, BatchedPromptArguments, DecisionDeclared, FitBatchOptions, FittableOrder, FittedBatch, FittingArguments, FoldedHandoff, FoldFyisOptions, FyiFacts, HandoffBatch, HandoffBatchOptions, HandoffOrderInput, OrderCharge, OrderHeading, QueuedAt } from "./handoff-batch.types.ts";
+import type { BatchableHandoff, BatchBudget, BatchedEntry, BatchedPromptArguments, DecisionDeclared, FitBatchOptions, FittableOrder, FittedBatch, FittingArguments, FoldedFyis, FoldedHandoff, FoldFyisOptions, FyiFacts, HandoffBatch, HandoffBatchOptions, HandoffOrderInput, LeadTest, OrderCharge, OrderHeading, QueuedAt,SessionKeyed } from "./handoff-batch.types.ts";
+import { declaresDecision, FYI_STALE_MS, isLeadSeat, waitedFor } from "./handoff-queue.ts";
 
 /**
  * Splits the queue into what this tick may deliver, what stays held, and what has expired.
@@ -103,7 +103,7 @@ function batchedOrder(take: readonly BatchedEntry[], held: readonly unknown[], n
   const body = take.map((h, i) => `${orderHeading({ order: h, index: i, total: take.length, now })}${h.prompt}`).join("\n\n");
   return {
     session: take[0].session,
-    ...(take.some((h) => h.resume === true) ? { resume: true } : {}),
+    ...(take.some((h) => h.resume === true) && { resume: true }),
     causeKey: `handoff/${take[0].session}/batch-of-${take.length}`,
     prompt: batchedPrompt({ take, held, now, body }),
   };
@@ -174,7 +174,7 @@ export function handoffOrder(handoff: HandoffOrderInput, now: number = Date.now(
   return {
     session: handoff.session,
     causeKey: handoff.id,
-    ...(handoff.resume === true ? { resume: true } : {}),
+    ...((handoff.resume === true) && { resume: true }),
     prompt: `${handoff.prompt}\n\n(Queued ${waited} ago: \`prompt:session\` could not deliver `
       + "this when it was written, because you were mid-turn, so the gate held it until you were between "
       + "tasks. Re-read anything it names -- a head may have moved since.)",

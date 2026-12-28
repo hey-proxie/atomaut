@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { BRIEF_FILE, OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { BRIEF_FILE, OUTCOME_FILE } from "../worker-files/worker-files.ts";
 
 const PLAN = { plan: String.raw`-plan-[^/]*\.md$` };
 const RUN_KEY = "NBF-1";

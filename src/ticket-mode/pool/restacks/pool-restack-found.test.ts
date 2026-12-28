@@ -1,13 +1,14 @@
 /** HEY-44: the restack of a stack the board holds no record of, read from where its pull requests merge into. */
-import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
-import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool-context.types.ts";
 import { retargetStacked } from "../../pool-tracker/pool-tracker.ts";
-import type { RestackWorld } from "./pool-restack-found.types.ts";
+import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { finishedRun, logged } from "../../stacked-pulls/stack-sweep-fixture.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import type { RestackWorld } from "./pool-restack-found.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);

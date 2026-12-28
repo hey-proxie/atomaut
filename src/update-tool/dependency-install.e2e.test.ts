@@ -3,14 +3,16 @@
  * FIRST: the import of `host-units-project.ts` below makes the tool a project, which `update-tool.ts` resolves at import.
  */
 import "../packaging/host-units-project.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
+import { realWorld } from "../install/update/release-world-real.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { installDependencies, updateTool } from "../update-tool-program.ts";
-import { realWorld } from "../install/update/release-world-real.ts";
-import type { InstallHost, HostBody, TreeInstall } from "./dependency-install.e2e.types.ts";
+import type { HostBody, InstallHost, TreeInstall } from "./dependency-install.e2e.types.ts";
 
 const packageAt = (version: string): string => JSON.stringify({ name: "tool", version: "1.0.0", dependencies: { dep: `^${version}` } });
 const installedIn = (root: string): string => JSON.parse(readFileSync(join(root, "node_modules", "dep", "package.json"), "utf8")).version;

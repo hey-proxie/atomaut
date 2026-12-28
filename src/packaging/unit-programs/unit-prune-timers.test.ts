@@ -2,18 +2,20 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { after, test } from "node:test";
+import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
-import { hostWith, hasLine, shippedText, WITHOUT_MESSAGING } from "../host-units/host-units-fixture.ts";
-import { shippedUnits, SHIPPED_DIR, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { ghSpawnReachedFrom, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
+import { after, test } from "node:test";
+
 import { hostUnitsInstall } from "../../host-units.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { ghSpawnReachedFrom, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
+import { SHIPPED_DIR, shippedUnits, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { hasLine, hostWith, shippedText, WITHOUT_MESSAGING } from "../host-units/host-units-fixture.ts";
 after(standInForFile(hostProbes));
 
 /**

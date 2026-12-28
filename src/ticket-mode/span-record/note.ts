@@ -4,9 +4,9 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { RunFigures } from "../instance-health/health-figures.types.ts";
-import { poolFigures } from "../pool-start/pool-figures.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
+import { poolFigures } from "../pool-start/pool-figures.ts";
 import { SPAN_CHECKS } from "./checks.ts";
 import type { SpanCheck, SpanInput } from "./checks.types.ts";
 import { loadSpanRecord, moveAside, saveSpanRecord, spanRecordPath } from "./file.ts";

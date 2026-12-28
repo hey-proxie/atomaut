@@ -3,8 +3,9 @@
  * Every fact is injected, so this file starts no program; the `wake` entry is in `wake-spare-teardown-process.e2e.test.ts`.
  * A line that counts carries `rows`, with exactly one row in it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { engineerRoles } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { readSpareCycles } from "../../wake/session-endings.ts";
 

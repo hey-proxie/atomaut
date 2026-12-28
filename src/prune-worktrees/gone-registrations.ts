@@ -2,10 +2,11 @@
  * The registrations whose folder is gone (HEY-364): a tree git still lists and nothing stands at has nothing left on disk, so its registration is taken away, once its detached commit and what its index stages are pinned.
  */
 import { statSync } from "node:fs";
+
 import { isPrimaryWorktree } from "../lib/git/primary-worktree.ts";
+import type { ErrorWithCode, PinReading,Refusal, Take } from "./gone-registrations.types.ts";
+import type { PruneReport, Registration, ReportedWorktree, WorktreeGit } from "./index.types.ts";
 import { pinDetachedHead, pinStagedIndex } from "./salvage-pins.ts";
-import type { Take, ErrorWithCode, Refusal, PinReading } from "./gone-registrations.types.ts";
-import type { ReportedWorktree, PruneReport, Registration, WorktreeGit } from "./index.types.ts";
 
 /** The reason a registration is locked with while git prunes the others. A lock that says it on a gone folder was left by a run that died, and holds nothing. */
 const SHIELD_REASON = "prune-worktrees: spared while git prunes the others";

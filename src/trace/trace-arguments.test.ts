@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { weekStart } from "./aggregate.ts";
-import { type TraceEvent } from "./store.ts";
 import { ACTION, wakeCache } from "./reports/wake-cache.ts";
+import { type TraceEvent } from "./store.ts";
 import { isAggregate, isMap, isWakeCache, parseArguments, parseWeek, writeSwimlanes } from "./trace.ts";
 import { parseAggregateArguments, parseMapArguments, parseWakeCacheArguments } from "./trace-arguments.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { at, block, linesPrintedBy, read, usage, wake } from "./trace-fixture.ts";
 
 test("ARGS: the row is required and `--` is tolerated", () => {
@@ -83,10 +84,10 @@ test("ARGS --wake-cache: a window that starts at --since (not rounded) or a week
 
 test("WAKE-CACHE reads what the ingest writes: a second transcript file for the same seat is a cleared window, the same file a kept one", () => {
   const first = [
-    wake("2026-10-04T10:00:00.000Z", "ceo"), block({ timestamp: "2026-10-04T10:00:05.000Z", id: "msg_c1", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 23711, write1h: 30000 }) }),
-    wake("2026-10-04T10:10:00.000Z", "ceo"), block({ timestamp: "2026-10-04T10:10:05.000Z", id: "msg_c2", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 60000, write1h: 900 }) }),
+    wake("2026-10-04T10:00:00.000Z", "ceo"), block({ timestamp: "2026-10-04T10:00:05.000Z", id: "msg_c1", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 23_711, write1h: 30_000 }) }),
+    wake("2026-10-04T10:10:00.000Z", "ceo"), block({ timestamp: "2026-10-04T10:10:05.000Z", id: "msg_c2", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 60_000, write1h: 900 }) }),
   ].join("\n");
-  const afterClear = [wake("2026-10-04T10:20:00.000Z", "ceo"), block({ timestamp: "2026-10-04T10:20:05.000Z", id: "msg_c3", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 23711, write1h: 29000 }) })].join("\n");
+  const afterClear = [wake("2026-10-04T10:20:00.000Z", "ceo"), block({ timestamp: "2026-10-04T10:20:05.000Z", id: "msg_c3", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 23_711, write1h: 29_000 }) })].join("\n");
   const events = [...read(first, "/p/aaaa.jsonl").events, ...read(afterClear, "/p/bbbb.jsonl").events];
   const ceo = wakeCache({ events, window: { from: at("2026-10-04T00:00:00Z"), to: at("2026-10-05T00:00:00Z") } }).seats.find((seat) => seat.seat === "ceo");
   assert.ok(ceo);

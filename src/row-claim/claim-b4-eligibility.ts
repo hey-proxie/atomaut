@@ -1,17 +1,17 @@
 /**
  * Decides whether a claim may go past the rows and holders already taken (the B4 yield), and the reason it gives when it may not.
  */
-import { REPO } from "../project/project-identity.ts";
-import { readChairmanPriority, EMERGENCY_PRIORITY_LABEL, readEmergencyPriority, readEmergencyPriorityOption } from "../work-gate/causes/rows-offer.ts";
-import { CHAIRMAN_PRIORITY_LABEL } from "../work-gate/vocabulary.ts";
 import { lookup } from "../merge-guard/lookups.ts";
-import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
-import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
-import { claimedRegionOverlapReason, fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
-import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
+import { REPO } from "../project/project-identity.ts";
 import { sweepFreezeAtClaim } from "../readings/sweep-window.ts";
-import { claimGh } from "./claim-runners-and-vocabulary.ts";
+import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
+import { EMERGENCY_PRIORITY_LABEL, readChairmanPriority, readEmergencyPriority, readEmergencyPriorityOption } from "../work-gate/causes/rows-offer.ts";
+import { CHAIRMAN_PRIORITY_LABEL } from "../work-gate/vocabulary.ts";
+import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import type { B4Ask, ClaimedRegionsOptions, ClaimedRegionsVerdictWhere, ClaimedRows, EligibilityDependencies, HeldBeforeB4Reads, LabelNode, OpenPrOverlapOptions, PrClosesReading, TrackerReads, WalkedPast, YieldVerdict } from "./claim-b4-eligibility.types.ts";
+import { claimGh } from "./claim-runners-and-vocabulary.ts";
+import { claimedRegionOverlapReason, fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
+import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
 
 /**
  * Whether `mySession` may start a new row right now, with the row's own `blockedBy` edge, B2 and B4 composed. `null` means proceed; a string is the refusal reason.
@@ -138,7 +138,7 @@ export function holdersWalkedPast(ask: B4Ask): WalkedPast[] {
   if (myFiles === null) return [];
   const openPrs = otherPrFiles === null ? [] : otherPrFiles;
   const prs = openPrs.filter((pr) => fileOverlapReason(myFiles, [pr], { rowNumber: issueNumber, adoptedBranch }).reason !== null)
-    .map((pr): WalkedPast => ({ kind: "pr", number: pr.number, ...(pr.repo === undefined ? {} : { repo: pr.repo }) }));
+    .map((pr): WalkedPast => ({ kind: "pr", number: pr.number, ...(pr.repo !== undefined && { repo: pr.repo }) }));
   const claimed = (ask.made === undefined ? lookupClaimedRegions({ run: ask.run, repo: ask.repo }) : ask.made.claimed) ?? [];
   const rows = claimed.filter((holder) => holder.number !== issueNumber
     && claimedRegionsVerdict(myFiles, claimed.filter((row) => row.number === holder.number || row.number === issueNumber), { issueNumber, openPrs }) !== null)
@@ -204,7 +204,7 @@ export function claimedRegionsReason(myFiles: string[], { issueNumber, openPrs, 
   if (myFiles.length === 0) return null;
   const claimed = made === undefined ? lookupClaimedRegions({ run, repo }) : made.claimed;
   if (claimed === null) return claimedRowsUnread("retry the claim (the gate offers the row again by itself).");
-  const frozen = made === undefined ? sweepFreezeAtClaim({ myFiles, issueNumber, reads: { run, repo, ...(repos === undefined ? {} : { repos }) } }) : made.sweepFreeze(myFiles);
+  const frozen = made === undefined ? sweepFreezeAtClaim({ myFiles, issueNumber, reads: { run, repo, ...(repos !== undefined && { repos }) } }) : made.sweepFreeze(myFiles);
   if (frozen) return frozen;
   const holders = only === undefined ? claimed : claimed.filter((row) => only.has(row.number) || row.number === issueNumber);
   return claimedRegionsVerdict(myFiles, holders, { issueNumber, openPrs });

@@ -1,10 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+
+import type { MessagingState } from "../../../src/plugins/view.types.ts";
 import { a11ign, answerOf, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import type { PluginsStand } from "../../test/plugins/plugins-stand.types.ts";
-import type { MessagingState } from "../../../src/plugins/view.types.ts";
-import { card, head, pageOn, posts, pressOnceOffered } from "./plugins-harness.tsx";
-import type { ControlFinder } from "./plugins-actions.types.ts";
 import type { PathRecord } from "./index.types.ts";
+import type { ControlFinder } from "./plugins-actions.types.ts";
+import { card, head, pageOn, posts, pressOnceOffered } from "./plugins-harness.tsx";
 
 const WITH_SLACK = { tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", enabled: true }, publish: { provider: "slack", enabled: true } } } };
 const SLACK_OFF = { tickets: { providers: { ...WITH_SLACK.tickets.providers, publish: { provider: "slack", enabled: false } } } };

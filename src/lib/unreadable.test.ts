@@ -1,6 +1,7 @@
 /** The read that failed, named: a fact says it was not read, and is never taken for one nobody asked for. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { factOf, isUnreadable, readOrNull } from "./unreadable.ts";
 
 test("a read that gave nothing is a fact that says what could not be read", () => {

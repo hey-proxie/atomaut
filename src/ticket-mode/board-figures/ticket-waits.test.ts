@@ -2,10 +2,11 @@
 /** HEY-496: which tickets wait, each counted once, and the one bottleneck named */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { ask } from "./budget-figures.test.support.ts";
 import { boardFigures } from "./figures.ts";
 import type { BottleneckCase, FigureReads, WaitingRunArguments } from "./figures.types.ts";
-import { ask } from "./budget-figures.test.support.ts";
 import { BOTTLENECK } from "./ticket-waits.ts";
 
 const NOW = 10_000_000;

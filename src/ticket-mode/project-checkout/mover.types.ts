@@ -1,6 +1,6 @@
 import type { Git } from "../worktree-ready/index.types.ts";
-import type { CheckoutRecord } from "./record.types.ts";
 import type { ProjectCheckout } from "./projects.types.ts";
+import type { CheckoutRecord } from "./record.types.ts";
 
 /** What a command run in a checkout gave: its exit status (null when it could not be ended cleanly) and its output. */
 export type CommandOutcome = { status: number | null; output: string };

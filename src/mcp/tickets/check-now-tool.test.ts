@@ -1,6 +1,7 @@
 /** module: HEY-469 -- `check_now` */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { checkNowTools } from "./check-now-tool.ts";

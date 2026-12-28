@@ -2,6 +2,7 @@
  * The one atomic file write the host's installs share: a temp file in the same directory, then a rename over the target.
  */
 import { dirname } from "node:path";
+
 import type { OwnedFileWrite } from "./owned-file-write.types.ts";
 
 /**

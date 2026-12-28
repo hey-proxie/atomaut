@@ -1,6 +1,7 @@
+import type { readdirSync } from "node:fs";
+
 import type { HostModeReading } from "./host-mode.types.ts";
 import type { HostConfig, ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
-import type { readdirSync } from "node:fs";
 
 /** The options of listing the shipped units: the directory they are in, the reader, the project's own units directory, the prefix, the declared keys, the host, the environment and the exposure provider. */
 export type ShippedUnitsOptions = { directory?: string; read?: typeof readdirSync; projectUnitsDir?: string; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDependencies["exposureProvider"]; };

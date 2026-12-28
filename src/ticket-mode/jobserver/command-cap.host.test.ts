@@ -8,16 +8,17 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { attempt } from "../../lib/attempt.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV, withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { main } from "./budget-command.ts";
-import type { ReadChooser, RecordedStop } from "./command-cap.types.ts";
 import { JOBS_ENV, RUN_ENV } from "./budget-arguments.ts";
-import type { CommandDependencies } from "./index.types.ts";
+import { main } from "./budget-command.ts";
 import { liveDependencies } from "./budget-host.ts";
 import { capArguments, capOf, raiseCap } from "./command-cap.ts";
+import type { ReadChooser, RecordedStop } from "./command-cap.types.ts";
+import type { CommandDependencies } from "./index.types.ts";
 
 const MIB = 1024 ** 2;
 const SMALL_CAP = 300 * MIB;

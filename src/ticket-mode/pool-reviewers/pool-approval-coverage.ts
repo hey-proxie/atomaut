@@ -21,31 +21,31 @@
  *
  * This module imports no module of the reviewer's gate (`reviewer-port.ts` loads those on demand): a board with no reviewer loads it all the same.
  */
-import { ZERO_DATE, newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
-import { withoutColour, LOG_TIMESTAMP } from "../../ci/ci-log-lines.ts";
-import { HOLD_OWN_JOBS, brokenChecks } from "../../pulls/red-pr.ts";
+import { LOG_TIMESTAMP,withoutColour } from "../../ci/ci-log-lines.ts";
+import { newestPerName, normaliseConclusion, workflowRunIdOf,ZERO_DATE } from "../../ci/newest-check-run.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
-import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
+import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import type { CheckLogOptions } from "../../plugins/contracts/code-host.types.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import { brokenChecks,HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { cancelledGateRuns } from "../pool-checks/pool-cancelled-gate.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { recordedHolds } from "../merge-holds/store.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { cancelledGateRuns } from "../pool-checks/pool-cancelled-gate.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { isReviewerAuthor, isReviewPostedAt,reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { repositoryLead } from "../ticketless-pulls/detect.ts";
 import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
-import { isReviewerAuthor, reviewVerdict, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
-import { recordedHolds } from "../merge-holds/store.ts";
-import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRefusalOf, rerunCandidatesOf, areOtherChecksPassing } from "./held-review-checks.ts";
-import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RerunCandidate } from "./held-review-checks.types.ts";
-import type { Rerun, Memory, RefusalCheck, Reading, Looked, PullWithState, RefusalDetails, RerunRecord } from "./pool-approval-coverage.types.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
-import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { areOtherChecksPassing,BOARD_HOLD_REASON, heldRefusalOf, HOLDS_NOTHING, newestRefusalOf, REFUSAL_JOB, rerunCandidatesOf } from "./held-review-checks.ts";
+import type { RerunCandidate } from "./held-review-checks.types.ts";
+import type { Looked, Memory, PullWithState, Reading, RefusalCheck, RefusalDetails, Rerun, RerunRecord } from "./pool-approval-coverage.types.ts";
 
 /** How many times the host may refuse the rerun of a head's refusal before the board stops asking, as `pool-cancelled-gate.ts` bounds its own. */
 export const MAX_RERUN_REFUSALS = 3;

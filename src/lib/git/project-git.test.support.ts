@@ -3,6 +3,7 @@
  */
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+
 import type { StandIn } from "../stand-ins/stand-in-programs.test.support.types.ts";
 
 /** `ls-files` and `ls-tree <ref> --` over every file under `root`, as if each were committed; any other question is not answered. `root` is the fixture's directory. */

@@ -4,30 +4,30 @@
  * written exactly as before. An answer is the reviewer's own Reading 2, written into the ticket's Decisions as an automatic entry, so the board's sweep reviews the head again and counts no round. After one the note
  * for that verdict is held only until a re-review has looked at the head: if the reviewer still asks, a person gets the note.
  */
-import { decisionVerdict } from "../reviewer-port/reviewer-port.ts";
-import { ANSWER_TIMEOUT_MS, askClaude, percent } from "../decisions/auto-answer.ts";
-import { decisionVerdictNote } from "../decisions/decision-verdict.ts";
-import { recordDecision } from "../decisions/decision-route.ts";
-import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { sourcesOf } from "../pool-settle/pool-auto-answer.ts";
-import { planDecisions, isPlanUnreadable } from "../pool-ticket-text/pool-ticket-text.ts";
-import { bodyOf } from "../pool-reviewers/review-brief.ts";
-import { log, messageOf, update } from "../pool/pool-state.ts";
-import { recordAnswer, recordAutoAnswer } from "../queue/queue-answer.ts";
-import { SETTLED, find, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import { ANSWER_TIMEOUT_MS, askClaude, percent } from "../decisions/auto-answer.ts";
+import type { Decided,Source } from "../decisions/auto-answer.types.ts";
+import { recordDecision } from "../decisions/decision-route.ts";
+import { decisionVerdictNote } from "../decisions/decision-verdict.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import type { Source, Decided } from "../decisions/auto-answer.types.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { underWay } from "../pool/work-under-way.ts";
+import { bodyOf } from "../pool-reviewers/review-brief.ts";
+import { sourcesOf } from "../pool-settle/pool-auto-answer.ts";
+import { isPlanUnreadable,planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
+import { recordAnswer, recordAutoAnswer } from "../queue/queue-answer.ts";
+import { type Entry,find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { decisionVerdict } from "../reviewer-port/reviewer-port.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { answerQuestion } from "./answer-question.ts";
 import { AUTOMATIC_WHO, automaticAnswersIn } from "./entry.ts";
+import type { Accepted, Answering, Ask, Askable, Asked, Attempt, Eligible, Found, HeldBack, Memory, NoteFrom, Parking, Reads } from "./review-answer.types.ts";
 import { compared, isAccepting, isTicketDecision, planDecisionIn, reviewQuestion } from "./review-gate.ts";
-import { readVerdictForAnswer } from "./verdict.ts";
 import type { Verdict } from "./review-gate.types.ts";
-import type { Accepted, Answering, Ask, Asked, Askable, Attempt, Eligible, Found, HeldBack, Memory, NoteFrom, Parking, Reads } from "./review-answer.types.ts";
-import { underWay } from "../pool/work-under-way.ts";
+import { readVerdictForAnswer } from "./verdict.ts";
 
 /** The longest a card is held for an answered verdict while no re-review looks at its head. */
 const REREVIEW_HOLD_MS = 60 * 60_000;

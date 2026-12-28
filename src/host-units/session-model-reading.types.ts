@@ -1,5 +1,5 @@
-import type { liveClaudeSessions } from "./session-model-reading.ts";
 import type { DeclaredModelEntry } from "./session-and-seat-drift.types.ts";
+import type { liveClaudeSessions } from "./session-model-reading.ts";
 
 /** Runs herdr with the arguments given and returns its output. */
 export type HerdrRunner = (commandArguments: string[]) => string;

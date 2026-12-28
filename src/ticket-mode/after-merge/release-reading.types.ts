@@ -1,7 +1,7 @@
-import type { Merge } from "./installed.types.ts";
-import type { ReleasesHolding } from "../../plugins/contracts/code-host-releases.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { ReleasesHolding } from "../../plugins/contracts/code-host-releases.types.ts";
 import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
+import type { Merge } from "./installed.types.ts";
 
 /** The last time a repository's releases were asked for: when, with which commits, and what it answered (null: it could not be asked). */
 export type AskedReleases = Readonly<{ at: number; commits: readonly string[]; answer: ReleasesHolding | null }>;

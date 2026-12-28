@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
+
 import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { searchRootsOf } from "../src/ticket-mode/wide-search/search-roots.ts";
 import { judgeSearch, SEARCH_TOOLS } from "../src/ticket-mode/wide-search/wide-search.ts";

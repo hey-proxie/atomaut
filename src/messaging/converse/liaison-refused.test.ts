@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
+
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE } from "../converse.ts";
-import { CEO_FREE, converseLineOf, DEEP, fakeQueue, fillQueue, harness, kitFor, chairmanUpdate, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
-import type { PromptOrder, CaseKit } from "./converse-fixture.test.support.types.ts";
+import { CEO_FREE, chairmanUpdate, converseLineOf, DEEP, fakeQueue, fillQueue, harness, kitFor, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
+import type { CaseKit,PromptOrder } from "./converse-fixture.test.support.types.ts";
 
 /**
  * What the chairman is told after a reroute, a double refusal, or the liaison taking it.

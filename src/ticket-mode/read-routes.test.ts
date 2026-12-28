@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request, type Server } from "node:http";
+import { test } from "node:test";
+
 import { answerKeyed, trackerReads } from "./read-routes.ts";
 import type { Api } from "./read-routes.types.ts";
 import type { ListeningPort, Serving } from "./read-routes.types.ts";

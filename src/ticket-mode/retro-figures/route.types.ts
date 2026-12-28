@@ -1,6 +1,6 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { WorkedOut } from "./news.types.ts";
 import type { Clock } from "./host-reads.types.ts";
+import type { WorkedOut } from "./news.types.ts";
 
 /** What the retro routes are given: the board's code host, its repositories, its clock and its state directory; `wait` is a timer a test controls. */
 export type RetroRouteDependencies = Readonly<{ codeHost: CodeHost; repositories: () => Promise<readonly string[]>; now: () => number; stateDir?: string; wait?: Clock["wait"] }>;

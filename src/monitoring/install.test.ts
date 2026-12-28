@@ -1,17 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { parse } from "yaml";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { fetchVector, install, optionsOf, writeStoreFiles } from "./install-program.ts";
 import type { Place, Seams } from "./install.types.ts";
-import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
-import { MONITORING_DIR, secretPatterns } from "./journal.ts";
-import { authorizedKeysLine, socketBlock } from "./tunnel.ts";
-import { collectorUnit, holdsNoSecret, receiveConfig, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
 import type { BatchedConfig, ComposeFile, Dashboard, ReceiveConfig, Rule, RuleDeletions, RuleFile, Service, VectorConfigShape } from "./install.types.ts";
+import { fetchVector, install, optionsOf, writeStoreFiles } from "./install-program.ts";
+import { MONITORING_DIR, secretPatterns } from "./journal.ts";
+import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
+import { collectorUnit, expectedRuns, holdsNoSecret, missedRunRules, receiveConfig, serviceText, vectorConfig } from "./render.ts";
+import { authorizedKeysLine, socketBlock } from "./tunnel.ts";
 
 /** A Vector run that refuses every configuration, as Vector does when it finds one invalid. */
 const throwingRun = () => { throw new Error("invalid configuration"); };

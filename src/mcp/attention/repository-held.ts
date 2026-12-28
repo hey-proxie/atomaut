@@ -6,8 +6,8 @@
  * The hold is on the queue read (`/api/queue`'s `repoHolds`), so the item is worked out from the same read as every other, and shows on the first read after the hold is recorded. A queued run's own `repoHold` names the repository that holds it.
  */
 import { heldName, holdWords } from "../../ticket-mode/repo-holds/holds.ts";
-import type { AttentionItem } from "../needs-attention.types.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 /**
  * What a person does about a hold: a `push` hold clears by itself when its ticket is Done or its pull request merges, a `transfer` hold when the origin is right, an `access` hold when the code host says the board can push. PURE.

@@ -11,8 +11,9 @@
  *
  * Its own file because the row's Region names it. No real git, no real pane.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { repointedForReviewer } from "../../reviewer/reviewer-gate-sync.ts";
 import type { LinkedPath } from "./wake-review-recheckout.types.ts";
 

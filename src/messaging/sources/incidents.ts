@@ -1,8 +1,8 @@
-import { TICK_INTERVAL_MS, instant, observe, requireReader, span, withMeaning } from "./stall.ts";
-import type { Observation } from "./stall.types.ts";
 import type {
   CrashReason, FleetDownReading, FleetDriftDifference, FleetDriftReading, GateUnitReading, IncidentReaders, RunPredicate, SilentTicksQuery, UncheckedFleetState,
 } from "./incidents.types.ts";
+import { instant, observe, requireReader, span, TICK_INTERVAL_MS, withMeaning } from "./stall.ts";
+import type { Observation } from "./stall.types.ts";
 
 const MINUTE_MS = 60_000;
 const SHA_LENGTH = 7;

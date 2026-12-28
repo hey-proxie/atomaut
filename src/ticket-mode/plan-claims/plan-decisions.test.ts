@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { planDecisionsOf } from "./plan-decisions.ts";
 import { stampedPlan } from "./plan-stamp.ts";
-import { descriptionHash } from "../ticket-source/ticket-read.ts";
 
 const PLAN = `# Plan
 

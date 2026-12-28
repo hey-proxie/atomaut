@@ -1,6 +1,7 @@
 /** HEY-473: the other processes of a unit are killed at a time on a clock, not after a count of waits */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { endingOfOthers, KILLED } from "./end-others.ts";
 import type { EndSeams } from "./end-others.types.ts";
 
@@ -32,7 +33,7 @@ test("HEY-473: SIGKILL is sent at 8 s by the clock though each look takes longer
   assert.equal(await unit.end(), true);
   const [[pid, , at] = []] = kills(unit.signalled);
   assert.equal(pid, 7);
-  assert.ok(at! >= 8_000 && at! <= 8_700, `killed at ${at} ms`);
+  assert.ok(at! >= 8000 && at! <= 8700, `killed at ${at} ms`);
 });
 
 test("HEY-473: when nothing is left, it ends at the next look and kills nothing", async () => {
@@ -44,7 +45,7 @@ test("HEY-473: when nothing is left, it ends at the next look and kills nothing"
 test("HEY-473: only what is left at the deadline is killed, and the answer says it killed", async () => {
   const unit = unitOf({ 7: 250, 8: NEVER });
   assert.equal(await unit.end(), true);
-  assert.deepEqual(kills(unit.signalled), [[8, "SIGKILL", 8_000]]);
+  assert.deepEqual(kills(unit.signalled), [[8, "SIGKILL", 8000]]);
 });
 
 test("HEY-473: a second caller joins the ending under way and learns that it killed, and a later one begins anew", async () => {

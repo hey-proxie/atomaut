@@ -3,19 +3,20 @@
  * `REVIEWER_STATE_DIR` and `ledgerPathFrom`'s default still spell a11ign's state path, and this file does not wire them to `stateFilePath`.
  * The tests that build a11ign's tool host take its project from this run's checkout, not from the host's absolute path, because a CI runner does not have that path.
  */
-import type { RefusableCall, ProjectDirectories, ProjectsBody } from "./host-tool-install.types.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { REPO_ROOT, SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
-import { HostConfigRefusal, homeHostConfig, parseBeforeTick, parseHostConfig, renderTemplate, stateEntryPath, stateFilePath, templateValues }
+import { test } from "node:test";
+
+import { homeHostConfig, HostConfigRefusal, parseBeforeTick, parseHostConfig, renderTemplate, stateEntryPath, stateFilePath, templateValues }
   from "../../host/host-config.ts";
+import { identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
+import { REPO_ROOT, SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { handoffQueuePath, ledgerPathFrom } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import type { ProjectDirectories, ProjectsBody,RefusableCall } from "./host-tool-install.types.ts";
 
 /**
  * A host that is nothing like a11ign's: a different account, prefix, home, state directory and project set.

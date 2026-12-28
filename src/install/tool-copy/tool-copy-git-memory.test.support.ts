@@ -2,8 +2,8 @@
  * Test support: `CopyGit` answered from `MemoryRepository`s, with no program started. `tool-copy-git.e2e.test.ts` runs one list of cases against this and git.
  */
 import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
-import { SHORT_SHA } from "./tool-copy-git.ts";
 import type { Ancestry, AncestryPair, CopyGit, CopyRepositories } from "./index.types.ts";
+import { SHORT_SHA } from "./tool-copy-git.ts";
 import type { MemoryLookup } from "./tool-copy-git-memory.test.support.types.ts";
 
 /** The stand-in over the repositories `at` their folders, with these `tags`; a test may go on adding to both. */

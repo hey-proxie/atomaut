@@ -12,11 +12,13 @@
  * The printed remedy is safe to run twice: a second run does not nest the packages.
  * An install that exits 0 but leaves a declared package out is refused like a failed one, never linked as a partial tree.
  */
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { DECLARED, installDeclared, linkKeyedDependencies, stale } from "./wake-keyed-stale-dependencies.test.support.ts";
+
+import assert from "node:assert/strict";
+import { existsSync, lstatSync, mkdirSync, readdirSync,readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import type { InstallRun } from "./wake-keyed-stale-dependencies.types.ts";
 
 test("(1) a declared package the clone lacks is INSTALLED INTO THE TREE: no refusal, the clone is not written, every declared package is in the tree", () => {
@@ -54,7 +56,7 @@ function failingInstall(): never {
 test("(3c) the install FAILING is a refusal that names the failure and the hand remedy, never a link of a partial tree", () => {
   const { tree, clone } = stale();
   const reason = String(linkKeyedDependencies({ path: tree, repoRoot: clone, install: failingInstall }));
-  assert.match(reason, /failed \(ERR_PNPM_FETCH_404  registry says no\)/, "the first line of the failure, not the command we sent");
+  assert.match(reason, /failed \(ERR_PNPM_FETCH_404 {2}registry says no\)/, "the first line of the failure, not the command we sent");
   assert.match(reason, /lacks `eslint`, which .*package\.json declares/, "and what is missing");
   assert.ok(!existsSync(join(tree, "node_modules")), "nothing was linked into the tree");
   const partial = String(linkKeyedDependencies({ path: tree, repoRoot: clone, install: () => { mkdirSync(join(tree, "node_modules", "tsx"), { recursive: true }); } }));

@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
-import { emptyReleaseMemory, releaseReading, RELEASES_EVERY_MS } from "./release-reading.ts";
-import type { ReleaseReads } from "./release-reading.types.ts";
+import { test } from "node:test";
+
 import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.types.ts";
 import type { ReleasesHolding } from "../../plugins/contracts/code-host-releases.types.ts";
+import { OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
 import type { Merge } from "./installed.types.ts";
+import { emptyReleaseMemory, releaseReading, RELEASES_EVERY_MS } from "./release-reading.ts";
+import type { ReleaseReads } from "./release-reading.types.ts";
 
 const OTHER = "a11ign/screenreader-worker";
-const merge = (number: number, commit?: string, at = 1_000_000): Merge => ({ url: `https://github.com/${OTHER}/pull/${number}`, at, ...(commit === undefined ? {} : { commit }) });
+const merge = (number: number, commit?: string, at = 1_000_000): Merge => ({ url: `https://github.com/${OTHER}/pull/${number}`, at, ...(commit !== undefined && { commit }) });
 
 const mergeSaid = (mergeCommit: string | null): PullMerge => ({ state: "merged", mergedAt: null, mergeCommit, closedAt: null });
 

@@ -1,11 +1,11 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { holderClaimOf } from "../../board-view/overlap-hold.ts";
-import type { PoolContext } from "../pool-context.types.ts";
 import { readCommittedFiles, takeWorktreesToRead } from "../../pool-start/pool-overlap.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordCommittedFiles } from "../../queue/queue-overlap-stack.ts";
@@ -14,6 +14,7 @@ import { emptyQueue } from "../../queue-store/queue.ts";
 import type { Ticket } from "../../ticket-source/source.ts";
 import { gitStandIn } from "../fixtures/git-stand-in.test.support.ts";
 import type { Repository } from "../fixtures/git-stand-in.test.support.types.ts";
+import type { PoolContext } from "../pool-context.types.ts";
 import type { TemporaryBody } from "./pool-committed-files.types.ts";
 
 const REPO = "agent-org";

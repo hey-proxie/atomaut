@@ -2,15 +2,16 @@
  * Posting a reviewer's verdict again through the verdict door, when the reviewer ended without posting it, and the reason the door gives when a post fails.
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { checkoutPathOf, doorOf, gateOf, mintOf } from "./port-context.ts";
-import { pullOf, seatOf, reviewerEnvironmentOf } from "./seats.ts";
-import { verdictWordOf } from "./verdict-files.ts";
-import { engineLineOf } from "./engines.ts";
-import { withEngineLine } from "../engine/engine-words.ts";
-import type { Context, Seat } from "./port-context.types.ts";
-import type { SeatLabelHead } from "../index.types.ts";
-import type { DoorFailure, DoorPost } from "./verdict-posting.types.ts";
+
 import type { RepostAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
+import { withEngineLine } from "../engine/engine-words.ts";
+import type { SeatLabelHead } from "../index.types.ts";
+import { engineLineOf } from "./engines.ts";
+import { checkoutPathOf, doorOf, gateOf, mintOf } from "./port-context.ts";
+import type { Context, Seat } from "./port-context.types.ts";
+import { pullOf, reviewerEnvironmentOf,seatOf } from "./seats.ts";
+import { verdictWordOf } from "./verdict-files.ts";
+import type { DoorFailure, DoorPost } from "./verdict-posting.types.ts";
 
 /** The door's exits a repost cannot cure: 2 (a malformed call), 3 (a second review at an equal patch) and 5 (the head moved, or an unknown commit with the checkout not at the head). */
 const FINAL_DOOR_EXITS: ReadonlySet<number> = new Set([2, 3, 5]);
@@ -58,7 +59,7 @@ async function postThroughDoor(context: Context, { seat, pr, word, file, tree }:
  */
 function repostEnvironmentOf(context: Context, seat: Seat, pr: string): Record<string, string> {
   const repository = pullOf(pr)?.repository;
-  return { ...(repository === undefined ? {} : { GH_REPO: repository }), ...reviewerEnvironmentOf(context, seat) };
+  return { ...(repository !== undefined && { GH_REPO: repository }), ...reviewerEnvironmentOf(context, seat) };
 }
 
 /**

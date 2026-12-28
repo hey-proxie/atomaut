@@ -12,10 +12,11 @@
  * THE CONTROLS ARE THE POINT. A door that refuses everything passes every refusal case, and one that refuses nothing passes every posting
  * case, so each refusal has a posting case beside it that differs by exactly one fact (the patch, the state, the word).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, NEW_WORK, NEW_WORK_EQUAL, reviewAt, posted, runDoor } from "../door-second-review/second-review-fixture.ts";
+import { test } from "node:test";
+
 import type { Scenario } from "../door-second-review/index.types.ts";
+import { AFTER_MERGE_OF_MAIN, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, NEEDS_JQ, NEW_WORK, NEW_WORK_EQUAL, posted, reviewAt, runDoor } from "../door-second-review/second-review-fixture.ts";
 
 test("2(a) the #3033 shape: reviews at f3879426 and c7764afb, whose commits differ only by a merge of main, refuse the next review", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({

@@ -3,6 +3,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 

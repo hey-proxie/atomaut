@@ -1,6 +1,7 @@
 /** module: HEY-325 -- the card says why a Decisions round ended without a worker, while the approval it speaks of stands */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { settledDecisionsLine } from "./settled-decisions.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 

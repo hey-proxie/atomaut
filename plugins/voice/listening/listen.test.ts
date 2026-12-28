@@ -1,15 +1,16 @@
 // @ts-check
 /** The listener's state machine, with no microphone and no endpoint: frames are made here, and each utterance's loudness says which words Whisper "hears" in it. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { createIntentHandler } from "../../../src/messaging/intent.ts";
 import { createLedger } from "../../../src/messaging/ledger/ledger.ts";
 import type { TextCarrier } from "../index.types.ts";
-import { ASLEEP_MAX_UTTERANCE_MS, isPastAsleepCap, TALKED_OVER, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS } from "./listen.ts";
 import { FRAME_MS } from "./levels.ts";
+import { ASLEEP_MAX_UTTERANCE_MS, BARGE_IN_MS, ECHO_TAIL_MS,isPastAsleepCap, SHORT_UTTERANCE_MS, TALKED_OVER } from "./listen.ts";
 import { listen, withFront } from "./room.test.support.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-listen-"));

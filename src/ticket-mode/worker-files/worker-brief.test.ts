@@ -1,13 +1,14 @@
 /** The worker's brief: its ticket, parent, files, checks, connectors, blockers, machine notes, screenshots and the steps of a stacked or repeated run. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ESCALATION_RULE } from "../decisions/escalation.ts";
-import { BREAK_CHECK_RULE } from "../brief-text/break-check-rule.ts";
-import { batchPlanBriefText, briefText, planBriefText, publishBriefText, reviewBriefText, writerBriefText } from "./worker-files.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import { test } from "node:test";
+
 import { FAKE_TRACKER_WRITING } from "../../plugins/fakes/tracker.ts";
-import { ticket, clones, READ, READ_LINE, REVIEWED_PR, FINDING } from "./brief-fixture.ts";
-import type { StepPositionCounted, StepPosition, CaptureOption, DesignToolsOption, TicketSnapshot, TicketAttachments } from "./worker-brief.types.ts";
+import { BREAK_CHECK_RULE } from "../brief-text/break-check-rule.ts";
+import { ESCALATION_RULE } from "../decisions/escalation.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import { clones, FINDING,READ, READ_LINE, REVIEWED_PR, ticket } from "./brief-fixture.ts";
+import type { CaptureOption, DesignToolsOption, StepPosition, StepPositionCounted, TicketAttachments,TicketSnapshot } from "./worker-brief.types.ts";
+import { batchPlanBriefText, briefText, planBriefText, publishBriefText, reviewBriefText, writerBriefText } from "./worker-files.ts";
 
 const briefWithAttachments = (attachments: string[]) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments, clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
 

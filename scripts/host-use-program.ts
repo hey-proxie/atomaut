@@ -5,10 +5,11 @@
  */
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { attemptAsync } from "../src/lib/attempt.ts";
-import { scopeWatch } from "../src/ticket-mode/host-pressure/scope-use.ts";
 import { liveSampleSeams, takeSample } from "../src/ticket-mode/host-pressure/sample.ts";
 import type { Sample, ScopeSample } from "../src/ticket-mode/host-pressure/sample.types.ts";
+import { scopeWatch } from "../src/ticket-mode/host-pressure/scope-use.ts";
 import { BYTES_PER_GB, gigabytes, reserveOf } from "../src/ticket-mode/jobserver/budget.ts";
 import { onConnection } from "../src/ticket-mode/jobserver/budget-share.ts";
 import { liveShareSeams } from "../src/ticket-mode/jobserver/share-seams.ts";
@@ -95,7 +96,7 @@ async function readingOf(watch: Watch, seams: HostUseSeams): Promise<Reading> {
   const seen = { at: sample.at, busyCores: watch.busyCores(), ...shownBy(sample) };
   if (!asked.ok) return seen;
   const { waiting = [], held } = asked.value;
-  return { ...seen, waiting: waiting.length, ...(held === undefined ? {} : { held }) };
+  return { ...seen, waiting: waiting.length, ...(held !== undefined && { held }) };
 }
 
 /** The cores each run's own scopes of `sample` used, and those its host keeps for short work. PURE. */

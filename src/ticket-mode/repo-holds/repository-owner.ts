@@ -5,11 +5,11 @@
  * A CONNECTION'S `repos` WINS OVER A CLONE HERE. A board may keep a checkout of another board's repository (its tool, HEY-138's Decisions), so asking the clones first would call that repository its own, and its findings
  * would be filed where no run can work them.
  */
-import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
-import { currentSlug } from "../repo-moves/moves.ts";
-import { owningConnection, movedRepositoryNamed, movedRepositoryOfRepository } from "./owning-board.ts";
+import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";
+import { currentSlug } from "../repo-moves/moves.ts";
+import { movedRepositoryNamed, movedRepositoryOfRepository,owningConnection } from "./owning-board.ts";
 import type { Elsewhere, Ownership, RepositoryOwner } from "./repository-owner.types.ts";
 
 /**

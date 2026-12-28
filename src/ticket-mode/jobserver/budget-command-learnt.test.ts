@@ -1,10 +1,11 @@
 /** HEY-467: `budget run` says what its command is, tells the board of a stop at the cap, and says what the next run is given */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import { MEMORY_ENV, SHARE_ENV } from "./budget-arguments.ts";
-import { main } from "./budget-command.ts";
 import { command, GB } from "./budget-command.test.support.ts";
+import { main } from "./budget-command.ts";
 import type { CommandDependencies } from "./index.types.ts";
 
 /** A command of one test that the kernel kills at `peak` of a 3 GB cap, on a host with one core to give. */

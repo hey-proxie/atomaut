@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
 import { OTHER, queueingConfig, standFetch, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
-import { TicketsPage } from "./TicketsPage.tsx";
-import { answers, keysShown, openPage, pageOn, standOf, textOf } from "./tickets-harness.tsx";
 import type { Leave, MenuCase } from "./tickets-filters.types.ts";
+import { answers, keysShown, openPage, pageOn, standOf, textOf } from "./tickets-harness.tsx";
+import { TicketsPage } from "./TicketsPage.tsx";
 
 const group = () => screen.getByRole("group", { name: "Assignee" });
 const assigneeNames = (): string[] => within(group()).getAllByRole("button").map((button) => textOf(button));

@@ -1,21 +1,22 @@
 /**
  * Shared by the row-file test files: the skips, the scratch project, the filing fakes and the captured-output helpers, so each subject file reads one set.
  */
-import { test } from "node:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project/project-vocabulary.ts";
 import { dirname, join } from "node:path";
-import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { REPO } from "../../project/project-identity.ts";
+import { test } from "node:test";
+
+import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
-import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project/project-vocabulary.ts";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { BoardItemAdd, CapturedWrites, FilingFailure, FilingRunGiven, ProjectAssertion, ReadBackOverrides, RunBody, WriteHandler } from "./row-file-fixture.types.ts";
 
 /** Reads the folders the project checkout tracks before a scratch project's stand-in is in place, which answers only for itself while the tool asks for these too. */

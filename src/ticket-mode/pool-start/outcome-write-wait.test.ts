@@ -1,10 +1,11 @@
 /** HEY-512: a run that starts again waits for a write of its own outcome file that is under way, so a late rename cannot put the old outcome back into the cleared folder. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import * as promises from "node:fs/promises";
 import { join } from "node:path";
+import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
+
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { writeSettled } from "../pull-merges/outcome-file.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";

@@ -1,10 +1,11 @@
 /** HEY-77: the skip option of a test that runs a program. */
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { skipUnlessProgram } from "./needs-program.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
 import { temporaryDirectory } from "../temporary-fixture.ts";
+import { skipUnlessProgram } from "./needs-program.ts";
 
 const PROGRAM = "needs-program-probe";
 const WHY = "the stand-in gh filters with it";

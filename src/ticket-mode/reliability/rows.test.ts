@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import { reliabilityRows } from "./rows.ts";
 import { advance, newWatch } from "./watch.ts";
@@ -13,7 +14,7 @@ const figures = (holds: number): HealthFigures => ({
 });
 const spec = { figure: "sync-holds", threshold: 10, windowMs: 86_400_000 } as const;
 const open = (key: string): Watch => newWatch({ key, title: `Title ${key}`, url: null, origin: "ticket" }, spec);
-const facts = (value: number): Facts => ({ now: 1_000, completed: true, installed: true, read: { value, readings: { at: 1_000, lines: [] } } });
+const facts = (value: number): Facts => ({ now: 1000, completed: true, installed: true, read: { value, readings: { at: 1000, lines: [] } } });
 
 test("an open ticket is listed with its figure, its threshold and its current reading", () => {
   const [row] = reliabilityRows([open("A11-5")], figures(3));

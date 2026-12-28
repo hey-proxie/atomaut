@@ -1,10 +1,11 @@
 /**
  * HEY-444 over a real repository: `read.test.ts` answers git from plain data, and only real git shows the commands find a merge's rename, a squash's split, and nothing of an unmerged branch.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";

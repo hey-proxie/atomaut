@@ -1,10 +1,10 @@
 /**
  * Types of `wiring.ts`: what the production wiring reads from this machine, the view of the listener's note it prunes by, the host file's pin, and the stand-ins herdr's wiring takes.
  */
+import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { HerdrRun } from "../herdr/herdr-program.types.ts";
 import type { PluginActionRun } from "../herdr/herdr-program.types.ts";
 import type { ServiceDependencies } from "../service.ts";
-import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
 
 /** What the wiring reads from this machine: the home folder, the service manager, and the host's ticket settings. */
 export type WiringFacts = Readonly<{ home: string; services: ServiceDependencies; settings: TicketSettings | null }>;

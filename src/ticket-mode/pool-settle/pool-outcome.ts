@@ -1,11 +1,12 @@
 // @ts-check
-import { type WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
-import { join } from "node:path";
-import { conflictLine, OUTCOME_FILE, STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { isStale, rereadOutcome } from "../ticket-source/outcome.ts";
-import { escalationReason } from "../decisions/escalation.ts";
+import { join } from "node:path";
+
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { escalationReason } from "../decisions/escalation.ts";
+import { type WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
+import { isStale, rereadOutcome } from "../ticket-source/outcome.ts";
+import { conflictLine, OUTCOME_FILE, STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { BaseMerges, OutcomeReadOptions, PullRead, WorkerResult } from "./pool-outcome.types.ts";
 
 /** How a publish run ended. It lives in `publish-protocol.ts`, a leaf a publisher plugin's helpers reach without this file (HEY-92). */

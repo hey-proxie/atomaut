@@ -3,14 +3,15 @@
  */
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool/pool-fixture.ts";
+
 import { herdrName } from "../pool/pool.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { RESUME_PROMPT } from "./resume-prompt.ts";
-import type { RestartReads } from "./restart-reading.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import type { Clock, Fixture, HerdrSetup, MoveClock, Pool, Refusing, StartLiveGiven } from "./pool-resume-fixture.types.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import type { Clock, Fixture, HerdrSetup, MoveClock, Pool, Refusing, StartLiveGiven } from "./pool-resume-fixture.types.ts";
+import type { RestartReads } from "./restart-reading.types.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
 
 export const MIN = 60_000;
 

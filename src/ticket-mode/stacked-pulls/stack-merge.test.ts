@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { handBackNote, isStackMergeNote, refusalNote, STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf, stackMergeStep } from "./stack-merge.ts";
 import type { StackMergeOverrides, StackMergeStepInput } from "./stack-merge.types.ts";
 

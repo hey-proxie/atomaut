@@ -2,7 +2,7 @@ import { nearestRank, NOT_DERIVABLE } from "../aggregate.ts";
 export {NOT_DERIVABLE} from "../aggregate.ts";
 
 import type { TraceEvent } from "../store.ts";
-import type { ColdFigures, FirstTurn, MoneyOptions, RenderExtra, SeatReportOptions, SeatWakes, SeatWakesOptions, TokenCounts, WakeCacheOptions, WakeTurns, ActionFiguresOptions, WindowActionOptions, WritesByTtl } from "./wake-cache.types.ts";
+import type { ActionFiguresOptions, ColdFigures, FirstTurn, MoneyOptions, RenderExtra, SeatReportOptions, SeatWakes, SeatWakesOptions, TokenCounts, WakeCacheOptions, WakeTurns, WindowActionOptions, WritesByTtl } from "./wake-cache.types.ts";
 
 
 

@@ -1,12 +1,13 @@
 /** HEY-443: every order a reviewer is sent carries the command that posts, with nothing left to fill in, and the verdict file's form. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { reviewerDoorPath } from "../../../src/reviewer/reviewer-door-path.ts";
-import { REPO } from "../../../src/project/project-identity.ts";
-import { answeredReviewDiff } from "../review-diff.test.support.ts";
+import { test } from "node:test";
+
 import type { ReviewBrief } from "../../../src/plugins/contracts/reviewer.types.ts";
-import { PR_URL, H1, review, claiming, ghFor, herdr, atomicReviewerPort, refusalOf, BLOCK_STATUS, FIRST_CLAIM, REPLY } from "./port-fixture.ts";
+import { REPO } from "../../../src/project/project-identity.ts";
+import { reviewerDoorPath } from "../../../src/reviewer/reviewer-door-path.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
+import { answeredReviewDiff } from "../review-diff.test.support.ts";
+import { atomicReviewerPort, BLOCK_STATUS, claiming, FIRST_CLAIM, ghFor, H1, herdr, PR_URL, refusalOf, REPLY,review } from "./port-fixture.ts";
 
 const CHECKOUT = "/work/review checkout";
 
@@ -30,7 +31,7 @@ function assertPostingWords(order: string): void {
   for (const said of ["convinced", "not convinced", "needs a decision"]) assert.ok(lines.has(`**Review of #7 at \`${H1.slice(0, 8)}\`, by reviewer-7: ${said}.**`), order);
 }
 
-const blockedBy = (state: string, body?: string) => ({ ...review({ login: "a11ign-reviewer", state, commit: H1, ms: Date.now() - 30 * 60_000 }), ...(body === undefined ? {} : { body }) });
+const blockedBy = (state: string, body?: string) => ({ ...review({ login: "a11ign-reviewer", state, commit: H1, ms: Date.now() - 30 * 60_000 }), ...(body !== undefined && { body }) });
 const REREVIEW: ReviewBrief = { doneWhen: null, rereview: { replies: [REPLY] } };
 const KINDS: readonly [string, unknown[], ReviewBrief | undefined][] = [
   ["a first review", [], undefined],

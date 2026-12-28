@@ -1,23 +1,23 @@
 // @ts-check
 import type { ClosedWork, CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
+import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "../check-failures/read-failures.ts";
-import { bodyDigest } from "../pool-reviewers/body-digest.ts";
+import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";
+import { ANSWER_CHARS } from "../pool/pool-answer.ts";
+import { bodyDigest } from "../pool-reviewers/body-digest.ts";
+import { reviewGateWords } from "../pull-reading/check-verdict.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { recordsOfPull } from "../unacquired-jobs/pull.ts";
 import { waitSentences } from "../unacquired-jobs/words.ts";
-import { reviewGateWords } from "../pull-reading/check-verdict.ts";
-import { firstLine, recordDecision } from "../decisions/decision-route.ts";
-import { ANSWER_CHARS } from "../pool/pool-answer.ts";
+import type { Answer, Body, PullRef, PullResolution, PullRouteDependencies } from "./index.types.ts";
 import { closeDecisionOf } from "./pull-close-decision.ts";
 import { pullReviewRoute } from "./pull-review-route.ts";
+import type { CarryOverResult, CloseInput, CloseSaid, DescriptionRead, OpenWork, PaperworkHoldField, PullRouteRequest, RecordedHeading, ShownCounts, WaitsForRunnerField } from "./pull-route.types.ts";
 import { queueRunAsked } from "./queue-run.ts";
 import { oldEnough } from "./unchecked-head.ts";
 import { unqueuedRoute } from "./unqueued-route.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
-import type { Answer, Body, PullRef, PullResolution, PullRouteDependencies } from "./index.types.ts";
-import type { CarryOverResult, CloseInput, CloseSaid, DescriptionRead, OpenWork, PaperworkHoldField, PullRouteRequest, RecordedHeading, ShownCounts, WaitsForRunnerField } from "./pull-route.types.ts";
 
 
 
@@ -101,7 +101,7 @@ async function closeDecided(input: CloseInput): Promise<Answer> {
   if (Array.isArray(carried)) return carried;
   const refused = await closeOnHost(input.deps.codeHost, input.pull, { key: input.key, decision, heading: carried.heading, work: carried.work, successor: input.successor });
   if (refused !== null) return refused;
-  return [200, { url: input.pull.url, key: input.key, heading: carried.heading, branch: carried.work.branch, commits: carried.work.commits.length, files: carried.work.files.length, filesComplete: carried.work.filesComplete, ...(input.successor === null ? {} : { successor: input.successor.url }) }];
+  return [200, { url: input.pull.url, key: input.key, heading: carried.heading, branch: carried.work.branch, commits: carried.work.commits.length, files: carried.work.files.length, filesComplete: carried.work.filesComplete, ...(input.successor !== null && { successor: input.successor.url }) }];
 }
 
 async function decisionToClose(source: TicketSource, key: string, pull: PullRef): Promise<string | Answer> {
@@ -277,7 +277,7 @@ async function readRecord(dependencies: PullRouteDependencies, query: URLSearchP
   const record = await codeHost.readPullRecord(named.pull.url);
   if (record === null) return refuse(503, `could not read ${named.pull.short} from the code host: it may not exist, or the host did not answer`);
   const reviewGate = await reviewGateOf(codeHost, record);
-  return [200, { ...record, uncheckedSince: oldEnough(record.uncheckedSince ?? null, dependencies.now()), ...(reviewGate === null ? {} : { reviewGate }), ...paperworkHoldAt(dependencies.stateDir, record), ...waitsForRunnerAt(dependencies, record), ...(await failuresAsked(codeHost, record, query.get("failures"))), ...(await queueRunAsked(codeHost, record, query)) }];
+  return [200, { ...record, uncheckedSince: oldEnough(record.uncheckedSince ?? null, dependencies.now()), ...(reviewGate !== null && { reviewGate }), ...paperworkHoldAt(dependencies.stateDir, record), ...waitsForRunnerAt(dependencies, record), ...(await failuresAsked(codeHost, record, query.get("failures"))), ...(await queueRunAsked(codeHost, record, query)) }];
 }
 
 /** The `waitsForRunner` field of the answer for `record` (HEY-394): what its runs in `stateDir` wait for from GitHub at its head, or nothing. `codeHost` and `now` are the board's. */

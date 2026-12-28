@@ -1,9 +1,9 @@
 // @ts-check
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
-import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import type { WorldRead } from "../checks/code-host-gate.types.ts";
-import type { FakeMisc, PullStateFacts } from "./code-host-misc.types.ts";
+import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
+import type { FakeMisc, PullStateFacts } from "./code-host-misc.types.ts";
 
 export const emptyMisc = (): FakeMisc => ({ stateReasons: new Map(), closingPulls: new Map() });
 
@@ -51,7 +51,7 @@ const closingTimelineOf = (world: FakeRowsWorld, number: number): string => {
 };
 
 const closedRowListingOf = (world: FakeRowsWorld, limit: number): string => JSON.stringify(world.rows.values().filter((row) => row.state === "CLOSED").toArray().slice(0, limit)
-  .map(({ number, title, closedAt }) => ({ number, title, closedAt, ...(world.misc.stateReasons.has(number) ? { stateReason: world.misc.stateReasons.get(number) } : {}) })));
+  .map(({ number, title, closedAt }) => ({ number, title, closedAt, ...(world.misc.stateReasons.has(number) && { stateReason: world.misc.stateReasons.get(number) }) })));
 
 const labelEventLogOf = (world: FakeRowsWorld): string => [...world.gate.events].flatMap(([number, events]) => (Error.isError(events) ? [] : events.map(({ event, label, at }) => JSON.stringify({ number, event, label, at })))).map((line) => `${line}\n`).join("");
 

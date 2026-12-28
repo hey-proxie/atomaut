@@ -1,13 +1,14 @@
 /**
  * END TO END: what `check:changed` takes as changed, over a real repository, staged and unstaged changes among it. The selection and the plan are in `check-changed-selection.test.ts`, which starts no program.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { changedSince, mergeBaseOf } from "../../../scripts/check-plan-program.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { changedSince, mergeBaseOf } from "../../../scripts/check-plan-program.ts";
 
 /** A git repository on a `feature` branch of `main`, which holds one line in each of `names` under its root. */
 function repository(names: readonly string[]) {

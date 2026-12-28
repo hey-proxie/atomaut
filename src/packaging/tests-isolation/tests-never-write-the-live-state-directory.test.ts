@@ -6,11 +6,12 @@
  * THE RULE: a test takes its state directory from a temporary one (`temporaryDirectory`), never from `homedir()` or `$HOME`. A path written out as text, such as the one a trust prompt or a hook's refusal names, is not a path the test reaches, and is not
  * flagged. The tripwire's own test, which builds the live path on purpose to see it refused, and this file, whose fixture sources hold the path in strings, are the exemptions, by file name.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");

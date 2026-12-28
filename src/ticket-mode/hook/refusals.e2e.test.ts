@@ -2,9 +2,9 @@
  * What the hook refuses a worker's tool call for: a command or a connector the machine does not allow, this machine's own refusals, the marks and records a worker may not write, and the gh stack commands.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 test("the command a settings file names runs: `node bin.ts ticket:hook pre-tool-use` exits 2 for `gh pr ready`, with the reason on stderr", () => {

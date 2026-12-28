@@ -12,8 +12,8 @@ import { DEFAULT_DAYS } from "../retro-figures/route.ts";
 import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { deployOf } from "./deploy-time.ts";
-import { ownAnswerOffThread } from "./stages-off-thread.ts";
 import type { Due, FlowKept, FlowPart, FlowReads, PartRead } from "./flow-figures.types.ts";
+import { ownAnswerOffThread } from "./stages-off-thread.ts";
 
 /** How often the stage times are worked out, and Codex's limits read. */
 const STAGES_EVERY_MS = 60 * 60_000;

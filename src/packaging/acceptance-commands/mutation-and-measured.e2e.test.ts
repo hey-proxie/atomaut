@@ -1,13 +1,14 @@
 /**
  * The command of `mutation-and-measured.test.ts` run as a program, and the contract that holds the in-memory checkout to git's answers.
  */
-import { test } from "node:test";
-import { execFileSync, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { pullRequestGitIn, type PullRequestGit } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files.ts";
+
+import { type PullRequestGit,pullRequestGitIn } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files.ts";
 import { memoryPullRequestGit } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.ts";
 import type { MemoryCheckout } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.types.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";

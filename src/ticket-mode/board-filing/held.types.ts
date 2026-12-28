@@ -1,5 +1,5 @@
-import type { HELD_WHYS } from "./held.ts";
 import type { Severity } from "./drain-order.types.ts";
+import type { HELD_WHYS } from "./held.ts";
 
 /** Why a filing is held: the cap, a full tracker, an escalation, a moved repository, a retry, or the writer. */
 export type HeldWhy = (typeof HELD_WHYS)[number];

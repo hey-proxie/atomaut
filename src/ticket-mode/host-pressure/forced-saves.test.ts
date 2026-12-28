@@ -1,6 +1,7 @@
 /** HEY-487: the threads that wait for a forced save are counted by program and run while the disk is pressed, over a made-up `/proc` */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { ForcedSaves, liveForcedSaveSeams } from "./forced-saves.ts";
 import type { CountedSaves, ForcedSaveSeams, MadeUpProcess } from "./forced-saves.types.ts";
@@ -84,7 +85,7 @@ testEach("a disk below the mark is not scanned and says nothing", [
 
 test("a calm look ends the line, and the scans older than a minute are forgotten", async () => {
   const { seams } = madeUp({ 10: BROWSER(1, 2) });
-  const saves = await scanned(seams, 0, 5_000);
+  const saves = await scanned(seams, 0, 5000);
   assert.equal(waitingOf(saves), 4);
   await saves.onSample(pressed(10_000, 0));
   assert.equal(saves.read(), undefined);
@@ -96,7 +97,7 @@ test("a look that comes while a scan runs starts no second one", async () => {
   const { seams, counted } = madeUp({ 10: BROWSER(1, 2) });
   const saves = new ForcedSaves(seams);
   const first = saves.onSample(pressed(0));
-  await saves.onSample(pressed(5_000));
+  await saves.onSample(pressed(5000));
   assert.equal(saves.read(), undefined, "no scan has ended yet");
   await first;
   assert.equal(counted.scans, 1);
@@ -196,7 +197,7 @@ test("waiting threads that one scan saw are told although another scan could not
   } });
   await saves.onSample(pressed(0));
   isRefused = false;
-  await saves.onSample(pressed(5_000));
+  await saves.onSample(pressed(5000));
   assert.equal(waitingOf(saves), 2);
 });
 

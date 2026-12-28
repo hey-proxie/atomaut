@@ -4,10 +4,10 @@
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import type { TraceEvent } from "../store.ts";
 import { headsRun } from "./ci-waves.ts";
+import type { Context, Cut, Pull, Span, WaitSource } from "./index.types.ts";
 import { byTime, reviewIdOf } from "./pulls.ts";
 import { normalize } from "./spans.ts";
 import { duration, short, stamp } from "./time-text.ts";
-import type { Context, Cut, Pull, Span, WaitSource } from "./index.types.ts";
 import type { ApprovalEvidenceInput, CloseLabel, QueueStretchInput } from "./wait-sources.types.ts";
 
 /**

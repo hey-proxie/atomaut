@@ -1,17 +1,18 @@
 /**
  * Refused serves are asked again every fifth check (pool-exposure.ts), so the pass that finds them back is that far on.
  */
-import { test } from "node:test";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs, temporaryWritersIn } from "./host-alerts.ts";
+import { test } from "node:test";
+
 import type { HostReads } from "../../host/hang-settings.types.ts";
-import type { HostAlertReads, HostFixture, WatchedOptions, HostAnswer, PoolWithAlerts } from "./host-alerts.types.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, liveHostAlertReads, prefixOf, temporaryWritersIn,TMP_ENTRY_LIMIT, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs } from "./host-alerts.ts";
+import type { HostAlertReads, HostAnswer, HostFixture, PoolWithAlerts,WatchedOptions } from "./host-alerts.types.ts";
 import { TMP_READINGS_FILE } from "./temporary-entry-readings.ts";
-import assert from "node:assert/strict";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
 const LOCKUP_AT = Date.UTC(2026, 9, 25, 15, 20, 0);
@@ -25,7 +26,7 @@ function watched({ withReads = true, withoutUnitPrefix = false, ...over }: Watch
   const read = <T>(name: string, answer: HostAnswer<T>) => async () => { host.asked += 1; if (host.failing.has(name)) throw new Error(`${name} refused`); if (host.hanging.has(name)) await new Promise<never>(() => {}); if (host.gate !== null) await host.gate; return answer(); };
   const reads: HostAlertReads = { unitPrefix: withoutUnitPrefix ? undefined : "atomaut-", tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; }, projectCheckouts: read("checkouts", () => host.checkouts) };
   const made = poolFixture({ keys: [], now: () => clock });
-  const pool = made.restart({ hostReadMs: 20, serveCheck: async () => host.serves, ...(withReads ? { hostAlertReads: reads } : {}) });
+  const pool = made.restart({ hostReadMs: 20, serveCheck: async () => host.serves, ...(withReads && { hostAlertReads: reads }) });
   const historyFile = join(made.settings.stateDir, TMP_READINGS_FILE);
   const history = (): unknown[] => (existsSync(historyFile) ? readFileSync(historyFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as unknown) : []);
   return { host, pool, history, advance: async (ms: number) => { clock += ms; await pool.tick(); await pool.hostAlertsSettled(); } };
@@ -47,7 +48,7 @@ test("A11-279: a /tmp over the limit is an alert with its count, and /tmp at the
 });
 
 test("A11-348: the /tmp alert names the pruning job, and says what it removes, and stops when the count is back under the limit", async () => {
-  const run = watched({ tmp: 1_738 });
+  const run = watched({ tmp: 1738 });
   await run.advance(0);
   assert.match(run.pool.hostAlerts()[0].sentence, / atomaut-tmp-prune\.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds;/);
   run.host.tmp = TMP_ENTRY_LIMIT - 1;
@@ -71,20 +72,20 @@ test("HEY-35: the live reads name the job under the primary project's own unit p
 });
 
 test("HEY-35: a board with no unit prefix says /tmp is over its limit and names no job", async () => {
-  const run = watched({ tmp: 1_738, withoutUnitPrefix: true });
+  const run = watched({ tmp: 1738, withoutUnitPrefix: true });
   await run.advance(0);
   assert.doesNotMatch(run.pool.hostAlerts()[0].sentence, /tmp-prune/);
 });
 
 test("A11-279: an alert keeps the time it began while its condition holds, and clears with it; a later return begins again", async () => {
-  const run = watched({ tmp: 5_000 });
+  const run = watched({ tmp: 5000 });
   await run.advance(0);
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.equal(run.pool.hostAlerts()[0].since, T0, "a second look does not move the time it began");
   run.host.tmp = 200;
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.deepEqual(run.pool.hostAlerts(), [], "the alert clears itself");
-  run.host.tmp = 5_000;
+  run.host.tmp = 5000;
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.equal(run.pool.hostAlerts()[0].since, T0 + 3 * HOST_ALERTS_EVERY_MS, "back again, it began again");
 });
@@ -134,7 +135,7 @@ test("A11-279: the host is read once a minute and not on each tick", async () =>
 });
 
 test("A11-279: a read that fails keeps the last answer, so a failing journalctl neither raises nor clears the lockup alert", async () => {
-  const run = watched({ lockup: LOCKUP_AT, tmp: 5_000 });
+  const run = watched({ lockup: LOCKUP_AT, tmp: 5000 });
   await run.advance(0);
   run.host.failing = new Set(["lockup", "tmp", "hang"]);
   run.host.lockup = undefined;
@@ -162,13 +163,13 @@ test("one failed read of the host is logged as information, the second in a row 
 });
 
 test("A11-279: a read that fails before it has ever answered raises nothing", async () => {
-  const run = watched({ failing: new Set(["lockup", "tmp", "hang"]), lockup: LOCKUP_AT, tmp: 5_000, hang: "differs" });
+  const run = watched({ failing: new Set(["lockup", "tmp", "hang"]), lockup: LOCKUP_AT, tmp: 5000, hang: "differs" });
   await run.advance(0);
   assert.deepEqual(run.pool.hostAlerts(), []);
 });
 
 test("A11-279: a pool made without host reads shows the exposure's alerts alone and reads nothing", async () => {
-  const run = watched({ withReads: false, tmp: 5_000, lockup: LOCKUP_AT, serves: [{ service: "ui", state: "refused", port: 9443, why: "no" }] });
+  const run = watched({ withReads: false, tmp: 5000, lockup: LOCKUP_AT, serves: [{ service: "ui", state: "refused", port: 9443, why: "no" }] });
   await run.advance(0);
   assert.deepEqual(ids(run.pool), ["serve:ui"]);
   assert.equal(run.host.asked, 0);
@@ -176,13 +177,13 @@ test("A11-279: a pool made without host reads shows the exposure's alerts alone 
 });
 
 test("A11-279: firstLogTime reads the first line's time out of journalctl's short-unix output, in ms", () => {
-  assert.equal(firstLogTime("1792941622.123456 agents kernel: watchdog: BUG: soft lockup - CPU#8 stuck for 26s! [ioq-2:717575]\n1792941700.5 agents kernel: watchdog: BUG: soft lockup - CPU#8 stuck for 22s!\n"), 1792941622123);
+  assert.equal(firstLogTime("1792941622.123456 agents kernel: watchdog: BUG: soft lockup - CPU#8 stuck for 26s! [ioq-2:717575]\n1792941700.5 agents kernel: watchdog: BUG: soft lockup - CPU#8 stuck for 22s!\n"), 1_792_941_622_123);
   assert.equal(firstLogTime(""), undefined);
   assert.equal(firstLogTime("-- No entries --\n"), undefined);
 });
 
 test("A11-279: a read of the host that does not answer is given up on, so the tick does not wait for a stalled listing; its alert keeps the last answer", async () => {
-  const run = watched({ tmp: 5_000 });
+  const run = watched({ tmp: 5000 });
   await run.advance(0);
   run.host.hanging = new Set(["tmp", "lockup"]);
   run.host.lockup = LOCKUP_AT;
@@ -206,7 +207,7 @@ test("A11-279: the hang settings alert says what differs on a host that has the 
 
 test("A11-279: the tick does not wait for the host's reads: a slow listing of /tmp leaves the pass to run on, and the alert appears when the read answers", async () => {
   const gate: PromiseWithResolvers<void> = Promise.withResolvers();
-  const run = watched({ tmp: 5_000, gate: gate.promise });
+  const run = watched({ tmp: 5000, gate: gate.promise });
   await run.pool.tick();
   assert.deepEqual(run.pool.hostAlerts(), [], "the pass ended with the read still out");
   assert.ok(run.host.asked > 0, "and the read was started");
@@ -219,7 +220,7 @@ test("A11-279: the tick does not wait for the host's reads: a slow listing of /t
 });
 
 test("A11-303: a /tmp over the limit names the prefixes of the entries modified in the last hour, most first, asked for the hour before the board's clock", async () => {
-  const run = watched({ tmp: 10_689, writers: [{ prefix: "ae-pw-*", count: 212 }, { prefix: "tmp.*", count: 130 }, { prefix: "a11-*", count: 1_040 }] });
+  const run = watched({ tmp: 10_689, writers: [{ prefix: "ae-pw-*", count: 212 }, { prefix: "tmp.*", count: 130 }, { prefix: "a11-*", count: 1040 }] });
   await run.advance(0);
   assert.deepEqual(run.host.writersSince, [T0 - TMP_WRITERS_WINDOW_MS], "the hour is the board's clock, not the machine's");
   assert.equal(run.pool.hostAlerts()[0].sentence, "/tmp holds 10,689 entries, over the 1,000 it should stay under. Listing a directory that size stalled the host's kernel on 2026-10-25."
@@ -286,7 +287,7 @@ test("HEY-45: the history does not depend on tmp-prune.service: the board's own 
 });
 
 test("HEY-45: a /tmp that cannot be listed adds a line that says why and holds no count, while the alert keeps its last answer", async () => {
-  const run = watched({ tmp: 5_000 });
+  const run = watched({ tmp: 5000 });
   await run.advance(0);
   run.host.failing.add("tmp");
   await run.advance(HOST_ALERTS_EVERY_MS);
@@ -313,7 +314,7 @@ test("HEY-247: a project checkout that is behind is a host alert named for its p
 });
 
 test("HEY-247: a read of the project checkouts that fails keeps the last answer and does not hide the other alerts", async () => {
-  const run = watched({ checkouts: [{ id: "a11ign", sentence: "behind" }], tmp: 5_000 });
+  const run = watched({ checkouts: [{ id: "a11ign", sentence: "behind" }], tmp: 5000 });
   await run.advance(0);
   run.host.failing.add("checkouts");
   await run.advance(HOST_ALERTS_EVERY_MS);

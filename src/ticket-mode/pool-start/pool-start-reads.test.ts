@@ -1,12 +1,15 @@
-import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test as nodeTest } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { createPool, QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { createKnownPool } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS } from "../queue/start-reads.ts";
@@ -15,8 +18,6 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { AwaitedWork, StderrRestore } from "./index.types.ts";
 import type { BlockerRead, WorldOptions } from "./pool-start-reads.types.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
-import { createKnownPool } from "../pool-settle/pool-settled-fixture.ts";
 
 const START = Date.UTC(2026, 9, 27, 22, 5);
 
@@ -55,10 +56,10 @@ function world(keys: readonly string[], read: BlockerRead, { max = 5, known = []
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state"), tickets: plan ? { plan: String.raw`-plan-[^/]*\.md$` } : {} });
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
   const asked: (readonly string[])[] = [];
-  const source: TicketSource = { ...tracker, ...(download === undefined ? {} : { download }), blockers: async (wanted) => { asked.push([...wanted]); return read(wanted); } };
+  const source: TicketSource = { ...tracker, ...(download !== undefined && { download }), blockers: async (wanted) => { asked.push([...wanted]); return read(wanted); } };
   const clock = { now: START };
   let queue: Queue = resumeQueue(enqueue(emptyQueue(max), keys.map((key) => fakeTicket(key)), { choice: { model: "sonnet", effort: "high" }, now: 0 }));
-  queue = { ...queue, entries: queue.entries.map((entry): Entry => (known.includes(entry.ticket.key) ? { ...entry, blockers: [], blockersReadAt: START, ...(plan ? {} : { paths: [] }) } : entry)) };
+  queue = { ...queue, entries: queue.entries.map((entry): Entry => (known.includes(entry.ticket.key) ? { ...entry, blockers: [], blockersReadAt: START, ...(!plan && { paths: [] }) } : entry)) };
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const herdr = fakeHerdr(new Map());
   const pool = createKnownPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
@@ -144,7 +145,7 @@ test("a ticket whose read failed is asked again at its retry time and starts whe
 test("blockers older than the limit are read again before the start; if that read fails the ticket is held and the others are not", async () => {
   const run = world(["NBF-1", "NBF-2"], async () => { throw new Error("Linear answered 503"); }, { known: ["NBF-1", "NBF-2"] });
   run.clock.now = START + BLOCKERS_MAX_AGE_MS;
-  run.setQueue({ ...run.store.get(), entries: run.store.get().entries.map((each) => (each.ticket.key === "NBF-2" ? { ...each, blockersReadAt: START - 1_000 } : each)) });
+  run.setQueue({ ...run.store.get(), entries: run.store.get().entries.map((each) => (each.ticket.key === "NBF-2" ? { ...each, blockersReadAt: START - 1000 } : each)) });
   await logged(async () => { await run.pool.tick(); await run.pool.startReadsSettled(); });
   assert.deepEqual(run.started(), ["NBF-1"], "NBF-1's blockers are inside the limit: it starts on what is known, with no read");
   assert.deepEqual(run.asked, [["NBF-2"]], "NBF-2's are older than the limit: they are read again");

@@ -1,8 +1,8 @@
 import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import { detailStand, queueOf, RUNS_OF, STATES, type State } from "../../test/run-detail/run-detail-stand.ts";
+import { detailStand, queueOf, RUNS_OF, type State,STATES } from "../../test/run-detail/run-detail-stand.ts";
+import type { TicketKeyHolder } from "./index.types.ts";
 import { callout, headerButtons, pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
 import type { BoardWords, TicketTitleHolder } from "./run-detail-states.types.ts";
-import type { TicketKeyHolder } from "./index.types.ts";
 const compareWords = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 /** What each run board draws, the words it shows and the buttons it has. */
 const BOARDS: Readonly<Record<Exclude<State, "loading" | "missing">, BoardWords>> = {

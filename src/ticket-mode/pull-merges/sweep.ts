@@ -12,22 +12,23 @@
  */
 import * as promises from "node:fs/promises";
 import { join } from "node:path";
+
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
+import { untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runPlace, update } from "../pool/pool-state.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logEvent, logOf, markMergedWith, mergedFields, hasLogEvent } from "../queue/run-log.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { hasLogEvent,logEvent, logOf, markMergedWith, mergedFields } from "../queue/run-log.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import { settledPulls, writeSettled } from "./outcome-file.ts";
 import type { OutcomeFiles, SettledWriteResult } from "./outcome-file.types.ts";
-import { untilStop } from "../pool/board-stop.ts";
 import type { DueLists, Ended, Memory, Pass, Pull } from "./sweep.types.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How long a pull request the tracker reads open is left unasked after the code host was asked about it, and how long its run must have been finished before the host is asked at all, in ms. */
 export const OPEN_READ_MS = 10 * 60_000;

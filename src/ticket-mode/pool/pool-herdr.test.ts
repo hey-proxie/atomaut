@@ -1,20 +1,21 @@
 /**
  * The start's own 90 s cannot pass in a test, so the herdr start is cut short where a test needs it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import { BREAKER_FAILURES, ServiceUnavailable, createOutsideClient, failureKindOf, isTransient } from "../outside-calls/outside-client.ts";
-import { herdrThroughClient } from "./pool-herdr.ts";
-import type { ExecAsync, StderrError, ArgumentsRun, StderrCarrier } from "./pool-herdr.types.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { herdrName } from "./pool.ts";
-import { CRASH_RETRIES } from "../outside-calls/crash-retry.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import { test } from "node:test";
+
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { newPoolContext } from "./pool-context.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import { CRASH_RETRIES } from "../outside-calls/crash-retry.ts";
+import { BREAKER_FAILURES, createOutsideClient, failureKindOf, isTransient,ServiceUnavailable } from "../outside-calls/outside-client.ts";
 import { ensureSession } from "../pool-start/pool-start.ts";
 import { programStandIns } from "./fixtures/program-stand-ins.test.support.ts";
+import { herdrName } from "./pool.ts";
+import { newPoolContext } from "./pool-context.ts";
+import { poolFixture } from "./pool-fixture.ts";
+import { herdrThroughClient } from "./pool-herdr.ts";
+import type { ArgumentsRun, ExecAsync, StderrCarrier,StderrError } from "./pool-herdr.types.ts";
 
 const LIST = ["--session", "tickets", "workspace", "list"];
 const START = ["--session", "tickets", "agent", "start", "t-nbf-1", "--pane", "w1:p1"];
@@ -42,9 +43,9 @@ async function rejectionOf<E = unknown>(call: Promise<unknown>): Promise<E> {
 }
 
 function world(...answers: (ExecResult | "never")[]) {
-  const ledger = createCallLedger(() => 1_000);
+  const ledger = createCallLedger(() => 1000);
   const waits: number[] = [];
-  const outside = createOutsideClient({ ledger, now: () => 1_000, sleep: async (ms) => { waits.push(ms); } });
+  const outside = createOutsideClient({ ledger, now: () => 1000, sleep: async (ms) => { waits.push(ms); } });
   const options: unknown[] = [];
   const exec: ExecAsync = async (file, _arguments, options_) => {
     assert.equal(file, "herdr");

@@ -3,19 +3,19 @@
  * The exempt author's own added file still wins over its body, since the exemption is a fallback and not a preference for the body.
  * The leak sample is built at run time, since the leak scan reads this file too.
  */
-import type { CiReportOptions, GitSeam, MainWithOptions } from "./acceptance-file.types.ts";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach,test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { checkBody, main, standingAgainstRegion, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { BODY_EXEMPT_AUTHORS, acceptanceFileForBranch, freeAcceptanceFile, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
 import { isOwned } from "../ownership/owned-path-signoff.ts";
-import { fileOverlapReason } from "../row-claim/file-overlap-rule.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { checkBody, EXIT_NOTHING_SENT,main, standingAgainstRegion } from "../pulls/pr-open.ts";
+import { fileOverlapReason } from "../row-claim/file-overlap-rule.ts";
+import { acceptanceFileForBranch, BODY_EXEMPT_AUTHORS, freeAcceptanceFile, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
+import type { CiReportOptions, GitSeam, MainWithOptions } from "./acceptance-file.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());

@@ -1,12 +1,13 @@
 /**
  * The saved model and effort choice: the rule each part is held to, the route that changes it, and the file it is written to.
  */
-import { renameSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync,renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import { EFFORTS, MODELS } from "../settings-view/settings-read.ts";
+
 import type { Json } from "../board-routes/local-http.types.ts";
+import { type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { readChoice, type SavedChoice } from "../read-routes.ts";
+import { EFFORTS, MODELS } from "../settings-view/settings-read.ts";
 import type { Board } from "./board-types.types.ts";
 import type { ChoiceRule, ChoiceView } from "./saved-choice.types.ts";
 
@@ -59,7 +60,7 @@ export function validChange<P extends keyof SavedChoice>(body: Json, parts: read
  */
 function applyChange(choice: SavedChoice, change: Partial<SavedChoice>): SavedChoice {
   const { writerModel, writerEffort, ...kept } = { ...choice, ...change };
-  return { ...kept, ...(writerModel ? { writerModel } : {}), ...(writerEffort ? { writerEffort } : {}) };
+  return { ...kept, ...(writerModel && { writerModel }), ...(writerEffort && { writerEffort }) };
 }
 
 /**

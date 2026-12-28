@@ -1,8 +1,8 @@
-import { parsePlaceholders } from "../placeholders.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { parsePlaceholders } from "../placeholders.ts";
 import type {
   BriefEventParts, BriefEventQuery, BriefLinesReading, BriefReading, ChairmanOption, OptionsReading, ProcedureCheck, RequestEventQuery,
-  RequestEventReading, RequestKeyParts, RowComment, StepLineOutcome, StepPlace, StepsReading, Step, VerifyReading, Walk, WalkReading,
+  RequestEventReading, RequestKeyParts, RowComment, Step, StepLineOutcome, StepPlace, StepsReading, VerifyReading, Walk, WalkReading,
 } from "./requests.types.ts";
 
 export const NEEDS_CHAIRMAN = "needs:chairman";
@@ -168,7 +168,7 @@ function handActProblem(body: string, walk: Walk | null): string | null {
  * @param text the text to flatten, as the brief wrote it
  */
 function plainLine(text: string): string {
-  const flat = text.replaceAll(/[\p{Cc}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gv, " ").replaceAll(/\*\*|__|`/g, "").replaceAll(/\s+/g, " ").trim();
+  const flat = text.replaceAll(/[\p{Cc}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gv, " ").replaceAll(/\*\*|__|`/g, "").replaceAll(/\s+/g, " ").trim();
   return flat.length <= MAX_QUOTED_LINE ? flat : `${flat.slice(0, MAX_QUOTED_LINE - 1)}${ELLIPSIS}`;
 }
 

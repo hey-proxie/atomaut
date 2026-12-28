@@ -5,8 +5,9 @@
  * it" are different bugs, and #188's reconciliation log needs to tell them apart from a bare verdict.
  * PR-hold reasons have no kind: prHoldReasons refuses a push, and recordVerdict never logs it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import { testsFirstEditReasons } from "../../pulls/merge-guard.ts";
 

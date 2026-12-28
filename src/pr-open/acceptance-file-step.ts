@@ -1,13 +1,13 @@
 /**
  * Refuses a pull request whose diff adds no acceptance file, and writes that file from the body's own sections when the body carries them (ADR 0044).
  */
-import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
-import type { AcceptanceFileSeams, AcceptanceRefusalInput, AcceptanceTarget } from "./acceptance-file-step.types.ts";
-import type { CommandRead } from "./index.types.ts";
-import { flagAfter } from "./invocation-arguments.ts";
-import { defaultGit, localDiffReading, diffBaseOf } from "./git-and-row-reads.ts";
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { ACCEPTANCE_DIR, acceptanceFileForBranch, freeAcceptanceFile, isAcceptanceFile } from "../specs/acceptance-file.ts";
+import type { AcceptanceFileSeams, AcceptanceRefusalInput, AcceptanceTarget } from "./acceptance-file-step.types.ts";
+import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
+import { defaultGit, diffBaseOf,localDiffReading } from "./git-and-row-reads.ts";
+import type { CommandRead } from "./index.types.ts";
+import { flagAfter } from "./invocation-arguments.ts";
 
 /**
  * ADR 0044: A PULL REQUEST ADDS ITS ACCEPTANCE FILE, AND `pr-open` IS WHERE THE AUTHOR LEARNS IT IS MISSING. CI reads the Acceptance from the file

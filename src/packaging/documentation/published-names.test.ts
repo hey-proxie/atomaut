@@ -1,10 +1,11 @@
 /** The names other projects import from this package keep working: `package.json`'s `exports` promises the paths, and this the names behind them that have a longer name inside. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as acceptanceCommands from "../../specs/acceptance-commands.ts";
-import * as pullOpening from "../../pulls/pr-open.ts";
-import * as projectConfig from "../../project/project-config.ts";
+import { test } from "node:test";
+
 import { document } from "../../board/board-document.ts";
+import * as projectConfig from "../../project/project-config.ts";
+import * as pullOpening from "../../pulls/pr-open.ts";
+import * as acceptanceCommands from "../../specs/acceptance-commands.ts";
 import type { PublishedCalls, PublishedTypes } from "./published-names.types.ts";
 
 test("a function renamed inside is still published under the name other projects import", () => {

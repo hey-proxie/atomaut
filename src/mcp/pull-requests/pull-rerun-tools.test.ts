@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { pullRerunTools } from "./pull-rerun-tools.ts";
 

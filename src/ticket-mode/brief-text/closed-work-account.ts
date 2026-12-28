@@ -3,9 +3,10 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { CLOSED_PULLS_DIR, isClosedWorkRecord } from "./closed-work.ts";
-import type { KeptClosedWork, Audience, Item, Bullet } from "./closed-work-account.types.ts";
+import type { Audience, Bullet,Item, KeptClosedWork } from "./closed-work-account.types.ts";
 import type { CommitSummary } from "./closed-work-account.types.ts";
 
 /** The heading of the section a plan and a pull request body carry. */
@@ -191,7 +192,7 @@ ${rule}
 }
 
 /** The most characters of the reviewer's list: a longer one is cut, as a reply is. */
-const REVIEWER_LIST_LIMIT = 16000;
+const REVIEWER_LIST_LIMIT = 16_000;
 
 /**
  * The list the reviewer is handed for a ticket with closed work, one line per commit and file under a line for the pull request, or null when it has none. It is the board's record, so a claim in the pull request body is checked

@@ -1,12 +1,13 @@
 /**
  * An open row's instance may yet start, so the holder's facts alone would keep a paneless worker's order for ever.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readAgents } from "./herdr-agents.ts";
-import type { PaneFaults, PaneReadRefusals, Pane } from "./herdr-agents-paneless.types.ts";
-import { WAKEABLE } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../plugins/active.ts";
+import { WAKEABLE } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import { readAgents } from "./herdr-agents.ts";
+import type { Pane,PaneFaults, PaneReadRefusals } from "./herdr-agents-paneless.types.ts";
 
 afterEach(() => forgetActivation());
 

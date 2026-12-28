@@ -1,4 +1,3 @@
-
 /** The cost of one page read in a timing test. */
 export type Cost = Readonly<{ path: string; status: number; requests: number; listings: number; wireBytes: number; jsonBytes: number }>;
 

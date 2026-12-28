@@ -7,17 +7,18 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+
 import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
-import { healthOf, queueOf, NOW } from "../../mcp/board/board-cases.test.support.ts";
-import { checkInTools } from "../../mcp/check-in/check-in-tool.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { healthOf, NOW,queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
 import type { Routes } from "../../mcp/board/fake-board.test.support.types.ts";
+import { checkInTools } from "../../mcp/check-in/check-in-tool.ts";
 import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
-import { changeQueueReturn } from "../../ticket-mode/queue-returns/store.ts";
-import type { QueueReturn } from "../../ticket-mode/queue-returns/queue-returns.types.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { unqueuedRoute } from "../../ticket-mode/pull-routes/unqueued-route.ts";
+import type { QueueReturn } from "../../ticket-mode/queue-returns/queue-returns.types.ts";
+import { changeQueueReturn } from "../../ticket-mode/queue-returns/store.ts";
 import type { LaterRecording, OlderBoardReading, PullRecord, UnqueuedReading } from "./unqueued-check-in.types.ts";
 
 const RECORDED = JSON.parse(readFileSync(new URL("../../../plugins/github/pulls/unqueued/recorded-2777.json", import.meta.url), "utf8")) as PullRecord;
@@ -68,7 +69,7 @@ async function checkIn(answer: ExecResult, { repositories = REPOSITORIES, args: 
   const routes: Routes = {
     "GET /api/queue": queueOf([]), "GET /api/health": healthOf({}), "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/board-signals": { at: NOW, signals: [] },
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
-    ...(older ? {} : { "GET /api/pulls/unqueued": () => unqueuedRoute({ codeHost, repositories: async () => repositories, now: () => at, stateDir: stateDirectory }) }),
+    ...(!older && { "GET /api/pulls/unqueued": () => unqueuedRoute({ codeHost, repositories: async () => repositories, now: () => at, stateDir: stateDirectory }) }),
   };
   const { text } = await checkInTools({ board: fakeBoard(routes), now: () => at })[0]!.call(arguments_);
   return { text, calls };

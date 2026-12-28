@@ -1,5 +1,6 @@
-import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { readFileSync } from "node:fs";
+
+import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { processState } from "../routes/triage-provider.ts";
 
 /**

@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { projectUnitsLine } from "../../host-units.ts";
 import { installedHome } from "../../install/tool-copy/host-tool.test.support.ts";
 import { fixtureGit } from "../git/git-fixture.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
-import { projectUnitsLine } from "../../host-units.ts";
 import { gitIn, toolVersionLine } from "./tool-version.ts";
 import { readFacts } from "./tool-version-agreement-program.ts";
 

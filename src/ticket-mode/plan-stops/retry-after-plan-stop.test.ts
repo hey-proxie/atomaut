@@ -1,26 +1,27 @@
 /** HEY-499: one `retry` sends on a ticket that stopped at its plan, unless a worktree of its run holds work. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+import { NARROWED_HEADING } from "../narrowed-lines/narrowed-lines.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
-import { fakeHerdr } from "../pool/pool-fixture.ts";
-import { batchFolder, herdrName } from "../pool/pool.ts";
 import type { QueueStore } from "../pool/pool.ts";
+import { batchFolder, herdrName } from "../pool/pool.ts";
+import { fakeHerdr } from "../pool/pool-fixture.ts";
+import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { NARROWED_HEADING } from "../narrowed-lines/narrowed-lines.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { KEY, PLAN, stoppedBoard } from "./stopped-board.test.support.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { HeldCase, RefusedCase } from "./retry-after-plan-stop.test.types.ts";
+import { KEY, PLAN, stoppedBoard } from "./stopped-board.test.support.ts";
 
 const LINE = "A queued round starts before new tickets queued earlier.";
 const GIVES_UP = JSON.stringify({ type: "result", result: JSON.stringify({ narrowings: [{ n: 1, verdict: "gives-up", why: "It gives up the ticket." }] }) });

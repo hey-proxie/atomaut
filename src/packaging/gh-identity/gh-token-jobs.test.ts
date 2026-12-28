@@ -1,14 +1,15 @@
 /**
  * The regex in the last test accepts two spellings of the same module: `agent-org/src/...` where the tool sat in the monorepo, and `../...` since this file lives beside it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { dirname,join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { localImports } from "../../lib/local-import-closure.ts";
+
 import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { localImports } from "../../lib/local-import-closure.ts";
 import type { FixtureCheck, Job } from "./gh-token-jobs.test.types.ts";
 
 /**

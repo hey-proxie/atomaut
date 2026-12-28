@@ -1,8 +1,9 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createTranscriber, spokenWordsOf, wavOf } from "./stt.ts";
+import { test } from "node:test";
+
 import { fakeServers } from "../fakes/fake-servers.ts";
+import { createTranscriber, spokenWordsOf, wavOf } from "./stt.ts";
 
 test("an utterance is a mono 16 kHz WAV in memory", () => {
   const wav = Buffer.from(wavOf(Int16Array.of(1, -2, 3)));

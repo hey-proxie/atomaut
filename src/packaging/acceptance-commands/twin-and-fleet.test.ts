@@ -2,15 +2,16 @@
  * An absent path that has a tracked twin, and the fleet-or-lab answer of a section.
  */
 
-import { after, test } from "node:test";
-import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { acceptancePathsReason, declaredNewFiles, unresolvedAcceptancePaths } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { after, test } from "node:test";
+
 import { declaredFleetAnswer } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { acceptancePathsReason, declaredNewFiles, unresolvedAcceptancePaths } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
-import { startFixtureProject, SKIP_FIXTURE, REAL_FILE, FENCE } from "./acceptance-commands-fixture.ts";
+import { FENCE,REAL_FILE, SKIP_FIXTURE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

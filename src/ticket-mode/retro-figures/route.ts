@@ -2,17 +2,17 @@
  * `GET /api/retro?since=<epoch ms>&until=<epoch ms>` and `GET /api/retro/news` (HEY-440). Read only: the routes write nothing beyond their own files under `tickets/`, and file nothing. The ticket hook refuses a run that calls them itself.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { log } from "../pool/pool-state.ts";
 import type { Answer } from "../board-routes/index.types.ts";
+import { log } from "../pool/pool-state.ts";
 import { retroAnswer } from "./figures.ts";
+import type { RetroAnswer, Window } from "./figures.types.ts";
+import { byDeadline } from "./host-reads.ts";
 import { keepAnswer } from "./kept-answers.ts";
 import { newsOf, shownNews } from "./news.ts";
-import { DAY_MS } from "./record.ts";
-import { byDeadline } from "./host-reads.ts";
-import { readSources } from "./sources.ts";
-import type { RetroAnswer, Window } from "./figures.types.ts";
 import type { NewsRead } from "./news.types.ts";
-import type { News, Refused, RetroRouteRequest, RetroRouteDependencies, Served } from "./route.types.ts";
+import { DAY_MS } from "./record.ts";
+import type { News, Refused, RetroRouteDependencies, RetroRouteRequest, Served } from "./route.types.ts";
+import { readSources } from "./sources.ts";
 
 /** How long the code host has of the 20 seconds the whole answer ends within. */
 export const HOST_MS = 15_000;

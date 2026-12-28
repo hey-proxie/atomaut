@@ -3,14 +3,15 @@
  */
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { realLocation } from "../lib/git/real-location.ts";
-import { branchOf, checkOut, commitAt, failed, flagless, headSha, history, lines, lookUp, newState } from "./claim-git-memory-state.test.support.ts";
-import type { Head, State } from "./claim-git-memory-state.test.support.types.ts";
-import type { NewBranch, Repository } from "./claim-git-memory-commands.test.support.types.ts";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { add, clean, excluded, status } from "./claim-git-memory-index.test.support.ts";
+import { realLocation } from "../lib/git/real-location.ts";
+import type { NewBranch, Repository } from "./claim-git-memory-commands.test.support.types.ts";
 import { between, commit, diff, fetch, log, merge, push, reset } from "./claim-git-memory-history.test.support.ts";
 import type { Command } from "./claim-git-memory-history.test.support.types.ts";
+import { add, clean, excluded, status } from "./claim-git-memory-index.test.support.ts";
+import { branchOf, checkOut, commitAt, failed, flagless, headSha, history, lines, lookUp, newState } from "./claim-git-memory-state.test.support.ts";
+import type { Head, State } from "./claim-git-memory-state.test.support.types.ts";
 
 const COMMANDS: Record<string, Command> = {
   add, commit, merge, fetch, push, reset, log, diff, clean, config, worktree, status, branch, remote,

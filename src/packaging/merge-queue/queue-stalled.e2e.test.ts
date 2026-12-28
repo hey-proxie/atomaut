@@ -1,14 +1,15 @@
 /**
  * The stalled-queue check's reads of real git, and its command line's refusals.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { mergeTreeConflict } from "../../queue/queue-stalled-program.ts";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { thrownBy } from "../../lib/processes/thrown-by.ts";
+import { mergeTreeConflict } from "../../queue/queue-stalled-program.ts";
 import type { CommandFailure } from "./queue-stalled.types.ts";
 
 const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../../queue/queue-stalled.ts");

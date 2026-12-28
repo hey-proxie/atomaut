@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+
 import type { Menu, Segment } from "./tickets-model.types.ts";
 
 /** The props of the search box: the text in it, and what a typed change does. */

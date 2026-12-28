@@ -2,6 +2,7 @@
  * The ref-population floor of the row-reachability walk: how many remote branches besides `main` a checkout holds, and whether the search read them. The verdicts take their counts as arguments, so both outcomes can be driven from a test.
  */
 import { execFileSync } from "node:child_process";
+
 import type { RefPopulationCounts, RemoteRefsGiven } from "./ref-floor.types.ts";
 
 /**

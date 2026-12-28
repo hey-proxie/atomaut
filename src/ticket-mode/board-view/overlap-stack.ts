@@ -4,10 +4,10 @@
  */
 import { isLive, overlapHits } from "./overlap-hold.ts";
 import type { OverlapHit } from "./overlap-hold.types.ts";
+import type { OverlapStack,OverlapStackRecord } from "./overlap-stack.types.ts";
 import { stackBaseOf } from "./pull-status-and-notes.ts";
 import { pullsOf, type ViewBlocker, type ViewEntry } from "./view-types-and-filters.ts";
 import { repositoryOf } from "./waits-on.ts";
-import type { OverlapStackRecord, OverlapStack } from "./overlap-stack.types.ts";
 
 /**
  * When a run last moved: the latest of when it finished, started and was queued, all fields the queue already holds, so no read gates a start. A round queues and restarts a run, so these move with its activity. PURE.
@@ -31,7 +31,7 @@ const isStackableOn = (entry: ViewEntry, holder: ViewEntry, repository: string |
 function holderAsBlocker(holder: ViewEntry, repository: string): ViewBlocker {
   const pushed = holder.pushed?.repo === repository ? holder.pushed.head : undefined;
   return {
-    key: holder.ticket.key, state: holder.trackerState ?? "started", status: "", ...(holder.ticket.branch === undefined ? {} : { branch: holder.ticket.branch }), ...(pushed === undefined ? {} : { head: pushed }),
+    key: holder.ticket.key, state: holder.trackerState ?? "started", status: "", ...(holder.ticket.branch !== undefined && { branch: holder.ticket.branch }), ...(pushed !== undefined && { head: pushed }),
     pulls: Object.fromEntries(pullsOf(holder).map(({ url }) => [url, holder.pullStates?.[url] ?? "open"])),
   };
 }

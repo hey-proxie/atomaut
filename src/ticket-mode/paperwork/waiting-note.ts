@@ -3,18 +3,18 @@
  * Each set of gaps is told once for each head, in the worker's terminal, while its session is idle. Its wait stands.
  */
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
+import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { levelLine, oneLine } from "../../lib/text/level-line.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { isHeld } from "./holds.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";
-import { paperworkHoldOf, rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
 import { offerToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
+import { paperworkHoldOf, rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
+import { isHeld } from "./holds.ts";
 import { readTold, recordTold, setDigest, takeBackTold, wasToldSet } from "./told.ts";
 import type { Told, ToldSet } from "./told.types.ts";
 import type { Due, PullHeadQuery, RecordWrite, TellOutcome, UntoldHoldQuery, WaitingRead } from "./waiting-note.types.ts";

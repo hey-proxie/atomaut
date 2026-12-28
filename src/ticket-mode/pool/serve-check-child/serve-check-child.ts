@@ -3,15 +3,15 @@
  * The serve check of the exposure runs in a child of this Node, so its `systemctl` and `tailscale` calls, which are synchronous, never hold the board's loop (HEY-38): on a busy host they took up to seconds.
  * The child prints its answer as JSON on its last line, so anything else written to stdout is not read as the answer.
  */
-import { defaultServiceDependencies, reapplyServes, runWithin } from "../../../install/service.ts";
 import type { ServeCheck } from "../../../install/service.ts";
+import { defaultServiceDependencies, reapplyServes, runWithin } from "../../../install/service.ts";
 import type { Run } from "../../../install/service/index.types.ts";
-import { realExecAsync } from "../../../plugins/real-seams.ts";
 import type { ExecResult } from "../../../plugins/manifest.types.ts";
+import { realExecAsync } from "../../../plugins/real-seams.ts";
 import type { NotedRun, PrintedAnswer, ServeCheckAnswer } from "./serve-check-child.types.ts";
 
 /** The longest one `systemctl` or `tailscale` call of the check may take. */
-export const SERVE_CALL_MS = 5_000;
+export const SERVE_CALL_MS = 5000;
 
 /** How long the child may run: each of the two services makes at most four calls of {@link SERVE_CALL_MS}. */
 export const SERVE_CHECK_CHILD_MS = 60_000;

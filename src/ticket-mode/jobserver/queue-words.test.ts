@@ -1,10 +1,11 @@
 /** HEY-395: a queued ask is told what would let it start, and whether the runs now live rule it out */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import type { Look } from "./index.types.ts";
 import { UNIT_A } from "./desk.test.support.ts";
+import type { Look } from "./index.types.ts";
 import type { Ledger } from "./index.types.ts";
 import { queueWords } from "./queue-words.ts";
 import type { QueuedAsk } from "./queue-words.types.ts";

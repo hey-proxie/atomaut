@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { judgedName, renamedToolsRefusal } from "./renamed-tools.ts";
 
 test("HEY-285: an entry's `only` needs every value the input holds there to be allowed", () => {

@@ -1,5 +1,5 @@
-import type { RequeueWhy } from "./run-log.types.ts";
 import type { Entry } from "./queue-entries-and-outcomes.ts";
+import type { RequeueWhy } from "./run-log.types.ts";
 
 /**
  * The copy of atomaut a run was prepared with: the version folder its hooks and brief commands name (`toolRoot`, the real `<tool>/versions/<tag>` path) and that folder's

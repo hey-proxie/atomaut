@@ -3,6 +3,7 @@
  * (`test/draws/draw-report.page.test.ts`). The clock is the test's.
  */
 import { act, cleanup, renderHook } from "@testing-library/react";
+
 import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 import type { Client } from "../api/client.ts";
 import { forgetMisses, readCached } from "../api/session-cache.ts";
@@ -88,7 +89,7 @@ describe("the page's report of its draw", () => {
     renderHook(() => useDrawReport("runs", client));
     await frames(29_000);
     expect(sent).toEqual([]);
-    await frames(2_000);
+    await frames(2000);
     expect(sent).toEqual([{ page: "Runs", kind: "first-load", ms: 30_000, skeleton: true }]);
   });
 

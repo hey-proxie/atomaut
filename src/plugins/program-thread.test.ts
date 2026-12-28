@@ -1,5 +1,6 @@
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { after, test } from "node:test";
+
 import { askProgramThread, startProgramThread, stopProgramThread } from "./program-thread.ts";
 import { realExecAsync } from "./real-seams.ts";
 

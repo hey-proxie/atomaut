@@ -1,7 +1,7 @@
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { CallCounter } from "./call-counter.types.ts";
-import type { Kept, ReadThrough, Fetched, ParsedReply, PlainRead } from "./conditional-reads.types.ts";
+import type { Fetched, Kept, ParsedReply, PlainRead,ReadThrough } from "./conditional-reads.types.ts";
 
 /** The status GitHub answers a conditional read with when nothing changed. */
 const NOT_MODIFIED = 304;

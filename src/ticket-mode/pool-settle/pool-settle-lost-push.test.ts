@@ -1,9 +1,11 @@
 /**
  * HEY-188: HEY-184's run sent its branch up while its pull request sat in the merge queue; GitHub refused, the board read it as lost access and held the whole repository for hours. A queued or merged pull request holds nothing: the worker is told.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
@@ -11,7 +13,6 @@ import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts"
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
 import type { MergeRecord } from "./pool-settle-lost-push.types.ts";
-import assert from "node:assert/strict";
 import { poolWorkSettled } from "./pool-settled-fixture.ts";
 
 const KEY = "NBF-1";

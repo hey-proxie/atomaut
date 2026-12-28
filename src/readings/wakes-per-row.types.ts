@@ -1,4 +1,4 @@
-import type { PullRequest, RowRef, TrackerRef, Instance, LedgerEntry, Transcript } from "../wakes-per-row/index.types.ts";
+import type { Instance, LedgerEntry, PullRequest, RowRef, TrackerRef, Transcript } from "../wakes-per-row/index.types.ts";
 
 /** A window of merge times, from its start to its end, in milliseconds. */
 export type RowWindow = { from: number; to: number; };

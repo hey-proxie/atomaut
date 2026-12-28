@@ -1,6 +1,7 @@
 /** HEY-530: which words of an outcome finish a step the merged body calls a part. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { PullDeclared } from "../board-view/pull-declared.types.ts";
 import type { Entry } from "./queue-entries-and-outcomes.ts";
 import { finishedByOutcome } from "./queue-part-finished.ts";

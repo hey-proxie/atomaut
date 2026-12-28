@@ -2,6 +2,7 @@
  * What the tests of HEY-545 share: merge queue run 52299569802 as the GitHub plugin reads it from the recorded answers, #3070's arming events, and the board's log.
  */
 import { readFileSync } from "node:fs";
+
 import { readQueueFailureAsync } from "../../../plugins/github/merge-flow/merge-queue.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";

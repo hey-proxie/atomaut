@@ -1,8 +1,9 @@
 /**
  * HEY-74: doctor says a settings folder's `project.json` changed and was not committed.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { memorySettingsGit } from "./settings-git-memory.test.support.ts";
 import type { SettingsState } from "./settings-git-memory.test.support.types.ts";
 import { uncommittedSettingsChecks } from "./settings-uncommitted.ts";

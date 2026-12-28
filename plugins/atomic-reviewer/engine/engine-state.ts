@@ -4,8 +4,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Engine } from "./index.types.ts";
+
 import type { EngineFile, EngineState, HoldLimit, SeatEngine } from "./engine-state.types.ts";
+import type { Engine } from "./index.types.ts";
 
 const NOTHING: EngineState = { holds: {}, seats: {}, counted: {} };
 

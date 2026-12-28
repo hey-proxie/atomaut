@@ -20,15 +20,16 @@
  *     there. Unset, empty, absent or not a repository of its own, the strict form runs. The last test reads the variable `gate` really sets.
  *     Off CI the form depends on where the checkout lives, so only the CI case is asserted.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { changedSince, judgePin, resolveBase, TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { changedSince, judgePin, resolveBase, TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
 import { declarationsIn, LEGACY_EXACT, QUEUE, scan, SEED, write, writeEntry, writeSeed } from "./pin-ratchet.test.support.ts";
 import type { BaseScanReading, PinFixture } from "./pin-ratchet.types.ts";
 

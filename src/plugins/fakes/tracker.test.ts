@@ -1,10 +1,11 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { runTrackerConformance } from "../conformance/tracker.ts";
 import { ContractError } from "../conformance/suite.ts";
+import { runTrackerConformance } from "../conformance/tracker.ts";
 import type { TicketSource } from "../contracts/tracker.types.ts";
 import { createFakeTracker, FAKE_TRACKER_WRITING, fakeTicket } from "./tracker.ts";
 
@@ -163,7 +164,7 @@ test("HEY-312: texts gives the priority the ticket holds, and setPriority change
 test("HEY-312: a texts answer passes the contract suite without a priority or with read's, and fails it with another", async () => {
   const answering = (priority: number | undefined): TicketSource => {
     const tracker = seeded();
-    const texts = async (keys: readonly string[]) => new Map([...(await tracker.texts!(keys))].map(([key, { description, updatedAt }]) => [key, { description, updatedAt, ...(priority === undefined ? {} : { priority }) }] as const));
+    const texts = async (keys: readonly string[]) => new Map([...(await tracker.texts!(keys))].map(([key, { description, updatedAt }]) => [key, { description, updatedAt, ...(priority !== undefined && { priority }) }] as const));
     return { ...tracker, texts };
   };
   await runTrackerConformance(answering(undefined), probe);

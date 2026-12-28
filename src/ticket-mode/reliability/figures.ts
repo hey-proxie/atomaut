@@ -1,8 +1,8 @@
 // @ts-check
 /** Every function here is pure. */
-import type { HealthFigures } from "../instance-health/health-figures.types.ts";
-import { doneWhenOf } from "../brief-text/done-when.ts";
 import { parseWindow } from "../after-merge/observe.ts";
+import { doneWhenOf } from "../brief-text/done-when.ts";
+import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import type { FigureDefinition, FigureId, FigureSpec, Parsed, Unit } from "./figures.types.ts";
 
 /** The fewest calls an hour's failure rate is read over: one failed call of three is 33%, and says nothing of Linear. */

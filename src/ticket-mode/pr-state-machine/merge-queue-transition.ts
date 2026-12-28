@@ -4,11 +4,11 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { MAX_REARMS } from "./merge-queue-types.ts";
-import { afterHold, answer, atHead, holdStep, removedNote, sayingFirst, hasStartedRound } from "./merge-queue-removals.ts";
+import { afterHold, answer, atHead, hasStartedRound,holdStep, removedNote, sayingFirst } from "./merge-queue-removals.ts";
 import { onFailure, onRerunJobs, onRuns } from "./merge-queue-reruns.ts";
-import type { On, QueueEvent, QueuePull, QueueStep } from "./merge-queue-types.types.ts";
 import type { LaterEvent } from "./merge-queue-transition.types.ts";
+import { MAX_REARMS } from "./merge-queue-types.ts";
+import type { On, QueueEvent, QueuePull, QueueStep } from "./merge-queue-types.types.ts";
 
 /**
  * The jobs of the newest removal's run, for the hold, or the ones already known when the code host cannot say. PURE.
@@ -30,21 +30,31 @@ const onJobs = (pull: QueuePull, { known, count, names }: On<"jobs">): QueueStep
 
 export function queueStep(pull: QueuePull, event: QueueEvent): QueueStep {
   switch (event.on) {
-    case "watch": return onQueueWatch(pull, event.known);
-    case "released": return onReleased(pull, event);
-    case "runs": return onRuns(pull, event);
-    case "failure": return onFailure(pull, event.seen);
-    case "jobs": return onJobs(pull, event);
-    default: return onLaterEvent(pull, event);
+    case "watch": { return onQueueWatch(pull, event.known);
+    }
+    case "released": { return onReleased(pull, event);
+    }
+    case "runs": { return onRuns(pull, event);
+    }
+    case "failure": { return onFailure(pull, event.seen);
+    }
+    case "jobs": { return onJobs(pull, event);
+    }
+    default: { return onLaterEvent(pull, event);
+    }
   }
 }
 
 function onLaterEvent(pull: QueuePull, event: LaterEvent): QueueStep {
   switch (event.on) {
-    case "rerun-jobs": return onRerunJobs(pull, event);
-    case "flakes-written": return event.followUp;
-    case "armed": return onArmed(pull, event);
-    case "held": return onHeld(pull, event);
+    case "rerun-jobs": { return onRerunJobs(pull, event);
+    }
+    case "flakes-written": { return event.followUp;
+    }
+    case "armed": { return onArmed(pull, event);
+    }
+    case "held": { return onHeld(pull, event);
+    }
   }
 }
 
@@ -133,5 +143,5 @@ function onRearmed(pull: QueuePull, { record, because, refused, now }: On<"armed
   }
   const rearms = (record.rearms ?? 0) + 1;
   const note = `removed from the merge queue: ${because}; the arm bot was asked to arm it again (${rearms} of ${MAX_REARMS})`;
-  return answer({ ...rest, step: "rearmed", rearms, rearmAskedAt: now, ...(hasStartedRound(record) ? { roundEnded: true } : {}), note }, [levelLine(`${pull.url} was ${note}`, "info")]);
+  return answer({ ...rest, step: "rearmed", rearms, rearmAskedAt: now, ...(hasStartedRound(record) && { roundEnded: true }), note }, [levelLine(`${pull.url} was ${note}`, "info")]);
 }

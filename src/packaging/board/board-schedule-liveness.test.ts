@@ -13,8 +13,8 @@
  * The declaration above holds because this file calls only `scheduleNeverFired`, which takes every input injected, so `REPO` is reached only through the import closure.
  * A consumer assertion must not carry that declaration, because it would make a consumer test a unit test wearing its name.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { scheduleNeverFired } from "../../board/board-schedule-liveness.ts";
 

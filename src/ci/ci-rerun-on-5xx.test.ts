@@ -1,6 +1,7 @@
 /** The 5xx rerun decider. Pure: no network, no run, no fleet, no CLI, and every log line is a fixture. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { lastErrorLine, rerunOn5xx } from "./ci-rerun-on-5xx.ts";
 
 const SERVER = "2026-10-12T12:00:01.0000000Z gh: Server Error (HTTP 502)";

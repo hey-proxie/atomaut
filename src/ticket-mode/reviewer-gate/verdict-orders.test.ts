@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { blockingChecks, checksSettledGreen } from "./verdict-orders.ts";
 
 const check = (name: string, status: string, conclusion: string | null) => ({ name, status, conclusion });

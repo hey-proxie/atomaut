@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { GhFailure } from "../gh.ts";
-import { asyncRunnerWith, answeringRunnerWith, runnerWith } from "./runners.ts";
+import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "./runners.ts";
 import type { CalledExec, NodeErrorCode } from "./runners.types.ts";
 
 const refuseComment = (arguments_: readonly string[]) => { if (arguments_.includes("comment")) throw new Error("chairman-watch reads only"); };
@@ -18,10 +19,10 @@ function injected(answer: ExecResult, environment: Record<string, string | undef
 test("a runner asks the process for exactly the policy it names, and nothing it does not name", () => {
   const { called, dependencies } = injected({ status: 0, stdout: "answer", stderr: "" }, { GIT_DIR: "/hook/.git", GIT_WORK_TREE: "/hook", HOME: "/h" });
   assert.equal(runnerWith(dependencies)(["issue", "list"]), "answer");
-  assert.equal(runnerWith(dependencies, { cwd: "/checkout", maxBuffer: 1024, timeoutMs: 5_000, withoutGitEnv: true })(["pr", "list"]), "answer");
+  assert.equal(runnerWith(dependencies, { cwd: "/checkout", maxBuffer: 1024, timeoutMs: 5000, withoutGitEnv: true })(["pr", "list"]), "answer");
   assert.deepEqual(called, [
     { file: "gh", args: ["issue", "list"], options: {} },
-    { file: "gh", args: ["pr", "list"], options: { timeoutMs: 5_000, maxBuffer: 1024, cwd: "/checkout", withoutEnv: ["GIT_DIR", "GIT_WORK_TREE"] } },
+    { file: "gh", args: ["pr", "list"], options: { timeoutMs: 5000, maxBuffer: 1024, cwd: "/checkout", withoutEnv: ["GIT_DIR", "GIT_WORK_TREE"] } },
   ]);
 });
 

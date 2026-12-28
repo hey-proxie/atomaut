@@ -5,26 +5,27 @@
  * It imports only `node:fs` and `node:path`, because `scripts/repo-identity.mjs` imports it and 31 files of this package import that one, so anything heavier is paid by every one of them.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync,readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { folderOf, projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
-import { hasBareShape, hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
-import { ProjectDeclarationRefusal, describe, isObject, requiredField, requiredString, checkRepository } from "../project-config/declaration-field-reads.ts";
+import { checkRepository,describe, isObject, ProjectDeclarationRefusal, requiredField, requiredString } from "../project-config/declaration-field-reads.ts";
 import { readDora } from "../project-config/dora-reading.ts";
-import { ABSENT_ROUTING, readRouting } from "../project-config/routing-reading.ts";
 import { readLeakPatterns } from "../project-config/leak-pattern-reading.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import type { CodeRepository, DeclarationParts, ExitStatusError, HomeDeclarationCache, HomeProject, HomeWhere, HostShape, KeyedEntry, ListEntrySource, ListSource, ProjectDeclaration, Tracker, DeclarationSubstitution } from "./project-config.types.ts";
-export { ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
-export { ABSENT_ROUTING, FALLBACK_ROUTES, ROUTES } from "../project-config/routing-reading.ts";
-export type { RouteName } from "../project-config/routing-reading.ts";
+import { ABSENT_ROUTING, readRouting } from "../project-config/routing-reading.ts";
+import { hasBareShape, hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
+import type { CodeRepository, DeclarationParts, DeclarationSubstitution,ExitStatusError, HomeDeclarationCache, HomeProject, HomeWhere, HostShape, KeyedEntry, ListEntrySource, ListSource, ProjectDeclaration, Tracker } from "./project-config.types.ts";
 export { SETTINGS_FOLDER } from "../lib/state-files/settings-root.ts";
-export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
+export { ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
 export type { DoraRelease, DoraRepository } from "../project-config/dora-reading.types.ts";
-export type { RouteGuidance, RoutingDeclaration, RoutingQuestion } from "../project-config/routing-reading.types.ts";
 export type { LeakPattern } from "../project-config/leak-pattern-reading.types.ts";
+export type { RouteName } from "../project-config/routing-reading.ts";
+export { ABSENT_ROUTING, FALLBACK_ROUTES, ROUTES } from "../project-config/routing-reading.ts";
+export type { RouteGuidance, RoutingDeclaration, RoutingQuestion } from "../project-config/routing-reading.types.ts";
+export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 export type { CodeRepository, HomeProject, HomeWhere, ProjectDeclaration, Tracker } from "./project-config.types.ts";
 
 

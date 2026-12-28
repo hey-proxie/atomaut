@@ -12,12 +12,12 @@
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { fileOnOwningBoard, movedRepositoryOfRepository, ownerWanted, owningConnection } from "../repo-holds/owning-board.ts";
+import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import { hasMoved } from "../repo-holds/repository-owner.ts";
+import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
 import type { HeldMeta } from "./held.types.ts";
 import { unconfirmedAs, withFiled } from "./ledger.ts";
-import type { Bound, BoundGroup, MovedFiling, MovedPass, CoveredFiling, Sent } from "./moved.types.ts";
-import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
-import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
+import type { Bound, BoundGroup, CoveredFiling, MovedFiling, MovedPass, Sent } from "./moved.types.ts";
 
 /**
  * Settle the detector item `item` that is about a moved repository: held when an earlier send of it got no answer, else sent to the owning board or held. Nothing is done for an item whose repository did not move.
@@ -83,7 +83,7 @@ function holdNoOwner(pass: MovedPass, member: Bound, refusal: string | null): vo
  */
 async function sendToOwner(pass: MovedPass, members: BoundGroup, sent: Sent): Promise<void> {
   const { title, description, who, foundBy } = sent;
-  const filing = { title, description, who, priority: "none" as const, unlessCovered: true as const, ...(foundBy === undefined ? {} : { foundBy }) };
+  const filing = { title, description, who, priority: "none" as const, unlessCovered: true as const, ...(foundBy !== undefined && { foundBy }) };
   const answer = await fileOnOwningBoard(pass.owning, members[0].moved.movedTo, filing);
   for (const member of members) settleAnswered(pass, member, answer);
 }
@@ -164,4 +164,4 @@ const ownedWords = (target: Elsewhere, board: string): string => (hasMoved(targe
  * @param finding what is filed, and the run whose worker found it, if any
  */
 export const movedMeta = (finding: Pick<MovedFiling, "title" | "runKey" | "severity">): HeldMeta =>
-  ({ title: finding.title, runKey: finding.runKey, why: "moved", escalation: null, ...(finding.severity === undefined ? {} : { severity: finding.severity }) });
+  ({ title: finding.title, runKey: finding.runKey, why: "moved", escalation: null, ...(finding.severity !== undefined && { severity: finding.severity }) });

@@ -1,10 +1,10 @@
+import { runCli } from "./prune-worktrees-e2e-fixture.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-
-import { runCli } from "./prune-worktrees-e2e-fixture.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prune-outside-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

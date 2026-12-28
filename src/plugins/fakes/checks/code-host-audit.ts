@@ -1,9 +1,8 @@
 // @ts-check
 import type { ClosingReference, ListedIssue, ListedIssueField, ListedPull, ListedPullField } from "../../contracts/code-host-rows-audit.types.ts";
-
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
-import type { HeldFields, AskedOperation, ClosingReferencesAnswer, FakeAudit, Operations, Listings, Facts, Heartbeat } from "./code-host-audit.types.ts";
+import type { AskedOperation, ClosingReferencesAnswer, Facts, FakeAudit, Heartbeat,HeldFields, Listings, Operations } from "./code-host-audit.types.ts";
 
 export const emptyAudit = (): FakeAudit => ({ reportedOpen: new Map(), reopenedAt: new Map(), milestones: new Map(), blockedByAdded: new Map(), variables: new Map() });
 
@@ -250,7 +249,7 @@ function closingIssueReferencesOf(world: FakeRowsWorld): Listings["closingIssueR
 function listedIssue(world: FakeRowsWorld, row: FakeRow, fields: readonly ListedIssueField[]): ListedIssue {
   const blockers = row.blockedBy.map((number) => ({ number, state: world.rows.get(number)?.state ?? "OPEN" }));
   const all = { number: row.number, title: row.title, body: row.body, labels: [...row.labels], state: row.state, closedAt: row.closedAt, stateReason: world.misc.stateReasons.get(row.number) ?? null,
-    ...(row.blockedByUnread === true ? {} : { blockedBy: { totalCount: blockers.length, nodes: blockers } }) };
+    ...(row.blockedByUnread !== true && { blockedBy: { totalCount: blockers.length, nodes: blockers } }) };
   return carriedOf<ListedIssue>(all, fields);
 }
 

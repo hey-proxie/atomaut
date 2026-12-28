@@ -11,10 +11,11 @@ import { execFile } from "node:child_process";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { launcherText } from "../shell-command/launcher.ts";
-import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { byText } from "../../lib/text/by-text.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
+import { launcherText } from "../shell-command/launcher.ts";
 import type { Put, Ran, Units } from "./update-cut-short-fixture.types.ts";
 
 const PROGRAM = fileURLToPath(new URL("../update-units.ts", import.meta.url));

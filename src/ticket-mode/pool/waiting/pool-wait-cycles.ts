@@ -1,18 +1,19 @@
 // @ts-check
-import { boardGuard } from "../../missing-tickets/board.ts";
-import { GONE, postOnTicket } from "../../missing-tickets/post.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { attempt, attemptAsync } from "../../../lib/attempt.ts";
 import { cycleSentence, waitCycles } from "../../board-view/wait-cycles.ts";
-import type { WaitEdge, WaitCycle } from "../../board-view/wait-cycles.types.ts";
+import type { WaitCycle,WaitEdge } from "../../board-view/wait-cycles.types.ts";
 import { waitersOn } from "../../board-view/waits-on.ts";
-import { log, messageOf } from "../pool-state.ts";
+import { boardGuard } from "../../missing-tickets/board.ts";
+import { GONE, postOnTicket } from "../../missing-tickets/post.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
 import { POLL_EVERY_MS } from "../../wait-on/wait-watch.ts";
 import type { PoolContext } from "../pool-context.types.ts";
+import { log, messageOf } from "../pool-state.ts";
 import { askPlanner, canAskPlanner } from "../standoff/pool-cycle.ts";
-import { attempt, attemptAsync } from "../../../lib/attempt.ts";
-import type { Told, Notice, Ledger, Outcome, Pass, Left, ReleaseGiven, PassParts, DueCycle, RefusedNotice, NoticeParts, LeftParts } from "./pool-wait-cycles.types.ts";
+import type { DueCycle, Ledger, Left, LeftParts,Notice, NoticeParts, Outcome, Pass, PassParts, RefusedNotice, ReleaseGiven, Told } from "./pool-wait-cycles.types.ts";
 
 /** The record's file in the state folder. */
 const LEDGER_FILE = "wait-cycles.json";

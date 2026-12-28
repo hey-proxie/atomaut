@@ -1,14 +1,15 @@
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
-import { createServer, type AddressInfo, type Server } from "node:net";
+import { type AddressInfo, createServer, type Server } from "node:net";
 import { fileURLToPath } from "node:url";
+
 import { UI_ROOT, waitUntilAnswering } from "../site.ts";
 import { limitOf, runLimitReporters } from "./run-limit.ts";
 import { RunProgress, spanOf } from "./run-progress.ts";
 
 const RSTEST = `${UI_ROOT}node_modules/@rstest/core/bin/rstest.js`;
-const FIXTURE_CONFIG = fileURLToPath(new URL("./fixture/rstest.config.ts", import.meta.url));
-const FIXTURE_LIMIT_MS = 5_000;
+const FIXTURE_CONFIG = fileURLToPath(new URL("fixture/rstest.config.ts", import.meta.url));
+const FIXTURE_LIMIT_MS = 5000;
 /** The fixture's own limit, and time for rstest to start and end. Under this file's 30 seconds a test, so a run the reporter does not stop fails on its status. */
 const FIXTURE_GIVE_UP_MS = 25_000;
 
@@ -89,8 +90,8 @@ describe("when the limit applies", () => {
     expect(limitOf({ CI: "true" })).toBe(600_000);
     expect(limitOf({})).toBeNull();
     expect(limitOf({ CI: "false" })).toBeNull();
-    expect(limitOf({ UI_TEST_LIMIT_MS: "5000" })).toBe(5_000);
-    expect(limitOf({ CI: "true", UI_TEST_LIMIT_MS: "5000" })).toBe(5_000);
+    expect(limitOf({ UI_TEST_LIMIT_MS: "5000" })).toBe(5000);
+    expect(limitOf({ CI: "true", UI_TEST_LIMIT_MS: "5000" })).toBe(5000);
     expect(() => limitOf({ UI_TEST_LIMIT_MS: "5s" })).toThrow(/UI_TEST_LIMIT_MS is "5s"/);
   });
 
@@ -117,7 +118,7 @@ describe("the wait for astro preview", () => {
   it("ends at its deadline, quoting the server's stderr, when the server takes the connection and never answers", async () => {
     const origin = `http://127.0.0.1:${(silent.address() as AddressInfo).port}`;
     const started = Date.now();
-    await expect(waitUntilAnswering(origin, () => "still starting", 1_000)).rejects.toThrow(/did not answer at \S+ within 1 seconds: still starting/);
-    expect(Date.now() - started).toBeLessThan(5_000);
+    await expect(waitUntilAnswering(origin, () => "still starting", 1000)).rejects.toThrow(/did not answer at \S+ within 1 seconds: still starting/);
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 });

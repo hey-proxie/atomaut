@@ -1,15 +1,16 @@
 /**
  * The same reading on real clones, so the whole path from a declared clone to a lead time is run once; the decisions are in `dora-ancestry-from-the-clone.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { buildHistory } from "../dora/clone-history-fixture.ts";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { readRepository } from "./dora.ts";
-import type { UntypedFixture } from "./index.types.ts";
 import type { ReadAncestryInput } from "./dora-ancestry-from-the-clone.e2e.types.ts";
+import type { UntypedFixture } from "./index.types.ts";
 
 const MIN_RELEASES = 150;
 const RELEASES = 160;

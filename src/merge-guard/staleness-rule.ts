@@ -1,6 +1,6 @@
 // @ts-check
-import type { CompletedRun } from "./staleness-rule.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { CompletedRun } from "./staleness-rule.types.ts";
 /**
  * It compares against the commit date of `main`'s tip, not a run of `main`, because what matters is whether this head was tested alongside the code it is about to join. A run can finish after that tip was committed while the branch still does not contain it, so this clock check is kept apart from `ancestry-rule.ts`.
  *

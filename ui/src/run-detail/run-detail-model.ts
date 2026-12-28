@@ -4,22 +4,22 @@
  * EVERY WORD ABOUT A RUN IS board-view's. The status, the verbs, the reason, the prompt, the wait, the working note and the completed line come from `src/ticket-mode/board-view/*.ts`, as `ui.html` and the Runs page use them; this
  * file only arranges what they return. The twelve boards are one template switched by `state`, so `boardOf` picks the state a run is drawn as, and the sections read the run.
  */
-import { reviewLinesOf, safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import { promptNote, reasonOf } from "../../../src/ticket-mode/board-view/run-reason.ts";
+import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
 import { publishTerminalLink, repositoryLabel, shownStatus, terminalLink, waitNote, workingNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { promptNote, reasonOf } from "../../../src/ticket-mode/board-view/run-reason.ts";
+import { diffLines, learnsFrom, ticketChangeOf } from "../../../src/ticket-mode/board-view/ticket-change.ts";
+import { clockOf, versionLine } from "../../../src/ticket-mode/board-view/update-banner.ts";
 import { openPulls, pullsOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
-import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
 import { cycleNote } from "../../../src/ticket-mode/board-view/wait-cycles.ts";
-import { clockOf, versionLine } from "../../../src/ticket-mode/board-view/update-banner.ts";
-import { diffLines, learnsFrom, ticketChangeOf } from "../../../src/ticket-mode/board-view/ticket-change.ts";
-import type { PlannedStep, QueueEntryView, RunEvent, QueueView, RunAction, RunDetailEntry } from "../api/types.ts";
+import { reviewLinesOf, safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
+import type { PlannedStep, QueueEntryView, QueueView, RunAction, RunDetailEntry,RunEvent } from "../api/types.ts";
+import type { NoteContext, RunEntry } from "../runs/index.types.ts";
 import { PUBLISH_MERGE_NOTE, PUBLISHED_MERGE_NOTE, PUBLISHING_MERGE_NOTE } from "../runs/publish-model.ts";
 import { actionsOf } from "../runs/run-actions.ts";
-import { labelOf, noteLines, since, timingOf, tokensOf } from "../runs/runs-model.ts";
-import type { Callout, ButtonTone, Disclosures, HeaderAction, MergeMachine, MergeRow, Progress, Proposal, Properties, PullRow, PullStateRow, ReadyPull, RunBoard, RunLogHolder, RunTimes, StepMark, StepRow, TerminalTarget, TicketChange } from "./run-detail-model.types.ts";
 import type { RowAction } from "../runs/run-actions.types.ts";
-import type { NoteContext, RunEntry } from "../runs/index.types.ts";
+import { labelOf, noteLines, since, timingOf, tokensOf } from "../runs/runs-model.ts";
+import type { ButtonTone, Callout, Disclosures, HeaderAction, MergeMachine, MergeRow, Progress, Properties, Proposal, PullRow, PullStateRow, ReadyPull, RunBoard, RunLogHolder, RunTimes, StepMark, StepRow, TerminalTarget, TicketChange } from "./run-detail-model.types.ts";
 export { checkRowsOf } from "./after-merge-check-rows.ts";
 
 
@@ -140,12 +140,18 @@ function bodyOf(entry: RunEntry, queue: QueueView, board: RunBoard): string | nu
   const { line } = reasonOf(entry);
   if (board === "queued" || board === "blocked") return waitNote(entry, queue.entries) ?? line;
   switch (board) {
-    case "running": return workingNote(entry)?.text ?? line;
-    case "needs": return promptNote(entry) ?? line;
-    case "ready": return line ?? reviewText(entry, queue);
-    case "publishing": return publishingBody(entry);
-    case "published": return publishedBody(entry);
-    default: return line;
+    case "running": { return workingNote(entry)?.text ?? line;
+    }
+    case "needs": { return promptNote(entry) ?? line;
+    }
+    case "ready": { return line ?? reviewText(entry, queue);
+    }
+    case "publishing": { return publishingBody(entry);
+    }
+    case "published": { return publishedBody(entry);
+    }
+    default: { return line;
+    }
   }
 }
 
@@ -168,10 +174,14 @@ function publishedBody(entry: RunEntry): string {
 export function mergeRowOf(entry: RunEntry, queue: QueueView, machine: MergeMachine): MergeRow | null {
   const open = readyPullOf(entry);
   switch (boardOf(entry, queue)) {
-    case "ready": return { terminalHref: null, open, messageHref: null, note: machine.publishes ? PUBLISH_MERGE_NOTE : MERGE_NOTE };
-    case "publishing": return { terminalHref: publishTerminalHref(entry, queue, machine), open, messageHref: null, note: PUBLISHING_MERGE_NOTE };
-    case "published": return { terminalHref: null, open, messageHref: safeHref(entry.published?.link ?? "") || null, note: PUBLISHED_MERGE_NOTE };
-    default: return null;
+    case "ready": { return { terminalHref: null, open, messageHref: null, note: machine.publishes ? PUBLISH_MERGE_NOTE : MERGE_NOTE };
+    }
+    case "publishing": { return { terminalHref: publishTerminalHref(entry, queue, machine), open, messageHref: null, note: PUBLISHING_MERGE_NOTE };
+    }
+    case "published": { return { terminalHref: null, open, messageHref: safeHref(entry.published?.link ?? "") || null, note: PUBLISHED_MERGE_NOTE };
+    }
+    default: { return null;
+    }
   }
 }
 
@@ -259,7 +269,7 @@ export function terminalHrefOf(entry: RunEntry, actions: readonly HeaderAction[]
  * @param full the run's own read, or null when there is none
  */
 export const detailOf = (entry: RunEntry, full: QueueEntryView | null): RunDetailEntry =>
-  full === null ? entry : { ...entry, ...(full.entry.plannedSteps === undefined ? {} : { plannedSteps: full.entry.plannedSteps }), ...(full.entry.currentStep === undefined ? {} : { currentStep: full.entry.currentStep }) };
+  full === null ? entry : { ...entry, ...(full.entry.plannedSteps !== undefined && { plannedSteps: full.entry.plannedSteps }), ...(full.entry.currentStep !== undefined && { currentStep: full.entry.currentStep }) };
 
 /**
  * The run's log: the one its own read sent, else, from an instance that does not answer that read (one from before A11-270), the one its queue still carries. Empty until either has come, and then the

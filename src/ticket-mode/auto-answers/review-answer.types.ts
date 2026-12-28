@@ -1,4 +1,4 @@
-import type { Source, Decided } from "../decisions/auto-answer.types.ts";
+import type { Decided,Source } from "../decisions/auto-answer.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";

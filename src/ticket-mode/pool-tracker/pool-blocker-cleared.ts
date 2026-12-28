@@ -1,18 +1,18 @@
 // @ts-check
+import { attemptAsync } from "../../lib/attempt.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
 import { isReleasable, namedBlockers } from "../board-view/blocker-cleared.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { replace, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logEvent, hasLogEvent } from "../queue/run-log.ts";
-import { ticketPullsOf } from "../pull-reading/opened-pulls.ts";
-import { mergedPullUrls } from "../queue/queue-declarations.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { close } from "../pool-settle/pool-settle.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
-import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
+import { ticketPullsOf } from "../pull-reading/opened-pulls.ts";
+import { mergedPullUrls } from "../queue/queue-declarations.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { replace, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { hasLogEvent,logEvent } from "../queue/run-log.ts";
 import type { NamingRead, ReviewPull } from "./pool-blocker-cleared.types.ts";
 
 /**

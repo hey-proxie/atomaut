@@ -1,14 +1,14 @@
 /**
  * The fixtures of the pr:open ticket-mode tests: the ticket's constants, the run a test starts from, the `git` of its tree, and the `main` run a test drives with its seams.
  */
-import { acceptanceFileForBranch } from "../../specs/acceptance-file.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { main } from "../../pulls/pr-open.ts";
-import type { TicketContext } from "./pr-open-ticket.types.ts";
-import type { GitSync } from "./index.types.ts";
-import type { GitForOptions } from "./pr-open-ticket-fixture.types.ts";
 import type { MainSeams } from "../../pulls/pr-open.types.ts";
+import { acceptanceFileForBranch } from "../../specs/acceptance-file.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import type { GitSync } from "./index.types.ts";
+import type { TicketContext } from "./pr-open-ticket.types.ts";
+import type { GitForOptions } from "./pr-open-ticket-fixture.types.ts";
 
 export const KEY = "A11-74";
 export const BRANCH = "admin/a11-74-propen-works-in-ticket-mode-it-reads-the-ticket-through-the";

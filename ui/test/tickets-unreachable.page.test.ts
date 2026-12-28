@@ -1,15 +1,17 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { Page } from "playwright-core";
+
 import { captureName } from "../../src/ticket-mode/ui-server/capture.ts";
 import { HERE, PERSONAL, ticketsBoardStand } from "./fixtures.ts";
 import type { InstanceAnswers, Stand } from "./fixtures.types.ts";
+import type { PageInContext } from "./index.types.ts";
 import { serveInstance } from "./instance-routes.ts";
 import { withWriter } from "./new-ticket/new-ticket-stand.ts";
 import { overflowProblem, SCREENS, SCREENSHOT_DIR } from "./screenshots.ts";
 import { launchBrowser, startSite } from "./site.ts";
 import type { SharedSite } from "./site.types.ts";
-import type { PageInContext } from "./index.types.ts";
 import type { DroppingStand } from "./tickets-unreachable.page.types.ts";
 
 const shared = {} as SharedSite;

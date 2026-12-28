@@ -6,10 +6,10 @@
  * value is a GraphQL variable. The calls are `linear.ts`'s own, passed in as `LinearCalls`.
  */
 import type { ResolvedRunTicket, RunFiling, RunTicket } from "../../src/plugins/contracts/tracker.ts";
-import { LINEAR_PRIORITIES, createIssueUnder, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
-import type { Filed, IssueLabelsLookup, IssueRead, LinearCalls, ParentIssue, Placement, Team } from "./tracker-writes.types.ts";
-import type { FiledReader, ProjectsLookup } from "./run-filing.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
+import type { FiledReader, ProjectsLookup } from "./run-filing.types.ts";
+import { createIssueUnder, LINEAR_PRIORITIES, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
+import type { Filed, IssueLabelsLookup, IssueRead, LinearCalls, ParentIssue, Placement, Team } from "./tracker-writes.types.ts";
 
 /**
  * Linear's {@link RunFiling}.
@@ -31,7 +31,7 @@ async function resolveIn(calls: LinearCalls, ticket: RunTicket, pick: PickScope)
   const { team, parentId } = await placeOf(calls, ticket, pick);
   const projectId = ticket.project === null ? null : await projectIdOf(calls, ticket.project);
   const labelIds = await Promise.all(ticket.labels.map((name) => labelIdOf(calls, name, team)));
-  const placed = { ...(projectId === null ? {} : { projectId }), ...(labelIds.length === 0 ? {} : { labelIds }), ...(parentId === null ? {} : { parentId }) };
+  const placed = { ...(projectId !== null && { projectId }), ...(labelIds.length > 0 && { labelIds }), ...(parentId !== null && { parentId }) };
   return { team: team.key, input: { title: ticket.title, description: ticket.description, priority: LINEAR_PRIORITIES[ticket.priority], teamId: team.id, ...placed } };
 }
 
@@ -49,7 +49,7 @@ async function createIn(calls: LinearCalls, { input }: ResolvedRunTicket, { id, 
     const { issue } = await calls.query<IssueRead<Filed>>("query($id: String!) { issue(id: $id) { identifier url } }", { id });
     return issue;
   };
-  const issue = (await filedUnder(read)) ?? await createIssueUnder<Filed>(calls, { id, fields: "identifier url", input: { ...input, ...(parentId === null ? {} : { parentId }) } });
+  const issue = (await filedUnder(read)) ?? await createIssueUnder<Filed>(calls, { id, fields: "identifier url", input: { ...input, ...(parentId !== null && { parentId }) } });
   if (issue === null) throw new Error(`Linear did not file the ticket "${String(input.title)}"`);
   return { key: issue.identifier, url: issue.url };
 }

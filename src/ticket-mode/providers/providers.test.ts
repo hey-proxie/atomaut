@@ -1,12 +1,13 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ALIASES_REFUSED_FROM, isActive, providersOfText, resolveProviders } from "./providers.ts";
-import { PROVIDER_BLOCKS, CONCERN_OF_BLOCK } from "../../plugins/concerns.ts";
+
+import { CONCERN_OF_BLOCK,PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
 import { settingsOfBlock } from "../../plugins/loader.ts";
+import type { Catalog } from "../../plugins/manifest.types.ts";
 import { blockSettings, buildCatalog, defaultCatalog, pluginsOfConcern } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
-import type { Catalog } from "../../plugins/manifest.types.ts";
-import assert from "node:assert/strict";
+import { ALIASES_REFUSED_FROM, isActive, providersOfText, resolveProviders } from "./providers.ts";
 
 const clones = { netbox: "/r/netbox" };
 const LINEAR = "^mcp__linear__(get|list)_";
@@ -211,7 +212,7 @@ test("A11-158: the only tracker and the only code host cannot be disabled: refus
   assert.equal(codeHost.field, "tickets.providers.codeHost.enabled");
   assert.match(codeHost.message, /github is the only code host, and exactly one code host must be enabled/);
   for (const [block, provider] of [["publish", "slack"], ["reviewer", "atomic"], ["exposure", "tailscale"]] as const) {
-    const accepted = resolveProviders({ tickets: { providers: { [block]: { provider, enabled: false, ...(block === "publish" ? { run: RUN } : {}) } } } });
+    const accepted = resolveProviders({ tickets: { providers: { [block]: { provider, enabled: false, ...((block === "publish") && { run: RUN }) } } } });
     assert.equal(accepted.blocks[block].enabled, false, `${block} may be disabled`);
   }
 });

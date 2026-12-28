@@ -1,14 +1,15 @@
 // @ts-check
 /** module: what the board records of a run at work: the files its worktree has changed (HEY-376) and the branch it has pushed (A11-374). The git is a stand-in in both, so no program is started. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { parsePaths } from "../plan-claims/overlap.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

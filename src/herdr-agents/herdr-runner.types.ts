@@ -1,4 +1,3 @@
-
 /** What a failed herdr probe leaves on its error: its stderr, exit status and code, each when it is set. */
 export type FailedProbe = { stderr?: unknown; status?: unknown; code?: unknown };
 

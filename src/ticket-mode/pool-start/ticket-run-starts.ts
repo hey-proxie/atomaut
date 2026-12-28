@@ -1,44 +1,45 @@
 /**
  * Starting a queued ticket run, a batch of them, and a talk session on a finished run: the tracker steps, the round the run starts as, its workspace and its settling.
  */
+import { existsSync, rmSync, statSync } from "node:fs";
+import { hostname } from "node:os";
+import { join } from "node:path";
+
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { hasPlan } from "../board-view/view-types-and-filters.ts";
+import { lostLine } from "../outside-calls/outage-lines.ts";
+import { closeWorkspaceLater } from "../pool/pool-close.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { isPlanning, log, messageOf, phaseOf, runChoice, runPlace, update, updateEach } from "../pool/pool-state.ts";
+import { toolPinOf } from "../pool-prepare/pool-pin.ts";
+import { current, prepare, prepareBatch, talkSession, writeRunFiles } from "../pool-prepare/pool-prepare.ts";
+import { endCrashed } from "../pool-resume/pool-crash-retry.ts";
+import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
+import { withoutSettled } from "../pool-settle/pool-settled-drop.ts";
+import { plannedStepsOf } from "../pool-ticket-text/pool-plan-steps.ts";
+import { replanStale } from "../pool-ticket-text/pool-ticket-text.ts";
+import { writeUnderWay } from "../pull-merges/outcome-file.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { leaveBatch } from "../queue/queue-entries-and-outcomes.ts";
-import { finish, markRunning, markStarting, planDone } from "../queue/queue-transitions.ts";
 import { recordToolPin } from "../queue/queue-pins.ts";
 import { recordPlannedSteps } from "../queue/queue-run-detail.ts";
-import { talk, talkFailed } from "../queue/talk.ts";
-import { shortReason } from "../queue/run-log.ts";
-import { hostname } from "node:os";
-import { existsSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { isPlanning, log, messageOf, phaseOf, runChoice, runPlace, update, updateEach } from "../pool/pool-state.ts";
-import { current, prepare, prepareBatch, talkSession, writeRunFiles } from "../pool-prepare/pool-prepare.ts";
-import { noteRunStarted } from "./pool-figures.ts";
-import { plannedStepsOf } from "../pool-ticket-text/pool-plan-steps.ts";
-import { withoutSettled } from "../pool-settle/pool-settled-drop.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { endCrashed } from "../pool-resume/pool-crash-retry.ts";
-import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { firstPrompt, OUTCOME_FILE, reviewPrompt, STALE_OUTCOME_FILE, STOP_COUNT_FILE, talkPrompt, workerFlags } from "../worker-files/worker-files.ts";
-import { toolPinOf } from "../pool-prepare/pool-pin.ts";
-import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
-import { replanStale } from "../pool-ticket-text/pool-ticket-text.ts";
-import { hasPlan } from "../board-view/view-types-and-filters.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { writeUnderWay } from "../pull-merges/outcome-file.ts";
-import { isShutToStarts, unlessRebootHeld } from "./start-holds.ts";
-import { settleStart } from "./start-dialogs.ts";
-import { startAgent } from "./agent-pane-start.ts";
-import { heldMergeOnce, mergeBeforeRound, NO_MERGE, withConflict } from "./stacked-round-merge.ts";
-import { claimTicket, takeTicket } from "./tracker-start-writes.ts";
 import type { RunWorker } from "../queue/queue-run-detail.types.ts";
+import { finish, markRunning, markStarting, planDone } from "../queue/queue-transitions.ts";
+import { shortReason } from "../queue/run-log.ts";
+import { talk, talkFailed } from "../queue/talk.ts";
 import { runEnvironmentOf } from "../run-environment/run-environment.ts";
 import { withRunTemporaryMade } from "../run-environment/run-isolation.ts";
-import { lostLine } from "../outside-calls/outage-lines.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { firstPrompt, OUTCOME_FILE, reviewPrompt, STALE_OUTCOME_FILE, STOP_COUNT_FILE, talkPrompt, workerFlags } from "../worker-files/worker-files.ts";
+import { startAgent } from "./agent-pane-start.ts";
 import type { OpenedPane } from "./index.types.ts";
+import { noteRunStarted } from "./pool-figures.ts";
+import { heldMergeOnce, mergeBeforeRound, NO_MERGE, withConflict } from "./stacked-round-merge.ts";
+import { settleStart } from "./start-dialogs.ts";
+import { isShutToStarts, unlessRebootHeld } from "./start-holds.ts";
 import type { MissingRunFiles, OpenRun, PoolClock, RoundToStart, RunStartOptions, TalkBatchStart, TalkPlace } from "./ticket-run-starts.types.ts";
+import { claimTicket, takeTicket } from "./tracker-start-writes.ts";
 
 /**
  * Where a run starts (A11-219): this instance's name and this machine's host name. Over an SSH connection the page reads the remote instance's own queue, so the instance there is the remote's.

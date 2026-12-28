@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+
 import { PERSONAL } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
 import { a11ign, answerOf, BOARD_HOST, failing, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
@@ -47,7 +48,7 @@ describe("the plugins read while the instance restarts (A11-211)", () => {
     await screen.findByText("Reconnecting…");
     expect(fetchWith.paths.filter((path) => path.endsWith("/api/plugins"))).toHaveLength(1);
     plugins.fails = undefined;
-    await screen.findByRole("region", { name: "Tracker" }, { timeout: 4_000 });
+    await screen.findByRole("region", { name: "Tracker" }, { timeout: 4000 });
     expect(screen.queryByText("Reconnecting…")).toBeNull();
     expect(fetchWith.paths.filter((path) => path.endsWith("/api/plugins"))).toHaveLength(2);
   });
@@ -56,7 +57,7 @@ describe("the plugins read while the instance restarts (A11-211)", () => {
     const plugins = pluginsOf({ fails: { status: 500, error: "the doctor checks fell over" } });
     const { fetchWith } = await pageOn({ plugins, ready: false });
     await screen.findByText("the doctor checks fell over");
-    await new Promise((done) => setTimeout(done, 2_600));
+    await new Promise((done) => setTimeout(done, 2600));
     expect(fetchWith.paths.filter((path) => path.endsWith("/api/plugins"))).toHaveLength(1);
   });
 });

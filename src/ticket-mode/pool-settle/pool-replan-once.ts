@@ -9,21 +9,22 @@
  */
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
+
 import { PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
 import { isFallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
-import { movedRecordsOf } from "../queue/queue-ticket-text.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { isAnsweredByPerson, doesBoardOwnRun, closeReplaced, isReplaceable } from "../pool-resume/pool-fresh-agent.ts";
-import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
-import { recordReplacedRound } from "./pool-settle.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
-import { find, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
+import { closeReplaced, doesBoardOwnRun, isAnsweredByPerson, isReplaceable } from "../pool-resume/pool-fresh-agent.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { find, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
+import { movedRecordsOf } from "../queue/queue-ticket-text.ts";
 import { unpark } from "../queue/queue-transitions.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
+import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import type { FreshPlanner, PlanCopy } from "./pool-replan-once.types.ts";
+import { recordReplacedRound } from "./pool-settle.ts";
 
 /**
  * Queue a fresh planning run of the single-ticket planning run `entry` in its place, once per ticket (A11-492): the plan it left is copied for the new planner, its agent's round is recorded and its workspace closed, and the

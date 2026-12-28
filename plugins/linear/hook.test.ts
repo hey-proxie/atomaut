@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { main, toolVerdict, writerGrants } from "../../src/ticket-mode/hook.ts";
 import { CREATED_FILE } from "../../src/ticket-mode/run-filing/writer.ts";

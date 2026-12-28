@@ -2,15 +2,16 @@
  * One path's turn in a run: classify it, then (under `--apply`) remove it, and put what became of it in the run's report.
  */
 import { basename } from "node:path";
+
 import { isSetAsideByBoard, openOwnDirectory } from "../lib/state-files/set-aside.ts";
+import type { BeforeListing } from "../lib/state-files/set-aside.types.ts";
 import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 import { DOOMED_PREFIX } from "./family-names.ts";
-import { claimOnTrees, isRemovedByWalk, removeRecorded } from "./tree-removal.ts";
-import { classifyEntry } from "./verdicts.ts";
-import type { Verdict, Pause, PruneDependencies, PruneReport } from "./index.types.ts";
-import type { BeforeListing } from "../lib/state-files/set-aside.types.ts";
+import type { Pause, PruneDependencies, PruneReport,Verdict } from "./index.types.ts";
 import type { SweepGiven } from "./sweep-one.types.ts";
+import { claimOnTrees, isRemovedByWalk, removeRecorded } from "./tree-removal.ts";
 import type { RemovalOutcome } from "./tree-removal.types.ts";
+import { classifyEntry } from "./verdicts.ts";
 
 /**
  * A synchronous sleep: the whole tool is synchronous, and the pause is the point of the run's shape.

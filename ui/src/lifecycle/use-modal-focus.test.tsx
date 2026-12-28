@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
+
 import { useModalFocus } from "./use-modal-focus.ts";
 import type { AskerProps, AskPhase, TestDialogProps } from "./use-modal-focus.types.ts";
 

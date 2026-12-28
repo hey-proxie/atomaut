@@ -1,6 +1,7 @@
 /** A process and everything under it: what it takes, and how it is killed. Read from `/proc`, and from `ps` where there is none. */
 import { execFile } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
+
 import { attemptAsync } from "../lib/attempt.ts";
 import type { HostProcess } from "./index.types.ts";
 

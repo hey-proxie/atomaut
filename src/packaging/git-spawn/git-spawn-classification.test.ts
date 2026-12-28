@@ -71,10 +71,12 @@
  * were invisible to a working guard -- the same failure mode, a reader examining less than it believes,
  * one level along).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
-import { CHILD_PROCESS_IMPORT, COMMAND_IS_NOT_GIT, COMMAND_SUPPLIED_BY_OPERATOR, GIT_IS_DATA_NOT_A_SPAWN, GIT_IS_INJECTED_SEAM, SPAWNS_GIT_THROUGH_EXPRESSION, spawnCommands, spawnsGit, trackedSourceFiles, unscrubbedCommands, usesCanonicalHelper } from "./spawn-census.ts";
+
+import { CHILD_PROCESS_IMPORT, COMMAND_IS_NOT_GIT, COMMAND_SUPPLIED_BY_OPERATOR, GIT_IS_DATA_NOT_A_SPAWN, GIT_IS_INJECTED_SEAM, spawnCommands, SPAWNS_GIT_THROUGH_EXPRESSION, spawnsGit, trackedSourceFiles, unscrubbedCommands, usesCanonicalHelper } from "./spawn-census.ts";
 
 test("the discovery finds a non-trivial population -- vacuity guard for the walk itself", () => {
   const files = trackedSourceFiles();

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { commandModules } from "./command-modules.ts";
 
 test("HEY-428: a module its thin script imports with `await import` is still that command's module", () => {

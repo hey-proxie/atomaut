@@ -3,9 +3,6 @@ import { attempt, messageOf } from "../../../lib/attempt.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { isRowsByLabelRead } from "../../../ticket-port/rows-by-label.ts";
 import type { GhRunInRepository, LineSink } from "../../index.types.ts";
-import { GH_READ_TIMEOUT_MS } from "./gh-spawn.ts";
-import { defaultRun } from "./gh-runs.ts";
-import { OPEN_ROWS_LIMIT } from "./open-rows-reads.ts";
 import type {
   AskTogetherInput,
   BatchAnswer,
@@ -20,6 +17,9 @@ import type {
   TopLevelWords,
   WholeOpenList,
 } from "./first-wave-batch.types.ts";
+import { defaultRun } from "./gh-runs.ts";
+import { GH_READ_TIMEOUT_MS } from "./gh-spawn.ts";
+import { OPEN_ROWS_LIMIT } from "./open-rows-reads.ts";
 
 /** The most `gh` calls one batch has in flight: the other repositories number single digits, and GitHub answers a burst with a secondary limit. */
 export const BATCH_MAX_CALLS = 16;
@@ -29,7 +29,7 @@ const BATCH_MAX_BUFFER = 256 * 1024 * 1024;
 const callKey = (commandArguments: string[], repository: string | undefined = "") => JSON.stringify([repository, commandArguments]);
 
 /** How long past a call's own bound the batch's outer wait is held, so the worker reports a call it cut before `execFileSync` kills the worker itself. */
-export const BATCH_OUTER_GRACE_MS = 5_000;
+export const BATCH_OUTER_GRACE_MS = 5000;
 
 const openRowsListOf = (commandArguments: string[]): OpenRowsList | null => wholeOpenListOf(commandArguments) ?? labelledOpenListOf(commandArguments);
 
@@ -167,7 +167,7 @@ function answeredFrom(waiting: Map<string, BatchAnswer>, run: GhRunInRepository)
 
 function refusedCall(commandArguments: string[], answer: FailedBatchAnswer): Error {
   return Object.assign(new Error(`Command failed: gh ${commandArguments.join(" ")}\n${answer.stderr}`),
-    { status: answer.status, stdout: answer.stdout, stderr: answer.stderr, ...(answer.code === undefined ? {} : { code: answer.code }) });
+    { status: answer.status, stdout: answer.stdout, stderr: answer.stderr, ...(answer.code !== undefined && { code: answer.code }) });
 }
 
 /**

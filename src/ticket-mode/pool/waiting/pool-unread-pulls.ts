@@ -11,9 +11,9 @@ import { boardSignalsPath, setSignals } from "../../board-signals/store.ts";
 import type { BoardSignal } from "../../board-signals/store.types.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf } from "../pool-state.ts";
-import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { TrackedUnreadPulls, UnreadWatch } from "./pool-unread-pulls.types.ts";
 
 /** How many watches in a row a pull request may be unread before it is a signal: about 21 minutes at the 3-minute watch, in line with `needs_attention`'s 20 minutes for a run that is stuck. */

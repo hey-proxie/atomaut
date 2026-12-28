@@ -10,11 +10,12 @@
  *  3. A row-mode host file with no `primary` refuses as before, in the host install step and in `messaging:listen`.
  *  4. `isTicketOnlyHost` is a test of the file's shape alone.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { isTicketOnlyHost } from "../../project/project-config.ts";
-import { scratch, hostFile, withEnvironment } from "./ticket-only-host-commands.test.support.ts";
+import { hostFile, scratch, withEnvironment } from "./ticket-only-host-commands.test.support.ts";
 
 test("isTicketOnlyHost: the host file's shape alone, with no ATOMAUT_TICKET in sight", () => {
   withEnvironment({ ATOMAUT_TICKET: undefined }, () => {

@@ -1,6 +1,7 @@
 import { unicode } from "@clack/prompts";
-import type { Choice, PickQuestion } from "./prompts.types.ts";
+
 import type { KeyAction } from "./list-model.types.ts";
+import type { Choice, PickQuestion } from "./prompts.types.ts";
 
 const HINT = "↑↓ move · space select · enter confirm";
 const FILTER_HINT = `${HINT} · type to filter`;

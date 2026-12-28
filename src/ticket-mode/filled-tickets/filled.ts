@@ -3,8 +3,8 @@
  * Which tickets are filled (HEY-523): those the board queued from what waited, not a person. A filled ticket's starts give way to a person's work (`give-way.ts`). PURE.
  */
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logOf } from "../queue/run-log.ts";
 import { runOf } from "../queue/queue-transitions.ts";
+import { logOf } from "../queue/run-log.ts";
 
 /** The reasons of a board's queueing that bring new work: an `unblocked` ticket is usually part of a chain a person filed. */
 const FILL_REASONS: ReadonlySet<string> = new Set(["idle-fill", "operator"]);

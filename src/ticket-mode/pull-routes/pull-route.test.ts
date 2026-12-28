@@ -2,19 +2,20 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { bodyDigest } from "../pool-reviewers/body-digest.ts";
-import { createFakeCodeHost, queueFailureKey, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { createFakeCodeHost, type FakePull,queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { ANSWER_CHARS } from "../pool/pool-answer.ts";
+import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { keepUnacquired } from "../unacquired-jobs/store.ts";
-import { carryOverText, pullRefOf, pullRoute } from "./pull-route.ts";
 import type { ErrorBody, PullRouteDependencies } from "./index.types.ts";
-import type { QueueRunAnswer } from "./queue-run.types.ts";
-import type { PaperworkHoldField, BoardOptions, CloseCall, OverlappingField, QueueRecordAnswer, RecordedRemovalFile, UncheckedSinceRecord, UrlField, WaitsForRunnerField } from "./pull-route.types.ts";
 import type { ReviewGateField } from "./pull-review-route.types.ts";
+import { carryOverText, pullRefOf, pullRoute } from "./pull-route.ts";
+import type { BoardOptions, CloseCall, OverlappingField, PaperworkHoldField, QueueRecordAnswer, RecordedRemovalFile, UncheckedSinceRecord, UrlField, WaitsForRunnerField } from "./pull-route.types.ts";
+import type { QueueRunAnswer } from "./queue-run.types.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
 const REPOSITORY = "a11ign/lab";
@@ -281,7 +282,7 @@ test("HEY-396 (b): queue=1 says which head the queue run built, which is not the
   const { oid: group, parents } = LATER.removal.beforeCommit;
   const queueRemoval = { at: "2026-12-25T06:31:50Z", reason: "failed_checks", by: null, headMoved: false, groupCommit: group };
   const { host, deps } = board({ pull: { head: LATER.headCommit.oid, record: { queueRemoval } } });
-  host.queues.failures.set(queueFailureKey(URL, group), { runId: 51739234079, runUrl: RUN_URL, jobs: [jobOf("lint", 1)] });
+  host.queues.failures.set(queueFailureKey(URL, group), { runId: 51_739_234_079, runUrl: RUN_URL, jobs: [jobOf("lint", 1)] });
   host.queuedHeads.set(`${URL} ${group}`, parents.nodes[1]!.oid);
   const [, answer] = (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", queue: "1" }) }))!;
   const { head, queueRun } = answer as QueueRecordAnswer;

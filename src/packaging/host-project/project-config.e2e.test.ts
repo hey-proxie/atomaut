@@ -3,10 +3,11 @@
  * into (#3232, `lib/test-runs/pin-ratchet.ts`): each is a surface a later row of #69 moves, so a file this change ADDS to them must be declared with
  * its reason, and a file that stops carrying it passes. It judges the real tree against real git, so it is not a unit test.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { judgePin, type Declaration } from "../../lib/test-runs/pin-ratchet.ts";
+import { test } from "node:test";
+
+import { type Declaration,judgePin } from "../../lib/test-runs/pin-ratchet.ts";
 import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
 import { filesCarryingTheLiteral } from "./project-config.test.support.ts";
 

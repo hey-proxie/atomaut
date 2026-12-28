@@ -1,8 +1,8 @@
-import type { Lane } from "../ownership/lane-ownership.ts";
-import type { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
-import type { Run } from "../arm-pr/code-host-reads.types.ts";
 import type { defaultSleep } from "../arm-pr/arm-merge.ts";
+import type { Run } from "../arm-pr/code-host-reads.types.ts";
 import type { readPr } from "../arm-pr/pr-reads.ts";
+import type { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
+import type { Lane } from "../ownership/lane-ownership.ts";
 
 /** A line the command says, through a seam a test can replace. */
 export type LineSink = (line: string) => void;

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { liveGuardReads } from "./live.ts";
@@ -13,7 +14,7 @@ import type { StalledNotice } from "./watch.types.ts";
 const UNIT = "agent-org-run-HEY_1";
 const SCOPE = `${UNIT}-1.scope`;
 const LOOK_MS = 500;
-const STALL_MS = 3_000;
+const STALL_MS = 3000;
 
 /** A temporary directory with the planted command's output directory and a slice of one scope. */
 function plantedRoot(): string {

@@ -1,14 +1,15 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { closeObserved, filedKeys, observed, observedChecks, parseObserve, isSweepWatched, watchStep, withFiledBaselines } from "./observe.ts";
-import type { ObserveFacts, ObserveSpec } from "./observe.ts";
-import { emptyChecks, EVIDENCE_CHARS } from "./checks.ts";
-import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { WakeRunEvent } from "./observe.test.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import assert from "node:assert/strict";
+import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { emptyChecks, EVIDENCE_CHARS } from "./checks.ts";
+import type { WakeRunEvent } from "./observe.test.types.ts";
+import type { ObserveFacts, ObserveSpec } from "./observe.ts";
+import { closeObserved, filedKeys, isSweepWatched, observed, observedChecks, parseObserve, watchStep, withFiledBaselines } from "./observe.ts";
 
 const LISTED = 10_000;
 const PULL = "https://github.com/a11ign/lab/pull/12";
@@ -19,7 +20,7 @@ const PULL = "https://github.com/a11ign/lab/pull/12";
  * @param filed the dependency sweep's filed keys when the check was listed
  */
 const watching = (spec: ObserveSpec, filed?: readonly string[]): CheckRecord => ({
-  id: "A11-260#1", key: "A11-260", url: null, line: "the check", owner: null, runner: "board", observe: { spec, from: LISTED, ...(filed === undefined ? {} : { filed }) }, listedAt: LISTED, state: "open",
+  id: "A11-260#1", key: "A11-260", url: null, line: "the check", owner: null, runner: "board", observe: { spec, from: LISTED, ...(filed !== undefined && { filed }) }, listedAt: LISTED, state: "open",
 });
 
 /**

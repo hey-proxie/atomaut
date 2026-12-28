@@ -3,11 +3,12 @@
 import { execFile } from "node:child_process";
 import { readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
+
 import { attempt } from "../../lib/attempt.ts";
 import { liveUnitSeams } from "../ticket-process/machine.ts";
-import type { ProcInfo, ProcessSeams } from "./end-left-processes.types.ts";
-import type { ScopeSeams, SliceScope } from "./scope.types.ts";
+import type { ProcessSeams,ProcInfo } from "./end-left-processes.types.ts";
 import type { AskManager, ListingBasis, ProcStat, ReadText, ReadValue } from "./live.types.ts";
+import type { ScopeSeams, SliceScope } from "./scope.types.ts";
 
 /** The longest one `busctl` call is waited for. */
 const BUSCTL_MS = 10_000;

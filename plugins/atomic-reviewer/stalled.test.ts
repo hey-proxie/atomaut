@@ -1,7 +1,8 @@
 /** HEY-260: what the atomic reviewer does with a stalled reviewer: reads its pane, continues it, retires it although herdr calls it working, and starts a replacement on the fallback model. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
@@ -14,7 +15,7 @@ import type { FallbackHow, ModelOrder, PortForOptions, SeatStatus } from "./stal
 const PR = `https://github.com/${REPO}/pull/7`;
 const LABEL = "reviewer-7";
 const REF = { pr: PR, head: "h1" };
-const CAPACITY = readFileSync(new URL("./fixtures/capacity-pane.txt", import.meta.url), "utf8");
+const CAPACITY = readFileSync(new URL("fixtures/capacity-pane.txt", import.meta.url), "utf8");
 
 /** A port with `settings`, `seams` and the `pane` it shows over a herdr that lists the status of `seat` for the reviewer and shows the capacity pane; an `esc` leaves it idle. Every herdr call is kept. */
 function portFor(seat: SeatStatus, { settings = {}, seams = {}, pane = CAPACITY }: PortForOptions = {}) {

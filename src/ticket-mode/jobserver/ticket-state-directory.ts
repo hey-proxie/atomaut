@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
 import type { HostFileRecord } from "./ticket-state-directory.types.ts";
 

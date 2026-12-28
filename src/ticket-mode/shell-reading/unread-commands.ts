@@ -6,9 +6,9 @@
  */
 import { followCommands } from "./git-commands.ts";
 import type { Follower } from "./git-commands.types.ts";
-import type { Held, Judged, Reading, Recorded, Seen } from "./unread-commands.types.ts";
 import { baseName, doesTakeValue, GIT, handedScripts, OPENERS, programAt, runPositions, SHELL } from "./shell-handoffs.ts";
 import type { ShellCommand } from "./shell-script.types.ts";
+import type { Held, Judged, Reading, Recorded, Seen } from "./unread-commands.types.ts";
 
 /** The programs that do not run the text they are given in ordinary use. A program is added only when that holds of it. */
 export const KNOWN_READERS: ReadonlySet<string> = new Set([

@@ -1,6 +1,6 @@
-import type { DeclaredBuildRow, IssueReadArguments, PullClosingArguments, ReferencedRow, RepositoryName, TypenameRead } from "./closing-pull-reads.types.ts";
 import type { BuildRowRead, DeclaredRow, MergedPullClosing, MergedPullRows } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
 import { presentFields } from "../../present-fields.ts";
+import type { DeclaredBuildRow, IssueReadArguments, PullClosingArguments, ReferencedRow, RepositoryName, TypenameRead } from "./closing-pull-reads.types.ts";
 
 const labelNames = (node: ReferencedRow): string[] => (node.labels?.nodes ?? []).map((label) => label.name);
 

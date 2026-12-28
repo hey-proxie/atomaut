@@ -2,8 +2,9 @@
  * The window's verdicts and report: the `window too small` line written to the decision log, the route's outcome line, and the report that reads the log's routes and windows and joins what the trace store measured.
  */
 import { readFileSync } from "node:fs";
-import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+
 import { decisionLogPathFrom, recordOutcome } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import type { TraceEvent } from "../trace/store/event-types.ts";
 import { ID_PREFIX } from "./route-shapes.ts";

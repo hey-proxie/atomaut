@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { Checked } from "../../plugins/health-read.types.ts";
 import { holdLate, lateStateOf, unreadByPlugin, unreadSecretWords } from "./late-checks.ts";
 import type { Held } from "./plugins-api.types.ts";

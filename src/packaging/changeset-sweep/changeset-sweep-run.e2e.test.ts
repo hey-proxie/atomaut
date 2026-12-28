@@ -8,16 +8,18 @@
  * What each case must show: the right files are deleted (the NEWEST tag by version, not by name; only files still on `main`; never `README.md`), the pull request is opened once with its
  * acceptance file, an open sweep pull request, no tag, nothing left to sweep and a path that is not a changeset each push nothing, and the acceptance file's one command fails when a swept file comes back.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
-import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import type { Commit, Fixture, FixtureCopy, Shape, SweepRun } from "./changeset-sweep-run.e2e.types.ts";
 
 const ROOT = resolve(fileURLToPath(import.meta.url), "..", "..", "..", "..");

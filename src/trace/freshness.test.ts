@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { freshnessLine, newestMessageAt, areSessionsWorking, STALE_AFTER_MS, storeFreshness, transcriptRoots } from "./freshness/freshness-program.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { MINUTE, NOW, turn, writeStore, message, attachment, bookkeeping, setMtime, readingAfter, home } from "./freshness/freshness-fixture.ts";
+import { attachment, bookkeeping, home,message, MINUTE, NOW, readingAfter, setMtime, turn, writeStore } from "./freshness/freshness-fixture.ts";
+import { areSessionsWorking, freshnessLine, newestMessageAt, STALE_AFTER_MS, storeFreshness, transcriptRoots } from "./freshness/freshness-program.ts";
 
 afterEach(() => forgetActivation());
 

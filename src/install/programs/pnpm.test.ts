@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { npmCliScriptCandidates } from "../../lib/npm-cli-executable.ts";
 import { COREPACK_FIXES, pinnedPnpm, TOOL_PNPM_VERSION } from "./pnpm.ts";
 

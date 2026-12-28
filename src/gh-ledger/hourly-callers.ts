@@ -1,7 +1,7 @@
 // @ts-check
-import type { LedgerEntry, LedgerScope } from "./index.types.ts";
 import type { CallerReading, CallerTotal, HourCallers, HourRow, HourTotal, PerHourCallersOptions } from "./hourly-callers.types.ts";
-import { readCost, points, settle } from "./settle-points.ts";
+import type { LedgerEntry, LedgerScope } from "./index.types.ts";
+import { points, readCost, settle } from "./settle-points.ts";
 import { callerScript, DEFAULT_TOP } from "./top-callers.ts";
 
 const HOUR_CHARS = "2026-10-08T13".length;
@@ -33,14 +33,14 @@ function rollupRowOfLine(line: string): HourRow | null {
   const [calls, read, floor, moved] = [Number(fields[3]), Number(fields[4]), Number(fields[5]), fields.length === 8 ? Number(fields[7]) : 0];
   const isHourRow = fields.length >= 6 && fields.length <= 8 && /^\d{4}-\d\d-\d\dT\d\d$/.test(fields[0]) && [calls, read, floor, moved].every(Number.isFinite);
   if (!isHourRow) return null;
-  return { hour: fields[0], account: fields[1], resource: fields[2], calls, read, floor, ...(fields[6] ? { caller: fields[6] } : {}), ...(moved > 0 ? { moved } : {}) };
+  return { hour: fields[0], account: fields[1], resource: fields[2], calls, read, floor, ...(fields[6] && { caller: fields[6] }), ...((moved > 0) && { moved }) };
 }
 
 /**
  * @param entry the ledger's line for one call
  * @returns the call as the row it adds to its hour
  */
-const hourRowOf = (entry: LedgerEntry): HourRow => ({ hour: entry.time.slice(0, HOUR_CHARS), account: entry.account, resource: entry.resource.replace(/\?$/, ""), calls: 1, read: readCost(entry), floor: points(entry), caller: callerScript(entry.caller), ...(entry.moved ? { moved: entry.moved } : {}) });
+const hourRowOf = (entry: LedgerEntry): HourRow => ({ hour: entry.time.slice(0, HOUR_CHARS), account: entry.account, resource: entry.resource.replace(/\?$/, ""), calls: 1, read: readCost(entry), floor: points(entry), caller: callerScript(entry.caller), ...(entry.moved && { moved: entry.moved }) });
 
 /**
  * The rollup's rows and the ledger's lines, as the one kind of row they are, for one account's one resource if named. The two are added, and they never overlap, because a line is dropped from the ledger in the same step that puts it in the rollup.

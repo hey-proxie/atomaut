@@ -1,7 +1,7 @@
-import type { ArmMergeSeams } from "../rows/pulls/arming.types.ts";
 import type { ListenSpawn } from "../calls/event-listen.types.ts";
-import type { Gh } from "../index.types.ts";
 import type { GhAnswer } from "../conformance.types.ts";
+import type { Gh } from "../index.types.ts";
+import type { ArmMergeSeams } from "../rows/pulls/arming.types.ts";
 
 /** What `armMerge` may settle with: the arm's seams, and the spawn that starts a listener's `gh`, when a test gives one. */
 export type CodeHostSettle = ArmMergeSeams & Readonly<{ listenSpawn?: ListenSpawn; listingDir?: string | undefined }>;

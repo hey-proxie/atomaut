@@ -1,6 +1,7 @@
 /** HEY-501: the leases their CPU quota holds back */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import { heldBackLeases, heldBackWords } from "./held-back.ts";
@@ -10,7 +11,7 @@ const UNIT = "agent-org-run-A11_1065";
 const OWN = `${UNIT}-cmd-9.scope`;
 const PART = `${UNIT}-cmd-912-break-check.scope`;
 const lease = (over: Partial<Lease> = {}): Lease => ({ id: "l", unit: UNIT, name: "break-check", jobs: 4, memoryBytes: GB, pid: 2, at: 0, baselineBytes: 0, scope: OWN, ...over });
-const scope = (name: string, throttledShare: number, quota?: number) => scopeSample({ unit: UNIT, scope: name, bytes: GB, throttledShare, ...(quota === undefined ? {} : { quota }) });
+const scope = (name: string, throttledShare: number, quota?: number) => scopeSample({ unit: UNIT, scope: name, bytes: GB, throttledShare, ...(quota !== undefined && { quota }) });
 
 test("HEY-501: a lease throttled in half of its periods or more is named with its own scope's quota", () => {
   const held = heldBackLeases([lease()], [scope(OWN, 0.5, 2)]);

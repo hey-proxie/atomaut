@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addCallFigures, CALL_WINDOW_MS, countedFetch, createCallLedger, isNetworkUpSince, per100, serviceOfUrl, isFailedStatus, totalOf } from "./call-outcomes.ts";
+import { test } from "node:test";
+
+import { addCallFigures, CALL_WINDOW_MS, countedFetch, createCallLedger, isFailedStatus, isNetworkUpSince, per100, serviceOfUrl, totalOf } from "./call-outcomes.ts";
 import type { FailedCall } from "./call-outcomes.types.ts";
 
 test("failures per 100 calls is rounded to one decimal place, and 0 when there were no calls", () => {
@@ -28,7 +29,7 @@ test("a 429 and a 5xx are the service failing the call, and a 404 or a 401 is it
 });
 
 test("a fetch counted as the tracker counts every request, as failed when it throws or answers 5xx, passes the answer or the throw on unchanged, and counts no other address", async () => {
-  const ledger = createCallLedger(() => 1_000);
+  const ledger = createCallLedger(() => 1000);
   const answers = [new Response("ok", { status: 200 }), new Response("busy", { status: 503 }), "reset"] as const;
   let made = 0;
   const counted = countedFetch((async () => {
@@ -62,12 +63,12 @@ test("A11-399: the ledger says when each service's last good and last failed cal
   assert.deepEqual(ledger.lastCalls("linear"), { ok: undefined, failed: undefined });
   const start = clock;
   ledger.record("linear", true);
-  clock += 1_000;
+  clock += 1000;
   ledger.record("linear", false);
-  clock += 1_000;
+  clock += 1000;
   ledger.record("github", true);
-  assert.deepEqual(ledger.lastCalls("linear"), { ok: start + 1_000, failed: start });
-  assert.deepEqual(ledger.lastCalls("github"), { ok: undefined, failed: start + 2_000 });
+  assert.deepEqual(ledger.lastCalls("linear"), { ok: start + 1000, failed: start });
+  assert.deepEqual(ledger.lastCalls("github"), { ok: undefined, failed: start + 2000 });
   clock += CALL_WINDOW_MS;
   assert.deepEqual(ledger.lastCalls("linear"), { ok: undefined, failed: undefined }, "past the hour they are out");
 });
@@ -110,7 +111,7 @@ test("A11-436: a run that crashed on herdr not answering is not started again wh
 
 test("A11-436: every service's calls are one failure figure, the failures per 100 worked out from the sums", () => {
   const figures = { linear: { calls: 300, failures: 3, failuresPer100: 1 }, github: { calls: 100, failures: 0, failuresPer100: 0 }, herdr: { calls: 600, failures: 2, failuresPer100: 0.3 } };
-  assert.deepEqual(totalOf(figures), { calls: 1_000, failures: 5, failuresPer100: 0.5 });
+  assert.deepEqual(totalOf(figures), { calls: 1000, failures: 5, failuresPer100: 0.5 });
   assert.deepEqual(totalOf({ ...figures, linear: { calls: 0, failures: 0, failuresPer100: 0 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } }),
     { calls: 0, failures: 0, failuresPer100: 0 }, "no calls is no failure");
 });

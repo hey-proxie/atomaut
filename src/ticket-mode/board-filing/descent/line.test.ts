@@ -1,6 +1,7 @@
 /** HEY-324: a filed finding's line of descent. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { loadLedger } from "../ledger.ts";
 import { chainBoard, IN_HEAD } from "./chain.test.support.ts";

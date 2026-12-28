@@ -2,10 +2,11 @@
  * #3019: A PR EJECTED FROM THE MERGE QUEUE FOR A FAILED CHECK IS ORDERED TO ITS OWNER, NOT COUNTED AS UNARMED.
  * The timeline reading, the failed run and its subtests, and the order those produce.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { queueEjectionOf, ejectionQueryArguments, armedFromApi } from "../../pulls/pr-armed-state.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { armedFromApi,ejectionQueryArguments, queueEjectionOf } from "../../pulls/pr-armed-state.ts";
 
 afterEach(() => forgetActivation());
 

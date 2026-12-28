@@ -3,25 +3,25 @@
  *
  * @module
  */
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PersonHold } from "../../holds/person-hold.types.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { joinRunning } from "../pool-settle/pool-reads.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { joinRunning } from "../pool-settle/pool-reads.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import type { AnswersFile } from "../session-asks/session-answers.types.ts";
 import { askAtHead, withAsks } from "./ask.ts";
 import type { AskHold } from "./ask.types.ts";
 import { holdChanges } from "./decide.ts";
 import type { HoldChanges, Holds } from "./decide.types.ts";
+import type { Watched } from "./person.types.ts";
 import { readPersonHold } from "./person-read.ts";
 import type { PersonHoldRead } from "./person-read.types.ts";
-import type { Ask, AskRead } from "./sweep.types.ts";
-import type { Watched } from "./person.types.ts";
 import { didTellIfMergedSentBack } from "./review-told.ts";
 import { amendHolds, recordedHolds, without } from "./store.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import type { Ask, AskRead } from "./sweep.types.ts";
 
 const HOLD: Ask = { on: true, what: "held from the merge queue" };
 const RELEASE: Ask = { on: false, what: "released" };
@@ -144,7 +144,7 @@ async function placed(context: PoolContext, { url, key }: Watched): Promise<void
   if (await canHaveLetGo(context, url)) return lifted(context, url);
   const why = await refusalOfAsk(context, url, HOLD);
   const refusal = why === null ? {} : { refused: true as const, why };
-  amendHolds(context.settings.stateDir, (holds) => ({ ...holds, [url]: { ...(holds[url] === undefined ? {} : withoutKeys(holds[url], "refused", "why")), key, since: context.now(), ...refusal } }));
+  amendHolds(context.settings.stateDir, (holds) => ({ ...holds, [url]: { ...(holds[url] !== undefined && withoutKeys(holds[url], "refused", "why")), key, since: context.now(), ...refusal } }));
   if (why === null) log(`${key}: ${url} is held from the merge queue`);
 }
 

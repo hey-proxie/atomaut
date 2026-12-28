@@ -1,6 +1,7 @@
 /** HEY-439: the worker's brief asks for `break-check` before the pull request opens, and says that it blocks nothing. HEY-489: in every repository, and never a fault in the real tree. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { BREAK_CHECK_RULE } from "./break-check-rule.ts";
 
 const unsaid = (...expected: string[]): string[] => expected.filter((words) => !BREAK_CHECK_RULE.includes(words));

@@ -1,13 +1,14 @@
 /**
  * Nothing here reaches the network: `gh` is a shell stub first on `PATH`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { MemoAndVerdictRequest, MintDoorRun } from "./door-retries-a-failed-mint.e2e.types.ts";
 

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
 import type { CanaryShell } from "../../lib/stand-ins/canary-run-fixture.types.ts";
 

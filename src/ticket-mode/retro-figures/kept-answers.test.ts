@@ -1,17 +1,18 @@
 /** HEY-497: GitHub's part of the board's figures comes from what a check-in had worked out, and the publisher asks the code host nothing */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { MergedPull, MergedPullsWindow } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
-import { flowFigures } from "../board-figures/flow-figures.ts";
 import { valuesOf } from "../board-figures/flow-figures.test.support.ts";
+import { flowFigures } from "../board-figures/flow-figures.ts";
 import { flowReadsOf, flowReadsSettled } from "../board-figures/flow-reads.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { until } from "../pool-settle/pool-settled-fixture.ts";
+import type { RetroAnswer } from "./figures.types.ts";
 import { keptAnswer } from "./kept-answers.ts";
 import { retroRoute } from "./route.ts";
-import type { RetroAnswer } from "./figures.types.ts";
-import { until } from "../pool-settle/pool-settled-fixture.ts";
 
 const NOW = Date.parse("2026-12-27T12:00:00Z");
 const APP = "a11ign/app";

@@ -2,12 +2,13 @@
  * HEY-81: the closure requirements and the host drift walk find a `gh` spawn that follows a comment marker in a string.
  */
 import assert from "node:assert/strict";
-import type { ImportAfterGlobTree } from "./blank-comments-gh-readers.types.ts";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { ghSpawnReachedFrom } from "../../host-units/host-drift-findings-and-notes.ts";
-import { IMPORT, afterGlobString, ghSpawn, tree } from "./blank-comments-fixtures.ts";
+import { afterGlobString, ghSpawn, IMPORT, tree } from "./blank-comments-fixtures.ts";
+import type { ImportAfterGlobTree } from "./blank-comments-gh-readers.types.ts";
 
 test("the closure requirements find a gh spawn after a /* in a string", () => {
   const root = tree({ "entry.ts": afterGlobString(ghSpawn) });

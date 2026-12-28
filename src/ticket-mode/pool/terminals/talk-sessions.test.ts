@@ -10,27 +10,28 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { pullLabel } from "../../board-view/pull-label.ts";
 import { rebaseNote, runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
-import { pullLabel } from "../../board-view/pull-label.ts";
-import { herdrName } from "../pool.ts";
 import { recordStackBase } from "../../queue/queue-transitions.ts";
 import { talk } from "../../queue/talk.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import type { PullState, TicketSource } from "../../ticket-source/source.ts";
+import { herdrName } from "../pool.ts";
 
 /** The question a run that a person must answer is reserved to a person with, as the board words it. */
 const EM_DASH = "\u{2014}";
 const RESERVED_QUESTION = `reserved to the person ${EM_DASH} which colour?`;
 import { STALE_OUTCOME_FILE } from "../../worker-files/worker-files.ts";
-import { draftOfNbf1, endWith, approvalAt, reviewOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { agentIs, approvedPr, startedRun, source } from "../fixtures/run-setup-fixture.test.support.ts";
-import { feedbackPull, ghFor, stackedRunOverStandIn, FINISHED_WATCHED, PULL, readyRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { parkedOnQuestion } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { feedbackPull, FINISHED_WATCHED, ghFor, PULL, readyRun,stackedRunOverStandIn } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { agentIs, approvedPr, source,startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
+import { approvalAt, draftOfNbf1, endWith, reviewOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 
 test("a person who talks to a finished draft's run resumes its own session, told a person is here", async () => {
   const { pool, fakeHerdr, entry, dir } = await draftOfNbf1();

@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { recordLook } from "./ended-children.ts";
 import { Hold } from "./hold.ts";
+import type { MadeUpHost, Moving } from "./late-reap.types.ts";
 import { endedChildrenOf, liveProcessReads } from "./run-processes.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import { GB } from "./samples.test.support.ts";
 import { end, FIRST, IO_FULL, MB, MINUTE_LOOKS, move, pane, proc, reap, rig, SECOND, whileFrozen } from "./watch.test.support.ts";
-import type { MadeUpHost, Moving } from "./late-reap.types.ts";
 
 const HEAVY = 500 * GB;
 /** Run 2's reader moves this at each look: a figure of run 1 is read against it. */

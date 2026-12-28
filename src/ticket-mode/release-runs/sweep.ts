@@ -9,12 +9,12 @@
 import { firstErrorLine } from "../../lib/text/first-error-line.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
-import { servedRepositories } from "../workflow-startups/sweep.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { FailedStanding, ReleaseReads, RepositoryRead, SignalAbout } from "./sweep.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { servedRepositories } from "../workflow-startups/sweep.ts";
+import type { FailedStanding, ReleaseReads, RepositoryRead, SignalAbout } from "./sweep.types.ts";
 
 /** How often each repository's release runs are read. */
 export const READ_EVERY_MS = 10 * 60 * 1000;

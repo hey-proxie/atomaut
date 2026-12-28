@@ -1,7 +1,7 @@
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { SettledPulls } from "./outcome-file.types.ts";
 import type { PullMerge } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { SettledPulls } from "./outcome-file.types.ts";
 
 /** What the pass remembers between refreshes, in memory: when each open pull request was last asked about, when each closed pull request closed, the lists last written or found in each run's file, and the end of the last pass's writes, which the next waits for. */
 export type Memory = Readonly<{ askedAt: Map<string, number>; closedTimes: Map<string, string | null>; written: Map<string, string>; turns: { last: Promise<unknown> } }>;

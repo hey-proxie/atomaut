@@ -1,9 +1,10 @@
 /** The eval's sandbox as it runs: the clone git makes, and the stand-ins a shell runs. The environment and the git calls are in `sandbox.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { ATTEMPTS_FILE, cloneAt, EVAL_PULL_URL, offlineEnvironment, PULL_BODY_FILE, shellWord, writeStandIns } from "./sandbox.ts";

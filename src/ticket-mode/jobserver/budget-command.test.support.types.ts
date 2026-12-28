@@ -1,4 +1,5 @@
 import type { Socket } from "node:net";
+
 import type { CommandDependencies } from "./index.types.ts";
 
 /** What a command run by the test was started with, and the held leases at its start. */

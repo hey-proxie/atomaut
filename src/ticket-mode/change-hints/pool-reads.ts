@@ -4,19 +4,19 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import { isSamePull, repositorySlugOf } from "../board-view/pull-url.ts";
-import { runPlace } from "../pool/pool-state.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
 import { loadFollowed } from "../followed-pulls/store.ts";
 import type { FollowedPull } from "../followed-pulls/store.types.ts";
-import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { runPlace } from "../pool/pool-state.ts";
+import { underWay } from "../pool/work-under-way.ts";
 import { startGreenReviewersOf } from "../pool-reviewers/pool-reviewers.ts";
 import { watchFeedback } from "../pool-watch/pool-watch.ts";
 import { recordPullStandingNow } from "../pull-merges/sweep.ts";
+import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { HeldPull } from "./read-requests.types.ts";
 import type { PoolReads } from "./pool-reads.types.ts";
-import { underWay } from "../pool/work-under-way.ts";
+import type { HeldPull } from "./read-requests.types.ts";
 
 /**
  * The reads of `ctx` for hints. A read drops what the code host remembers first, so it is a fresh one, and drops all of it before the first look, so the looks share one query.

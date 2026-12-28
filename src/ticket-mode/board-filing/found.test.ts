@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { parseFindings } from "./found.ts";
 
 const PULL = "https://github.com/hey-proxie/atomaut/pull/7";

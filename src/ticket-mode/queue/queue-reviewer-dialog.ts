@@ -1,8 +1,8 @@
 // @ts-check
 import { isReviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
+import type { ReviewerNoteAt } from "./index.types.ts";
 import { type Queue } from "./queue-entries-and-outcomes.ts";
 import { recordHandedBackNote } from "./queue-pull-heads.ts";
-import type { ReviewerNoteAt } from "./index.types.ts";
 
 /**
  * The board's note on a finished run whose pull request has a reviewer stopped on a dialog it cannot answer (`reviewerDialogNote`): it becomes the run's `handedBack`, which reads Needs you, and a null note (the next look

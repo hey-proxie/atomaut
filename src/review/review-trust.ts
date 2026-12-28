@@ -15,6 +15,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+
 import { declaredGhAccount } from "../gh/gh-identity.ts";
 import { GITHUB_ROLES, homeHostConfig, roleIdentity } from "../host/host-config.ts";
 import type { HostConfig } from "../host/host-config.types.ts";
@@ -23,8 +24,8 @@ import type { Unreadable } from "../lib/unreadable.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
 import type { DeclaredIdentities, DeclaredIdentitiesOptions, DoorRun, TrustedPullRequest, WorkersAppLoginOptions } from "./review-trust.types.ts";
-export type { DeclaredIdentities, DoorRun } from "./review-trust.types.ts";
 export { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
+export type { DeclaredIdentities, DoorRun } from "./review-trust.types.ts";
 
 
 export const INSIDE = "inside" as const;
@@ -178,7 +179,7 @@ export function outsideReviewArguments(arguments_: readonly string[]): string[] 
  * @param repository the repository the pane works in, or `null` when it names none
  */
 export function outsideReviewerEnvironment(session: string, repository: string | null): Record<string, string> {
-  return { A11Y_REVIEWER_SESSION: session, ...(repository === null ? {} : { GH_REPO: repository }) };
+  return { A11Y_REVIEWER_SESSION: session, ...(repository !== null && { GH_REPO: repository }) };
 }
 
 /**

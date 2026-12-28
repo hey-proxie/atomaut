@@ -4,14 +4,16 @@
  * `row-file` is not the probe because it refuses without `--session=`.
  * The `typescript` resolver's own cases start no program and are in `installed-layout.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { parse, stringify } from "yaml";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { installedRuntimeOverrides, linkToolchain } from "../tool-copy/copied-tool-fixture.ts";
 import { runBounded } from "./bounded-install.test.support.ts";

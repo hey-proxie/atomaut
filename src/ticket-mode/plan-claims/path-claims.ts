@@ -4,10 +4,10 @@
 import { SCAFFOLD_DIRS } from "../../host/scaffold-directories.ts";
 import { otherTicketFolder } from "../board-view/other-ticket-folder.ts";
 import type { OtherTicketFolder } from "../board-view/other-ticket-folder.types.ts";
-import { parsePaths } from "./overlap.ts";
-import { stepPathsOf } from "./plan-step-sections.ts";
 import type { Order } from "./batch-order.types.ts";
+import { parsePaths } from "./overlap.ts";
 import type { ClaimHolder, ClaimRowCandidate, ClaimsMiss, FolderClaimMiss, HeldClaim, PlannedPaths } from "./path-claims.types.ts";
+import { stepPathsOf } from "./plan-step-sections.ts";
 
 /**
  * Beside a planning run's outcome file: the paths other queued and running tickets hold, as the brief printed them. The board writes it from the same array as the brief, and the stop hook and the settle step check the

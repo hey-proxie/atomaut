@@ -1,20 +1,21 @@
 // @ts-check
 /** What each service runs, as a program: its command line, environment and folder, which a unit file is then written from. */
 import { join } from "node:path";
-import { findBun } from "../programs/bun.ts";
+
 import { TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
-import { stableNode } from "./listener-service.ts";
 import { agentOrgHome, hostFilePath, hostGhConfigDirectory } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { findBun } from "../programs/bun.ts";
 import { herdrConfigDirectory, pluginRoot, terminalProgram, terminalTarget } from "../terminal.ts";
+import type { PluginRelease } from "../terminal-holder/index.types.ts";
 import { missingSourceBuild, pluginRelease, stagedReleaseDirectory } from "../terminal-holder/terminal-release.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../tool-copy/tool-versions.ts";
 import { herdrSessionOfHost, hostJson } from "./host-file-reads.ts";
-import type { ServiceName } from "./service-types.ts";
 import type { PathCheck, Program, ServiceDependencies, UpdateChannel } from "./index.types.ts";
+import { stableNode } from "./listener-service.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
+import type { ServiceName } from "./service-types.ts";
 import type { TerminalPlace } from "./unit-programs.types.ts";
-import type { PluginRelease } from "../terminal-holder/index.types.ts";
 
 /** Service name -> the `atomaut` command it runs, and the arguments after it. */
 export const SERVICE_COMMANDS = Object.freeze({
@@ -167,7 +168,7 @@ function toolEnvironment(dependencies: ServiceDependencies): Record<string, stri
   return {
     ATOMAUT_HOST: host,
     ATOMAUT_HOME: agentOrgHome(dependencies.env, dependencies.home),
-    ...(gh === null ? {} : { GH_CONFIG_DIR: gh }),
+    ...(gh !== null && { GH_CONFIG_DIR: gh }),
     PATH: servicePath(dependencies.env.PATH),
   };
 }

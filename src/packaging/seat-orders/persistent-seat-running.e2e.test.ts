@@ -1,12 +1,13 @@
 /** #3539: `host:check` itself, run for real over the persistent seats. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { SeatHostOptions, UnitFinding } from "./persistent-seat-running.types.ts";
+
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import type { SeatHostOptions, UnitFinding } from "./persistent-seat-running.types.ts";
 
 const scratch = temporaryDirectoryForFile("seat-3539-");
 

@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 import type { Append, Fault, Journal, JournalLine, JournalParts, Opening, Outcome } from "./index.types.ts";
 

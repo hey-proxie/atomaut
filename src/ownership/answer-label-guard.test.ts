@@ -3,10 +3,11 @@
  * comment was a report. POSITIVE CONTROLS: the two ALLOWED cases (an open row asking the session, a claim-release note naming it) are the non-empty side the refusals are read
  * against, so a guard that refuses everything fails here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerLabelRefusal } from "./answer-label-guard.ts";
+import { test } from "node:test";
+
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
+import { answerLabelRefusal } from "./answer-label-guard.ts";
 import type { LastComment } from "./answer-label-guard.types.ts";
 
 /**

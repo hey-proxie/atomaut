@@ -1,10 +1,11 @@
 /** HEY-143: leases are given when they fit, waited for when they do not, and taken back when their holder is done or gone */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { FLOOR, GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import { DETACHED_IDLE_MS } from "./desk-lapsed.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { ElasticCorrection, JobsOption, Reasoned, SumsAndWaiting } from "./desk.types.ts";
+import { DETACHED_IDLE_MS } from "./desk-lapsed.ts";
 
 const PRESSED = { state: "pressure", why: "memory some 12.0%", quiet: 0 } as const;
 

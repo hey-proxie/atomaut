@@ -2,13 +2,14 @@
  * A11-160 (step 6): THE PULL REQUESTS, COMMITS, CHECKS, RUNS AND LISTS THE WORK GATE READS, and the closed rows it chases. Each operation builds the argument list the gate built (the tick's memo is keyed by it) and
  * reads the answer as the gate did; what the gate DECIDES of the answer is core's and its tests run on the fake code host.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
-import { forgetRefusedReads } from "../row-lifecycle/rows-by-label.ts";
 import { recording } from "../recording-run.test.support.ts";
+import { forgetRefusedReads } from "../row-lifecycle/rows-by-label.ts";
 import type { RecordedAnswer, RecordedCall } from "./gate-pull-reads.types.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);

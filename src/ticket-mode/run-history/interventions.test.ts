@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { DAYS_KEPT, countFix, countNeedsYou, dayOf, interventionsView } from "../queue/interventions.ts";
+import { personsDecisionLanded } from "../auto-answers/person-decision.ts";
+import { decisionVerdictNote } from "../decisions/decision-verdict.ts";
+import { countFix, countNeedsYou, dayOf, DAYS_KEPT, interventionsView } from "../queue/interventions.ts";
+import { logAnswered, recordAutoAnswer } from "../queue/queue-answer.ts";
+import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, observe } from "../queue/queue-transitions.ts";
 import { logEvent } from "../queue/run-log.ts";
-import { logAnswered, recordAutoAnswer } from "../queue/queue-answer.ts";
-import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
-import { decisionVerdictNote } from "../decisions/decision-verdict.ts";
-import { personsDecisionLanded } from "../auto-answers/person-decision.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -27,7 +28,7 @@ test("A11-257: a needs-you event adds one to its UTC day, and a day is the UTC d
   const late = Date.UTC(2026, 9, 26, 23, 59, 59);
   let queue = logEvent(emptyQueue(1), "A", { at: NOON, body: { kind: "needs-you", reason: "post it?" } });
   queue = logEvent(queue, "B", { at: late, body: { kind: "needs-you", reason: "pay it?" } });
-  queue = logEvent(queue, "C", { at: late + 1_000, body: { kind: "needs-you", reason: "next day" } });
+  queue = logEvent(queue, "C", { at: late + 1000, body: { kind: "needs-you", reason: "next day" } });
   assert.deepEqual(queue.interventions, { "2026-10-26": { needsYou: 2, fixes: 0 }, "2026-10-27": { needsYou: 1, fixes: 0 } });
 });
 
@@ -37,7 +38,7 @@ test("A11-257: every other event adds nothing", () => {
 });
 
 test("A11-257: a fix adds one to its day, beside the Needs-you cards of that day", () => {
-  const queue = countFix(logEvent(emptyQueue(1), "A", { at: NOON, body: { kind: "needs-you", reason: "post it?" } }), NOON + 1_000);
+  const queue = countFix(logEvent(emptyQueue(1), "A", { at: NOON, body: { kind: "needs-you", reason: "post it?" } }), NOON + 1000);
   assert.deepEqual(queue.interventions, { "2026-10-26": { needsYou: 1, fixes: 1 } });
 });
 
@@ -134,7 +135,7 @@ function askedAndDecided(queue: Queue, turn: number): Queue {
 test("HEY-52: a week of 12 automatic answers, to runs and to reviewers, and 5 of a person's over both kinds reads as 12 and 5", () => {
   const answered = { question: "q", answer: "a", confidence: 0.95, sources: [] };
   let queue = running("A");
-  for (let day = 0; day < 12; day++) queue = recordAutoAnswer(queue, "A", { ...answered, at: NOON + (day % 7) * DAY, ...(day % 2 === 0 ? {} : { pull: { url: "u", head: "h" } }) });
+  for (let day = 0; day < 12; day++) queue = recordAutoAnswer(queue, "A", { ...answered, at: NOON + (day % 7) * DAY, ...(day % 2 !== 0 && { pull: { url: "u", head: "h" } }) });
   for (let turn = 0; turn < 3; turn++) queue = logAnswered(queue, "A", NOON + turn);
   queue = finish(queue, "A", { outcome: { kind: "ready-pr", prs: [{ repo: "o/r", url: "https://github.com/o/r/pull/1" }] }, now: NOON });
   for (let turn = 0; turn < 2; turn++) queue = askedAndDecided(queue, turn);

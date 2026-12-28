@@ -1,14 +1,15 @@
 /**
  * The refusal runs at filing, because a worker cannot amend a row under its own claim.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { bareRstestRunReason } from "../../row-claim/template-fields-rule.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { promoteRefusalReason } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { bareRstestRunReason } from "../../row-claim/template-fields-rule.ts";
 
 /** The node:test shim lives only in this config, so a bare `rstest run` finds no suites and the row can never pass. */
 const CONFIG = "--config scripts/rstest/rstest.config.ts";

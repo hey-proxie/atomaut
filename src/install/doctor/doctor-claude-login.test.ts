@@ -1,10 +1,11 @@
 /** HEY-120: the doctor's `claude login` row judges `claude auth status --json` as the board does, and its `claude token` row warns when an unattended host has no token that outlives an interactive login, without ever putting the token in the row. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { claudeLoginCheck, claudeRows, claudeTokenCheck, LOGIN_EXPIRING_WITHIN_MS } from "./doctor-claude-login.ts";
-import type { Check } from "./rows/check-row.types.ts";
-import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import type { TokenFile } from "./doctor-claude-login.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
+import type { Check } from "./rows/check-row.types.ts";
 
 const NOW = Date.UTC(2026, 11, 15, 19, 0, 0);
 const DAY = 86_400_000;

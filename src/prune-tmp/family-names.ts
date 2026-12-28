@@ -2,6 +2,7 @@
  * The names the janitor's families are read from: the scratchpad root, the fixture prefixes, the review prefixes and the doomed prefix, and the functions that say which family a name belongs to.
  */
 import { sep } from "node:path";
+
 import type { Family } from "./index.types.ts";
 
 /** Where session scratchpads live, relative to the tmp root: `<tmp>/claude-1000/<project>/<uuid>`. */

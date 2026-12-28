@@ -18,8 +18,8 @@ export const batchChoice = (defaults: Choice, batch: Partial<Choice>): Choice =>
  * @param chosen the model and effort chosen for the batch
  */
 export const batchOverride = (defaults: Choice, chosen: Choice): Partial<Choice> => ({
-  ...(chosen.model === defaults.model ? {} : { model: chosen.model }),
-  ...(chosen.effort === defaults.effort ? {} : { effort: chosen.effort }),
+  ...(chosen.model !== defaults.model && { model: chosen.model }),
+  ...(chosen.effort !== defaults.effort && { effort: chosen.effort }),
 });
 
 /**

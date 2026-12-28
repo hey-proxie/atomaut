@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -96,7 +97,7 @@ async function captureInto(written: string[], act: EmptierStep): Promise<void> {
 
 test("HEY-513: the pass returns while an ended folder still has entries, and the loop it started removes all of them", async () => {
   const base = newBase();
-  folder(base, "run-t-A-1", 1_100);
+  folder(base, "run-t-A-1", 1100);
   const context = contextOver(base, { endedKeys: ["A-1"] });
   const seams = heldSeams();
   await sweepRunTemporary(context, seams);
@@ -172,7 +173,7 @@ test("HEY-513: a pressure that cannot be read does not stop the removal", async 
 
 test("HEY-513: the rest is a second after a fast batch and four times the batch after a slow one", async () => {
   assert.deepEqual(await restsAfter(10), [REST_MS]);
-  assert.deepEqual(await restsAfter(600), [2_400]);
+  assert.deepEqual(await restsAfter(600), [2400]);
 });
 
 const namesIn = (base: string): string[] => readdirSync(base).toSorted(compareCodeUnits);
@@ -223,14 +224,14 @@ test("HEY-513: what is left is said once an hour, with the entries removed, sinc
   let clock = T0;
   const context = contextOver(base, { now: () => clock });
   await sweepAndEmpty(context, fakeSeams());
-  clock = T0 + 5_000;
+  clock = T0 + 5000;
   folder(base, `${REMOVING_PREFIX}1-run-t-A-1`, 6 * BATCH_ENTRIES);
   const steps = [0, HOUR_MS - 1, 1];
   const seams = fakeSeams({ onPause: () => { clock += steps.shift() ?? 0; } });
   const said = await linesDuring("left to empty", () => sweepAndEmpty(context, seams));
   assert.deepEqual(said.map((line) => line.slice(line.indexOf("the clean-up of"))), [
     `the clean-up of ${base} has removed ${BATCH_ENTRIES} entries since ${new Date(T0).toISOString()}; 1 ended folders are left to empty level=info\n`,
-    `the clean-up of ${base} has removed ${3 * BATCH_ENTRIES} entries since ${new Date(T0 + 5_000).toISOString()}; 1 ended folders are left to empty level=info\n`,
+    `the clean-up of ${base} has removed ${3 * BATCH_ENTRIES} entries since ${new Date(T0 + 5000).toISOString()}; 1 ended folders are left to empty level=info\n`,
   ]);
 });
 

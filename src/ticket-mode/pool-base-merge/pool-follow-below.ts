@@ -8,16 +8,16 @@
  * It runs from `retargetStacked`, which applies the guards every board write to a run's branch keeps and stays the one writer of a finished run's per-URL notes: this returns the notes and the caller records them.
  */
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { askUpdate } from "../pool-checks/pool-checks.ts";
-import { followHead } from "./pool-restack-close.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
+import { askUpdate } from "../pool-checks/pool-checks.ts";
+import type { ConflictAt } from "../queue/queue-conflict-rounds.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { numberOf } from "../stacked-pulls/stack-restack.ts";
 import type { ConflictRound } from "../stacked-pulls/stack-restack.types.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { FollowSweep, Followed, FollowInput, Below, Asked, MemberInput, WithBelow, Ask } from "./pool-follow-below.types.ts";
-import type { ConflictAt } from "../queue/queue-conflict-rounds.types.ts";
+import type { Ask,Asked, Below, Followed, FollowInput, FollowSweep, MemberInput, WithBelow } from "./pool-follow-below.types.ts";
+import { followHead } from "./pool-restack-close.ts";
 
 
 /** The feedback is read for its state and its head, which no account's own words change, so it names no account as the board's own. */

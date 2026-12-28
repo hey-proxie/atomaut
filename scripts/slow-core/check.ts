@@ -2,8 +2,8 @@
  * The check over the chosen files (HEY-441): small batches, each run normally, then with programs ended late, then on a slow core, one after another because each writes the same counts file.
  * A file counts as judged only when all its runs finished; one the time did not reach is a warning, since running out of time is no evidence against a test. What a finished run already showed against such a file is still red.
  */
-import { judgeFile } from "./judge.ts";
 import type { Batch, BatchRun, CheckRequest } from "./check.types.ts";
+import { judgeFile } from "./judge.ts";
 import type { FileReadings, Mode, Reading } from "./judge.types.ts";
 import type { Finished, RunReadings } from "./run.types.ts";
 

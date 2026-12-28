@@ -1,5 +1,5 @@
 import { parseLedger } from "../readings/wakes-per-row.ts";
-import { type TraceEvent, eventsOfTranscript } from "./store.ts";
+import { eventsOfTranscript,type TraceEvent } from "./store.ts";
 import type { BlockOptions, CollectedStream, PrintAction, Usage, UsageCounts } from "./trace-fixture.types.ts";
 
 export const ROW_REPO = "a11ign/a11ign";
@@ -52,11 +52,11 @@ export const LEDGER = parseLedger([
 /** worker-9001: one order, a three-block message and a two-block one, a compaction, a second order, an unpriced model. */
 export const WORKER = [
   wake("2026-10-04T10:00:00.000Z", "worker-9001", "row 9001 has been claimed for you."),
-  block({ timestamp: "2026-10-04T10:00:04.000Z", id: "msg_1", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 6448, write1h: 20554 }) }),
-  block({ timestamp: "2026-10-04T10:00:06.000Z", id: "msg_1", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 120, read: 6448, write1h: 20554 }) }),
-  block({ timestamp: "2026-10-04T10:00:08.000Z", id: "msg_1", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 246, read: 6448, write1h: 20554 }) }),
+  block({ timestamp: "2026-10-04T10:00:04.000Z", id: "msg_1", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 6448, write1h: 20_554 }) }),
+  block({ timestamp: "2026-10-04T10:00:06.000Z", id: "msg_1", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 120, read: 6448, write1h: 20_554 }) }),
+  block({ timestamp: "2026-10-04T10:00:08.000Z", id: "msg_1", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 246, read: 6448, write1h: 20_554 }) }),
   toolResult("2026-10-04T10:00:20.000Z"),
-  block({ timestamp: "2026-10-04T10:00:30.000Z", id: "msg_2", model: "claude-sonnet-5-5", tokens: usage({ input: 3, output: 50, read: 27002, write1h: 100 }) }),
+  block({ timestamp: "2026-10-04T10:00:30.000Z", id: "msg_2", model: "claude-sonnet-5-5", tokens: usage({ input: 3, output: 50, read: 27_002, write1h: 100 }) }),
   compactSummary("2026-10-04T10:50:00.000Z"),
   wake("2026-10-04T11:00:00.000Z", "worker-9001", "IDLE FOR 46 MINUTES WITH NO WAIT"),
   block({ timestamp: "2026-10-04T11:00:09.000Z", id: "msg_3", model: "<synthetic>", tokens: usage({ input: 1, output: 5, read: 0, write1h: 0 }) }),
@@ -65,9 +65,9 @@ export const WORKER = [
 /** The orchestrator, delivered one order about pull request 9100 (which closes row 9001) and one about an unrelated row. */
 export const ORCHESTRATOR = [
   wake("2026-10-04T10:30:00.000Z", "orchestrator"),
-  block({ timestamp: "2026-10-04T10:30:10.000Z", id: "msg_o1", model: "claude-opus-5-5", tokens: usage({ input: 5, output: 300, read: 40000, write1h: 0 }) }),
+  block({ timestamp: "2026-10-04T10:30:10.000Z", id: "msg_o1", model: "claude-opus-5-5", tokens: usage({ input: 5, output: 300, read: 40_000, write1h: 0 }) }),
   wake("2026-10-04T10:40:00.000Z", "orchestrator"),
-  block({ timestamp: "2026-10-04T10:40:12.000Z", id: "msg_o2", model: "claude-opus-5-5", tokens: usage({ input: 5, output: 100, read: 40000, write1h: 0 }) }),
+  block({ timestamp: "2026-10-04T10:40:12.000Z", id: "msg_o2", model: "claude-opus-5-5", tokens: usage({ input: 5, output: 100, read: 40_000, write1h: 0 }) }),
 ].join("\n");
 
 export const read = (text: string, file: string) => eventsOfTranscript({ text, file, ledger: LEDGER, rowRepo: ROW_REPO });

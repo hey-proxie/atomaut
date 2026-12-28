@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { costOf, eventsForRow, PRICES, repriceEvents, subjectOf, subjectsOf, tokensOf, touchesOf, type TraceEvent } from "../store.ts";
-import { render, waterfallsOf } from "../trace.ts";
+
 import { testEach } from "../../lib/test-each.ts";
-import { ROW_REPO, at, readPm, usage } from "../trace-fixture.ts";
-import type { EventSubject, OutputPriceAct, OutputRow, PriceEntry, StoredTurnOptions } from "./trace-cost.types.ts";
+import { costOf, eventsForRow, PRICES, repriceEvents, subjectOf, subjectsOf, tokensOf, touchesOf, type TraceEvent } from "../store.ts";
 import { storedFormOf } from "../store/stored-form.ts";
+import { render, waterfallsOf } from "../trace.ts";
+import { at, readPm, ROW_REPO, usage } from "../trace-fixture.ts";
+import type { EventSubject, OutputPriceAct, OutputRow, PriceEntry, StoredTurnOptions } from "./trace-cost.types.ts";
 
 test("COST: the price table reproduces Claude Code's own cost_usd on the Haiku request it was checked against; Sonnet 5.5 is the page's rate, not the client's", () => {
-  const haikuTokens = tokensOf(usage({ input: 10, output: 43, read: 12548, write1h: 9289 }));
+  const haikuTokens = tokensOf(usage({ input: 10, output: 43, read: 12_548, write1h: 9289 }));
   assert.equal(costOf("claude-haiku-4-5-20251001", haikuTokens), 0.0200578);
-  const request = tokensOf(usage({ input: 2, output: 4, read: 8650, write1h: 12311 }));
+  const request = tokensOf(usage({ input: 2, output: 4, read: 8650, write1h: 12_311 }));
   assert.equal(costOf("claude-sonnet-5-5", request), 0.050153);
   assert.equal(costOf("claude-sonnet-5-5", tokensOf({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 0 })), 0.1);
   assert.notEqual(costOf("claude-sonnet-5-5", request), 0.051018, "the old figure is no longer reproduced: that is the point");
@@ -27,7 +28,7 @@ test("COST (#4186): a Haiku 5.5 turn is priced, not null, and Haiku 4.5 is uncha
   assert.equal(Math.round(haiku55 * 1e5) / 1e5, 0.00384, "agrees with the CLI's figure to its printed precision");
   assert.equal(costOf("claude-haiku-5-5-20260601", run), haiku55, "a dated suffix still matches");
   assert.equal(costOf("claude-haiku-4-5", run), 0.0383655, "Haiku 4.5 is not priced as 5.5: 2 x 1 + 4324 x 5 + 535 x 0.1 + 8345 x 2, over 1e6");
-  const haikuTokens = tokensOf(usage({ input: 10, output: 43, read: 12548, write1h: 9289 }));
+  const haikuTokens = tokensOf(usage({ input: 10, output: 43, read: 12_548, write1h: 9289 }));
   assert.equal(costOf("claude-haiku-4-5-20251001", haikuTokens), 0.0200578, "Haiku 4.5 is unchanged");
   const long = tokensOf({ input_tokens: 100_001, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
   assert.equal(costOf("claude-haiku-5-5", long), null, "a prompt above 100K is on the page's other card: unknown, never the short-prompt rate");

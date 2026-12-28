@@ -4,13 +4,13 @@
  */
 
 import { firstLine } from "../../agents/herdr-agents.ts";
+import { isTokenRefreshNeeded } from "../../gh/app-token-cache.ts";
+import type { AppIdentity } from "../../host/host-config.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
 import { DEPENDENCIES_REFUSAL_PREFIX } from "./dependencies-refusal.ts";
-import { isTokenRefreshNeeded } from "../../gh/app-token-cache.ts";
-import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
-import type { AppIdentity } from "../../host/host-config.ts";
 import type { LinkResult } from "./index.types.ts";
 import type { ReviewRefusal } from "./review-checkout.types.ts";
+import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
 import type { CheckoutAnswer, CheckoutMismatchFacts, CheckoutRequest, StderrCarrier } from "./reviewer-start-steps.types.ts";
 
 /** How long one `git` call of a review tree may run. */
@@ -147,7 +147,7 @@ export const isTokenStale = (directory: string, now: number): boolean => isToken
  * @param scratch the directory the mint writes the token into
  */
 export const mintEnvironment = (app: AppIdentity, scratch: string): Record<string, string> => ({ PATH: process.env.PATH ?? "", A11Y_APP_ID: app.appId, A11Y_APP_KEY_PATH: app.keyPath, A11Y_APP_TOKEN_DIR: scratch,
-  ...(app.installationId === undefined ? {} : { A11Y_APP_INSTALLATION_ID: app.installationId }) });
+  ...(app.installationId !== undefined && { A11Y_APP_INSTALLATION_ID: app.installationId }) });
 
 /**
  * The refusal when the mint exited non-zero, from what it printed on stderr or why it could not start. PURE.

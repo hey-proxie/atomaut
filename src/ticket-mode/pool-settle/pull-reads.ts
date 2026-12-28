@@ -1,8 +1,8 @@
 // @ts-check
 
 /** How the board reads the heads, approvals and files of a run's open pull requests from GitHub's read of them. */
-import { type PullHead } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { type PullHead } from "../board-view/view-types-and-filters.ts";
 import { reviewAtHead } from "../pr-state-machine/pr-state-machine.ts";
 import type { PullRead } from "./pool-outcome.types.ts";
 import type { HeadTest } from "./pull-reads.types.ts";
@@ -41,8 +41,8 @@ export function pullHeadsOf(open: readonly PullRead[], isCarried: HeadTest = () 
     const uncarried = isRefusedOver(url, read.head) && doesKeepEarlierBlock(read) ? "changes-requested" : reviewAtHead(read);
     const review = isCarries ? "approved" : uncarried;
     const comment = read.commentReviewAtHead;
-    return [[url, { head: read.head, approved: read.approvedAtHead || isCarries, ...(review === undefined ? {} : { review }), ...(comment ? { commentReview: { author: comment.author, at: comment.at } } : {}), red: read.failing,
-      ...(read.pendingRequired === undefined ? {} : { pending: read.pendingRequired }), mergeable: read.mergeable, ...(read.state === "open" && read.conflicting ? { conflict: { base: read.base } } : {}) }]];
+    return [[url, { head: read.head, approved: read.approvedAtHead || isCarries, ...(review !== undefined && { review }), ...(comment && { commentReview: { author: comment.author, at: comment.at } }), red: read.failing,
+      ...(read.pendingRequired !== undefined && { pending: read.pendingRequired }), mergeable: read.mergeable, ...(read.state === "open" && read.conflicting && { conflict: { base: read.base } }) }]];
   }));
 }
 

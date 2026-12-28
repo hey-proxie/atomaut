@@ -3,6 +3,7 @@
  * service fails instead, and the board lists it. It has a file of its own, apart from the record of the last reboot, which drives the loop guard and must not see a reboot that never happened.
  */
 import { readFileSync, rmSync } from "node:fs";
+
 import { writeAtomic } from "../install/write-atomic.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import type { KeptRead, KeptRun, RebootOutcome, Streak, StreakSeams } from "./deferral-streak.types.ts";

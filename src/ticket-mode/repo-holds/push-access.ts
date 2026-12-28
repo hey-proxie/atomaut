@@ -10,12 +10,12 @@
  * ONLY THE FIRST ANSWER IS WAITED FOR ({@link isAwaitingPushAnswer}). After it, starts are decided from the holds on the queue.
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
-import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import { holdWords, isExemptFromHolds, reposOfEntry, transferHold, holdRepository, releaseRepository } from "./holds.ts";
+import { log, update } from "../pool/pool-state.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
+import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { holdRepository, holdWords, isExemptFromHolds, releaseRepository,reposOfEntry, transferHold } from "./holds.ts";
 import type { Heard, NameReading, Reading } from "./push-access.types.ts";
 
 /** How long a yes or a no is kept before the code host is asked again. */
@@ -215,7 +215,7 @@ const movedOf = (heard: Heard): string | undefined => (heard.current.toLowerCase
  */
 function hold(context: PoolContext, repository: string, heard: Heard): void {
   const movedTo = movedOf(heard);
-  const next: RepositoryHold = { kind: "access", reason: `no push access to ${heard.current}`, since: context.now(), configured: heard.configured, ...(movedTo === undefined ? {} : { movedTo }) };
+  const next: RepositoryHold = { kind: "access", reason: `no push access to ${heard.current}`, since: context.now(), configured: heard.configured, ...(movedTo !== undefined && { movedTo }) };
   const standing = context.store.get().repoHolds?.[repository];
   update(context, (queue) => holdRepository(queue, repository, next));
   if (standing?.kind !== "access" || standing.movedTo !== movedTo) log(holdWords(repository, next));

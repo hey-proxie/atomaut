@@ -3,11 +3,12 @@
  * this time to `liveBackgroundWork` and work launched before it is not live (HEY-182). Only reads.
  */
 import { readFile } from "node:fs/promises";
+
 import { parseStat } from "../host-pressure/run-processes.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
-import { claudePidOf } from "./run-environment.ts";
 import type { PaneClaudeStart, TextReader } from "./claude-process-start.types.ts";
+import { claudePidOf } from "./run-environment.ts";
 
 /** Clock ticks a second on Linux (`getconf CLK_TCK`), as `/proc/<pid>/stat` counts a process's start. */
 const TICKS_PER_SECOND = 100;

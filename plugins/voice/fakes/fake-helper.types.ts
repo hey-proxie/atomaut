@@ -1,5 +1,5 @@
-import type { FakeHelper } from "./fake-helper.ts";
 import type { Microphone } from "../helper-link/helper-client.types.ts";
+import type { FakeHelper } from "./fake-helper.ts";
 
 /** What a fake helper does: its protocol version, microphone grant, the input it names, and how long a play lasts. */
 export type FakeHelperOptions = Readonly<{

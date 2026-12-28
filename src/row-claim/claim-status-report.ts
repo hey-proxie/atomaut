@@ -3,22 +3,23 @@
  */
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { REPO } from "../project/project-identity.ts";
+
 import { homeProjectDeclaration, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
-import { fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
+import { REPO } from "../project/project-identity.ts";
 import { readSweepWindows, sweepFreezeOf } from "../readings/sweep-window.ts";
-import { lookupIssueBody } from "./template-fields-rule.ts";
+import { b4Refusal, chairmanYieldVerdict, claimedRegionsVerdict, claimedRowsUnread, lookupChairmanRows, lookupEmergencyRows, prLabel,walkedNames } from "./claim-b4-eligibility.ts";
+import type { B4Ask } from "./claim-b4-eligibility.types.ts";
+import { claimedObjects, claimStatus,fetchClaimComments } from "./claim-record-reading.ts";
+import type { ClaimedObjects } from "./claim-record-reading.types.ts";
+import { recordCheckSafely,recordClaimRefusal } from "./claim-refusal-and-check-logs.ts";
+import type { CheckReachability } from "./claim-refusal-and-check-logs.types.ts";
+import { fetchLabels, trackerSpelling } from "./claim-release-and-decline.ts";
 import { claimGh } from "./claim-runners-and-vocabulary.ts";
 import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
-import { fetchClaimComments, claimedObjects, claimStatus } from "./claim-record-reading.ts";
-import { fetchLabels, trackerSpelling } from "./claim-release-and-decline.ts";
-import { b4Refusal, chairmanYieldVerdict, walkedNames, lookupChairmanRows, lookupEmergencyRows, claimedRowsUnread, claimedRegionsVerdict, prLabel } from "./claim-b4-eligibility.ts";
-import type { B4Ask } from "./claim-b4-eligibility.types.ts";
-import type { ClaimedObjects } from "./claim-record-reading.types.ts";
-import type { CheckReachability } from "./claim-refusal-and-check-logs.types.ts";
-import type { TrackerDeclaration } from "./index.types.ts";
 import type { B4Reads, ChairmanRowsDependencies, ChairmanRowsRead, ChairmanYieldInputs, ClaimedB4Row, ClaimedHalfDependencies, ClaimedHalfInputs, ClaimedReads, ClaimedRowPrint, EmergencyRowsDependencies, EmergencyRowsRead, OtherPr, SpawnFailure, StatusFacts, StatusRecord, TrackerLookup, TrackerStatusInputs, UnclaimedRow } from "./claim-status-report.types.ts";
-import { recordClaimRefusal, recordCheckSafely } from "./claim-refusal-and-check-logs.ts";
+import { fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
+import type { TrackerDeclaration } from "./index.types.ts";
+import { lookupIssueBody } from "./template-fields-rule.ts";
 
 /**
  * The row is read in the tracker `trackerKey` names, the first one by default. It is its own function for a second tracker, because the unclaimed branch of `renderStatus` is pinned to read the first tracker's B4 literally.

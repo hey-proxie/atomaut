@@ -1,7 +1,7 @@
-import type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
 import type { ClaimedRow, ClaimedRows } from "../closes-mismatch-check-program.ts";
-import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
+import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
 
 /** The part of an invocation a check reads: its body and its arguments. */
 export type BodyAndRest = { body: string; rest: string[] };

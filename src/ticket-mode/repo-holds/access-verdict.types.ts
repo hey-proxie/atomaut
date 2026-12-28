@@ -1,5 +1,5 @@
-import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 
 /** A repository a run is held for because the board cannot push there: its key, its hold and the `owner/name`. */
 export type Unpushable = Readonly<{ repo: string; hold: RepositoryHold; name: string }>;

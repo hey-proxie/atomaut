@@ -11,19 +11,21 @@
  */
 /** IMPORT THIS FIRST in a declaring guard. ES module bodies evaluate in import order, so a read made by a module imported above this one happens before the observer is installed and is not seen. `declared-walk-scope.test.ts` pins the ordering. */
 import { createRequire, syncBuiltinESMExports } from "node:module";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { after } from "node:test";
 import { fileURLToPath } from "node:url";
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
 import { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
+
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";
-import type { AnswerRecorder, CallRecorder, CommandOptions, CwdOption, EnvironmentOption, GitRunParts, ModuleParent, ObservedFunction, Observation, ObservationHandlers, SpawnOptions, ThrowReport, TrackedWork, WalkScopeState } from "./walk-scope.types.ts";
 import { projectRootOrRefuse } from "./state-files/settings-root.ts";
+import type { AnswerRecorder, CallRecorder, CommandOptions, CwdOption, EnvironmentOption, GitRunParts, ModuleParent, Observation, ObservationHandlers, ObservedFunction, SpawnOptions, ThrowReport, TrackedWork, WalkScopeState } from "./walk-scope.types.ts";
+import { DECLARER_BUILTINS, isUnboundedRead, namedSample, remedyFor,WHOLE_REPOSITORY } from "./walk-scope/allowlists-and-refusal.ts";
 import { gitInvocation, gitPathspecs } from "./walk-scope/git-command-line.ts";
-import { DECLARER_BUILTINS, WHOLE_REPOSITORY, isUnboundedRead, namedSample, remedyFor } from "./walk-scope/allowlists-and-refusal.ts";
 
-export { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
 export { DECLARER_BUILTINS, ESM_UNSYNCED, NOT_WRAPPED, WHOLE_REPOSITORY } from "./walk-scope/allowlists-and-refusal.ts";
+export { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
 
 const require = createRequire(import.meta.url);
 /** Indexed by name, so each is typed as a record rather than as the module: the observer wraps each function in turn. */

@@ -1,18 +1,19 @@
 /**
  * THE CONTRACT of the planner's and the bench's stand-in git: one list of cases, run against `planGitCli` over a real repository and against `memoryPlanGit`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { test } from "node:test";
+
+import { planGitCli } from "../../../scripts/plan-git.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { planGitCli } from "../../../scripts/plan-git.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import type { Acts, World, WorldMaker } from "./plan-git.e2e.types.ts";
+import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
 
 const write = (root: string, path: string, text: string): void => {
   mkdirSync(dirname(join(root, path)), { recursive: true });

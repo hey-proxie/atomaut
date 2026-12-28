@@ -1,13 +1,13 @@
 // @ts-check
 /** The board thread keeps these figures, and the request thread only serves them. */
 
-import { HOLD_MS } from "./blocking-ledger.ts";
 import { totalOf } from "../outside-calls/call-outcomes.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
-import type { FillState, FillFigures, RunFigures, PoolFigures, HealthFigures, MeasuredFigures, RunTiming, StartedClock } from "./health-figures.types.ts";
-export type { HealthFigures } from "./health-figures.types.ts";
+import { HOLD_MS } from "./blocking-ledger.ts";
+import type { FillFigures, FillState, HealthFigures, MeasuredFigures, PoolFigures, RunFigures, RunTiming, StartedClock } from "./health-figures.types.ts";
 export { HOLD_MS } from "./blocking-ledger.ts";
+export type { HealthFigures } from "./health-figures.types.ts";
 
 
 /** A synchronous call that holds the loop this long, in ms, is a hold: the p99 the header warns at, so a hold is a call the warning would name. Defined beside the journal's line, which says every one (A11-282). */
@@ -29,7 +29,7 @@ export function healthFigures(measured: MeasuredFigures, pool: PoolFigures, opti
   const { loop, hour } = measured;
   return { at: now, uptimeMs: Math.max(0, now - startedAt), loop: { lastMinute: { p50Ms: loop.p50Ms, p99Ms: loop.p99Ms }, lastHour: { p50Ms: hour.p50Ms, p99Ms: hour.p99Ms } },
     syncHolds: { lastHour: measured.holds, holdMs: HOLD_MS }, calls: measured.calls, outsideCalls: totalOf(measured.calls), runs: pool.runs, fill: pool.fill,
-    ...(pool.reviewers === undefined ? {} : { reviewers: pool.reviewers }), ...(measured.loopHolds === undefined ? {} : { loopHolds: measured.loopHolds }) };
+    ...(pool.reviewers !== undefined && { reviewers: pool.reviewers }), ...(measured.loopHolds !== undefined && { loopHolds: measured.loopHolds }) };
 }
 
 export const sinceOrNull = (at: number | null, now: number): number | null => (at === null ? null : Math.max(0, now - at));

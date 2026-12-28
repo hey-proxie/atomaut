@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { programEnvironment } from "../bin-program.ts";
 import { COMMANDS } from "../commands.ts";
 import { hostFilePath, hostGhConfigDirectory, unitHostFile } from "./paths.ts";
-import { unitFor, type ServiceDependencies } from "./service.ts";
+import { type ServiceDependencies,unitFor } from "./service.ts";
 
 const HOME = "/home/me";
 const files = (entries: Record<string, string>) => (path: string) => entries[path] ?? null;

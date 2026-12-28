@@ -1,4 +1,4 @@
-import type { GroupHeadingProps, ExtraGroupProps } from "./ExtraGroup.types.ts";
+import type { ExtraGroupProps,GroupHeadingProps } from "./ExtraGroup.types.ts";
 /**
  * A group's heading inside a list: "Needs you" over its rows, say.
  * @param props what the heading is given

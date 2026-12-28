@@ -4,20 +4,21 @@
  * HEY-8: a project board the declaration names and GitHub does not hold is created and its number written into `project.json`; an App the host declares and a code repository's owner has not installed is said,
  * with the page to install it on.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { repairAll } from "../../../src/install/doctor/doctor-repair.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { ExecOptions,ExecResult, PluginRepairs } from "../../../src/plugins/manifest.types.ts";
 import { parseProjectDeclaration } from "../../../src/project/project-config.ts";
 import { editProjectDeclaration } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { preflightChecks } from "./preflight-checks.ts";
 import type { RecordedCall, World } from "./preflight-checks.types.ts";
-import type { PluginRepairs, ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
-import assert from "node:assert/strict";
 
 const done = (stdout: unknown): ExecResult => ({ status: 0, stdout: typeof stdout === "string" ? stdout : JSON.stringify(stdout), stderr: "" });
 const refused = (stderr: string): ExecResult => ({ status: 1, stdout: "", stderr });

@@ -2,8 +2,8 @@
 import type { CheckHead } from "../../board-view/view-types-and-filters.ts";
 import type { RoundOptions } from "../queue-cap.types.ts";
 import type { ConflictOn } from "../queue-conflict-rounds.types.ts";
-import type { RoundCause } from "../run-log.types.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
+import type { RoundCause } from "../run-log.types.ts";
 
 /** What the board has answered the red checks of a run's pull requests at, by URL. */
 export type CheckHeads = Readonly<Record<string, CheckHead>>;

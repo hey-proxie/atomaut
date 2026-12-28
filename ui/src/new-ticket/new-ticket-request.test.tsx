@@ -1,12 +1,13 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+
+import { standInTab } from "../../test/fixtures.ts";
 import type { Fetch } from "../api/request.types.ts";
 import { STAGES, writerRun } from "./new-ticket-fixtures.ts";
-import type { WriterBoard } from "./new-ticket-fixtures.types.ts";
-import type { Run } from "./use-writer-runs.types.ts";
-import type { AcceptedAnswer, AskedRequest, SendOptions } from "./new-ticket-request.types.ts";
-import { dialog, inDialog, openDialog, pageOver, sent, standOn, pageWith, strips, textOf, typeRequest, writeButton } from "./new-ticket-harness.tsx";
 import { writerBoard } from "./new-ticket-fixtures.ts";
-import { standInTab } from "../../test/fixtures.ts";
+import type { WriterBoard } from "./new-ticket-fixtures.types.ts";
+import { dialog, inDialog, openDialog, pageOver, pageWith, sent, standOn, strips, textOf, typeRequest, writeButton } from "./new-ticket-harness.tsx";
+import type { AcceptedAnswer, AskedRequest, SendOptions } from "./new-ticket-request.types.ts";
+import type { Run } from "./use-writer-runs.types.ts";
 
 const REQUEST = "Add a retry button to the unreachable banner";
 

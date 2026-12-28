@@ -8,9 +8,9 @@
  * again. An exit of 0 is the command's own end, and is not retried.
  */
 import type { ProcessSpec, ProcessState } from "./record.types.ts";
-import type { Timing, Child, SupervisorSeams, Try } from "./supervisor.types.ts";
+import type { Child, SupervisorSeams, Timing, Try } from "./supervisor.types.ts";
 
-export const TIMING: Timing = { retryAfterMs: [1_000, 5_000, 15_000], resetAfterMs: 10 * 60_000, healthAfterMs: 60_000, healthEveryMs: 30_000, healthFailures: 3 };
+export const TIMING: Timing = { retryAfterMs: [1000, 5000, 15_000], resetAfterMs: 10 * 60_000, healthAfterMs: 60_000, healthEveryMs: 30_000, healthFailures: 3 };
 
 /** Run the command of `spec` to its end over `seams`, by `timing`. The last state told says how it ended. */
 export async function supervise(spec: ProcessSpec, seams: SupervisorSeams, timing: Timing = TIMING): Promise<void> {

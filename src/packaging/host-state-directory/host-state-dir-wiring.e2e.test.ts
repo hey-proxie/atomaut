@@ -2,16 +2,17 @@
  * The reviewer state and the wake ledger read the host's `stateDir`, and a host that declares none resolves each to the default directory as before.
  * Nothing here reaches the network or a real `gh`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { homeHostConfig } from "../../host/host-config.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import type { Both, LazyBoth } from "./host-state-dir-wiring.e2e.types.ts";
-import { SRC, FIXTURE_HOME, FIXTURE_STATE_DIR, FIXTURE_CHECKOUT, fixtureHost } from "./host-state-directory-wiring.test.support.ts";
+import { FIXTURE_CHECKOUT, FIXTURE_HOME, FIXTURE_STATE_DIR, fixtureHost,SRC } from "./host-state-directory-wiring.test.support.ts";
 
 /** Spelled here and not in the support file: the guard against spelling the state directory (HEY-127) reads a support file as product source. */
 const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;

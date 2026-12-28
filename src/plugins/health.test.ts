@@ -1,8 +1,9 @@
-import { test } from "node:test";
-import type { EnabledBlock } from "./health.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { fillCommand, pluginHealth, sectionHeader, sectionPlugins } from "./health.ts";
+import type { EnabledBlock } from "./health.types.ts";
 import type { PluginHealth } from "./health.types.ts";
 import type { LoadResult } from "./loader.types.ts";
 import type { PluginCheck } from "./manifest.types.ts";

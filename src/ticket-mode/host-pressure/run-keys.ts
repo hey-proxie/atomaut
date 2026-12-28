@@ -5,11 +5,11 @@
  */
 import { herdrName } from "../pool/pool-herdr.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { runUnitName } from "../run-scope/scope.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
+import { runUnitName } from "../run-scope/scope.ts";
 import { isDecidingRound, writerRole } from "../short-run-turn/roles.ts";
 import { kindOf } from "../ticket-picking/suggest-model.ts";
-import type { KeySource, KeyedEntry } from "./run-keys.types.ts";
+import type { KeyedEntry,KeySource } from "./run-keys.types.ts";
 
 
 /** The keys of the run whose scope is named after `unit`, as `source` knows it, or none when the queue names no such run. A batch is one run, of its first ticket's kind. PURE. */

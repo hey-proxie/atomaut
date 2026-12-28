@@ -1,13 +1,14 @@
 /** The outcomes a worker writes (checked, done, working, partial), the rule of its last step, and the waits it declares on a fleet job, CI, a pull request or a ticket. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outcomeExamples } from "../ticket-source/outcome.ts";
-import { briefText, planBriefText, reviewBriefText } from "./worker-files.ts";
-import { ticket, clones, review } from "./brief-fixture.ts";
-import { declare } from "../queue/queue-declarations.ts";
-import type { BriefOptions, ClosingSentences } from "./outcome-and-wait-rules.types.ts";
+import { test } from "node:test";
 
-const briefWithClosingKeywords = (keywords?: ClosingSentences) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...(keywords ? { keywords } : {}) });
+import { declare } from "../queue/queue-declarations.ts";
+import { outcomeExamples } from "../ticket-source/outcome.ts";
+import { clones, review,ticket } from "./brief-fixture.ts";
+import type { BriefOptions, ClosingSentences } from "./outcome-and-wait-rules.types.ts";
+import { briefText, planBriefText, reviewBriefText } from "./worker-files.ts";
+
+const briefWithClosingKeywords = (keywords?: ClosingSentences) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...(keywords && { keywords }) });
 
 const briefWithOptions = (options: BriefOptions = {}) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...options });
 

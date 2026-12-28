@@ -3,13 +3,13 @@ import type { ClosedRow, Closers, GhIssue, GhRepository, GhRunner, PullOutcome, 
 
 /** The measures of one closed row, re-exported for the packaging tests that read them. */
 export type { RowMeasures } from "./haiku-tier-report.types.ts";
-import { eventsForRow, readStore, repriceEvents } from "../store.ts";
-import { defaultStore } from "../otel-receiver-program.ts";
-import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
+import { rows } from "../../plugins/rows.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { asListJson, readRowsSince, sincePageSize, type SinceRead } from "../../ticket-port/rows-since.ts";
-import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { rows } from "../../plugins/rows.ts";
+import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
+import { defaultStore } from "../otel-receiver-program.ts";
+import { eventsForRow, readStore, repriceEvents } from "../store.ts";
 
 export const MIN_RATE_ROWS = 8;
 export const WINDOW_HOURS = 72;

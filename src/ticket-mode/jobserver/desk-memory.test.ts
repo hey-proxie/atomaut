@@ -1,6 +1,7 @@
 /** HEY-525: a command that names no memory books what it is known to use, and gives the rest back while it runs */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { FLOOR, GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
@@ -204,7 +205,7 @@ test("HEY-525: an elastic lease keeps the lower figure through a share, which an
 test("HEY-525: a lease taken on by hold gives back when its holder says so, and keeps its booking when it does not", () => {
   const booked = [true, undefined].map((givesBack) => {
     const made = madeUpDesk();
-    made.desk.hold({ pid: 1, name: "tests", scope: SCOPE, jobs: 4, memoryBytes: 4 * GB, at: 0, ...(givesBack === undefined ? {} : { givesBack }) });
+    made.desk.hold({ pid: 1, name: "tests", scope: SCOPE, jobs: 4, memoryBytes: 4 * GB, at: 0, ...(givesBack !== undefined && { givesBack }) });
     lookMinutes(made, 6);
     return tenths(figures(made)[0]!);
   });

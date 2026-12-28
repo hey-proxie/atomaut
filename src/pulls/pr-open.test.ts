@@ -6,13 +6,14 @@
  * The branch is read once per create, because a second read could name a different branch for the arm and the label.
  */
 
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { armAfterCreate, checkRegion, draftRefusal, EXIT_NOTHING_SENT, labelAfterCreate, main, sendToGitHub } from "./pr-open.ts";
-import { REPO } from "../project/project-identity.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { MainSeams, AskedRun, OpenPullsOf, Pull } from "./pr-open.types.ts";
+import { REPO } from "../project/project-identity.ts";
+import { armAfterCreate, checkRegion, draftRefusal, EXIT_NOTHING_SENT, labelAfterCreate, main, sendToGitHub } from "./pr-open.ts";
+import type { AskedRun, MainSeams, OpenPullsOf, Pull } from "./pr-open.types.ts";
 
 /**
  * The body of a draft check, with one line of the Draft-because part.

@@ -6,11 +6,11 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { acceptUpdate, actionData, BUTTON_ACTIONS, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
-import { parseChairmanOptions } from "./sources/requests.ts";
-import { createLedger } from "./ledger/ledger.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, PRIVATE_KEY_HEADER, press, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
+import { acceptUpdate, actionData, BUTTON_ACTIONS, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
+import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, press, PRIVATE_KEY_HEADER, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
+import { createLedger } from "./ledger/ledger.ts";
+import { parseChairmanOptions } from "./sources/requests.ts";
 
 after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 

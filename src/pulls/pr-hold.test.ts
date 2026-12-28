@@ -1,15 +1,16 @@
 /**
  * Nothing here removes a hold's label.
  */
-import { after, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CycleShape } from "./pr-hold.types.ts";
+import { after, test } from "node:test";
+
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { holdOverFake } from "../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 import type { HoldPull } from "../plugins/fakes/pulls/pr-hold-cli.types.ts";
-import assert from "node:assert/strict";
+import type { CycleShape } from "./pr-hold.types.ts";
 
 const directory = mkdtempSync(join(tmpdir(), "hold-holders-"));
 after(() => rmSync(directory, { recursive: true, force: true }));

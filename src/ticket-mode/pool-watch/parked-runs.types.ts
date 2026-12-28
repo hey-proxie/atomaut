@@ -1,5 +1,5 @@
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** What the watch of one parked run works on: the pool, the run, the text its outcome file holds, the status listing, and whether a quick look took it. */
 export type WatchOneParkedPr = Readonly<{ context: PoolContext; entry: Entry; text: string | null; status: ReadonlyMap<string, string>; quick: boolean; }>;

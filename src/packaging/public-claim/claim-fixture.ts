@@ -1,11 +1,12 @@
 /**
  * The public claim the packaging tests read: the claim blocks of the README and the docs, the verbatim output of the recorded gates, and the measurement records a figure may cite.
  */
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import assert from "node:assert/strict";
+import { existsSync,readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import assert from "node:assert/strict";
 import type { ProjectFileReader } from "./claim-fixture.types.ts";
 
 export const REPO = HOME_CHECKOUT;

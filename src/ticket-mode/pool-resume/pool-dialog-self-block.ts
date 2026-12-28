@@ -4,8 +4,8 @@
  * It is held until {@link SELF_BLOCK_GRACE_MS} after the time it named when the board first saw it. The deadline is fixed then, so a countdown that freezes cannot hold the run for ever. Nothing is stored on the queue:
  * after a board restart the deadline is set afresh from the countdown then on the pane.
  */
-import { log, runPlace } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, runPlace } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { UnrecognisedPrompt } from "./pool-dialog-restart.types.ts";
 import type { Held } from "./pool-dialog-self-block.types.ts";

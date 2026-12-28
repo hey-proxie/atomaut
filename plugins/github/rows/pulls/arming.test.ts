@@ -3,10 +3,11 @@
  * answer, is here: the arguments each operation sends and the shapes of answer it refuses. Moved from `arm-refuses-open-blocker.test.ts` (#3544, #470), `arm-pr-row-repository.test.ts`, `arm-pr-labels-live.test.ts`
  * and `auto-arm-token.test.ts` (#1022, #2046, #2391), whose `run` stubs answered these reads for `arm-pr` itself.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addLabelsToPull, armedReasonOf, armMergeOf, armPullAuto, commentOnPull, dequeueByHandCommand, jumpToFront, labelsOfRow, openBlockersOf, openBlockersOfRow, pullStateOf, readPullComments, readPullForArming, readQueueSeat, settledReason, trunkRunsPage } from "./arming.ts";
+import { test } from "node:test";
+
 import { recording } from "../recording-run.test.support.ts";
+import { addLabelsToPull, armedReasonOf, armMergeOf, armPullAuto, commentOnPull, dequeueByHandCommand, jumpToFront, labelsOfRow, openBlockersOf, openBlockersOfRow, pullStateOf, readPullComments, readPullForArming, readQueueSeat, settledReason, trunkRunsPage } from "./arming.ts";
 import type { SilentWork } from "./arming.types.ts";
 
 const REPO = "a11ign/a11ign";

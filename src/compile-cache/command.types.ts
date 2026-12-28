@@ -1,7 +1,7 @@
 import type { Environment } from "../install/paths.types.ts";
 import type { BatchLister } from "./inode-order.types.ts";
-import type { PaceSeams } from "./pace.types.ts";
 import type { NodesInUse } from "./nodes-in-use.types.ts";
+import type { PaceSeams } from "./pace.types.ts";
 import type { EntryStream, SweepOptions } from "./pass.types.ts";
 
 /** The seams the janitor's command runs over: the environment, the home, the host's facts, and the clock and pause */

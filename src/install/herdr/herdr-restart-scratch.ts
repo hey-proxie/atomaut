@@ -10,12 +10,13 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { herdrAnswer } from "../../agents/herdr-agents.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { HERDR_CALL_MS } from "../../ticket-mode/pool/pool-herdr.ts";
-import type { ReadyCheck, RestartCheckSeams, Scratch } from "./herdr-restart-scratch.types.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
 import type { HerdrAsync } from "../../ticket-mode/pool/pool-herdr.types.ts";
+import type { ReadyCheck, RestartCheckSeams, Scratch } from "./herdr-restart-scratch.types.ts";
 
 /** What ended the check before it could observe the pass. Its message is said as it is. */
 export class CheckFailed extends Error {}
@@ -24,7 +25,7 @@ export class CheckFailed extends Error {}
 const SOCKET_PATH_MAX = 107;
 /** How many looks, one {@link LOOK_MS} apart, herdr and the stand-ins are given to be there. */
 const LOOKS = 60;
-export const LOOK_MS = 1_000;
+export const LOOK_MS = 1000;
 /** After how long systemd ends the scratch unit itself, when nothing stopped it. */
 const UNIT_LIMIT_SECONDS = 600;
 /** herdr's variables. A transient unit inherits the user manager's environment, where one of the host's herdr would point the scratch server at it. */

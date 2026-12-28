@@ -52,14 +52,22 @@ function typeMismatch(type: unknown, value: unknown, path: string): string | nul
  */
 function isOfType(type: string, value: unknown): boolean {
   switch (type) {
-    case "string": return typeof value === "string";
-    case "number": return typeof value === "number" && Number.isFinite(value);
-    case "integer": return Number.isSafeInteger(value);
-    case "boolean": return typeof value === "boolean";
-    case "null": return value === null;
-    case "array": return Array.isArray(value);
-    case "object": return isRecord(value);
-    default: return false;
+    case "string": { return typeof value === "string";
+    }
+    case "number": { return typeof value === "number" && Number.isFinite(value);
+    }
+    case "integer": { return Number.isSafeInteger(value);
+    }
+    case "boolean": { return typeof value === "boolean";
+    }
+    case "null": { return value === null;
+    }
+    case "array": { return Array.isArray(value);
+    }
+    case "object": { return isRecord(value);
+    }
+    default: { return false;
+    }
   }
 }
 

@@ -1,11 +1,12 @@
 import type { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
-import type { GithubRole } from "../host/host-config.ts";
+
 import type { recordFailures } from "../failures/failure-ledger.ts";
-import type { HostConfig } from "./shipped-unit-texts-and-declarations.ts";
-import type { ownedIdentityFiles } from "./host-drift-findings-and-notes.ts";
+import type { GithubRole } from "../host/host-config.ts";
+import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import type { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import type { ghWrapperDivergence, writeGhWrapper } from "./gh-wrapper-and-notes.ts";
+import type { ownedIdentityFiles } from "./host-drift-findings-and-notes.ts";
+import type { HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 
 /** Writes one line of output: a progress line, or a note. */
 export type LineReporter = (line: string) => void;

@@ -1,5 +1,5 @@
-import type { SeenLine } from "./ci-line.types.ts";
 import { runsStand, working } from "../../test/runs/runs-stand.ts";
+import type { SeenLine } from "./ci-line.types.ts";
 import { pageOn, rowOf, screen, textOf } from "./runs-harness.tsx";
 
 const MINUTE = 60_000;

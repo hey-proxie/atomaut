@@ -2,9 +2,10 @@
  * EVERY FILE WE SHIP A START LINE FOR DOES SOMETHING WHEN IT IS STARTED. A unit, a workflow, a launcher or a package script that starts a module loads it,
  * does nothing and exits 0, which reads as a success. Each file is started for real; the command table's own programs are started by the `programs-start-*` files.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
 import { startEach } from "../programs-start/programs-start.test.support.ts";
 import { ROOT, shippedStarts } from "./started-files.test.support.ts";

@@ -2,13 +2,14 @@
  * HEY-171: a merged pull request is recorded in its run, whatever the tracker links. A finished `ready-pr` run whose tracker still reads its pull request open gets the merge from the code host, with its commit and time on the run log's
  * `merged` event; a `merged` event with no commit is amended once; and the code host is asked sparingly.
  */
-import { test } from "node:test";
-import { logEvent } from "../queue/run-log.ts";
-import { board, COMMIT, mergedEvents, MINUTE, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
-import { MAX_READS, OPEN_READ_MS, syncPullMerges } from "./sweep.ts";
-import type { HostWithOptionalRead } from "./record.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { logEvent } from "../queue/run-log.ts";
 import { writtenForm } from "../queue-store/written-form.ts";
+import { board, COMMIT, mergedEvents, MINUTE, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
+import type { HostWithOptionalRead } from "./record.types.ts";
+import { MAX_READS, OPEN_READ_MS, syncPullMerges } from "./sweep.ts";
 
 const MERGED_AT = "2026-12-17T11:42:10Z";
 /** The merged `events`, as the queue file and the board's answers hold them. */

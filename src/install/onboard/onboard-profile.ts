@@ -1,4 +1,5 @@
 import { isAbsolute, join } from "node:path";
+
 import type { ProviderBlock } from "../../plugins/concerns.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
@@ -113,12 +114,12 @@ async function askConventions(answer: Answer, plugin: string): Promise<Conventio
 function profileOfAnswers({ team, publisher, reviewer, exposure, reviewerApp, conventions, repos }: Answered, catalog: Catalog): Profile {
   return parseProfile(JSON.stringify({
     schema: PROFILE_SCHEMA,
-    tracker: { provider: "linear", ...(team === "assigned" ? {} : { pick: { team } }) },
-    codeHost: { provider: "github", ...(reviewerApp === undefined ? {} : { reviewerApp }) },
+    tracker: { provider: "linear", ...(team !== "assigned" && { pick: { team } }) },
+    codeHost: { provider: "github", ...(reviewerApp !== undefined && { reviewerApp }) },
     publish: { provider: publisher },
     reviewer: { provider: reviewer },
     exposure: { provider: exposure },
-    ...(conventions === undefined ? {} : { conventions }),
+    ...(conventions !== undefined && { conventions }),
     repos,
   }), catalog);
 }
@@ -134,10 +135,10 @@ export function parseProfile(text: string, catalog: Catalog = defaultCatalog()):
   return {
     schema: PROFILE_SCHEMA,
     ...providerBlocksIn(parsed, catalog),
-    ...(parsed.conventions === undefined ? {} : { conventions: conventionsOf(parsed.conventions) }),
+    ...(parsed.conventions !== undefined && { conventions: conventionsOf(parsed.conventions) }),
     repos: parsed.repos.map(repositoryOf),
     ...cloneAnswerOf(parsed.cloneOrganisation),
-    ...(parsed.notes === undefined ? {} : { notes: notesOf(parsed.notes) }),
+    ...(parsed.notes !== undefined && { notes: notesOf(parsed.notes) }),
   };
 }
 
@@ -185,7 +186,7 @@ function repositoryOf(value: unknown, index: number): ProfileRepository {
   if (isRemoteRefused) {
     throw new ProfileRefusal(`${field}.remote is the repository as owner/repo, such as "<owner>/<repo>"`);
   }
-  return { name: value.name, path: value.path, ...(typeof value.remote === "string" ? { remote: value.remote } : {}) };
+  return { name: value.name, path: value.path, ...((typeof value.remote === "string") && { remote: value.remote }) };
 }
 
 function block(value: unknown, field: string, providers: readonly string[]): ProfileBlock {
@@ -226,7 +227,7 @@ function conventionsOf(value: unknown): Profile["conventions"] {
     throw new ProfileRefusal("conventions.marketplace is the GitHub repository the plugin's marketplace is in, as owner/repo");
   }
   if (value.prReview !== undefined && typeof value.prReview !== "boolean") throw new ProfileRefusal("conventions.prReview must be true or false");
-  return { plugin: value.plugin, marketplace: value.marketplace, ...(value.prReview === undefined ? {} : { prReview: value.prReview }) };
+  return { plugin: value.plugin, marketplace: value.marketplace, ...(value.prReview !== undefined && { prReview: value.prReview }) };
 }
 
 function cloneAnswerOf(value: unknown): Pick<Profile, "cloneOrganisation"> {

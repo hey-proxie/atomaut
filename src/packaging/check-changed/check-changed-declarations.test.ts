@@ -2,16 +2,17 @@
  * `check:changed` FOLLOWS WHAT CHANGED IN A FILE, NOT THE FILE (HEY-298). Each case builds a small tree, gives the old text of what changed, and names the tests that are selected:
  * only what reaches the changed declaration, every loader for a statement with no name, the whole file wherever the graph cannot say more, and a tree reader only inside what it lists.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { buildImporterMap, loadSources } from "../../../scripts/rstest/import-graph.ts";
-import { selectTests, suiteTestFiles, type TestSelection } from "../../../scripts/rstest/select-tests.ts";
+import { test } from "node:test";
+
 import { builtUsers } from "../../../scripts/rstest/built-paths.ts";
 import { unitsOfSource } from "../../../scripts/rstest/declaration-graph.ts";
+import { buildImporterMap, loadSources } from "../../../scripts/rstest/import-graph.ts";
+import { selectTests, suiteTestFiles, type TestSelection } from "../../../scripts/rstest/select-tests.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import type { Tree } from "./check-changed-declarations.types.ts";
 
 const selected = (files: Tree, before: Record<string, string | null>): string[] => {

@@ -1,5 +1,5 @@
-import type { AsyncGh } from "../index.types.ts";
 import type { ReleasesHolding } from "../../../src/plugins/contracts/code-host-releases.types.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 /** The runners of the release read: `listing` reads the releases, conditional on what it read before, and `compare` compares a commit with a release. */
 export type ReleaseRunners = Readonly<{ listing: AsyncGh; compare: AsyncGh }>;

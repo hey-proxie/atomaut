@@ -3,17 +3,17 @@
  * It is sent to the browser with its types stripped (`server.ts`, through `stripTypeScriptTypes`), so it uses no Node API: it must run as it is in a browser.
  * The rule the page and the pool both apply is defined here once: `queue.ts` and `pool.ts` import `HANDED_BACK` and `isParked` from here rather than restating them.
  */
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { type CheckRecord, type ChecksFile,followUpText, namedOwner, runnerPhrase } from "../after-merge/checks.ts";
+import { personItemOf } from "../after-merge/dispatch.ts";
 import { isFollowUpDecided } from "../after-merge/follow-up.ts";
+import { describeObserve, windowEnd } from "../after-merge/observe.ts";
+import { dayOf, isParked } from "../after-merge/park.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls, pullsOf, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { ViewTicket } from "../board-view/view-types-and-filters.types.ts";
-import { pullLabel } from "../board-view/pull-label.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import type { AfterMergeCheck, GrillChoice, LabelledViewTicket, NeedsView, TicketCheck, UnlistedPull, ViewConnection, WriterFormValues, WriterRunActions, WriterRunView, WriterStartState, WorkView } from "./board-view.types.ts";
-import { followUpText, namedOwner, runnerPhrase, type CheckRecord, type ChecksFile } from "../after-merge/checks.ts";
-import { personItemOf } from "../after-merge/dispatch.ts";
-import { dayOf, isParked } from "../after-merge/park.ts";
-import { describeObserve, windowEnd } from "../after-merge/observe.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { AfterMergeCheck, GrillChoice, LabelledViewTicket, NeedsView, TicketCheck, UnlistedPull, ViewConnection, WorkView,WriterFormValues, WriterRunActions, WriterRunView, WriterStartState } from "./board-view.types.ts";
 
 /**
  * The model and effort a run uses, as its row names them: a ticket still to be planned names its planning run's too, and one worked from a
@@ -175,7 +175,7 @@ const isClosedByPerson = (check: CheckRecord): boolean => check.closedBy === "pe
 export function afterMergeChecks(file: ChecksFile, now: number): AfterMergeCheck[] {
   const listed = Object.values(file.checks).filter((check) => personItemOf(check, now) !== undefined || isParked(check, now) || (check.state === "failed" && !isFollowUpDecided(check) && isClosedByPerson(check)));
   return listed.toSorted((a, b) => a.listedAt - b.listedAt).map((check) => ({
-    id: check.id, key: check.key, url: check.url, line: check.line, runner: check.runner, listedAt: check.listedAt, state: check.state, ...(check.result === undefined ? {} : { result: check.result }),
+    id: check.id, key: check.key, url: check.url, line: check.line, runner: check.runner, listedAt: check.listedAt, state: check.state, ...(check.result !== undefined && { result: check.result }),
     owner: namedOwner(check.owner) ?? runnerPhrase(check.runner), followUpText: check.state === "failed" ? followUpText(check) : null,
     needsYou: personItemOf(check, now)?.label ?? null, overdue: check.overdueAt !== undefined, ...parkFields(check, now),
   }));
@@ -205,9 +205,9 @@ function checkOf(check: CheckRecord): TicketCheck {
   const { id, line, runner, state, result, closedBy, closedAt, listedAt, handedOff, followUp, hasNoFollowUp, dueAt, waitingFor, needs, work } = check;
   const spec = check.observe?.spec;
   const end = check.observe === undefined ? Infinity : windowEnd(check.observe);
-  return { id, line, runner, state, listedAt, ...(result === undefined ? {} : { result }), ...(closedBy === undefined ? {} : { closedBy }), ...(closedAt === undefined ? {} : { closedAt }),
-    ...(handedOff === undefined ? {} : { handedOff }), ...(followUp === undefined ? {} : { followUp }), ...(hasNoFollowUp === undefined ? {} : { hasNoFollowUp }), ...(dueAt === undefined ? {} : { dueAt }), ...(waitingFor === undefined ? {} : { waitingFor }),
-    ...(needs === undefined ? {} : { needs: needsViewOf(needs) }), ...(work === undefined ? {} : { work: workViewOf(work) }),
+  return { id, line, runner, state, listedAt, ...(result !== undefined && { result }), ...(closedBy !== undefined && { closedBy }), ...(closedAt !== undefined && { closedAt }),
+    ...(handedOff !== undefined && { handedOff }), ...(followUp !== undefined && { followUp }), ...(hasNoFollowUp !== undefined && { hasNoFollowUp }), ...(dueAt !== undefined && { dueAt }), ...(waitingFor !== undefined && { waitingFor }),
+    ...(needs !== undefined && { needs: needsViewOf(needs) }), ...(work !== undefined && { work: workViewOf(work) }),
     watching: spec === undefined ? null : describeObserve(spec), windowEnds: windowEndsOf(check, end) };
 }
 
@@ -216,7 +216,7 @@ function checkOf(check: CheckRecord): TicketCheck {
  * @param needs the check's needs, already known to be held
  */
 function needsViewOf(needs: NonNullable<CheckRecord["needs"]>): NeedsView {
-  return { capability: needs.capability, ...(needs.request === undefined ? {} : { request: needs.request }), ...(needs.routedTo === undefined ? {} : { routedTo: needs.routedTo }) };
+  return { capability: needs.capability, ...(needs.request !== undefined && { request: needs.request }), ...(needs.routedTo !== undefined && { routedTo: needs.routedTo }) };
 }
 
 /**
@@ -228,7 +228,7 @@ function needsViewOf(needs: NonNullable<CheckRecord["needs"]>): NeedsView {
  * @param work.doneBy the ticket that did the work
  */
 const workViewOf = ({ title, request, tickets, doneBy }: NonNullable<CheckRecord["work"]>): WorkView =>
-  ({ title, ...(request === undefined ? {} : { request }), ...(tickets === undefined ? {} : { tickets }), ...(doneBy === undefined ? {} : { doneBy }) });
+  ({ title, ...(request !== undefined && { request }), ...(tickets !== undefined && { tickets }), ...(doneBy !== undefined && { doneBy }) });
 
 /**
  * When the check's watch window ends, as the Run detail shows it: the end when the watch began, else `null`.

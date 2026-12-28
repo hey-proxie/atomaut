@@ -1,8 +1,9 @@
 /** A board in a process of its own, with no host declaration to read: the process is what this proves. The rest of the replies are in `pool-checks-workers-app.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const url = (path: string) => JSON.stringify(new URL(path, import.meta.url).href);

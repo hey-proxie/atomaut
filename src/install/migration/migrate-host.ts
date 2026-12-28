@@ -1,14 +1,14 @@
-import { resolveProviders } from "../../ticket-mode/providers/providers.ts";
-import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
-import type { AliasRead } from "../../ticket-mode/providers/setting-reads.types.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog, isTrackerConnector } from "../../plugins/registry.ts";
-import { writeAtomic } from "../write-atomic.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
+import { resolveProviders } from "../../ticket-mode/providers/providers.ts";
+import type { AliasRead } from "../../ticket-mode/providers/setting-reads.types.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
+import { writeAtomic } from "../write-atomic.ts";
 import type { Host, HostFix, KeyHolder, MigratedHost, MoveContext, WriteFixOptions } from "./migrate-host.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const isObject = (value: unknown): value is Host => typeof value === "object" && value !== null && !Array.isArray(value);
 

@@ -1,12 +1,14 @@
-import { afterEach, test } from "node:test";
+import { buildStrandedFixture, repositoryAt,withRemoved } from "./prune-worktrees-fixture.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { strandedWork, formatStranded, trackedChanges, cliWorktreeGit } from "../../prune-worktrees-program.ts";
-import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, buildStrandedFixture, repositoryAt } from "./prune-worktrees-fixture.ts";
+import { afterEach, test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
+import { cliWorktreeGit,formatStranded, strandedWork, trackedChanges } from "../../prune-worktrees-program.ts";
 
 /**
  * The order the plain `.sort()` gave branch names, where a missing branch sorted as "null".

@@ -1,6 +1,7 @@
+import type { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+
 import type { rowReviewSkillState } from "./row-review-skill.ts";
 import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
-import type { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 /** A file of the row-review skill as it was read: its name, and the text it was read as, or null when it could not be read. */
 export type RowReviewSkillText = { name: string; text: string | null; };

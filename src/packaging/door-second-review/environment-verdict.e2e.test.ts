@@ -1,11 +1,10 @@
-
 /**
  * agent-org#1398: an environment failure is refused before any `gh` call unless it quotes the command that failed, and the same words elsewhere are not.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
-import { NEEDS_JQ, EXIT_MALFORMED, AFTER_MERGE_OF_MAIN, posted, runDoor } from "./second-review-fixture.ts";
+import { AFTER_MERGE_OF_MAIN, EXIT_MALFORMED, NEEDS_JQ, posted, runDoor } from "./second-review-fixture.ts";
 
 const ENVIRONMENT_REFUSAL = "**Review of #7 at `c7764afb`, by reviewer-7: not convinced (environment)**";
 

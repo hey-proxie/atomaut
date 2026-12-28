@@ -3,6 +3,7 @@
  * @module
  */
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";
 import type { ServiceDependencies } from "../service.ts";

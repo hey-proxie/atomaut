@@ -1,9 +1,10 @@
 /**
  * An installation token is refused `GET /user` with a 403, so the wrapper answers `api user` from the role's declared slug instead. `host-config.ts` resolves the project's checkout from `ATOMAUT_HOST` at import, so the host file is named before that module is imported.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderedFor, parse, APP, HostConfigRefusal, roleIdentity } from "./gh-identity.test.support.ts";
+import { test } from "node:test";
+
+import { APP, HostConfigRefusal, parse, renderedFor, roleIdentity } from "./gh-identity.test.support.ts";
 
 const refusalField = (extra: Record<string, unknown>) => {
   try { parse(extra); return "not refused"; } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
@@ -24,7 +25,7 @@ test("#791: a `slug` that is not one is refused BY FIELD NAME: the `[bot]` suffi
   assert.equal(named(""), "github.identity.workers.slug");
   assert.equal(named(" a11ign "), "github.identity.workers.slug");
   assert.equal(named("-a11ign"), "github.identity.workers.slug");
-  assert.equal(named(5267128), "github.identity.workers.slug");
+  assert.equal(named(5_267_128), "github.identity.workers.slug");
   assert.equal(refusalField(role({ mode: "user-accounts", slug: "a11ign-workers" })), "github.identity.workers.slug", "a slug named under user-accounts would be ignored");
   assert.equal(named("a11ign-workers"), "not refused", "POSITIVE CONTROL: the valid form is not refused by any of the above");
 });

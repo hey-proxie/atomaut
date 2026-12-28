@@ -1,18 +1,19 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import { readDialogLines } from "../../src/sessions/pane-dialog-read.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
+import { readDialogLines } from "../../src/sessions/pane-dialog-read.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { codexTrustSeam } from "./codex-trust.ts";
 import { atomicReviewerPort } from "./port.ts";
-import { DIALOG_TEXT_CHARS, MAX_TRUST_ANSWERS, answerDialog, readPaneDialog } from "./reviewer-dialog.ts";
-import type { PluginDependencies } from "../../src/plugins/manifest.ts";
+import { answerDialog, DIALOG_TEXT_CHARS, MAX_TRUST_ANSWERS, readPaneDialog } from "./reviewer-dialog.ts";
 import type { BlockedPortOptions } from "./reviewer-dialog.types.ts";
-import assert from "node:assert/strict";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const REF = { pr: PR_URL, head: "h1" };

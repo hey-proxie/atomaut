@@ -8,8 +8,8 @@
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
-import type { StallRecord } from "./record.types.ts";
 import type { Decision, Seen } from "./decide.types.ts";
+import type { StallRecord } from "./record.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -47,7 +47,7 @@ const leftAs = (record: StallRecord): Decision => ({ record, action: "none" });
 
 /** The review a usage limit cut off, as `look` shows it at `now`, is started again once, whole; a head `record` says was already replaced is reported and left. PURE. */
 function cutOff(record: StallRecord, look: Seen, now: number): Decision {
-  const stalled: StallRecord = { ...record, stalledAt: record.stalledAt ?? now, ...(look.error === null ? {} : { error: look.error, errorAt: now }) };
+  const stalled: StallRecord = { ...record, stalledAt: record.stalledAt ?? now, ...(look.error !== null && { error: look.error, errorAt: now }) };
   if (record.replacedAt !== undefined) return leftAs({ ...stalled, failed: stalled.failed ?? "the replacement stopped on a usage limit" });
   return { record: stalled, action: "replace" };
 }
@@ -60,7 +60,7 @@ const recovered = (record: StallRecord): StallRecord => withoutKeys(withoutClock
 
 /** The first `look` at a reviewer, or the first after the board's own message, kept on `record` at `now`. PURE. */
 function baseline(record: StallRecord, look: Seen, now: number): StallRecord {
-  return { ...withoutClocks(record), output: look.output, outputAt: now, ...(look.error === null ? {} : { errorAt: now, error: look.error }) };
+  return { ...withoutClocks(record), output: look.output, outputAt: now, ...(look.error !== null && { errorAt: now, error: look.error }) };
 }
 
 /** `record` with what a later `look` at `now`, showing nothing new, adds. PURE. */

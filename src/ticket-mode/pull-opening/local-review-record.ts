@@ -1,6 +1,7 @@
 // @ts-check
 /** This file is a leaf: it imports only Node built-ins. */
 import { readFileSync, writeFileSync } from "node:fs";
+
 import type { LocalReviewCheck, LocalReviewRecord, LocalReviewRecords, LocalReviewVerdict, TextReader } from "./local-review-record.types.ts";
 
 /**

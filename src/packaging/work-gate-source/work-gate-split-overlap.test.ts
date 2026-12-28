@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 

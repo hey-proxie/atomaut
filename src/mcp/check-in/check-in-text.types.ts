@@ -1,6 +1,6 @@
 import type { PressureRead } from "../../ticket-mode/board-routes/host-route.types.ts";
-import type { CheckIn } from "./check-in-record.types.ts";
 import type { CheckInReads } from "./check-in-reads.types.ts";
+import type { CheckIn } from "./check-in-record.types.ts";
 
 /** What the words are made from. */
 export type Said = Readonly<{ record: CheckIn; reads: CheckInReads; now: number }>;

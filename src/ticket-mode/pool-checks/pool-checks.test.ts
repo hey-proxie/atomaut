@@ -1,17 +1,18 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { flakesView } from "../pull-reading/flakes.ts";
+import type { Flake } from "../pull-reading/flakes.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { answerChecks, infrastructureCause } from "./pool-checks.ts";
+import type { HeldAnswerOptions, RerunGiven } from "./pool-checks.types.ts";
 import { foreignRedsOf } from "./pool-foreign-checks.ts";
 import type { ForeignReds } from "./pool-foreign-checks.types.ts";
-import type { HeldAnswerOptions, RerunGiven } from "./pool-checks.types.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { flakesView } from "../pull-reading/flakes.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Flake } from "../pull-reading/flakes.types.ts";
-import assert from "node:assert/strict";
 
 const ESCAPE = "\u{1B}";
 
@@ -134,7 +135,7 @@ test("A11-429: a check main reports passing is the run's own even when other run
 test("A11-429: a ticket the error lines name is no owner once the board holds it as settled, so the check gets the board's fix ticket and is not held under a ticket that will never merge again", async () => {
   const owned = async (trackerState: string | undefined) => {
     const { ctx: context } = world({ [job(1)]: REFUSAL });
-    const settled = { ticket: { key: "A11-127" }, phase: "finished", ...(trackerState === undefined ? {} : { trackerState }) };
+    const settled = { ticket: { key: "A11-127" }, phase: "finished", ...(trackerState !== undefined && { trackerState }) };
     const withStore = { ...context, store: { get: () => ({ entries: [settled] }) } } as unknown as PoolContext;
     const { heads } = await answerChecks(withStore, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: redOn(["refusalOwners"]) });
     return heads[OWN_URL]?.notOurs;

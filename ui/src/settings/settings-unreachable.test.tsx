@@ -1,8 +1,9 @@
 import { cleanup, render } from "@testing-library/react";
+
 import { answerOf, pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
-import { instanceOf, keysShown, pageOn, PERSONAL, screen, standOf, within } from "./settings-harness.tsx";
 import { standOf as settingsOf, viewOf } from "../../test/settings/settings-stand.ts";
 import { PluginsApp } from "../plugins/PluginsApp.tsx";
+import { instanceOf, keysShown, pageOn, PERSONAL, screen, standOf, within } from "./settings-harness.tsx";
 
 const live = () => standOf(instanceOf(), PERSONAL);
 

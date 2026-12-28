@@ -1,11 +1,12 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, statSync } from "node:fs";
 import { dirname } from "node:path";
-import { createRemotes, localTerminal, parseRemoteInfo, processRunner, redact, terminalPort, tunnelArgv } from "./remote.ts";
+import { test } from "node:test";
+
 import type { SshConnection } from "./connections.types.ts";
-import type { Exit, RunResult } from "./remote-process-runs.types.ts";
+import { createRemotes, localTerminal, parseRemoteInfo, processRunner, redact, terminalPort, tunnelArgv } from "./remote.ts";
 import type { Action, FakeTimer, FakeTunnel, RetryOptions, Runner, Schedule, TunnelLookup, UpAnswer } from "./remote.types.ts";
-import assert from "node:assert/strict";
+import type { Exit, RunResult } from "./remote-process-runs.types.ts";
 
 const KEY = "b".repeat(48);
 const PERSONAL: SshConnection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" };
@@ -57,7 +58,7 @@ function fakeRunner({ info = { code: 0, stdout: INFO, stderr: "" } as RunResult,
   const runs: (readonly string[])[] = [];
   const tunnels: FakeTunnel[] = [];
   const removed: string[] = [];
-  let ports = 50001;
+  let ports = 50_001;
   let sockets = 0;
   const runner: Runner = {
     run: async (argv) => { runs.push(argv); return info; },
@@ -77,7 +78,7 @@ function fakeRunner({ info = { code: 0, stdout: INFO, stderr: "" } as RunResult,
 test("a remote is reached by reading its port, key and terminal over ssh once, then forwarding a private socket to the board and a port to its terminal", async () => {
   const harness = remotes();
   const link = await harness.remotes.reach("personal");
-  assert.deepEqual(link, { port: 4747, key: KEY, terminal: TERMINAL, socket: "/private/s1/board.sock", terminalLocal: 50001 });
+  assert.deepEqual(link, { port: 4747, key: KEY, terminal: TERMINAL, socket: "/private/s1/board.sock", terminalLocal: 50_001 });
   assert.deepEqual(harness.runs, [["ssh", ...SSH, "-o", "ClearAllForwardings=yes", "--", "agents", "agent-org ticket:remote-info"]]);
   assert.deepEqual(harness.tunnels.map((t) => t.argv), [[
     "ssh", "-N", ...SSH, "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "StreamLocalBindMask=0177",
@@ -101,12 +102,12 @@ test("a remote's terminal address is moved to the local forwarded port only on t
   assert.equal(terminalPort("https://127.0.0.1?x"), 443);
   assert.equal(terminalPort("http://127.0.0.1:99999/"), null, "a port ssh would refuse takes no forward");
   assert.equal(terminalPort("http://127.0.0.1.evil.example:7318/"), null, "a host that only starts with the loopback address is not it");
-  assert.equal(localTerminal(TERMINAL, 50002), "http://127.0.0.1:50002/?ws={workspace}&pane={pane}&view=terminal");
-  assert.equal(localTerminal("http://localhost:7318/{key}", 50002), "http://127.0.0.1:50002/{key}");
-  assert.equal(localTerminal("https://desk.lan:7318/", 50002), "https://desk.lan:7318/");
+  assert.equal(localTerminal(TERMINAL, 50_002), "http://127.0.0.1:50002/?ws={workspace}&pane={pane}&view=terminal");
+  assert.equal(localTerminal("http://localhost:7318/{key}", 50_002), "http://127.0.0.1:50002/{key}");
+  assert.equal(localTerminal("https://desk.lan:7318/", 50_002), "https://desk.lan:7318/");
   assert.equal(localTerminal(TERMINAL, null), null, "a loopback terminal with no tunnel has no link");
-  assert.equal(localTerminal("javascript:alert(1)//127.0.0.1", 50002), null);
-  assert.equal(localTerminal(null, 50002), null);
+  assert.equal(localTerminal("javascript:alert(1)//127.0.0.1", 50_002), null);
+  assert.equal(localTerminal(null, 50_002), null);
 });
 
 test("a tunnel that drops is marked down with why, and it is opened again later each time it fails", async () => {

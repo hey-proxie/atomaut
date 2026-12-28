@@ -4,9 +4,9 @@
  * The `agent-org-run-*.scope` units are not read: a scope outlives its run while a detached process is left in it. A read that fails HOLDS: unknown is not idle.
  */
 import { readAgents } from "../agents/herdr-agents.ts";
-import type { TicketReads } from "./ticket-drain.types.ts";
 import { liveRunsOf } from "../ticket-mode/queue/live-runs.ts";
 import { hostSettings, readQueue } from "./instance-queue.ts";
+import type { TicketReads } from "./ticket-drain.types.ts";
 
 export const LIVE_TICKET_READS: TicketReads = {
   queue: () => readQueue(),

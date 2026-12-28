@@ -12,12 +12,13 @@
  * names. `board-gates.ts` reads no file and starts no process, so this runs in CI's acceptance job.
  * A pnpm record's banner carries the working directory and a second line, where npm's is one line, so a reader that knew only npm's shape kept the slot on an older reading.
  */
-import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { test as nodeTest } from "node:test";
+
 import { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "../../board/board-gates.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import type { GateRecord, VerdictLine } from "./board-gate-source.types.ts";
 
 const GATES = join(HOME_CHECKOUT, "docs/board/reported/gates");

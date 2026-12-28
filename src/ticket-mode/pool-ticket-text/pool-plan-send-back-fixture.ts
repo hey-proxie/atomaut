@@ -1,24 +1,25 @@
 /** A planning run over fakes, for the tests of a plan sent back to its planner. */
-import { createSettledPool, poolWorkSettled, until, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
-import { batchDirectory, herdrName } from "../pool/pool.ts";
 import type { QueueStore } from "../pool/pool.ts";
+import { batchDirectory, herdrName } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
-import { SENT_BACK_FILE } from "./pool-plan-send-back.ts";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import { createSettledPool, poolWorkSettled, until, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
+import type { Named } from "../pool-settle/pool-settled-fixture.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { SENT_BACK_FILE } from "./pool-plan-send-back.ts";
 import type { PlanningHerdr, PlanningOptions, PlanningPlace, PlanningPoolParts, PlanningShape, PlanWriterParts, ReaderParts, ReleaseWaiter, SentBackFile } from "./pool-plan-send-back.types.ts";
-import type { Named } from "../pool-settle/pool-settled-fixture.types.ts";
 
 export const KEY = "NBF-1";
 export const OTHER = "NBF-2";

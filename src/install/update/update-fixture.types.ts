@@ -1,9 +1,9 @@
 /**
  * Types of `update-fixture.ts`: the state a fixture is built from, the options it takes, and the release and changelog shapes its helpers write.
  */
+import type { ServiceName, ServiceState } from "../service.ts";
 import type { ReleaseWorld } from "./release-world.types.ts";
 import type { UiSource } from "./ui-asset.types.ts";
-import type { ServiceName, ServiceState } from "../service.ts";
 
 /** The state a fixture's stand-ins are built from: what the build, the services, the runs and the releases answer. */
 export interface FixtureState {

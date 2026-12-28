@@ -4,23 +4,23 @@
  *
  * ONE ASK PER HEAD AND REMOVAL. The time of the ask is kept BEFORE it is made and taken back only when it is refused: a crash between the two can lose a requeue, and never makes a second.
  */
+import { isUnreadable } from "../../lib/unreadable.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { failedTestOf } from "../pr-state-machine/failure-words.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log } from "../pool/pool-state.ts";
 import { readFailed } from "../pool-merge-queue/pool-merge-queue.ts";
+import { failedTestOf } from "../pr-state-machine/failure-words.ts";
+import type { ReadJob } from "../pr-state-machine/pr-state-machine.ts";
 import { armBotRefusal, holdRefusal, readRemovalFailure } from "../queue-returns/asks.ts";
 import type { QueueReturn, ReturnOutcome } from "../queue-returns/queue-returns.types.ts";
 import { judgeRemoval, returnToQueue } from "../queue-returns/returns.ts";
 import { unstartedWords } from "../queue-returns/unstarted.ts";
-import { log } from "../pool/pool-state.ts";
-import type { ReadJob } from "../pr-state-machine/pr-state-machine.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ejectionOf, ejections, notedRemoval, requeueOwed, toldOf, watchAt } from "./queue-removal.ts";
 import type { QueueLook, QueueWatch } from "./queue-removal.types.ts";
 import type { RemovalRead, Watch, WatchQueueInput } from "./queue-requeue.types.ts";
 import { isFollowedPull, JOBS_UNREAD, keepQueue } from "./store.ts";
-import { isUnreadable } from "../../lib/unreadable.ts";
 
 /**
  * Answer the merge queue's removals of the followed pull request at `url`, and give what to keep of them. A host that reads no timeline changes nothing.
@@ -64,7 +64,7 @@ async function returned(watch: Watch, record: QueueWatch, entry: QueueReturn): P
 function saidOf(outcome: ReturnOutcome, after: number): Pick<QueueWatch, "unstarted" | "asked" | "stopped"> {
   if (outcome.kind === "again") return { unstarted: "again" };
   if (outcome.kind === "asked") return { unstarted: "once", asked: { at: outcome.at, after } };
-  return { unstarted: "once", ...(outcome.kind === "waiting" ? { stopped: outcome.why } : {}) };
+  return { unstarted: "once", ...((outcome.kind === "waiting") && { stopped: outcome.why }) };
 }
 
 /** `record` with what the item says of it after the `look`, if anything. */
@@ -78,7 +78,7 @@ function withTold(record: QueueWatch, look: QueueLook): QueueWatch {
 async function withFailure(watch: Watch, record: QueueWatch, { removal, read }: RemovalRead): Promise<QueueWatch> {
   const { context, url, look, retryMs } = watch;
   if (hasFailure(record, removal, look.now)) return record;
-  const { failure, jobs } = await readFailed(context, url, { removal, count: ejections(look.read.feedback.queue!), prior: undefined, ...(read === undefined ? {} : { read }) });
+  const { failure, jobs } = await readFailed(context, url, { removal, count: ejections(look.read.feedback.queue!), prior: undefined, ...(read !== undefined && { read }) });
   const rest = withoutKeys(record, "readRetryAt");
   if (failure === null) return { ...rest, removedAt: removal.at, failed: { unreadable: JOBS_UNREAD }, readRetryAt: look.now + retryMs };
   return { ...rest, removedAt: removal.at, failed: jobs.length === 0 ? "its run names no failed job" : jobs.map(failedWords).join("; ") };

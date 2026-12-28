@@ -2,13 +2,14 @@
  * A11-160 (step 6): WHAT THE RECENTLY CLOSED ROWS READ SENDS AND HOW IT READS THE ANSWER (#3706, #5050).
  * One connection read, newest UPDATE first and no search, and an answer that is no connection is `null`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
-import { forgetRefusedReads } from "./row-lifecycle/rows-by-label.ts";
 import { recording } from "./recording-run.test.support.ts";
+import { forgetRefusedReads } from "./row-lifecycle/rows-by-label.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const NODES = [{ number: 3723, closedAt: "2026-10-05T22:56:16Z", updatedAt: "2026-10-05T22:56:16Z" }];

@@ -16,8 +16,9 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+
 import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
-import type { Answer, Comparison, FileReader, Figures, Found, Inputs, Live, Mode, Request, Run, Side, Snapshot, SnapshotSettings, TranscriptFolder } from "./trace-store-compare.types.ts";
+import type { Answer, Comparison, Figures, FileReader, Found, Inputs, Live, Mode, Request, Run, Side, Snapshot, SnapshotSettings, TranscriptFolder } from "./trace-store-compare.types.ts";
 
 const MS_PER_DAY = 86_400_000;
 const DAYS_INGESTED = 7;

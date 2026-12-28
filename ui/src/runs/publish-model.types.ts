@@ -1,5 +1,5 @@
-import type { ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { Publishing as BoardPublishing } from "../../../src/ticket-mode/board-view/publishing-off.types.ts";
+import type { ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { QueueView } from "../api/types.ts";
 
 /** The header button of a run: Publish when a person can publish it, Publish disabled while the publish run under way is posting it, and none for any other run. */

@@ -7,8 +7,9 @@
  * THE POSITIVE CONTROL FOR EVERY NEGATIVE IS THE SAME PULL REQUEST WITH ONE FIELD CHANGED BACK: each "not owned" row below differs from an owned row in exactly
  * one field, so a negative cannot pass for a reason other than that field. Nothing is asserted against an empty population.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ownsPr, RUNGS } from "./pr-ownership.ts";
 import type { FixturePr, NamedNegative } from "./pr-ownership.types.ts";
 

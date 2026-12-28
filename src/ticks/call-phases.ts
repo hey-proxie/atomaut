@@ -11,7 +11,7 @@ const WORDS: readonly Readonly<PhaseWords>[] = [
   { phase: "sent", reached: "sent", missed: "not sent" },
   { phase: "firstByte", reached: "first byte", missed: "no first byte" },
 ];
-const MS_PER_SECOND = 1_000;
+const MS_PER_SECOND = 1000;
 
 /**
  * A clock for one call, started now.

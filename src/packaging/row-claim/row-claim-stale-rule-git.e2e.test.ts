@@ -1,14 +1,14 @@
 /**
  * THE CONTRACT OF `row-claim-stale-rule-memory.ts`: one history and one list of questions, asked of a real repository and of the in-memory one.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
+import { after, test } from "node:test";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { GitRunner } from "./row-claim-stale-rule-fixture.types.ts";
 import { setRef, syntheticRepository } from "./row-claim-stale-rule-fixture.ts";
+import type { GitRunner } from "./row-claim-stale-rule-fixture.types.ts";
 import type { Answer } from "./row-claim-stale-rule-git.e2e.types.ts";
 import { memoryRuleRepository } from "./row-claim-stale-rule-memory.ts";
 import type { RuleRepository } from "./row-claim-stale-rule-memory.types.ts";

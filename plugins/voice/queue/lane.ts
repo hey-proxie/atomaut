@@ -3,8 +3,8 @@
  * module: work the listener starts and does not wait for, so that the microphone is never blocked (HEY-70)
  */
 import type { LogSink } from "../index.types.ts";
-import type { LaneWork } from "./lane.types.ts";
 import { reasonOf } from "../reason.ts";
+import type { LaneWork } from "./lane.types.ts";
 
 /** Work done one at a time in the order it was given. A failure is logged and the next still runs. */
 export class Lane {

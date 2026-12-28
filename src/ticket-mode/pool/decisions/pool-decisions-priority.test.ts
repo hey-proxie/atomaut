@@ -2,16 +2,17 @@
  * module: a Decisions round takes the next free slot (HEY-135). The shape of A11-254: a `decisions` round was logged, no `started` followed, and its pull requests merged while it waited behind the queue. Over `pool-fixture.ts` with one slot,
  * NBF-1 and NBF-2 can hold a pull request and NBF-3 and NBF-4 are runs queued before the change.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { CRASH_RETRIES } from "../../outside-calls/crash-retry.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { settled } from "../standoff/pool-standoff-fixture.ts";
-import { retry, type Entry, type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
+import { type Entry, type Outcome,retry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { settled } from "../standoff/pool-standoff-fixture.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const MINUTE = 60_000;

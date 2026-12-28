@@ -1,8 +1,8 @@
-import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
+import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import type { FleetRead } from "../filled-tickets/give-way.types.ts";
-import type { Claim } from "./admission.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Claim } from "./admission.types.ts";
 
 /** Why a start waits: in full, and in a few words. */
 export type Wait = Readonly<{ wait: string; brief: string; on?: WaitOn; givesWay?: true }>;

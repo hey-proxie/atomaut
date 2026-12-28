@@ -2,11 +2,12 @@
  * Every number here is written out as a literal, because a test built from the module's own constants moves with them.
  * A refused read is `unknown`, never `no release yet`, and an empty answer is never a refusal.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dora, measureRepository, renderDora, metricState, DORA_METRICS, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED } from "../../readings/dora.ts";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
+import { dora, DORA_METRICS, LOOKBACK_DAYS, measureRepository, metricState, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED,renderDora } from "../../readings/dora.ts";
 import type { Any } from "../index.types.ts";
 import type { CommitRange, MergedSince, PullRequestFixture, ReleaseFixture, World } from "./dora-report.types.ts";
 

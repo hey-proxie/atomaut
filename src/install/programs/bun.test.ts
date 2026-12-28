@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { crc32, deflateRawSync } from "node:zlib";
+
 import { bunAsset, bunReleaseUrl, ensureBun, findBun, zipEntry } from "./bun.ts";
 import type { BunDependencies, BunDownloadProbe, ZipMember, ZipMemberOptions, ZipWriteOptions } from "./bun.types.ts";
 
@@ -59,7 +60,7 @@ function makeZip(entries: Record<string, Buffer>, { store = false }: ZipWriteOpt
   const locals = Buffer.concat(members.map(({ local }) => local));
   const directory = Buffer.concat(members.map(({ central }) => central));
   const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt32LE(0x06_05_4b_50, 0);
   end.writeUInt16LE(members.length, 8);
   end.writeUInt16LE(members.length, 10);
   end.writeUInt32LE(directory.length, 12);
@@ -71,8 +72,8 @@ function makeZip(entries: Record<string, Buffer>, { store = false }: ZipWriteOpt
 function zipMember(name: string, data: Buffer, { store, offset }: ZipMemberOptions): ZipMember {
   const body = store ? data : deflateRawSync(data);
   const nameBytes = Buffer.from(name);
-  const local = recordOf(30, [[0, 32, 0x04034b50], [8, 16, store ? 0 : 8], [14, 32, crc32(data)], [18, 32, body.length], [22, 32, data.length], [26, 16, nameBytes.length]]);
-  const central = recordOf(46, [[0, 32, 0x02014b50], [10, 16, store ? 0 : 8], [16, 32, crc32(data)], [20, 32, body.length], [24, 32, data.length], [28, 16, nameBytes.length], [42, 32, offset]]);
+  const local = recordOf(30, [[0, 32, 0x04_03_4b_50], [8, 16, store ? 0 : 8], [14, 32, crc32(data)], [18, 32, body.length], [22, 32, data.length], [26, 16, nameBytes.length]]);
+  const central = recordOf(46, [[0, 32, 0x02_01_4b_50], [10, 16, store ? 0 : 8], [16, 32, crc32(data)], [20, 32, body.length], [24, 32, data.length], [28, 16, nameBytes.length], [42, 32, offset]]);
   return { local: Buffer.concat([local, nameBytes, body]), central: Buffer.concat([central, nameBytes]) };
 }
 

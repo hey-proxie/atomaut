@@ -12,14 +12,15 @@
  */
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
 import { BREAK_CHECK_LEASE, isPartOfLease } from "../jobserver/lease-parts.ts";
+import type { Expected, Look,Peak, PeakKeys, PeakRecord, Peaks, Seen, Tracked } from "./peaks.types.ts";
+import type { LookName,PeakFigure, SampleLook, WithJobs } from "./peaks.types.ts";
 import type { ScopeSample } from "./sample.types.ts";
-import type { Peak, Peaks, Expected, PeakKeys, PeakRecord, Tracked, Seen, Look } from "./peaks.types.ts";
-import type { WithJobs, PeakFigure, SampleLook, LookName } from "./peaks.types.ts";
 
 
 
@@ -148,7 +149,7 @@ export function peakLearner(keys: PeakKeys, record: PeakRecord): SampleLook {
   const commands = new Map<string, Tracked>();
   return ({ at, scopes }) => {
     follow(runs, runsOf(scopes), { at, record, keys: keys.run });
-    follow(commands, commandsOf(scopes), { at, record, keys: keys.command, ...(keys.jobs === undefined ? {} : { jobs: keys.jobs }) });
+    follow(commands, commandsOf(scopes), { at, record, keys: keys.command, ...(keys.jobs !== undefined && { jobs: keys.jobs }) });
   };
 }
 
@@ -173,7 +174,7 @@ function looked(tracked: Tracked | undefined, seen: Seen, look: Look & Readonly<
   const memoryBytes = Math.max(tracked?.memoryBytes ?? 0, seen.memoryBytes);
   const jobs = look.jobs?.(look.name) ?? tracked?.jobs;
   const parts = Math.max(tracked?.parts ?? 0, seen.parts);
-  return { keys: named, ...(jobs === undefined ? {} : { jobs }), parts, memoryBytes, from: tracked?.from ?? look.at, to: look.at, cpu: cpuAfter(tracked, seen) };
+  return { keys: named, ...(jobs !== undefined && { jobs }), parts, memoryBytes, from: tracked?.from ?? look.at, to: look.at, cpu: cpuAfter(tracked, seen) };
 }
 
 /** The CPU time of each scope of `tracked`, brought up to the `scopes` seen. PURE. */
@@ -191,7 +192,7 @@ function peakOf(tracked: Tracked, at: number): Peak {
   const jobs = jobsOf(tracked);
   const usec = cpu.values().reduce((sum, { first, last }) => sum + (last - first), 0);
   const wallUsec = (to - from) * 1000;
-  return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs === undefined ? {} : { jobs }) };
+  return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs !== undefined && { jobs }) };
 }
 
 /** The jobs that made the memory of `tracked`: the `jobs` its lease held, but for break-check's own lease, told by its `keys`, no more than the copies it had (`parts`), when any were seen. PURE. */

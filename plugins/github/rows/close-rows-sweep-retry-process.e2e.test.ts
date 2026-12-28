@@ -1,10 +1,11 @@
 /** The one real start of the sweep (`close-rows-sweep-retry-process.test.ts` runs its entry in process): the program, its exit code, and the refusal it reads off a real `gh`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 
 const SWEEP = fileURLToPath(new URL("../../../src/commands/close-rows-sweep-cli.ts", import.meta.url));

@@ -1,10 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import { herdrName, type Herdr } from "../pool.ts";
-import { poolFixture } from "../pool-fixture.ts";
 import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { type Herdr,herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import type { BeforeSettle, EndsOnParts, HeldTicket, ReaderParts, TrackerParts, WriterParts } from "./pool-answer-fixture.types.ts";
 import type { AnswerFixtureOptions } from "./pool-answer-fixture.types.ts";
 import type { Writes } from "./pool-answer-fixture.types.ts";
@@ -33,7 +34,7 @@ export function answerFixture({ description = "Fix the toast.", viewer = "Dana B
   const control = controlOf();
   const tracker = trackerOf({ held, writes, control, parent, viewer, withoutUpdate });
   const made = poolFixture({ keys: ["NBF-1"], max: 1, now: () => NOON, source: tracker, descriptions: { "NBF-1": description }, tickets });
-  const pool = made.restart({ herdr: herdrOf(made, control), ...(answerer === undefined ? {} : { answerer }) });
+  const pool = made.restart({ herdr: herdrOf(made, control), ...(answerer !== undefined && { answerer }) });
   control.calls = () => made.herdr.calls.length;
   const directory = ticketDirectory(made.settings, "NBF-1");
   return { ...made, pool, held, writes, control, endsOn: (outcome: Record<string, unknown>, beforeSettle?: BeforeSettle) => endsOnRun({ pool, made, directory }, outcome, beforeSettle), dir: directory, prompts: () => promptsOf(made) };
@@ -54,15 +55,15 @@ function trackerOf({ held, writes, control, parent, viewer, withoutUpdate }: Tra
   return {
     assigned: base.assigned, download: base.download, keywords: base.keywords,
     read: readerOf({ held, parent, control }),
-    ...(viewer === "none" ? {} : { viewer: async () => viewer }),
-    ...(withoutUpdate ? {} : writerOf({ held, writes, control })),
+    ...(viewer !== "none" && { viewer: async () => viewer }),
+    ...(!withoutUpdate && writerOf({ held, writes, control })),
   };
 }
 
 function readerOf({ held, parent, control }: ReaderParts<FixtureControl>): TicketSource["read"] {
   return async (key) => (key === control.refuseRead ? Promise.reject(new Error("Linear timed out")) : (key === control.missing ? null : {
     key, title: key, description: key === parent?.key ? parent.description : held.description, updatedAt: held.updatedAt, url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF",
-    project: null, priority: 0, ...(parent === undefined || key === parent.key ? {} : { parent: parent.key }),
+    project: null, priority: 0, ...(!(parent === undefined || key === parent.key) && { parent: parent.key }),
   } as Ticket));
 }
 

@@ -1,5 +1,5 @@
-import type { answerFixture } from "../pool/fixtures/pool-answer-fixture.ts";
 import type { Decided, Source } from "../decisions/auto-answer.types.ts";
+import type { answerFixture } from "../pool/fixtures/pool-answer-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

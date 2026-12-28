@@ -14,11 +14,12 @@
  *       because `decide` has no state-directory parameter and a child with `A11IGN_SHADOW_STATE_DIR` is how the shadow runner gives it one;
  *   (3) `machinery:flag on|off holds.recheck` is what writes that state, so the switch and the reader are one record.
  */
-import { test } from "node:test";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { main as machineryFlag } from "../flags/machinery-flag.ts";
-import { RECHECK_FLAG } from "./shared-file-orders.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { main as machineryFlag } from "../flags/machinery-flag.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { RECHECK_FLAG } from "./shared-file-orders.ts";
 
 const NOW = Date.parse("2026-10-12T12:00:00Z");
 const SESSION = "worker-agent-org-1187";

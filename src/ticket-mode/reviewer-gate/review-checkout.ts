@@ -4,13 +4,14 @@
  * @module
  */
 
+import "../../worktree/worktree-removal-log.ts";
+
+import { cloneOfKey } from "../../project/clone-of-key.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { codeRepositoryOf } from "./repository-scopes.ts";
-import { REPO } from "../../project/project-identity.ts";
-import { cloneOfKey } from "../../project/clone-of-key.ts";
 import type { ReviewCloneAnswer, ReviewRefusal, ReviewRepositoryRootAnswer, ReviewTreeLocation } from "./review-checkout.types.ts";
-import "../../worktree/worktree-removal-log.ts";
 
 /** The project checkout the tick serves (`HOME_CHECKOUT`), where every review tree's git metadata lives (a linked worktree keeps it there). */
 export const REPO_ROOT = HOME_CHECKOUT;

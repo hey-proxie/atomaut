@@ -2,16 +2,17 @@
  * The gate asks GitHub for no row twice: a label's list is made from the open list when that list is COMPLETE and names every field the label's read asks for, and a read GitHub says is unchanged costs no point.
  * A full open list may have been cut, so nothing is made from it. The rehearsal answers `[]`, which is no connection, and a reader turns that into `null` and not into a crash.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OPEN_ROWS_LIMIT } from "./work-gate/reads/read-memo-and-exit/open-rows-reads.ts";
-import { readWithFirstWaveTogether } from "./work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
+import { test } from "node:test";
+
 import { READY_LABEL } from "./claims/claim-labels.ts";
-import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { connectionOfSelected, readsRowsByLabel } from "./packaging/row-state/rows-by-label-fixtures.ts";
+import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
 import type { RepositoryCall } from "./work-gate.types.ts";
 import type { GhRun } from "./work-gate/index.types.ts";
+import { readWithFirstWaveTogether } from "./work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
+import { OPEN_ROWS_LIMIT } from "./work-gate/reads/read-memo-and-exit/open-rows-reads.ts";
 
 const row = (number: number, labels: string[]) => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: "## Region\n\n```\nsrc/x.ts\n```\n", blockedBy: [], milestone: null,

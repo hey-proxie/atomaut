@@ -1,16 +1,17 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  testsFirstOf, testsFirstFlagOf, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeReadiness, mergeSafetyVerdict,
-} from "../../pulls/merge-guard.ts";
-import { claimRow, testsFirstClaimReason } from "../../row-claim-program.ts";
+import { afterEach, test } from "node:test";
+
+import { isUnreadable } from "../../lib/unreadable.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import type { TestsFirstFacts } from "../../plugins/contracts/code-host-rows.ts";
-import type { ClaimRefusal, TestsFirstRequest, TestsFirstSetting } from "./tests-first.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { isUnreadable } from "../../lib/unreadable.ts";
+import {
+closedRowsOf, lookupTestsFirstFacts, mergeReadiness, mergeSafetyVerdict,
+testsFirstEditReasons, testsFirstFlagOf,   testsFirstOf, } from "../../pulls/merge-guard.ts";
+import { claimRow, testsFirstClaimReason } from "../../row-claim-program.ts";
+import type { ClaimRefusal, TestsFirstRequest, TestsFirstSetting } from "./tests-first.types.ts";
 
 const ROW = 5109;
 const TEST_PATH = "src/packaging/row-specification/tests-first.test.ts";

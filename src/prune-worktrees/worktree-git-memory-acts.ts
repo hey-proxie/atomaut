@@ -3,8 +3,9 @@
  */
 import { rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { commitIn, filesAt, headOf, refSha, touch, trackedFiles, treeAt, treeObject, isUnlinked } from "./worktree-git-memory-state.ts";
-import type { TreeActs, MemoryTree, MemoryState } from "./index.types.ts";
+
+import type { MemoryState,MemoryTree, TreeActs } from "./index.types.ts";
+import { commitIn, filesAt, headOf, isUnlinked,refSha, touch, trackedFiles, treeAt, treeObject } from "./worktree-git-memory-state.ts";
 
 export function memoryActs(state: MemoryState): TreeActs {
   return { ...commitReads(state), ...salvageWrites(state), ...treeWrites(state), ...registerWrites(state) };

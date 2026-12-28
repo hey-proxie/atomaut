@@ -69,20 +69,20 @@
  * issue `#494`, not `closes #494`) -- and verify with `extractClosesDeclaration`/`extractAcceptanceSection`
  * directly before pushing, the way #522 and this PR both did, rather than trusting that quoting looks safe.
  */
-import { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, pullRequestAuthorFromEnvironment as prAuthorFromEnvironment } from "./acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceSourceOfThisPullRequest, closesReferences, extractClosesDeclaration, pullRequestAuthorFromEnvironment as prAuthorFromEnvironment } from "./acceptance-commands/acceptance-report-and-closure.ts";
 import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
-import { sourceLine } from "./specs/acceptance-file.ts";
-import { REPO } from "./project/project-identity.ts";
-import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { claimRecordOf } from "./claims/claim-record.ts";
-import { consumerDeclarationStep, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
 import { lookupClaimedRowsOfTrackers, lookupPrHead, trackerReposFor } from "./closes-mismatch/claimed-branch-reads.ts";
-import type { ClaimedBranchOptions, ClaimedBranchReport, ClaimedBranchPr, ClosesFacts, ClosesSibling, ClosesVerdict, ClosesVerdictOptions, CannotRuleOutInput, ClosingPhrase, DeclaredKey, EarlierDirections, EarlierDirectionsInput, HeadClaimInput, HolderRefusalInput, MismatchOfInput, MismatchReport, MismatchReportOptions, RecentClosesPr, RefusalVerdict, RefusedMismatch, ReasonsOfMismatchInput, ResolvedIssue, RowKey, SkippedVerdict, UnderTest, VerdictResult, AccidentalReasonInput } from "./closes-mismatch-check.types.ts";
 import type { ClaimedBranchReads, ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
+import { consumerDeclarationStep, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
+import type { AccidentalReasonInput,CannotRuleOutInput, ClaimedBranchOptions, ClaimedBranchPr, ClaimedBranchReport, ClosesFacts, ClosesSibling, ClosesVerdict, ClosesVerdictOptions, ClosingPhrase, DeclaredKey, EarlierDirections, EarlierDirectionsInput, HeadClaimInput, HolderRefusalInput, MismatchOfInput, MismatchReport, MismatchReportOptions, ReasonsOfMismatchInput, RecentClosesPr, RefusalVerdict, RefusedMismatch, ResolvedIssue, RowKey, SkippedVerdict, UnderTest, VerdictResult } from "./closes-mismatch-check.types.ts";
+import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
+import { REPO } from "./project/project-identity.ts";
+import { sourceLine } from "./specs/acceptance-file.ts";
 export { lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, lookupPrHead, trackerReposFor } from "./closes-mismatch/claimed-branch-reads.ts";
-export { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
 export type { ClaimedBranchReads, ClaimedRow, ClaimedRows, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
+export { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
 export type { ConsumerDeclarationReport, ConsumerFileReader } from "./closes-mismatch/consumer-declaration-check.types.ts";
 
 /**
@@ -108,7 +108,7 @@ export const REPO_WIDE_WARNING = Object.freeze([
  * The PR body comes from an env var, never argv: a PR body is adversarial input, and GitHub Actions' `env:` mapping keeps it one opaque string, as in `acceptance-commands.ts`.
  */
 export function main() {
-  refuseUnknownFlags([], { entry: new URL("./closes-mismatch-check.ts", import.meta.url).href, command: "node packages/agent-org/src/closes-mismatch-check.ts" });
+  refuseUnknownFlags([], { entry: new URL("closes-mismatch-check.ts", import.meta.url).href, command: "node packages/agent-org/src/closes-mismatch-check.ts" });
   const prNumber = prNumberArgument();
   const body = process.env.PR_BODY ?? "";
   const prRepository = process.argv[3] ?? REPO;

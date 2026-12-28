@@ -1,20 +1,21 @@
 /** module: HEY-52 -- a reviewer's `needs a decision` is answered with its own Reading 2 before it becomes a Needs-you card, and every other case raises the card as before */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import { decisionRoute } from "../decisions/decision-route.ts";
-import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { decisionVerdictNote, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
-import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { interventionsView } from "../queue/interventions.ts";
-import { askBeforeNote } from "./review-answer.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Run, Setup, Change } from "./review-answer.test.types.ts";
+import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import { until, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
+import { interventionsView } from "../queue/interventions.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import type { Change,Run, Setup } from "./review-answer.test.types.ts";
+import { askBeforeNote } from "./review-answer.ts";
 
 const DECISION = "Code-host contract 5.8 becomes 5.9, for the two optional callbacks.";
 const PLAN = `# Plan\n\n## Decisions made without a person\n\n- Technical: ${DECISION} They are additive.\n- Technical: the rule narrows only outages of the code host, and nothing else.\n`;

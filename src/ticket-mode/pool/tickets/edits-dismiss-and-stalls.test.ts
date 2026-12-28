@@ -10,16 +10,17 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
-import { batchDirectory, herdrName, parseOutcome, ticketDirectory } from "../pool.ts";
 import { BACKGROUND_GONE_MS, retry } from "../../queue/queue-entries-and-outcomes.ts";
-import { doneTracker, doneRun, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { settled, endedOn, setup, PLANNER, closes, BATCH_PLANNER, BATCH, plannedBatch, put, agentIs, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
-import { finishRunning, batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { batchTracker,finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { agentIs, BATCH, BATCH_PLANNER, captureStderr,closes, endedOn, plannedBatch, PLANNER, put, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { doneRun, doneTracker, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { batchDirectory, herdrName, parseOutcome, ticketDirectory } from "../pool.ts";
 import type { CallsOf, IdleWorkOptions, KindAndReason } from "./edits-dismiss-and-stalls.types.ts";
 
 /**

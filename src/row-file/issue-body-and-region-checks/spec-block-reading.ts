@@ -2,12 +2,13 @@
  * Reads a row body's `spec` fence: the verdict that refuses a spec the grammar cannot read or that is missing a field, and the `rows.specBlock` flag that switches that verdict on.
  */
 import { readFileSync } from "node:fs";
+
 import { projectRootOrRefuse } from "../../lib/state-files/settings-root.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
-import { parseSpecYaml } from "./spec-yaml-reading.ts";
-import { SpecUnreadable } from "./spec-unreadable.ts";
 import type { SpecMap, SpecValue } from "./index.types.ts";
 import type { CaseSentence, SpecCaseAt, SpecFence, SpecFences, SpecProblems } from "./spec-block-reading.types.ts";
+import { SpecUnreadable } from "./spec-unreadable.ts";
+import { parseSpecYaml } from "./spec-yaml-reading.ts";
 
 /** The words a `then` may be made of and still assert nothing. The deeper vagueness lint is a11ign#5117's, at Ready. */
 const EMPTY_THENS: ReadonlySet<string> = new Set(["works", "correct", "as expected", "ok"]);

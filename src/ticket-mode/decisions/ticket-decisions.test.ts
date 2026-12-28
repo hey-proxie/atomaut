@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { decisionsOf, unsupportedClaims, withoutDecisions } from "./ticket-decisions.ts";
 
 /** A ticket whose decision is one line in the Problem, marked as the chairman's. */

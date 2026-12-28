@@ -1,6 +1,6 @@
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import type { fakeHerdr } from "../pool/pool-fixture.ts";
+import type { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { createBoard } from "../server.ts";
 import type { TicketSettings } from "../settings/settings.ts";

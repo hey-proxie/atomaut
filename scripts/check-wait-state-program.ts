@@ -1,10 +1,11 @@
 /** It reads nothing else and changes nothing. */
 import { readFileSync } from "node:fs";
-import { waitStateProblems } from "../src/ticket-mode/board-view/wait-state.ts";
-import { readQueueAt } from "../src/ticket-mode/queue-store/read.ts";
+
 import type { ViewEntry } from "../src/ticket-mode/board-view/view-types-and-filters.ts";
-import type { TextReader, WaitStateInput } from "./check-wait-state.types.ts";
+import { waitStateProblems } from "../src/ticket-mode/board-view/wait-state.ts";
 import { isInDatabase } from "../src/ticket-mode/queue-store/outside-file.ts";
+import { readQueueAt } from "../src/ticket-mode/queue-store/read.ts";
+import type { TextReader, WaitStateInput } from "./check-wait-state.types.ts";
 
 const STDIN = 0;
 

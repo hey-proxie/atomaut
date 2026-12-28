@@ -5,8 +5,8 @@
  * @module
  */
 import { OPENERS } from "./shell-handoffs.ts";
-import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 import type { Compounds, Groups, Pairing, Scopes, Span, Standing } from "./shell-scopes.types.ts";
+import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 
 /** The words that end a compound command. */
 export const CLOSERS: ReadonlySet<string> = new Set(["}", "done", "fi", "esac"]);

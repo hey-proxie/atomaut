@@ -1,7 +1,8 @@
 /** Test support: what `wake-limited-session.test.ts` and its end-to-end file both use. */
-import { writeFileSync, mkdtempSync, rmSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync,mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import type { OverDirectory } from "../wake-budget/wake-busy-seat-deferral.test.types.ts";
 import type { SayOptions } from "./wake-limited-session.test.support.types.ts";
 

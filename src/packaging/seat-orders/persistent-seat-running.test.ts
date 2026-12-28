@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { absentSeats } from "../../agents/herdr-agents.ts";
-import { persistentRoles, roleBriefPath } from "../../project/project-roles.ts";
-import { SEAT_START_FLAGS } from "../../ticket-mode/liaison/seat-launch.ts";
-import { persistentSeatDrift, driftReport } from "../../host-units.ts";
+import { driftReport,persistentSeatDrift } from "../../host-units.ts";
 import { persistentSeatNotes } from "../../host-units/gh-wrapper-and-notes.ts";
-import { RECIPIENT } from "../../messaging/converse.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { RECIPIENT } from "../../messaging/converse.ts";
+import { persistentRoles, roleBriefPath } from "../../project/project-roles.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import { SEAT_START_FLAGS } from "../../ticket-mode/liaison/seat-launch.ts";
 
 const scratch = temporaryDirectoryForFile("seat-3539-");
 

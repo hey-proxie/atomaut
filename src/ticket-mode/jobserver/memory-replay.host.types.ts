@@ -1,5 +1,6 @@
-import type { JobserverClient } from "./index.types.ts";
 import type { ChildProcess } from "node:child_process";
+
+import type { JobserverClient } from "./index.types.ts";
 
 /** What the watch saw: the memory available at each look, how long each answer of the board took, and the answers that failed. */
 export type Seen = Readonly<{ available: number[]; answerMs: number[]; unanswered: string[] }>;

@@ -2,6 +2,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { BeforeSwap, ClaudeConfig, RenameUnlessRaced, SwapIn, TrustCheck, TrustedConfig, TrustRecorder, TrustWrite } from "./claude-trust.types.ts";
 
@@ -225,7 +226,7 @@ function isTrustAccepted(entry: unknown): boolean {
 }
 
 function withTrustAccepted(entry: unknown): Record<string, unknown> {
-  return { ...(isRecord(entry) ? entry : {}), hasTrustDialogAccepted: true };
+  return { ...(isRecord(entry) && entry), hasTrustDialogAccepted: true };
 }
 
 /**

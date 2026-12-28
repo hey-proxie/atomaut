@@ -1,8 +1,9 @@
 /**
  * An instance that is stopping waits for the runs still starting, so a restart finds their agents in herdr and queues none of them again.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { STARTS_POLL_MS, STARTS_WAIT_MS, untilNoneStarting } from "./shutdown-wait.ts";
 
 /**

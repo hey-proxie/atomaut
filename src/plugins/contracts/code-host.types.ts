@@ -1,18 +1,17 @@
-import type { MergedPullsRepository, MergedPullsWindow } from "./code-host-merged-pulls.types.ts";
-import type { UnqueuedRepository } from "./code-host-unqueued.types.ts";
-
-import type { DEPENDENCY_PULL_AUTHOR } from "./code-host.ts";
 import type { CodeHostPort } from "../../ticket-port/port.types.ts";
 import type { GithubCallCounts } from "./call-counts.types.ts";
-import type { CodeHostRows } from "./code-host-rows.types.ts";
-import type { ReviewCommentMatcher } from "./review-comments.types.ts";
-import type { EqualPatchApproval } from "./equal-patch.types.ts";
-import type { PullRecord } from "./code-host-pull-record.types.ts";
-import type { RepositoryPathRead } from "./code-host-repository-path.types.ts";
-import type { CodeHostWrapper } from "./code-host-wrapper.types.ts";
+import type { DEPENDENCY_PULL_AUTHOR } from "./code-host.ts";
+import type { BranchCiRun, CiRun, RunArtifact, WorkflowRunBrief } from "./code-host-ci-runs.types.ts";
+import type { MergedPullsRepository, MergedPullsWindow } from "./code-host-merged-pulls.types.ts";
 import type { PullFeedback } from "./code-host-pull-feedback.types.ts";
+import type { PullRecord } from "./code-host-pull-record.types.ts";
 import type { CodeHostReleases } from "./code-host-releases.types.ts";
-import type { CiRun, RunArtifact, BranchCiRun, WorkflowRunBrief } from "./code-host-ci-runs.types.ts";
+import type { RepositoryPathRead } from "./code-host-repository-path.types.ts";
+import type { CodeHostRows } from "./code-host-rows.types.ts";
+import type { UnqueuedRepository } from "./code-host-unqueued.types.ts";
+import type { CodeHostWrapper } from "./code-host-wrapper.types.ts";
+import type { EqualPatchApproval } from "./equal-patch.types.ts";
+import type { ReviewCommentMatcher } from "./review-comments.types.ts";
 
 /** An open pull request the dependency bot opened (contract 1.19). `body` is OUTSIDE INPUT: the bot copies a package's release notes into it. */
 export type DependencyPull = Readonly<{ url: string; number: number; title: string; headRefName: string; headSha: string; author: typeof DEPENDENCY_PULL_AUTHOR; body: string }>;

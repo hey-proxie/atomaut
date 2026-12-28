@@ -1,7 +1,7 @@
 import { forgetProcessSnapshot, withBoardSnapshot } from "../../board/board-snapshot.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
+import { type FakeRow, fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import type { BoardRowFacts } from "./board-snapshot-fixture.types.ts";
 
@@ -19,7 +19,7 @@ export function readyOffBoard(world: FakeRowsWorld, number: number) {
  * @param message the error message the process reports
  * @param stdout the response body it printed before exiting, when it printed one
  */
-export const failedProcess = (message: string, stdout?: string) => Object.assign(new Error(message), { status: 1, ...(stdout === undefined ? {} : { stdout }) });
+export const failedProcess = (message: string, stdout?: string) => Object.assign(new Error(message), { status: 1, ...(stdout !== undefined && { stdout }) });
 
 /**
  * A board of `pages` pages of items (a page holds 100), every item at Ready.

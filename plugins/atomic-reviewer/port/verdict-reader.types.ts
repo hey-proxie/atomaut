@@ -1,4 +1,5 @@
 import type { FileHandle } from "node:fs/promises";
+
 import type { JsonVerdict } from "./verdict-json.types.ts";
 
 /** Opens a file to be read. */

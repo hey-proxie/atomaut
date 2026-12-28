@@ -2,20 +2,21 @@
  * Nothing is reviewed, approved or queued by a person for the ticket a writer run files. This one runs the board in this process; what `ticket:serve` does as a process is in the
  * `serve-ticket-only-*.e2e.test.ts` files beside it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
-import { createBoard } from "../server.ts";
-import { herdrName } from "../pool/pool.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import type { ReadyCheck, TicketKey } from "./serve-ticket-only-host.types.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
+import { herdrName } from "../pool/pool.ts";
+import { createBoard } from "../server.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { WRITER_HOST } from "./serve-ticket-only-host.test.support.ts";
+import type { ReadyCheck, TicketKey } from "./serve-ticket-only-host.types.ts";
 
 /**
  * Resolves once `isReady` holds, polling the pool's background work; fails the test when it does not hold in time. The pool starts a run in the background, and a tick that finds the pool busy returns at once, so the start has to be waited for.

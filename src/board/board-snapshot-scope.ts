@@ -6,15 +6,16 @@
  */
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { refusalCause, PROJECT_UNREADABLE } from "../settle-closed-status.ts";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
+
+import { PROJECT_NUMBER, PROJECT_OWNER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
 import type { BoardItem } from "../board-snapshot/touched-item-reading.types.ts";
-import type { GitFs, ProjectRefusalState, HeldScopedSnapshot, LaunchCheckOptions, LaunchCheckTarget, LaunchDecision, LaunchDecisionOptions, LaunchGateOptions, Mutation, ReadAction, ScopedSnapshotDependencies, ScopedSnapshotRecordInput, ScopedWriteDependencies, SnapshotHandle, SnapshotRouteInput, SnapshotTouchedDependencies, SnapshotWriters, TouchedSnapshot } from "./board-snapshot-scope.types.ts";
-export { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
-export type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.types.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { PROJECT_UNREADABLE,refusalCause } from "../settle-closed-status.ts";
+import type { GitFs, HeldScopedSnapshot, LaunchCheckOptions, LaunchCheckTarget, LaunchDecision, LaunchDecisionOptions, LaunchGateOptions, Mutation, ProjectRefusalState, ReadAction, ScopedSnapshotDependencies, ScopedSnapshotRecordInput, ScopedWriteDependencies, SnapshotHandle, SnapshotRouteInput, SnapshotTouchedDependencies, SnapshotWriters, TouchedSnapshot } from "./board-snapshot-scope.types.ts";
+export { describeGraphqlErrors, graphqlErrorFromFailedRun, graphqlErrors } from "../board-snapshot/graphql-error-reading.ts";
 export type { GraphqlError } from "../board-snapshot/graphql-error-reading.types.ts";
-export { graphqlErrorFromFailedRun, describeGraphqlErrors, graphqlErrors } from "../board-snapshot/graphql-error-reading.ts";
+export { PROJECT_NUMBER, PROJECT_OWNER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
+export type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.types.ts";
 
 /**
  * #1352: the filesystem reads `commonGitDirectoryOf` and `primaryLaunchRefusal` make, injectable so a test drives them with the shapes git writes. No spawn: git's worktree files are plain text, and reading them keeps this module free of every command, not only `gh`.

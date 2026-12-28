@@ -9,6 +9,7 @@
 import childProcess from "node:child_process";
 import { basename } from "node:path";
 import { promisify } from "node:util";
+
 import { answerProgramStarts, standInFront } from "../../test-host/program-front.ts";
 import type { Answer, Answered, Asked, CallOutput, CodeUnderTest, FailedToRun, ProgramCall, ProgramOptions, ProgramStart, Restore, StandIn, Standing, SyncCodeUnderTest } from "./stand-in-programs.test.support.types.ts";
 
@@ -97,7 +98,7 @@ function spawnSyncBy(answer: Answer): unknown {
   return (file: string, ...rest: unknown[]) => {
     const { args, options } = callOf(rest);
     const said = answer(file, args, options);
-    return { pid: 0, signal: said.signal, status: said.status, ...outputOf(said, options), ...(said.error ? { error: said.error } : {}) };
+    return { pid: 0, signal: said.signal, status: said.status, ...outputOf(said, options), ...(said.error && { error: said.error }) };
   };
 }
 
@@ -134,7 +135,7 @@ function letThrough(said: Answered, options: ProgramOptions): void {
 function thrownBy(command: string, said: Answered, options: ProgramOptions): Error {
   const failed = said.error ?? new Error(`Command failed: ${command}\n${said.stderr}`);
   const { stdout, stderr } = outputOf(said, options);
-  return Object.assign(failed, { status: said.status, signal: said.signal, stdout, stderr, ...(said.error ? { error: said.error } : {}) });
+  return Object.assign(failed, { status: said.status, signal: said.signal, stdout, stderr, ...(said.error && { error: said.error }) });
 }
 
 /** `execFile`, answered by `answer`, whose callback is called on a later turn as a real child's is, and which `promisify` answers `{ stdout, stderr }` as the real one does. */

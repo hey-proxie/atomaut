@@ -1,6 +1,7 @@
 /** HEY-294: the real session bus is given back only to an environment that had it switched off */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { NO_SESSION_BUS, SESSION_BUS_ENV, withSessionBus } from "./session-bus.ts";
 
 test("HEY-294: a switched-off bus is given back from the runtime directory, and any other environment is left as it is", () => {

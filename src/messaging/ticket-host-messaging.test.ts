@@ -11,19 +11,20 @@
  *  5. A host with a project reads `project.json` as before, and its `tickets.messaging` is refused and never read as messaging.
  *  6. `atomaut plugin install voice` writes `tickets.messaging` into the host file and leaves `host.json.bak`.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+
+import { recordMicrophoneState } from "../../plugins/voice/microphone-state.ts";
 import { attempt } from "../lib/attempt.ts";
-import { messagingChecksOfFile, messagingStateOf, messagingStateOfFile } from "../plugins/messaging-state.ts";
 import { runPlugin } from "../plugins/cli.ts";
+import { messagingChecksOfFile, messagingStateOf, messagingStateOfFile } from "../plugins/messaging-state.ts";
 import { buildCatalog } from "../plugins/registry.ts";
 import { TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { ticketHostMessagingRefusal } from "../ticket-mode/settings-view/settings-verdict.ts";
-import { recordMicrophoneState } from "../../plugins/voice/microphone-state.ts";
 import { MessagingConfigRefusal, parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
 import { listenerGithub, main, stateDirectory } from "./listen-program.ts";
 import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "./providers/plugin.ts";
@@ -47,7 +48,7 @@ function assertRefusedAsTheProjectKeyIs(field: string, value: Record<string, unk
 /** A ticket-only host file: a `tickets` block, no `primary` and no projects, holding `messaging` when it is given. */
 function ticketHost(messaging?: unknown): string {
   const path = join(freshDirectory(), "host.json");
-  writeFileSync(path, JSON.stringify({ clones: { app: "/tmp/app" }, tickets: { port: 4899, ...(messaging === undefined ? {} : { messaging }) } }, null, 2));
+  writeFileSync(path, JSON.stringify({ clones: { app: "/tmp/app" }, tickets: { port: 4899, ...(messaging !== undefined && { messaging }) } }, null, 2));
   return path;
 }
 
@@ -63,9 +64,9 @@ function projectHost(projectMessaging: unknown, ticketsMessaging?: unknown): Pro
   const directory = freshDirectory();
   const checkout = join(directory, "app");
   mkdirSync(join(checkout, ".agent-org"), { recursive: true });
-  writeFileSync(join(checkout, ".agent-org", "project.json"), JSON.stringify({ schema: 1, ...(projectMessaging === undefined ? {} : { messaging: projectMessaging }) }));
+  writeFileSync(join(checkout, ".agent-org", "project.json"), JSON.stringify({ schema: 1, ...(projectMessaging !== undefined && { messaging: projectMessaging }) }));
   const hostPath = join(directory, "host.json");
-  const tickets = { port: 4899, ...(ticketsMessaging === undefined ? {} : { messaging: ticketsMessaging }) };
+  const tickets = { port: 4899, ...(ticketsMessaging !== undefined && { messaging: ticketsMessaging }) };
   writeFileSync(hostPath, JSON.stringify({ schema: 1, primary: "app", projects: [{ id: "app", checkout }], clones: { app: checkout }, tickets }));
   return { hostPath, checkout };
 }

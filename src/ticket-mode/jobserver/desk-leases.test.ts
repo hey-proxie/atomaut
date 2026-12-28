@@ -1,10 +1,11 @@
 /** HEY-528: the lease the desk makes from what a holder says keeps all of it */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import type { Maker } from "./desk-leases.types.ts";
-import { heldLease, madeAgain } from "./desk-leases.ts";
 import type { DeskSeams } from "./desk.types.ts";
+import { heldLease, madeAgain } from "./desk-leases.ts";
+import type { Maker } from "./desk-leases.types.ts";
 import type { HoldAsk, ShareAsk } from "./index.types.ts";
 
 const UNIT = "agent-org-run-HEY_1";

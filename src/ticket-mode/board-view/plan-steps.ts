@@ -3,11 +3,11 @@
 
 import { blockerClearedHead } from "./blocker-cleared.ts";
 import { isParked } from "./crashed-blockers.ts";
+import type { AfterMerge, MergedDeclaration, MergedStep, PlanStep, RecordedStep, RemainingRange, RepeatingStep, RunPass,StepFields, StepOnCard } from "./plan-steps.types.ts";
+import type { BeyondPlanFacts, FinishedStepFacts } from "./plan-steps.types.ts";
 import { pullLabel } from "./pull-label.ts";
 import { settledByPulls } from "./pull-settled.ts";
 import { pullsOf, RESULT_KINDS, type ViewEntry } from "./view-types-and-filters.ts";
-import type { PlanStep, MergedStep, RepeatingStep, RemainingRange, StepFields, AfterMerge, RecordedStep, MergedDeclaration, StepOnCard, RunPass } from "./plan-steps.types.ts";
-import type { BeyondPlanFacts, FinishedStepFacts } from "./plan-steps.types.ts";
 
 /** A step branch's suffix: `-step-<n>`. */
 const STEP_BRANCH_SUFFIX = /-step-\d+$/;
@@ -307,7 +307,7 @@ const afterStepFinished = ({ partial, said, last, size, planSteps }: FinishedSte
   }
   if (step >= size) return { stalled: `${said} ${beyondPlan({ step, size, counted: isCounted })}` };
   if (step <= last) return { stalled: `${said} Step ${step} is not after step ${last}: nothing was queued` };
-  return { next: { step: step + 1, of: size, ...(isCounted ? { counted: true as const } : {}) } };
+  return { next: { step: step + 1, of: size, ...(isCounted && { counted: true as const }) } };
 };
 
 /**

@@ -7,11 +7,12 @@
  */
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
+
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { messageOf } from "../pool/pool-state.ts";
-import { linesFrom, isKernelReadNeeded, listedRises, recordAfter } from "./look.ts";
+import { isKernelReadNeeded, linesFrom, listedRises, recordAfter } from "./look.ts";
 import { containersOf, kernelLinesSince, liveSeams } from "./read.ts";
 import { signalsOf } from "./signals.ts";
 import type { Board, StoreRecord, StoreRestartSeams } from "./store-restarts.types.ts";

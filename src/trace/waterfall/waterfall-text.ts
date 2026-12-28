@@ -1,8 +1,8 @@
 /**
  * The waterfall as text, the form the report prints.
  */
-import { duration, stamp } from "./time-text.ts";
 import type { Phase, Run, Spend, Wait, Waterfall } from "./index.types.ts";
+import { duration, stamp } from "./time-text.ts";
 import type { RenderInput, RunLinesOptions } from "./waterfall-text.types.ts";
 
 const COST_DECIMALS = 4;

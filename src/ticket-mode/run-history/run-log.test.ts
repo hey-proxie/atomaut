@@ -1,30 +1,31 @@
 /**
  * The pool writes no outcome record for a run whose agent left no transcript, so the run's tokens are unknown.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { dismiss, enqueue, remove, retry, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { batchPlanDone, checkRound, feedbackRound, finish, markResumed, markRunning, markStarting, observe, park, planDone, publishDone, recordPullStates, respond, MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
-import { queueNextStep } from "../queue/queue-next-step.ts";
-import { requeueForUpdate } from "../queue/queue-pins.ts";
-import { recordPullHeads, recordStaleBlock } from "../queue/queue-pull-heads.ts";
-import { replan } from "../queue/queue-ticket-text.ts";
-import { talk, talkFailed } from "../queue/talk.ts";
-import { adoptCrashed } from "../queue/queue-readopt.ts";
 import { batchWithQuestions } from "../pool/fixtures/plan-and-ci-fixture.test.support.ts";
 import { BATCH, endedOn } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { draftOfNbf1 } from "../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName } from "../pool/pool.ts";
-import { GONE_LOGS_MAX, RUN_LOG_MAX, leftToAPersonBy, logEvent, logOf, markQueuedBy, shortReason } from "../queue/run-log.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { dismiss, enqueue, type Outcome, type Queue,remove, retry } from "../queue/queue-entries-and-outcomes.ts";
+import { queueNextStep } from "../queue/queue-next-step.ts";
+import { requeueForUpdate } from "../queue/queue-pins.ts";
+import { recordPullHeads, recordStaleBlock } from "../queue/queue-pull-heads.ts";
+import { adoptCrashed } from "../queue/queue-readopt.ts";
+import { replan } from "../queue/queue-ticket-text.ts";
+import { batchPlanDone, checkRound, feedbackRound, finish, markResumed, markRunning, markStarting, MAX_FEEDBACK_ROUNDS,observe, park, planDone, publishDone, recordPullStates, respond } from "../queue/queue-transitions.ts";
+import { GONE_LOGS_MAX, leftToAPersonBy, logEvent, logOf, markQueuedBy, RUN_LOG_MAX, shortReason } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import { talk, talkFailed } from "../queue/talk.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const choice = { model: "opus", effort: "high" };

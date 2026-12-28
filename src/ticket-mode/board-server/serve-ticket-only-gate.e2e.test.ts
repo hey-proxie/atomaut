@@ -1,9 +1,10 @@
 /** The reviewer gate on ticket-only and primary hosts, as fresh processes: what loads it, and what a host that cannot have it is told. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { AsyncWork } from "./secret-route.types.ts";
 import { GATE_FILES, gateLoads, hostFile, loadRecorder, PORT_URL, primaryHost, runModule, runServe, runWithPrimaryHost, STACK } from "./serve-ticket-only-host.test.support.ts";
 

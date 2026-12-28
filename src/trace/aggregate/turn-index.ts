@@ -1,9 +1,9 @@
 /** Each turn of a reading placed by what its rows are, and the index of the turns by wake, session, row and transcript that the repeat classes read. */
 import type { Tokens, TraceEvent } from "../store.ts";
-import { emptyTally, inputSide, withTurn } from "./tallies.ts";
-import { subjectsOfEvent, UNATTRIBUTABLE } from "./pull-keys.ts";
 import type { Tally } from "./index.types.ts";
+import { subjectsOfEvent, UNATTRIBUTABLE } from "./pull-keys.ts";
 import type { Keys } from "./pull-keys.types.ts";
+import { emptyTally, inputSide, withTurn } from "./tallies.ts";
 import type { IndexInput, RowedTurn, RowIndexes, TurnPlacement, TurnsOf } from "./turn-index.types.ts";
 
 export function indexes({ events, keys }: IndexInput) {

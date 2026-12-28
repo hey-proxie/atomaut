@@ -3,11 +3,12 @@
  *
  * Moved from `src/packaging/` (A11-160, step 5). The sweep runs IN THIS PROCESS over the real GitHub plugin with a table for `gh` (`sweep-drive.test.support.ts`); a title that says "as a process" is from before (titles are not changed), and the program itself is run by the `.e2e.test.ts` beside this file.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { BOT, CARVED_OUT, casesFor, LEADS, MANAGERS_BARE, MANAGERS_BOT, REPO, WORKERS, WORKFLOW, writeLaneHost } from "./pipeline-lane-authorship.test.support.ts";
 import { inProcessSweep } from "./sweep-drive.test.support.ts";
 

@@ -2,13 +2,14 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { at, holderAndWaiter, REPO } from "../wait-days/wait-days-fixture.ts";
-import { DAY_MS, loadRetroRecord, noteDiskSearch, noteRetro, retroEventsPath } from "./record.ts";
 import type { Act } from "./record.test.types.ts";
+import { DAY_MS, loadRetroRecord, noteDiskSearch, noteRetro, retroEventsPath } from "./record.ts";
 
 const NOW = at("16:00");
 

@@ -5,6 +5,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { EMPTY_REPORTS, pageReportsFileOf, withReport } from "./page-reports.ts";
 import type { PageReport, PageReportsFile } from "./page-reports.types.ts";
 

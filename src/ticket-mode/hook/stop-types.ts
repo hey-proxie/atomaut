@@ -1,5 +1,3 @@
-
-
 /**
  * The constants of a stop's judgment. Its shapes are in `stop-types.types.ts`.
  */

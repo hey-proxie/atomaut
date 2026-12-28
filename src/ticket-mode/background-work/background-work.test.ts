@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lastAssistantText, liveBackgroundWork, liveCount, paneBackgroundWork, isBackgroundShown } from "./background-work.ts";
+import { test } from "node:test";
+
+import { isBackgroundShown,lastAssistantText, liveBackgroundWork, liveCount, paneBackgroundWork } from "./background-work.ts";
 
 /** A transcript line for an assistant's call `id` of the tool `name` with `input`, as Claude Code writes it. */
 const call = (id: string, name: string, input: Record<string, unknown>) =>
@@ -21,7 +22,7 @@ const shell = (callId: string, taskId: string) => [
 
 /** A Monitor the session armed: its tool call `callId` and the result that names its task, `taskId`. */
 const monitor = (callId: string, taskId: string) => [
-  call(callId, "Monitor", { command: "until ! kill -0 1313321; do sleep 5; done", description: "fleet patch", timeout_ms: 1800000 }),
+  call(callId, "Monitor", { command: "until ! kill -0 1313321; do sleep 5; done", description: "fleet patch", timeout_ms: 1_800_000 }),
   result(callId, `Monitor started (task ${taskId}, expires in 30m unless the source ends first; you get one notice at expiry).`),
 ];
 
@@ -241,7 +242,7 @@ const NO_WORK = { shells: [], monitors: [], agents: [], workflows: [] };
 /** Asserts that the work `live` that `text` launched at LAUNCHED is gone for a process that started a minute later, and live for one inside the slack, before it, or none. */
 function assertLiveOnlyFromItsProcess(text: string, live: ReturnType<typeof liveBackgroundWork>): void {
   assert.deepEqual(liveBackgroundWork(text, ms(LAUNCHED) + 60_000), NO_WORK, "a process that started a minute later did not launch it");
-  assert.deepEqual(liveBackgroundWork(text, ms(LAUNCHED) + 2_000), live, "CONTROL: inside the slack it stays live");
+  assert.deepEqual(liveBackgroundWork(text, ms(LAUNCHED) + 2000), live, "CONTROL: inside the slack it stays live");
   assert.deepEqual(liveBackgroundWork(text), live, "CONTROL: with no start time, nothing changes");
   assert.deepEqual(liveBackgroundWork(text, ms(LAUNCHED) - 60_000), live, "CONTROL: a process that started before the launch launched it");
 }

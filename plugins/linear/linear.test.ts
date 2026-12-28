@@ -1,9 +1,10 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import type { ScopeQuery, SentQuery, SourceAt } from "./linear.test.types.ts";
 import { labelledQuery, linearSource, pickQuery, scopedQuery, searchQuery } from "./linear.ts";
-import { node, queried, linear } from "./linear/linear-fixture.ts";
-import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
-import assert from "node:assert/strict";
+import { linear,node, queried } from "./linear/linear-fixture.ts";
 
 test("assigned() reads every page of the key's own open tickets, each with its assignee, sending the key and nothing else", async () => {
   const { fetch, requests } = linear([

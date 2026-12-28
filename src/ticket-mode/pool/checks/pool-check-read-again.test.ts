@@ -1,14 +1,15 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
+import { test } from "node:test";
+
 import type { CheckRecord } from "../../after-merge/checks.ts";
+import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { RunEvent } from "../../queue/run-log.types.ts";
+import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
-import type { RunEvent } from "../../queue/run-log.types.ts";
-import assert from "node:assert/strict";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";
@@ -17,7 +18,7 @@ const EVIDENCE = "run the doctor on the host and quote the version line";
 const settledAll = async (): Promise<void> => poolWorkSettled();
 
 const check = (): CheckRecord => ({
-  id: "HEY-33#1", key: "HEY-33", url: "https://linear.app/a11ign/issue/HEY-33", line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open",
+  id: "HEY-33#1", key: "HEY-33", url: "https://linear.app/a11ign/issue/HEY-33", line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1000, state: "open",
 });
 
 async function readsAgain(board: ReturnType<typeof world>, read: number): Promise<void> {

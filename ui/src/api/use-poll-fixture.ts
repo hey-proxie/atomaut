@@ -1,9 +1,10 @@
 /** Helpers the use-poll test files share: scripted reads, fake-time advance and page visibility. */
 import { act, renderHook } from "@testing-library/react";
+
 import type { Answer } from "./answer.types.ts";
+import { type ViewConnection } from "./types.ts";
 import { usePoll } from "./use-poll.ts";
 import type { PollOptions, PollRead } from "./use-poll.types.ts";
-import { type ViewConnection } from "./types.ts";
 
 export const ok = <T,>(data: T): Answer<T> => ({ ok: true, data });
 export const fail = (refusal = "no"): Answer<never> => ({ ok: false, status: 500, refusal, unreachable: false });

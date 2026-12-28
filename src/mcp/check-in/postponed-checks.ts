@@ -1,9 +1,9 @@
 // @ts-check
 /** `check_in`'s part for the After-merge checks a `read-again` postponed (HEY-469): one line each, with what it waits for. PURE. */
 import { MAX_READS_AGAIN } from "../../ticket-mode/after-merge/read-again.ts";
+import type { PostponedCheck } from "../../ticket-mode/after-merge/route.types.ts";
 import { waitWords } from "../../ticket-mode/after-merge/wait-event.ts";
 import { fitLines, oneLine } from "../cap.ts";
-import type { PostponedCheck } from "../../ticket-mode/after-merge/route.types.ts";
 
 /** The most bytes the section takes. */
 const LIST_BYTES = 1536;

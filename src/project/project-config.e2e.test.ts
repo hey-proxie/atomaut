@@ -8,9 +8,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { ProjectDeclarationRefusal, resolveHomeCheckout } from "./project-config.ts";
 import type { ClonesDeclaration } from "./project-config.types.ts";
 

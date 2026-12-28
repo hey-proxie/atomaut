@@ -2,10 +2,11 @@
  * Host modules are imported when a command needs them, not at the top, because those modules resolve the host's checkout on import.
  */
 import { readFileSync } from "node:fs";
-import { rows } from "../plugins/rows.ts";
+
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { confidenceReading, DEFAULT_WINDOW_MS, formatConfidenceReading, parseWindow } from "./provider-confidence-program.ts";
+import { rows } from "../plugins/rows.ts";
 import type { ConfidenceReading, ConfidenceRow, ErrorWithCode } from "./provider-confidence.types.ts";
+import { confidenceReading, DEFAULT_WINDOW_MS, formatConfidenceReading, parseWindow } from "./provider-confidence-program.ts";
 import type { CandidatePlan, ErrorWithMessage, ErrorWithStderr, FilingIo, Gh, LiveTracker, LowConfidenceOptions, Outcome, Tracked, TrackedListing, VerdictOfQuestion } from "./provider-low-confidence.types.ts";
 
 /** The least decisions a question must have been asked in the window before its share means anything. */
@@ -61,7 +62,7 @@ const flagText = (argv: readonly string[], name: string): string | undefined => 
 
 export async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  refuseUnknownFlags(["--since", "--since=", "--log=", "--question=", "--file", "--session=", "--repo="], { entry: new URL("./provider-low-confidence.ts", import.meta.url).href, command: "node src/decisions/provider-low-confidence.ts" });
+  refuseUnknownFlags(["--since", "--since=", "--log=", "--question=", "--file", "--session=", "--repo="], { entry: new URL("provider-low-confidence.ts", import.meta.url).href, command: "node src/decisions/provider-low-confidence.ts" });
   const reading = await liveReading(process.argv);
   const key = flagValue(argv, "question");
   if (key !== undefined) printCheck(reading, key);

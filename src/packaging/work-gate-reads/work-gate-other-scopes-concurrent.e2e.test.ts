@@ -12,17 +12,18 @@
  * THE POPULATION IS THE DECLARATION'S: one list per other declared code repository, so a third repository is covered the day it is declared.
  * A read asked only after a non-empty answer is never rehearsed, because the rehearsal's `[]` never reaches it.
  */
-import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { after, afterEach, beforeEach, test } from "node:test";
+
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../../host/host-config.ts";
-import { BATCH_MAX_CALLS, runBatch } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";
-import { STATE, SHADOW_BEFORE, giveOtherWorkflowsNoRuns } from "./work-gate-other-scopes-concurrent.test.support.ts";
+import { BATCH_MAX_CALLS, runBatch } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
+import { giveOtherWorkflowsNoRuns,SHADOW_BEFORE, STATE } from "./work-gate-other-scopes-concurrent.test.support.ts";
 import type { Call, FailedAnswer } from "./work-gate-other-scopes-concurrent.types.ts";
 
 beforeEach(() => {

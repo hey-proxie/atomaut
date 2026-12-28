@@ -2,8 +2,9 @@
  * A11-160 (step 7): THE ARGUMENTS AND READINGS OF THE CLAIM'S RULES' GITHUB OPERATIONS, which core's tests of `src/row-claim/*-rule.ts` used to assert over a stubbed `run` and are the plugin's now (core's tests of
  * those rules run on the fake code host's rows). Each argument list below is copied from the rule that built it before it moved.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { recording } from "../recording-run.test.support.ts";
 import { rulesRows } from "./rules-rows.ts";
 import type { RowRead } from "./rules-rows.types.ts";

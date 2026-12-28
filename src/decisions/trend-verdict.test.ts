@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { verdictFor } from "./trend-verdict.ts";
 
 test("verdictFor is decided by the declared direction alone: the same pair reads the opposite way for the opposite direction", () => {

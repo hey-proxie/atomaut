@@ -1,12 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { pluginStates } from "../../ticket-mode/plugin-settings/plugins.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.types.ts";
-import type { RunResult } from "../service.ts";
-import type { ProgramRunner } from "../gh-account.types.ts";
-import type { ConventionsDependencies, ConventionsStep, ConventionsTarget, ConventionsUpdate, FileReader, InstallStep, MarketplaceEntry, PluginRecord, PluginStateOf, PluginUpdate, Run } from "./plugin-install.types.ts";
 import { repositoryViewArguments } from "../../ticket-port/repository-arguments.ts";
+import type { ProgramRunner } from "../gh-account.types.ts";
+import type { RunResult } from "../service.ts";
+import type { ConventionsDependencies, ConventionsStep, ConventionsTarget, ConventionsUpdate, FileReader, InstallStep, MarketplaceEntry, PluginRecord, PluginStateOf, PluginUpdate, Run } from "./plugin-install.types.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const firstLine = (result: RunResult) => (result.stderr || result.stdout).trim().split("\n", 1)[0] || `exit ${result.status}`;
@@ -200,7 +201,7 @@ export function stateOfRecord(folder: string, record: PluginRecord = {}): Plugin
  * @param environment variables added to this process's own, when given
  */
 export const runProgram = (file: string, arguments_: string[], environment?: Record<string, string | undefined>): RunResult => {
-  const result = spawnSync(file, arguments_, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, ...(environment === undefined ? {} : { env: { ...process.env, ...environment } }) });
+  const result = spawnSync(file, arguments_, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, ...(environment !== undefined && { env: { ...process.env, ...environment } }) });
   if (result.error) return { status: null, stdout: "", stderr: result.error.message };
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };

@@ -2,11 +2,12 @@
  * A11-160 (step 8, review of #1834): A PAGE THAT SAYS ANOTHER FOLLOWS AND NAMES NO CURSOR IS A MALFORMED ANSWER, NOT A WHOLE READ. `foldPage` reads a null cursor as "the read is whole", so a page with
  * `hasNextPage: true` and no `endCursor` used to end the window short and answer the rows so far as if they were all of them. It throws now, in the sync reader's `parsePage` and so in the async one the chairman's watch uses.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import { parsePage, readRowsSince, readRowsSinceAsync } from "./rows-since.ts";
 import type { RowNumberRead } from "./index.types.ts";
+import { parsePage, readRowsSince, readRowsSinceAsync } from "./rows-since.ts";
 
 const ASK: SinceRead = { kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", repo: "o/r", select: "number", newest: 500 };
 const page = (pageInfo: Record<string, unknown>, numbers: number[] = [1]) => JSON.stringify({ data: { repository: { issues: { nodes: numbers.map((number) => ({ number })), pageInfo } } } });

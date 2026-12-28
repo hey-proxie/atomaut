@@ -1,9 +1,9 @@
 // @ts-check
-import { REPO } from "../project/project-identity.ts";
+import { extractAcceptanceSection, runsTheWholeSuite } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
 import { declaredRegionFiles, hasTemplateField, regionCoversIn, splitRegionEntry } from "../specs/region-paths.ts";
-import { extractAcceptanceSection, runsTheWholeSuite } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import type { CommandCorrection, IssueBodyLookupOptions } from "./template-fields-rule.types.ts";
 
 /** The three fields the issue template requires, in the order they appear in the form. */

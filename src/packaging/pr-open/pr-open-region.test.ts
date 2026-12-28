@@ -1,17 +1,18 @@
 /**
  * This is its own file, not a block in `pr-open.test.ts`, so that file's coverage is not refused by the token-less acceptance job. The login is named, never read from `gh api user`, because a project whose lanes file marks a lane `reviewOnly` asks for it, and this suite must not answer by whichever account the machine holds.
  */
-import { test, afterEach, beforeEach } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { afterEach, beforeEach,test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { main, checkRegion, outsideRegionDeclarations, standingAgainstRegion, REGION_EXEMPT, EXIT_NOTHING_SENT }
-  from "../../pulls/pr-open.ts";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { checkRegion, EXIT_NOTHING_SENT,main, outsideRegionDeclarations, REGION_EXEMPT, standingAgainstRegion }
+  from "../../pulls/pr-open.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { Drive, RegionDriveOptions, ReplayCase } from "./pr-open-region.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

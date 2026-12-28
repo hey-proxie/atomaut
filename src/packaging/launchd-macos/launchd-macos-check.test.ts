@@ -6,9 +6,10 @@
  * `bootout` and `bootstrap` one whose plist differs), so a check that read the wrong thing would see the wrong answer. Each scenario of the ticket's Acceptance has a case, and the CONTROLS at the end
  * make the fake misbehave in one way each, to show the check goes red for it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LABEL, UNLOAD_POLLS, UNLOAD_POLL_MS, runLaunchdCheck, type CheckDependencies, type RunResult } from "../../../.github/scripts/launchd-macos-check.ts";
+import { test } from "node:test";
+
+import { type CheckDependencies, LABEL, runLaunchdCheck, type RunResult,UNLOAD_POLL_MS, UNLOAD_POLLS } from "../../../.github/scripts/launchd-macos-check.ts";
 import type { Faults } from "./launchd-macos-check.test.types.ts";
 
 const UID = 501;

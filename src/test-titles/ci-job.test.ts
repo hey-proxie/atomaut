@@ -1,8 +1,10 @@
 /** HEY-356: the `test-titles` job compares every pull request with the live body, and `gate` needs it and reads its result. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { parse } from "yaml";
+
 import type { CiCheck, Job, JobEdit, RunEdit, Workflow } from "./ci-job.types.ts";
 
 const load = (): Workflow => parse(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8")) as Workflow;

@@ -1,21 +1,22 @@
 /** HEY-330: an enabled unit of ours that is failed is an item for as long as it is failed, on its own host's board and on the board that reads the log store */
-import { after, test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { fakePortHost, oldCopy, UID } from "../../install/terminal-holder/port-host-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MONITORING_DIR } from "../../monitoring/journal.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { syncFailureAlerts } from "../failure-alerts/sweep.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import type { MonitoringSettings } from "../settings/monitoring-settings.types.ts";
-import { AGAIN_MS } from "./sync.ts";
-import type { AddressInfo } from "node:net";
 import type { UnitsDownSeams } from "./own-host.types.ts";
+import { AGAIN_MS } from "./sync.ts";
 import type { ClosableServer, LogRow, ShownFields } from "./units-down.types.ts";
-import assert from "node:assert/strict";
 
 const servers: ClosableServer[] = [];
 

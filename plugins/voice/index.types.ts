@@ -1,13 +1,13 @@
-import type { Front } from "./front.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
-import type { HelperClient } from "./helper-link/helper-client.ts";
-import type { Speaker } from "./send.ts";
-import type { Processes, Sleep } from "./seams.types.ts";
-import type { SpeechQueue } from "./queue/queue.ts";
-import type { VoiceSettings } from "./settings.types.ts";
-import type { FinishedTurn } from "./listening/turn-ask.types.ts";
-import type { VoiceMatch } from "./enrolment/voiceprint.ts";
 import type { CheckPorts, ProgramFinder } from "./checks.types.ts";
+import type { VoiceMatch } from "./enrolment/voiceprint.ts";
+import type { Front } from "./front.ts";
+import type { HelperClient } from "./helper-link/helper-client.ts";
+import type { FinishedTurn } from "./listening/turn-ask.types.ts";
+import type { SpeechQueue } from "./queue/queue.ts";
+import type { Processes, Sleep } from "./seams.types.ts";
+import type { Speaker } from "./send.ts";
+import type { VoiceSettings } from "./settings.types.ts";
 
 /** The error a refusal is thrown as: the message says what to do, and `refusal` marks it as one the user must mend. */
 export type RefusalMark = { refusal?: boolean };

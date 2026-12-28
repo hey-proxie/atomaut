@@ -1,12 +1,13 @@
 /** HEY-511: an update applies a changed `compose.yaml` to the running store. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../install-program.ts";
-import { refreshStoreSettings } from "./store-settings.ts";
 import type { Answers, BrokenStore, StoreOptions } from "./store-settings.test.types.ts";
+import { refreshStoreSettings } from "./store-settings.ts";
 
 const OLD = "old";
 const NEW = "new";

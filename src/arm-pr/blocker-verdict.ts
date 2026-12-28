@@ -1,7 +1,7 @@
-import { reads } from "./code-host-reads.ts";
+import type { BlockedReading, BlockerVerdict, BlockerVerdictOptions, ClosingRowsOptions, OpenBlockerReading, OpenBlockerVerdict, ReadOpenBlockersOptions } from "./blocker-verdict.types.ts";
 import { closedRowReferences } from "./closed-rows.ts";
 import type { RowReference } from "./closed-rows.types.ts";
-import type { BlockedReading, BlockerVerdict, BlockerVerdictOptions, ClosingRowsOptions, OpenBlockerReading, OpenBlockerVerdict, ReadOpenBlockersOptions } from "./blocker-verdict.types.ts";
+import { reads } from "./code-host-reads.ts";
 
 /**
  * `#7`, or `owner/repo#7` when the row is not in the PR's own repository.

@@ -9,11 +9,12 @@
  * THE POSITIVE CONTROL is `WORLD`: one version promoted after six hours, one after one, and one NEVER promoted. A reader that returned a number for every version
  * (a share of 100%, no unpromoted version, a wait for the third that ends where the record ends) is refused by it, and so is one that left the third out.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DORA_METRICS, dora, measureRepository, metricState, promotionRecordsFrom, promotionTimeFrom, renderDora } from "./dora.ts";
-import type { UntypedFixture } from "./index.types.ts";
+import { test } from "node:test";
+
+import { dora, DORA_METRICS, measureRepository, metricState, promotionRecordsFrom, promotionTimeFrom, renderDora } from "./dora.ts";
 import type { MeasureOptions, ReaderOptions } from "./dora-channels.types.ts";
+import type { UntypedFixture } from "./index.types.ts";
 const NOW = Date.parse("2026-10-06T00:00:00Z");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
@@ -45,7 +46,7 @@ function readersOf(options: ReaderOptions) {
     mergedPrs: () => [],
     regressions: () => [],
     range: () => null,
-    ...(options.promotions === undefined ? {} : { promotions: (repository: UntypedFixture) => {
+    ...(options.promotions !== undefined && { promotions: (repository: UntypedFixture) => {
       options.calls?.push(repository.repo);
       if (Error.isError(options.promotions)) throw options.promotions;
       return options.promotions;

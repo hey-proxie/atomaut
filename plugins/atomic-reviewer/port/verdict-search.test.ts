@@ -1,12 +1,13 @@
 /** HEY-535: the search for a verdict file opens only what can be one, and remembers what it read. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { PR_URL, H1, H2, verdictLine, atomicReviewerPort, claiming, ghFor, herdr, startingPort } from "./port-fixture.ts";
+import { atomicReviewerPort, claiming, ghFor, H1, H2, herdr, PR_URL, startingPort,verdictLine } from "./port-fixture.ts";
 import type { SearchingGiven } from "./verdict-search.types.ts";
 
 /** When the checkout was made ready, in seconds: tracked files are older than it and a reviewer's are newer. */
@@ -26,7 +27,7 @@ function searching({ tree, stateDirectory = temporaryDirectory("verdict-state-")
   const pull = { head: H1 };
   const fake = ghFor(pull);
   let head = H1;
-  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, ...claiming(fake), checkoutOf: () => tree, ...(heads === undefined ? {} : { heads }),
+  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, ...claiming(fake), checkoutOf: () => tree, ...(heads !== undefined && { heads }),
     spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
     checkout: async () => { makeTree?.(); return refusal === undefined ? { path: tree, head } : { refusal }; },
     ready: { stateDir: stateDirectory, log: (line) => { logged.push(line); } },
@@ -54,7 +55,7 @@ const AS_JSON = JSON.stringify({ head: H1, verdict: "convinced", body: VERDICT }
 function trackedFiles(tree: string): void {
   const folders = [tree, ...Array.from({ length: 20 }, (_, index) => join(tree, `dir-${index}`))];
   for (const folder of folders.slice(1)) mkdirSync(folder);
-  for (let index = 0; index < 2_000; index += 1) {
+  for (let index = 0; index < 2000; index += 1) {
     const extension = ["md", "json", "ts", "yml"][index % 4];
     write(join(folders[index % folders.length], `tracked-${index}.${extension}`), VERDICT, BEFORE);
   }

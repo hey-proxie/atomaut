@@ -1,6 +1,7 @@
 // @ts-check
 /** Which POST routes answer in time (HEY-272), and what each is called in its "not yet" sentence. PURE. */
 import { createHash } from "node:crypto";
+
 import type { Body, Write } from "./index.types.ts";
 import type { RouteRule } from "./writes.types.ts";
 

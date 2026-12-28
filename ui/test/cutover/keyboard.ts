@@ -1,4 +1,5 @@
 import type { Page } from "playwright-core";
+
 import type { Focused, Stop } from "./keyboard.types.ts";
 
 /** The most Tabs a walk presses: far above any page's controls, so a walk that never ends fails instead of hanging. */

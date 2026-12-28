@@ -1,6 +1,6 @@
 import type { MessagingOn } from "../config.ts";
+import type { Prepared, PrepareOptions, SendOutcome } from "./reply.types.ts";
 import type { run } from "./reply-cli-fixture.ts";
-import type { PrepareOptions, Prepared, SendOutcome } from "./reply.types.ts";
 
 /** The dependencies a provider is built with: the fetch function it uses, when a test replaces it. */
 export type ProviderDependencies = { fetch?: typeof fetch; };

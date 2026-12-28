@@ -1,4 +1,5 @@
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { type KeyboardEvent,useEffect, useRef } from "react";
+
 import type { DialogClose, DialogRef, FocusMemory, FocusRestore } from "./use-modal-focus.types.ts";
 
 /**

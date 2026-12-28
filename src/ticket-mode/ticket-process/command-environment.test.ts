@@ -1,6 +1,7 @@
 /** HEY-387: the environment the supervisor gives a ticket process's command */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { commandEnvironment } from "./command-environment.ts";
 import { specWith } from "./process.test.support.ts";
 

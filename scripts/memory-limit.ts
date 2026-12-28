@@ -3,6 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { ReadText } from "./memory-limit.types.ts";
 
 const readIfThere: ReadText = (path) => {

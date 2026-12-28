@@ -1,15 +1,17 @@
 /**
  * The two cases of the inventory that only the real git can answer: that no tracked file holds it, and that two branches which each add a call merge clean.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { buildInventory, judgedRoot, render, INVENTORY_PATH } from "./gh-call-inventory-program.ts";
 import type { GitFailure, MergeArrangement, MergeOutcome } from "./gh-call-inventory.types.ts";
+import { buildInventory, INVENTORY_PATH,judgedRoot, render } from "./gh-call-inventory-program.ts";
 
 const COMMAND = "gh";
 

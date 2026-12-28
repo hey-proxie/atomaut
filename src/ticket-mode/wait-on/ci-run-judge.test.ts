@@ -1,8 +1,9 @@
 /** module: HEY-264 -- when a run, a job or an artifact waited on is over, and what is said of it */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
-import { STUCK_AFTER_MS, ciDetail, ciLine, judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
+import { ciDetail, ciLine, judgeArtifact, judgeJob, judgeWholeRun,STUCK_AFTER_MS } from "./ci-run-judge.ts";
 import type { CiRunWait } from "./index.types.ts";
 
 const WAIT: CiRunWait = { kind: "ciRun", repository: "owner/repo", runId: 9 };

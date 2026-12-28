@@ -1,16 +1,16 @@
 // @ts-check
 /** Watches a windowed check each time the board looks at it: a sighting, a release, a stacked merge, the CI ledger or the loop hour decides the window, and a window that closes with no answer goes to an agent. */
+import { pullLabel } from "../../board-view/pull-label.ts";
 import { dayOf, weekOf } from "../../ci-spend/ledger.ts";
 import type { WeekCi } from "../../ci-spend/ledger.types.ts";
 import type { RunEvent } from "../../queue/run-log.ts";
-import { pullLabel } from "../../board-view/pull-label.ts";
-import { closeCheck, type CheckRecord, type ChecksFile } from "../checks.ts";
+import { type CheckRecord, type ChecksFile,closeCheck } from "../checks.ts";
 import { loopHourVerdict, verdictEvidence } from "../loop-hour.ts";
 import { stackReading } from "../stack-merge.ts";
 import { fitted, windowedWatchOf } from "./event-checks.ts";
 import { comparedWeeks, DAY_MS, HOUR_MS, isWindowed, MINUTE_MS, PULL_URL, windowEnd } from "./watch-model.ts";
 import type { DoctorLine, ObserveFacts, ObserveSpec, Release, Sighting, Step, Watch, WindowedSpec, WindowedWatch } from "./watch-model.types.ts";
-import type { AbsentLook, ClosingStep, WatchLook, DoctorSpec, FreshSightings, MergeQueueSpec, ReleaseStep, RunLogSpec, SightingSpec, SightingStep } from "./window-steps.types.ts";
+import type { AbsentLook, ClosingStep, DoctorSpec, FreshSightings, MergeQueueSpec, ReleaseStep, RunLogSpec, SightingSpec, SightingStep,WatchLook } from "./window-steps.types.ts";
 
 /**
  * A date as the evidence says it: the day and the minute, in UTC. PURE.
@@ -73,11 +73,16 @@ export function watchStep(check: CheckRecord, facts: ObserveFacts, now: number):
   if (watch === null || isAwaitingInstall(watch, check, facts)) return null;
   const begun: WindowedWatch = watch.began === undefined ? { ...watch, began: now } : watch;
   switch (begun.spec.kind) {
-    case "release-assets": return releaseStep({ spec: begun.spec, watch: begun, facts, now });
-    case "stack-merge": return stackStep(begun, facts, now);
-    case "ci-total": return ciTotalStep(begun, facts, now);
-    case "loop-hour": return loopHourStep(begun, facts, now);
-    default: return sightingStep({ spec: begun.spec, watch: begun, facts, now });
+    case "release-assets": { return releaseStep({ spec: begun.spec, watch: begun, facts, now });
+    }
+    case "stack-merge": { return stackStep(begun, facts, now);
+    }
+    case "ci-total": { return ciTotalStep(begun, facts, now);
+    }
+    case "loop-hour": { return loopHourStep(begun, facts, now);
+    }
+    default: { return sightingStep({ spec: begun.spec, watch: begun, facts, now });
+    }
   }
 }
 
@@ -197,14 +202,22 @@ function closedOrKept(closing: ClosingStep): Step {
  */
 export function describeSpec(spec: WindowedSpec): string {
   switch (spec.kind) {
-    case "run-log": return `a ${spec.event} event in the run log${spec.match === undefined ? "" : ` naming "${spec.match}"`}`;
-    case "merge-queue": return `a removal from ${spec.repository}'s merge queue${spec.match === undefined ? "" : ` naming "${spec.match}"`}`;
-    case "ci-history": return `a failed ${spec.workflow} run of ${spec.repository}${spec.branch === undefined ? "" : ` on ${spec.branch}`}`;
-    case "doctor": return `${spec.host}'s doctor ${spec.pass === "absent" ? "failing" : "passing"} ${spec.check}`;
-    case "release-assets": return `${spec.count === 1 ? "the next release" : `the next ${spec.count} releases`} of ${spec.repository} carrying ${spec.asset}`;
-    case "stack-merge": return `a stacked pull request of ${spec.repository} settled by a bot`;
-    case "ci-total": return "a fall in the weekly CI total";
-    case "loop-hour": return "a decided hour of the event loop and page reads";
+    case "run-log": { return `a ${spec.event} event in the run log${spec.match === undefined ? "" : ` naming "${spec.match}"`}`;
+    }
+    case "merge-queue": { return `a removal from ${spec.repository}'s merge queue${spec.match === undefined ? "" : ` naming "${spec.match}"`}`;
+    }
+    case "ci-history": { return `a failed ${spec.workflow} run of ${spec.repository}${spec.branch === undefined ? "" : ` on ${spec.branch}`}`;
+    }
+    case "doctor": { return `${spec.host}'s doctor ${spec.pass === "absent" ? "failing" : "passing"} ${spec.check}`;
+    }
+    case "release-assets": { return `${spec.count === 1 ? "the next release" : `the next ${spec.count} releases`} of ${spec.repository} carrying ${spec.asset}`;
+    }
+    case "stack-merge": { return `a stacked pull request of ${spec.repository} settled by a bot`;
+    }
+    case "ci-total": { return "a fall in the weekly CI total";
+    }
+    case "loop-hour": { return "a decided hour of the event loop and page reads";
+    }
   }
 }
 
@@ -265,14 +278,19 @@ function freshSightings(sightings: readonly Sighting[], watch: Watch, began: num
  */
 function sightingsOf(spec: WindowedSpec, facts: ObserveFacts, now: number): readonly Sighting[] | null {
   switch (spec.kind) {
-    case "run-log": return runLogSightings(spec, facts);
-    case "merge-queue": return mergeQueueSightings(spec, facts);
-    case "ci-history": return facts.ciFailures?.(spec.repository, spec.workflow, spec.branch) ?? null;
-    case "doctor": return doctorSightings(spec, facts, now);
+    case "run-log": { return runLogSightings(spec, facts);
+    }
+    case "merge-queue": { return mergeQueueSightings(spec, facts);
+    }
+    case "ci-history": { return facts.ciFailures?.(spec.repository, spec.workflow, spec.branch) ?? null;
+    }
+    case "doctor": { return doctorSightings(spec, facts, now);
+    }
     case "release-assets":
     case "stack-merge":
     case "ci-total":
-    case "loop-hour": return null;
+    case "loop-hour": { return null;
+    }
   }
 }
 
@@ -354,11 +372,17 @@ export const watchedSources = (file: ChecksFile): ReadonlySet<WindowedSpec["kind
  */
 export function describeObserve(spec: ObserveSpec): string {
   switch (spec.kind) {
-    case "sweep-ticket": return `a ticket filed by the dependency sweep${spec.scope === undefined ? "" : ` for ${spec.scope}`}`;
-    case "review": return `a review on ${spec.url}`;
-    case "queue-merge": return `a pull request merged in ${spec.repository} with no person`;
-    case "wake": return `the board waking a run on its declared wait${spec.wait === undefined ? "" : ` (${spec.wait})`}`;
-    case "ci-total": return describeSpec(spec);
-    default: return `${spec.pass === "absent" ? "no " : ""}${describeSpec(spec).replace(/^an? /, "")} within ${windowWords(spec.windowMs)}`;
+    case "sweep-ticket": { return `a ticket filed by the dependency sweep${spec.scope === undefined ? "" : ` for ${spec.scope}`}`;
+    }
+    case "review": { return `a review on ${spec.url}`;
+    }
+    case "queue-merge": { return `a pull request merged in ${spec.repository} with no person`;
+    }
+    case "wake": { return `the board waking a run on its declared wait${spec.wait === undefined ? "" : ` (${spec.wait})`}`;
+    }
+    case "ci-total": { return describeSpec(spec);
+    }
+    default: { return `${spec.pass === "absent" ? "no " : ""}${describeSpec(spec).replace(/^an? /, "")} within ${windowWords(spec.windowMs)}`;
+    }
   }
 }

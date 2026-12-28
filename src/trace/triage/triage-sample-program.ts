@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { defaultStore } from "../otel-receiver-program.ts";
-import { readStore } from "../store.ts";
-import type { TraceEvent } from "../store.ts";
-import type { Arguments, Bar, BarVerdict, ClassCounts, CostText, FlagsAndCauses, Figures, KeyOf, LabelRow, LabelSheet, ProvenanceOptions, RandomStep, SampleInput, ScoredInput, TriageSample, WakeCost, WakeWindow, WindowTimes } from "./triage-sample.types.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { defaultStore } from "../otel-receiver-program.ts";
+import type { TraceEvent } from "../store.ts";
+import { readStore } from "../store.ts";
 import { allocate } from "./triage-allocation.ts";
+import type { Arguments, Bar, BarVerdict, ClassCounts, CostText, Figures, FlagsAndCauses, KeyOf, LabelRow, LabelSheet, ProvenanceOptions, RandomStep, SampleInput, ScoredInput, TriageSample, WakeCost, WakeWindow, WindowTimes } from "./triage-sample.types.ts";
 export { allocate } from "./triage-allocation.ts";
 
 /** The seats whose wakes would be routed through a small model. */
@@ -34,7 +35,7 @@ export const BAR = Object.freeze({ minRows: 5, minWakeRows: 0 });
  * Under 20 is "not testable this window", a result and not a failure. `--labels` selects it; the frozen #4074 sheet keeps `BAR`, which its tests pin.
  */
 export const WEEK2_BAR = Object.freeze({ minRows: 0, minWakeRows: 20 });
-const LABELS_FILE = new URL("./triage-labels-4074.json", import.meta.url);
+const LABELS_FILE = new URL("triage-labels-4074.json", import.meta.url);
 const PERCENT = 100;
 const PERCENT_DECIMALS = 1;
 
@@ -321,7 +322,7 @@ function shuffled<T>(items: T[], seed: string, keyOf: KeyOf<T>): T[] {
 function generatorFor(seed: string): RandomStep {
   let state = createHash("sha256").update(seed).digest().readUIntBE(0, SEED_BYTES);
   return () => {
-    state = (state + 0x6d2b79f5) % UINT32;
+    state = (state + 0x6d_2b_79_f5) % UINT32;
     let mixed = Math.imul(state ^ (state >>> 15), state | 1);
     mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
     return (((mixed ^ (mixed >>> 14)) >>> 0)) / UINT32;

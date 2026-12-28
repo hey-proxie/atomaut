@@ -2,8 +2,9 @@
  * The suite's `fetch` stays off the network (`offline-fetch.ts`). The library is read with a fake real `fetch`. The LIVE tests read this worker's own
  * `fetch` and a Node process started from it, because "every test is offline" is a claim about the config and the setup, which no unit test makes.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { offlineFetch } from "./offline-fetch.ts";
 
 /** A real `fetch` that records what reached it and answers 204. */

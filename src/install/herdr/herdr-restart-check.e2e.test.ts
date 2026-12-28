@@ -1,18 +1,19 @@
 /** HEY-32: `atomaut herdr:restart-check <dir>` restarts a scratch herdr under two stand-in runs, resumes them with the board's own pass, and writes what it saw into `<dir>`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
 import { RESUME_PROMPT } from "../../ticket-mode/pool-resume/resume-prompt.ts";
 import { main } from "./herdr-restart-check.ts";
 import type { AsyncWork, Call, CheckOptions, Faults, MaybeAsyncWork, Pane, PaneCall, ProgramCall, State, StderrCollection, TemporaryRun } from "./herdr-restart-check.types.ts";
-import type { RestartCheckSeams } from "./herdr-restart-scratch.types.ts";
 import { STAND_IN, temporaryRoot } from "./herdr-restart-scratch.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { RestartCheckSeams } from "./herdr-restart-scratch.types.ts";
 
 const SERVES = "https://host.ts.net:9443 (tailnet only)\n|-- / proxy http://127.0.0.1:7777\n\nhttps://host.ts.net:9444 (tailnet only)\n|-- / proxy http://127.0.0.1:7778";
 const EVIDENCE = ["cards.txt", "log.txt", "runs.json", "serve-status.txt", "summary.txt"];

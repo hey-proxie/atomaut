@@ -2,8 +2,8 @@
  * The text a refusal to claim prints: the statement of an unanswered refusal with its caveats, and the two ways out that follow its reason.
  */
 import { ANSWER_PREFIX } from "../holds/waiting-condition.ts";
-import { CHANGES_REQUESTED } from "./review-dispute-reading.ts";
 import type { RefusedRowAndReview } from "./held-row-remedies.types.ts";
+import { CHANGES_REQUESTED } from "./review-dispute-reading.ts";
 
 /**
  * The remedy for a pull request that proposes the row's commits but must not close the row, because its done-when needs a host install, a deploy or a measurement after the merge. It is the third way out because `decline` would orphan a green, reviewed pull request whose commits are already proposed.

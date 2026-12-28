@@ -2,8 +2,9 @@
  * HEY-171: which tickets the board queues once their last blocker is done, and when it lists one as unblocked-idle: a ticket seen blocked and then unblocked is queued; one never seen blocked is listed, after more than 15 minutes, and not
  * before; a ticket that is queued or blocked again leaves the list.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { idleTooLong, isAllDone, isFollowed, NONE_SEEN, observe, queued, UNBLOCKED_IDLE_MS } from "./detect.ts";
 import type { Listed } from "./detect.types.ts";
@@ -68,9 +69,9 @@ test("HEY-171: allDone needs a blocker, and every one done", () => {
 });
 
 test("HEY-171: a ticket is listed at 15 minutes plus 1 ms and not at 15 minutes, oldest first", () => {
-  const seen = { blocked: {}, idle: { "A-2": 1_000, "A-1": 500 } };
+  const seen = { blocked: {}, idle: { "A-2": 1000, "A-1": 500 } };
   assert.deepEqual(idleTooLong(seen, 500 + UNBLOCKED_IDLE_MS), [], "exactly 15 minutes");
   assert.deepEqual(idleTooLong(seen, 500 + UNBLOCKED_IDLE_MS + 1), [{ key: "A-1", since: 500 }]);
-  assert.deepEqual(idleTooLong(seen, 1_000 + UNBLOCKED_IDLE_MS + 1).map(({ key }) => key), ["A-1", "A-2"]);
+  assert.deepEqual(idleTooLong(seen, 1000 + UNBLOCKED_IDLE_MS + 1).map(({ key }) => key), ["A-1", "A-2"]);
   assert.equal(UNBLOCKED_IDLE_MS, 15 * 60_000);
 });

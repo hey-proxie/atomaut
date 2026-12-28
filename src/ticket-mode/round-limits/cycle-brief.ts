@@ -1,14 +1,14 @@
 // @ts-check
 import { AUTOMATIC_RANK } from "../auto-answers/entry.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
-import { relationsWords } from "./cycle-decision.ts";
-import { CYCLE_DECISION_FILE } from "./cycle-files.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
-import { outcomeExamples } from "../ticket-source/outcome.ts";
 import type { CycleEdge } from "../queue/queue-cycle.types.ts";
+import { outcomeExamples } from "../ticket-source/outcome.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { CycleBriefInput, CycleFacts } from "./cycle-brief.types.ts";
+import { relationsWords } from "./cycle-decision.ts";
+import { CYCLE_DECISION_FILE } from "./cycle-files.ts";
 
 /**
  * One ticket of the cycle as the brief shows it: its key, title and link, then its description quoted, which holds its Decisions.

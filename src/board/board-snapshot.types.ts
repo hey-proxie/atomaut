@@ -1,5 +1,5 @@
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { GhRun } from "./board-data.types.ts";
 import type { Mutation } from "./board-snapshot-scope.types.ts";
 

@@ -12,11 +12,11 @@
  * A HISTORY OF TOTALS ONLY is shared over the `basis`, the jobs the ask declared or the cores free to it, and not over the jobs tried: each would then be booked at the whole total.
  */
 import { commandKey, expectedPeak, expectedPerJob, learntKey } from "../host-pressure/peaks.ts";
-import type { Peaks, Peak } from "../host-pressure/peaks.types.ts";
-import { BYTES_PER_GB, heldToHost } from "./budget.ts";
+import type { Peak,Peaks } from "../host-pressure/peaks.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
 import type { Fits, JobsOf, MeasuredPeak, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
-import type { Ask, Lease, NextAllowed, Wanted, Elastic } from "./index.types.ts";
+import { BYTES_PER_GB, heldToHost } from "./budget.ts";
+import type { Ask, Elastic,Lease, NextAllowed, Wanted } from "./index.types.ts";
 
 /** The least peaks, each saying how many jobs made it, for a booking to be lowered. */
 export const BOOKED_FROM = 3;
@@ -72,7 +72,7 @@ export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAll
   const { elastic, jobs: started } = beforeGivingBack(lease);
   const declared = elastic?.workers ?? asked;
   const isAskedElastic = elastic !== undefined && elastic.workers === undefined;
-  const again: Ask = { pid, name, ...(command === undefined ? {} : { command }), ...(single === true ? { single } : {}), ...(declared === undefined ? {} : { jobs: declared }), ...(isAskedElastic ? { elastic: true } : {}) };
+  const again: Ask = { pid, name, ...(command !== undefined && { command }), ...((single === true) && { single }), ...(declared !== undefined && { jobs: declared }), ...(isAskedElastic && { elastic: true }) };
   const jobs = declared ?? started;
   const isTotal = single === true || isTakingLearntTotal(peaks, again);
   const wanted = isTotal ? learntTotal(peaks, again)! : jobs * allowedPerJob(peaks, again, jobs);
@@ -81,7 +81,7 @@ export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAll
 }
 
 /** What a lease of `jobs`, with its `elastic` record and its `coresUsed`, is sized from: one that was fixed until it gave cores back is the fixed one of the jobs it started with (HEY-541). PURE. */
-const beforeGivingBack = ({ jobs, elastic, coresUsed }: Lease): Pick<Lease, "jobs" | "elastic"> => (coresUsed?.wasFixed === true ? { jobs: elastic!.startedJobs } : { jobs, ...(elastic === undefined ? {} : { elastic }) });
+const beforeGivingBack = ({ jobs, elastic, coresUsed }: Lease): Pick<Lease, "jobs" | "elastic"> => (coresUsed?.wasFixed === true ? { jobs: elastic!.startedJobs } : { jobs, ...(elastic !== undefined && { elastic }) });
 
 /** `jobs` of the `ask`: what they are booked at and allowed, by `peaks`, a learnt total shared over `basis` jobs. PURE. */
 export function cutTo(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): Wanted {
@@ -169,5 +169,5 @@ export function elasticOf(peaks: Peaks, ask: Ask, { jobs, memoryBytes, allowedBy
   const isTotal = ask.jobs === undefined && ask.memoryBytes !== undefined;
   const allowed = isTotal ? allowedBytes / jobs : allowedPerJob(peaks, ask, jobs);
   const perJobBytes = bookedPerJob(peaks, ask, { allowed, declared: ask.jobs ?? jobs });
-  return { startedJobs: jobs, perJobBytes, ...(perJobBytes < allowed ? { allowedPerJobBytes: allowed } : {}), ...(ask.jobs === undefined ? {} : { most: ask.jobs }), ...(ask.minJobs === undefined ? {} : { least: ask.minJobs }) };
+  return { startedJobs: jobs, perJobBytes, ...((perJobBytes < allowed) && { allowedPerJobBytes: allowed }), ...(ask.jobs !== undefined && { most: ask.jobs }), ...(ask.minJobs !== undefined && { least: ask.minJobs }) };
 }

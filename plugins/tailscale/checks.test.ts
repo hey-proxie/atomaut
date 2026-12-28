@@ -1,16 +1,17 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_TERMINAL_PORT as CORE_TERMINAL_PORT } from "../../src/install/terminal.ts";
-import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
+
 import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
+import { DEFAULT_TERMINAL_PORT as CORE_TERMINAL_PORT } from "../../src/install/terminal.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck,ProbeRequest } from "../../src/plugins/manifest.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort, tailnetChecks } from "./checks.ts";
-import { createTailscale, freshState } from "./stub-program.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { ProbedDependencies } from "./checks.types.ts";
 import type { TailscaleState } from "./stub.types.ts";
-import type { ProbeRequest, PluginCheck } from "../../src/plugins/manifest.types.ts";
-import assert from "node:assert/strict";
+import { createTailscale, freshState } from "./stub-program.ts";
 
 const NAME = "agents.tail1234.ts.net";
 const SETTINGS = { port: 4800, uiPort: 4801, terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}" };

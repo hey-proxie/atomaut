@@ -2,21 +2,21 @@
  * Starting a seat's reviewer on a head: the checks that let it start, its checkout and diff, the Codex trust it needs, the claim, the spawn, and the prompt it is sent. Also the re-prompt of a reviewer already running.
  */
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
-import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
-import { approvalOnlyRedWords, checkoutNoteWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "../prompt.ts";
-import { postingOrder } from "../posting-order.ts";
-import { boardOf, checkoutPathOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf } from "./port-context.ts";
-import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";
-import { claimOf, releaseClaim } from "./review-claims.ts";
-import { markReady } from "./checkout-ready.ts";
-import { engineForStart, engineOrderOf, keepSeatEngine, modelOrderOf, promptEngineWords, seatEngineOf } from "./engines.ts";
-import { forgetIdle } from "./reviewer-status.ts";
-import { pullOf, rootOf, seatOf, reviewerEnvironmentOf } from "./seats.ts";
-import type { Context, Seat } from "./port-context.types.ts";
-import type { ExpectedCheckout, PortRefusal, PromptFacts, PromptPlan, PullTree, SentPrompt, SpawnPlan, StandingAt, StartedDecision, StartedDecisionOptions, StartFor, StartPlan, StartStateCheck, ViewHead } from "./review-start.types.ts";
 import type { ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
+import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
+import { postingOrder } from "../posting-order.ts";
+import { approvalOnlyRedWords, checkoutNoteWords, rereviewWords, reviewDiffWords, reviewWords, standingBlockCommit } from "../prompt.ts";
+import { markReady } from "./checkout-ready.ts";
+import { engineForStart, engineOrderOf, keepSeatEngine, modelOrderOf, promptEngineWords, seatEngineOf } from "./engines.ts";
+import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";
+import { boardOf, checkoutPathOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf } from "./port-context.ts";
+import type { Context, Seat } from "./port-context.types.ts";
+import { claimOf, releaseClaim } from "./review-claims.ts";
+import type { ExpectedCheckout, PortRefusal, PromptFacts, PromptPlan, PullTree, SentPrompt, SpawnPlan, StandingAt, StartedDecision, StartedDecisionOptions, StartFor, StartPlan, StartStateCheck, ViewHead } from "./review-start.types.ts";
+import { forgetIdle } from "./reviewer-status.ts";
+import { pullOf, reviewerEnvironmentOf,rootOf, seatOf } from "./seats.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
 export const REVIEW_CAUSE = "draft-awaiting-verdict";
@@ -93,7 +93,7 @@ async function spawnAndPrompt(context: Context, plan: SpawnPlan): ReturnType<Rev
   if ("refusal" in started) return abandonStart(context, plan, started);
   const { ref: { pr, head }, start: { seat, brief }, state, diff, tree } = plan;
   const runs = { engine: plan.engine, model: started.profile.model };
-  const prompted = await sendPrompt({ context, seat, facts: { state, diff, ...(tree.note === undefined ? {} : { checkoutNote: tree.note }) }, ref: plan.ref, brief, runs });
+  const prompted = await sendPrompt({ context, seat, facts: { state, diff, ...(tree.note !== undefined && { checkoutNote: tree.note }) }, ref: plan.ref, brief, runs });
   if ("refusal" in prompted) return abandonStart(context, plan, { refusal: `no reviewer for ${pr}: ${prompted.refusal}` });
   boardOf(context).heads.set(seat.label, head);
   keepSeatEngine(context, seat.label, { head, ...runs });
@@ -101,7 +101,7 @@ async function spawnAndPrompt(context: Context, plan: SpawnPlan): ReturnType<Rev
 }
 
 function startedDecision({ seat, claimed }: StartedDecisionOptions): StartedDecision {
-  return { label: seat.label, ...(claimed.tookOver === null ? {} : { tookOver: claimed.tookOver }), ...(claimed.unclaimed === undefined ? {} : { unclaimed: claimed.unclaimed }) };
+  return { label: seat.label, ...(claimed.tookOver !== null && { tookOver: claimed.tookOver }), ...(claimed.unclaimed !== undefined && { unclaimed: claimed.unclaimed }) };
 }
 
 async function spawnSeat(context: Context, { ref: { pr, head }, start: { model: fallbackModel, seat, brief }, agents, tree, engine }: SpawnPlan) {
@@ -116,7 +116,7 @@ async function spawnSeat(context: Context, { ref: { pr, head }, start: { model: 
  * @param board.memoryFolders the place of its memory folder
  */
 function temporaryOf({ tmpBase, memoryFolders }: ReturnType<typeof boardOf>) {
-  return { ...(tmpBase === undefined ? {} : { tmpBase }), ...(memoryFolders === undefined ? {} : { memoryFolders }) };
+  return { ...(tmpBase !== undefined && { tmpBase }), ...(memoryFolders !== undefined && { memoryFolders }) };
 }
 
 async function abandonStart(context: Context, plan: SpawnPlan, refusal: PortRefusal): ReturnType<ReviewerPort["start"]> {
@@ -199,7 +199,7 @@ function promptWords({ context, seat, facts, ref, brief }: Omit<PromptPlan, "run
   const pr = { ...state.view, repoKey: seat.key };
   if (brief?.rereview !== undefined) {
     const standing = withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor));
-    return rereviewWords({ number: Number(state.view.number), head, ...standing, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff, ...(checkoutNote === undefined ? {} : { checkoutNote }) });
+    return rereviewWords({ number: Number(state.view.number), head, ...standing, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body !== undefined && { body: brief.rereview.body }), ...(brief.rereview.decisions !== undefined && { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions !== undefined && { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported !== undefined && { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision !== undefined && { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions !== undefined && { decisions: brief.decisions }), ...(brief.planDecisions !== undefined && { planDecisions: brief.planDecisions }), ...(brief.escalation !== undefined && { escalation: brief.escalation }), ...(brief.step !== undefined && { step: brief.step }), ...(brief.closing !== undefined && { closing: brief.closing }), ...(state.unrequiredRed !== undefined && { unrequiredRed: state.unrequiredRed }), diff, ...(checkoutNote !== undefined && { checkoutNote }) });
   }
   const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(state.view, head, "settled"))}${approvalOnlyRedWords(brief)}`;
   return reviewWords([gateWords, reviewDiffWords(diff), ...checkoutNoteWords(checkoutNote)].join("\n\n"), brief, state.unrequiredRed);

@@ -1,23 +1,24 @@
 /**
  * HEY-74: the fixture host as real git commits it, and as a process of its own reads it. The decisions are in `test-host.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { withEnvironment } from "../lib/stand-ins/environment-fixture.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { canaryUnderRstest, entriesUnder } from "../lib/stand-ins/canary-run-fixture.ts";
+import { withEnvironment } from "../lib/stand-ins/environment-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { isRunRefused, markPathOf, SUMMARY_REPORT_ENV } from "./run-refusal.ts";
-import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";
 import { layFixtureProject, layTestHost, TEST_HOST_LAID_ENV } from "./test-host.ts";
 import type { LaidHost, LaidProjects, ReviewerStateReport } from "./test-host.types.ts";
+import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 

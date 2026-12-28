@@ -1,17 +1,18 @@
+import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { test } from "node:test";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
-import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { rebaseStacked, retargetStacked } from "../../pool-tracker/pool-tracker.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { retargetNote } from "../../board-view/pull-status-and-notes.ts";
+import { rebaseStacked, retargetStacked } from "../../pool-tracker/pool-tracker.ts";
+import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { stackedRepositoryStandIn } from "../fixtures/stacked-repository-stand-in.test.support.ts";
-import type { CallLog, StackedRunGiven, WorldOver } from "./pool-restack.types.ts";
 import type { Release, StderrAct } from "../index.types.ts";
 import type { PoolContext } from "../pool-context.types.ts";
-import assert from "node:assert/strict";
+import type { CallLog, StackedRunGiven, WorldOver } from "./pool-restack.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);

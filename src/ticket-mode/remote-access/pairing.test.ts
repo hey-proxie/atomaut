@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createPairing } from "./pairing.ts";
 
 /**
@@ -7,7 +8,7 @@ import { createPairing } from "./pairing.ts";
  * @param start the position in the code sequence the first code is read from
  */
 function pairing(start = 0) {
-  let at = 1_000;
+  let at = 1000;
   let next = start;
   const created = createPairing(() => at, (n) => next++ % n);
   return { ...created, wait: (ms: number) => { at += ms; } };

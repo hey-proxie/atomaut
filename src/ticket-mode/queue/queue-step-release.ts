@@ -1,13 +1,13 @@
 /**
  * A merged step frees the ticket that waits for its branch (HEY-530). After the merge there is no open pull request to build on, and the blocker's run holds while it is live or has steps left, so nothing else let the waiting ticket go.
  */
-import { isBroken, isWaitingToMerge } from "../board-view/pull-status-and-notes/blocker-facts.ts";
 import { currentStepOf, earlierPullsOf, stepNamed } from "../board-view/plan-steps.ts";
+import { isBroken, isWaitingToMerge } from "../board-view/pull-status-and-notes/blocker-facts.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { isStoppedFor, repositoryOf } from "../board-view/waits-on.ts";
-import { replace } from "./queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { runPullUrls } from "./queue-declarations.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { replace } from "./queue-entries-and-outcomes.ts";
 import type { StepWait } from "./queue-step-release.types.ts";
 
 /**

@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { ESLint, type Linter } from "eslint";
+
 import config from "../../../eslint.config.ts";
 import typedConfig from "../../../eslint.types.config.ts";
 

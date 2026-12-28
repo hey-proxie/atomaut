@@ -1,18 +1,19 @@
 /** HEY-326: 20 s into a pressed disk the run that reads most is told, once, and pressure from outside the runs names none */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
+import type { DiskBytes } from "./host-disk.types.ts";
 import { ReadNotice } from "./read-notice.ts";
+import type { LookOptions,TellEntry } from "./read-notice.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample, Sample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import type { SetAside } from "./state.types.ts";
-import type { TellEntry, LookOptions } from "./read-notice.types.ts";
-import type { DiskBytes } from "./host-disk.types.ts";
 
 const FIRST = "agent-org-run-HEY_1";
 const SECOND = "agent-org-run-HEY_2";
-const LOOK_MS = 5_000;
+const LOOK_MS = 5000;
 const MB = 1024 ** 2;
 const IO_FULL: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(), io: stall(60, 50) } };
 
@@ -184,7 +185,7 @@ test("HEY-326: reads of commands that ended within the stretch are counted once,
 
 test("HEY-326: a command that read little is not named for what the run's other processes read", async () => {
   const host = rig();
-  await host.looks(5, { grow: () => { host.readBy(11, 100 * MB); host.readBy(13, 4_096); } });
+  await host.looks(5, { grow: () => { host.readBy(11, 100 * MB); host.readBy(13, 4096); } });
   assert.match(host.told[0]!.text, /^The board sees your run's processes stalling/);
 });
 

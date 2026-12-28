@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { StepRun, RestoreStep } from "./pool-watch-herdr-listing.types.ts";
+import type { RestoreStep,StepRun } from "./pool-watch-herdr-listing.types.ts";
 
 /** What the process wrote to stderr while `run` ran. */
 async function stderrDuring(run: StepRun): Promise<string> {

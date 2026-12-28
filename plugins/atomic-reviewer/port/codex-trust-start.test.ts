@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixture.ts";
 import type { TrustingPortOptions } from "./codex-trust-start.types.ts";
+import { atomicReviewerPort,claiming, ghFor, herdr, PR_URL } from "./port-fixture.ts";
 
 /**
  * A port whose Codex trust is `answer` for the root `rootOf` finds, with the order in which the trust, the claim and the spawn happened.

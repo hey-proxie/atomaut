@@ -1,22 +1,23 @@
 /**
  * HEY-171: once every pull request of a finished run has ended, the board adds `merged` and `closed` to the run's `outcome.json`, beside what the worker wrote, once, atomically, and never to a run that has not finished.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import * as promises from "node:fs/promises";
 import { dirname } from "node:path";
-import { checkOutcome } from "../ticket-source/outcome.ts";
-import { board, COMMIT, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
-import { settledPulls } from "./outcome-file.ts";
-import type { OutcomeFiles } from "./outcome-file.types.ts";
-import type { BeforeCall, FileCall } from "./outcome-file.test.types.ts";
-import type { MergedPull } from "../ticket-source/outcome.types.ts";
+import { test } from "node:test";
+
 import { duringBoardStop } from "../pool/board-stop.ts";
-import { syncPullMerges } from "./sweep.ts";
-import type { RunEvent } from "../queue/run-log.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { mergedFields } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import { checkOutcome } from "../ticket-source/outcome.ts";
+import type { MergedPull } from "../ticket-source/outcome.types.ts";
+import { board, COMMIT, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
+import type { BeforeCall, FileCall } from "./outcome-file.test.types.ts";
+import { settledPulls } from "./outcome-file.ts";
+import type { OutcomeFiles } from "./outcome-file.types.ts";
+import { syncPullMerges } from "./sweep.ts";
 
 const MERGED_AT = "2026-12-17T11:42:10Z";
 const CLOSED_AT = "2026-12-17T12:00:00Z";
@@ -109,7 +110,7 @@ test("HEY-171: the rewritten file reads exact through checkOutcome, and its kind
 
 test("HEY-171: settledPulls says nothing for a run with no pull request, an open one or an unread commit, and lists the merged and the closed otherwise", () => {
   const entry = { pullStates: { [pullUrl(1)]: "merged", [pullUrl(2)]: "closed" }, outcome: { kind: "ready-pr", prs: [{ repo: "r", url: pullUrl(1) }, { repo: "r", url: pullUrl(2) }] } } as unknown as Entry;
-  const merged = (commit: string | "unread" | null = "unread"): RunEvent => ({ kind: "merged", url: pullUrl(1), at: 1, ...(commit === "unread" ? {} : mergedFields({ commit, mergedAt: MERGED_AT })) });
+  const merged = (commit: string | "unread" | null = "unread"): RunEvent => ({ kind: "merged", url: pullUrl(1), at: 1, ...(commit !== "unread" && mergedFields({ commit, mergedAt: MERGED_AT })) });
   assert.equal(settledPulls({ ...entry, outcome: { kind: "checked", reason: "x" } } as unknown as Entry, [merged(COMMIT)], new Map()), null, "no pull request");
   const closeUnread = new Map([[pullUrl(2), null]]);
   assert.equal(settledPulls(entry, [merged()], closeUnread), null, "the commit is unread");

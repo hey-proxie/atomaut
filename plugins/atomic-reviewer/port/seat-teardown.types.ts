@@ -16,7 +16,7 @@ export type WorkspacesFirstOptions = { pr: string; seat: Seat; holders: readonly
 export type CheckoutRemovalOptions = { pr: string; seat: Seat; board: ReviewerBoard };
 
 /** The uncommitted paths of a checkout, or the refusal when they could not be read. */
-export type UncommittedRead = { paths: string[] } | PortRefusal;
+export type UncommittedRead = PortRefusal | { paths: string[] };
 
 /** What a retire reports about the uncommitted changes it discards: the seat, the pull request, its head, its checkout and the changed paths. */
 export type DiscardReportOptions = { label: string; pr: string; head: string; path: string; paths: readonly string[] };

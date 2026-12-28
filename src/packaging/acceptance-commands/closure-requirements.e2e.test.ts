@@ -1,11 +1,12 @@
 /**
  * The closure walk over an import nobody installed, run in a node of its own under a time limit: what is pinned is that it ends.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { spell } from "./acceptance-commands-fixture.ts";
 

@@ -1,5 +1,5 @@
-import type { dropHandoffs } from "./handoff-queue.ts";
 import type { handoffBatches } from "./handoff-batch.ts";
+import type { dropHandoffs } from "./handoff-queue.ts";
 import type { OrderClock } from "./order-clock.types.ts";
 import type { SeatRefusalCheck } from "./seat-allowance.types.ts";
 
@@ -36,7 +36,7 @@ export type WakeBatch = ReturnType<typeof handoffBatches>[number] & { resume?: b
 export type Refused = { refusal: string; };
 
 /** What one batch came to: the log line and the orders of one that landed, or the line that says why it was not typed. */
-export type BatchOutcome = { line: string; ids: string[]; } | Refused;
+export type BatchOutcome = Refused | { line: string; ids: string[]; };
 
 /** What a prompt is typed through: the seat, the herdr it is asked through and that herdr's session. */
 export type SeatTerminal = { label: string; run: (arguments_: string[]) => string; session: string; };

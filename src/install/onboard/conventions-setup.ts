@@ -2,14 +2,15 @@
  * Installs the conventions plugin a profile names, and reads what the plugin provides into the tickets onboard writes.
  */
 import { join } from "node:path";
+
 import { readPluginContract } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
-import type { OnboardOutput } from "./onboard-output.types.ts";
-import type { Profile } from "./onboard-profile.types.ts";
+import type { Contract } from "../../ticket-mode/plugin-settings/plugin-contract.types.ts";
 import { installConventions, stateOfRecord } from "../programs/plugin-install.ts";
 import type { ConventionsStep } from "../programs/plugin-install.types.ts";
-import type { Session } from "./run-inputs.types.ts";
 import type { ConventionSettings, ConventionsSetup } from "./conventions-setup.types.ts";
-import type { Contract } from "../../ticket-mode/plugin-settings/plugin-contract.types.ts";
+import type { OnboardOutput } from "./onboard-output.types.ts";
+import type { Profile } from "./onboard-profile.types.ts";
+import type { Session } from "./run-inputs.types.ts";
 
 /**
  * Installs the conventions plugin `profile` names and reads what came of it: `plugin` is the install step, null when `profile` names no conventions, and
@@ -44,11 +45,11 @@ function conventionKeys(plugin: string, contract: Contract | null): Record<strin
   const writer = contract?.provides.writer;
   return {
     plugins: [plugin],
-    ...(planner === undefined ? {} : {
+    ...(planner !== undefined && {
       plan: String.raw`-plan-[^/]*\.md$`,
       planner: { run: `Run the ${planner.skill} skill with this request: unattended: plan {keys} into {dir}` },
     }),
-    ...(writer === undefined ? {} : { writer: { run: `Run the ${writer.skill} skill for this request: {request}. Write each draft under {dir}/drafts.` } }),
+    ...(writer !== undefined && { writer: { run: `Run the ${writer.skill} skill for this request: {request}. Write each draft under {dir}/drafts.` } }),
   };
 }
 

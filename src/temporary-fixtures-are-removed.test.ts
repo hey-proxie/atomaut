@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
 
 const SRC = dirname(fileURLToPath(import.meta.url));

@@ -2,13 +2,15 @@
  * #2401 and #2827: a reviewer instance's review checkout, prepared before its pane opens, re-pointed on a push, removed with
  * the instance, and recorded in the removal log.
  */
+import { fakeCheckout,headOf, REVIEW_ROOT } from "./reviewer-instance-fixture.ts";
+
 import assert from "node:assert/strict";
+import { existsSync,readFileSync } from "node:fs";
 import { test } from "node:test";
-import { readFileSync, existsSync } from "node:fs";
-import { reviewCheckoutPath } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
+
 import { prepareReviewCheckout, removeReviewCheckout } from "../reviewer/reviewer-gate-sync.ts";
+import { reviewCheckoutPath } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
-import { REVIEW_ROOT, headOf, fakeCheckout } from "./reviewer-instance-fixture.ts";
 import type { Events } from "./reviewer-instance-fixture.types.ts";
 
 test("#2401 (7d): `prepareReviewCheckout` and `removeReviewCheckout` are a pair -- what one makes the other removes, "

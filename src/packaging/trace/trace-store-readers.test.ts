@@ -2,15 +2,16 @@
  * Fixtures only: scratch stores and scratch source trees, and nothing here reads `~/.cache/atomaut`, GitHub or a transcript.
  */
 import assert from "node:assert/strict";
-import { cpSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { cpSync, mkdirSync, readdirSync,readFileSync, writeFileSync } from "node:fs";
+import { dirname,join } from "node:path";
 import { test } from "node:test";
-import { duplicateIds, PRICES, type TraceEvent, costBy, costOf, repriceEvents } from "../../trace/store.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { mainOrReportStop } from "../../trace/trace.ts";
+import { fileURLToPath } from "node:url";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { costBy, costOf, duplicateIds, PRICES, repriceEvents,type TraceEvent } from "../../trace/store.ts";
+import { mainOrReportStop } from "../../trace/trace.ts";
 import type { RawStoreRead } from "./trace-store-readers.types.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));

@@ -1,13 +1,13 @@
 /**
  * The writes to a row's board Status and to its label set, on the home tracker's board or on another tracker's.
  */
-import { ensureLabelsExist, moveProjectStatus } from "../../row-claim-program.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
+import { ensureLabelsExist, moveProjectStatus } from "../../row-claim-program.ts";
 import { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
-import type { EnsureLabelsOptions, MoveStatusOptions, StatusMove } from "./board-writes.types.ts";
 import { homeTracker, isSameTracker } from "../title-kind-and-label-refusals.ts";
+import type { EnsureLabelsOptions, MoveStatusOptions, StatusMove } from "./board-writes.types.ts";
 
 /**
  * #4078: THE STATUS MOVE, ON THE TRACKER'S BOARD. The home tracker's is `moveProjectStatus` exactly as it was, with its pre-write snapshot of

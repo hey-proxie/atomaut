@@ -1,6 +1,7 @@
 // @ts-check
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { stateEntryPath } from "../host/host-config.ts";
 import { DEFAULT_GRACE_MINUTES, parseCheck } from "./ruling-check.ts";
 import type { Ruling } from "./ruling-check.types.ts";

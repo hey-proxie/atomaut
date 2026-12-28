@@ -1,13 +1,14 @@
 /** The pool's own `herdr` call is what this proves, so it starts a program; the rest of closing is unit tested in `pool-close.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { closedNoteAsync } from "../../../agents/herdr-agents.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { newPoolContext } from "../pool-context.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
+import { newPoolContext } from "../pool-context.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };
 /** Puts a herdr on the PATH that refuses every command as busy, and returns the PATH it replaced. */
@@ -25,7 +26,7 @@ function stubBusyHerdrOnPath(): string | undefined {
 async function refusedCloseNote(): Promise<string> {
   const made = poolFixture();
   const context = newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" } });
-  return closedNoteAsync((arguments_) => context.herdrCall(arguments_, 5_000), "w7", context.session);
+  return closedNoteAsync((arguments_) => context.herdrCall(arguments_, 5000), "w7", context.session);
 }
 
 function assertRefusalSaidByReason(note: string): void {

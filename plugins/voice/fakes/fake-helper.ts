@@ -6,16 +6,16 @@
  * `start` is what `open` does for the real one, so a test hooks it to the fake `open` program.
  */
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { afterEach } from "node:test";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { afterEach } from "node:test";
 
+import { HELPER_PROTOCOL_VERSION, HelperClient, helperSocketAt } from "../helper-link/helper-client.ts";
+import { realSleep } from "../seams.ts";
+import type { FakeHelperOptions, Request } from "./fake-helper.types.ts";
 import { Sound } from "./fake-helper-sound.ts";
 import { FakeProcesses } from "./fake-processes.ts";
-import { HELPER_PROTOCOL_VERSION, HelperClient, helperSocketAt } from "../helper-link/helper-client.ts";
-import type { FakeHelperOptions, Request } from "./fake-helper.types.ts";
-import { realSleep } from "../seams.ts";
 
 /** The helpers started and not yet quit: the hook below quits them after each test, since an `after` registered inside a test never runs under rstest. */
 const running = new Set<FakeHelper>();

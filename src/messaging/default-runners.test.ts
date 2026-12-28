@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import type { RunnerRequest } from "../plugins/contracts/code-host-rows-facts.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

@@ -4,6 +4,7 @@
  * @module
  */
 import { isAbsolute } from "node:path";
+
 import { stateEntryPath } from "../host/host-config.ts";
 
 const USAGE = "usage: atomaut state:path <entry>   (one entry of the state directory, such as lab-jobs: a relative path with no `..`)";

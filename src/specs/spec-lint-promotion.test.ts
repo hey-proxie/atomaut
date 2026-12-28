@@ -13,20 +13,21 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { REPO } from "../project/project-identity.ts";
+
+import { DECISION_USES, decisionLogPathFrom,decisionSwitchesPath } from "../decisions/decision-provider.ts";
 import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
-import { DECISION_USES, decisionSwitchesPath, decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";
 import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { promoteAndReviewRow, promoteRefusalReason, promoteRow, readSpecLintFlag, recordSpecLintRefusals, reviewPromotedSpec, specLintDependencies } from "../row-file/roadmap-and-milestone-checks.ts";
-import type { SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks.ts";
-import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "./spec-lint.ts";
-import { freshState } from "../routes/triage-provider.ts";
 import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../plugins/fakes/code-host-rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import { freshState } from "../routes/triage-provider.ts";
+import type { SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks.ts";
+import { promoteAndReviewRow, promoteRefusalReason, promoteRow, readSpecLintFlag, recordSpecLintRefusals, reviewPromotedSpec, specLintDependencies } from "../row-file/roadmap-and-milestone-checks.ts";
+import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "./spec-lint.ts";
 import type { LintDependencies } from "./spec-lint.types.ts";
 import type { FakeRowOptions, FetchCall, FetchInit, RecordedFinding, RigOptions, ShadowStateRestore, StderrAction, StderrCapture, StderrRedirect, SyncAction } from "./spec-lint-promotion.types.ts";
 
@@ -193,7 +194,7 @@ function rig(options: RigOptions = {}) {
   const logPath = decisionLogPathFrom(join(directory, "state", "wake-ledger"));
   const decision: DecisionDependencies = {
     host: parseHostConfig(JSON.stringify(options.triage === undefined ? HOST : { ...HOST, triage: options.triage })), fetch, state: freshState(), timeoutMs: 50,
-    diagnostic: () => {}, readKey: () => "tsk-FAKE-0123456789", switchesPath: decisionSwitchesPath(directory), logPath, id: `a11ign/agent-org#${ROW}`, now: () => 1_000,
+    diagnostic: () => {}, readKey: () => "tsk-FAKE-0123456789", switchesPath: decisionSwitchesPath(directory), logPath, id: `a11ign/agent-org#${ROW}`, now: () => 1000,
   };
   return { decision, calls, logPath };
 }

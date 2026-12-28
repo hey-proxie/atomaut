@@ -2,14 +2,15 @@
  * Test files named on a command line, each checked for the capability it needs.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, REAL_FILE, spell, writeSyntheticMixedModule, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
+import { NO_CAPABILITIES,REAL_FILE, spell, startFixtureProject, writeSyntheticMixedModule } from "./acceptance-commands-fixture.ts";
 import type { FileNamingSpelling, MaybeReasonedVerdict } from "./named-test-files.types.ts";
 
 const fixtureProject = startFixtureProject();

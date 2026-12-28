@@ -1,17 +1,18 @@
 // @ts-check
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
 import {  parseTicketHostMessaging, readMessagingConfig } from "../messaging/config.ts";
 export {MessagingConfigRefusal} from "../messaging/config.ts";
 import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "../messaging/providers/plugin.ts";
+import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { isObject } from "../ticket-mode/settings-view/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-view/settings-read.ts";
-import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import type { PluginCheck } from "./manifest.types.ts";
+import type { MessagingContext } from "./messaging-state.types.ts";
 import { HOST_MESSAGING } from "./view.ts";
 import type { MessagingState } from "./view.types.ts";
-import type { MessagingContext } from "./messaging-state.types.ts";
 
 /**
  * The messaging state for the host file at `hostPath`: a host file that cannot be read says so.

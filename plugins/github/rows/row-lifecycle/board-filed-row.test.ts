@@ -2,10 +2,11 @@
  * #5405 (moved here by A11-160, step 9): THE BOARD WRITE OF A ROW THE GATE FILES IS THE CARD, THEN ITS STATUS, THEN THE LABELS
  * LAST, and a retry after a half-done board does not add the card a second time. Order is `row-file`'s.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardFiledRow } from "./board-filed-row.ts";
+import { test } from "node:test";
+
 import type { CommandRunner } from "../index.types.ts";
+import { boardFiledRow } from "./board-filed-row.ts";
 import type { BoardMembership, BoardOptions } from "./board-filed-row.types.ts";
 
 const TRACKER = { repo: "a11ign/a11ign", board: { owner: "a11ign", number: 1 } };

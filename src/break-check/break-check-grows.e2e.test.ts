@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { chmodSync, readFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
-import { main } from "../ticket-mode/jobserver/budget-command.ts";
 import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts";
+import { main } from "../ticket-mode/jobserver/budget-command.ts";
 import { asked } from "../ticket-mode/jobserver/desk.test.support.ts";
 import type { CommandDependencies } from "../ticket-mode/jobserver/index.types.ts";
 import { listening, written } from "./break-check.e2e.test.support.ts";

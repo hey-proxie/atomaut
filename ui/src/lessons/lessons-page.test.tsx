@@ -1,10 +1,12 @@
 import { writeFileSync } from "node:fs";
+
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
 import { briefLessons, lessonsText } from "../../../src/ticket-mode/retro/lessons-brief.ts";
 import { lessonsPath, readLessons } from "../../../src/ticket-mode/retro/lessons-store.ts";
 import { CHANGESET, lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";
-import { LessonsApp } from "./LessonsApp.tsx";
 import type { PageOnOptions } from "./lessons-page.types.ts";
+import { LessonsApp } from "./LessonsApp.tsx";
 
 beforeEach(() => {
   localStorage.clear();

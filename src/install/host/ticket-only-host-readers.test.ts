@@ -8,26 +8,27 @@
  *  2. Each chokepoint refuses `""` with `TicketOnlyHostRefusal` and answers a named root as before.
  *  3. `blankRepositoryIn`, `realExec`, `gateRunner` and `runGhTogether` refuse a blank repository before a `gh` starts.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/state-files/settings-root.ts";
+import { test } from "node:test";
+
+import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gate-runner.ts";
+import { decisionSwitchesPath } from "../../decisions/decision-provider.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { inProjectDirectory, freshDirectory } from "./ticket-only-host-readers.test.support.ts";
-import { decisionSwitchesPath } from "../../decisions/decision-provider.ts";
-import { readProjectDeclaration } from "../../project/project-config.ts";
-import { homeRolesDirectory } from "../../project/project-roles.ts";
+import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/state-files/settings-root.ts";
 import { readTestsFirstFlag } from "../../merge-guard/safety-verdict.ts";
-import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
 import { trackerRepository } from "../../messaging/ledger/state.ts";
-import { readPrimaryDrift, updatePrimary } from "../../update-primary-program.ts";
 import { blankRepositoryIn } from "../../plugins/blank-repository.ts";
-import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
-import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gate-runner.ts";
+import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
+import { readProjectDeclaration } from "../../project/project-config.ts";
+import { homeRolesDirectory } from "../../project/project-roles.ts";
+import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { readPrimaryDrift, updatePrimary } from "../../update-primary-program.ts";
+import { freshDirectory,inProjectDirectory } from "./ticket-only-host-readers.test.support.ts";
 import type { Run } from "./ticket-only-host-readers.types.ts";
-import assert from "node:assert/strict";
 
 function assertRefused(run: Run<unknown>, what: string | RegExp): void {
   assert.throws(run, (error: unknown) => error instanceof TicketOnlyHostRefusal && (typeof what === "string" ? error.what.includes(what) : what.test(error.message)));

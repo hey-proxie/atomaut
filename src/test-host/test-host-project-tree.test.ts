@@ -2,16 +2,17 @@
  * HEY-76: the clone a test run is given of a checkout named on purpose, and what the run watches of the checkout itself. The clone git makes is in
  * `test-host-project-tree.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { test } from "node:test";
+
 import { withEnvironment } from "../lib/stand-ins/environment-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { layTestHost, watchNamedTree } from "./test-host.ts";
+import type { LaidHost } from "./test-host.types.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { CheckoutTarget } from "./test-host-project-tree.types.ts";
-import type { LaidHost } from "./test-host.types.ts";
-import { layTestHost, watchNamedTree } from "./test-host.ts";
 import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 import type { Checkout } from "./tree-git-memory.test.support.types.ts";
 

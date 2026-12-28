@@ -5,15 +5,16 @@
  * With `roadmapPlan`'s refusal removed that test fails (it files the row), which is the run the PR shows.
  * Importing `row-file.ts` spawns `gh`, but no call in this file does, and no test lets a real spawn happen.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { parentFromArgv, parentRef, roadmapFromArgv } from "../../row-file/title-kind-and-label-refusals.ts";
-import { withFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
-import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { withFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { parentFromArgv, parentRef, roadmapFromArgv } from "../../row-file/title-kind-and-label-refusals.ts";
+import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { CapturedRun, CapturedWork, FakeBoardOptions, OutputRedirect, Restore, ValueRow } from "./row-file-roadmap.types.ts";
 
 afterEach(() => forgetActivation());

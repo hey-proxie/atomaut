@@ -1,25 +1,26 @@
 /**
  * A run that has just merged waits, off the Needs-you lane, while the board reads what its pull request declared (HEY-408). The tests use the in-memory tracker, code host and clock, and judge the queue as the board serves it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { queueView } from "../queue-view/queue-view.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { reasonOf } from "../board-view/run-reason.ts";
-import { logOf } from "../queue/run-log.ts";
-import { ticketWaitEnded, ticketWaits } from "../queue/queue-cap.ts";
-import { walkWaits } from "../dead-blockers/detect.ts";
-import { attentionItems } from "../../mcp/needs-attention.ts";
+import { test } from "node:test";
+
 import { countsOf } from "../../mcp/attention/lanes.ts";
+import type { CheckInReads } from "../../mcp/check-in/check-in-reads.types.ts";
 import { checkInOf } from "../../mcp/check-in/check-in-record.ts";
 import { checkInText } from "../../mcp/check-in/check-in-text.ts";
-import type { CheckInReads } from "../../mcp/check-in/check-in-reads.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { attentionItems } from "../../mcp/needs-attention.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { reasonOf } from "../board-view/run-reason.ts";
+import { walkWaits } from "../dead-blockers/detect.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
+import { ticketWaitEnded, ticketWaits } from "../queue/queue-cap.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../queue/run-log.ts";
+import { queueView } from "../queue-view/queue-view.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import type { WorldOptions } from "./declaration-wait.test.types.ts";
 
 const PR = "https://github.com/a11ign/announcement-emulator/pull/2";

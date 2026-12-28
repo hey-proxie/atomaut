@@ -1,8 +1,8 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { StateMove } from "../../plugins/contracts/tracker-records.types.ts";
 import type { RoundEnd } from "../outcomes/round-end.types.ts";
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 
 /** The work a settle step does while it holds a run's repository. */
 export type HeldWork = () => Promise<void>;

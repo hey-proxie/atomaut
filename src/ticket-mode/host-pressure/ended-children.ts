@@ -4,9 +4,9 @@
  * same pid with the same start time, so a reused pid counts as gone. Only the children a hold awaits are asked about.
  */
 import { keyOf } from "./command-keys.ts";
+import type { LookFacts, LookReads, StartOf } from "./ended-children.types.ts";
 import type { Hold } from "./hold.ts";
 import type { EndedBefore, ProcessIdentity } from "./hold.types.ts";
-import type { LookReads, LookFacts, StartOf } from "./ended-children.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 
 /**

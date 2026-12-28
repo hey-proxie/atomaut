@@ -1,8 +1,8 @@
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import { failureOf, isPrintedByGh } from "./gate/gate-runner.ts";
-import type { Seams } from "./runners.types.ts";
 import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
+import { failureOf, isPrintedByGh } from "./gate/gate-runner.ts";
+import type { Seams } from "./runners.types.ts";
 
 /**
  * The variables a hook sets (`GIT_DIR`, `GIT_WORK_TREE`, ...), which would aim a `gh` started from a worktree at the wrong repository.
@@ -33,12 +33,12 @@ export function runnerWith(dependencies: Seams, request: RunnerRequest = {}): Ro
 function execOptionsOf(dependencies: Seams, request: RunnerRequest): ExecOptions {
   const withoutEnvironment = request.withoutGitEnv === true ? gitVariablesOf(dependencies.env) : [];
   return {
-    ...(request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs }),
-    ...(request.maxBuffer === undefined ? {} : { maxBuffer: request.maxBuffer }),
-    ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
-    ...(request.env === undefined ? {} : { env: request.env }),
-    ...(request.inherit === true ? { inherit: true } : {}),
-    ...(withoutEnvironment.length === 0 ? {} : { withoutEnv: withoutEnvironment }),
+    ...(request.timeoutMs !== undefined && { timeoutMs: request.timeoutMs }),
+    ...(request.maxBuffer !== undefined && { maxBuffer: request.maxBuffer }),
+    ...(request.cwd !== undefined && { cwd: request.cwd }),
+    ...(request.env !== undefined && { env: request.env }),
+    ...((request.inherit === true) && { inherit: true }),
+    ...(withoutEnvironment.length > 0 && { withoutEnv: withoutEnvironment }),
   };
 }
 
@@ -65,7 +65,7 @@ export function asyncRunnerWith(dependencies: Seams, request: RunnerRequest = {}
 export function answeringRunnerWith(dependencies: Seams, request: RunnerRequest = {}): AnsweringRun {
   return (arguments_, options = {}) => {
     request.guard?.(arguments_);
-    const result = dependencies.exec("gh", arguments_, { ...execOptionsOf(dependencies, request), ...(options.input === undefined ? {} : { input: options.input }) });
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, ...(result.spawnError === undefined ? {} : { error: result.spawnError }) };
+    const result = dependencies.exec("gh", arguments_, { ...execOptionsOf(dependencies, request), ...(options.input !== undefined && { input: options.input }) });
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, ...(result.spawnError !== undefined && { error: result.spawnError }) };
   };
 }

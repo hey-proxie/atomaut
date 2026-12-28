@@ -1,10 +1,11 @@
 /** HEY-26: the board's window over the CI ledger's weekly totals. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeCheck, type CheckRecord, type ChecksFile } from "./checks.ts";
-import { describeObserve, parseObserve, watchedSources, watchWindows, windowEnd, type ObserveFacts, type ObserveSpec } from "./observe.ts";
-import { afterMergeChecksRefusal, plannedChecks } from "./plan-section.ts";
+import { test } from "node:test";
+
 import type { DayCi } from "../ci-spend/ledger.types.ts";
+import { type CheckRecord, type ChecksFile,closeCheck } from "./checks.ts";
+import { describeObserve, type ObserveFacts, type ObserveSpec,parseObserve, watchedSources, watchWindows, windowEnd } from "./observe.ts";
+import { afterMergeChecksRefusal, plannedChecks } from "./plan-section.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -35,7 +36,7 @@ function handed(first: number, second: number): unknown[] {
 }
 
 function fileWith(began: number | null = INSTALLED): ChecksFile {
-  const check: CheckRecord = { id: "HEY-26#1", key: "HEY-26", url: null, line: "a line", owner: null, runner: "board", listedAt: INSTALLED, state: "open", observe: { spec: spec(), from: INSTALLED, ...(began === null ? {} : { began }) } };
+  const check: CheckRecord = { id: "HEY-26#1", key: "HEY-26", url: null, line: "a line", owner: null, runner: "board", listedAt: INSTALLED, state: "open", observe: { spec: spec(), from: INSTALLED, ...(began !== null && { began }) } };
   return { checks: { [check.id]: check } };
 }
 

@@ -1,25 +1,26 @@
 // @ts-check
 import { execFile } from "node:child_process";
 import { availableParallelism, homedir, loadavg } from "node:os";
+
 import { readCompileCache } from "../../compile-cache/status.ts";
-import { defaultServiceDependencies, SERVICE_NAMES, serviceStateAsync } from "../../install/service.ts";
 import type { RunResult, ServiceName } from "../../install/service.ts";
+import { defaultServiceDependencies, SERVICE_NAMES, serviceStateAsync } from "../../install/service.ts";
 import { readUpdateStatus, updateStatusPath } from "../../install/update/update-safety.ts";
+import { runLabel } from "../host-memory/words.ts";
 import { mostRunnable } from "../host-pressure/runnable.ts";
-import { isOverloaded } from "../host-pressure/state.ts";
+import type { HostSample } from "../host-pressure/sample.types.ts";
 import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
+import { isOverloaded } from "../host-pressure/state.ts";
+import type { SetAside } from "../host-pressure/state.types.ts";
 import { reserveOf } from "../jobserver/budget.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
 import { freeTokens } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
-import { runLabel } from "../host-memory/words.ts";
-import type { HostSample } from "../host-pressure/sample.types.ts";
 import type { ProcessorPart } from "./host-route.types.ts";
-import type { SetAside } from "../host-pressure/state.types.ts";
-import type { ExecCallback, ExecFailure, HostDependencies, HostRead, HostRouteDependencies, DefaultReaders, PressureRead, PressureSource, RunReject, RunResolve, ServiceRow, TokenRead } from "./host-route.types.ts";
+import type { DefaultReaders, ExecCallback, ExecFailure, HostDependencies, HostRead, HostRouteDependencies, PressureRead, PressureSource, RunReject, RunResolve, ServiceRow, TokenRead } from "./host-route.types.ts";
 
 /** The longest one service's state call may take before it is answered as failed. */
-const STATE_MS = 5_000;
+const STATE_MS = 5000;
 
 /**
  * A source of `sample` judged `state`, with the board's `share` of its load, the starts `held` and the runs `frozen`, and the `ledger` and `runs` that hold the tokens, as the route answers it. PURE.
@@ -37,7 +38,7 @@ export function pressureRead({ sample, state, ledger, runs = 0, share, forcedSav
   const waiting = { held: held.map(({ run, wait, brief }) => ({ run, reason: wait, brief })), frozen: frozen.map((run) => ({ run: runLabel(run), since: run.since, bytes: run.bytes })) };
   if (state === null || "unavailable" in sample) return { ...waiting, unavailable: "unavailable" in sample ? sample.unavailable : "the host has not been judged yet" };
   const { psi, availableBytes, totalBytes, swapTotalBytes, swapFreeBytes, load, cores } = sample;
-  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services), tokens: tokenRead(ledger, runs, sample), board: { share: share ?? null, setAside: state.setAside ?? [] }, ...processorRead(sample, state.setAside ?? []), ...(forcedSaves === undefined ? {} : { forcedSaves }) };
+  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services), tokens: tokenRead(ledger, runs, sample), board: { share: share ?? null, setAside: state.setAside ?? [] }, ...processorRead(sample, state.setAside ?? []), ...(forcedSaves !== undefined && { forcedSaves }) };
 }
 
 /** What the brake on the load goes by on the host of `sample`, with what was `setAside` as the board's own: nothing when the share in use is not known. PURE. */
@@ -79,7 +80,7 @@ export async function hostRoute(dependencies: HostRouteDependencies, method: str
  */
 export async function readHost(dependencies: HostDependencies = defaultHostDependencies()): Promise<HostRead> {
   const [services, compileCache, reviewLimits, claudeLimits] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(dependencies, name))), dependencies.compileCache(), dependencies.reviewLimits?.(), dependencies.claudeLimits?.()]);
-  return { load: dependencies.load(), cores: dependencies.cores(), services, update: dependencies.update(), compileCache, ...(reviewLimits === undefined ? {} : { reviewLimits }), ...(claudeLimits ? { claudeLimits } : {}), ...(dependencies.pressure === undefined ? {} : { pressure: dependencies.pressure() }) };
+  return { load: dependencies.load(), cores: dependencies.cores(), services, update: dependencies.update(), compileCache, ...(reviewLimits !== undefined && { reviewLimits }), ...(claudeLimits && { claudeLimits }), ...(dependencies.pressure !== undefined && { pressure: dependencies.pressure() }) };
 }
 
 /**
@@ -103,7 +104,7 @@ async function serviceRow(dependencies: HostDependencies, name: ServiceName): Pr
  */
 export function defaultHostDependencies({ pressure, ...limits }: DefaultReaders = {}): HostDependencies {
   const service = defaultServiceDependencies();
-  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), ...(pressure === undefined ? {} : { pressure }), ...limits };
+  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), ...(pressure !== undefined && { pressure }), ...limits };
 }
 
 /**

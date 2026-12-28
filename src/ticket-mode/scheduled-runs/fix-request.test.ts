@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { boardDependencySweep } from "../dependency-updates/board.ts";
-import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { FixRequestBoardSetup } from "./fix-request.types.ts";
 import { scheduledFixRequest, scheduledFixRequestsOf } from "./fix-request.ts";
+import type { FixRequestBoardSetup } from "./fix-request.types.ts";
 import { saveScheduledRuns, scheduledRunsPath } from "./state.ts";
 import type { RedWorkflow } from "./state.types.ts";
 

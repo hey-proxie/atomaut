@@ -8,8 +8,9 @@
  *   - through `readWithFirstWaveTogether` the cut call is the throw `execFileSync` makes and its neighbour still reads;
  *   - the worker's own wait is longer than the call's: a worker that cannot report is killed, and `runBatch` throws rather than waiting on it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { BATCH_OUTER_GRACE_MS } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { GH_READ_TIMEOUT_MS } from "../../work-gate/reads/read-memo-and-exit/gh-spawn.ts";
 

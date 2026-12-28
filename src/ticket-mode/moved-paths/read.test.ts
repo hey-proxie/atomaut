@@ -1,17 +1,18 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import { movedFieldsOf } from "../pool-settle/plan-writes.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
 import { reviewRound, talkRound } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
-import { movedFieldsOf } from "../pool-settle/plan-writes.ts";
 import { planReadOf, recordStampedPlan, replan } from "../queue/queue-ticket-text.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { stampForMoves } from "./stamp.ts";
-import type { Change } from "./read.test.types.ts";
-import { MOVED_TTL_MS, movesNow, readMoved, takeMovedToRead } from "./read.ts";
 import { branchWith, land, movedPool, PREDICT, REPO, SPLIT } from "./moved.test.support.ts";
 import type { Branch, Commit } from "./moved.test.support.types.ts";
+import type { Change } from "./read.test.types.ts";
+import { MOVED_TTL_MS, movesNow, readMoved, takeMovedToRead } from "./read.ts";
+import { stampForMoves } from "./stamp.ts";
 
 const NEW = "middleware/runtime/forecast.py";
 const commit = (id: string, rows: Commit["rows"], over: Partial<Commit> = {}): Commit => ({ commit: id.repeat(40), at: "2026-12-26T16:00:00Z", subject: `refactor: move (#${id === "1" ? 11 : 12})`, rows, ...over });

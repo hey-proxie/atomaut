@@ -3,6 +3,7 @@
  */
 import { readdirSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
+
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 
 /**

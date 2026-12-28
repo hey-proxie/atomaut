@@ -1,14 +1,15 @@
 import type { BrowserContext } from "playwright-core";
+
 import { defaultSchema } from "../../../src/plugins/schema.ts";
 import { PROJECT_NOTE } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { settingsView } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import type { Section } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
+import type { Fetch } from "../../src/api/request.types.ts";
 import type { Change, ConfigView, QueueView, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../../src/api/types.ts";
 import { CONFLICT_SENTENCE } from "../../src/settings/settings-model.ts";
 import { queueingConfig, standFetch } from "../fixtures.ts";
-import type { Fetch } from "../../src/api/request.types.ts";
-import type { Entry, Files, MaxBody, PausedBody, PreviewBody, RestoreBody, SaveBody, SettingsCall, SettingsCallInputs, SettingsFetch, SettingsReply, SettingsStand, ViewOfOptions } from "./settings-stand.types.ts";
 import type { Failure, Request, Stand } from "../fixtures.types.ts";
+import type { Entry, Files, MaxBody, PausedBody, PreviewBody, RestoreBody, SaveBody, SettingsCall, SettingsCallInputs, SettingsFetch, SettingsReply, SettingsStand, ViewOfOptions } from "./settings-stand.types.ts";
 
 const byKey = (keys: readonly string[]): Entry[] => defaultSchema().filter((entry) => keys.includes(entry.key));
 
@@ -90,7 +91,7 @@ const queueAfter = (state: SettingsStand): QueueView => ({ entries: state.entrie
 
 const reply = (body: unknown, status = 200): SettingsReply => ({ status, body: JSON.stringify(body) });
 const isFailure = (value: unknown): value is Failure => typeof value === "object" && value !== null && "status" in value && "error" in value;
-const answer = (value: unknown): SettingsReply => (isFailure(value) ? reply({ error: value.error, ...(value.lastKnown === undefined ? {} : { lastKnown: value.lastKnown }) }, value.status) : reply(value));
+const answer = (value: unknown): SettingsReply => (isFailure(value) ? reply({ error: value.error, ...(value.lastKnown !== undefined && { lastKnown: value.lastKnown }) }, value.status) : reply(value));
 const refusal = (error: string): Failure => ({ status: 400, error });
 
 /**
@@ -157,13 +158,20 @@ function getAnswer(state: SettingsStand, method: string, route: string | undefin
 function postRouteAnswer(state: SettingsStand, body: Record<string, unknown>, route: string | undefined): SettingsReply | null {
   const { answers } = state;
   switch (route) {
-    case "/api/settings/preview": return previewReply(state, answers, body);
-    case "/api/settings/save": return saveReply(state, answers, body);
-    case "/api/settings/restore": return restoreReply(answers, body);
-    case "/api/choice": return choiceReply(state, answers, body);
-    case "/api/max": return maxReply(state, answers, body);
-    case "/api/paused": return pausedReply(state, answers, body);
-    default: return null;
+    case "/api/settings/preview": { return previewReply(state, answers, body);
+    }
+    case "/api/settings/save": { return saveReply(state, answers, body);
+    }
+    case "/api/settings/restore": { return restoreReply(answers, body);
+    }
+    case "/api/choice": { return choiceReply(state, answers, body);
+    }
+    case "/api/max": { return maxReply(state, answers, body);
+    }
+    case "/api/paused": { return pausedReply(state, answers, body);
+    }
+    default: { return null;
+    }
   }
 }
 

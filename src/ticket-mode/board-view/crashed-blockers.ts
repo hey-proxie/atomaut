@@ -5,7 +5,7 @@
 import { recentRestarts, restartFreeAt } from "../outside-calls/crash-retry.ts";
 import { retryTime } from "../queue/start-reads.ts";
 import type { ViewBlocker, ViewEntry } from "./view-types-and-filters.ts";
-import { isStoppedFor, doesNeverFinish } from "./waits-on.ts";
+import { doesNeverFinish,isStoppedFor } from "./waits-on.ts";
 
 /**
  * A parked run: a finished one that kept its herdr workspace, so a person can still answer its agent there. It holds no slot.

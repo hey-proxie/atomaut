@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { GhFailure } from "../gh.ts";
 import { addedSections, mergedPullReads, SECTION_CHARS } from "./merged-findings.ts";
-import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";
 import type { PullFile, RefusalError } from "./merged-findings.types.ts";
+import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";
 
 const URL = "https://github.com/a11ign/announcement-emulator/pull/3";
 

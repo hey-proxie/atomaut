@@ -23,14 +23,15 @@
  * acceptance command refused in the job that runs acceptance commands. #1009 records that; the remedy
  * is placement, and `deriveClosureRequirements` on the new module returns `[]`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { statusContradictions, statusCensus, vocabularyDrift, RESTING_STATUS, WRITTEN_STATUSES }
-  from "../../board/board-status-health.ts";
 import { readFileSync } from "node:fs";
-import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
+import { test } from "node:test";
+
+import { RESTING_STATUS, statusCensus, statusContradictions, vocabularyDrift, WRITTEN_STATUSES }
+  from "../../board/board-status-health.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 
 /** The shape the real query returns, with the numbers this row measured. */
 const REAL_SHAPE = [

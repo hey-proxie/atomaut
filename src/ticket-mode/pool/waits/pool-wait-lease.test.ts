@@ -1,17 +1,18 @@
 /** module: HEY-248 -- a run that waits on a fleet lease, or a free fleet, is read once a minute, prompted once when the lease ends, and never queued behind a ticket */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../../board-view/update-banner.ts";
-import type { LeaseReply, ReplyText } from "./pool-wait-lease.types.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { LeaseReply, ReplyText } from "./pool-wait-lease.types.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -117,7 +118,7 @@ async function waitingRun(waitingOn: unknown, leases: LeaseReply, until?: string
   made.status.set(NAME, "working");
   await pool.tick();
   const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
-  writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the lease", waitingOn, ...(until === undefined ? {} : { until }) }));
+  writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the lease", waitingOn, ...(until !== undefined && { until }) }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(NAME, "idle");
   await pool.tick();

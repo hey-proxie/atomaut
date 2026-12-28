@@ -3,8 +3,9 @@
  * with no `run`; these cases hold what they rely on: a row's label history, the three texts the audit reads (rendered from the rows and events, in the shape the plugin's reads answer), the pull request states, the
  * REST listing of open rows, and the label strip's effect on a row.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 import type { NumberedListing } from "./code-host-misc.types.ts";

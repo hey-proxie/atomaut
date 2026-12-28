@@ -2,7 +2,8 @@
 import { fileURLToPath } from "node:url";
 import { format } from "node:util";
 import { serialize } from "node:v8";
-import type { CommandRun, CrashingRun, Environment, Ran, ProgramRun, ProgramStart, Said, Undo } from "./in-process-command.test.support.types.ts";
+
+import type { CommandRun, CrashingRun, Environment, ProgramRun, ProgramStart, Ran, Said, Undo } from "./in-process-command.test.support.types.ts";
 
 /**
  * Runs `run` with `environment` laid over this process's environment, and puts the environment, the streams and the exit code back afterwards.

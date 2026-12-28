@@ -1,8 +1,8 @@
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
+import type { BudgetRecord,BudgetState, BudgetStep } from "./budget.types.ts";
+import type { HoldClock, PromptOptions } from "./budget.types.ts";
 import { newerWeightedOf } from "./total.ts";
 import { totalsOf } from "./weigh.ts";
-import type { BudgetStep, BudgetState, BudgetRecord } from "./budget.types.ts";
-import type { HoldClock, PromptOptions } from "./budget.types.ts";
 
 /** The weighted CI minutes a ticket may run before the board warns its worker when the host file names no budget (`tickets.ciBudgetMinutes`). */
 export const DEFAULT_CI_BUDGET_MINUTES = 300;

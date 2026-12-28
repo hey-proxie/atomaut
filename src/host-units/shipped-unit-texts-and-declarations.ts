@@ -1,28 +1,29 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
+
+import { homeHostConfig, hostConfigPath, HostConfigRefusal, leadsWorkspacesText, LONG_RUNNING_TEMPLATES, primarySettingsOf, readUnitsDeclaration, renderedName, renderTemplate, settingsOf, TEMPLATE_SUFFIX, templateValues } from "../host/host-config.ts";
 import { parseDeclarationJson, readDeclaration } from "../host-config/declaration-fields.ts";
-import { hostModeOf } from "./host-mode.ts";
-import { UNIT_MODES } from "./unit-asks.ts";
-import { exposureSettings } from "../plugins/exposure-settings.ts";
-import { isActive, resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
-import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
-import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
-import { HOST_ENV, toolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
-import { autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
+import { exposureSettings } from "../plugins/exposure-settings.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
+import { isActive, resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
+import { hostModeOf } from "./host-mode.ts";
 import type { HostModeReading } from "./host-mode.types.ts";
+import type { Computation, HostRead, InstalledUnitTextParts, MemoBox, Memoized, RefusalReads, RefusalSeams, RepositoryDeclaration, ShippedHostScriptsOptions,ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams, Utf8FileReader } from "./shipped-unit-texts-and-declarations.types.ts";
 import type { HostConfig, ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
-import type { Computation, HostRead, InstalledUnitTextParts, MemoBox, Memoized, RefusalReads, RefusalSeams, RepositoryDeclaration, ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams, Utf8FileReader, ShippedHostScriptsOptions } from "./shipped-unit-texts-and-declarations.types.ts";
-export { TOOL_ENTRIES, RETIRED_ENTRIES, OPTIONAL_UNITS, HOST_OPTIONAL_UNITS, TOOL_FOLDERS, HOST_DATA_ENTRIES } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
-export { environmentDeclarations, identityDeclarations } from "./shipped-unit-texts-and-declarations/unit-environment-reading.ts";
-export { HOST_ENV, toolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
-export { SEAT_KEEPING_AUTO_MEMORY, autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
-export { entriesFromCommand, execCommands, opaqueCommands, packageScripts, programCandidates, RUNS_PACKAGE_SCRIPT, unitEntryPoints } from "./shipped-unit-texts-and-declarations/unit-program-reading.ts";
+import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
+import { autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
+import { HOST_ENV, toolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
+import { UNIT_MODES } from "./unit-asks.ts";
 export { shellCommandWords, shellSpawnsGh } from "../lib/text/shell-command-words.ts";
 export type { EventsDeclaration, HostConfig, ShippedContext, ShippedDependencies, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/index.types.ts";
+export { environmentDeclarations, identityDeclarations } from "./shipped-unit-texts-and-declarations/unit-environment-reading.ts";
+export { HOST_DATA_ENTRIES,HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, RETIRED_ENTRIES, TOOL_ENTRIES, TOOL_FOLDERS } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
+export { entriesFromCommand, execCommands, opaqueCommands, packageScripts, programCandidates, RUNS_PACKAGE_SCRIPT, unitEntryPoints } from "./shipped-unit-texts-and-declarations/unit-program-reading.ts";
+export { autoMemorySeatLabels,SEAT_KEEPING_AUTO_MEMORY } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
+export { HOST_ENV, toolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
 
 
 /**

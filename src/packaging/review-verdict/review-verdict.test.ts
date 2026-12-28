@@ -13,8 +13,9 @@
  * A corrected comment that restates a superseded verdict reads as its first verdict word, so a caller wanting the live verdict reads the last comment.
  * An earlier `by` is never taken as the author, because the author fails open: a clock would see `ceo` on a worker's own verdict.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { reviewVerdict } from "../../review/review-verdict.ts";
 
 test("#1245: all five spellings, in one test, positives and negatives together", () => {

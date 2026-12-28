@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+
 import { batchChoice, batchOverride, queueLabel } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { settingsSectionHref } from "../shell/routes.ts";
 import { OptionsIcon } from "./icons.tsx";
-import type { SuggestionState } from "./use-suggestion.types.ts";
-import { useDismiss } from "./use-dismiss.ts";
 import type { BarProps, ChoiceSelectProps, OptionsButtonProps, PopoverProps } from "./QueueBar.types.ts";
+import { useDismiss } from "./use-dismiss.ts";
+import type { SuggestionState } from "./use-suggestion.types.ts";
 
 /**
  * The bar that shows while tickets are selected: how many, Clear, the suggested model and effort when past runs give one, the Custom pill while the batch differs from the default, the Options cog that opens the popover, and Queue. It sticks

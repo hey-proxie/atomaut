@@ -1,9 +1,9 @@
 /** The figures of the merged rows: each row's turns, dollars and wall-clock, the spread over a cut of rows, the tokens a row's turns read through tools, and the claim record of each row. */
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { TraceEvent } from "../store.ts";
-import { allTokens, spread } from "./tallies.ts";
 import type { MergedRow } from "./index.types.ts";
 import type { CutLookups, RowLookups, ToolReadSum } from "./row-figures.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { allTokens, spread } from "./tallies.ts";
 
 /** The per-row sessions: a spawned worker or reviewer belongs to one row or pull request, so its first turn is a start-up for that row. */
 const SPAWNED = /^(worker|reviewer)-/;

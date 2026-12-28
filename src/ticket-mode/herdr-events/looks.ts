@@ -5,16 +5,17 @@
  * A LOOK RUNS IN TWO PLACES ONLY. Between passes it holds the pass's `busy`, as a pass does, and a pass asked for meanwhile runs when it ends. While a pass waits for runs to open it runs beside the starts, and the pass does not end
  * before it does. At any other point of a pass it waits for the next of these two moments, because the rest of a pass stops, moves and restarts runs.
  */
-import { endingWith, startAfter } from "../../lib/running-work.ts";
 import { homedir } from "node:os";
-import { attemptAsync } from "../../lib/attempt.ts";
+
 import { herdrSocket } from "../../install/terminal.ts";
-import { herdrEvents } from "./subscription.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import { endingWith, startAfter } from "../../lib/running-work.ts";
 import type { LogWriter, Unsubscribe } from "./index.types.ts";
 import type { Heard, LookSeams, LookTiming, OnReconnect } from "./looks.types.ts";
+import { herdrEvents } from "./subscription.ts";
 import type { HerdrEvents } from "./subscription.types.ts";
 
-const TIMING: LookTiming = { gatherMs: 300, betweenMs: 1_000 };
+const TIMING: LookTiming = { gatherMs: 300, betweenMs: 1000 };
 
 /** One pool's quick looks. Nothing runs until {@link Looks.fit} gave it what to run. */
 export class Looks {

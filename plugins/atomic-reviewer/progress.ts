@@ -5,6 +5,7 @@
  * herdr reports a Codex that is retrying a provider error as `working`, so its status says nothing. The pane does, but its status row carries an elapsed timer and a retry count, which would read as output for ever: both are left out.
  */
 import { createHash } from "node:crypto";
+
 import type { Engine } from "./engine/index.types.ts";
 import type { EngineReads, PaneProgress } from "./progress.types.ts";
 
@@ -79,7 +80,7 @@ export function paneProgress(pane: string, engine: Engine = "codex"): PaneProgre
   const said = lines.map(bare).filter((line) => line !== "" && !isError(line, engine) && !isSelfChanging(line, engine));
   const output = createHash("sha256").update(said.join("\n")).digest("hex");
   if (error === null) return { output, error: null };
-  return { output, error: bare(error).slice(0, MAX_ERROR_CHARS), ...(LIMIT_LINES[engine].test(error) ? { limited: true as const } : {}) };
+  return { output, error: bare(error).slice(0, MAX_ERROR_CHARS), ...(LIMIT_LINES[engine].test(error) && { limited: true as const }) };
 }
 
 /** The last provider error line of `lines`, as `engine` draws one, or null when there is none or the reviewer has moved on: a later item of its transcript. */

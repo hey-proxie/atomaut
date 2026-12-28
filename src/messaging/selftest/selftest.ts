@@ -1,4 +1,3 @@
-
 import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
@@ -6,18 +5,18 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { gitIn, liveToolVersion } from "../../lib/versions/tool-version.ts";
-import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, RECIPIENT, createConverse, realQueue } from "../converse.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { ACKNOWLEDGEMENT, createConverse, FALLBACK_RECIPIENT, realQueue,RECIPIENT } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, describeError } from "../ledger/ledger.ts";
-import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, readState, selftestPaths } from "./selftest-state.ts";
-import { homeProjectDeclaration } from "../../project/project-config.ts";
 import type { ReplyMessage } from "../replies/reply.types.ts";
-import type { WaitedJudgement, AfterRunInput, AfterRunOutcome, ChangedFilesSeam, CommandDependencies, DueDecision, DueInput, DueQuery, FinishInput, JudgeWaitingOptions, Judgement, QueueLocation, RecordedMessage, SelftestOptions, SelftestReading, SettleSentInput, SettlePendingInput, SkipRunInput, Stage, SyntheticUpdateParts, TickOptions, TickOutcome, VerdictSummary } from "./selftest.types.ts";
+import type { AfterRunInput, AfterRunOutcome, ChangedFilesSeam, CommandDependencies, DueDecision, DueInput, DueQuery, FinishInput, Judgement, JudgeWaitingOptions, QueueLocation, RecordedMessage, SelftestOptions, SelftestReading, SettlePendingInput, SettleSentInput, SkipRunInput, Stage, SyntheticUpdateParts, TickOptions, TickOutcome, VerdictSummary,WaitedJudgement } from "./selftest.types.ts";
+import { readState, RETRY_AFTER_MS, selftestPaths,TAKEN_WITHIN_MS } from "./selftest-state.ts";
 
 export const EXIT = Object.freeze({ ok: 0, red: 1, refused: 2, degraded: 3 });
 const POLL_MS = 5000;
 
-export { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild } from "./selftest-state.ts";
+export { readState, RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, selftestPaths, TAKEN_WITHIN_MS, worthAChild } from "./selftest-state.ts";
 
 /**
  * Paths whose change in a release makes the chairman's path worth walking again: the messaging code, the queue's writer (`prompt-session`) and its reader (`wake`, whose tick drains

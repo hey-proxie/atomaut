@@ -19,13 +19,14 @@
  * Driven against the pure verdict: the states worth testing are combinations of lookup results, and
  * arranging them against real refs would mean creating branches at the moment the test runs.
  */
-import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
 import assert from "node:assert/strict";
-import type { UnaskedLookup } from "./row-reachability.types.ts";
-import { startability, subjectAndRegionFacts, heldRefsSummary } from "../../row-reachability-program.ts";
+import { test } from "node:test";
+
+import { testEach } from "../../lib/test-each.ts";
+import { heldRefsSummary,startability, subjectAndRegionFacts } from "../../row-reachability-program.ts";
 import { declaresNoCommit } from "../../specs/region-paths.ts";
-export { remoteRefsBesidesMain, defaultRemoteBranchListing, refPopulationVerdict, refFloorSkipped } from "./ref-floor.ts";
+import type { UnaskedLookup } from "./row-reachability.types.ts";
+export { defaultRemoteBranchListing, refFloorSkipped,refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";
 
 const examined = { paths: 3, symbols: 2, region: 3 };
 const clear = { row: 189, subjectsMissing: [], heldRegions: [], examined };

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { aggregate } from "../aggregate.ts";
 import type { Carry } from "../ingest/ingest-state.types.ts";
 import { eventsOfTranscript, type ToolRead, type TraceEvent } from "../store.ts";
-import { ROW_REPO, WEEK_A, NOW, HELD_FROM, assertNear, turn, pull, present } from "./aggregate-fixture.ts";
+import { assertNear, HELD_FROM, NOW, present,pull, ROW_REPO, turn, WEEK_A } from "./aggregate-fixture.ts";
 import type { MessageInput } from "./tool-reads.types.ts";
 
 const read = (tool: ToolRead["tool"], tokens: number | null): ToolRead => ({ tool, tokens });
@@ -74,7 +75,7 @@ test("TOOL READ derivation: a read that resumes from the carry derives the same 
 test("TOOL-READ TOKENS: a Codex reviewer's turn is unmeasured and in no denominator, so it neither makes the figure a floor nor dilutes its share", () => {
   const events = [
     turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: { tool: "Read", tokens: 100 } }),
-    turn({ row: null, when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: null, model: "gpt-x", tokens: [10, 0, 99990, 0], harness: "codex" }),
+    turn({ row: null, when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: null, model: "gpt-x", tokens: [10, 0, 99_990, 0], harness: "codex" }),
   ];
   const [firstWeek] = aggregate({ events, pulls: [pull({ number: 1101, row: 101, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-23T10:00:00Z" })], rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "fixture" } }).weeks;
   const [cut] = firstWeek.byRepo;

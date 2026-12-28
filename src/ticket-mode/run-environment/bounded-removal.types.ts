@@ -1,4 +1,5 @@
 import type { Dirent } from "node:fs";
+
 import type { Budget } from "./bounded-removal.ts";
 
 /** Answers the path when removing it is allowed, and throws when it is not: every removal passes through one (`requirePrivate` for a run's directory, a root's own check for another). */

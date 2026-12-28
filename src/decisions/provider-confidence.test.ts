@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow, main } from "./provider-confidence-program.ts";
-import type { AnswerLine, ConfidenceReading, ReadingWindow } from "./provider-confidence.types.ts";
-import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import type { AnswerLine, ConfidenceReading, ReadingWindow } from "./provider-confidence.types.ts";
+import { confidenceReading, formatConfidenceReading, main,MAX_WINDOW_MS, parseWindow } from "./provider-confidence-program.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-10T08:00:00Z");
@@ -183,7 +184,7 @@ test("the CLI prints the reading of a log file, takes `--since 24h` as the row s
   const recent = decision("model-routing", { score: underFloor(0.61) }, { at: Date.now() - HOUR });
   const old = decision("model-routing", { score: given(3, 0.99) }, { at: Date.now() - 3 * DAY });
   writeFileSync(log, `${[recent, old].map((entry) => JSON.stringify(entry)).join("\n")}\n`);
-  const run = (...arguments_: string[]) => inProcess(asProgram(new URL("./provider-confidence.ts", import.meta.url), arguments_, () => main()), { HOME: directory });
+  const run = (...arguments_: string[]) => inProcess(asProgram(new URL("provider-confidence.ts", import.meta.url), arguments_, () => main()), { HOME: directory });
   const day = await run("--since", "24h", `--log=${log}`);
   assert.equal(day.status, 0, day.stderr);
   assert.match(day.stdout, /model-routing\s+score\s+1\s+1\s+100%/);

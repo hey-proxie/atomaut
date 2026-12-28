@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { changesAt, followBoard } from "./fixture.ts";
 import type { FollowedRun } from "./fixture.types.ts";
 import type { KeptPull } from "./index.types.ts";

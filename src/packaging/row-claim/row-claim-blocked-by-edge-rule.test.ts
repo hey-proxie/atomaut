@@ -1,8 +1,9 @@
 /**
  * Does the row being claimed carry its own open `blockedBy` edge? A row the gate shelves must refuse a claim too, because a claim by label could otherwise reach it.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";

@@ -1,6 +1,7 @@
 // @ts-check
 /** A write the board accepted and has not finished (HEY-272), and what is said beside a tool's answer. */
 import { AsyncLocalStorage } from "node:async_hooks";
+
 import type { NotedAnswer, NotedRun } from "./board-pending.types.ts";
 
 /** A write the board accepted and has not finished: the board's own sentence, which is no failure. */

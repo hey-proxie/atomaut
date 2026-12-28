@@ -4,19 +4,20 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+
+import { rowRef, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
+import type { Instance,PullRequest, RowRef, TrackerRef, Transcript } from "../wakes-per-row/index.types.ts";
+import { wakesBySession } from "../wakes-per-row/ledger-matching.ts";
 import { report, rowName } from "../wakes-per-row/reading-report.ts";
 import { readOneTranscript } from "../wakes-per-row/transcript-reading.ts";
-import { wakesBySession } from "../wakes-per-row/ledger-matching.ts";
 import { emptyReadingsOf, placeWakes } from "../wakes-per-row/wake-placement.ts";
-import { rowRef, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
-import type { PullRequest, RowRef, TrackerRef, Transcript, Instance } from "../wakes-per-row/index.types.ts";
-import type { EndedCycle, InstancesRead, LiveInstance, MergedRowOfInput, MergedRowState, MeasureInput, ParsedCycle, PullMerge, RowWindow } from "./wakes-per-row.types.ts";
+import type { EndedCycle, InstancesRead, LiveInstance, MeasureInput, MergedRowOfInput, MergedRowState, ParsedCycle, PullMerge, RowWindow } from "./wakes-per-row.types.ts";
 export { reviewerTarget } from "../ticket-mode/outcomes/session-subject.ts";
+export { rowsClosedBy, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
+export type { Instance, LedgerEntry, MergedRow, PullRequest, RowReading, RowRef, SessionWake, TrackerRef, Transcript, Wake } from "../wakes-per-row/index.types.ts";
+export { matchLedger, parseLedger } from "../wakes-per-row/ledger-matching.ts";
 export { dailyMeans, mean, median, rowName } from "../wakes-per-row/reading-report.ts";
 export { isWake, parseTranscript } from "../wakes-per-row/transcript-reading.ts";
-export { matchLedger, parseLedger } from "../wakes-per-row/ledger-matching.ts";
-export type { Instance, LedgerEntry, MergedRow, PullRequest, RowReading, RowRef, SessionWake, TrackerRef, Transcript, Wake } from "../wakes-per-row/index.types.ts";
-export { rowsClosedBy, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
 export { workerRowFor } from "../wakes-per-row/wake-placement.ts";
 
 /** `reviewerTarget` lives in a leaf of `ticket-mode/outcomes/` (ADR 0019 step 3), so ticket mode's Codex reader names a reviewer's session without this module; it stays importable from here. */

@@ -1,7 +1,7 @@
-import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { SpentAllowance } from "../../accounts/account-limit-message.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** A run held on a spent Claude allowance: the message, when the allowance returns (ms), and when the board first held the run (ms). */
 export type AllowanceHold = NonNullable<Entry["allowance"]>;

@@ -1,5 +1,7 @@
 import type { ChildProcess } from "node:child_process";
+
 import type { Browser, Page } from "playwright-core";
+
 import type { PageReport } from "../src/ticket-mode/page-reports/page-reports.types.ts";
 import type { Layout } from "./board-update-check-run.ts";
 

@@ -2,11 +2,12 @@
  * `$ATOMAUT_HOST` names a scratch project, and every module's root-derived value is read from it. Those modules fix their project at import, so this
  * file sets the variable before it imports any of them, and one process serves one project. The copied `tool/src` layout is `standalone-roots.e2e.test.ts`.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { after,test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { fixtureProject, MODULES, removeScratch, rootListing, writeHost } from "./standalone-roots.test.support.ts";
 import type { HostProjects } from "./standalone-roots.types.ts";
 

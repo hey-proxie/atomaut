@@ -1,11 +1,11 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { replace } from "./queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { requeueStopped } from "./queue-pins.ts";
 import { hasTicketWaitEnded, unlistedStops } from "../board-view/waits-on.ts";
 import { POLL_EVERY_MS } from "../wait-on/wait-watch.ts";
-import type { ReleasedWait, StoppedForBlocker, BlockerWait, Release, BlockersRead, BlockerRequeueAt, StoppedStatesAt } from "./queue-blocker-wait.types.ts";
+import type { BlockerRequeueAt, BlockersRead, BlockerWait, Release, ReleasedWait, StoppedForBlocker, StoppedStatesAt } from "./queue-blocker-wait.types.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { replace } from "./queue-entries-and-outcomes.ts";
+import { requeueStopped } from "./queue-pins.ts";
 
 /**
  * A live run whose worker waits on the tickets `wait.keys` is queued again behind them (A11-272), as {@link requeueStopped} queues one, with `stoppedForBlocker` saying when and on what, and `session` the Claude session
@@ -19,7 +19,7 @@ import type { ReleasedWait, StoppedForBlocker, BlockerWait, Release, BlockersRea
  * @param given.now the time, in ms
  */
 export function requeueBehindBlocker(queue: Queue, key: string, { now, session, ...wait }: BlockerWait & BlockerRequeueAt): Queue {
-  return requeueStopped(queue, key, { now: now, why: "blocker", record: { stoppedForBlocker: { at: now, ...wait } }, drops: ["blockers"], ...(session === undefined ? {} : { session }) });
+  return requeueStopped(queue, key, { now: now, why: "blocker", record: { stoppedForBlocker: { at: now, ...wait } }, drops: ["blockers"], ...(session !== undefined && { session }) });
 }
 
 /** Whether the ticket keys `a` and `b` name the same ticket: a worker may write a key in any case. PURE. */
@@ -51,7 +51,7 @@ function withoutWaits(entry: Entry, release: Release): Entry | undefined {
   const kept = { ...stopped, keys: stopped.keys.filter((waited) => !freed.includes(waited)), released: [...(stopped.released ?? []), ...freed.map((freedKey): ReleasedWait => ({ key: freedKey, by, at: now }))] };
   const broken = by === "decision" ? freed.filter((freedKey) => doesIncludeKey(stopped.recorded, freedKey)) : [];
   const brokenBlockers = [...(entry.brokenBlockers ?? []).filter(({ key }) => !broken.includes(key)), ...broken.map((brokenKey) => ({ key: brokenKey, reason: "a person's decision ended the wait", since: now, by: "decision" as const }))];
-  return { ...withoutKeys(entry, "blockers"), stoppedForBlocker: kept, ...(brokenBlockers.length > 0 ? { brokenBlockers } : {}) };
+  return { ...withoutKeys(entry, "blockers"), stoppedForBlocker: kept, ...((brokenBlockers.length > 0) && { brokenBlockers }) };
 }
 
 /**
@@ -64,7 +64,7 @@ export function noteListedStops(stopped: StoppedForBlocker, read: BlockersRead):
   const remaining = stopped.keys.filter((waited) => !unlinked.includes(waited));
   const listed = remaining.filter((waited) => doesIncludeKey(noted, waited) || doesIncludeKey(read.found, waited));
   const released = unlinked.length === 0 ? stopped.released : [...(stopped.released ?? []), ...unlinked.map((freedKey): ReleasedWait => ({ key: freedKey, by: "unlink", at: read.at }))];
-  return { ...stopped, keys: remaining, listed, ...(released === undefined ? {} : { released }) };
+  return { ...stopped, keys: remaining, listed, ...(released !== undefined && { released }) };
 }
 
 /**

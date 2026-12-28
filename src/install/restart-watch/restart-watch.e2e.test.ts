@@ -1,6 +1,7 @@
 /** HEY-374: the whole `doctor` report has a row for a service that keeps restarting. It runs every row, and one of them starts git, so it is not a unit test. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { diagnose } from "../doctor/diagnose.ts";
 import { dependencies as doctorDependencies } from "../doctor/fake-machine-fixture.ts";
 import { restartingServices } from "./finding.ts";

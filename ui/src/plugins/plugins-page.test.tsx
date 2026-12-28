@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
+
 import { answerOf, failing, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { attentionShown } from "./AttentionBadge.tsx";
+import type { PathRecord } from "./index.types.ts";
 import { card, head, pageOn } from "./plugins-harness.tsx";
 import { CHECKING_MS } from "./PluginsRead.tsx";
-import type { PathRecord } from "./index.types.ts";
 
 const FAILING = { linear: [failing("token", "no token", "run atomaut doctor")] };
 const plugged = (fetchWith: PathRecord) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins"));
@@ -28,7 +29,7 @@ describe("the age of the checks the page draws (A11-270)", () => {
     const { fetchWith } = await pageOn({ plugins: pluginsOf({ answer: () => answer }) });
     expect(plugged(fetchWith)).toHaveLength(1);
     answer = answerOf({ checks: FAILING, checking: false });
-    await waitFor(() => expect(within(head("Tracker")).getByText("1 check failing")).toBeTruthy(), { timeout: CHECKING_MS + 1_000 });
+    await waitFor(() => expect(within(head("Tracker")).getByText("1 check failing")).toBeTruthy(), { timeout: CHECKING_MS + 1000 });
     expect(plugged(fetchWith)).toHaveLength(2);
     expect(screen.queryByText("Checking the plugins…")).toBeNull();
     await new Promise((done) => setTimeout(done, CHECKING_MS + 400));
@@ -42,7 +43,7 @@ describe("a plugin that is not read yet (HEY-442)", () => {
     const { fetchWith } = await pageOn({ plugins: pluginsOf({ answer: () => answer }) });
     expect(within(head("Tracker")).getByText("Not read yet")).toBeTruthy();
     answer = answerOf();
-    await waitFor(() => expect(within(head("Tracker")).getByText("Checks pass")).toBeTruthy(), { timeout: CHECKING_MS + 1_000 });
+    await waitFor(() => expect(within(head("Tracker")).getByText("Checks pass")).toBeTruthy(), { timeout: CHECKING_MS + 1000 });
     await new Promise((done) => setTimeout(done, CHECKING_MS + 400));
     expect(plugged(fetchWith)).toHaveLength(2);
   });

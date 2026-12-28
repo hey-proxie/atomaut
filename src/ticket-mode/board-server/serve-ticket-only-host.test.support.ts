@@ -1,16 +1,17 @@
 /** Test support: the ticket-only hosts of the `serve-ticket-only-*` test files, and `ticket:serve` or a module run on one of them as a child. */
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess,spawn } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { HOST_FILE_ENV } from "../settings/settings.ts";
-import { TICKET_ENV } from "../worktree-command.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { ListeningPort } from "../ui-server.types.ts";
-import type { Heard, LoadRecorder, ModuleOutcome, ModuleRun, ReadyCheck, ServeOutcome, ServeRunOptions } from "./serve-ticket-only-host.types.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { HOST_FILE_ENV } from "../settings/settings.ts";
+import type { ListeningPort } from "../ui-server.types.ts";
+import { TICKET_ENV } from "../worktree-command.ts";
+import type { Heard, LoadRecorder, ModuleOutcome, ModuleRun, ReadyCheck, ServeOutcome, ServeRunOptions } from "./serve-ticket-only-host.types.ts";
 
 const HERE = fileURLToPath(new URL("../", import.meta.url));
 const SERVER = realpathSync(join(HERE, "../commands/ticket-mode/server-cli.ts"));

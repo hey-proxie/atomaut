@@ -2,30 +2,31 @@
  * module: HEY-136 -- every Needs-you card says which item of the escalation list it is, or that it is off the list. The board's own stops (the feedback cap, a stuck pull request, a failed blocker merge, a dialog) wrote bare
  * text, so a card the board raised itself named no item.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { promptNote, reasonOf } from "../board-view/run-reason.ts";
 import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
 import { decisionVerdictNote, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { boardStopReason, ESCALATION_ITEMS, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { parseOutcome } from "../pool-settle/pool-outcome.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
+import { ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
-import { enqueue, find, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { MAX_ROUNDS_PER_FINDING, countedFindings } from "../queue/queue-finding-rounds.ts";
+import { enqueue, type Entry, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { countedFindings,MAX_ROUNDS_PER_FINDING } from "../queue/queue-finding-rounds.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { rereviewAtCap } from "../queue/queue-rereview.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
 import { checkRound, feedbackRound, finish, markRunning, markStarting, MAX_FEEDBACK_ROUNDS, observe } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
-import { ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 
 const KEY = "NBF-1";
 const URL = "https://github.com/a11ign/announcement-emulator/pull/32";
 const PRS = [{ repo: "announcement-emulator", url: URL }];
 const HEAD = "abcdef0123";
-const ENDED = 1_000;
+const ENDED = 1000;
 const NOW = 100 * 60_000;
 const OFF = new RegExp(`^${OFF_LIST_PREFIX} `);
 

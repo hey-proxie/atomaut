@@ -2,12 +2,13 @@
  * A11-540: `scripts/changeset-sweep-gone.ts`, the one command a changeset-sweep pull request's acceptance runs. It must be able to FAIL: a listed file that still exists, an empty list, a path outside `.changeset/`
  * and the folder's README each fail it, and only a list of deleted changesets passes. (`scripts/` is not collected by the runner, so its test sits here.)
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sweepProblems, sweptPaths, main } from "../../../scripts/changeset-sweep-gone-program.ts";
+import { after, test } from "node:test";
+
+import { main,sweepProblems, sweptPaths } from "../../../scripts/changeset-sweep-gone-program.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 
 const acceptance = (swept: string) => `## What\n\nDeletes changesets.\n\n## Swept\n\n${swept}\n\n## Acceptance\n\n\`\`\`bash\nnode scripts/changeset-sweep-gone.ts --file=x\n\`\`\`\n`;

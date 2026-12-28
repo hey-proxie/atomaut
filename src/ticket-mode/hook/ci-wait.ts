@@ -15,7 +15,7 @@ export const PAUSE_BEFORE_READ_SECONDS = 10;
 /** What a refused wait is told: the run ends at its push and the board wakes it. */
 export const CI_WAIT_WHY = "the board watches the checks and the review, and wakes this run with a new round on a red required check and on review feedback: push, write the outcome file and end your turn instead of waiting on CI (another run you need is a `ciRun` wait declared in the outcome file)";
 
-const SECONDS_PER_UNIT: Readonly<Record<string, number>> = { "": 1, s: 1, m: 60, h: 3600, d: 86400 };
+const SECONDS_PER_UNIT: Readonly<Record<string, number>> = { "": 1, s: 1, m: 60, h: 3600, d: 86_400 };
 
 /** Words that lead a command without being it: a loop's or a conditional's keyword, and the wrappers that run the command after them. */
 const LEADING_WORDS = new Set(["do", "then", "else", "elif", "if", "until", "while", "!", "{", "time", "nohup", "exec", "command", "builtin", "env", "nice", "setsid"]);

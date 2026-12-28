@@ -10,9 +10,9 @@
 import { isAtLeastAsNew } from "../ci/newest-check-run.ts";
 import { brokenChecks } from "../pulls/red-pr.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
-import type { CodeHostPolicy } from "./manifest.types.ts";
 import { doesStartReviewers } from "../ticket-mode/reviewer-port/concern-states.ts";
 import type { TicketSettings } from "../ticket-mode/settings/index.types.ts";
+import type { CodeHostPolicy } from "./manifest.types.ts";
 
 /** The `review` of a process that has not loaded the reviewer's gate: it refuses, naming what is missing. */
 export const NO_REVIEW_GATE: CodeHostPolicy["review"] = () => {

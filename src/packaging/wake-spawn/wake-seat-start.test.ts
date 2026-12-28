@@ -5,10 +5,11 @@
  * `SEAT_START_FLAGS`. The fields are optional, so the controls here are the two directions of one claim: a seat that declares them is started
  * with exactly those flags, and a seat that declares none is started with the argv the launcher built before this row, byte for byte.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../../worker-profile.ts";
+import { test } from "node:test";
+
 import { SEAT_START_FLAGS, seatStartFlags } from "../../ticket-mode/liaison/seat-launch.ts";
+import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../../worker-profile.ts";
 
 /** The launcher's argv, written out so a change to the launcher cannot also change what these tests expect. */
 const FLAGS_BEFORE = ["--model", "sonnet", "--effort", "medium", "--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion"];
@@ -35,7 +36,7 @@ test("a seat declaring only `model` changes only --model", () => {
 
 test("a seat declaring only `effort` or only `autocompact` changes only that", () => {
   assert.deepEqual(seatStartFlags({ effort: "xhigh" }), FLAGS_BEFORE.map((f) => (f === "medium" ? "xhigh" : f)));
-  assert.deepEqual(seatStartFlags({ autocompact: 150000 }),
+  assert.deepEqual(seatStartFlags({ autocompact: 150_000 }),
     ["--model", "sonnet", "--effort", "medium", "--autocompact", "150000", "--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion"]);
 });
 

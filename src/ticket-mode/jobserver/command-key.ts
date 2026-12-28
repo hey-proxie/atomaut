@@ -7,6 +7,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { basename, dirname, relative } from "node:path";
+
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { Checkout, CheckoutReads, Git } from "./command-key.types.ts";

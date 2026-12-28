@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { atMostEvery, clearRestartNote, NOTE_FRESH_MS, isReleaseReplaced, restartsItself, writeRestartNote } from "./release-watch.ts";
+import { atMostEvery, clearRestartNote, isReleaseReplaced, NOTE_FRESH_MS, restartsItself, writeRestartNote } from "./release-watch.ts";
 
 /** A tool folder with two releases and `current` pointing at the first: what an install in version folders has. */
 function tool() {
@@ -27,12 +28,12 @@ test("a listener started through `current` is replaced once `current` names anot
 
 test("the question is asked at most once a window, and its answer kept in between", () => {
   let [clock, asked] = [0, 0];
-  const ask = atMostEvery(() => { asked += 1; return asked > 1; }, { every: 5_000, now: () => clock });
+  const ask = atMostEvery(() => { asked += 1; return asked > 1; }, { every: 5000, now: () => clock });
   assert.equal(ask(), false);
-  clock = 4_999;
+  clock = 4999;
   assert.equal(ask(), false);
   assert.equal(asked, 1);
-  clock = 5_000;
+  clock = 5000;
   assert.equal(ask(), true);
   assert.equal(asked, 2);
 });
@@ -46,14 +47,14 @@ const isPid41Running = (pid: number) => pid === 41;
 test("the updater leaves the restart to a listener whose note is fresh and names a running process; a stale, missing, foreign or dead one it restarts", () => {
   const state = temporaryDirectory("release-note-");
   assert.equal(restartsItself(state, { now: 0, alive: isPid41Running }), false, "no note");
-  writeRestartNote(state, { pid: 41, at: 1_000, root: "/r" });
-  assert.equal(restartsItself(state, { now: 1_000 + NOTE_FRESH_MS - 1, alive: isPid41Running }), true);
-  assert.equal(restartsItself(state, { now: 1_000 + NOTE_FRESH_MS, alive: isPid41Running }), false, "stale");
-  writeRestartNote(state, { pid: 42, at: 1_000, root: "/r" });
-  assert.equal(restartsItself(state, { now: 1_000, alive: isPid41Running }), false, "its process is gone");
+  writeRestartNote(state, { pid: 41, at: 1000, root: "/r" });
+  assert.equal(restartsItself(state, { now: 1000 + NOTE_FRESH_MS - 1, alive: isPid41Running }), true);
+  assert.equal(restartsItself(state, { now: 1000 + NOTE_FRESH_MS, alive: isPid41Running }), false, "stale");
+  writeRestartNote(state, { pid: 42, at: 1000, root: "/r" });
+  assert.equal(restartsItself(state, { now: 1000, alive: isPid41Running }), false, "its process is gone");
   writeFileSync(join(state, "listener-restarts-itself.json"), "not json");
-  assert.equal(restartsItself(state, { now: 1_000, alive: isPid41Running }), false, "unreadable");
-  writeRestartNote(state, { pid: 41, at: 1_000, root: "/r" });
+  assert.equal(restartsItself(state, { now: 1000, alive: isPid41Running }), false, "unreadable");
+  writeRestartNote(state, { pid: 41, at: 1000, root: "/r" });
   clearRestartNote(state);
-  assert.equal(restartsItself(state, { now: 1_000, alive: isPid41Running }), false, "cleared when the listener ends");
+  assert.equal(restartsItself(state, { now: 1000, alive: isPid41Running }), false, "cleared when the listener ends");
 });

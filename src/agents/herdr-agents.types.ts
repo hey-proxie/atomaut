@@ -1,5 +1,5 @@
-import type { MemoryFolderPlace } from "../ticket-mode/memory-folder/place.types.ts";
 import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
+import type { MemoryFolderPlace } from "../ticket-mode/memory-folder/place.types.ts";
 /** Which herdr session a call is made in. Absent means {@link ORG_SESSION}. */
 export type SessionOption = { session?: string };
 

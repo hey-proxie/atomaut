@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+
 import { UI_ROOT } from "../site.ts";
 import type { Row } from "./parity.types.ts";
 

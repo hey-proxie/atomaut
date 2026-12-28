@@ -1,6 +1,7 @@
 /** HEY-106: after a partial merge whose remainder was held back and whose blocker has merged, the board queues the next step itself. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { afterMergeOf, afterPartialMerge, remainingStepOf } from "../board-view/plan-steps.ts";
 import { reasonOf } from "../board-view/run-reason.ts";

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 
@@ -70,7 +71,7 @@ test("an issue or pull request is open or not with its labels, and a reference t
   assert.deepEqual(rows.issueStateAndLabelsOf({ repo: "fake/tracker", number: 7, run: refused }), { open: true, labels: ["session:worker-7", "ready"] });
   assert.deepEqual(rows.issueStateAndLabelsOf({ repo: "fake/tracker", number: 12, run: refused }), { open: true, labels: ["session:reviewer-1"] });
   assert.deepEqual(rows.issueStateAndLabelsOf({ repo: "fake/tracker", number: 13, run: refused }), { open: false, labels: [] });
-  assert.equal(rows.issueStateAndLabelsOf({ repo: "fake/tracker", number: 99999, run: refused }), null);
+  assert.equal(rows.issueStateAndLabelsOf({ repo: "fake/tracker", number: 99_999, run: refused }), null);
 });
 
 test("a pull request is queued when the world's merge queue holds it; a queue that cannot be read is not a seat", () => {

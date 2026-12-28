@@ -1,15 +1,16 @@
 /** Host drift orders, the packaging scan of which test files join the history population, and the gate loading with no node_modules. */
-import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
+import { afterEach,beforeEach, test } from "node:test";
+
 import { createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { declaredNameOf, historyChargedTests, carriedFromLiveTree, scanLiveTree } from "./host-drift-and-history-population.test.support.ts";
+import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
+import { carriedFromLiveTree, declaredNameOf, historyChargedTests, scanLiveTree } from "./host-drift-and-history-population.test.support.ts";
 
 afterEach(() => forgetActivation());
 

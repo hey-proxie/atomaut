@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { TEARDOWN_JOB_LOG } from "./fixture.ts";
 import { jobFailureOf } from "./job-failure.ts";
 import { logExcerpt } from "./log-excerpt.ts";

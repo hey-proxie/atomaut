@@ -1,5 +1,5 @@
-import type { Question } from "../decisions/answered-question.types.ts";
 import type { ReviewBlock, ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
+import type { Question } from "../decisions/answered-question.types.ts";
 import type { ReviewerStart } from "./reviewer-restarts.types.ts";
 
 

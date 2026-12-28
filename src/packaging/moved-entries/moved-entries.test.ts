@@ -2,10 +2,11 @@
  * A moved file takes its entry of a shrink-only list to its new path (`moved-entries-fixture.ts`): under git's rename with the same or a smaller number, else under the same basename with the same
  * number once the old file is gone. Any other new path is refused. The lists of paths alone (`test-spawns.baseline.json`, `blocking-calls.baseline.json`) and the numbered one share the rule. Git's own reading of a rename is in `moved-entries.e2e.test.ts`; this file starts no program.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { entriesOf, grownEntries } from "./moved-entries-fixture.ts";
 import type { Entries } from "./moved-entries-fixture.types.ts";

@@ -1,5 +1,5 @@
-import type { Ticket } from "./queue-files.types.ts";
 import type { ProcessAlive } from "../index.types.ts";
+import type { Ticket } from "./queue-files.types.ts";
 
 /** A ticket that is still live, with the name of its file in the queue. */
 export type Held = Readonly<{ name: string; ticket: Ticket }>;

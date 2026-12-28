@@ -1,18 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
-import type { SignalsFile, ErrorBody, KeyBody, TitleInput, NoteInput } from "./create-refused.types.ts";
+import type { ErrorBody, KeyBody, NoteInput,SignalsFile, TitleInput } from "./create-refused.types.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const FILE = { title: "fix(board): a ticket", description: "Filed to check A11-535.", priority: "low", confirm: true };

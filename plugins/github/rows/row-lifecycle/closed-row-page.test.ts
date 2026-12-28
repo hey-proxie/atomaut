@@ -4,8 +4,9 @@
  * #2081, ON REVIEW, THEN #2719 REPLACED THE READ ENTIRELY: THE FLOOR'S POPULATION IS A POPULATION, NOT A PAGE, AND NOT A CAPPED SEARCH EITHER. A cursor walk of `repository.issues(states: CLOSED)` is not capped by
  * GitHub, so the page is read per issue (the connection has no `project:` qualifier) and every shape it would have to guess at is refused.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { CLOSED_ROWS_QUERY, closedRowPageOf, closedRowsPageFromRead, closedRowsPageQuery } from "./closed-row-page.ts";
 import type { ClosedRowsPageEntry } from "./closed-row-page.types.ts";
 

@@ -1,5 +1,5 @@
-import type { Pool } from "../pool/pool.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import type { Pool } from "../pool/pool.ts";
 import type { standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 
 /** What a test changes of the run whose reviewer asks: the verdict, the model's reply, the ticket, the settings, and what the reply waits on. */

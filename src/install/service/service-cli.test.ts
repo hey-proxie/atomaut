@@ -1,11 +1,12 @@
-import { test } from "node:test";
-import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { CommandAnswer } from "./service-cli.types.ts";
-import { crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { runCommand } from "../shell-command/command-exit.ts";
-import { defaultServiceDependencies, main } from "../service.ts";
 import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { defaultServiceDependencies, main } from "../service.ts";
+import { runCommand } from "../shell-command/command-exit.ts";
+import type { CommandAnswer } from "./service-cli.types.ts";
 
 /** What `service-cli.ts` does with `arguments_`, in this process. That it runs as a program is shown in `service-cli.e2e.test.ts`. */
 function agentOrg(arguments_: string[]) {

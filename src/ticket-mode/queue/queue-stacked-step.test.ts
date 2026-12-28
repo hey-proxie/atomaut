@@ -1,26 +1,27 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { stepBranchOf } from "../board-view/plan-steps.ts";
+import { reasonOf } from "../board-view/run-reason.ts";
+import { stackDepthLine } from "../board-view/step-stack.ts";
+import { isStepPaused } from "../board-view/step-stack.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { stackDepthLine } from "../board-view/step-stack.ts";
-import { reasonOf } from "../board-view/run-reason.ts";
-import { finish, markStarting, planDone } from "./queue-transitions.ts";
-import { stepBranchOf } from "../board-view/plan-steps.ts";
-import { retry, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { nextStarts } from "../queue-store/queue.ts";
 import { keptPullRound, restoreAfterRound } from "../pool-base-merge/pool-base-merge.ts";
-import { MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
+import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
+import { nextStarts } from "../queue-store/queue.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { type Entry, type Queue,retry } from "./queue-entries-and-outcomes.ts";
 import { nextStepRuns, queueNextStep } from "./queue-next-step.ts";
+import { MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns } from "./queue-stacked-step.ts";
-import { isStepPaused } from "../board-view/step-stack.ts";
-import { logOf } from "./run-log.ts";
 import type { EventCause, EventWhy } from "./queue-stacked-step.types.ts";
+import { finish, markStarting, planDone } from "./queue-transitions.ts";
+import { logOf } from "./run-log.ts";
 
 const REPO = "agent-org";
 const STEP_ONE_PR = fakePullUrl(`a11ign/${REPO}`, 811);
@@ -251,7 +252,7 @@ function retargetWorld(stepBase: Record<string, unknown> | undefined, over: Reco
   host.pullAt(STEP_TWO_PR)!.head = MOVED;
   const run = {
     ticket: { key: "NBF-1", branch: STEP_2_BRANCH }, phase: "finished", plannedRepo: REPO, outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: STEP_TWO_PR }] }, pullStates: { [STEP_TWO_PR]: "open" },
-    ...(stepBase === undefined ? {} : { stepBase }), ...over,
+    ...(stepBase !== undefined && { stepBase }), ...over,
   } as unknown as Entry;
   let queue = queueOf(run);
   const context = { settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map() } as unknown as PoolContext;

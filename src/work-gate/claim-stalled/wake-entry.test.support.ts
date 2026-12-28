@@ -1,5 +1,6 @@
 /** Test support: the repository of kept records that `wake-entry.test.ts` and its end-to-end file both prune. Each runs `git` through its own stand or the real one. */
 import { execFileSync } from "node:child_process";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 
 /** A repository at `directory` on `main` with one commit, and `agent/merged-9` branched from it, so the branch is merged. Returns the git runner for it. */

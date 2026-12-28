@@ -1,7 +1,7 @@
 // @ts-check
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import type { GitHubCall, StatusCarrier } from "./client.types.ts";
 import type { Client } from "./index.types.ts";
-import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 
 export const GITHUB_API = "https://api.github.com";
 
@@ -76,8 +76,8 @@ async function collectPage<T>(client: Client, path: string, all: T[]): Promise<n
 export async function callGitHub<T>(client: Client, method: string, { path, body }: GitHubCall): Promise<T> {
   const response = await send(client, `${GITHUB_API}${path}`, {
     method,
-    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${client.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${client.token}`, ...(body !== undefined && { "Content-Type": "application/json" }) },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
   });
   const text = await response.text();
   if (!response.ok) throw answered(`GitHub answered ${response.status} to ${method} ${path}: ${text.slice(0, MESSAGE_CHARS)}`, response.status);

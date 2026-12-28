@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { PaneReadFailure, readPaneTail } from "./pool-pane-read.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
+import { PaneReadFailure, readPaneTail } from "./pool-pane-read.ts";
 import type { HerdrAnswer } from "./pool-pane-read.types.ts";
 
 const ticket = (key: string): Ticket => ({ parent: null, key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "In Progress", statusOrder: 0, team: "A11", project: null, priority: 0 });

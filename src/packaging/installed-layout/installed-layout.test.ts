@@ -2,12 +2,13 @@
  * Which `typescript` the tool reads, asked in this process of a scratch copy of the resolver.
  * The installed layout itself, which needs `git`, `pnpm` and the tool run as a program, is in `installed-layout.e2e.test.ts`.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after,test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import type { ResolveTypescript } from "./installed-layout.types.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../..", import.meta.url));

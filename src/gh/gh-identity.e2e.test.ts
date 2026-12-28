@@ -2,15 +2,16 @@
  * An installation token is refused `GET /user` with a 403, so the wrapper answers `api user` from the role's declared slug instead. `host-config.ts` resolves the project's checkout from `ATOMAUT_HOST` at import, so the host file is named before that module is imported.
  * `--jq .login` on `user` is the run `workerAsked` makes; the script matches the path and the flags apart, so each form is given once.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
-import { wrapperFor } from "./gh-identity.test.support.ts";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { oncePerInput } from "../lib/git/once-per-input.test.support.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { wrapperFor } from "./gh-identity.test.support.ts";
 import { WRAPPER } from "./gh-identity.test.support.ts";
 
 /**

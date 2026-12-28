@@ -1,6 +1,7 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+
 import { ticket } from "../../test/fixtures.ts";
 import type { QueueView } from "../api/types.ts";
-import { fireEvent, screen, within } from "@testing-library/react";
 import { answers, openPage, renderOn, rowOf, standOf, textOf } from "./tickets-harness.tsx";
 
 const HELD = { name: "tickets.preflight", reason: "the disk is 97% full", since: 0 };

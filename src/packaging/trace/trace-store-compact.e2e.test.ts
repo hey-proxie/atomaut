@@ -1,11 +1,12 @@
 /** `compact-store` started once as the host starts it. The other cases run it in process, in `trace-store-compact.test.ts`. */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { cpSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { stateFileFor, emptyState } from "../../trace/ingest/ingest-state.ts";
+import { fileURLToPath } from "node:url";
+
+import { emptyState,stateFileFor } from "../../trace/ingest/ingest-state.ts";
 import { DIRTY, scratch, write } from "./trace-store-compact.test.support.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));

@@ -15,13 +15,14 @@
  * removed after the tests, the host declaration the tool reads at import, the fake `/proc` and the clock every run takes, and the fixture and
  * leftover directories the tests age.
  */
-import { after } from "node:test";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { FixtureOptions, LeftoverOptions } from "./janitor-fixture.types.ts";
-import { fileURLToPath } from "node:url";
 export const BASE = mkdtempSync(join(tmpdir(), "prune-tmp-janitor-"));
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 

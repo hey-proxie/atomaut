@@ -2,6 +2,7 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { CompletionRecord } from "./tick-completion.types.ts";
 
 export const COMPLETION_FILE = "work-tick-completion.json";

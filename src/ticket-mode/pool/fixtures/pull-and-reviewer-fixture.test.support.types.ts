@@ -1,13 +1,13 @@
 // @ts-check
 
-import type { createPool } from "../pool.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
-import type { Git } from "../../worktree-ready/index.types.ts";
 import type { ReviewerPort } from "../../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
-import type { World } from "./run-setup-fixture.types.ts";
-import type { Described } from "./pull-feedback-fixture.test.support.types.ts";
+import type { Git } from "../../worktree-ready/index.types.ts";
 import type { Clock } from "../index.types.ts";
+import type { createPool } from "../pool.ts";
+import type { Described } from "./pull-feedback-fixture.test.support.types.ts";
+import type { World } from "./run-setup-fixture.types.ts";
 
 /** The parts of a commit a fixture writes: the file, what it holds after the commit, and the message. */
 export type CommitGiven = { file: string; text: string; message: string };

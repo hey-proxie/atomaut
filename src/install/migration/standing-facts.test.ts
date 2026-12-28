@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { migrateStateDirectories } from "./state-directory-migration.ts";
 import { standingFacts, standingFactsPath } from "./standing-facts.ts";
+import { migrateStateDirectories } from "./state-directory-migration.ts";
 
 /** A home where both state directories stand under both names, and what an update says of it. */
 function bothStanding() {

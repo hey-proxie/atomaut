@@ -3,14 +3,15 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
+
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import { forgetActivation, seeded as seededIn } from "../plugins/fakes/pulls/approved-unqueued-world.test.support.ts";
 import type { Seed } from "../plugins/fakes/pulls/approved-unqueued-world.types.ts";
-import {
-  APPROVED_UNQUEUED_KIND, MERGED_WINDOW, P90_TARGET_MINUTES, PERSIST_DAYS, READING_ROW, UNQUEUED_MINUTES, approvalToQueueMinutes, approvedSince, countOf, isFailingCheck, incidentEvents,
-  listingOf, p90Of, parseKey, postApprovedUnqueued, readReading, renderReading, repositoryP90, streakEnding,
-} from "./approved-unqueued-program.ts";
 import type { ListOptions, MergedFixture, MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
+import {
+approvalToQueueMinutes,   APPROVED_UNQUEUED_KIND, approvedSince, countOf, incidentEvents,
+isFailingCheck,   listingOf, MERGED_WINDOW, P90_TARGET_MINUTES, p90Of, parseKey, PERSIST_DAYS, postApprovedUnqueued, READING_ROW, readReading, renderReading, repositoryP90, streakEnding,
+UNQUEUED_MINUTES, } from "./approved-unqueued-program.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-11T12:00:00Z");

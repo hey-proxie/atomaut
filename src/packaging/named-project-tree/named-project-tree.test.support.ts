@@ -3,14 +3,15 @@
  *
  * The checkout is built with git once for each file and copied for each shell.
  */
-import { after } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
+import { after } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { ChildRun } from "../../lib/stand-ins/canary-run-fixture.ts";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import type { ChildRun } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 import type { ServedCheckout, TemplateCache, UnderRunner } from "./named-project-tree.types.ts";
 

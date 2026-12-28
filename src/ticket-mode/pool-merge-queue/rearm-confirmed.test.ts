@@ -1,14 +1,15 @@
 /** module: HEY-361 -- a ticket's pull request the arm bot was asked about and that is still out of the queue is asked for once more */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { NOT_ARMED_WHY } from "../board-view/not-merging.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { answerQueue } from "./pool-merge-queue.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { OutAtOptions, RerunPassedRun, World } from "./rearm-confirmed.types.ts";
 import { ARMED, entryWith, feedback, HEAD, PUSHED, removal, removedFrom, REPO, RUN, URL, world } from "./merge-queue-fixture.ts";
+import { answerQueue } from "./pool-merge-queue.ts";
+import type { OutAtOptions, RerunPassedRun, World } from "./rearm-confirmed.types.ts";
 
 const TEN_MINUTES = 10 * 60_000;
 

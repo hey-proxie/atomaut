@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import { test } from "node:test";
+
 import { loadActive } from "../../src/plugins/active.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { create, doctorChecks, onboardSteps, release } from "./index.ts";

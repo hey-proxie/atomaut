@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isWatched, isPublishable, runStatus, shownStatus, type ViewPublish } from "./pull-status-and-notes.ts";
+import { test } from "node:test";
+
 import { PUBLISH_WHEN } from "./publish-when.ts";
+import { isPublishable, isWatched, runStatus, shownStatus, type ViewPublish } from "./pull-status-and-notes.ts";
 import type { PullHead, ViewEntry } from "./view-types-and-filters.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/1990";
@@ -16,7 +17,7 @@ const UNREVIEWED: PullHead = { ...GREEN, approved: false, review: "none" };
  */
 const ended = (kind: string, head: PullHead | null, fields: Partial<ViewEntry> = {}): ViewEntry => ({
   ticket: { key: "A11-1" }, phase: "finished", outcome: { kind, prs: [{ url: PR }] }, pullStates: { [PR]: "open" },
-  ...(head === null ? {} : { pullHeads: { [PR]: head } }), ...fields,
+  ...(head !== null && { pullHeads: { [PR]: head } }), ...fields,
 } as ViewEntry);
 
 /**

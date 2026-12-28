@@ -43,7 +43,7 @@ export type RowFacts = { number: number, declaresPaths: boolean, subIssues: numb
   closingPr: { state: "OPEN" | "MERGED" | "CLOSED" } | undefined,
   deliveringPr?: DeliveringPr, openPrNumber?: number,
   openPrReview?: PrReviewHealth,
-  body?: string, labels?: ({ name?: string } | string)[],
+  body?: string, labels?: (string | { name?: string })[],
   blockedBy?: { nodes?: { number?: number, state?: string }[] } };
 
 /** A held row whose pull request carries opposite verdicts at one head. */

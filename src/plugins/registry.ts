@@ -2,24 +2,25 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { attempt, messageOf } from "../lib/attempt.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
-import { blockOf, CONCERNS, type Concern } from "./concerns.ts";
-import { FAKES } from "./built-in.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
+import { FAKES } from "./built-in.ts";
+import { blockOf, type Concern,CONCERNS } from "./concerns.ts";
 import { PRIORITIES, type TrackerWriting } from "./contracts/tracker.ts";
-import { renamedToolsRefusal } from "./renamed-tools.ts";
-import type { RenamedTools } from "./renamed-tools.types.ts";
 import { NO_TOOLING } from "./manifest.ts";
 import type { Tooling } from "./manifest.types.ts";
 import type { ManifestData } from "./manifest.types.ts";
 import type { CatalogRefusal } from "./manifest.types.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
 import type { Catalog } from "./manifest.types.ts";
-import { CONTRACT_VERSION } from "./version.ts";
-import type { PackageFiles, CatalogOptions, PluginManifestInput, NameRefusal, EntryExists, ToolingInputs, WriterTools, DefaultCatalogCache } from "./registry.types.ts";
+import type { CatalogOptions, DefaultCatalogCache,EntryExists, NameRefusal, PackageFiles, PluginManifestInput, ToolingInputs, WriterTools } from "./registry.types.ts";
 import type { SettingsPlace } from "./registry.types.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { renamedToolsRefusal } from "./renamed-tools.ts";
+import type { RenamedTools } from "./renamed-tools.types.ts";
+import { CONTRACT_VERSION } from "./version.ts";
 
 /** The tool's checkout: this file is `<root>/src/plugins/registry.ts`. Computed here, since `install/paths.ts` imports the readers that import this. */
 export const TOOL_CHECKOUT = fileURLToPath(new URL("../../", import.meta.url));
@@ -235,7 +236,7 @@ function manifestDetailsOf(declared: Record<string, unknown>, entry: string, set
   if (typeof tooling === "string") return tooling;
   const { spoken = false } = declared;
   if (typeof spoken !== "boolean") return "agentOrg.spoken must be true or false";
-  return { concern: concern as Concern, contract: declared.contract as string, description: declared.description as string, ...(setUp === undefined ? {} : { setUp }), ...(spoken ? { spoken } : {}), entry, settings, tooling };
+  return { concern: concern as Concern, contract: declared.contract as string, description: declared.description as string, ...(setUp !== undefined && { setUp }), ...(spoken && { spoken }), entry, settings, tooling };
 }
 
 /**
@@ -295,10 +296,10 @@ function toolingWithRenames(tooling: Tooling, renamedTools: unknown, concern: Co
  * @returns the tooling, or the writer's reason
  */
 function toolingWithWriter({ mcpServers, connectors, skills, connectorServers, writer, concern }: ToolingInputs): Tooling | string {
-  if (writer === undefined) return { mcpServers, connectors, skills, ...(connectorServers === undefined ? {} : { connectorServers }) };
+  if (writer === undefined) return { mcpServers, connectors, skills, ...(connectorServers !== undefined && { connectorServers }) };
   const written = trackerWriterOf(writer, concern);
   if (typeof written === "string") return written;
-  return { mcpServers, connectors, skills, ...(connectorServers === undefined ? {} : { connectorServers }), writer: written };
+  return { mcpServers, connectors, skills, ...(connectorServers !== undefined && { connectorServers }), writer: written };
 }
 
 /**

@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { sessionOf } from "../../accounts/token-audit.ts";
+import { CONTEXT_ACTION } from "../../ticket-mode/seat-prompt/context-window.ts";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { wakeIdOf } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
-import { CONTEXT_ACTION } from "../../ticket-mode/seat-prompt/context-window.ts";
-import { sessionOf } from "../../accounts/token-audit.ts";
 
 const AT = 1_791_000_000_000;
 const LATER = AT + 60_000;

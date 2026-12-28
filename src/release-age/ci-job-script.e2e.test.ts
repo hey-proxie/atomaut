@@ -1,10 +1,12 @@
 /** HEY-536: the `release-age` job's script, run as the runner runs it: what it installs is the base's lockfile, not the one under judgement. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { test } from "node:test";
+
 import { parse } from "yaml";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { importHistory } from "../packaging/fixtures/git-history.ts";

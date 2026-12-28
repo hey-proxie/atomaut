@@ -3,10 +3,10 @@
  * The board's figures for "How work flows" (HEY-497): the retro's stage times and pull requests of the last 7 days, the Claude and Codex allowance used and the release's deploy. PURE. Every figure of work is taken from a
  * `RetroAnswer`, and every limit from a reading that counts by `check_in`'s own rule. No ticket key, title or pull request number is sent.
  */
-import type { Sample } from "../failure-alerts/remote-write.types.ts";
-import { UNKNOWN_REPOSITORY } from "../retro-figures/samples.ts";
-import type { RetroAnswer, Tally } from "../retro-figures/figures.types.ts";
 import type { ReadWindows } from "../claude-limits/reading.types.ts";
+import type { Sample } from "../failure-alerts/remote-write.types.ts";
+import type { RetroAnswer, Tally } from "../retro-figures/figures.types.ts";
+import { UNKNOWN_REPOSITORY } from "../retro-figures/samples.ts";
 import { isCurrentWindow, WINDOW_KEYS } from "../review-limits/limit-rules.ts";
 import type { WindowKey } from "../review-limits/limit-rules.types.ts";
 import type { MakeSample } from "./figures.types.ts";

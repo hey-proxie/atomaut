@@ -1,9 +1,9 @@
 import { requestActions, walkActions } from "./answers.ts";
-import type { RequestRow } from "./sources/requests.types.ts";
-import { requestEvent, requestKey } from "./sources/requests.ts";
-import { walkPosition } from "./watch/walk.ts";
 import type { Context, RequestRowsOf } from "./brief-source.test.support.types.ts";
+import { requestEvent, requestKey } from "./sources/requests.ts";
+import type { RequestRow } from "./sources/requests.types.ts";
 import type { Source } from "./watch.types.ts";
+import { walkPosition } from "./watch/walk.ts";
 
 /**
  * A source that asks the chairman about each row `rowsOf` returns this tick; a row whose brief is refused sends nothing and is noted.

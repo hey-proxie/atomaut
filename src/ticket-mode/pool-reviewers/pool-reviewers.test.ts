@@ -1,20 +1,21 @@
-import { test } from "node:test";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ReviewBrief, Reviewer } from "../../plugins/contracts/reviewer.types.ts";
-import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { adoptRememberedReviewers, briefOf, rememberReviewers, reviewNewHeads } from "./pool-reviewers.ts";
-import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { escalationList } from "../decisions/escalation.ts";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import type { ReviewBrief, Reviewer } from "../../plugins/contracts/reviewer.types.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { escalationList } from "../decisions/escalation.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { AsyncAct, Undo, NoSettings } from "./pool-reviewers.types.ts";
-import assert from "node:assert/strict";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { adoptRememberedReviewers, briefOf, rememberReviewers, reviewNewHeads } from "./pool-reviewers.ts";
+import type { AsyncAct, NoSettings,Undo } from "./pool-reviewers.types.ts";
 
 /** Run `act` with stderr captured, and return the lines it wrote. */
 async function captureStderr(act: AsyncAct): Promise<string[]> {

@@ -4,6 +4,7 @@
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import type { Place } from "./install.types.ts";
 
 /** The stack's name: its data folder's, and its Compose project's. */

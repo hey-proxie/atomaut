@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "./crashed-blockers.ts";
 import { waitNote, waitsOn } from "./pull-status-and-notes.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";

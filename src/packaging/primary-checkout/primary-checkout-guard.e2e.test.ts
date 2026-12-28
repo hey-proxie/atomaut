@@ -3,16 +3,17 @@
  * The repository and its two linked worktrees are built with git once, and each case gets a copy of them.
  * The calls `updatePrimary` makes are decided in `primary-checkout-guard.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
-import { updatePrimary } from "../../update-primary-program.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { updatePrimary } from "../../update-primary-program.ts";
 import type { PostCheckoutArguments, Verdict } from "./primary-checkout-guard.e2e.types.ts";
 
 const PRE_COMMIT = join(HOME_CHECKOUT, "scripts/git-hooks/pre-commit");

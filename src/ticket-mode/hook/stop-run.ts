@@ -3,13 +3,14 @@
  */
 import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { STOP_ACTIVE_FILE, WAITING_FILE } from "../worker-files/worker-files.ts";
 import { ALLOW, refuse } from "./refusal.ts";
 import type { HookResult } from "./refusal.types.ts";
 import { allowedStopVerdict, currentOutcome, isInteractiveWriter, questionAsked, stopJudgment } from "./stop-judgment.ts";
+import type { RefusedStop } from "./stop-run.types.ts";
 import { MAX_STOP_REFUSALS } from "./stop-types.ts";
 import type { OutcomeRead, StopIo, StopRun } from "./stop-types.types.ts";
-import type { RefusedStop } from "./stop-run.types.ts";
 
 export function markStopActive(ticketDirectory: string, io: StopIo): StopIo {
   io.write(join(ticketDirectory, STOP_ACTIVE_FILE), String(Date.now()));

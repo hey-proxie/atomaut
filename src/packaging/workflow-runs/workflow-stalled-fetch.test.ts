@@ -1,8 +1,10 @@
 /** A git download that stops moving ends by itself in every workflow that checks out, instead of holding its job to the time limit (#2818's `suite (4)`, 2026-12-25), and a job that holds a merge tries its checkout again (#2827's). */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import yaml from "yaml";
+
 import type { JobsWithSteps, Step, Workflow } from "./workflow-stalled-fetch.types.ts";
 
 const WORKFLOWS = new URL("../../../.github/workflows/", import.meta.url);

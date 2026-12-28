@@ -2,13 +2,14 @@
  * The project is read from `host.json`, never from three directories above the tool, because in the standalone repository that is the home directory.
  * These cases hand `resolveHomeCheckout` what it reads; the trees a child imports from are `standalone-candidate.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT, HOST_ENV, ProjectDeclarationRefusal, resolveHomeCheckout } from "../../project/project-config.ts";
+
 import { HOST_CONFIG_ENV } from "../../host/host-config.ts";
+import { HOME_CHECKOUT, HOST_ENV, ProjectDeclarationRefusal, resolveHomeCheckout } from "../../project/project-config.ts";
 import { a11ignLabels, FIXTURE_LABELS, fixtureProject, removeScratch, scratch, writeHost } from "./standalone-candidate.test.support.ts";
 import type { Refusal } from "./standalone-candidate.types.ts";
 

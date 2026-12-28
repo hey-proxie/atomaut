@@ -9,12 +9,12 @@ import { gigabytes } from "../../ticket-mode/jobserver/budget.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import { waitingLine } from "../../ticket-mode/jobserver/waiting.ts";
 import { actionTool } from "../action-tools.ts";
-import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
-import type { BudgetDependencies } from "./budget-tool.types.ts";
 import { detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { READ_ONLY } from "../read-tools.ts";
+import { DETAIL_SCHEMA, isDetailWanted,objectSchema } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { BudgetDependencies } from "./budget-tool.types.ts";
 
 /**
  * The budget tool, over the board of `dependencies`.

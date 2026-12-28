@@ -13,11 +13,12 @@
  * (`sweep.ts`): needs-attention does not depend on Telegram.
  */
 import { homedir } from "node:os";
+
 import type { MessagingOn } from "../../messaging/config.types.ts";
 import type { messagingProvider } from "../../messaging/providers/plugin.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
-import type { Reading } from "./reading.ts";
 import type { AnnounceSeams, Declaration, Messaging, MessengerDecision, OnRefusal, Sending } from "./announce.types.ts";
+import type { Reading } from "./reading.ts";
 
 /** The existing kind the announcement rides on: `summary` is the one silent kind, is never reminded and has no hold-down. */
 export const READING_KIND = "summary";

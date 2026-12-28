@@ -1,15 +1,16 @@
 /** module: HEY-406 -- the record of the Decisions entries the board wrote for the record alone, and a ticket's description without them */
-import { retryWriter } from "../outside-calls/failed-retry.ts";
-import { shownEntry } from "../queue-view/queue-view.ts";
-import { decisionsChangeSince } from "../pool-reviewers/reviewer-start-attempts.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { reviewBriefText } from "../worker-files/review-brief.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { retryWriter } from "../outside-calls/failed-retry.ts";
+import { decisionsChangeSince } from "../pool-reviewers/reviewer-start-attempts.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
+import { shownEntry } from "../queue-view/queue-view.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import { reviewBriefText } from "../worker-files/review-brief.ts";
 import { boardRecordsOf, changeApartFromRecords, isSameApartFromRecords, withBoardRecord, withoutBoardRecords } from "./board-records.ts";
 
 const ARM = "Arm https://github.com/o/r/pull/1 at abc: green.";

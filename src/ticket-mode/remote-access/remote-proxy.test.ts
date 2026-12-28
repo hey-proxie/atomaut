@@ -3,20 +3,21 @@
  * Start anyway is an override of an overlap wait that only the machine's own board offers, so the proxy never passes it on.
  * A draft's approve and discard are no route the page calls any more, because the board makes the tickets.
  */
-import { test } from "node:test";
-import { createServer } from "node:http";
-import type { IncomingHttpHeaders } from "node:http";
-import { gzipSync } from "node:zlib";
-import { mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { createServer as createTcpServer } from "node:net";
-import type { Server, AddressInfo } from "node:net";
-import type { RunAction } from "../board-view/pull-status-and-notes.ts";
-import { forwardHeaders, httpForward, proxy, isPassedOn } from "./remote-proxy.ts";
-import { KEY, TERMINAL, PERSONAL, LOCAL, LAB, overSsh, fixed } from "./remote-proxy-fixture.ts";
-import type { Connection, Target } from "./connections.types.ts";
-import type { ErrorAnswer, Forward, ForwardRequest, SeenRequest, ServedWhileOptions, TerminalConfig } from "./remote-proxy.types.ts";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import type { IncomingHttpHeaders } from "node:http";
+import { createServer } from "node:http";
+import type { AddressInfo,Server } from "node:net";
+import { createServer as createTcpServer } from "node:net";
+import { join } from "node:path";
+import { test } from "node:test";
+import { gzipSync } from "node:zlib";
+
+import type { RunAction } from "../board-view/pull-status-and-notes.ts";
+import type { Connection, Target } from "./connections.types.ts";
+import { forwardHeaders, httpForward, isPassedOn,proxy } from "./remote-proxy.ts";
+import type { ErrorAnswer, Forward, ForwardRequest, SeenRequest, ServedWhileOptions, TerminalConfig } from "./remote-proxy.types.ts";
+import { fixed,KEY, LAB, LOCAL, overSsh, PERSONAL, TERMINAL } from "./remote-proxy-fixture.ts";
 
 async function listenOnSocket(server: Server, socket: string) {
   await new Promise<void>((done, fail) => {
@@ -69,7 +70,7 @@ test("the instance is sent its own host, the key and the JSON body over the tunn
   const socket = join(directory, "board.sock");
   await listenOnSocket(server, socket);
   const use = async () => {
-    const { remotes } = fixed(overSsh(socket, 50002));
+    const { remotes } = fixed(overSsh(socket, 50_002));
     const posted = await proxy(remotes, "personal", { request: { method: "POST", path: "/api/paused", body: JSON.stringify({ paused: false }) } });
     assert.deepEqual(posted, [200, { entries: [], max: 2, paused: false }]);
     assert.equal(seen[0].headers.host, "127.0.0.1:4747", "the remote's DNS-rebinding guard sees its own host");
@@ -281,7 +282,7 @@ async function packing(answer: string, encoding: "gzip" | "none" = "gzip") {
   const server = createServer((request, response) => {
     asked.push(request.headers["accept-encoding"]);
     const isPacked = encoding === "gzip" && String(request.headers["accept-encoding"]).includes("gzip");
-    response.writeHead(200, { "Content-Type": "application/json", ...(isPacked ? { "Content-Encoding": "gzip" } : {}) });
+    response.writeHead(200, { "Content-Type": "application/json", ...(isPacked && { "Content-Encoding": "gzip" }) });
     response.end(isPacked ? gzipSync(answer) : answer);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));

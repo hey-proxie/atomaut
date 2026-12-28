@@ -13,9 +13,10 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import { checkReleaseAge, excludeListOf, verdictLines } from "../../release-age/release-age.ts";
-import { parseDefaultBranch } from "../worktree-ready/worktree.ts";
 import type { Verdict } from "../../release-age/release-age.types.ts";
+import { parseDefaultBranch } from "../worktree-ready/worktree.ts";
 import type { Refresh, RefreshContext, RefreshDependencies, StampFields, StampLockfile, Target } from "./refresh.types.ts";
 
 /** The stamp's path in `clone`: the blob of the lockfile installed, the commit it came from, and when. */

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { limitSignals, TRACKER_FULL_ACT, warnAt } from "./limit.ts";
 import { NO_UPKEEP } from "./state.ts";
 

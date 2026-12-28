@@ -1,15 +1,16 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { recordReview, forgetPull } from "../pool-reviewers/pool-reviewers.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { forgetPull,recordReview } from "../pool-reviewers/pool-reviewers.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
-import { dayFolders, reviewerTurns } from "./reviewer-tokens.ts";
 import type { AsyncWork, HeldAt, ModelSpend, Restore, RolloutSession } from "./review-end.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import assert from "node:assert/strict";
+import { dayFolders, reviewerTurns } from "./reviewer-tokens.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/7";
 const LABEL = "reviewer-agent-org-7";
@@ -36,8 +37,8 @@ function rollout(directory: string, name: string, session: RolloutSession): void
   const folder = join(directory, dayFolders(requests[0][0], requests[0][0])[1]);
   mkdirSync(folder, { recursive: true });
   const lines = [
-    { timestamp: new Date(requests[0][0] - 1_000).toISOString(), type: "session_meta", payload: { cwd } },
-    { timestamp: new Date(requests[0][0] - 1_000).toISOString(), type: "turn_context", payload: { model: "gpt-5.6-luna" } },
+    { timestamp: new Date(requests[0][0] - 1000).toISOString(), type: "session_meta", payload: { cwd } },
+    { timestamp: new Date(requests[0][0] - 1000).toISOString(), type: "turn_context", payload: { model: "gpt-5.6-luna" } },
     ...requests.map(([at, input, cached, output], index) => ({ timestamp: new Date(at).toISOString(), type: "token_usage_record",
       payload: { response_id: `${name}-${index}`, usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: output } } })),
   ];
@@ -68,20 +69,20 @@ function heldRun(heads: ReadonlyMap<string, string>, now: HeldAt) {
 test("A11-430: a pull request the reviewer reviewed twice leaves both reviews' tokens on the run's outcome record, each turn in the review that made it", async () => {
   const now = { at: T0 + 30 * MIN };
   const run = heldRun(new Map([[LABEL, "h1"]]), now);
-  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50], [T0 + 21 * MIN, 2_000, 1_500, 60]] });
-  rollout(run.codexSessions, "other", { cwd: "/home/agent/reviews/reviewer-agent-org-8", requests: [[T0 + 20 * MIN, 9_999, 0, 9_999]] });
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1000, 400, 50], [T0 + 21 * MIN, 2000, 1500, 60]] });
+  rollout(run.codexSessions, "other", { cwd: "/home/agent/reviews/reviewer-agent-org-8", requests: [[T0 + 20 * MIN, 9999, 0, 9999]] });
   await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "not-convinced", posted: T0 + 22 * MIN });
   await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "not-convinced", posted: T0 + 22 * MIN });
   now.at = T0 + 60 * MIN;
   (run.ctx.reviewerMemory.heads as Map<string, string>).set(LABEL, "h2");
-  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50], [T0 + 21 * MIN, 2_000, 1_500, 60], [T0 + 50 * MIN, 3_000, 2_000, 70]] });
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1000, 400, 50], [T0 + 21 * MIN, 2000, 1500, 60], [T0 + 50 * MIN, 3000, 2000, 70]] });
   await recordReview(run.ctx, { pr: PR, head: "h2", verdict: "convinced", posted: T0 + 51 * MIN });
 
   const [record] = latestOutcomes(readOutcomes(outcomesPath(run.stateDir)));
   assert.deepEqual(record.reviews?.map(({ head, verdict }) => [head, verdict]), [["h1", "not-convinced"], ["h2", "convinced"]], "both reviews, once each");
-  assert.deepEqual(luna(record.reviews?.[0].tokens), [600 + 500, 400 + 1_500, 50 + 60], "the first review: its own seat's two requests, input less the cached part");
-  assert.deepEqual(luna(record.reviews?.[1].tokens), [1_000, 2_000, 70], "the second: only the request made after the first was recorded");
-  assert.deepEqual(luna(record.reviewerTokens), [2_100, 3_900, 180], "the record's reviewer total is both reviews");
+  assert.deepEqual(luna(record.reviews?.[0].tokens), [600 + 500, 400 + 1500, 50 + 60], "the first review: its own seat's two requests, input less the cached part");
+  assert.deepEqual(luna(record.reviews?.[1].tokens), [1000, 2000, 70], "the second: only the request made after the first was recorded");
+  assert.deepEqual(luna(record.reviewerTokens), [2100, 3900, 180], "the record's reviewer total is both reviews");
   assert.deepEqual(record.prs, [PR]);
   assert.equal(run.queue().entries[0].outcomeRun?.reviews?.length, 2, "the queue keeps the reviews, so the next round's record carries them");
 });
@@ -89,7 +90,7 @@ test("A11-430: a pull request the reviewer reviewed twice leaves both reviews' t
 test("HEY-341: a finished review's tokens are recorded when the reviewer is torn down at the same time", async () => {
   const run = heldRun(new Map(), { at: T0 + 30 * MIN });
   run.ctx.reviewerMemory.looks.set(`${PR}@h1`, { at: T0 + 15 * MIN, body: "", seat: LABEL });
-  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50]] });
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1000, 400, 50]] });
   await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "convinced", posted: T0 + 22 * MIN });
   const [record] = latestOutcomes(readOutcomes(outcomesPath(run.stateDir)));
   assert.equal(record.reviews?.[0].unread, undefined);
@@ -127,7 +128,7 @@ test("A11-430: a review appended to a batch-planned run's record keeps the batch
   const run = heldRun(new Map([[LABEL, "h1"]]), { at: T0 + 30 * MIN });
   const [entry] = run.queue().entries;
   run.ctx.store.set({ entries: [{ ...entry, outcomeRun: { ...entry.outcomeRun, batch: { id: "batch-1", share: 2, of: 3 } } }] } as unknown as Queue);
-  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50]] });
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1000, 400, 50]] });
   await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "convinced", posted: T0 + 22 * MIN });
   const [record] = latestOutcomes(readOutcomes(outcomesPath(run.stateDir)));
   assert.deepEqual(record.batch, { id: "batch-1", share: 2, of: 3 });
@@ -185,7 +186,7 @@ test("HEY-407: a merged pull request whose reviewer was retired before the run h
   const context = { ...namingSeat(run.ctx), closing: new Map(), reviewerStarted: new Set([`${PR}@h1`]), reviewerDropped: new Set(), reviewerResumed: new Set(), reviewerReposts: new Map(), reviewerRereviewed: new Set() } as unknown as PoolContext;
   Object.assign(context.reviewerMemory, { unclaimed: new Map(), carried: new Map() });
   context.reviewerMemory.looks.set(`${PR}@h1`, { at: T0 + 15 * MIN, body: "", seat: LABEL });
-  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50]] });
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1000, 400, 50]] });
   const [entry] = run.queue().entries;
   run.ctx.store.set({ entries: [withoutKeys(entry, "outcomeRun")] } as unknown as Queue);
   await recordReview(context, SEEN);
@@ -229,7 +230,7 @@ test("HEY-407: a session of the seat that cannot be read still logs a line that 
 
 test("HEY-407: a session of the same pull request number in another repository is never read", async () => {
   const run = heldRun(new Map(), { at: T0 + 30 * MIN });
-  for (const other of ["reviewer-7", "reviewer-other-7"]) rollout(run.codexSessions, other, { cwd: `/home/agent/reviews/${other}`, requests: [[T0 + 20 * MIN, 9_999, 0, 9_999]] });
+  for (const other of ["reviewer-7", "reviewer-other-7"]) rollout(run.codexSessions, other, { cwd: `/home/agent/reviews/${other}`, requests: [[T0 + 20 * MIN, 9999, 0, 9999]] });
   await recordReview(namingSeat(run.ctx), SEEN);
   assert.match(reviewOn(run.stateDir)?.unread ?? "", /no Codex turn of reviewer-agent-org-7/);
   assert.equal(reviewOn(run.stateDir)?.tokens, undefined);
@@ -246,7 +247,7 @@ test("HEY-407: a review seen again at another head with the same posted time add
 
 test("HEY-407: a Claude Code review first seen after its head moved is unread for that reason, and takes no Codex turn of the seat", async () => {
   const run = heldRun(new Map(), { at: T0 + 30 * MIN });
-  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50]] });
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1000, 400, 50]] });
   const reviews = [{ author: "r", state: "APPROVED", commit: "h1", at: SEEN.posted, body: "**Review**\n\nReviewed by: Claude Code (sonnet)" }];
   const context = { ...namingSeat(run.ctx), codeHost: { peekReviewState: () => ({ reviews }) } } as unknown as PoolContext;
   await recordReview(context, { ...SEEN, head: "h2" });

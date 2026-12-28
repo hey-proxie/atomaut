@@ -1,4 +1,4 @@
-import type { RenamedTools, JudgedName } from "./renamed-tools.types.ts";
+import type { JudgedName,RenamedTools } from "./renamed-tools.types.ts";
 
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

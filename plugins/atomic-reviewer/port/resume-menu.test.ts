@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
-import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { paneFixture } from "../../../src/ticket-mode/fixtures/pane/pane-fixtures.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { keepSeat } from "../engine/engine-state.ts";
 import { atomicReviewerPort } from "../port.ts";
 import { PR_URL } from "./port-fixture.ts";

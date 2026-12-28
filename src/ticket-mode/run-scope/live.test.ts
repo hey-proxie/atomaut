@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { isUnitLoaded, scopesOf } from "./live.ts";
 
 const FILES: Record<string, string> = {

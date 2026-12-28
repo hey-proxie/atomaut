@@ -10,7 +10,7 @@ import type { PageName } from "../../../src/ticket-mode/page-reports/page-report
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
 import { TITLES } from "../shell/routes.ts";
 import type { Page } from "../shell/routes.types.ts";
-import type { UpdatingView, UpdateView } from "./update-model.types.ts";
+import type { UpdateView,UpdatingView } from "./update-model.types.ts";
 import type { Sighting, Watch, Watched } from "./update-report.types.ts";
 
 export const IDLE_WATCH: Watch = { kind: "idle" };
@@ -28,12 +28,15 @@ export const pageNameOf = (page: Page): PageName => TITLES[page].replace(/^Atoma
  */
 export function reportAfter(watch: Watch, view: UpdateView, sighting: Sighting): Watched {
   switch (view.kind) {
-    case "none":
+    case "none": {
       return { watch: IDLE_WATCH, report: null };
-    case "updating":
+    }
+    case "updating": {
       return { watch: watching(watch, view, sighting), report: null };
-    case "back":
+    }
+    case "back": {
       return watch.kind === "reported" ? { watch, report: null } : { watch: { kind: "reported" }, report: completed(watch, view.to, sighting) };
+    }
   }
 }
 

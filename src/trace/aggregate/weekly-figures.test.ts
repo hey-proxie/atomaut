@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { aggregate, compareWeeks, DEFINITIONS, nearestRank, NOT_DERIVABLE, NOT_HELD, renderAggregate, weekStart } from "../aggregate.ts";
-import { ROW_REPO, at, WEEK_A, WEEK_B, NOW, HELD_FROM, assertNear, turn, wake, pull, PULLS, EVENTS, report, weekOf, reading, present } from "./aggregate-fixture.ts";
+import { assertNear, at, EVENTS, HELD_FROM, NOW, present,pull, PULLS, reading, report, ROW_REPO, turn, wake, WEEK_A, WEEK_B, weekOf } from "./aggregate-fixture.ts";
 import type { AnyRowEntry, IdEntry, NumberedRow, OverheadSessionFigures, SessionNamed, StringIdEntry, TokenEntry, WakeDifferenceEntry, WakeRowEntry } from "./weekly-figures.types.ts";
 
 const eventsFor = (order: any[]) => order.map((row: number) => turn({ when: "2026-09-22T10:00:00Z", session: `worker-${row}`, row, cost: row === 511 ? 9 : 1, tokens: [1, 1, 1, 0] }));
@@ -94,7 +95,7 @@ test("REPEAT CLASSES: each class's count and dollars, each turn priced once, and
   assert.deepEqual([byId.redelivered.count, byId.redelivered.dollars], [1, 0.5]);
   assert.equal(byId.preamble.count, 3);
   assertNear((byId.preamble.dollars), 0.012);
-  assert.equal(byId.preamble.tokens, 101000);
+  assert.equal(byId.preamble.tokens, 101_000);
   assert.deepEqual([byId.rereview.count, byId.rereview.dollars], [1, 0.3]);
   assert.deepEqual([byId.requeue.count, byId.requeue.dollars], [1, 0.4]);
   assert.equal(byId.compaction.count, 1);

@@ -1,8 +1,9 @@
 /**
  * The host declaration the clones test writes is one that host-config.ts accepts, so `cloneOfKey` reads it through that reader.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { cloneOfKey } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 const CLONE = "/home/agent/repos/agent-org";
 

@@ -2,14 +2,15 @@
  * No token: a plugin root and an agent-org home in a temporary directory.
  * @module
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import { missingPluginBuild, pluginRelease, stagedReleaseDirectory, stageRelease } from "./terminal-release.ts";
 import { addRelease } from "./terminal-release-fixture.ts";
-import { byText } from "../../lib/text/by-text.ts";
-import assert from "node:assert/strict";
 
 const ON_DISK = { exists: existsSync };
 

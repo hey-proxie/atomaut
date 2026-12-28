@@ -2,10 +2,10 @@
  * The installed tool has the packages of `dependencies` and `optionalDependencies` alone (`pnpm install --prod`), while every test runs in a checkout that has the development ones too: HEY-375's check of a pull request's
  * paperwork passed all its tests and could not start on a board, where `typescript` was missing.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));

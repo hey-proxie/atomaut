@@ -6,16 +6,16 @@
  */
 import { isOnOpenPull } from "../board-view/open-pull-rounds.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
-import { walkStarts } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { shortRunTurns } from "../short-run-turn/turn.ts";
-import type { ShortRunTurn } from "../short-run-turn/turn.types.ts";
-import type { Placed } from "./start-place.types.ts";
-import { isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { retryTime } from "../queue/start-reads.ts";
-import { isApprovedRound, isTicketUrgent, LEVEL_UP_MS, leadersOf, levelName, levelOf, NOT_RECORDED, priorityRank, startKindOf, waitingSince } from "./order.ts";
+import { walkStarts } from "../queue-store/queue.ts";
+import { isSelfQueuedFinding } from "../self-queued/after-priority.ts";
+import { shortRunTurns } from "../short-run-turn/turn.ts";
+import type { ShortRunTurn } from "../short-run-turn/turn.types.ts";
+import { isApprovedRound, isTicketUrgent, leadersOf, LEVEL_UP_MS, levelName, levelOf, NOT_RECORDED, priorityRank, startKindOf, waitingSince } from "./order.ts";
 import type { StartKind } from "./order.types.ts";
+import type { Placed } from "./start-place.types.ts";
 
 /** What each kind is called. A first start has no name: its reason says when it was queued. */
 const KIND_WORDS: Readonly<Partial<Record<StartKind, string>>> = { decisions: "a Decisions round", interrupted: "stopped at work and queued again", talk: "a talk session", round: "a feedback round", step: "the next step of its plan", planned: "planned, and goes on to its first step" };
@@ -37,7 +37,7 @@ function placesBehind(queue: Queue, now: number, due: readonly ShortRunTurn[]): 
   return new Map(placeable.map((entry) => {
     const place = runs.indexOf(runOf(entry)) + 1 + (kept.has(entry) ? 0 : due.length);
     const reason = placeReason({ entry, leader: leaders.get(runOf(entry)) ?? entry, now, isStackedOn: stacked.has(entry.ticket.key), isLastFinding: isSelfQueuedFinding(entry, queue) });
-    return [entry.ticket.key, { place, reason, ...(kept.has(entry) ? { keepsSlot: true as const } : {}) }];
+    return [entry.ticket.key, { place, reason, ...(kept.has(entry) && { keepsSlot: true as const }) }];
   }));
 }
 

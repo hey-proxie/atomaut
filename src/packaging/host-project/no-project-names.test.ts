@@ -2,8 +2,9 @@
  * The two pure controls of the `no-project-names` guard: the scans can see what they refuse. The guard reads the committed tree, so it is
  * `no-project-names.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { codeRepositoryLines, namingLines } from "./no-project-names.test.support.ts";
 
 test("#1607 POSITIVE CONTROL: a code line naming a11ign/a11ign is refused, and a comment line naming it is not", () => {

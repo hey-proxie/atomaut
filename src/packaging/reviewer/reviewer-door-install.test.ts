@@ -1,14 +1,16 @@
 /** `../host-units-project.ts` must be the first tool import: it makes a fixture project the tool's before `host-units.ts` resolves one. */
-import { after, test } from "node:test";
+import "../host-units-project.ts";
+
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import "../host-units-project.ts";
+
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
-import type { HostUnitDrift, TemporaryBinBody } from "./reviewer-door-install.types.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { HostUnitDrift, TemporaryBinBody } from "./reviewer-door-install.types.ts";
 
 /** The programs the whole drift report asks about answer that they cannot say: the door finding reads files alone. */
 const silentPrograms = standInForFile(({ file }) => (["codex", "git"].includes(file) ? { status: 1 } : undefined));

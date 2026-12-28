@@ -1,6 +1,6 @@
-import { CONTEXT_ACTION } from "./context-window.ts";
 import { prepareContext } from "./context-reset.ts";
 import type { HerdrRun, PrepareContextOptions } from "./context-reset.types.ts";
+import { CONTEXT_ACTION } from "./context-window.ts";
 
 /**
  * {@link prepareContext} as the tests of what a seat is sent before an order read it: `sent` is whether the seat was cleared.

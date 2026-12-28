@@ -1,9 +1,9 @@
 /**
  * Which release contains a commit: one ordered history of a repository's releases, and the bisection that places a commit when that history cannot.
  */
+import type { AncestryAnswers, AncestryOptions, AskedBeforeOptions, CommitRange, ContainingAnswer, ContainsOptions, FirstContainingOptions, FirstFoundOptions, FixingOptions, FixingResult, FixRow, FixRowRequest, HistoryMemo, HistoryOptions, HistoryRead, IndexBounds, IndexProbe, InHistoryOptions, PlacementOptions, PlaceOf, PlacerOptions, RangeOf, RangeReaderOptions, RangeReadOptions } from "./ancestry-history.types.ts";
 import type { Release } from "./index.types.ts";
-import { startable, attempt } from "./read-budget.ts";
-import type { AncestryAnswers, AncestryOptions, AskedBeforeOptions, CommitRange, ContainingAnswer, ContainsOptions, FirstContainingOptions, FirstFoundOptions, FixingOptions, FixingResult, FixRow, FixRowRequest, HistoryMemo, HistoryOptions, HistoryRead, IndexBounds, IndexProbe, InHistoryOptions, PlacementOptions, PlacerOptions, PlaceOf, RangeOf, RangeReaderOptions, RangeReadOptions } from "./ancestry-history.types.ts";
+import { attempt,startable } from "./read-budget.ts";
 
 /**
  * ANCESTRY, ASKED ONCE PER RELEASE AND NOT ONCE PER CHANGE (measured 2026-10-03: a call per merged pull request took 3m49s for one repository with 623 changes,

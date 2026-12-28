@@ -1,11 +1,12 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { readWait, readWaits } from "./wait-read.ts";
-import { waitKey } from "./wait-types.ts";
-import type { WaitSeams, World, ReadFailure, PullSeamAnswer } from "./wait-read.types.ts";
 import type { Reading, Wait } from "./index.types.ts";
-import assert from "node:assert/strict";
+import { readWait, readWaits } from "./wait-read.ts";
+import type { PullSeamAnswer,ReadFailure, WaitSeams, World } from "./wait-read.types.ts";
+import { waitKey } from "./wait-types.ts";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1872";
 const HEAD = "a".repeat(40);
@@ -53,7 +54,7 @@ function seamsOf(world: World) {
   const seams: WaitSeams = {
     fleetJobStatus: async (id) => { calls.push(`fleet ${id}`); return typeof world.job === "string" ? world.job : JSON.stringify(answer(world.job)); },
     codeHost: {
-      ...(world.run === "absent" ? {} : { readCiRun: async (repository: string, runId: number) => { calls.push(`ci ${repository}#${runId}`); return answer(ciRun); } }),
+      ...(world.run !== "absent" && { readCiRun: async (repository: string, runId: number) => { calls.push(`ci ${repository}#${runId}`); return answer(ciRun); } }),
       readPullState: async (url) => { calls.push(`pull ${url}`); return answer(world.pull === undefined ? null : world.pull); },
       readReviewState: async (url) => { calls.push(`review ${url}`); return answer(world.reviews === undefined ? null : world.reviews); },
     },

@@ -1,9 +1,10 @@
 /** module: HEY-493 -- the rule that parks a person's After-merge check */
 import assert from "node:assert/strict";
+
 import { testEach } from "../../lib/test-each.ts";
+import type { CheckRecord, ChecksFile } from "./check-record.types.ts";
 import { EVIDENCE_CHARS } from "./checks.ts";
 import { isParked, parkCheck } from "./park.ts";
-import type { CheckRecord, ChecksFile } from "./check-record.types.ts";
 import type { ParkRequest } from "./park.types.ts";
 
 const NOW = Date.parse("2026-12-27T23:30:00Z");

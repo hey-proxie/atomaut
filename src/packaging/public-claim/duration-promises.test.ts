@@ -4,11 +4,12 @@
  * The claim never says "no false positives": that phrase is about the web, and what was measured is a corpus.
  * Only the latest gate entry is checked, the one reported() picks as current: older entries are archival and predate this rule.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { REPO, CLAIM_FILES, SKIP_FIXTURE, readProjectFile, citedMeasurementRecords } from "./claim-fixture.ts";
+import { test } from "node:test";
+
+import { citedMeasurementRecords,CLAIM_FILES, readProjectFile, REPO, SKIP_FIXTURE } from "./claim-fixture.ts";
 import type { ClaimParagraph } from "./index.types.ts";
 
 /**

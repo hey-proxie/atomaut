@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { MAX_READS_AGAIN, READ_AGAIN_MAX_MS, READ_AGAIN_MIN_MS, readAgain } from "./read-again.ts";
 
 const NOW = 1_000_000_000_000;
 const DAY = 24 * 60 * 60_000;
-const check = (over: Partial<CheckRecord> = {}): CheckRecord => ({ id: "HEY-33#1", key: "HEY-33", url: null, line: "x", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...over });
+const check = (over: Partial<CheckRecord> = {}): CheckRecord => ({ id: "HEY-33#1", key: "HEY-33", url: null, line: "x", owner: null, runner: "agent", listedAt: 1000, state: "open", ...over });
 const fileOf = (one: CheckRecord): ChecksFile => ({ checks: { [one.id]: one } });
 const verdict = (id: string, readAgainAt: number) => ({ id, readAgainAt, evidence: "the log covers 3 of 7 days" });
 

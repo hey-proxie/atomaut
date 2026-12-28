@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
+
 import type { FinalRefusal } from "../../src/plugins/manifest.ts";
 import type { KeySource } from "./index.types.ts";
 import type { FileRead, KeychainKey, SecurityRun } from "./key.types.ts";

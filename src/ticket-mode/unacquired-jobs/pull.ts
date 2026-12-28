@@ -1,13 +1,13 @@
 /**
  * module: a pull request's feedback with the jobs no runner took taken out of it (HEY-394), before anything else sees it: no round, no red on a card, no whole-run rerun. What is taken out and leaves no other red is pending, never green.
  */
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import { forget, lookAtRun, recordsOf } from "./look.ts";
-import { recordKey } from "./store.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { LookContext } from "./look.types.ts";
 import type { IsHiddenCheck, RunNamed, SeenRun } from "./pull.types.ts";
+import { recordKey } from "./store.ts";
 import type { UnacquiredRecord } from "./store.types.ts";
 
 const JOB_ADDRESS = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)\/job\/\d+/;
@@ -93,9 +93,9 @@ function masked(read: PullFeedback, hidden: ReadonlyMap<string, ReadonlySet<stri
   const failures = shown(read.failures);
   const failing = stillFailing(read, failures, isHidden);
   return {
-    ...read, failures, failing, ...(failing.length === 0 ? { failedAt: null } : {}),
-    ...(read.cancelled === undefined ? {} : { cancelled: shown(read.cancelled) }),
-    ...(read.cancelledRequired === undefined ? {} : { cancelledRequired: shown(read.cancelledRequired) }),
+    ...read, failures, failing, ...((failing.length === 0) && { failedAt: null }),
+    ...(read.cancelled !== undefined && { cancelled: shown(read.cancelled) }),
+    ...(read.cancelledRequired !== undefined && { cancelledRequired: shown(read.cancelledRequired) }),
     ...pendingOf(read, isHidden),
   };
 }

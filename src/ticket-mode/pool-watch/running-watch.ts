@@ -1,35 +1,36 @@
 /** Each running run's watch on one pass: its status from herdr's listing, its repositories and holds, its dialogs, and how it ends. */
 // @ts-check
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { worktreesIn } from "../pool/pool-paths.ts";
 import { missedAgain, missedByLook, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { isSameRun as sameRun } from "../pool/pool-state.ts";
-import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "../pool-settle/pool-settle.ts";
-import { worktreesIn } from "../pool/pool-paths.ts";
-import { observe, recordRepos } from "../queue/queue-transitions.ts";
-import { logUnreadBlock } from "../pool-resume/pool-blocked-read.ts";
-import { reportLostDecline, retellDeclined, isUntoldDecline } from "../pool-resume/pool-decline.ts";
-import { trustDefectLine } from "../run-environment/trust-defect.ts";
-import { join } from "node:path";
-import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import { readFileSync } from "node:fs";
-import { parseOutcome, isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume/pool-resume.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { readoptCrashed } from "../pool-start/pool-readopt.ts";
 import { recordOpenedPulls, watchWaitedPulls } from "../pool/waiting/pool-wait-pulls.ts";
+import { logUnreadBlock } from "../pool-resume/pool-blocked-read.ts";
+import { isUntoldDecline,reportLostDecline, retellDeclined } from "../pool-resume/pool-decline.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";
+import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume/pool-resume.ts";
+import { isOutcomeWritten,parseOutcome } from "../pool-settle/pool-outcome.ts";
+import { end, isRoundBeingChecked,recordWrittenStep, resettleRefusedPlans, settle } from "../pool-settle/pool-settle.ts";
+import { readoptCrashed } from "../pool-start/pool-readopt.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { observe, recordRepos } from "../queue/queue-transitions.ts";
+import { trustDefectLine } from "../run-environment/trust-defect.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { readListings } from "./herdr-listing.ts";
-import { watchParked, rereadUnreadable } from "./parked-runs.ts";
+import { rereadUnreadable,watchParked } from "./parked-runs.ts";
 import { watchPublish } from "./publish-run.ts";
-import { watchWriters } from "./writer-runs.ts";
-import { pauseRunForHold } from "./run-hold.ts";
 import { answerRunDialogs } from "./run-dialogs.ts";
+import { pauseRunForHold } from "./run-hold.ts";
 import { watchStall } from "./run-stall.ts";
-import { isPromptBehindWorking } from "./working-screens.ts";
-import { isStoppedWorking, isStillRunning } from "./run-state.ts";
+import { isStillRunning,isStoppedWorking } from "./run-state.ts";
 import type { Listed, RunWatch } from "./run-state.types.ts";
-import type { RunPass, RunFinish, RunSettle, ObserveWorkReads } from "./running-watch.types.ts";
+import type { ObserveWorkReads,RunFinish, RunPass, RunSettle } from "./running-watch.types.ts";
+import { isPromptBehindWorking } from "./working-screens.ts";
+import { watchWriters } from "./writer-runs.ts";
 
 /**
  * Read each live and parked run's status once: record any live run that has ended, and resume any parked one a person has answered.

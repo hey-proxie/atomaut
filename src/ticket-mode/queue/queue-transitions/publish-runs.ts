@@ -2,13 +2,13 @@
  * The transitions of the publish run: the runs ticked for Publish are queued together, the run's phases and the messages it posted are recorded, and a
  * failure leaves the runs as they were.
  */
-import { openPulls } from "../../board-view/view-types-and-filters.ts";
-import { isPublishing, isPublishable } from "../../board-view/pull-status-and-notes.ts";
 import { DEFAULT_PUBLISH_WHEN, type PublishWhen } from "../../board-view/publish-when.ts";
+import { isPublishable,isPublishing } from "../../board-view/pull-status-and-notes.ts";
+import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import { type Entry, find, type PublishRun, type Queue } from "../queue-entries-and-outcomes.ts";
 import { logEvent } from "../run-log.ts";
-import { find, type Entry, type PublishRun, type Queue } from "../queue-entries-and-outcomes.ts";
-import { lastTerminalOf } from "./run-endings.ts";
 import type { PublishChange, PublishGiven } from "./publish-runs.types.ts";
+import { lastTerminalOf } from "./run-endings.ts";
 
 /** Why a run cannot be published, by the machine's `when`. */
 const NOT_PUBLISHABLE: Readonly<Record<PublishWhen, string>> = {

@@ -6,16 +6,17 @@
  * A CHECK THAT IS NOT DECIDED HAS NO ROW OF ITS NAME. The board's doctor window reads a missing row as unreadable, never as a pass (`doctor-loop.ts`'s "live-run hour"), so the undecided state is a warning on the record row.
  */
 import { readFileSync } from "node:fs";
+
 import { messageOf } from "../../lib/attempt.ts";
 import { clock } from "../../lib/text/reading-words.ts";
 import { waitedWords } from "../../ticket-mode/board-view/long-waits.ts";
 import { SPAN_CHECKS } from "../../ticket-mode/span-record/checks.ts";
+import type { SpanCheck } from "../../ticket-mode/span-record/checks.types.ts";
 import { parseSpanRecord, spanRecordPath } from "../../ticket-mode/span-record/file.ts";
 import { verdict, WINDOW_DAYS } from "../../ticket-mode/span-record/record.ts";
-import type { Check } from "./rows/check-row.types.ts";
-import type { FileTextReader, FailVerdict, PassVerdict, SpanFileRead, SpansRead, UndecidedVerdict } from "./doctor-spans.types.ts";
 import { hostSettings } from "../instance-queue.ts";
-import type { SpanCheck } from "../../ticket-mode/span-record/checks.types.ts";
+import type { FailVerdict, FileTextReader, PassVerdict, SpanFileRead, SpansRead, UndecidedVerdict } from "./doctor-spans.types.ts";
+import type { Check } from "./rows/check-row.types.ts";
 
 const FIX_FAIL = "file a ticket naming the ticket, the day and what held it";
 const FIX_UNREADABLE = "move the file aside and restart the board: it begins a new record";
@@ -73,8 +74,8 @@ function passRow(check: SpanCheck, result: PassVerdict): Check {
 
 /** The length `ms` of a span as a row says it: under an hour to the second (`10 min 30 s`, as a 10 minute limit is breached by seconds), else as {@link lengthWords}. PURE. */
 function spanLengthWords(ms: number): string {
-  const seconds = Math.round(ms / 1_000);
-  if (seconds >= 3_600 || seconds % 60 === 0) return lengthWords(ms);
+  const seconds = Math.round(ms / 1000);
+  if (seconds >= 3600 || seconds % 60 === 0) return lengthWords(ms);
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 

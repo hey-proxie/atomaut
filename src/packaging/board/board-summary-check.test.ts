@@ -3,10 +3,11 @@
  * The late-edition path passes "HH:MM" as the now argument and reads only `.stated`, so that spelling must keep working.
  * Nothing here reads GitHub or spawns `gh`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { statedWritingTime } from "../../board/board-summary-check.ts";
+import { test } from "node:test";
+
 import { requireSummaryIsFresh } from "../../board/board-document.ts";
+import { statedWritingTime } from "../../board/board-summary-check.ts";
 import type { Restore } from "../board-snapshot/drift-report.types.ts";
 import type { Captured, CapturedBody } from "./board-summary-check.types.ts";
 

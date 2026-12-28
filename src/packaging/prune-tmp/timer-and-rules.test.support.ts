@@ -1,7 +1,8 @@
 /** Test support: what the two `timer-and-rules` test files share. */
+import { SHIPPED } from "./janitor-fixture.ts";
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SHIPPED } from "./janitor-fixture.ts";
 
 export const shipped = (name: string): string => readFileSync(join(SHIPPED, name), "utf8");
 

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { ExecResult } from "../../../plugins/manifest.types.ts";
 import { SERVE_CALL_MS, SERVE_CHECK_CHILD_MS, serveCheckAnswerOf } from "./serve-check-child.ts";
 

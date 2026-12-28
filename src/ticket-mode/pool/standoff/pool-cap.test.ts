@@ -1,24 +1,25 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
-import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../../round-limits/cap-files.ts";
-import { NO_AMENDED_PLAN } from "../../round-limits/cap-brief.ts";
-import { PLAN_DIR } from "../../worker-files/worker-files.ts";
-import { herdrName } from "../pool-herdr.ts";
-import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
-import { WAIT_LIMIT_MS } from "./pool-cap.ts";
+import { replacedLine } from "../../outside-calls/fallback-once.ts";
 import { MAX_CAP_PLANS } from "../../queue/queue-cap.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../../queue-store/queue.ts";
 import { feedbackRound, finish, MAX_FEEDBACK_ROUNDS } from "../../queue/queue-transitions.ts";
 import { logOf } from "../../queue/run-log.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { NO_AMENDED_PLAN } from "../../round-limits/cap-brief.ts";
+import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../../round-limits/cap-files.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { replacedLine } from "../../outside-calls/fallback-once.ts";
+import { PLAN_DIR } from "../../worker-files/worker-files.ts";
+import { herdrName } from "../pool-herdr.ts";
+import { WAIT_LIMIT_MS } from "./pool-cap.ts";
 import type { CappedRunOptions } from "./pool-cap.types.ts";
+import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 
 const WAITED = "NBF-2";
 
@@ -216,7 +217,7 @@ async function waitingOn(ticket: string) {
 async function cappedRun(over: CappedRunOptions = {}) {
   const seeded = trackerWith("Make the pages draw their last data at once.");
   seeded.seed(fakeTicket(WAITED));
-  const tracker = { ...seeded, ...(over.attaches === false ? { attachPlan: undefined } : {}), ...(over.reads === false ? { pullStates: undefined, stateTypes: undefined } : {}) };
+  const tracker = { ...seeded, ...((over.attaches === false) && { attachPlan: undefined }), ...((over.reads === false) && { pullStates: undefined, stateTypes: undefined }) };
   const run = await standoffRun({ tickets: over.planner === false ? {} : PLANNER, tracker, rounds: MAX_FEEDBACK_ROUNDS });
   run.pull.feedback = { feedbackAt: clock.ms + MINUTE, authors: ["a-human"] };
   const directory = ticketDirectory(run.fixture.settings, "NBF-1");

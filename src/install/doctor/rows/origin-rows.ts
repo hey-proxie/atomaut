@@ -4,11 +4,11 @@
  */
 import type { CurrentName } from "../../../plugins/contracts/code-host.types.ts";
 import { repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { warned, rateLimitedRow } from "./check-row.ts";
+import { rateLimitedRow,warned } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { CloneOrigin } from "./origin-rows.types.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
  * One warning for each clone whose origin names a repository the code host now calls something else. A name that could not be read gives no row, but for a rate limit, which its row says (HEY-75). There is no automatic repair: whether this board works the repository is a person's to say.

@@ -1,31 +1,31 @@
 /** The rounds a feedback watch queues for a finished run: which lines a round answers, its conflict and cap options, and the runs it resumes unwatched. */
 // @ts-check
 
-import { log, update } from "../pool/pool-state.ts";
-import { close } from "../pool-settle/pool-settle.ts";
-import { checkRound, conflictRound, feedbackRound, recordStackBase, hasRoundsLeft } from "../queue/queue-transitions.ts";
-import { standingFindings } from "../pool/standoff/pool-feedback-round-end.ts";
-import { rerunCancelledGate } from "../pool-checks/pool-cancelled-gate.ts";
-import { conflictLines } from "../pool-settle/pool-outcome.ts";
-import { isWatched, doesMergeBase } from "../board-view/pull-status-and-notes.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { afterConflictCleared, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
-import { recordBlockAsked } from "../queue/queue-pull-heads.ts";
-import { markBlocks } from "../queue/run-log.ts";
+import { doesMergeBase,isWatched } from "../board-view/pull-status-and-notes.ts";
 import { blocksToAnswer } from "../board-view/stale-block.ts";
 import type { StaleBlock } from "../board-view/stale-block.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, update } from "../pool/pool-state.ts";
+import { standingFindings } from "../pool/standoff/pool-feedback-round-end.ts";
+import { didStartStandoffRound } from "../pool/standoff/pool-standoff.ts";
+import { rerunCancelledGate } from "../pool-checks/pool-cancelled-gate.ts";
 import type { CheckAnswer } from "../pool-checks/pool-checks.types.ts";
-import { finishedNow } from "./run-state.ts";
-import { keepPassRecord, recordQueueAnswer, recordWithoutRound } from "./feedback-records.ts";
+import { conflictLines } from "../pool-settle/pool-outcome.ts";
+import { close } from "../pool-settle/pool-settle.ts";
+import type { RoundOptions } from "../queue/queue-cap.types.ts";
 import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
-import { didStartStandoffRound } from "../pool/standoff/pool-standoff.ts";
-import type { RoundOptions } from "../queue/queue-cap.types.ts";
-import type { ReadRunPass, RoundToQueue, RoundMark, OnlyBlocksInput, ResumeAnswers, ResumeRound, ConflictAwareInput, StackConflictOptions } from "./feedback-rounds.types.ts";
-import type { UrlRead } from "./index.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { recordBlockAsked } from "../queue/queue-pull-heads.ts";
+import { checkRound, conflictRound, feedbackRound, hasRoundsLeft,recordStackBase } from "../queue/queue-transitions.ts";
+import { markBlocks } from "../queue/run-log.ts";
 import { recordAsks } from "../review-blocks/ask-worker.ts";
+import { afterConflictCleared, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
+import { keepPassRecord, recordQueueAnswer, recordWithoutRound } from "./feedback-records.ts";
+import type { ConflictAwareInput, OnlyBlocksInput, ReadRunPass, ResumeAnswers, ResumeRound, RoundMark, RoundToQueue, StackConflictOptions } from "./feedback-rounds.types.ts";
+import type { UrlRead } from "./index.types.ts";
+import { finishedNow } from "./run-state.ts";
 
 
 /**
@@ -264,7 +264,7 @@ function isStillFinishedAfterClose(context: PoolContext, entry: Entry, round: Re
 function didQueueClosedRound(context: PoolContext, entry: Entry, round: ResumeRound): boolean {
   const { now } = context;
   recordQueueAnswer(context, entry, round.removals.heads);
-  update(context, (queue) => checkRound(queue, entry.ticket.key, { feedback: round.feedback, now: now(), heads: round.checks.heads, options: { ...checksRoundOptions(round.checks, round.lines), ...(round.conflictOnly === undefined ? {} : { conflictOnly: round.conflictOnly }) } }));
+  update(context, (queue) => checkRound(queue, entry.ticket.key, { feedback: round.feedback, now: now(), heads: round.checks.heads, options: { ...checksRoundOptions(round.checks, round.lines), ...(round.conflictOnly !== undefined && { conflictOnly: round.conflictOnly }) } }));
   return true;
 }
 

@@ -1,6 +1,7 @@
 /** The reading of the log as run, on a real merge, is in `merge-paths.e2e.test.ts`; this file starts no program. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { parseMergePaths } from "../trace.ts";
 import { ROW_REPO } from "./aggregate-fixture.ts";
 

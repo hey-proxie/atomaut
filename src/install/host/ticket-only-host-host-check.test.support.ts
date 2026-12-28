@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
+
 import type { Run } from "./ticket-only-host-host-check.test.support.types.ts";
 
 export const WHY = "this is a ticket-only host";

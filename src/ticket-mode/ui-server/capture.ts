@@ -1,4 +1,4 @@
-import type { Size, CaptureHostOptions, HostPorts } from "./capture.types.ts";
+import type { CaptureHostOptions, HostPorts,Size } from "./capture.types.ts";
 // @ts-check
 /**
  * Nothing is started or written here: `capture-command.ts` does that, and calls these to decide what it does.
@@ -10,7 +10,7 @@ export const DEFAULT_SIZE = "1280x800";
 export class CaptureRefusal extends Error {}
 
 /** The largest side a capture may ask for, in pixels: the browser's own viewport limit, far above any screen. */
-const MAX_SIDE = 16384;
+const MAX_SIDE = 16_384;
 
 /**
  * Whether `side` is a whole number of pixels a capture can be made at.

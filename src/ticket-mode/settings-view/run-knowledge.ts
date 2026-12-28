@@ -47,4 +47,4 @@ async function settingsByRoot(runs: readonly HeldRun[], settingsOf: RunKnowledge
 const namedOf = ({ run, toolRoot, toolVersion }: HeldRun): NamedRun => ({ run, version: toolVersion ?? versionNameOf(toolRoot) ?? "unknown version" });
 
 const listed = (without: readonly NamedRun[], notRead: readonly NamedRun[]): RunKnowledge =>
-  ({ ...(without.length === 0 ? {} : { runsWithoutIt: without }), ...(notRead.length === 0 ? {} : { runsNotRead: notRead }) });
+  ({ ...(without.length > 0 && { runsWithoutIt: without }), ...(notRead.length > 0 && { runsNotRead: notRead }) });

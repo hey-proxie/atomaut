@@ -1,6 +1,7 @@
 import type { Ref, RefObject } from "react";
-import type { ShellValue } from "../shell/ShellProvider.types.ts";
+
 import type { RunsAction } from "../new-ticket/use-writer-runs.types.ts";
+import type { ShellValue } from "../shell/ShellProvider.types.ts";
 import type { FiledTicket, Notification, NotificationFilter, Queueing } from "./notifications-model.types.ts";
 
 /** Opens or closes the panel. */

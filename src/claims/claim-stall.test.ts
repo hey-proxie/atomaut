@@ -2,13 +2,14 @@
  * `claimStallsWithFacts` runs the stall tick over the open rows, and `withClosedClaims` adds a closed row's release beside them.
  * Both say on stderr, which the test captures to count the once-line.
  */
-import { after, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
+import { after, test } from "node:test";
+
 import type { RefFact } from "../holds/wait-condition.types.ts";
-import assert from "node:assert/strict";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 
 /**
  * The gate's modules bind the state directory when they are first imported, so they are imported below, after it is set.

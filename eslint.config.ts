@@ -5,11 +5,13 @@
  * `eslint-suppressions.json`, ESLint's bulk suppressions for the rules that are on. This run reads no types. The rules that need them are in `eslint.types.config.ts`, which `npm run lint:types` runs.
  * This is a .ts file because a new .js file is script source to the mjs ratchet, and the repository's new code is TypeScript. ESLint loads it through `jiti`, pinned beside it.
  */
-import tseslint from "typescript-eslint";
-import cleanCode from "@hey-proxie/clean-code-lint";
-import astro from "eslint-plugin-astro";
 import { readFileSync } from "node:fs";
+
+import cleanCode from "@hey-proxie/clean-code-lint";
 import type { Linter } from "eslint";
+import astro from "eslint-plugin-astro";
+import tseslint from "typescript-eslint";
+
 import type { BlockingBaseline } from "./src/packaging/blocking-calls/blocking-calls-growth-fixture.types.ts";
 import type { BaselineFile } from "./src/packaging/ratchets/test-spawns-ratchet.types.ts";
 
@@ -19,7 +21,7 @@ const CLEAN_CODE: Linter.Config[] = [
 ];
 
 /** The rules that are not on yet, fewest reports first. `src/packaging/ratchets/lint-rules-to-adopt.e2e.test.ts` holds the list to its base, and `scripts/lint-cache.ts` keys the cache on it. */
-const rulesToAdopt = JSON.parse(readFileSync(new URL("./lint-rules-to-adopt.json", import.meta.url), "utf8")) as string[];
+const rulesToAdopt = JSON.parse(readFileSync(new URL("lint-rules-to-adopt.json", import.meta.url), "utf8")) as string[];
 const NOT_YET_ADOPTED: Linter.Config = { rules: Object.fromEntries(rulesToAdopt.map((rule) => [rule, "off"])) };
 
 /**
@@ -34,7 +36,7 @@ const withAstro = (entry: Linter.Config): Linter.Config =>
  * The files that still make one are `blocking-calls.baseline.json`'s `files`, which only shrinks, and its `commands`, the CLI entry points a person runs, by name; both are read here, so
  * the list has one home. src/packaging/blocking-calls/blocking-calls-ratchet.e2e.test.ts holds the list to the tree and to its base. `scripts/lint-cache.ts` keys the cache on the JSON too.
  */
-const blockingCalls = JSON.parse(readFileSync(new URL("./blocking-calls.baseline.json", import.meta.url), "utf8")) as BlockingBaseline;
+const blockingCalls = JSON.parse(readFileSync(new URL("blocking-calls.baseline.json", import.meta.url), "utf8")) as BlockingBaseline;
 /** A spawn reached by a computed name (`cp["execSync"]`) or through an alias (`const s = cp.spawnSync`) is not seen here; the run-time ledger (`blocking-ledger.ts`) still times it. */
 const SYNC_SPAWN = "/^(?:spawnSync|execFileSync|execSync)$/";
 const SYNC_HERDR = "/^(?:herdrRun|readAgents|readAgentSessions|openPane|closedNote)$/";
@@ -63,7 +65,7 @@ const blockingCallBan = {
  * The test files that still do it themselves are `test-spawns.baseline.json`'s `files`, which only shrinks; src/packaging/ratchets/test-spawns-ratchet.e2e.test.ts holds it to the tree and to its base.
  * This block and `blockingCallBan` set the same rule, and a later block REPLACES the options of an earlier one, so their files must stay apart: that one ignores every `.test.ts`.
  */
-const testSpawns = JSON.parse(readFileSync(new URL("./test-spawns.baseline.json", import.meta.url), "utf8")) as BaselineFile;
+const testSpawns = JSON.parse(readFileSync(new URL("test-spawns.baseline.json", import.meta.url), "utf8")) as BaselineFile;
 const CHILD_PROCESS = "/^(?:node:)?child_process$/";
 const STARTERS = "/^(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)$/";
 /** A call of a `git` wrapper, unless it is inside the function handed to `copiedRepository`, which is where a test makes the repository its cases copy. */
@@ -133,6 +135,25 @@ const REFUSED_COMMENTS: Linter.Config = {
  */
 const LONGEST_FILE: Linter.Config = { files: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,astro}"], rules: { "max-lines": ["error", { max: 500 }] } };
 
+/**
+ * Modules that do their work when they are loaded. ES modules load in the order they are imported, so a file that imports one of these imports it before the rest, or the others read the
+ * environment too early. `walk-scope.ts` starts to watch what a guard reads. The others are for tests: each names a made-up project in `ATOMAUT_HOST`, or a removal log of its own.
+ */
+const WORKS_WHEN_LOADED = [
+  "walk-scope", "host-units-project", "scratch-project", "drain-roster-fixture", "row-claim-file-overlap-fixture", "declared-project.test.support", "wake-keyed-stale-dependencies.test.support",
+  "janitor-fixture", "prune-worktrees-fixture", "prune-worktrees-e2e-fixture", "reviewer-instance-fixture",
+];
+
+/** The rule's own groups, after one for the modules above. */
+const LOADED_FIRST: Linter.Config = {
+  files: ["**/*.{ts,tsx,astro}"],
+  rules: {
+    "simple-import-sort/imports": ["error", {
+      groups: [[String.raw`/(?:${WORKS_WHEN_LOADED.map((name) => name.replaceAll(".", String.raw`\.`)).join("|")})\.ts$`], [String.raw`^\u0000`], ["^node:"], [String.raw`^@?\w`], ["^"], [String.raw`^\.`]],
+    }],
+  },
+};
+
 /** No comment turns a rule off: a rule that is wrong for some files is set in this file, where a reviewer sees it. */
 const NO_IGNORE_COMMENTS: Linter.Config = { linterOptions: { noInlineConfig: true } };
 
@@ -145,6 +166,7 @@ export default [
   STORED_FILE_NAME,
   REFUSED_COMMENTS,
   LONGEST_FILE,
+  LOADED_FIRST,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,
   blockingCallBan,

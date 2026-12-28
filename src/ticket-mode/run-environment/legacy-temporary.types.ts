@@ -1,6 +1,7 @@
 import type { Dir } from "node:fs";
-import type { Budget } from "./bounded-removal.ts";
+
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Budget } from "./bounded-removal.ts";
 import type { EmptierState } from "./set-aside-emptier.types.ts";
 /** Where the sweep looks and as whom: the directory (`/tmp`), the user whose entries it takes (the process's own when absent), and the `/proc` it asks which entries are open (the machine's when absent). */
 export type LegacyTemporary = Readonly<{ root: string; uid?: number; procRoot?: string }>;

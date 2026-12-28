@@ -1,16 +1,16 @@
 // @ts-check
 import { isCompletedWithPartialOpen } from "../board-view/pull-settled.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { heldDecisionsOf } from "./held-decisions.ts";
 import { isCapPlanner } from "./queue-cap.ts";
+import type { DecisionsAddedAt, HeldAddedDecisions } from "./queue-decisions.types.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
-import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue,replace, reviewRound } from "./queue-entries-and-outcomes.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import { isQueuedRound } from "./queue-round-pulls.ts";
 import { logEvent, logOf, shortReason } from "./run-log.ts";
-import type { DecisionsAddedAt, HeldAddedDecisions } from "./queue-decisions.types.ts";
 
 /**
  * Whether two lists hold the same lines. PURE.
@@ -60,7 +60,7 @@ export function decisionsRound(queue: Queue, key: string, { added, now }: Decisi
   if (entry.phase !== "finished") return queue;
   const why = roundRefusal(entry, key);
   if (why !== null) return holdDecision(queue, key, { added, why, now });
-  const round: Entry = { ...reviewRound(entry, openPulls(entry), now), decisions: true, ...(entry.rounds === undefined ? {} : { rounds: entry.rounds }) };
+  const round: Entry = { ...reviewRound(entry, openPulls(entry), now), decisions: true, ...(entry.rounds !== undefined && { rounds: entry.rounds }) };
   const queued = { ...queue, entries: withDecisionsRound(queue.entries, round) };
   return logEvent(queued, key, { at: now, body: { kind: "round", cause: "decisions", reason: shortReason(added[0] ?? "") } });
 }
@@ -76,7 +76,7 @@ export function decisionsRound(queue: Queue, key: string, { added, now }: Decisi
  */
 export function holdSessionDecision(queue: Queue, key: string, { added, now }: Readonly<DecisionsAddedAt>): Queue {
   const reason = sessionHoldReason(find(queue, key));
-  return holdDecision(queue, key, { added, why: reason ?? "its run was at work", now, ...(reason === null ? { atWork: true as const } : {}) });
+  return holdDecision(queue, key, { added, why: reason ?? "its run was at work", now, ...((reason === null) && { atWork: true as const }) });
 }
 
 /** Why a session that is told of no change holds one, or null when the run `entry` is a worker's at work. PURE. */
@@ -100,7 +100,7 @@ function holdDecision(queue: Queue, key: string, { added, why, atWork, now }: He
   const marked = isSameLines(find(queue, key)?.decisionsPending?.added, added) ? queue : replace(queue, key, (entry) => ({ ...entry, decisionsPending: { at: entry.decisionsPending?.at ?? now, added } }));
   const reason = shortReason(added[0] ?? "");
   const { open } = heldDecisionsOf(logOf(marked, key));
-  return open !== null && open.reason === reason ? marked : logEvent(marked, key, { at: now, body: { kind: "decision-held", step: "held", reason, why, ...(atWork === undefined ? {} : { atWork }) } });
+  return open !== null && open.reason === reason ? marked : logEvent(marked, key, { at: now, body: { kind: "decision-held", step: "held", reason, why, ...(atWork !== undefined && { atWork }) } });
 }
 
 /**

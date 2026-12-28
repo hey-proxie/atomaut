@@ -20,21 +20,22 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentStartArguments, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
+
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
-import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
-import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
+import { agentStartArguments, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
-import { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { isPaneShellNotReady } from "../pool-start/pool-start.ts";
+import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
+import type { ParsedHost } from "./index.types.ts";
+import type { AgentListAnswer, AgentListRow, HerdrCall, LiaisonMcpConfig, LiaisonTier, OpenedPane, ShippedRoster, ShippedSeat, TicketsWithAssistant, TicketsWithTier } from "./seat.types.ts";
+import { readHost, wantedSeat } from "./seat-host.ts";
 import { seatFirstPrompt, seatStartFlags } from "./seat-launch.ts";
 import { continueFlags, keepStyleNote } from "./seat-memory.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { ParsedHost } from "./index.types.ts";
-import { readHost, wantedSeat } from "./seat-host.ts";
-import type { AgentListAnswer, AgentListRow, HerdrCall, LiaisonMcpConfig, LiaisonTier, OpenedPane, ShippedRoster, ShippedSeat, TicketsWithAssistant, TicketsWithTier } from "./seat.types.ts";
-import { isPaneShellNotReady } from "../pool-start/pool-start.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
+import { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 export { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 
 /** The seat's name: its workspace's label and its agent's name, and the recipient `messaging/converse.ts` addresses (`RECIPIENT`; a test pins the two together). */
@@ -45,7 +46,7 @@ export const LIAISON_EVERY_MS = 60_000;
 
 
 /** The roster the tool ships for a ticket-only host, and the brief it names, beside this file. */
-export const LIAISON_ROSTER = fileURLToPath(new URL("./sessions.json", import.meta.url));
+export const LIAISON_ROSTER = fileURLToPath(new URL("sessions.json", import.meta.url));
 
 /** The seat's folder under the state directory: not a ticket's worktree, so no ticket hook applies there. */
 export const LIAISON_FOLDER = "liaison";
@@ -227,7 +228,7 @@ class SeatKeeper {
     const launch = this.#launch();
     if (typeof launch === "string") return this.#say(`liaison: not started: ${launch}`);
     if (!(await this.#closeAll(stale, "it has no agent"))) return;
-    const opened = await openPaneAsync(this.#call, LIAISON_SEAT, { env: liaisonPaneEnvironment(this.#hostFile), cwd: this.#folder, session: this.#session, tmpBase: this.#ctx.runTmpBase, ...(this.#ctx.memory === undefined ? {} : { memory: this.#ctx.memory }) });
+    const opened = await openPaneAsync(this.#call, LIAISON_SEAT, { env: liaisonPaneEnvironment(this.#hostFile), cwd: this.#folder, session: this.#session, tmpBase: this.#ctx.runTmpBase, ...(this.#ctx.memory !== undefined && { memory: this.#ctx.memory }) });
     if ("refusal" in opened) return this.#say(`liaison: not started: ${opened.refusal}`);
     await this.#launchIn(opened, launch, stale);
   }
@@ -396,7 +397,7 @@ const isTierWord = (value: unknown): value is string => typeof value === "string
 export function liaisonTierOf(host: ParsedHost | null): LiaisonTier {
   const tickets = host?.tickets as TicketsWithTier | undefined;
   const tier = tickets?.liaison ?? {};
-  return { ...(isTierWord(tier.model) ? { model: tier.model } : {}), ...(isTierWord(tier.effort) ? { effort: tier.effort } : {}) };
+  return { ...(isTierWord(tier.model) && { model: tier.model }), ...(isTierWord(tier.effort) && { effort: tier.effort }) };
 }
 
 /** The brief beside the roster that widens the seat into the person's assistant, read when `tickets.liaison.assistant` is on. */
@@ -457,7 +458,7 @@ function shippedSeat(): ShippedSeat {
  */
 export function liaisonPaneEnvironment(hostFile: string, environment: Readonly<Record<string, string | undefined>> = process.env): Record<string, string> {
   const account = environment.GH_CONFIG_DIR;
-  return { ATOMAUT_HOST: hostFile, ...(account === undefined || account === "" ? {} : { GH_CONFIG_DIR: account }) };
+  return { ATOMAUT_HOST: hostFile, ...(!(account === undefined || account === "") && { GH_CONFIG_DIR: account }) };
 }
 
 /**

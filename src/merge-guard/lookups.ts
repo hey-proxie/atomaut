@@ -1,14 +1,15 @@
 // @ts-check
 import { execFileSync } from "node:child_process";
-import { REPO } from "../project/project-identity.ts";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
-import { delegates, rows } from "../plugins/rows.ts";
 import { factOf } from "../lib/unreadable.ts";
 import type { Unreadable } from "../lib/unreadable.types.ts";
-import { approvalFactsOf, type ApprovalFacts } from "../ticket-port/approval-reads.ts";
-import type { ClosingIssue, LookupRead, RecentClosesPr } from "./lookups.types.ts";
+import { delegates, rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import { type ApprovalFacts,approvalFactsOf } from "../ticket-port/approval-reads.ts";
 import type { GhRunner, LookedUpCheckRun } from "./index.types.ts";
+import type { ClosingIssue, LookupRead, RecentClosesPr } from "./lookups.types.ts";
 
 /** What could not be read when the approval facts are unreadable. */
 export const APPROVALS_UNREAD = "this PR's reviews and the commits since each approval (#5038)";

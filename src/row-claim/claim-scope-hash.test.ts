@@ -2,12 +2,13 @@
  * The scope a claim records (`Claimed-scope:`) and the hash that says whether a row's Region or Acceptance has changed since; the tests of the keyed
  * tracker and the unreadable body run the claim against the fake code host of `two-tracker-fake.ts`.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { claimRecordComment, claimRecordFrom, claimRow, scopeHash } from "../row-claim-program.ts";
-import { BODY, CLAIM_DEPS, ROW, SESSION, TRACKER, fakeGithub } from "./two-tracker-fake.ts";
+import { BODY, CLAIM_DEPS, fakeGithub,ROW, SESSION, TRACKER } from "./two-tracker-fake.ts";
 
 afterEach(() => forgetActivation());
 

@@ -10,8 +10,9 @@ import { readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+
 import { withSessionBus } from "../lib/processes/session-bus.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { listening } from "./break-check.e2e.test.support.ts";
 import { breakCheck } from "./command.ts";

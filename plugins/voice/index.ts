@@ -9,31 +9,32 @@
  */
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+
 import type { ListenOptions, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
+import type { MessagingPair } from "../../src/plugins/contracts/messaging.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { captureFrames } from "./listening/capture.ts";
-import { Front } from "./front.ts";
-import type { FrontAnswer } from "./front.types.ts";
+import type { PluginCheck,PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { voiceChecks } from "./checks.ts";
 import type { CheckPorts, ProgramFinder } from "./checks.types.ts";
-import { HelperClient, helperAppAt, helperSocketAt } from "./helper-link/helper-client.ts";
+import { captureOfPrint, modelPath, readVoiceprint, sherpaEmbed, VoiceMatch } from "./enrolment/voiceprint.ts";
+import { Front } from "./front.ts";
+import type { FrontAnswer } from "./front.types.ts";
+import { helperAppAt, HelperClient, helperSocketAt } from "./helper-link/helper-client.ts";
+import type { PortsResult, ProviderParts, RowResult, SettingsResult, Shared, VoiceMatchPart, VoiceOptions } from "./index.types.ts";
+import { captureFrames } from "./listening/capture.ts";
 import { IDENTITY, runListener } from "./listening/listen.ts";
 import type { ListenerPorts } from "./listening/listen.types.ts";
-import type { PortsResult, ProviderParts, RowResult, SettingsResult, Shared, VoiceMatchPart, VoiceOptions } from "./index.types.ts";
+import { lazyFinishedTurn, turnModelPath } from "./listening/turn-model.ts";
 import { forgetMicrophoneState, recordMicrophoneState } from "./microphone-state.ts";
 import { SpeechQueue } from "./queue/queue.ts";
 import { reasonOf } from "./reason.ts";
 import { realProcesses, realSleep } from "./seams.ts";
-import { speechServers, didServersAnswer } from "./speech/servers-ready.ts";
-import type { Server } from "./speech/servers-ready.types.ts";
 import { MAX_TEXT, Speaker } from "./send.ts";
 import { voiceSettings } from "./settings.ts";
 import type { VoiceSettings } from "./settings.types.ts";
+import { didServersAnswer,speechServers } from "./speech/servers-ready.ts";
+import type { Server } from "./speech/servers-ready.types.ts";
 import { createTranscriber } from "./speech/stt.ts";
-import { lazyFinishedTurn, turnModelPath } from "./listening/turn-model.ts";
-import { captureOfPrint, modelPath, readVoiceprint, sherpaEmbed, VoiceMatch } from "./enrolment/voiceprint.ts";
-import type { MessagingPair } from "../../src/plugins/contracts/messaging.types.ts";
-import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
 
 
 /** The voice provider of the project's `settings`, given `dependencies`. THROWS a refusal for `capture: "helper"` on a machine that is not a Mac: the helper is an app, and nothing mends that by waiting. */
@@ -43,10 +44,10 @@ export function create(settings: PluginSettings, dependencies: PluginDependencie
   return createVoiceProvider({
     settings: voice, fetch: dependencies.fetch, processes: realProcesses, findProgram: programOnPath(dependencies), stateDir: dependencies.stateDir,
     temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: dependencies.log, program: { binary: helper?.app ?? process.execPath, pid: process.pid },
-    ...(helper === undefined ? {} : { helper }),
-    ...(voice.ack === "front" ? { front: frontOf(dependencies) } : {}),
+    ...(helper !== undefined && { helper }),
+    ...((voice.ack === "front") && { front: frontOf(dependencies) }),
     ...voiceMatchFor(dependencies, voice),
-    ...(voice.turnModel === "on" ? { finishedTurn: lazyFinishedTurn({ path: turnModelPath(dependencies.stateDir), fetch: dependencies.fetch, log: dependencies.log }) } : {}),
+    ...((voice.turnModel === "on") && { finishedTurn: lazyFinishedTurn({ path: turnModelPath(dependencies.stateDir), fetch: dependencies.fetch, log: dependencies.log }) }),
   });
 }
 
@@ -112,7 +113,7 @@ function sharedBy({ stateDir, now, processes }: VoiceOptions): Shared {
 
 function speakerOf(options: VoiceOptions, shared: Shared): Speaker {
   const { settings, processes, findProgram, temporaryDirectory, sleep, now, log } = options;
-  const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: options.fetch, processes, findProgram, temporaryDirectory, ...(options.helper === undefined ? {} : { helper: options.helper }) };
+  const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: options.fetch, processes, findProgram, temporaryDirectory, ...(options.helper !== undefined && { helper: options.helper }) };
   const told = options.front === undefined ? {} : { told: (reply: string) => options.front?.told(reply) };
   return new Speaker({ queue: shared.queue, synthesis, sleep, now, log, settings, isHearing: () => shared.isHearing(), ...told });
 }
@@ -162,8 +163,8 @@ function portsOf(listening: ListenOptions, parts: ProviderParts): ListenerPorts 
     transcribe: createTranscriber({ url: settings.sttUrl, fetch: options.fetch }),
     send: (message) => speaker.send(message), interrupt: () => speaker.interrupt(), earcon: (name) => speaker.earcon(name),
     onHearing: (isHearing) => { shared.isHearing = isHearing; },
-    ...(options.finishedTurn === undefined ? {} : { finishedTurn: options.finishedTurn }), ...(options.voiceMatch === undefined ? {} : { isEnrolledVoice: (samples: Int16Array) => options.voiceMatch?.matches(samples) ?? true }),
-    ...(options.front === undefined ? {} : { front: { answer: (said: string) => options.front?.answer(said) ?? Promise.resolve({ say: "", pass: true }), say: (answer: FrontAnswer) => speaker.front(answer) } }),
+    ...(options.finishedTurn !== undefined && { finishedTurn: options.finishedTurn }), ...(options.voiceMatch !== undefined && { isEnrolledVoice: (samples: Int16Array) => options.voiceMatch?.matches(samples) ?? true }),
+    ...(options.front !== undefined && { front: { answer: (said: string) => options.front?.answer(said) ?? Promise.resolve({ say: "", pass: true }), say: (answer: FrontAnswer) => speaker.front(answer) } }),
   };
 }
 
@@ -172,7 +173,7 @@ function framesOf(listening: ListenOptions, options: VoiceOptions, reports: Micr
   const { settings, processes, log } = options;
   return captureFrames({
     device: settings.inputDevice, processes, sleep: listening.sleep, log, signal: listening.signal, binary: options.program.binary, onSilence: () => reports.silent(), onHearing: () => reports.heard(),
-    ...(options.helper === undefined ? {} : { helper: options.helper }),
+    ...(options.helper !== undefined && { helper: options.helper }),
   });
 }
 

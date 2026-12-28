@@ -10,20 +10,21 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pauseQueue } from "../../queue/queue-transitions.ts";
+import { test } from "node:test";
+
 import { liveRunCount } from "../../queue/live-runs.ts";
 import { writerStatus } from "../../queue/queue-entries-and-outcomes.ts";
+import { pauseQueue } from "../../queue/queue-transitions.ts";
 import { queueWriter } from "../../queue-store/queue.ts";
-import { writerFolder } from "../../ticket-source/ticket-paths.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { CREATED_FILE } from "../../run-filing/writer.ts";
-import { writing, WRITER, trackerOf, writerSettled, recordFiled, leaveOutcome, workingRun, filesThenEnds, recordOf, ticketOf, WRITER_REQUEST } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { agentIs, source, closes, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
+import { writerFolder } from "../../ticket-source/ticket-paths.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
+import { agentIs, closes, setup,source } from "../fixtures/run-setup-fixture.test.support.ts";
+import { filesThenEnds, leaveOutcome, recordFiled, recordOf, ticketOf, trackerOf, workingRun, WRITER, WRITER_REQUEST,writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import type { DenyRule } from "../index.types.ts";
 import type { FlakyTracker, LocalSettings, ModelSettings, SessionHooks } from "./grill-and-new-ticket-runs.types.ts";
 

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -14,7 +15,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
-import { FOUND_FILE, findingHash } from "./found.ts";
+import { findingHash,FOUND_FILE } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
 import { loadLedger, utcDay } from "./ledger.ts";

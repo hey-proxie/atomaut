@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { liveRuns } from "../claude-account/allowance-fixture.ts";
+
 import { agentStarted, shellEnded, shellStarted } from "../background-work/background-transcript-fixture.ts";
+import { liveRuns } from "../claude-account/allowance-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import type { WaitingRunOptions } from "./pool-tell.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import type { WaitingRunOptions } from "./pool-tell.types.ts";
 
 const KEY = "NBF-1";
 const UNIT = runUnitName(KEY);

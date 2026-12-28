@@ -2,11 +2,11 @@ import type { Handled } from "../../src/messaging/inbound.types.ts";
 import type { ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
+import type { LinePrinter } from "./index.types.ts";
 import type { ChairmanIds } from "./pair.types.ts";
 import type { PollingProvider } from "./poll.ts";
 import type { fakeTelegram } from "./poll-fixture.ts";
 import type { Reply } from "./poll-fixture.types.ts";
-import type { LinePrinter } from "./index.types.ts";
 
 /** The options of a Telegram polling provider: the bot's token, the chats, and the seams a test replaces. */
 export type PollingProviderOptions = {

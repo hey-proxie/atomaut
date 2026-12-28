@@ -1,19 +1,20 @@
 /**
  * The scratch directory this file makes must be removed when it exits, because a leftover entry made a merge-queue run eject an unrelated pull request.
  */
-import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach,test } from "node:test";
+
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import { cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
 import { removeAll, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { githubReaders, readRepository, tagReleasesFrom } from "./dora.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { githubReaders, readRepository, tagReleasesFrom } from "./dora.ts";
+import type { PlacedRelease,ReadTagsInput } from "./dora-budget-spent-is-not-a-timeout.types.ts";
 import type { UntypedFixture } from "./index.types.ts";
-import type { ReadTagsInput, PlacedRelease } from "./dora-budget-spent-is-not-a-timeout.types.ts";
 const MIN_TAGS = 100;
 const TAGS = 120;
 const MS_PER_MINUTE = 60_000;

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { countingDependencies, createCallCounter, kindOf, MINUTE_MS, SWEEP_MS } from "./call-counter.ts";
 
@@ -54,7 +55,7 @@ test("a minute that passes is logged with its count when the next call arrives, 
   const { made, lines, at } = counter();
   at(10_000);
   made.record(["api", "graphql"]);
-  at(MINUTE_MS + 5_000);
+  at(MINUTE_MS + 5000);
   assert.equal(lines.length, 0, "no timer: nothing is written until a call arrives");
   at(MINUTE_MS + 20_000);
   made.record(["api", "graphql"]);

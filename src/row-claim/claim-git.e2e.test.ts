@@ -2,15 +2,16 @@
  * THE CONTRACT OF `claim-git-memory.test.support.ts`: one list of commands, asked in order of a real clone and of the in-memory one, and answered alike.
  * The repository is built once; the list reads it, then changes it and reads it again.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
 import type { Git, GitFailure } from "./claim-git.e2e.types.ts";
+import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
 
 const TEMP = tmpdir();
 const SCRATCH = realpathSync(mkdtempSync(join(TEMP, "claim-git-contract-")));

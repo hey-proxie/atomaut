@@ -1,15 +1,16 @@
 /**
  * No repository and no process: the project is `memoryProject`, held to a real one by `verify-stamp-project.e2e.test.ts`.
  */
-import { afterEach, test, beforeEach } from "node:test";
-import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach,test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
 import { readingFromCheck, verifyDeclaration } from "../../specs/verify-stamp.ts";
 import { BODY, memoryProject as fixture } from "../verify-stamp/verify-stamp-project.test.support.ts";
-import type { StampOpenSettings } from "./pr-open-requires-verify-stamp.types.ts";
 import type { StampOver, StampProject } from "../verify-stamp/verify-stamp-project.test.support.types.ts";
-import assert from "node:assert/strict";
+import type { StampOpenSettings } from "./pr-open-requires-verify-stamp.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());

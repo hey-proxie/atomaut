@@ -2,6 +2,7 @@
 /** The command of a ticket process as its supervisor sees it (HEY-261), from the events of the child that runs it. */
 import type { ChildProcess } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
+
 import type { Child, Exit } from "./supervisor.types.ts";
 import type { CleanDetail, Drain, Watch } from "./watched-child.types.ts";
 

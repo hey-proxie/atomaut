@@ -10,21 +10,22 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { flakesPath, flakesView, readFlakes, recordFlakes } from "../../pull-reading/flakes.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { isPublishable, runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { checkNote, reasonOf } from "../../board-view/run-reason.ts";
-import { stamped, withCi, needsHumanRun, parkedOnQuestion, redCheck, TEST_FAILED, jobPage, SECOND_HEAD, RUNNER_LOST } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { approvedPr, at, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
-import { readyRun, feedbackPull, ghFor, rerunThenRound, briefWithoutAdvice, watchRound, finishRound, draftRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { FIRST_HEAD, replyAt, approvalAt } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
-import type { World } from "../fixtures/run-setup-fixture.types.ts";
-import type { RunMaker } from "./red-check-rounds.types.ts";
+import { flakesPath, flakesView, readFlakes, recordFlakes } from "../../pull-reading/flakes.ts";
 import type { Flake } from "../../pull-reading/flakes.types.ts";
-import assert from "node:assert/strict";
+import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
+import { jobPage, needsHumanRun, parkedOnQuestion, redCheck, RUNNER_LOST,SECOND_HEAD, stamped, TEST_FAILED, withCi } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { briefWithoutAdvice, draftRun,feedbackPull, finishRound, ghFor, readyRun, rerunThenRound, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { approvedPr, at, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
+import type { World } from "../fixtures/run-setup-fixture.types.ts";
+import { approvalAt,FIRST_HEAD, replyAt } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import type { RunMaker } from "./red-check-rounds.types.ts";
 
 const BAD_GATEWAY = stamped(["Run gh api repos/x/y", "gh: HTTP 502: Server Error", "##[error]Process completed with exit code 1."]);
 const NETWORK_DOWN = stamped(["Run npm ci", "npm error code ECONNRESET", "npm error network aborted", "##[error]Process completed with exit code 1."]);
@@ -51,7 +52,7 @@ test("A11-154: a red check at the current head starts one fix round for a run Re
     assert.equal(briefWithoutAdvice(context.entry("NBF-1").feedback), [`test failed on the head commit of ${approvedPr.url}:`, "  not ok 3 - git spawn classification", "  AssertionError: expected 1 to equal 2"].join("\n"),
       `${kind}: the check and its error lines, without the runner's noise, its timestamps or its exit-code line`);
     assert.deepEqual(context.entry("NBF-1").checkHeads, { [approvedPr.url]: { head: FIRST_HEAD, step: "round" } }, `${kind}: the head is answered`);
-    assert.match(readFileSync(join(context.dir, "brief.md"), "utf8"), /^>   AssertionError: expected 1 to equal 2$/m, `${kind}: the brief quotes the log lines`);
+    assert.match(readFileSync(join(context.dir, "brief.md"), "utf8"), /^> {3}AssertionError: expected 1 to equal 2$/m, `${kind}: the brief quotes the log lines`);
     assert.deepEqual([ci.logReads, ci.reruns], [[11, 11], [[jobPage(11)]]], `${kind}: the job is rerun once, and the log is read for the rerun and for the brief`);
   });
 });

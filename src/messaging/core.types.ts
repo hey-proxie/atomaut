@@ -1,22 +1,19 @@
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
-import type { createRateLimiter } from "./rate-limit.ts";
+import type { DigestEntry, DigestPart } from "./answers/digest-text.types.ts";
 import type { createAsks } from "./asks/asks.ts";
+import type { resolveConfig } from "./core.ts";
+import type { GiveUpPlan } from "./give-up.types.ts";
 import type { createLedger, foldLedger } from "./ledger/ledger.ts";
 import type { KeyRecord } from "./ledger/ledger.types.ts";
+import type { createRateLimiter } from "./rate-limit.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";
-import type { GiveUpPlan } from "./give-up.types.ts";
-import type { DigestEntry, DigestPart } from "./answers/digest-text.types.ts";
-import type { resolveConfig } from "./core.ts";
 
 /** What the plan reads: the resolved numbers, and whether the provider keeps the asks' record (it can edit AND pin, so an ask is listed and need not be reminded). */
 export type Config = ReturnType<typeof resolveConfig> & { asksKept?: boolean };
 
 /** `audience` is what the kind declared, carried as it was found: an undeclared one is `undefined` here and is refused where it would be sent. */
 export type Plan =
-  | { action: "none"; why: string }
-  | { action: "send"; kind: "first" | "update" | "reminder" | "cleared"; reminder?: number; audience?: string }
-  | { action: "withdraw" }
-  | GiveUpPlan;
+  GiveUpPlan | { action: "none"; why: string } | { action: "send"; kind: "first" | "update" | "reminder" | "cleared"; reminder?: number; audience?: string } | { action: "withdraw" };
 
 /** A plan to send, which is what a delivery is made from. */
 export type SendPlan = Extract<Plan, { action: "send" }>;

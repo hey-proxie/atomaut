@@ -1,8 +1,8 @@
 // @ts-check
 /** Pure. */
-import { isPublishable } from "./pull-status-and-notes.ts";
 import type { Publishing } from "./publishing-off.types.ts";
 import { PUBLISHING_OFF_LINE } from "./pull-review-state.ts";
+import { isPublishable } from "./pull-status-and-notes.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /**

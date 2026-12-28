@@ -1,14 +1,15 @@
 /**
  * HEY-159: the written block, read by a real `rg`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { liveIgnoreSeams, writeSearchIgnores } from "./search-ignore.ts";
 import { layout } from "./search-ignore.test.support.ts";
+import { liveIgnoreSeams, writeSearchIgnores } from "./search-ignore.ts";
 
 const hasRg = spawnSync("rg", ["--version"]).status === 0;
 

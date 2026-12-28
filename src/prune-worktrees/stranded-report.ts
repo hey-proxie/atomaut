@@ -3,11 +3,11 @@
  */
 import { isPrimaryWorktree } from "../lib/git/primary-worktree.ts";
 import type { WorktreeEntry } from "../lib/git/worktree-git.types.ts";
-import { cliWorktreeGit } from "./worktree-git-cli.ts";
 import { isFolderGone } from "./gone-registrations.ts";
 import type { StrandedWorktree, WorktreeGit } from "./index.types.ts";
-import type { StrandedScan, ChangeCounts, StrandedRecordRequest } from "./stranded-report.types.ts";
 import type { OptionalGit } from "./owner-holds.types.ts";
+import type { ChangeCounts, StrandedRecordRequest,StrandedScan } from "./stranded-report.types.ts";
+import { cliWorktreeGit } from "./worktree-git-cli.ts";
 
 /**
  * THE SESSION PREFIXES THAT NO LONGER RUN -- #933.

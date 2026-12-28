@@ -1,6 +1,7 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { FRAME_MS, FRAME_SAMPLES, levelDatabase, VAD } from "./levels.ts";
 import type { Segment } from "./utterance.types.ts";
 import { Vad } from "./vad.ts";

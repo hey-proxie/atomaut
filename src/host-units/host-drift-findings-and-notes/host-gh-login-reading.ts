@@ -3,10 +3,11 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { homeHostConfig } from "../../host/host-config.ts";
 import type { HostConfig } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding } from "./index.types.ts";
 import type { GhLoginReading, HostsLineReading, HumanLoginDependencies, HumanLoginFindingsInput, HumanLoginInput, UsersBlock } from "./host-gh-login-reading.types.ts";
+import type { Finding } from "./index.types.ts";
 
 /** The problem a login for a person in `~/.config/gh` is reported under (#3643). */
 export const HUMAN_LOGIN_ON_HOST = "HUMAN LOGIN ON THE HOST";

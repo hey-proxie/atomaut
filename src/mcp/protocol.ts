@@ -1,15 +1,16 @@
 // @ts-check
 import { createInterface } from "node:readline";
+
 import { BoardPending, noted } from "./board/board-pending.ts";
 import type { LineServer, NoCallRequest, ParsedJsonLine, Reply, RequestMessage, ServeOptions, ServerInfo, Tool, ToolAnswer, ToolRun } from "./protocol.types.ts";
 
 /** The protocol versions this server speaks, newest first: a client that asks for one of them is answered in it, any other in the newest. */
 export const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 
-const PARSE_ERROR = -32700;
-const INVALID_REQUEST = -32600;
-const METHOD_NOT_FOUND = -32601;
-const INVALID_PARAMS = -32602;
+const PARSE_ERROR = -32_700;
+const INVALID_REQUEST = -32_600;
+const METHOD_NOT_FOUND = -32_601;
+const INVALID_PARAMS = -32_602;
 
 const errorReply = (id: unknown, code: number, message: string): Reply => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 const resultReply = (id: unknown, result: unknown): Reply => ({ jsonrpc: "2.0", id, result });
@@ -20,7 +21,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
  * The tool list as `tools/list` answers it. PURE.
  * @param tools the tools to list
  */
-const listed = (tools: readonly Tool[]) => ({ tools: tools.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, ...(annotations ? { annotations } : {}) })) });
+const listed = (tools: readonly Tool[]) => ({ tools: tools.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, ...(annotations && { annotations }) })) });
 
 /**
  * Serve `tools` on `input` and `output` until `input` ends. Each request is answered as it is read; replies may come back out of order, as JSON-RPC allows, matched by `id`.

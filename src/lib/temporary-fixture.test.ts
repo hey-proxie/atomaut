@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { removeAll, temporaryDirectory } from "./temporary-fixture.ts";
 
 const removeForReal = (directory: string): void => { rmSync(directory, { recursive: true, force: true }); };

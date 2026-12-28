@@ -3,13 +3,14 @@
  * does AFTER the push: finds the branch's open pull request and leaves the note on it, and reports -- never throws -- when it cannot. The pull requests are the code host's world; the carry's git is a `run` that answers.
  * Which arguments find the pull request and how the answer is read is `plugins/github/rows/pulls/pullwork-rows.test.ts`.
  */
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { carryMain, EXIT, noteCarryOnPr } from "../../worktree/carry-branch.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { carryMain, EXIT, noteCarryOnPr } from "../../worktree/carry-branch.ts";
 import type { CarryOverrides } from "./carry-branch-note.types.ts";
 
 const BRANCH = "agent/held-branch-test";

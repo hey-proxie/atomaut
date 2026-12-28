@@ -1,8 +1,9 @@
 /** HEY-28: the doctor's "event loop" and "page reads" rows, over the last hour of the instance's minute record. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loopRows } from "./doctor-loop.ts";
+import { test } from "node:test";
+
 import type { LoopMinute } from "../../ticket-mode/instance-health/loop-minutes.ts";
+import { loopRows } from "./doctor-loop.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 11, 16, 15, 0);

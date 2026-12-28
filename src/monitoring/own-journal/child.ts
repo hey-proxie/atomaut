@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
+
 import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import { linesOf } from "../journal.ts";
 import { JOURNAL_FIELDS, JournalTally } from "./tally.ts";
@@ -34,7 +35,7 @@ async function readJournal(host: string, ask: ErrorsAsk): Promise<ErrorsRead> {
   const ended = new Promise<number | null>((resolve, reject) => journal.once("error", reject).once("close", resolve));
   const [code] = await Promise.all([ended, addLines(tally, journal.stdout)]);
   if (code !== 0 || said.includes(NO_JOURNAL)) throw new Error(`journalctl ended with ${code}: ${said.trim().split("\n", 1)[0]}`);
-  return { ...tally.read(), ...(said.includes(NOT_ALL_READ) ? { partial: true } : {}) };
+  return { ...tally.read(), ...(said.includes(NOT_ALL_READ) && { partial: true }) };
 }
 
 async function addLines(tally: JournalTally, stream: Readable): Promise<void> {

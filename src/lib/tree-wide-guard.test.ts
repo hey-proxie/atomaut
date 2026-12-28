@@ -1,8 +1,9 @@
 /**
  * The host's own decisions file may carry `outside.acceptance`, so the tick test hands the outside switches in empty and pins only the env switches.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { doesDeclareTreeWideGuard, runTreeWideGuards, treeWideGuardFilesIn } from "./guards/tree-wide-guard-org-side.ts";
 import { answeringProgramsSync } from "./stand-ins/stand-in-programs.test.support.ts";
 import type { SeenCommand } from "./tree-wide-guard.types.ts";

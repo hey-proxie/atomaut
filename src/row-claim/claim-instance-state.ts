@@ -1,21 +1,22 @@
 /**
  * Reads which row and which lane instance this session holds, and whether its lane is persistent or spare, for the claim that asks.
  */
-import { writeFileSync, renameSync } from "node:fs";
+import { renameSync,writeFileSync } from "node:fs";
 import { basename } from "node:path";
+
 import { homeProjectDeclaration } from "../project/project-config.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { isPersistentRole } from "../ticket-mode/seat-prompt/context-window.ts";
+import { ledgerPathFrom } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { readSpareRegistry } from "../wake/fyi-delivery-and-limits.ts";
+import { isSpareRole } from "../wake/merge-queue-wait/spare-instances.ts";
 import { activeDrain } from "../wake/release-line-and-seats/drain-and-cycle-count.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
-import { ledgerPathFrom } from "../ticket-mode/seat-prompt/handoff-queue.ts";
-import { isSpareRole } from "../wake/merge-queue-wait/spare-instances.ts";
-import { isPersistentRole } from "../ticket-mode/seat-prompt/context-window.ts";
-import { readSpareRegistry } from "../wake/fyi-delivery-and-limits.ts";
-import { lookupOtherHeldIssues } from "./own-pr-health-rule.ts";
-import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import type { ClaimNames, ClaimSessionInputs, ClaimWorktreeInputs, InstanceHold, TrackerClaimInputs } from "./claim-instance-state.types.ts";
 import { recordClaimRefusal } from "./claim-refusal-and-check-logs.ts";
 import { trackerFor } from "./claim-status-report.ts";
-import type { ClaimSessionInputs, ClaimWorktreeInputs, ClaimNames, InstanceHold, TrackerClaimInputs } from "./claim-instance-state.types.ts";
 import type { ClaimIdentity, TrackerDeclaration } from "./index.types.ts";
+import { lookupOtherHeldIssues } from "./own-pr-health-rule.ts";
 
 /**
  * The roles the drain holds back at the moment of this claim, the same `activeDrain` the router reads, so the offer and the refusal cannot disagree. It is read at the CLI and not inside the library functions, so a caller handing `claimRow` a session gets the claim's other rules and not a fact about this host's ledger.

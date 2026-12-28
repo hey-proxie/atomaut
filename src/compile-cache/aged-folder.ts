@@ -5,9 +5,10 @@
  */
 import { type Stats } from "node:fs";
 import { basename, join } from "node:path";
+
 import { statOrNull } from "./cache-root.ts";
 import { oneEntry } from "./figures.ts";
-import { eachEntry, noteDirectory, didRemoveEntry } from "./pass.ts";
+import { didRemoveEntry,eachEntry, noteDirectory } from "./pass.ts";
 import type { Entry, Pass, SweepOptions } from "./pass.types.ts";
 
 /** An entry neither written nor read for this long goes. */

@@ -2,14 +2,15 @@
  * A leading `cd <dir> &&` before a command: skipped for classification, kept for the run.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { classifyCommand, testFileArgumentsResolve, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { deriveClosureRequirements, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { ASKS_HISTORY, startFixtureProject, SKIP_FIXTURE, BOARD_STYLE_FIXTURE, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
+import { ASKS_HISTORY, BOARD_STYLE_FIXTURE, NO_CAPABILITIES,SKIP_FIXTURE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

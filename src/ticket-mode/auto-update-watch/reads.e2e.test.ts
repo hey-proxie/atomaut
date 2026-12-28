@@ -3,17 +3,18 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
-import { UPDATER_NAMES, unitFor, UPDATER } from "../../install/service.ts";
 import type { RunResult, ServiceDependencies } from "../../install/service.ts";
-import { cutShortHost } from "../../install/update/update-cut-short-fixture.ts";
+import { unitFor, UPDATER,UPDATER_NAMES } from "../../install/service.ts";
 import type { OldHost } from "../../install/update/update-cut-short-fixture.ts";
+import { cutShortHost } from "../../install/update/update-cut-short-fixture.ts";
 import { readUpdateStatus, updatesOffPath, updateStatusPath } from "../../install/update/update-safety.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { startAutoUpdate, updaterState } from "./reads.ts";
 import { syncAutoUpdate } from "./sweep.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /**
  * The machine of the laid `host`, and its stand-in service manager.

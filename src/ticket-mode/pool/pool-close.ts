@@ -1,6 +1,6 @@
 // @ts-check
-import type { PoolContext } from "./pool-context.types.ts";
 import type { CloseRefused } from "./pool-close.types.ts";
+import type { PoolContext } from "./pool-context.types.ts";
 
 /** How long a close may take, in ms: the cut the synchronous call has always had. The wait holds no loop. */
 const CLOSE_MS = 30_000;

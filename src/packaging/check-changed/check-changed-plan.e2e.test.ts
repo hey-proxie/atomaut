@@ -1,16 +1,17 @@
 /**
  * THE PLAN IS MADE IN A PROCESS OF ITS OWN (HEY-389): the command's half of `check-changed-reuse.test.ts`, over a real repository.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
-import { fixtureGit } from "../../lib/git/git-fixture.ts";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
 import { main, planInChild } from "../../../scripts/check-changed-program.ts";
 import { mergeBaseOf, planWithReuse, readTree } from "../../../scripts/check-plan-program.ts";
 import { hashFiles, RECORD_FORMAT, writeRecord } from "../../../scripts/test-reuse.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import type { NodeFlagCheck } from "./check-changed-plan.e2e.types.ts";
 
 const TREE: Record<string, string> = {
@@ -43,7 +44,7 @@ testEach("the plan a child process makes is the one made in this process (HEY-38
   write(root, "src/asset.json", '{"a":1}\n');
   if (record) writeRecord(root, { format: RECORD_FORMAT, node: process.version, hashes: hashFiles(root, readTree(root).present), passed: SUITE });
   const here = planWithReuse(root, mergeBaseOf(root, { base: "main" }), { fresh });
-  assert.deepStrictEqual(planInChild(root, { base: "main", ...(fresh ? { fresh: true as const } : {}) }), here);
+  assert.deepStrictEqual(planInChild(root, { base: "main", ...(fresh && { fresh: true as const }) }), here);
 });
 
 test("a base that is not a commit fails the run with the flag that fixes it, before any stage starts (HEY-389)", async () => {

@@ -1,4 +1,5 @@
 import type { NonSharedBuffer } from "node:buffer";
+
 import type { Attachments } from "./ticket-fields.types.ts";
 import type { Stateful } from "./ticket-states.types.ts";
 

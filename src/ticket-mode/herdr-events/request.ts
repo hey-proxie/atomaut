@@ -1,6 +1,7 @@
 // @ts-check
 /** One request to herdr's socket, which takes one JSON request a line, on a connection of its own (HEY-281). The connection stays open after the answer, and each later event on it is heard. */
 import { connect, type Socket } from "node:net";
+
 import type { Connection, Line, LineHandler, ReadTo, Request, Settle, Waiting } from "./request.types.ts";
 
 /** How long herdr is given to answer a request, in ms. */

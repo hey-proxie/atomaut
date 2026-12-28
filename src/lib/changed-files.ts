@@ -10,8 +10,8 @@
  */
 import { execFileSync } from "node:child_process";
 
-import { sandboxGitEnvironment } from "./git-environment.ts";
 import type { ChangedFilesOptions } from "./changed-files.types.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
 
 /**
  * The paths a range changed, repo-relative, with the source side of every rename included.

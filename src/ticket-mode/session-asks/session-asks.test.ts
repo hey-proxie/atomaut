@@ -1,26 +1,27 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { createBoard } from "../server.ts";
-import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
-import { enqueue, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import { sessionAnswersPath } from "./session-answers.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
 import { BOARD_LINES_2026_10_25 } from "../after-merge/board-lines-fixture.ts";
-import { emptyChecks, seedChecks, type CheckRecord, type ChecksFile } from "../after-merge/checks.ts";
+import { type CheckRecord, type ChecksFile,emptyChecks, seedChecks } from "../after-merge/checks.ts";
 import type { ListedRun } from "../after-merge/checks.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
 import { syncAfterMergeChecks } from "../after-merge/sweep.ts";
+import { enqueue, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
+import { createBoard } from "../server.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { sessionAnswersPath } from "./session-answers.ts";
 import type { SessionAsksView } from "./session-asks.types.ts";
 
 const LINE = "Chairman session: the next major arrives as a ticket.";
 
-const run = (key: string, lines: readonly string[]): ListedRun => ({ ticket: { key, url: `https://linear.app/a11ign/issue/${key}` }, finishedAt: 1_000, afterMerge: lines.map((line) => ({ line, owner: null })) });
+const run = (key: string, lines: readonly string[]): ListedRun => ({ ticket: { key, url: `https://linear.app/a11ign/issue/${key}` }, finishedAt: 1000, afterMerge: lines.map((line) => ({ line, owner: null })) });
 
 /**
  * A board over a stub pool whose clock `clock.at` says, and whose state directory holds the checks `file` gives.
@@ -29,7 +30,7 @@ const run = (key: string, lines: readonly string[]): ListedRun => ({ ticket: { k
  */
 function board(file: ChecksFile = emptyChecks(), queue?: Queue) {
   const directory = temporaryDirectory("session-asks-");
-  const clock = { at: 9_000 };
+  const clock = { at: 9000 };
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory });
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };
@@ -47,15 +48,15 @@ function board(file: ChecksFile = emptyChecks(), queue?: Queue) {
   return { ...made, directory, path, clock, everyAsk };
 }
 
-const record = (id: string, over: Partial<CheckRecord>): CheckRecord => ({ id, key: id.split("#", 1)[0], url: null, line: LINE, owner: "Chairman session", runner: "agent", listedAt: 1_000, state: "open", ...over });
+const record = (id: string, over: Partial<CheckRecord>): CheckRecord => ({ id, key: id.split("#", 1)[0], url: null, line: LINE, owner: "Chairman session", runner: "agent", listedAt: 1000, state: "open", ...over });
 
 test("A11-302: the session's queue lists no After-merge check, whoever runs it and however old it is", async () => {
   const file: ChecksFile = { checks: Object.fromEntries([
-    record("A11-1#1", { runner: "session", sentAt: 1_000 }), record("A11-2#1", { runner: "agent" }), record("A11-3#1", { runner: "board", observe: { spec: { kind: "wake" }, from: 1_000 } }),
-    record("A11-4#1", { runner: "person", escalation: "legal" }), record("A11-5#1", { runner: "person" }), record("A11-6#1", { runner: "agent", overdueAt: 5_000, sentAt: 5_000 }),
+    record("A11-1#1", { runner: "session", sentAt: 1000 }), record("A11-2#1", { runner: "agent" }), record("A11-3#1", { runner: "board", observe: { spec: { kind: "wake" }, from: 1000 } }),
+    record("A11-4#1", { runner: "person", escalation: "legal" }), record("A11-5#1", { runner: "person" }), record("A11-6#1", { runner: "agent", overdueAt: 5000, sentAt: 5000 }),
   ].map((one) => [one.id, one])) };
   const { everyAsk, path } = board(file);
-  assert.deepEqual(await everyAsk(), { at: 9_000, asks: [] });
+  assert.deepEqual(await everyAsk(), { at: 9000, asks: [] });
   assert.deepEqual(loadChecks(path), file, "and reading the queue marks nothing sent");
 });
 
@@ -64,7 +65,7 @@ test("A11-302: the 33 After-merge lines on the board on 2026-10-25 each get a ru
   for (const [key, line] of BOARD_LINES_2026_10_25) byKey.set(key, [...(byKey.get(key) ?? []), line]);
   const { everyAsk, directory } = board();
   const entries = [...byKey].map(([key, lines]) => ({ ...run(key, lines), phase: "finished" }));
-  const context = { settings: { stateDir: directory, plan: String.raw`-plan-[^/]*\.md$`, writer: null }, store: { get: () => ({ entries }), set: () => {} }, source: {}, codeHost: { readReviewState: () => null }, now: () => 5_000, hook: { bin: "/tool/src/bin.ts" } } as never;
+  const context = { settings: { stateDir: directory, plan: String.raw`-plan-[^/]*\.md$`, writer: null }, store: { get: () => ({ entries }), set: () => {} }, source: {}, codeHost: { readReviewState: () => null }, now: () => 5000, hook: { bin: "/tool/src/bin.ts" } } as never;
   await syncAfterMergeChecks(context);
   const checks = Object.values(loadChecks(afterMergeChecksPath(directory)).checks);
   assert.equal(checks.length, 33);
@@ -80,24 +81,24 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 /** A queue whose runs wait as `notes` say, by ticket key, with the pull requests `prs` gives. */
 function queueOf(notes: Record<string, WorkingNote>, prs: Record<string, string[]> = {}): Queue {
   const queued = enqueue(emptyQueue(5), Object.keys(notes).map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 });
-  return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, working: notes[entry.ticket.key], ...(prs[entry.ticket.key] === undefined ? {} : { review: prs[entry.ticket.key].map((url) => ({ repo: "a11ign/agent-org", url })) }) })) };
+  return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, working: notes[entry.ticket.key], ...(prs[entry.ticket.key] !== undefined && { review: prs[entry.ticket.key].map((url) => ({ repo: "a11ign/agent-org", url })) }) })) };
 }
 
 const waitingOn = (ask: string, at: number, over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "needs the Mac", at, waits: [{ kind: "session", ask }], ...over });
 
 test("A11-275: a run waiting on the person's session is listed as a waiting-run ask, with its ticket, pull requests, ask, when it was declared and the route that answers it", async () => {
   const pull = "https://github.com/a11ign/agent-org/pull/1906";
-  const { everyAsk } = board(emptyChecks(), queueOf({ "A11-266": waitingOn(ASK, 4_000) }, { "A11-266": [pull] }));
-  assert.deepEqual(await everyAsk(), { at: 9_000, asks: [
-    { kind: "waiting-run", key: "A11-266", url: "https://linear.app/a11ign/issue/A11-266", pullRequests: [pull], ask: ASK, sentAt: 4_000, answer: "/api/session-asks/A11-266/answer" },
+  const { everyAsk } = board(emptyChecks(), queueOf({ "A11-266": waitingOn(ASK, 4000) }, { "A11-266": [pull] }));
+  assert.deepEqual(await everyAsk(), { at: 9000, asks: [
+    { kind: "waiting-run", key: "A11-266", url: "https://linear.app/a11ign/issue/A11-266", pullRequests: [pull], ask: ASK, sentAt: 4000, answer: "/api/session-asks/A11-266/answer" },
   ] });
   const again = await everyAsk();
   assert.deepEqual(again.asks.map(({ kind }) => kind), ["waiting-run"], "listing it again changes nothing");
 });
 
 test("A11-275: listing a waiting run writes nothing, and an After-merge check beside it is not listed", async () => {
-  const seeded = seedChecks(emptyChecks(), [run("A11-235", [LINE])], { now: 1_000 });
-  const { everyAsk, directory, path } = board(seeded, queueOf({ "A11-266": waitingOn(ASK, 4_000) }));
+  const seeded = seedChecks(emptyChecks(), [run("A11-235", [LINE])], { now: 1000 });
+  const { everyAsk, directory, path } = board(seeded, queueOf({ "A11-266": waitingOn(ASK, 4000) }));
   const view = await everyAsk();
   assert.deepEqual(view.asks.map(({ kind }) => kind), ["waiting-run"], "the run waiting on the session, and no check");
   assert.equal(existsSync(sessionAnswersPath(directory)), false, "the waiting run's listing wrote no answers file");
@@ -106,12 +107,12 @@ test("A11-275: listing a waiting run writes nothing, and an After-merge check be
 
 test("A11-275: a run whose ask has an answer is not listed, nor is one already woken, stalled or waiting on something else", async () => {
   const { everyAsk, directory } = board(emptyChecks(), queueOf({
-    "A11-1": waitingOn(ASK, 1_000), "A11-2": waitingOn(ASK, 2_000, { woke: { at: 3_000, why: "late" } }), "A11-3": waitingOn(ASK, 2_000, { stalled: true }),
-    "A11-4": { reason: "r", at: 2_000, waits: [{ kind: "fleetJob", id: "fj-1" }] }, "A11-5": waitingOn(ASK, 2_000, { repeat: true }),
+    "A11-1": waitingOn(ASK, 1000), "A11-2": waitingOn(ASK, 2000, { woke: { at: 3000, why: "late" } }), "A11-3": waitingOn(ASK, 2000, { stalled: true }),
+    "A11-4": { reason: "r", at: 2000, waits: [{ kind: "fleetJob", id: "fj-1" }] }, "A11-5": waitingOn(ASK, 2000, { repeat: true }),
   }));
   const listed = await everyAsk();
   assert.deepEqual(listed.asks.map((ask) => ask.kind === "waiting-run" && ask.key), ["A11-1"]);
-  writeFileSync(sessionAnswersPath(directory), JSON.stringify({ answers: [{ key: "A11-1", ask: ASK, at: 1_000, result: "ok", answeredAt: 1_500 }] }));
+  writeFileSync(sessionAnswersPath(directory), JSON.stringify({ answers: [{ key: "A11-1", ask: ASK, at: 1000, result: "ok", answeredAt: 1500 }] }));
   const answered = await everyAsk();
   assert.deepEqual(answered.asks, [], "answered for this declaration");
   writeFileSync(sessionAnswersPath(directory), JSON.stringify({ answers: [{ key: "A11-1", ask: ASK, at: 500, result: "ok", answeredAt: 600 }] }));
@@ -120,35 +121,35 @@ test("A11-275: a run whose ask has an answer is not listed, nor is one already w
 });
 
 test("A11-275: waiting runs are listed oldest first, and ?since does not hide one: its sentAt is when the worker wrote, which can be before a read that had not yet seen it", async () => {
-  const { everyAsk } = board(emptyChecks(), queueOf({ "A11-1": waitingOn(ASK, 3_000), "A11-2": waitingOn("another ask", 1_000), "A11-3": waitingOn(ASK, 8_000) }));
+  const { everyAsk } = board(emptyChecks(), queueOf({ "A11-1": waitingOn(ASK, 3000), "A11-2": waitingOn("another ask", 1000), "A11-3": waitingOn(ASK, 8000) }));
   const first = await everyAsk();
   assert.deepEqual(first.asks.map((ask) => ask.kind === "waiting-run" && ask.key), ["A11-2", "A11-1", "A11-3"]);
-  const later = await everyAsk(8_500);
+  const later = await everyAsk(8500);
   assert.deepEqual(later.asks.map((ask) => ask.kind === "waiting-run" && ask.key), ["A11-2", "A11-1", "A11-3"], "a read at 8,500 still lists the run that wrote at 3,000 and was first seen later");
 });
 
 test("A11-275: a batch is one run, listed once under its first ticket; one run with two asks lists both", async () => {
-  const { everyAsk } = board(emptyChecks(), queueOf({ "A11-1": { reason: "r", at: 1_000, waits: [{ kind: "session", ask: "first" }, { kind: "session", ask: "second" }] }, "A11-2": waitingOn("third", 2_000) }));
+  const { everyAsk } = board(emptyChecks(), queueOf({ "A11-1": { reason: "r", at: 1000, waits: [{ kind: "session", ask: "first" }, { kind: "session", ask: "second" }] }, "A11-2": waitingOn("third", 2000) }));
   const listed = await everyAsk();
   assert.deepEqual(listed.asks.map((ask) => ask.kind === "waiting-run" && [ask.key, ask.ask]), [["A11-1", "first"], ["A11-1", "second"], ["A11-2", "third"]]);
-  const queued = queueOf({ "A11-1": waitingOn(ASK, 1_000), "A11-2": waitingOn(ASK, 1_000) });
+  const queued = queueOf({ "A11-1": waitingOn(ASK, 1000), "A11-2": waitingOn(ASK, 1000) });
   const batched: Queue = { ...queued, entries: queued.entries.map((entry) => ({ ...entry, batch: "b1" })) };
   const { everyAsk: batchAsks, directory } = board(emptyChecks(), batched);
   const batchListed = await batchAsks();
   assert.deepEqual(batchListed.asks.map((ask) => ask.kind === "waiting-run" && ask.key), ["A11-1"]);
-  writeFileSync(sessionAnswersPath(directory), JSON.stringify({ answers: [{ key: "A11-2", ask: ASK, at: 1_000, result: "ok", answeredAt: 1_500 }] }));
+  writeFileSync(sessionAnswersPath(directory), JSON.stringify({ answers: [{ key: "A11-2", ask: ASK, at: 1000, result: "ok", answeredAt: 1500 }] }));
   const batchAnswered = await batchAsks();
   assert.deepEqual(batchAnswered.asks, [], "an answer posted under another ticket of the batch answers the batch's ask");
 });
 
 test("A11-275: a file of answers that cannot be read makes the queue throw, not list nothing", async () => {
-  const { directory, api } = board(emptyChecks(), queueOf({ "A11-1": waitingOn(ASK, 1_000) }));
+  const { directory, api } = board(emptyChecks(), queueOf({ "A11-1": waitingOn(ASK, 1000) }));
   writeFileSync(sessionAnswersPath(directory), "not json");
   await assert.rejects(async () => api("GET", "/api/session-asks", { body: {}, query: new URLSearchParams() }), SyntaxError);
 });
 
 test("A11-275: with no run waiting on the session the answers file is never read, so a bad one cannot break the queue", async () => {
-  const { directory, everyAsk } = board(emptyChecks(), queueOf({ "A11-4": { reason: "r", at: 2_000, waits: [{ kind: "fleetJob", id: "fj-1" }] } }));
+  const { directory, everyAsk } = board(emptyChecks(), queueOf({ "A11-4": { reason: "r", at: 2000, waits: [{ kind: "fleetJob", id: "fj-1" }] } }));
   writeFileSync(sessionAnswersPath(directory), "not json");
   const listed = await everyAsk();
   assert.deepEqual(listed.asks, []);

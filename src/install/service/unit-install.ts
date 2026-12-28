@@ -2,19 +2,20 @@
 /** Writes, starts, stops and reloads each service's units, and what a start or a stop does to the exposure's serve of the page and the terminal. */
 import { rmSync } from "node:fs";
 import { basename, join } from "node:path";
+
 import { hostFilePath } from "../paths.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
 import { stageRelease } from "../terminal-holder/terminal-release.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "../update/update-safety.ts";
 import { must } from "./command-runs.ts";
 import { machineName, refuseTakenPort, removeServe, servedAt } from "./exposure-serving.ts";
 import type { Served } from "./exposure-serving.types.ts";
-import { bootOutOldJob, bootstrap, installLaunchd, isLoaded, isOwnUpdaterJob, keepOwnJob, launchctlMust, loadLaunchd, stopLaunchd } from "./launchd-control.ts";
-import { hasOldUnit, oldUnitFiles, oldUnitNames } from "./service-state.ts";
-import { deleteSystemdUnits, freeAndRestart, didFreePort, installSystemd, restartUnit, startJob } from "./systemd-control.ts";
-import { launchdTarget, systemdUserDirectory, unitFor } from "./unit-files.ts";
-import { UPDATER, type ServiceName } from "./service-types.ts";
 import type { LaunchdAgent, ServiceDependencies, Started, Unit, WarnLine } from "./index.types.ts";
+import { bootOutOldJob, bootstrap, installLaunchd, isLoaded, isOwnUpdaterJob, keepOwnJob, launchctlMust, loadLaunchd, stopLaunchd } from "./launchd-control.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
+import { hasOldUnit, oldUnitFiles, oldUnitNames } from "./service-state.ts";
+import { type ServiceName,UPDATER } from "./service-types.ts";
+import { deleteSystemdUnits, didFreePort, freeAndRestart, installSystemd, restartUnit, startJob } from "./systemd-control.ts";
+import { launchdTarget, systemdUserDirectory, unitFor } from "./unit-files.ts";
 import type { UnitInstall } from "./unit-install.types.ts";
 
 /**

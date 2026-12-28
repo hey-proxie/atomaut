@@ -3,9 +3,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
+
 import { writeSpy } from "../../lib/stand-ins/spy-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { pluginsJson } from "./herdr-upkeep-fixture.ts";
 import type { MachinePaths } from "./herdr-upkeep-rows.test.support.types.ts";
 

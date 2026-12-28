@@ -3,13 +3,14 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
+
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { endLeftProcesses, KILL_AFTER_MS, strays } from "./end-left-processes.ts";
-import { fakeHost } from "./scope-fixture.ts";
-import type { LaterRun, ProcessBoardSetup, ProcInfo, ProcessSeams } from "./end-left-processes.types.ts";
+import type { LaterRun, ProcessBoardSetup, ProcessSeams,ProcInfo } from "./end-left-processes.types.ts";
 import type { OpenPanes } from "./end-left-scopes.types.ts";
 import type { ScopeSeams } from "./scope.types.ts";
+import { fakeHost } from "./scope-fixture.ts";
 
 const ROOT = "/w";
 const OWN_PID = 100;
@@ -22,7 +23,7 @@ const HERDR = "atomaut-herdr.service";
 
 /** The process `pid` of the board user's in `cwd`, with what a test changes in `over`: an orphan with no terminal in a scope of the first run, which started long ago. */
 const proc = (pid: number, cwd: string | null, over: Partial<ProcInfo> = {}): ProcInfo =>
-  ({ pid, ppid: 1, started: pid * 10, startedMs: 1_000, cwd, tty: false, orphan: true, group: FIRST_RUN, ...over });
+  ({ pid, ppid: 1, started: pid * 10, startedMs: 1000, cwd, tty: false, orphan: true, group: FIRST_RUN, ...over });
 
 const none: OpenPanes = { scopes: new Set(), unscopedUnits: new Set() };
 const world = (over: Partial<Parameters<typeof strays>[1]> = {}) => ({ root: ROOT, live: new Set<string>(), panes: none, ownPid: OWN_PID, ...over });

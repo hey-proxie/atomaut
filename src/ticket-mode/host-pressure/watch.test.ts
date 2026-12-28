@@ -1,12 +1,13 @@
 /** HEY-159: when the disk or the CPU holds starts for 5 minutes the board names the run that causes it, and at 10 it stops that run's one heavy command */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { setSignals } from "../board-signals/store.ts";
 import type { HostSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
+import { bareShell, burnersOneAfterAnother, CPU_SOME, FIRST, heavyA, IO_FULL, LOOK_MS, MB, MINUTE_LOOKS, move, oneAfterAnother, pane, proc, reap, rig, SECOND, successive, whileFrozen, wrappedOneAfterAnother } from "./watch.test.support.ts";
 import { PressureWatch } from "./watch.ts";
-import { bareShell, burnersOneAfterAnother, CPU_SOME, FIRST, heavyA, IO_FULL, MINUTE_LOOKS, LOOK_MS, MB, move, oneAfterAnother, pane, proc, reap, rig, SECOND, successive, whileFrozen, wrappedOneAfterAnother } from "./watch.test.support.ts";
 
 const THIRD = "agent-org-run-HEY_3";
 
@@ -414,7 +415,7 @@ test("HEY-464: a thawed run is not blamed for what it moved before the hold", as
 
 test("HEY-464: a thawed run is not blamed for the CPU time it used before the hold", async () => {
   const host = rig();
-  host.put(...pane(FIRST, 10, { cpuTicks: 1500 * 6_000 }), ...pane(SECOND, 20));
+  host.put(...pane(FIRST, 10, { cpuTicks: 1500 * 6000 }), ...pane(SECOND, 20));
   const grow = (): void => host.put({ ...host.table.get(23)!, cpuTicks: host.table.get(23)!.cpuTicks + 450 });
   await whileFrozen(host, FIRST, () => host.looks(5, grow, CPU_SOME));
   await host.looks(5 * MINUTE_LOOKS - 4, grow, CPU_SOME);

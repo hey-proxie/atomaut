@@ -1,13 +1,14 @@
 /**
  * Which installed and shipped units would start the tool without `ATOMAUT_HOST`, read as the service manager runs them: the unit's working directory, the variable as it would be set, and the drop-ins it runs with.
  */
-import type { UnitReadDependencies } from "./unit-install-types.types.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOST_ENV, INSTALLED_DIR, shippedContext, runningToolOf, shippedUnitNames, shippedUnitText, textOf, type ShippedDependencies, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+
 import { type Finding } from "./host-drift-findings-and-notes.ts";
 import { hostVariableAsRun } from "./host-variable-as-run.ts";
+import { HOST_ENV, INSTALLED_DIR, runningToolOf, shippedContext, type ShippedDependencies, shippedUnitNames, shippedUnitText, textOf, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import type { DropInSeams, HostVariableSeams, NamedUnitText, UnitHostVariableCheck } from "./unit-host-variable.types.ts";
+import type { UnitReadDependencies } from "./unit-install-types.types.ts";
 
 export { hostVariableAsRun } from "./host-variable-as-run.ts";
 

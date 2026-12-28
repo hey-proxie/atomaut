@@ -1,9 +1,9 @@
 // @ts-check
 
-import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { RunEvent } from "../queue/run-log.ts";
 
 /** An open pull request and what the board read of it. */
 export type OpenPull = Readonly<{ url: string; read: PullFeedback }>;

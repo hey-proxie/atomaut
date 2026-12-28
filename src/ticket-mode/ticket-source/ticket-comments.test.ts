@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { closeCheck, emptyChecks, seedChecks } from "../after-merge/checks.ts";
+import { afterMergeComment } from "../after-merge/list-comment.ts";
+import { cycleSentence } from "../board-view/wait-cycles.ts";
+import { commentOf } from "../brief-text/closed-work.ts";
+import { doneComment } from "../pool-settle/pool-outcome.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { earlyCompletionComment } from "../queue/queue-next-step.ts";
+import type { TicketComment, TicketSource } from "./source.ts";
 import { commentsText, isBoardComment, MAX_COMMENT_CHARS, MAX_COMMENTS, readTicketComments } from "./ticket-comments.ts";
 import type { CommentsRead, CommentsReadOptions } from "./ticket-comments.types.ts";
-import type { TicketComment, TicketSource } from "./source.ts";
-import { doneComment } from "../pool-settle/pool-outcome.ts";
-import { afterMergeComment } from "../after-merge/list-comment.ts";
-import { closeCheck, emptyChecks, seedChecks } from "../after-merge/checks.ts";
-import { commentOf } from "../brief-text/closed-work.ts";
-import { earlyCompletionComment } from "../queue/queue-next-step.ts";
-import { cycleSentence } from "../board-view/wait-cycles.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 const URL = "https://tracker.example.invalid/ABC-7";
 const said = (author: string, createdAt: string, body: string): TicketComment => ({ author, createdAt, body });

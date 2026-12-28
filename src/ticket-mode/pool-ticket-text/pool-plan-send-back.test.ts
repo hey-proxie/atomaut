@@ -1,18 +1,19 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName } from "../pool/pool.ts";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
-import { CONVERT_TO_AGENT, MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-plan-send-back.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
-import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
-import { waitingRuns } from "../session-asks/session-answers.ts";
 import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
-import { firingWaits, unroutedWaits, WAIT_LIMIT_MS } from "../unrouted-waits/detect.ts";
+import { herdrName } from "../pool/pool.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import type { Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import assert from "node:assert/strict";
+import { waitingRuns } from "../session-asks/session-answers.ts";
+import { firingWaits, unroutedWaits, WAIT_LIMIT_MS } from "../unrouted-waits/detect.ts";
+import { CONVERT_TO_AGENT, MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-plan-send-back.ts";
 import type { Planning } from "./pool-plan-send-back.types.ts";
 import { DESCRIPTION, KEY, LINE, OTHER, planning } from "./pool-plan-send-back-fixture.ts";
 
@@ -339,7 +340,7 @@ async function parkedOn(plan: string, reason: string, { description = DESCRIPTIO
   mkdirSync(join(run.dir, "plan"), { recursive: true });
   writeFileSync(join(run.dir, "plan", `${KEY}-0001-plan-fit.md`), plan);
   writeFileSync(join(run.dir, "outcome.json"), JSON.stringify(outcome));
-  const parked = (entry: Queue["entries"][number]) => ({ ...entry, phase: "finished" as const, outcome: { kind: "needs-human" as const, reason }, finishedAt: run.clock.now, toolVersion: "v0.360.2", ...(paneGone ? { workspace: undefined, pane: undefined } : {}) });
+  const parked = (entry: Queue["entries"][number]) => ({ ...entry, phase: "finished" as const, outcome: { kind: "needs-human" as const, reason }, finishedAt: run.clock.now, toolVersion: "v0.360.2", ...(paneGone && { workspace: undefined, pane: undefined }) });
   run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => (entry.ticket.key === KEY ? parked(entry) : entry)) });
   return run;
 }

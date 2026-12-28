@@ -1,7 +1,7 @@
+import type { ProviderBlock } from "../../plugins/concerns.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import type { Named } from "./provider-naming.types.ts";
 import type { AliasRead, BlockReport, Found, Setting } from "./setting-reads.types.ts";
-import type { ProviderBlock } from "../../plugins/concerns.ts";
 
 /** Every block, and every old key the file still reads. */
 export type Providers = Readonly<{ blocks: Readonly<Record<ProviderBlock, BlockReport>>; aliases: readonly AliasRead[] }>;

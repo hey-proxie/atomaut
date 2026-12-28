@@ -1,23 +1,24 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, localReviewStep, readLocalReviews } from "./local-review-record.ts";
-import type { LocalReviewRecord } from "./local-review-record.types.ts";
-import { fetchBaseArguments, LOCAL_REVIEW_DIR, localBaseOf, localReviewPrompt, runLocalReview } from "./local-review.ts";
-import type { GitAsync } from "./index.types.ts";
-import type { FakeGitOptions, LocalReviewDependencies, ReviewCall, RunStart } from "./local-review.types.ts";
+import { SCHEMA } from "../config-schema/config-schema.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { parseTicketSettings, TicketSettingsRefusal } from "../settings/settings.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import { SCHEMA } from "../config-schema/config-schema.ts";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import type { GitAsync } from "./index.types.ts";
+import { fetchBaseArguments, LOCAL_REVIEW_DIR, localBaseOf, localReviewPrompt, runLocalReview } from "./local-review.ts";
+import type { FakeGitOptions, LocalReviewDependencies, ReviewCall, RunStart } from "./local-review.types.ts";
+import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, localReviewStep, readLocalReviews } from "./local-review-record.ts";
+import type { LocalReviewRecord } from "./local-review-record.types.ts";
 
 const HEAD = "c0ffee12".padEnd(40, "0");
 const LATER = "deadbeef".padEnd(40, "0");

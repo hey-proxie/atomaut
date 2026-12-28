@@ -17,13 +17,15 @@
  * a floor of files (so a path that read as empty would not pass), and the fixtures the exemption names do hold the name (so the exemption is
  * not standing in for nothing).
  */
-import { test } from "node:test";
+import { declareWalkScope } from "../../lib/walk-scope.ts";
+
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { declareWalkScope } from "../../lib/walk-scope.ts";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
 import { codeRepositoryLines, NAME, namingLines } from "./no-project-names.test.support.ts";

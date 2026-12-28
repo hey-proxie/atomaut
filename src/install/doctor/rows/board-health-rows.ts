@@ -1,24 +1,24 @@
 // @ts-check
 
+import type { HealthFigures } from "../../../ticket-mode/instance-health/health-figures.types.ts";
+import { CALL_FAILURES_WARN_PER_100,healthFlags } from "../../../ticket-mode/instance-health/health-flags.ts";
+import type { HealthFlag } from "../../../ticket-mode/instance-health/health-flags.types.ts";
+import { loopMinutesPath } from "../../../ticket-mode/instance-health/loop-minutes.ts";
+import { pageDrawsPath } from "../../../ticket-mode/page-reports/page-draws-file.ts";
+import { flakesPath } from "../../../ticket-mode/pull-reading/flakes.ts";
+import { reliabilityRows } from "../../../ticket-mode/reliability/rows.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
+import { hostCheckHistoryPath } from "../../host/host-check-history.ts";
 import type { ServiceState } from "../../service.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { ok, warned, withRepair, failed } from "./check-row.ts";
-import type { Check } from "./check-row.types.ts";
-import { flakesPath } from "../../../ticket-mode/pull-reading/flakes.ts";
+import { drawRows } from "../doctor-draws.ts";
+import { hostHistoryRows } from "../doctor-host-history.ts";
+import { loopRows } from "../doctor-loop.ts";
 import { guardedRepair } from "../doctor-repair.ts";
 import type { RepairSeams } from "../doctor-repair.types.ts";
-import { healthFlags, CALL_FAILURES_WARN_PER_100 } from "../../../ticket-mode/instance-health/health-flags.ts";
-import { loopMinutesPath } from "../../../ticket-mode/instance-health/loop-minutes.ts";
-import { loopRows } from "../doctor-loop.ts";
+import { failed,ok, warned, withRepair } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
 import { textOrNull } from "./host-file-rows.ts";
-import { hostCheckHistoryPath } from "../../host/host-check-history.ts";
-import { hostHistoryRows } from "../doctor-host-history.ts";
-import { pageDrawsPath } from "../../../ticket-mode/page-reports/page-draws-file.ts";
-import { drawRows } from "../doctor-draws.ts";
-import { reliabilityRows } from "../../../ticket-mode/reliability/rows.ts";
-import type { HealthFigures } from "../../../ticket-mode/instance-health/health-figures.types.ts";
-import type { HealthFlag } from "../../../ticket-mode/instance-health/health-flags.types.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
  * The board's health rows' and the reliability rows' figures `instanceState` and `settings` name, read with `dependencies` (A11-363, A11-366): asked once, of a running instance only, else null.

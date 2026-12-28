@@ -1,8 +1,8 @@
 import { readAgents } from "../agents/herdr-agents.ts";
-import { persistentRoles } from "../project/project-roles.ts";
-import type { Unreadable } from "../lib/unreadable.types.ts";
-import type { Finding } from "./host-drift-findings-and-notes.ts";
 import { isUnreadable } from "../lib/unreadable.ts";
+import type { Unreadable } from "../lib/unreadable.types.ts";
+import { persistentRoles } from "../project/project-roles.ts";
+import type { Finding } from "./host-drift-findings-and-notes.ts";
 import type { SeatDependencies, SeatReading } from "./persistent-seat-notes.types.ts";
 
 /**

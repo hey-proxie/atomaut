@@ -2,14 +2,16 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { join } from "node:path";
 import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
-import { hostWith, plainHost3443, hasLine } from "./host-units-fixture.ts";
-import { SHIPPED_DIR, execCommands, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { HostConfigRefusal, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../../host/host-config.ts";
+
+import assert from "node:assert/strict";
+import { existsSync,readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { HostConfigRefusal, readUnitsDeclaration, renderedName, renderTemplate, templateValues } from "../../host/host-config.ts";
+import { execCommands, SHIPPED_DIR, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { hasLine,hostWith, plainHost3443 } from "./host-units-fixture.ts";
 import type { ThrownError } from "./tool-form-hosts.types.ts";
 
 const TOOL_3443 = "/srv/tools/agent-org";

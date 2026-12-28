@@ -2,8 +2,8 @@
  * A wait for a number of free boxes, or for named ones (HEY-532), judged from the `boxes` and `leases` that `lease list --json` prints. A listing that does not say is unreadable, never "free". PURE.
  */
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Reading } from "./index.types.ts";
 import type { BoxAnswer, BoxCount, BoxedLease, BoxReading, BoxRow, BoxWait, KeptBox, ListedBox, OwnKeys } from "./box-wait.types.ts";
+import type { Reading } from "./index.types.ts";
 
 /** How long the boxes a woken run was given are kept from the other runs: long enough to take a lease. */
 export const BOX_KEPT_MS = 600_000;

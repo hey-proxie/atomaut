@@ -3,8 +3,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { cloneOrganisationOf, hostFilePath, ticketsBlock } from "../settings/settings.ts";
 import type { CloningStart, HostFileContext, WrongRepositoryOutcome } from "./clone-organisation.types.ts";

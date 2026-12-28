@@ -4,8 +4,8 @@
  */
 import { codeHostSetting } from "./code-host-reading.ts";
 import { HostConfigRefusal, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
-import type { AppRoleLookup, GithubDeclaration, IgnoredAppFieldLookup, RoleIdentity, RoleKeyLookup } from "./github-identity.types.ts";
 import type { FieldLookup } from "./declaration-fields.types.ts";
+import type { AppRoleLookup, GithubDeclaration, IgnoredAppFieldLookup, RoleIdentity, RoleKeyLookup } from "./github-identity.types.ts";
 
 export const GITHUB_ROLES = Object.freeze(["scheduler", "workers", "managers", "reviewer"] as const);
 export type GithubRole = typeof GITHUB_ROLES[number];
@@ -79,8 +79,8 @@ function readAppRole({ role, mode, at, source }: AppRoleLookup): Readonly<RoleId
   const keyPath = requiredPath({ from: role, name: "keyPath", at, source });
   const installationId = Object.hasOwn(role, "installationId") ? githubId({ from: role, name: "installationId", at, source }) : undefined;
   const slug = Object.hasOwn(role, "slug") ? appSlug(role, at, source) : undefined;
-  return Object.freeze({ mode, appId: githubId({ from: role, name: "appId", at, source }), keyPath, ...(installationId === undefined ? {} : { installationId }),
-    ...(slug === undefined ? {} : { slug }) });
+  return Object.freeze({ mode, appId: githubId({ from: role, name: "appId", at, source }), keyPath, ...(installationId !== undefined && { installationId }),
+    ...(slug !== undefined && { slug }) });
 }
 
 function noteIgnoredAppField({ name, role, at, source }: IgnoredAppFieldLookup): void {

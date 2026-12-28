@@ -1,7 +1,7 @@
-import { closeCheck, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { type CheckRecord, type ChecksFile,closeCheck, EVIDENCE_CHARS } from "./checks.ts";
 import type { Postponement, ReadAgain } from "./read-again.types.ts";
 import { waitKey } from "./wait-event.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 /** The soonest and the latest a check is read again after a `read-again`: an hour stops a run at every refresh, 7 days is the longest a single wait should hide a check. */
 export const READ_AGAIN_MIN_MS = 60 * 60_000;
@@ -30,6 +30,6 @@ export function readAgain(file: ChecksFile, { id, readAgainAt, evidence, waitsFo
 function postponed(check: CheckRecord, { dueAt, why, waitsFor }: Postponement): CheckRecord {
   const { times = 0, woke } = check.readAgain ?? {};
   const isNewWait = waitsFor !== undefined && woke?.includes(waitKey(waitsFor)) !== true;
-  const readAgain = { times: times + 1, why, ...(woke === undefined ? {} : { woke }) };
-  return { ...withoutKeys(check, "waitingFor", "waitsFor"), dueAt, readAgain, verifier: { run: null, tries: 0 }, ...(isNewWait ? { waitsFor } : {}) };
+  const readAgain = { times: times + 1, why, ...(woke !== undefined && { woke }) };
+  return { ...withoutKeys(check, "waitingFor", "waitsFor"), dueAt, readAgain, verifier: { run: null, tries: 0 }, ...(isNewWait && { waitsFor }) };
 }

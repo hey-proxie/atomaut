@@ -2,9 +2,10 @@
  * The Acceptance refusal for a `lab:fetch` artifact read at the lab's own path rather than the path the fetch writes, and the mapping it is checked against.
  */
 import { readFileSync } from "node:fs";
+
 import { commandPathTokens } from "./acceptance-path-tokens.ts";
-import { extractAcceptanceSection } from "./pr-body-section-reading.ts";
 import type { LabFetchArtifact, LabFetchDependencies, LabFetchInvocation, LabFetchPathHit } from "./lab-fetch-path-checks.types.ts";
+import { extractAcceptanceSection } from "./pr-body-section-reading.ts";
 
 /** The one file that states where every fetchable artifact lives on the lab -- #1973, `labFetchArtifacts`. */
 const LAB_FETCH_PLAYBOOK = "packages/control/ansible/lab-fetch.yml";

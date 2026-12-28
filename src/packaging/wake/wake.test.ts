@@ -1,8 +1,9 @@
 /**
  * Every export takes its `run` or its reader as a parameter, so the tests never start a running org.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { readAgents } from "../../agents/herdr-agents.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 

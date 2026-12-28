@@ -1,13 +1,15 @@
 /**
  * The real tree holds no script source: the count of `.js`/`.mjs`/`.cjs` files can only go down (ADR 0043). The controls of the check are in `mjs-ratchet.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BASELINE_FILE, checkMjsRatchet, findBaselineRoot, isScriptSource, type Baseline } from "@hey-proxie/toolchain/mjs-ratchet";
+
+import { type Baseline,BASELINE_FILE, checkMjsRatchet, findBaselineRoot, isScriptSource } from "@hey-proxie/toolchain/mjs-ratchet";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
 

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { baseRefusal, commandBaseRefusal, defaultBranchFrom, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 
 const onMain = (): string => "main";

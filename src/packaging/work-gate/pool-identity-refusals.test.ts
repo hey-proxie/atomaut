@@ -1,12 +1,13 @@
 /** The pool identity a refused read names, and the one probe that tells a dead pool from a live one. */
-import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync,readFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach,beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 

@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { loadQueue, saveQueue } from "./queue.ts";
 import { exportQueue } from "./export-command.ts";
 import { openQueueFiles } from "./files.ts";
+import { loadQueue, saveQueue } from "./queue.ts";
 import { queueOf } from "./queue-fixture.ts";
 import { readQueueAt } from "./read.ts";
 

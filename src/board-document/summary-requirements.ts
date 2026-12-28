@@ -3,6 +3,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+
 import { ROOT } from "../board/board-data.ts";
 import { editionDay } from "../board/board-discussion.ts";
 import { statedWritingTime } from "../board/board-summary-check.ts";

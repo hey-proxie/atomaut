@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { conditionalReads, parseReply } from "./conditional-reads.ts";
+import { test } from "node:test";
+
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
+import { conditionalReads, parseReply } from "./conditional-reads.ts";
 
 const PATH = "repos/a/b/actions/runs?branch=x&per_page=100&page=1";
 

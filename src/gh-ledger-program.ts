@@ -1,12 +1,13 @@
 // @ts-check
 
 import { existsSync, readFileSync } from "node:fs";
-import { parseLedger } from "./gh-ledger/parse-ledger.ts";
-import { parseRollup, rollupPathOf, renderPerHour, perHour, perHourCallers } from "./gh-ledger/hourly-callers.ts";
-import { renderByQuery, topQueries } from "./gh-ledger/top-queries.ts";
-import { renderByRead, readGroups } from "./gh-ledger/read-groups.ts";
-import { renderReport } from "./gh-ledger/top-callers.ts";
+
 import type { Asked, CliOptions, Ledger } from "./gh-ledger.types.ts";
+import { parseRollup, perHour, perHourCallers,renderPerHour, rollupPathOf } from "./gh-ledger/hourly-callers.ts";
+import { parseLedger } from "./gh-ledger/parse-ledger.ts";
+import { readGroups,renderByRead } from "./gh-ledger/read-groups.ts";
+import { renderReport } from "./gh-ledger/top-callers.ts";
+import { renderByQuery, topQueries } from "./gh-ledger/top-queries.ts";
 
 /**
  * The file's text, or "" for a file that is not there: a ledger with no rollup yet is a ledger.
@@ -74,7 +75,7 @@ function reportOf(asked: Asked, ledger: Ledger): string {
 }
 
 function queryReport({ since, until }: Asked, { entries, where }: Ledger): string {
-  const window = { ...(since === undefined ? {} : { since }), ...(until === undefined ? {} : { until }) };
+  const window = { ...(since !== undefined && { since }), ...(until !== undefined && { until }) };
   return renderByQuery(topQueries(entries, { ...where, ...window }), { account: where.account, ...window });
 }
 

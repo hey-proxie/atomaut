@@ -4,8 +4,8 @@
  */
 import { DEFAULT_RECONCILE_MINUTES } from "../lib/values/reconcile-minutes.ts";
 export { DEFAULT_RECONCILE_MINUTES } from "../lib/values/reconcile-minutes.ts";
-import type { EventsDeclaration, EventsReceiver, EventsTunnel, EventsTunnelFacts, RefusalMaker } from "./events-declaration.types.ts";
 import { HostConfigRefusal, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
+import type { EventsDeclaration, EventsReceiver, EventsTunnel, EventsTunnelFacts, RefusalMaker } from "./events-declaration.types.ts";
 
 export const EVENTS_TUNNELS = Object.freeze(["tailscale-funnel", "none"] as const);
 
@@ -45,7 +45,7 @@ function readPollEvents(events: Record<string, unknown>, source: string): Readon
   const isFunnel = tunnelFacts.tunnel === "tailscale-funnel";
   const receiver = isFunnel || Object.hasOwn(events, "receiver") ? readDeclaredReceiver(events, source, "a `tailscale-funnel` tunnel needs the receiver it exposes") : undefined;
   if (reconcileMinutes === undefined && receiver === undefined && Object.keys(tunnelFacts).length === 0) return POLL;
-  return Object.freeze({ source: "poll", ...(reconcileMinutes === undefined ? {} : { reconcileMinutes }), ...(receiver === undefined ? {} : { receiver }), ...tunnelFacts });
+  return Object.freeze({ source: "poll", ...(reconcileMinutes !== undefined && { reconcileMinutes }), ...(receiver !== undefined && { receiver }), ...tunnelFacts });
 }
 
 /**
@@ -90,7 +90,7 @@ function readReceiver(receiver: Record<string, unknown>, source: string): Readon
  */
 function readReceiverPort(receiver: Record<string, unknown>, source: string): number {
   const port = receiver.port;
-  const isInvalidPort = typeof port !== "number" || !Number.isSafeInteger(port) || port < 1024 || port > 65535;
+  const isInvalidPort = typeof port !== "number" || !Number.isSafeInteger(port) || port < 1024 || port > 65_535;
   if (isInvalidPort) {
     const why = Object.hasOwn(receiver, "port") ? `it must be an integer from 1024 to 65535, not ${JSON.stringify(port)}` : "it is missing";
     throw new HostConfigRefusal("events.receiver.port", why, { source });

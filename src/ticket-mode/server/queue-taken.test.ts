@@ -1,14 +1,15 @@
 /**
  * Tests of the tickets another instance holds: marked taken in the list, refused when queued, and read again from the tracker before they are queued.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claimantOf } from "../settings/settings.ts";
+
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { dismiss as dismissRun } from "../queue/queue-entries-and-outcomes.ts";
+import { claimantOf } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { ticket, queueFinished, board, trackerClaimedBy, inProgress } from "./board-fixture.ts";
-import assert from "node:assert/strict";
+import { board, inProgress,queueFinished, ticket, trackerClaimedBy } from "./board-fixture.ts";
 
 /** Queues NBF-1 on board `served`: the answer's status, and its refusal's sentence, when it has one. */
 async function queueNbf1(served: ReturnType<typeof board>): Promise<[number, string | undefined]> {

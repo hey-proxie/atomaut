@@ -1,7 +1,7 @@
 /** The ticket, repositories, review and blocker values, and the brief builders, that the worker-files tests share. */
-import { briefText, reviewBriefText } from "./worker-files.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import { briefText, reviewBriefText } from "./worker-files.ts";
 
 export const ticket = { key: "NBF-1270", title: "Refresh Data gives no feedback", description: "Clicking does nothing visible.", url: "https://linear.app/x/issue/NBF-1270",
   branch: "nbf-1270-refresh", status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 3, parent: "NBF-1200" } as Ticket;
@@ -9,7 +9,7 @@ export const clones = { "nbl-ui-netbox": "/work/nbl-ui-netbox", "nbl-ui-platform
 
 export const reviewed = [{ repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/806" }];
 export const review = (feedback?: string) => reviewBriefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", prs: reviewed, resumed: true,
-  ...(feedback === undefined ? {} : { feedback }) });
+  ...(feedback !== undefined && { feedback }) });
 
 export const PR_REVIEW = "a11ign:clean-code-review";
 export const briefWith = (over: Partial<Parameters<typeof briefText>[0]> = {}) => briefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270",

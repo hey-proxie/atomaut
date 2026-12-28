@@ -7,9 +7,10 @@
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { basename, delimiter, join, relative, sep } from "node:path";
+
 import { privateBase, RUN_ROOT_ENV, testFileOf } from "../test-host/private-temporary.ts";
-import { accountMemoryBase } from "../ticket-mode/memory-folder/place.ts";
 import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "../test-host/test-run-markers.ts";
+import { accountMemoryBase } from "../ticket-mode/memory-folder/place.ts";
 import type { Call, SudoCommand } from "./service-manager-under-tests.types.ts";
 import type { Environment, ExemptCall } from "./service-manager-under-tests.types.ts";
 import type { Grammar } from "./service-manager-under-tests.types.ts";

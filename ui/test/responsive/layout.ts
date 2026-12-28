@@ -1,7 +1,8 @@
 import type { Browser, Locator, Page } from "playwright-core";
+
 import type { Size } from "../../../src/ticket-mode/ui-server/capture.types.ts";
+import type { ControlsCheck, Maker, Opened, OpenOptions, PixelBox, Visit } from "./layout.types.ts";
 import { serveResponsive } from "./responsive-stand.ts";
-import type { ControlsCheck, Maker, OpenOptions, Opened, PixelBox, Visit } from "./layout.types.ts";
 
 /** The canvas's frames: a phone, a tablet upright and a tablet on its side. */
 export const PHONE: Size = { width: 390, height: 844 };

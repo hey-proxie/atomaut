@@ -3,7 +3,9 @@
  * @module
  */
 import { readFileSync } from "node:fs";
+
 import { parse, stringify } from "yaml";
+
 import { MONITORING_DIR } from "./journal.ts";
 import type { SecretPattern } from "./journal.types.ts";
 import type { Collector, Ports, ProvisioningFile, ReceiveConfigOptions, ShouldRun, TunnelLogin, TunnelScript } from "./render.types.ts";
@@ -87,7 +89,7 @@ const uidOf = (unit: string): string => `should-run-${unit}`;
 /** Grafana's provisioning file for the fourth rule, "should have happened": one rule for each of `units`, and the deletion of each uid of `removed`. */
 export function missedRunRules(units: readonly ShouldRun[] = expectedRuns(), removed: readonly string[] = []): string {
   const deleteRules = removed.map((uid) => ({ orgId: 1, uid }));
-  return stringify({ apiVersion: 1, ...(deleteRules.length === 0 ? {} : { deleteRules }), groups: [{ orgId: 1, name: "should-have-run", folder: "Monitoring", interval: "1m", rules: units.map(missedSuccessRule) }] });
+  return stringify({ apiVersion: 1, ...(deleteRules.length > 0 && { deleteRules }), groups: [{ orgId: 1, name: "should-have-run", folder: "Monitoring", interval: "1m", rules: units.map(missedSuccessRule) }] });
 }
 
 const ABOUT_MISSED_SUCCESS = { for: "0s", labels: { rule: "should-have-run", kind: "no-success" } };

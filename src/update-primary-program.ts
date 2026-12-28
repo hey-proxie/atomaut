@@ -3,16 +3,17 @@
  * `isPrimaryWorktree` is the same `.git`-is-a-directory check that `pre-commit` and `post-checkout` use, imported rather than restated, so the three cannot disagree.
  */
 import { execFileSync } from "node:child_process";
-import { isPrimaryWorktree } from "./lib/git/primary-worktree.ts";
-import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { hostPrimaryCheckout, primaryToUpdate } from "./checkout/primary-to-update.ts";
-import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { changedFiles } from "./lib/changed-files.ts";
+import { isPrimaryWorktree } from "./lib/git/primary-worktree.ts";
 import { statusPaths } from "./lib/git/status-paths.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
+import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { projectRootOrRefuse } from "./lib/state-files/settings-root.ts";
-import type { BuildStamp, ChangedPaths, ChildFailure, GitRunner, MoveSeams, MovedCommits, PrimaryDrift, ToolRunner, UpdatePrimaryOptions } from "./update-primary.types.ts";
+import type { BuildStamp, ChangedPaths, ChildFailure, GitRunner, MovedCommits, MoveSeams, PrimaryDrift, ToolRunner, UpdatePrimaryOptions } from "./update-primary.types.ts";
 export { primaryToUpdate } from "./checkout/primary-to-update.ts";
 
 /** `--drift`: print where the host's primary stands against `origin/main`, and exit. */

@@ -3,6 +3,7 @@
  * reaches `project-config.ts`, which `install/programs/chromium.ts` does through `install/paths.ts`.
  */
 import { join } from "node:path";
+
 import type { Environment, PlaywrightMachine } from "./playwright-browsers-path.types.ts";
 
 /** The variables that name Playwright's folder, in the order Playwright's `getFromENV` reads them. */

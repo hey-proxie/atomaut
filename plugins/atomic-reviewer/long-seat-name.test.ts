@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
+import { test } from "node:test";
+
 import { HERDR_AGENT_NAME, herdrAgentName } from "../../src/agents/herdr-agents.ts";
+import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
+import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
+import type { HerdrRun, StatusEntry } from "./long-seat-name.types.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
-import type { HerdrRun, StatusEntry } from "./long-seat-name.types.ts";
 
 const OWNER = REPO.split("/", 1)[0];
 /**

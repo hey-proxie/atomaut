@@ -4,13 +4,14 @@
  * Moved from `src/packaging/` (A11-160, step 5). The sweep runs as a real program, once, with a `gh` script first on PATH.
  */
 /** THE SWEEP AS A PROCESS, once: the real program reads its lanes through the host file and reaches `gh` through the GitHub plugin. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { casesFor, LEADS, REPO, WORKFLOW, writeLaneHost } from "./pipeline-lane-authorship.test.support.ts";
+import { after, test } from "node:test";
+
 import { processSweep } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import { casesFor, LEADS, REPO, WORKFLOW, writeLaneHost } from "./pipeline-lane-authorship.test.support.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "pipeline-lane-sweep-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

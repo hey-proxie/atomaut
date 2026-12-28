@@ -11,9 +11,9 @@
  */
 import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
 import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
-import { actingsOn } from "./ledger.ts";
 import type { ItemRef, OperatorItem, Routed } from "./index.types.ts";
 import type { Context, Sorted, Sorting, Verdict } from "./items.types.ts";
+import { actingsOn } from "./ledger.ts";
 
 /** The actions the board carries out. */
 export const ACTIONS = ["respond", "retry", "rerun", "queue", "rebase", "link", "comment"] as const;
@@ -116,11 +116,16 @@ export function allowedFor(item: OperatorItem, context: Context): readonly Actio
 function ownActions(item: OperatorItem, context: Context): readonly Action[] {
   const bot: readonly Action[] = context.botPull && BOT_PULL_KINDS.has(item.kind) ? ["rebase", "rerun"] : [];
   switch (item.kind) {
-    case "crashed": return ["retry"];
-    case "pull-red": return context.redPulls > 0 ? ["respond", "rerun"] : ["respond"];
-    case "pull-conflict": return ["respond"];
-    case "filed-unqueued": return ["queue"];
-    default: return [...(ACT_NAMED.has(item.kind) ? verbOf(item.act) : []), ...bot];
+    case "crashed": { return ["retry"];
+    }
+    case "pull-red": { return context.redPulls > 0 ? ["respond", "rerun"] : ["respond"];
+    }
+    case "pull-conflict": { return ["respond"];
+    }
+    case "filed-unqueued": { return ["queue"];
+    }
+    default: { return [...(ACT_NAMED.has(item.kind) ? verbOf(item.act) : []), ...bot];
+    }
   }
 }
 

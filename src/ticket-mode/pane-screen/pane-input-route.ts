@@ -6,10 +6,10 @@
  * keep their status. The path is a queued run's action, so the ticket hook refuses it to every run (`BOARD_ROUTE_REFUSAL`).
  */
 import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS, type PaneKey } from "./pane-input-limits.ts";
+import type { Body, PaneType, Parsed } from "./pane-input-route.types.ts";
+import type { ErrorBody, LineText } from "./pane-input-route.types.ts";
 import { PaneInputRefusal } from "./pool-pane-input.ts";
 import type { PaneInput } from "./pool-pane-input.types.ts";
-import type { PaneType, Body, Parsed } from "./pane-input-route.types.ts";
-import type { ErrorBody, LineText } from "./pane-input-route.types.ts";
 
 const INPUTS = ["text", "keys", "choice"] as const;
 

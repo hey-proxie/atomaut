@@ -1,9 +1,9 @@
 /**
  * The next step does not wait for the tracker's timer (HEY-530): a run that ends with its pull request merged has that recorded on it, and one refresh starts at once. The timer's refresh joins this one rather than running beside it, since two would write a ticket twice.
  */
-import { recordPullStates } from "../queue/queue-transitions.ts";
-import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { recordPullStates } from "../queue/queue-transitions.ts";
 import type { MergedEnd, Now, Refresh, Running, SerialRefresh } from "./merged-end-refresh.types.ts";
 
 /** How long a refresh under way is joined rather than run beside, in milliseconds: the tracker's timer interval. A refresh older than that may be hung, and must not stop the ones after it (HEY-408). */

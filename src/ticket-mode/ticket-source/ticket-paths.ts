@@ -2,6 +2,7 @@
  * Kept apart from `pool.ts` so `pr-open` can name a ticket's folder without importing the whole pool.
  */
 import { join } from "node:path";
+
 import type { TicketSettings } from "../settings/index.types.ts";
 
 /**

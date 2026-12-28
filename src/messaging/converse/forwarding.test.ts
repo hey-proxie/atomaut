@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe } from "node:test";
+
 import { ACKNOWLEDGEMENT, buttonOrderText, CHAIRMAN_SENDER, provenanceText, RECIPIENT, SOURCE_LINE } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { acceptedIfAny, CHAIRMAN, converseLineOf, fakeQueue, harness, kitFor, chairmanUpdate, OTHER_CHAIRMAN, realQueue, ROSTER, scratch, skipReason, START } from "./converse-fixture.test.support.ts";
+import { acceptedIfAny, CHAIRMAN, chairmanUpdate, converseLineOf, fakeQueue, harness, kitFor, OTHER_CHAIRMAN, realQueue, ROSTER, scratch, skipReason, START } from "./converse-fixture.test.support.ts";
 import type { CaseKit } from "./converse-fixture.test.support.types.ts";
 
 /**

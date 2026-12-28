@@ -4,9 +4,9 @@
  */
 
 import { launchBrowser, startSite } from "../site.ts";
+import type { SharedSite } from "../site.types.ts";
 import { boxOf, isDrawn, openAt, PHONE } from "./layout.ts";
 import { CHECK_BOX, expectBottomSheet, OVER_TAB_BAR, PHONE_PADDING, rows, runRows, tabBar } from "./screens.ts";
-import type { SharedSite } from "../site.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

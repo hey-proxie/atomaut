@@ -1,13 +1,14 @@
 /** HEY-440: the `retro` tool and `atomaut retro` ask the board for the period and word its answer. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { COMMANDS } from "../../commands.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { RetroAnswer } from "../../ticket-mode/retro-figures/figures.types.ts";
-import { COMMANDS } from "../../commands.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { retroCommandAnswer } from "./retro-command.ts";
-import { retroTools } from "./retro-tool.ts";
 import type { Routes } from "./retro-tool.test.types.ts";
+import { retroTools } from "./retro-tool.ts";
 
 const NOW = Date.parse("2026-12-27T00:00:00Z");
 const SINCE = Date.parse("2026-12-25T00:00:00Z");

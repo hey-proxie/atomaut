@@ -3,13 +3,14 @@
  * The synthetic checkout in the mutation test is built under `os.tmpdir()`, never the real `.agent-org/roles/` tree, so no real agent's file is touched mid-run.
  * A floor, not a target: the organisation does not shrink to zero as a happy path.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runDrill } from "../readings/reconstitution-drill.ts";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { runDrill } from "../readings/reconstitution-drill.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 
 /** The project the tool serves, not the working directory: the roster, first messages and memory index live in the project's `.agent-org/roles/`, and the tool's own checkout holds none. */

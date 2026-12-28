@@ -1,18 +1,19 @@
 /** HEY-22: a run without the board key reads what the pages left open showed through the last update, `atomaut ticket:page-reports`, so A11-217's After-merge check can be verified. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { boardKeyPath } from "./remote-access/board-key.ts";
-import { browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { EMPTY_REPORTS, withReport } from "./page-reports/page-reports.ts";
 import type { PageReport, PageReportsFile } from "./page-reports/page-reports.types.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
 import { answerOf, main, runCommand } from "./page-reports-command.ts";
-import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import type { PackageManifest, PageReportsAnswer } from "./page-reports-command.types.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { boardKeyPath } from "./remote-access/board-key.ts";
+import { browserSessionsPath } from "./remote-access/browser-sessions.ts";
 
 const T0 = Date.UTC(2026, 9, 27, 0, 11, 20);
 
@@ -48,7 +49,7 @@ function release(tag: string): string {
 const jsonOf = (argv: readonly string[], environment: NodeJS.ProcessEnv, root: string): PageReportsAnswer => JSON.parse(main(argv, environment, root).out) as PageReportsAnswer;
 
 test("HEY-22: it prints each page of the update to the running version, the first to show Back first: its name, Updating, Slow and Back with their times, and the versions, and exits 0", () => {
-  const { env } = board(filed(report(), report({ id: "r2", page: "Runs", connection: "work", views: ["updating", "back"], slowAt: null, updatingAt: T0 + 2_000, backAt: T0 + 30_000 })));
+  const { env } = board(filed(report(), report({ id: "r2", page: "Runs", connection: "work", views: ["updating", "back"], slowAt: null, updatingAt: T0 + 2000, backAt: T0 + 30_000 })));
   assert.deepEqual(main([], env, release("v0.324.0")), { code: 0, out: [
     "Runs (connection work): Updating 2026-10-27T00:11:22Z, Back 2026-10-27T00:11:50Z, v0.323.0 -> v0.324.0",
     "Tickets (connection local): Updating 2026-10-27T00:11:20Z, Slow 2026-10-27T00:12:21Z, Back 2026-10-27T00:12:40Z, v0.323.0 -> v0.324.0",

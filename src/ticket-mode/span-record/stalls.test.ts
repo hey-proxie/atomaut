@@ -1,10 +1,11 @@
 /** HEY-50: the board records each stall in starting as a span, by the watchdog's own count. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { HealthFigures, RunFigures } from "../instance-health/health-figures.types.ts";
+import { test } from "node:test";
+
 import { FillLog } from "../instance-health/fill-log.ts";
+import type { HealthFigures, RunFigures } from "../instance-health/health-figures.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { recordBlockers, recordPaths } from "../queue/queue-transitions.ts";
@@ -15,9 +16,9 @@ import { SPAN_CHECKS } from "./checks.ts";
 import { loadSpanRecord, spanRecordPath } from "./file.ts";
 import { flushSpans, noteSpans } from "./note.ts";
 import { emptySpanRecord, observe } from "./record.ts";
-import type { FiguresAt } from "./stalls.types.ts";
 import type { SpanRecord } from "./record.types.ts";
 import { stallNow } from "./stalls.ts";
+import type { FiguresAt } from "./stalls.types.ts";
 
 const MIN = 60_000;
 const NINE = Date.parse("2026-12-15T09:00:00Z");
@@ -81,7 +82,7 @@ test("HEY-50: a board that holds starts on purpose (an update draining) opens no
 });
 
 test("HEY-50: a queued run waiting on a blocker that has not finished opens no span, however long it waits", () => {
-  let clock = 1_000;
+  let clock = 1000;
   const made = poolFixture({ keys: ["NBF-1"], max: 3, now: () => clock });
   const blocker: Blocker = { key: "NBF-0", state: "started", status: "In Progress", pulls: {} };
   const blockers = new Map([["NBF-1", [blocker]]]);
@@ -100,7 +101,7 @@ test("HEY-50: the board and the watchdog agree: 1 startable run, 9 free slots an
   const health: HealthFigures = {
     at: NINE, uptimeMs: 60 * MIN, loop: { lastMinute: { p50Ms: 1, p99Ms: 5 }, lastHour: { p50Ms: 1, p99Ms: 9 } }, syncHolds: { lastHour: 0, holdMs: 100 },
     calls: { linear: { calls: 0, failures: 0, failuresPer100: 0 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } },
-    outsideCalls: { calls: 0, failures: 0, failuresPer100: 0 }, runs: runsOf, fill: { sinceLastCompletedMs: 4_000, lastEarlyReturn: null, held: [] },
+    outsideCalls: { calls: 0, failures: 0, failuresPer100: 0 }, runs: runsOf, fill: { sinceLastCompletedMs: 4000, lastEarlyReturn: null, held: [] },
   };
   const watched: Observation = { probe: { kind: "answered", health: { boardSnapshotAgeMs: 0, figures: health } }, probedAt: NINE, now: NINE, unansweredSince: null, activeForMs: 60 * MIN };
   const verdict = decide(watched);

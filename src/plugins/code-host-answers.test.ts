@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { receivingCodeHost } from "./code-host-answers.ts";
 import type { CodeHost } from "./contracts/code-host.ts";
 

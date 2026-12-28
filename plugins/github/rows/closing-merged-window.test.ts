@@ -3,11 +3,12 @@
  * (#394, #5076): the sweep's window, its number list and its refusal are core's and its test runs on the fake code host; the argument list the sweep's request builds (a connection of MERGED pull requests,
  * ordered by update, `main` as the base) and the reading of the answer (the base filter, `mergedAt` against the window) are the plugin's `readMergedPullRequests`, asked here with the sweep's own request.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { readsRowsSince, sinceAnswer } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
-import { readMergedPullRequests } from "./row-lifecycle/rows-since.ts";
 import type { MergedPullOptions, SinceRunner } from "./closing-merged-window.types.ts";
+import { readMergedPullRequests } from "./row-lifecycle/rows-since.ts";
 
 class CutShort extends Error {}
 const POOL = { probe: [], fromResponse: () => null, rawResponse: () => null, fromRateLimitField: () => null };

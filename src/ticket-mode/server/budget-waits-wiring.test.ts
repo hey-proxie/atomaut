@@ -1,9 +1,10 @@
 /** HEY-496: the instance gives the pool the commands that wait for a lease, which the board's figures are sent from */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { ask } from "../board-figures/budget-figures.test.support.ts";
 import { hostReadings } from "./instance.ts";
-import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import type { PoolInputs } from "./instance.types.ts";
 
 test("HEY-496: the pool reads the jobserver's waits each time it asks", () => {

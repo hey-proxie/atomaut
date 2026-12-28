@@ -15,12 +15,13 @@
  * MUTATIONS, each run by hand and recorded on the row: a recorder that writes nothing (the command and the eleven tests go red), a reason that is the whole refusal
  * rather than its first line (the reason test goes red), and a recorder that throws into the claim (the unwritable test goes red).
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { ClaimHomeUse } from "./row-claim-refusal-record.types.ts";

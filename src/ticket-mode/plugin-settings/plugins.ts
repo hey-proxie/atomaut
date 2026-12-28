@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { agentOrgVersionDefault, contractRows, isOnPathDefault, isReadContract, readPluginContract } from "./plugin-contract.ts";
 import type { ContractRow, HostFacts } from "./plugin-contract.types.ts";
 import type { FolderWhere, Install, InstalledRead, PluginContract, PluginInstall, PluginProblems, PluginState, PluginStates, ProblemOptions, ProblemRequest, RecordOptions, TextReader } from "./plugins.types.ts";

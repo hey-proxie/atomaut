@@ -1,27 +1,28 @@
 /**
  * The verdict a reviewer ended without posting: the attempts to post it again, the retry the pool schedules for it (A11-485), and the review the reviewer said it can give no verdict on (HEY-275).
  */
-import { isHeld, isReviewerBlock, keepingHold } from "../paperwork/holds.ts";
 import { readFileSync } from "node:fs";
-import { answerableReview, earlierBlock, splitHeadKey, standingBlock, startOfLook, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
-import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
-import { log } from "../pool/pool-state.ts";
-import { redactForLog } from "../pane-screen/pane-redact.ts";
-import { heldBy, wasRefusedNotConvincedSince } from "../pool/standoff/pool-standoff.ts";
-import { fileWrittenSince, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
-import { reviewVerdict as verdictOfText } from "../../review/review-verdict.ts";
-import type { ReviewBlock, ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
+
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { blockedFrom, blockedLine, couldNotRun } from "../review-blocks/block.ts";
-import { rememberReviewers, decisionsChangeSince, startAgain, briefOf, startOnLookingAgain } from "./reviewer-start-attempts.ts";
-import { forgetAttempts, isAnswered, keptAskSince, sessionAnswersSince, sayOnce, personAnsweredSince, editedSince, repliesToQuote, startRereview, startBriefedRereview, bodyChangeSince } from "./rereview-starts.ts";
+import type { ReviewBlock, ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
+import { reviewVerdict as verdictOfText } from "../../review/review-verdict.ts";
+import { redactForLog } from "../pane-screen/pane-redact.ts";
+import { isHeld, isReviewerBlock, keepingHold } from "../paperwork/holds.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { UnpostedRereview } from "./pool-rereview-unposted.types.ts";
+import { log } from "../pool/pool-state.ts";
+import { heldBy, wasRefusedNotConvincedSince } from "../pool/standoff/pool-standoff.ts";
 import { canRereviewDecision } from "../queue/queue-rereview.ts";
-import type { StartAnswer, ReviewedHead, AnsweredBy, Answers } from "./reviewer-start-attempts.types.ts";
-import type { VerdictCycle, FreshStart, PostedCheck, VerdictRetryRequest, RetryAtPart, RepostRecorder, RestoreRetryRequest, NoFileGivenUpRequest, AfterPromptGivenUpRequest, RepostedGivenUpRequest, PostedFileRequest } from "./unposted-verdicts.types.ts";
+import { blockedFrom, blockedLine, couldNotRun } from "../review-blocks/block.ts";
 import type { Blocked, Look, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
+import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, isReviewPostedAt,splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { fileWrittenSince, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
+import type { UnpostedRereview } from "./pool-rereview-unposted.types.ts";
+import { bodyChangeSince,editedSince, forgetAttempts, isAnswered, keptAskSince, personAnsweredSince, repliesToQuote, sayOnce, sessionAnswersSince, startBriefedRereview, startRereview } from "./rereview-starts.ts";
+import { briefOf, decisionsChangeSince, rememberReviewers, startAgain, startOnLookingAgain } from "./reviewer-start-attempts.ts";
+import type { AnsweredBy, Answers,ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
+import type { AfterPromptGivenUpRequest, FreshStart, NoFileGivenUpRequest, PostedCheck, PostedFileRequest,RepostedGivenUpRequest, RepostRecorder, RestoreRetryRequest, RetryAtPart, VerdictCycle, VerdictRetryRequest } from "./unposted-verdicts.types.ts";
 
 /**
  * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or the
@@ -188,7 +189,7 @@ function rereviewCycle(on: ReviewedHead): VerdictCycle | null {
  * @param answered what the start was told had answered the review, when something did
  */
 async function promptAgain({ ctx: context, url, state }: ReviewedHead, answered: ReviewBrief["rereview"]): Promise<ReviewBrief> {
-  return { ...(await briefOf(context, url, state)), ...(answered === undefined ? {} : { rereview: answered }) };
+  return { ...(await briefOf(context, url, state)), ...(answered !== undefined && { rereview: answered }) };
 }
 
 /** What a fresh re-review answers while the run's worker is working: it waits (A11-274), so the reviewer never reads a description the worker is still editing. */

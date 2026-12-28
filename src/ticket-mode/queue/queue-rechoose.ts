@@ -1,10 +1,10 @@
 import { stalledAfterMerge } from "../board-view/plan-steps.ts";
 import type { PlanStep } from "../board-view/plan-steps.types.ts";
-import { enqueue, find, replace } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue, RunChoice } from "./queue-entries-and-outcomes.ts";
+import { enqueue, find, replace } from "./queue-entries-and-outcomes.ts";
 import { continuationOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
+import type { AgainAnswer, AgainResult, Choosing, FinishedAnswer, QueuedChoice, QueueOnChoiceResult, QueueRequest, Rechoice, RechooseAnswer, RechosenSoFar } from "./queue-rechoose.types.ts";
 import { logEvent } from "./run-log.ts";
-import type { AgainAnswer, AgainResult, Choosing, FinishedAnswer, QueueOnChoiceResult, QueueRequest, QueuedChoice, Rechoice, RechooseAnswer, RechosenSoFar } from "./queue-rechoose.types.ts";
 
 /**
  * Queue the `request`'s tickets, as Queue does: each not on `queue` is added ({@link enqueue}, which throws, adding nothing, for a parent), and each already on it is
@@ -66,7 +66,7 @@ function choiceRead(queue: Queue, key: string, result: AgainResult | undefined):
   if (entry === undefined) return [];
   const { model, effort } = entry;
   const isMoved = result?.from !== undefined && result.outcome !== "unchanged";
-  return [{ key, outcome: result?.outcome ?? "queued", model, effort, ...(isMoved ? { from: result.from } : {}), ...(result?.outcome === "next-step" ? nextOf(entry) : {}), ...(result?.why === undefined ? {} : { why: result.why }) }];
+  return [{ key, outcome: result?.outcome ?? "queued", model, effort, ...(isMoved && { from: result.from }), ...((result?.outcome === "next-step") && nextOf(entry)), ...(result?.why !== undefined && { why: result.why }) }];
 }
 
 /** What the queued run `entry` is for, as a `next-step` answer says it (HEY-225): its plan step, or, for a continuation of work no step names, what remains and the pull requests that merged. PURE. */
@@ -99,6 +99,6 @@ export function rechoose(queue: Queue, again: Rechoice): RechooseAnswer {
   const to: RunChoice = { model: choice.model, effort: choice.effort };
   if (isSameChoice(from, to)) return { queue, result: { outcome: "unchanged", from } };
   const isStarted = entry.phase !== "queued";
-  const logged = logEvent(replace(queue, key, (each) => ({ ...each, ...to })), key, { at: now, body: { kind: "requeued", why: "choice", from, to, ...(isStarted ? { next: true as const } : {}) } });
+  const logged = logEvent(replace(queue, key, (each) => ({ ...each, ...to })), key, { at: now, body: { kind: "requeued", why: "choice", from, to, ...(isStarted && { next: true as const }) } });
   return { queue: logged, result: { outcome: isStarted ? "next-round" : "changed", from } };
 }

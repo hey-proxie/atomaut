@@ -1,10 +1,11 @@
 /**
  * The verdict door really started: `reviewer-start-async.test.ts` answers it in process, and only a real start proves the script runs directly with that environment alone.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runDoorAsync } from "./reviewer-start-async.ts";
 

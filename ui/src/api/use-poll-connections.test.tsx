@@ -1,10 +1,11 @@
 /** usePoll when the connection changes or the hook unmounts. */
-import type { AnswerSink } from "./use-poll-connections.types.ts";
 import { act, renderHook } from "@testing-library/react";
+
 import type { Answer } from "./answer.types.ts";
-import { usePoll } from "./use-poll.ts";
 import { type ViewConnection } from "./types.ts";
-import { ok, held, advance, setVisibility, LOCAL, polling, scripted } from "./use-poll-fixture.ts";
+import { usePoll } from "./use-poll.ts";
+import type { AnswerSink } from "./use-poll-connections.types.ts";
+import { advance, held, LOCAL, ok, polling, scripted,setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();

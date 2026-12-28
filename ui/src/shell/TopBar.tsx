@@ -1,8 +1,8 @@
 import { Mark, RunsIcon, SettingsIcon, TicketsIcon } from "./icons.tsx";
+import type { PageProps } from "./index.types.ts";
 import { isSettingsPage, runsHref, settingsHref, ticketsHref } from "./routes.ts";
 import type { Page } from "./routes.types.ts";
 import { useShell } from "./ShellProvider.tsx";
-import type { PageProps } from "./index.types.ts";
 import type { TopBarTabProps } from "./TopBar.types.ts";
 
 /**

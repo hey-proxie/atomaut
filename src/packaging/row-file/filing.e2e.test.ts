@@ -1,10 +1,11 @@
 /**
  * Tests for row-file's command as a program: the flag guard and the refusals that stop a filing before `gh` runs, so no case reaches GitHub. The rest of the filing is tested in `filing.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { testEach } from "../../lib/test-each.ts";
 import type { CliFailure } from "./filing.types.ts";
 import { COMPLETE_BODY, RELEASE } from "./row-file-fixture.ts";

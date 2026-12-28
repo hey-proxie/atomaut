@@ -19,9 +19,9 @@ import type { BoardClient } from "../../mcp/board/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../../mcp/protocol.types.ts";
 import { pullRerunTools } from "../../mcp/pull-requests/pull-rerun-tools.ts";
 import { trackerTools } from "../../mcp/tickets/tracker-tools.ts";
-import { type Action, nameOf, refOf } from "./items.ts";
+import type { Calls, Caps, EntryCalls, KeyCalls, PullCalls, Refusal, Step, Taking } from "./carry-out.types.ts";
 import type { Carried, Entry, ItemRef, Offered } from "./index.types.ts";
-import type { Caps, Calls, EntryCalls, KeyCalls, PullCalls, Refusal, Step, Taking } from "./carry-out.types.ts";
+import { type Action, nameOf, refOf } from "./items.ts";
 import { BODY_CHARS } from "./order.ts";
 
 /** The identity the operator's Decisions entries and log lines carry. */

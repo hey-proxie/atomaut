@@ -1,21 +1,22 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { Fetch } from "../api/request.types.ts";
+
+import { GRILL } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { HERE, standFetch, ticket } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
-import { answerOf, pluginsFetch, pluginsSettings, PLUGIN_FILES, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
+import { answerOf, PLUGIN_FILES, pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { detailStand } from "../../test/run-detail/run-detail-stand.ts";
 import { boardRuns, runsStand, working } from "../../test/runs/runs-stand.ts";
-import { GRILL } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { modelsConfig, settingsFetch, standOf as settingsOf } from "../../test/settings/settings-stand.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { writerRun } from "../new-ticket/new-ticket-fixtures.ts";
-import { ShellFrame } from "./ShellFrame.tsx";
-import { ShellProvider } from "./ShellProvider.tsx";
-import { TicketsPage } from "../tickets/TicketsPage.tsx";
-import { answers, BACKLOG, standOf as ticketsStand } from "../tickets/tickets-harness.tsx";
+import { PluginsApp } from "../plugins/PluginsApp.tsx";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
-import { PluginsApp } from "../plugins/PluginsApp.tsx";
+import { answers, BACKLOG, standOf as ticketsStand } from "../tickets/tickets-harness.tsx";
+import { TicketsPage } from "../tickets/TicketsPage.tsx";
 import type { ReturnOptions, ReturnPage, WriterControl } from "./pages-return.types.ts";
+import { ShellFrame } from "./ShellFrame.tsx";
+import { ShellProvider } from "./ShellProvider.tsx";
 
 beforeEach(() => {
   localStorage.clear();
@@ -91,7 +92,7 @@ function held(inner: Fetch) {
 }
 
 /** A run that has started since the kept queue was read. */
-const startedSince = () => standFetch(runsStand({ runs: [...boardRuns(), working({ key: "A11-999", title: "Started since", startedAgo: 1_000 })] }));
+const startedSince = () => standFetch(runsStand({ runs: [...boardRuns(), working({ key: "A11-999", title: "Started since", startedAgo: 1000 })] }));
 
 /** Plugins whose settings read keeps failing. */
 const failingSettings = () => pluginsFetch(here(), pluginsOf({ answer: () => answerOf({ host: WITH_SLACK }) }), pluginsSettings({ files: PLUGIN_FILES, viewFails: { status: 500, error: "the settings cannot be read" } }));

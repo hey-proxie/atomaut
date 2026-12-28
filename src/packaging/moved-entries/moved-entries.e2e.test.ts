@@ -1,8 +1,9 @@
 /** The case of `moved-entries.test.ts` that asks git itself which file was renamed. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { renamedSince } from "./moved-entries-fixture.ts";
 

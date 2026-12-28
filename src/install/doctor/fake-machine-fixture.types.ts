@@ -1,5 +1,5 @@
-import type { RepairSeams } from "./doctor-repair.types.ts";
 import type { ContractRow } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
+import type { RepairSeams } from "./doctor-repair.types.ts";
 
 export type Answer = { status: number | null; stdout: string; stderr: string };
 

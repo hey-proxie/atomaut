@@ -2,12 +2,13 @@
  * A ticket's worktree: made, reused and reattached over the in-memory git (`claim-git.e2e.test.ts` and `claim-git-history.e2e.test.ts` hold it to real git).
  * `worktree.e2e.test.ts` makes one with real git.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import type { Git } from "./index.types.ts";
 import { addWorktree, excludeFromGit, parseDefaultBranch, reuseWorktree, worktreePath } from "./worktree.ts";
 

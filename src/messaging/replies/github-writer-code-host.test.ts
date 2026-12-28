@@ -4,10 +4,12 @@
  *
  * This file imports nothing else, so that only `github-writer.ts` can have registered it.
  */
+import "./github-writer.ts";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { coreRowsHelpers } from "../../plugins/code-host-slot.ts";
-import "./github-writer.ts";
 
 test("loading the tracker writer registers what row mode reads of the checkout", () => {
   assert.doesNotThrow(() => coreRowsHelpers().labels);

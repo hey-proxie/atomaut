@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { BoardKeyReadOptions, KeyFile, KeyRemedies } from "./board-key.types.ts";
 
 const KEY_BYTES = 24;

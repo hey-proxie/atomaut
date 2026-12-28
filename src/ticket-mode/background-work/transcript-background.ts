@@ -7,12 +7,13 @@
  * process is `over` here and still counted by the Stop hook, which errs towards letting a stop through. A transcript the board cannot find or read says nothing, and the pane is read as before.
  */
 import { readFile, stat } from "node:fs/promises";
+
 import { rootPaneOf } from "../../agents/herdr-agents.ts";
-import { liveBackgroundWork, liveCount } from "./background-work.ts";
 import { remember, transcriptOf } from "../claude-account/allowance.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ProcessStart, Read, TranscriptBackground } from "./transcript-background.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { liveBackgroundWork, liveCount } from "./background-work.ts";
+import type { ProcessStart, Read, TranscriptBackground } from "./transcript-background.types.ts";
 
 /** What each pool remembers of the transcripts it read, by path, kept with the pool and dropped with it. */
 const memories = new WeakMap<PoolContext, Map<string, Read>>();

@@ -3,13 +3,13 @@
  * module: the past questions a person answered, as the replay's set is rebuilt from them (HEY-52) -- PURE: `scripts/collect-auto-answers.ts` reads the tracker, the code host and the state directory, and these
  * decide what is a question, what answered it, and what the answerer would have read when it was asked. A case holds no answer to itself: every Decisions section stamped with the day it was asked or a later one is taken out.
  */
-import { linesOf, sectionEnd, span } from "../decisions/ticket-decisions.ts";
-import { AUTOMATIC_WHO } from "./entry.ts";
 import { reviewVerdict } from "../../review/review-verdict.ts";
+import { linesOf, sectionEnd, span } from "../decisions/ticket-decisions.ts";
 import { isReviewerAuthor } from "../reviewer-port/reviewer-port.ts";
+import { AUTOMATIC_WHO } from "./entry.ts";
+import type { Asked, Bullet, DatedSection, OpenBullet, PastAnswer, PastPull, PlanOf, PostedAsk, PullEdit, QuestionAndAnswer, RecordedQuestion, SessionAnswer } from "./past-cases.types.ts";
 import { compared, planDecisionIn } from "./review-gate.ts";
 import { readVerdictForAnswer } from "./verdict.ts";
-import type { Asked, Bullet, DatedSection, OpenBullet, PastAnswer, PlanOf, PastPull, PostedAsk, PullEdit, QuestionAndAnswer, RecordedQuestion, SessionAnswer } from "./past-cases.types.ts";
 
 /** A `Decisions` heading of level 2 to 4: the groups are the hashes and what its brackets hold. */
 const HEADING = /^(#{2,4})\s+decisions\b\s*(?:\((.*)\))?/i;

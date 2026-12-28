@@ -8,12 +8,14 @@
  * A tree whose ignorable paths cannot be cleared stays DIRTY, since `--force` would delete whatever appeared between the status read and the removal.
  * The predicate tests stay in this file, since a new test file importing `agent-org/src` moves `agent-org-extraction.test.ts`'s count.
  */
-import { afterEach, test } from "node:test";
+import { buildFixtureRepository, REMOVABLE_TREE,repositoryAt, withRemoved } from "./prune-worktrees-fixture.ts";
+
 import assert from "node:assert/strict";
-import { parseWorktreeList, classify, mergeStatus, isContentMerged, workingTreeCleanOf } from "../../prune-worktrees-program.ts";
-import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, repositoryAt, buildFixtureRepository, REMOVABLE_TREE } from "./prune-worktrees-fixture.ts";
+import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
+import { classify, isContentMerged, mergeStatus, parseWorktreeList, workingTreeCleanOf } from "../../prune-worktrees-program.ts";
 
 afterEach(() => forgetActivation());
 

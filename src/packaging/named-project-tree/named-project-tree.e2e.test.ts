@@ -7,11 +7,12 @@
  *
  * ITS SUBJECT IS A RUNNING PROGRAM (the test runners and what they do to a checkout), so it stays one that starts them.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { canaryUnderRootRunner, NO_ROOT_CONFIG } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { assertCaught, assertRefused, assertServedAClone, isUnder, LEAK, READER, seenBy, shellNaming, WRITER } from "./named-project-tree.test.support.ts";
-import type { DeclaredCheckout, PassingRunCache, PassingRun } from "./named-project-tree.types.ts";
+import type { DeclaredCheckout, PassingRun,PassingRunCache } from "./named-project-tree.types.ts";
 
 /** One run for the two cases that pass: its canary reads what it is served, and then writes the declaration of it, saying where to `HEY76_OUT` with `.writer` after it. */
 const READS_THEN_WRITES = `{ ${READER} } { process.env.HEY76_OUT += ".writer"; ${WRITER} }`;

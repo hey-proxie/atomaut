@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { Page } from "playwright-core";
+
 import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.types.ts";
 import { ticketsBoardStand } from "../fixtures.ts";
 import { serveInstance } from "../instance-routes.ts";
@@ -26,7 +28,7 @@ const PAGE = reading(0, 1, 3);
 
 const LOOPS: readonly Loop[] = [
   { name: "normal", board: reading(2, 18, 41), text: "Loop p99 18 ms", warn: false, title: "Board p50 2 ms / p99 18 ms / max 41 ms, Page p50 0 ms / p99 1 ms / max 3 ms" },
-  { name: "slow", board: reading(1_004, 1_213, 6_680), text: "Loop p99 1.2 s: background work is holding the board", warn: true, title: "Board p50 1.0 s / p99 1.2 s / max 6.7 s, Page p50 0 ms / p99 1 ms / max 3 ms" },
+  { name: "slow", board: reading(1004, 1213, 6680), text: "Loop p99 1.2 s: background work is holding the board", warn: true, title: "Board p50 1.0 s / p99 1.2 s / max 6.7 s, Page p50 0 ms / p99 1 ms / max 3 ms" },
 ];
 
 /**
@@ -101,7 +103,7 @@ async function assertLoopLineThenCapture(page: Page, { name, text, warn, title }
 }
 
 async function assertDrawsNoLine(page: Page, healthReads: HealthReads): Promise<void> {
-  for (let waited = 0; healthReads() < 2 && waited < 5_000; waited += 50) await page.waitForTimeout(50);
+  for (let waited = 0; healthReads() < 2 && waited < 5000; waited += 50) await page.waitForTimeout(50);
   expect(healthReads()).toBe(2);
   await page.waitForTimeout(200);
   expect(await page.locator(".loop-line").count()).toBe(0);

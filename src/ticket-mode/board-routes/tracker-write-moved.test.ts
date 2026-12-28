@@ -1,6 +1,7 @@
 /** HEY-206: the board is told of each move of a ticket that the tracker took, so it reads where the ticket stands again. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import type { TicketSource } from "../ticket-source/source.ts";

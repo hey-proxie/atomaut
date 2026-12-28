@@ -2,12 +2,12 @@
  * The fake code host the row-claim tests run against: a first tracker's repository and a keyed tracker's, each holding a row 575, with the reads
  * and writes of each row recorded by the repository they were aimed at.
  */
+import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { type FakeRow,fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot.ts";
 import { claimRecordComment, type Tracker } from "../row-claim-program.ts";
 import type { CommentStamp, FakeSeed, FakeWorld, NextCommentId, RepositoryRequest, RowCallSeen, StatusMove, WatchedMember, WatchedRows } from "./two-tracker-fake.types.ts";
 

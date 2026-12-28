@@ -1,18 +1,19 @@
 /** HEY-258: the running instance refuses a start whose host file is gone, so the read it gives its pool is the real one. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { Throwaway } from "../../../scripts/loop-load.types.ts";
+import { QUIET_LOG, startThrowawayInstance, waitFor } from "../../../scripts/loop-load-program.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { haveHostReadsBegun, wasCalled } from "../loop-load/host-reads.test.support.ts";
-import { QUIET_LOG, startThrowawayInstance, waitFor } from "../../../scripts/loop-load-program.ts";
-import type { Throwaway } from "../../../scripts/loop-load.types.ts";
-import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
+import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
+import { haveHostReadsBegun, wasCalled } from "../loop-load/host-reads.test.support.ts";
+import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue, queueWriter, saveQueue } from "../queue-store/queue.ts";
 import { readQueueAt } from "../queue-store/read.ts";
-import { resumeQueue } from "../queue/queue-transitions.ts";
 import type { RefusedOnceGiven } from "./server-host-file.e2e.types.ts";
 
 const CHECK: CheckRecord = { id: "NBF-9#1", key: "NBF-9", url: "https://linear.app/x/NBF-9", line: "It works.", owner: null, runner: "agent", evidence: "run it", listedAt: 1, state: "open" };

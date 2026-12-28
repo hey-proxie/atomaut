@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
+import { logOf } from "../queue/run-log.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
+import { answerFixture } from "./fixtures/pool-answer-fixture.ts";
 import { AnswerNotDelivered } from "./pool.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
-import { WHO_CHARS } from "../decisions/answer-decision.ts";
-import { answerFixture } from "./fixtures/pool-answer-fixture.ts";
-import { descriptionHash } from "../ticket-source/ticket-read.ts";
-import { logOf } from "../queue/run-log.ts";
 import type { AnswerEvent, RefusalCase } from "./pool-answer.types.ts";
 
 const QUESTION = "Which wording should the round cap use: keep the current one, or the shorter one?";

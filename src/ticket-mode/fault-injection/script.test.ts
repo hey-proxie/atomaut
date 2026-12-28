@@ -1,6 +1,7 @@
-import { test } from "node:test";
-import { faultInjection } from "./command.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { faultInjection } from "./command.ts";
 
 test("node scripts/fault-injection.ts --scenario <unknown> exits 2 and names the scenarios", async () => {
   const { code, stderr } = await faultInjection(["nope"]);

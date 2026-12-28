@@ -1,25 +1,25 @@
 /**
  * The brief a reviewer is started with for a pull request (A11-156): the ticket's Done-when and Acceptance, its decisions and the plan's, the closed work of its earlier pull requests, the step a partial pull request is judged against, and the word its ticket is named with.
  */
-import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.types.ts";
+import { partialLineOf, partialStepOf } from "../board-view/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { closedWorkLines, closedWorkOf } from "../brief-text/closed-work-account.ts";
-import { contractOf } from "../brief-text/done-when.ts";
-import { partialLineOf, partialStepOf } from "../board-view/plan-steps.ts";
-import { judgedStepOf } from "../brief-text/judged-step.ts";
 import { closingWordOf, isLeavingTicketOpen } from "../brief-text/closing-word.ts";
 import type { Sibling } from "../brief-text/closing-word.types.ts";
-import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-text.ts";
-import { refreshTicketText } from "./pool-held-text.ts";
+import { contractOf } from "../brief-text/done-when.ts";
+import { judgedStepOf } from "../brief-text/judged-step.ts";
 import { escalationList } from "../decisions/escalation.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.types.ts";
+import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-text.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
+import { refreshTicketText } from "./pool-held-text.ts";
 import type { BriefClosing, ClosingRequest, PullAndHold, PullBody, TicketPart } from "./review-brief.types.ts";
 
 
@@ -78,10 +78,12 @@ async function hostStateOf(context: PoolContext, url: string): Promise<PullState
   switch (state) {
     case "open":
     case "merged":
-    case "closed":
+    case "closed": {
       return state;
-    default:
+    }
+    default: {
       return null;
+    }
   }
 
 }
@@ -118,12 +120,12 @@ function briefOfParts({ doneWhen, decisions, planned, closedWork, step, authorMo
 
   return {
     doneWhen,
-    ...(approvalOnlyRed ? { approvalOnlyRed } : {}),
-    ...(decisions === null ? {} : { decisions }),
-    ...(planned === null ? {} : { planDecisions: planned, escalation: escalationList() }),
-    ...(closedWork === null ? {} : { closedWork }),
-    ...(step === null ? {} : { step }),
-    ...(closing === null ? {} : { closing }),
-    ...(authorModels.length === 0 ? {} : { authorModels }),
+    ...(approvalOnlyRed && { approvalOnlyRed }),
+    ...(decisions !== null && { decisions }),
+    ...(planned !== null && { planDecisions: planned, escalation: escalationList() }),
+    ...(closedWork !== null && { closedWork }),
+    ...(step !== null && { step }),
+    ...(closing !== null && { closing }),
+    ...(authorModels.length > 0 && { authorModels }),
   };
 }

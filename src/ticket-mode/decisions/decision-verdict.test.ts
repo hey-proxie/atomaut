@@ -1,10 +1,11 @@
 /** module: HEY-82 -- the words of the note a `needs a decision` verdict leaves on its run, and how the queue records it */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DECISION_NOTE_CHARS, decisionNoteOf, decisionVerdictNote, isDecisionVerdictNote } from "./decision-verdict.ts";
+import { test } from "node:test";
+
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { DECISION_NOTE_CHARS, decisionNoteOf, decisionVerdictNote, isDecisionVerdictNote } from "./decision-verdict.ts";
 import type { RecordedPulls } from "./decision-verdict.types.ts";
 
 const URL = "https://github.com/o/r/pull/7";
@@ -29,7 +30,7 @@ test("HEY-82: a long verdict is cut at the end of a line, and the note says so",
 test("HEY-82: a run's note covers each open pull request whose verdict asks, and none reads null", () => {
   const second = "https://github.com/o/r/pull/8";
   const entry = { phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }, { repo: "r", url: second }] } } as unknown as Parameters<typeof decisionNoteOf>[0];
-  const read = (decision?: string) => ({ head: HEAD, ...(decision === undefined ? {} : { decision }) }) as PullRead;
+  const read = (decision?: string) => ({ head: HEAD, ...(decision !== undefined && { decision }) }) as PullRead;
   const unasked = new Map([[URL, read()]]);
   assert.equal(decisionNoteOf(entry, unasked), null);
   const both = new Map([[URL, read("one")], [second, read("two")]]);
@@ -38,7 +39,7 @@ test("HEY-82: a run's note covers each open pull request whose verdict asks, and
 
 /** A run holding `URL`, whose watch recorded `pullHeads` for it (absent when none is given). */
 const entryWithHeads = (pullHeads?: RecordedPulls) =>
-  ({ phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }] }, ...(pullHeads === undefined ? {} : { pullHeads }) }) as unknown as Parameters<typeof decisionNoteOf>[0];
+  ({ phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }] }, ...(pullHeads !== undefined && { pullHeads }) }) as unknown as Parameters<typeof decisionNoteOf>[0];
 const asking = new Map([[URL, { head: HEAD, decision: "the question" } as PullRead]]);
 
 test("HEY-118: a note stands while the watch's record of the head holds no approval, and goes once it does", () => {
@@ -58,7 +59,7 @@ test("HEY-118: a note goes when the watch has recorded another head than the one
  * A finished run's queue, whose one entry holds the `handedBack` note given, when one is given.
  * @param handedBack the note the run is handed back with, if any
  */
-const queueWith = (handedBack?: string): Queue => ({ entries: [{ ticket: { key: "A-1", url: "u", title: "t", description: "" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }] }, ...(handedBack === undefined ? {} : { handedBack }) }] }) as unknown as Queue;
+const queueWith = (handedBack?: string): Queue => ({ entries: [{ ticket: { key: "A-1", url: "u", title: "t", description: "" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }] }, ...(handedBack !== undefined && { handedBack }) }] }) as unknown as Queue;
 
 /**
  * The `handedBack` note the queue holds after the verdict's `noted` note is recorded on it.

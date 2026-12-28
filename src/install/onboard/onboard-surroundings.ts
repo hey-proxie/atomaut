@@ -1,6 +1,7 @@
 import { join } from "node:path";
-import type { CheckoutReads, CheckoutsScan, RemoteLineContext, RemoteSection, RepositoryOf, Surroundings } from "./onboard-surroundings.types.ts";
+
 import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import type { CheckoutReads, CheckoutsScan, RemoteLineContext, RemoteSection, RepositoryOf, Surroundings } from "./onboard-surroundings.types.ts";
 
 const SKIPPED_FOLDERS: ReadonlySet<string> = new Set(["node_modules"]);
 

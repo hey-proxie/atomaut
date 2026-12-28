@@ -5,8 +5,8 @@ import type { UnqueuedPull, UnqueuedRemoval, UnqueuedRepository } from "../../..
 import { GhFailure } from "../../gh.ts";
 import type { AsyncGh } from "../../index.types.ts";
 import { isApproved, uncheckedSinceOf } from "./head-checks.ts";
-import { removalOf } from "./removal.ts";
 import type { GraphqlNode, TimelineEvent } from "./index.types.ts";
+import { removalOf } from "./removal.ts";
 
 /** The most open pull requests read of one repository, newest first: GraphQL's page. */
 const PAGE = 100;

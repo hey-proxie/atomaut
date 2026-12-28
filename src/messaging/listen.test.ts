@@ -1,15 +1,16 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import type { Answered } from "./answers.types.ts";
-import type { AnswerStub, FlagRun, Read } from "./listen.types.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createIntentHandler, createInbound, github, mint, messageUpdate, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, scratch, TICKET_ONLY_CHECKOUT, verifyApproval, clearKeyboardOf, createForwarder, EXIT, main, tellingWhenUndelivered, USAGE, verifyingReaders, requiredReaders, nextDirectory, directoryWithoutProject, environment } from "./listen/listen-fixture.test.support.ts";
 
-const SOURCE = readFileSync(fileURLToPath(new URL("./listen-program.ts", import.meta.url)), "utf8");
+import type { Answered } from "./answers.types.ts";
+import type { AnswerStub, FlagRun, Read } from "./listen.types.ts";
+import { CHAIRMAN, checkMessage, clearKeyboardOf, core, createConverse, createFakeProvider, createForwarder, createInbound, createIntentHandler, directoryWithoutProject, environment,EXIT, github, main, messageUpdate, mint, nextDirectory, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, requiredReaders, scratch, tellingWhenUndelivered, TICKET_ONLY_CHECKOUT, USAGE, verifyApproval, verifyingReaders } from "./listen/listen-fixture.test.support.ts";
+
+const SOURCE = readFileSync(fileURLToPath(new URL("listen-program.ts", import.meta.url)), "utf8");
 const UNIT = readFileSync(fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url)), "utf8");
 
 /**
@@ -204,7 +205,7 @@ describe("the unit and the source", () => {
   });
 
   test("the entry point hands main the command line (a11ign/agent-org#513), so the flag test above is of the program that runs", () => {
-    const entry = readFileSync(new URL("./listen.ts", import.meta.url), "utf8");
+    const entry = readFileSync(new URL("listen.ts", import.meta.url), "utf8");
     assert.match(entry, /await main\(\{ argv: process\.argv\.slice\(2\) \}\)/, "the entry calls main without its argv: --help would run the poller again");
   });
 });
@@ -262,7 +263,7 @@ function projectWithFleet() {
   mkdirSync(join(root, ".agent-org"), { recursive: true });
   mkdirSync(join(root, "runs"), { recursive: true });
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ schema: 1, tracker: [{ repo: "a11ign/a11ign" }] }));
-  const at = Date.now() - 1_000;
+  const at = Date.now() - 1000;
   writeFileSync(join(root, "runs", "fleet-watch-state.json"), "{}");
   writeFileSync(join(root, "runs", "fleet-captures-state.json"), JSON.stringify({ since: 1, workers: { "worker-a": { captures: 0, seenAt: at, lastRoseAt: null, rises: [] } } }));
   return root;

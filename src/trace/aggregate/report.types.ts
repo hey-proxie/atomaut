@@ -1,8 +1,8 @@
 import type { PullRequest, RowReading } from "../../readings/wakes-per-row.ts";
 import type { TraceEvent } from "../store.ts";
-import type { cutFigures, rowFigures } from "./row-figures.ts";
 import type { HeldWindow, MergedRow, Move, Tally, TrackerClass } from "./index.types.ts";
 import type { Keys } from "./pull-keys.types.ts";
+import type { cutFigures, rowFigures } from "./row-figures.ts";
 import type { Placed, TurnsOf } from "./turn-index.types.ts";
 
 /** The inputs of one reading: the store's events and pull requests, the window the store holds, and what the run read of each week. */

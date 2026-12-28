@@ -1,22 +1,19 @@
 /**
  * A failed App-token mint must not author (`pr create`, `pr merge`, `pr review`) as the shared account.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseLine } from "../../gh-ledger/parse-ledger.ts";
-import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
-import { ACCOUNT } from "./gh-author-fallback.test.support.ts";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-
-import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
-
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
 
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../../plugins/github/author-flag-program.ts";
-
-import { LEAF, MINT_401, LEDGER_NOW, WRAPPER } from "./gh-author-fallback.test.support.ts";
+import { parseLine } from "../../gh-ledger/parse-ledger.ts";
+import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
+import { ACCOUNT } from "./gh-author-fallback.test.support.ts";
+import { LEAF, LEDGER_NOW, MINT_401, WRAPPER } from "./gh-author-fallback.test.support.ts";
 
 function assertRefused(sandbox: ReturnType<typeof canaryHost>, arguments_: string[]): void {
   const call = sandbox.run({}, ...arguments_);

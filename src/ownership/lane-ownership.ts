@@ -1,9 +1,10 @@
 // @ts-check
 
 import { readFileSync } from "node:fs";
+
+import { rows } from "../plugins/rows.ts";
 import { projectPath } from "../project/project-config.ts";
 import { LANES_FILE_PATH } from "../project/project-vocabulary.ts";
-import { rows } from "../plugins/rows.ts";
 import type { AuthorshipArguments, AuthorshipVerdict, Lane, LaneRefusalArguments, LanesFile, LanesFileDraft, ReadAuthorshipArguments } from "./lane-ownership.types.ts";
 export type { Lane } from "./lane-ownership.types.ts";
 

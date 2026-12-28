@@ -1,5 +1,6 @@
 // @ts-check
 import { readFileSync } from "node:fs";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { TestLogSummary } from "./parent-recheck-summary.types.ts";
 

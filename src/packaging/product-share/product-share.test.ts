@@ -3,9 +3,10 @@
  * The declaration below is the project's own, trimmed to what the rule reads.
  * The unwritable directory is a file, since a path under /proc would hang `mkdir -p`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rowKind, productRegionsOf } from "../../work-gate/causes/rows-offer.ts";
+import { test } from "node:test";
+
+import { productRegionsOf,rowKind } from "../../work-gate/causes/rows-offer.ts";
 
 const DECLARATION = {
   code: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "lab", repo: "a11ign/lab" }],

@@ -2,14 +2,14 @@
 /**
  * Pure text, apart from `worker-files.ts`, so that module keeps to the public API a module may have.
  */
+import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import { diffLines } from "../board-view/ticket-change.ts";
 import type { DiffLine } from "../board-view/ticket-change.types.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
 import { FINDINGS_HEADING } from "../plan-claims/plan-stamp.ts";
 import type { Blocker } from "../ticket-source/source.ts";
-import type { ReplanMove } from "../board-view/moved-paths.types.ts";
-import type { Finding, Listed, OpenedPull, Replan } from "./brief-ticket-text.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
+import type { Finding, Listed, OpenedPull, Replan } from "./brief-ticket-text.types.ts";
 
 /** The folder of a ticket's folder that holds the plan a re-plan replaces, as the board copied it before it detached it (A11-167). */
 export const PREVIOUS_PLAN_DIR = "previous-plan";
@@ -90,7 +90,7 @@ function pullLine({ url, state, title, finding }: Listed["pulls"][number]): stri
 function listed(blockers: readonly Blocker[], findings: readonly Finding[]): Listed[] {
   const byUrl = new Map(findings.map((finding) => [finding.url, finding]));
   const rows = blockers.map(({ key, status, pulls, titles }): Listed => ({ key, status,
-    pulls: Object.entries(pulls).map(([url, state]) => ({ url, state, title: titles?.[url] ?? byUrl.get(url)?.title ?? NO_TITLE, ...(byUrl.has(url) ? { finding: byUrl.get(url)! } : {}) })) }));
+    pulls: Object.entries(pulls).map(([url, state]) => ({ url, state, title: titles?.[url] ?? byUrl.get(url)?.title ?? NO_TITLE, ...(byUrl.has(url) && { finding: byUrl.get(url)! }) })) }));
   const shown = new Set(rows.flatMap(({ pulls }) => pulls.map(({ url }) => url)));
   const unlinked = findings.filter(({ url }) => !shown.has(url));
   return [...rows, ...unlinked.map((finding): Listed => ({ key: finding.key, status: "no longer linked by the tracker", pulls: [{ url: finding.url, state: "merged", title: finding.title, finding }] }))];

@@ -2,21 +2,22 @@
  * What must be true of a row before it is promoted or boarded: it is open and unclaimed, its body is one a session could claim, and the spec lint and the Region directories accept it. Also the spec lint flag that switches the lint on.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { HOME_SETTINGS, homeProjectDeclaration } from "../../project/project-config.ts";
-import { projectRootOrRefuse } from "../../lib/state-files/settings-root.ts";
-import { attempt } from "../../lib/attempt.ts";
-import { rows } from "../../plugins/rows.ts";
-import { REPO } from "../../project/project-identity.ts";
-import { templateFieldsReason } from "../../row-claim/template-fields-rule.ts";
+
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
-import { testsFirstOf } from "../../pulls/merge-guard.ts";
-import { regionPathTokens, splitRegionEntry } from "../../specs/region-paths.ts";
+import { FAILURE_LEDGER_FILE, recordFailure,SPEC_LINT_REFUSED_KIND } from "../../failures/failure-ledger.ts";
 import { stateEntryPath } from "../../host/host-config.ts";
-import { FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND, recordFailure } from "../../failures/failure-ledger.ts";
-import { lintRowBody, machineDependencies, isSpecLintFlagOn, specLintRefusalReason } from "../../specs/spec-lint.ts";
+import { attempt } from "../../lib/attempt.ts";
+import { projectRootOrRefuse } from "../../lib/state-files/settings-root.ts";
+import { rows } from "../../plugins/rows.ts";
+import { HOME_SETTINGS, homeProjectDeclaration } from "../../project/project-config.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { testsFirstOf } from "../../pulls/merge-guard.ts";
+import { templateFieldsReason } from "../../row-claim/template-fields-rule.ts";
+import { regionPathTokens, splitRegionEntry } from "../../specs/region-paths.ts";
+import { isSpecLintFlagOn, lintRowBody, machineDependencies, specLintRefusalReason } from "../../specs/spec-lint.ts";
 import type { LintDependencies } from "../../specs/spec-lint.types.ts";
-import type { FileableBodyOptions, LabelReadSeams, LintFinding, OpenUnclaimedState, PromoteGateDependencies, PromoteGateOutcome, PromoteRefusalOptions, SpecLintAtPromotion, SpecLintRecordOptions } from "./promotion-gate.types.ts";
 import { absentRegionTopDirectoryReason, checkoutOfKey, defaultRun, fileRefusalReason, repositoryHasTopLevelDirectory } from "../issue-body-and-region-checks.ts";
+import type { FileableBodyOptions, LabelReadSeams, LintFinding, OpenUnclaimedState, PromoteGateDependencies, PromoteGateOutcome, PromoteRefusalOptions, SpecLintAtPromotion, SpecLintRecordOptions } from "./promotion-gate.types.ts";
 
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|py|go|rs|sh)$/i;
 const TEST_FILE_NAME = /(?:\.(?:test|spec)\.[a-z]+$|(?:^|\/)test_[^/]+$|_test\.[a-z]+$)/i;

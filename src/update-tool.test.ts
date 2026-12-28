@@ -3,17 +3,19 @@
  * The cases that need real git or a real node process are in `update-tool.e2e.test.ts`.
  */
 import "./packaging/host-units-project.ts";
-import { test } from "node:test";
+
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool-program.ts";
-import { liveToolVersion, toolVersionLine } from "./lib/versions/tool-version.ts";
-import { memoryWorld } from "./install/update/release-world-memory.ts";
+
 import type { ReleaseWorld } from "./install/update/release-world.types.ts";
+import { memoryWorld } from "./install/update/release-world-memory.ts";
+import { liveToolVersion, toolVersionLine } from "./lib/versions/tool-version.ts";
 import type { CapturedLines, CloneSeed, DependencyHost, DependencyHostBody, FakeGitOptions, HostAt, HostSeed, PnpmCall, ReleaseMaker, StubbedPnpmOptions, Upstream } from "./update-tool.types.ts";
-import assert from "node:assert/strict";
+import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool-program.ts";
 
 /**
  * A primary checkout as `isPrimaryWorktree` reads one (a real `.git` directory), holding nothing else: git itself is the fake.
@@ -361,7 +363,7 @@ test("#714: `satisfies` orders versions the way the ranges this tool declares me
 });
 
 test("#714: the move asks for the install, and `main` hands it the real one and restarts the units when only node_modules changed", () => {
-  const source = readFileSync(fileURLToPath(new URL("./update-tool-program.ts", import.meta.url)), "utf8");
+  const source = readFileSync(fileURLToPath(new URL("update-tool-program.ts", import.meta.url)), "utf8");
   const main = source.slice(source.indexOf("export async function updateFromCommandLine"));
   assert.match(source.slice(source.indexOf("export function updateTool"), source.indexOf("async function longRunningUnits")), /installDeclared\(tag\)[\s\S]*?run\(\["checkout"/,
     "the install is asked for before the checkout call, in that order");

@@ -1,5 +1,5 @@
-import type { RepositoryLimitAsyncArguments, RepositoryRowAsyncArguments, RestPathAsyncArguments, RowAddress, RowCommentAsyncArguments, RowLabelAsyncArguments, RowStateRead } from "./messaging-rows.types.ts";
 import type { RefusedRunFailure } from "./index.types.ts";
+import type { RepositoryLimitAsyncArguments, RepositoryRowAsyncArguments, RestPathAsyncArguments, RowAddress, RowCommentAsyncArguments, RowLabelAsyncArguments, RowStateRead } from "./messaging-rows.types.ts";
 
 const LABEL_ABSENT = /Label does not exist/i;
 

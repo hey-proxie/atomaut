@@ -3,10 +3,11 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import type { Delivery, Drain, LogLine, Seen, Subject, Verdict, Ports, QueueLine, Reply, ServeOptions, ReceiverArguments, ReceiverHandle, HeartbeatStep, ListenTarget, StopHeartbeat, StoredDeliveryInput, IdLogInput } from "./event-receiver.types.ts";
+import { createServer } from "node:http";
 import { dirname, isAbsolute } from "node:path";
+
+import type { Delivery, Drain, HeartbeatStep, IdLogInput,ListenTarget, LogLine, Ports, QueueLine, ReceiverArguments, ReceiverHandle, Reply, Seen, ServeOptions, StopHeartbeat, StoredDeliveryInput, Subject, Verdict } from "./event-receiver.types.ts";
 export type { QueueLine } from "./event-receiver.types.ts";
 
 /** The receiver listens on loopback only, with no flag to change it: the tunnel is what reaches it. */
@@ -23,7 +24,7 @@ export const STORED_EVENTS = Object.freeze(["pull_request", "pull_request_review
 /** The descriptor systemd hands a socket on: the first after stdin, stdout and stderr (`sd_listen_fds`). */
 const HANDED_FD = 3;
 /** How long a stop waits for the requests already accepted. GitHub gives up on a delivery after 10 seconds, which the drain and the next start both have to fit in. */
-export const DRAIN_MS = 3_000;
+export const DRAIN_MS = 3000;
 const HTTP = { ok: 200, accepted: 202, badRequest: 400, unauthorized: 401, methodNotAllowed: 405, tooLarge: 413, failed: 500 };
 const SIGNATURE = /^sha256=([0-9a-f]{64})$/i;
 const USAGE = "node src/event-receiver.ts --port <n> --secret-file <abs path> --queue <abs path>";
@@ -283,13 +284,16 @@ function refuse(status: number, error: string): Reply {
 function subjectOf(event: string, payload: any): Subject {
   switch (event) {
     case "pull_request":
-    case "pull_request_review":
+    case "pull_request_review": {
       return pullRequestSubject(payload);
+    }
     case "issues":
-    case "issue_comment":
+    case "issue_comment": {
       return issueSubject(payload);
-    default:
+    }
+    default: {
       return checkOrMergeSubject(event, payload);
+    }
   }
 }
 
@@ -307,10 +311,12 @@ function checkOrMergeSubject(event: string, payload: Payload): Subject {
   switch (event) {
     case "check_suite":
     case "check_run":
-    case "workflow_run":
+    case "workflow_run": {
       return checkSubject(payload[event]);
-    default:
+    }
+    default: {
       return { number: null, sha: textOrNull(payload.merge_group?.head_sha) };
+    }
   }
 }
 

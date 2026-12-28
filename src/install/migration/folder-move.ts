@@ -12,12 +12,13 @@
  */
 import { lstatSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { nameStamp } from "../write-atomic.ts";
-import type { StandingFacts } from "./standing-facts.types.ts";
-import type { Warn, MovableFolder } from "./index.types.ts";
 import type { FolderPaths } from "./folder-move.types.ts";
+import type { MovableFolder,Warn } from "./index.types.ts";
+import type { StandingFacts } from "./standing-facts.types.ts";
 
 /**
  * Move `folder` and leave a link at its old path, finishing first a move that was cut short. A folder that is not there, or has moved, is left as it is.

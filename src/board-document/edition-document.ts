@@ -1,11 +1,11 @@
 /**
  * The edition's Markdown: the sections in the order the board reads them, assembled from the facts and the summary.
  */
-import { longDate, releaseDateSection, outsideUserSection, demonstrableSection, decisionsSection } from "./edition-body-sections.ts";
-import { fleetAskSection } from "./fleet-ask-section.ts";
 import { appendix } from "./appendix-sections.ts";
-import type { EditionSummary } from "./index.types.ts";
+import { decisionsSection,demonstrableSection, longDate, outsideUserSection, releaseDateSection } from "./edition-body-sections.ts";
 import type { EditionOptions } from "./edition-document.types.ts";
+import { fleetAskSection } from "./fleet-ask-section.ts";
+import type { EditionSummary } from "./index.types.ts";
 
 /**
  * It stays exported so the renderer test builds a real document without rendering a PDF or touching GitHub.

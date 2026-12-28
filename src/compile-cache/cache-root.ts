@@ -5,6 +5,7 @@
  */
 import { lstatSync, type Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+
 import { COMPILE_CACHE_DIR_NAME, COMPILE_CACHE_ENV, RUN_TMP_PREFIX } from "../test-host/session-temporary.ts";
 import type { CacheFolder } from "./cache-root.types.ts";
 

@@ -1,6 +1,7 @@
 /** HEY-501: the commands that yield a busy core */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { isYielding } from "./yielding.ts";
 
 const yields = (commands: readonly string[]): boolean[] => commands.map((command) => isYielding(command.split(" ")));

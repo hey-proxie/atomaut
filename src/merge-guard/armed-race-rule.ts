@@ -1,9 +1,9 @@
 // @ts-check
-import { REPO } from "../project/project-identity.ts";
-import { checkReasons } from "./checks-rule.ts";
 import { delegates } from "../plugins/rows.ts";
-import { lookup, lookupRequiredContexts, lookupCheckRuns } from "./lookups.ts";
+import { REPO } from "../project/project-identity.ts";
 import type { ArmedPrReaders, ArmedPrStanding, ArmedPrStatus } from "./armed-race-rule.types.ts";
+import { checkReasons } from "./checks-rule.ts";
+import { lookup, lookupCheckRuns,lookupRequiredContexts } from "./lookups.ts";
 
 const reads = delegates("openPullsOfBranch", "behindByOf");
 

@@ -7,11 +7,12 @@
  * that it CALLS it. A helper importing `assertNoLeakInArgv` and not using it passes the walk and checks
  * nothing — which is the distinction this repository spent the night learning in the other direction.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import type { SpawnHelper } from "./tracker-writer-spawn-guard.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { SpawnHelper } from "./tracker-writer-spawn-guard.types.ts";
 
 afterEach(() => forgetActivation());
 

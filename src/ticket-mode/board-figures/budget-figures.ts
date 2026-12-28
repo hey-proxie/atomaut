@@ -6,10 +6,10 @@
  */
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
+import { serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
 import { freeMemory, freeTokens } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
-import { serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { isWaitingForCores } from "../jobserver/waiting.ts";
 import type { BudgetReads, CoreReads, MakeSample, Named, NamedFigure, SentNames } from "./figures.types.ts";
 

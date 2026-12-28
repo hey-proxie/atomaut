@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { runTrackerConformance } from "../../src/plugins/conformance/tracker.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
+import type { HeldTicket, MadeSetup, MutationHandler, SetupQuery, StateOrLabelInput, TicketCreation, TicketEdit } from "./conformance.types.ts";
 import { create } from "./index.ts";
 import type { SentOperation } from "./index.types.ts";
-import type { HeldTicket, MadeSetup, MutationHandler, SetupQuery, StateOrLabelInput, TicketCreation, TicketEdit } from "./conformance.types.ts";
 
 const STATES = [{ id: "s-todo", name: "Todo", type: "unstarted", position: 1 }, { id: "s-done", name: "Done", type: "completed", position: 5 }];
 const TYPE_OF: Record<string, string> = { Todo: "unstarted", Done: "completed" };

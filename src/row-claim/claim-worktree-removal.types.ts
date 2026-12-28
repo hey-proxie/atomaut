@@ -1,6 +1,6 @@
-import type { defaultRun } from "./claim-runners-and-vocabulary.ts";
 import type { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 import type { DetachedTree } from "../worktree/worktree-removal-log.types.ts";
+import type { defaultRun } from "./claim-runners-and-vocabulary.ts";
 import type { recordPredecessorGone, removeClaimedWorktree } from "./claim-worktree-removal.ts";
 
 /** The branch and worktree a claim recorded: either may be null when the claim named no such object. */

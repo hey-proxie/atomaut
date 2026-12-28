@@ -1,12 +1,12 @@
 {
   "name": "@agent-org/plugin-telegram",
+  "version": "0.0.0",
   "private": true,
+  "description": "Telegram as the messaging provider: asks and announcements for the chairman, sent through a bot whose token is read by reference from a file.",
+  "type": "module",
   "engines": {
     "node": ">=24"
   },
-  "version": "0.0.0",
-  "description": "Telegram as the messaging provider: asks and announcements for the chairman, sent through a bot whose token is read by reference from a file.",
-  "type": "module",
   "agentOrg": {
     "concern": "messaging",
     "contract": "1.1",

@@ -1,17 +1,18 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import { duringBoardStop, markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
+import { herdrName, type QueueStore as Store } from "../pool/pool.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { publishDirectory, publishFolder } from "../pool/pool-paths.ts";
-import { herdrName, type QueueStore as Store } from "../pool/pool.ts";
-import { createdWith, movableReads, MIN, T0 } from "../pool-resume/pool-resume-fixture.ts";
+import { createdWith, MIN, movableReads, T0 } from "../pool-resume/pool-resume-fixture.ts";
 import { STARTED_AGAIN_PROMPT } from "../pool-resume/resume-prompt.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter } from "../queue-store/queue.ts";
@@ -41,7 +42,7 @@ const onBoard = (queue: Queue, { kind, waitingSince, seenWorking = true }: Given
   const live = { phase: "running" as const, queuedAt: T0, startedAt: T0, workspace: "w9", pane: OLD_PANE, seenWorking };
   if (kind === "publish") return { ...queue, publish: { ...live, id: idOf(kind), keys: [], prs: [] } };
   const run: WriterRun = { ...live, id: idOf(kind), request: "Show them", mode: kind, placement: "manual", form: { repo: "nbl-ui-netbox" }, tickets: [],
-    ...(waitingSince === undefined ? {} : { waiting: { question: "Which goal?", since: waitingSince } }) };
+    ...(waitingSince !== undefined && { waiting: { question: "Which goal?", since: waitingSince } }) };
   return { ...queue, writers: [run] };
 };
 

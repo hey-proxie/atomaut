@@ -1,11 +1,12 @@
 /** The same call made to a real small program and to the stand-in, compared field by field, so that what a unit test is answered is what a program would have said. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { after, test } from "node:test";
 import { promisify } from "node:util";
+
+import type { Attempt, CallbackStart } from "./stand-in-programs.e2e.test.types.ts";
 import { answeringPrograms, standInForFile } from "./stand-in-programs.test.support.ts";
 import type { Said, StandIn } from "./stand-in-programs.test.support.types.ts";
-import type { Attempt, CallbackStart } from "./stand-in-programs.e2e.test.types.ts";
 
 const FAILS = ["-e", 'process.stdout.write("out"); process.stderr.write("err"); process.exitCode = 3;'];
 const WORKS = ["-e", 'process.stdout.write("out");'];
@@ -38,7 +39,7 @@ async function outcome(call: Attempt): Promise<unknown> {
 /** The fields of a result or a thrown error that the product reads, taken from `got`. */
 function read(got: any) {
   const { status, signal, code, killed, stdout, stderr, message, error } = got ?? {};
-  return { status, signal, code, killed, stdout: typed(stdout), stderr: typed(stderr), message, ...(error ? { error: { code: error.code, message: error.message } } : {}) };
+  return { status, signal, code, killed, stdout: typed(stdout), stderr: typed(stderr), message, ...(error && { error: { code: error.code, message: error.message } }) };
 }
 
 /** What `start` hands its callback, as one value. */

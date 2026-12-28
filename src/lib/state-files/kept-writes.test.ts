@@ -1,10 +1,11 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
+
 import { temporaryDirectory } from "../temporary-fixture.ts";
 import { endBackgroundWrites } from "./kept-writes.test.support.ts";
-import { forgetIfLost, keptIdle, keptFailures, keptLanded, keptLanding, readKept, startBackgroundWrites, stopBackgroundWrites, writeKept } from "./kept-writes.ts";
+import { forgetIfLost, keptFailures, keptIdle, keptLanded, keptLanding, readKept, startBackgroundWrites, stopBackgroundWrites, writeKept } from "./kept-writes.ts";
 
 afterEach(endBackgroundWrites);
 

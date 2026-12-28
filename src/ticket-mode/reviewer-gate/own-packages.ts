@@ -9,11 +9,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
+
 import { firstLine, herdrReason } from "../../agents/herdr-agents.ts";
+import type { LinkResult, TreeAndClone } from "./index.types.ts";
+import type { InstallFailure,PackageSteps } from "./own-packages.types.ts";
 import { installArguments, startWithoutThem, unpublishedDeclared } from "./review-install.ts";
 import { declaredPackages, linkCloneVenv, moduleDirectories, REAL_LINK_FS, unlinkIfLink, withOwnSources } from "./review-links.ts";
-import type { LinkResult, TreeAndClone } from "./index.types.ts";
-import type { PackageSteps, InstallFailure } from "./own-packages.types.ts";
 
 const LOCKFILE = "pnpm-lock.yaml";
 const UI_LOCKFILE = `ui/${LOCKFILE}`;

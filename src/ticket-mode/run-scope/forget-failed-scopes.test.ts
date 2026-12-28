@@ -1,10 +1,11 @@
 /** HEY-467: the board clears the failed scopes of commands that `budget run` left, and says a stop for memory that no log holds */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
+
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { logOf } from "../queue/run-log.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../queue/run-log.ts";
 import { forgetFailedScopes } from "./forget-failed-scopes.ts";
 import type { FailedScope, QueueChange } from "./forget-failed-scopes.types.ts";
 import type { ScopeSeams } from "./scope.types.ts";
@@ -18,7 +19,7 @@ async function pass(failed: FailedScope[], { passes = 2, phase = "running", log 
   const cleared: string[] = [];
   let queue = { entries: entries.map((entry) => ({ ...entry, phase })), runLog: log === null ? {} : { "HEY-1": log } } as unknown as Queue;
   const store = { get: () => queue, update: (change: QueueChange) => void (queue = change(queue)), set: (next: Queue) => void (queue = next) };
-  const context = { store, now: () => 1797800038000 } as unknown as PoolContext;
+  const context = { store, now: () => 1_797_800_038_000 } as unknown as PoolContext;
   const seams = { resetFailed: async (unit: string) => {
     if (refuse) throw new Error("refused");
     cleared.push(unit);

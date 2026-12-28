@@ -1,12 +1,13 @@
 // @ts-check
 import { readFileSync } from "node:fs";
+
+import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { rows } from "../plugins/rows.ts";
+import { HOME_SETTINGS } from "../project/project-config.ts";
+import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { gh, REPO } from "./board-data.ts";
 import type { CategoryNode, EditionDayInput, EditionExistsInput, EditionNode, EditionPublication, OutsideBoardReaders, PublishEditionInput, ScheduledRunInput } from "./board-discussion.types.ts";
-import { HOME_SETTINGS } from "../project/project-config.ts";
-import { rows } from "../plugins/rows.ts";
-import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
-import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 
 export const EDITION_CATEGORY_SLUG = "board-editions";
 

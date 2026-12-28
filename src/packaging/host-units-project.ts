@@ -14,12 +14,13 @@
 import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 /** This checkout: the tool is its own tree, whatever the project it serves looks like. */
 export const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-const FIXTURE_DIR = fileURLToPath(new URL("./fixtures/host-units/", import.meta.url));
+const FIXTURE_DIR = fileURLToPath(new URL("fixtures/host-units/", import.meta.url));
 
 /** The placeholder `fixtures/host-units/host.json` carries where the project's checkout goes: a temp path is only known once it exists. */
 const CHECKOUT_PLACEHOLDER = "@@PROJECT@@";

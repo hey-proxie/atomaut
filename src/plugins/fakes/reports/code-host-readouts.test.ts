@@ -4,8 +4,9 @@
  * and never an empty one, the schedule runs and the report issue's comments are the ones a read would have returned, the commits of `main` are listed newest first by path, page and `since`, and a probe answers what was
  * seeded and records what it was asked.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 import type { PathCommitsOver } from "./code-host-readouts.types.ts";

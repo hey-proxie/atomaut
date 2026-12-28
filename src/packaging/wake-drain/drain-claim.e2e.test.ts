@@ -2,16 +2,18 @@
  * The `row-claim claim` command for a drained role, and the teardown of the fixture repository it runs in: the cases of `drain-claim.test.ts` that need real programs.
  * ONE CLAIM RUNS AS A PROCESS, the refusal, so the command's wiring from its entry to the drain is run on the real thing. The others call `runCommand`, what that process runs past its guards.
  */
-import { test, after, afterEach } from "node:test";
+import { DRAINED_SESSIONS,drainedRoles, FIXTURE_DIR, forgetActivation, STANDING } from "./drain-roster-fixture.ts";
+
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FIXTURE_DIR, drainedRoles, forgetActivation, STANDING, DRAINED_SESSIONS } from "./drain-roster-fixture.ts";
-import { readyRow } from "./drain-claim-row.test.support.ts";
-import { claimProcess, writeStubGh, writeCycleLedger, copyClosureAsRepository, removeFixture, startObjectWriter, assertTeardownCompletes, gitConfigOf } from "./drain-claim-cli.test.support.ts";
+import { after, afterEach,test } from "node:test";
+
 import type { Body } from "../../claims/idle-claimant-stopped.types.ts";
 import type { ClaimOutcome, EnvironmentOverride } from "./drain-claim.e2e.types.ts";
+import { assertTeardownCompletes, claimProcess, copyClosureAsRepository, gitConfigOf,removeFixture, startObjectWriter, writeCycleLedger, writeStubGh } from "./drain-claim-cli.test.support.ts";
+import { readyRow } from "./drain-claim-row.test.support.ts";
 
 const { runCommand } = await import("../../row-claim-program.ts");
 

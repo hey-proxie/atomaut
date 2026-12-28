@@ -3,16 +3,17 @@
  *
  * The tracked files are read from the run's one record, as a unit test file reads them: no case here is about the listing.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { subjectAndRegionFacts } from "../../row-reachability-program.ts";
-import { skipsWithoutOriginMain } from "./row-reachability-fixture.ts";
-import { defaultRemoteBranchListing, refPopulationVerdict } from "./ref-floor.ts";
+
 import { answerListingsFrom } from "../../region-paths/recorded-listings.ts";
-import { recordIn } from "../../test-host/tree-listing.ts";
+import { subjectAndRegionFacts } from "../../row-reachability-program.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
+import { recordIn } from "../../test-host/tree-listing.ts";
+import { defaultRemoteBranchListing, refPopulationVerdict } from "./ref-floor.ts";
+import { skipsWithoutOriginMain } from "./row-reachability-fixture.ts";
 
 answerListingsFrom(recordIn(process.env[RUN_ROOT_ENV]));
 

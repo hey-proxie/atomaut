@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { blankComments } from "../../lib/blank-comments.ts";
 import type { AgentOrgModule } from "./red-pr-one-decider.types.ts";
 

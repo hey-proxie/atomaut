@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { reapplyServes, runWithin, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
-import { TAILSCALE_UNDER_TESTS } from "../../plugins/real-seams.ts";
+import { test } from "node:test";
+
 import { TAILSCALE_MISSING } from "../../../plugins/tailscale/tailnet.ts";
-import { done, ROOT, addSourceBuild, dependencies } from "./service-rig-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
+import { TAILSCALE_UNDER_TESTS } from "../../plugins/real-seams.ts";
+import { reapplyServes, type RunResult, runWithin, type ServiceDependencies,ServiceRefusal, startService, stopService, unitFor } from "../service.ts";
+import { addSourceBuild, dependencies,done, ROOT } from "./service-rig-fixture.ts";
 import type { CheckBody, TailnetAnswers } from "./tailscale-serve.types.ts";
 
 const STATUS = JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7"] } });
@@ -199,7 +200,7 @@ test("A11-279: the service's own run refuses `tailscale` under the test runner, 
   const log = join(directory, "calls.log");
   writeFileSync(join(directory, "tailscale"), `#!/bin/sh\necho "$*" >> "${log}"\n`);
   chmodSync(join(directory, "tailscale"), 0o755);
-  withFirstOnPath(directory, () => assert.deepEqual(runWithin("tailscale", ["serve", "status", "--json"], 5_000), { status: null, stdout: "", stderr: TAILSCALE_UNDER_TESTS }));
+  withFirstOnPath(directory, () => assert.deepEqual(runWithin("tailscale", ["serve", "status", "--json"], 5000), { status: null, stdout: "", stderr: TAILSCALE_UNDER_TESTS }));
   assert.equal(existsSync(log) ? readFileSync(log, "utf8") : "", "", "the stand-in recorded no call");
 });
 

@@ -1,13 +1,14 @@
 /**
  * Where the host file is read from, and the instance name and id an install gets from it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HOST_FILE_ENV, claimantOf, instanceIdOf, parseTicketSettings, readTicketSettings, TicketSettingsRefusal } from "./settings.ts";
+import { test } from "node:test";
+
 import { clones } from "../settings-view/settings-fixture.ts";
+import { claimantOf, HOST_FILE_ENV, instanceIdOf, parseTicketSettings, readTicketSettings, TicketSettingsRefusal } from "./settings.ts";
 
 /**
  * The host file read from the default path, with the environment given: the path asked for is ~/.atomaut/host.json, and the three clones are read.

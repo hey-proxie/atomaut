@@ -1,8 +1,9 @@
 /** HEY-499: what `heldWorkIn` reads of real worktrees. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { heldWorkIn } from "./held-work.ts";

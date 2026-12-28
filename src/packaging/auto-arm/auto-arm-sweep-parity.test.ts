@@ -1,5 +1,5 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { sweepDecision } from "../../pulls/auto-arm-sweep-program.ts";
 import { PARITY, parityOwner } from "../../review/review-attribution.ts";

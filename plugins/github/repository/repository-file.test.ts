@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { REPO_FILE_MAX_BYTES as CONTRACT_MAX_BYTES } from "../../../src/plugins/contracts/code-host-repository-path.ts";
 import { GhFailure, isRead } from "../gh.ts";
 import { contentsAddress, readRepositoryPathAsync, REPO_FILE_MAX_BYTES, textOf } from "./repository-file.ts";

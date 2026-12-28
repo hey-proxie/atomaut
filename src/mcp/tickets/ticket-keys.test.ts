@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { A11_232, NOW, PR_2017_RUN, queueOf } from "../board/board-cases.test.support.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
-import type { KeyReadRecord } from "./ticket-keys.types.ts";
 import { readTools } from "../read-tools.ts";
+import type { KeyReadRecord } from "./ticket-keys.types.ts";
 
 const URL = "https://github.com/a11ign/lab/pull/12";
 const LONG = "A very long title ".repeat(10);

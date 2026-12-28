@@ -1,9 +1,10 @@
 import type { ExecFileSyncOptionsWithStringEncoding } from "node:child_process";
+
 import type { Finding, HostReads } from "./host/hang-settings.types.ts";
-import type { DrainDependencies, RebootHost, StillStopped } from "./install/update/reboot-drain.types.ts";
 import type { RebootOutcome } from "./host-kernel/deferral-streak.types.ts";
 import type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
 import type { RebootRecord, RecordStore } from "./host-kernel/reboot-record.types.ts";
+import type { DrainDependencies, RebootHost, StillStopped } from "./install/update/reboot-drain.types.ts";
 
 /** Reads the release the kernel runs. */
 export type ReleaseReader = () => string;
@@ -40,16 +41,16 @@ export interface UnreadRead {
 }
 
 /** The record of the last reboot, or why it could not be read. */
-export type LastRecordRead = { record: RebootRecord | null } | UnreadRead;
+export type LastRecordRead = UnreadRead | { record: RebootRecord | null };
 
 /** The text of a file, or why it could not be read. */
-export type TextRead = { text: string } | UnreadRead;
+export type TextRead = UnreadRead | { text: string };
 
 /** When this boot happened, in ms, or why it could not be read. */
-export type BootTimeRead = { at: number } | UnreadRead;
+export type BootTimeRead = UnreadRead | { at: number };
 
 /** The host a reboot runs on, or why it could not be read. */
-export type HostFactsRead = { host: RebootHost } | UnreadRead;
+export type HostFactsRead = UnreadRead | { host: RebootHost };
 
 /** A crash record this user cannot read, and the path that refused it. */
 export interface UnreadCrashRecord {

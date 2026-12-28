@@ -15,17 +15,19 @@
  *
  * The import of `../host-units-project.ts` comes first, since it makes a fixture project the tool's before `host-units.ts` resolves one.
  */
-import { after, test } from "node:test";
+import { TOOL_ROOT } from "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { UnitFinding } from "./host-install-atomaut-launcher.types.ts";
-import { TOOL_ROOT } from "../host-units-project.ts";
+import { after, test } from "node:test";
+
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { identityStandIn } from "../host-units/git-config.test.support.ts";
 import { matchedCodex } from "../host-units/host-units-fixture.ts";
-import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { installInto, scratch, stubTool, where } from "./host-install-atomaut-launcher.test.support.ts";
+import type { UnitFinding } from "./host-install-atomaut-launcher.types.ts";
 
 const { hostIdentityDrift, ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes.ts");
 const { hostUnitDrift } = await import("../../host-units.ts");

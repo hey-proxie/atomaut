@@ -9,25 +9,26 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { fileURLToPath } from "node:url";
-import { assertServiceManagerAllowed, SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
+
 import { attempt } from "../../lib/attempt.ts";
-import type { Look, PressedProcess, ProcessOutput, ProcessRun } from "./process.types.ts";
+import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { assertServiceManagerAllowed, SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
 import { liveDependencies } from "../jobserver/budget-host.ts";
 import { verbatimArguments } from "../jobserver/command-cap.ts";
+import { runUnitName } from "../run-scope/scope.ts";
 import { unitArguments } from "./command.ts";
 import { KILLED } from "./end-others.ts";
 import { liveMachine } from "./machine.ts";
 import { specWith, stateWith } from "./process.test.support.ts";
+import type { Look, PressedProcess, ProcessOutput, ProcessRun } from "./process.types.ts";
 import { processDirectory, processUnit, readState, ticketFilesDirectory, unitKeyOf, writeSpec, writeState } from "./record.ts";
-import { runUnitName } from "../run-scope/scope.ts";
 
 const KEY = `HEYTEST-${process.pid}`;
 /** The keys of the stops that run together: one ticket stops one process at a time. */
@@ -211,7 +212,7 @@ test("HEY-261: of two starts of one name at once, one is refused, and the other 
 test("HEY-261: at its limit a process ends with everything it started, a grandchild in a session of its own included", { skip }, async () => {
   const directory = processDirectory(ticketDirectory, "short");
   const now = Date.now();
-  const spec = specWith({ name: "short", command: ["sh", "-c", "setsid sleep 600 & echo $! ; echo started; wait"], dir: root, ports: [], startedAt: now, deadline: now + 3_000 });
+  const spec = specWith({ name: "short", command: ["sh", "-c", "setsid sleep 600 & echo $! ; echo started; wait"], dir: root, ports: [], startedAt: now, deadline: now + 3000 });
   writeSpec(directory, spec);
   writeState(directory, stateWith({ status: "starting", begun: now, at: now }));
   await machine.launch(unitArguments(processUnit(KEY, "short"), { dir: directory, spec }, { now, env: process.env }));

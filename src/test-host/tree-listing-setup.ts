@@ -4,6 +4,7 @@
  * A test's own stand-in (`standInTrackedListing`, `standInRootListing`) replaces the reader that asks the record, so it wins.
  */
 import { expect } from "@rstest/core";
+
 import { answerListingsFrom } from "../region-paths/recorded-listings.ts";
 import { RUN_ROOT_ENV } from "./private-temporary.ts";
 import { isEndToEnd } from "./test-spawn-limit.ts";

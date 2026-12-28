@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type ViewEntry } from "./view-types-and-filters.ts";
-import { runActions, runStatus } from "./pull-status-and-notes.ts";
-import { sharedRunNote, terminalTab } from "./run-terminal.ts";
-import { reasonOf } from "./run-reason.ts";
+import { test } from "node:test";
+
+import { type ChecksFile,closeCheck, decideFollowUp, emptyChecks, seedChecks } from "../after-merge/checks.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
-import { closeCheck, decideFollowUp, emptyChecks, seedChecks, type ChecksFile } from "../after-merge/checks.ts";
-import { run, STEP_PR, READ, PLUGIN_PR } from "./view-entries-fixture.ts";
+import { runActions, runStatus } from "./pull-status-and-notes.ts";
+import { reasonOf } from "./run-reason.ts";
+import { sharedRunNote, terminalTab } from "./run-terminal.ts";
+import { PLUGIN_PR,READ, run, STEP_PR } from "./view-entries-fixture.ts";
+import { type ViewEntry } from "./view-types-and-filters.ts";
 
 const parked = (key: string, fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key }, phase: "finished", batch: "b0-0", workspace: "w1", pane: "w1:p1", outcome: { kind: "needs-human" }, ...fields });
 const talking = (key: string): ViewEntry => ({ ticket: { key }, phase: "running", talk: true, batch: "b0-0", workspace: "w5", pane: "w5:p1" });
-const card = (key: string, batch?: string): ViewEntry => ({ ticket: { key }, phase: "running", ...(batch ? { batch } : {}) });
+const card = (key: string, batch?: string): ViewEntry => ({ ticket: { key }, phase: "running", ...(batch && { batch }) });
 const planned = (line: string, escalation: string) => ({ line, runner: "person" as const, escalation, evidence: "the person's word" });
 
 test("A11-171: a talk session is Talking while it runs and while it waits parked, whatever plan it carries, and it offers Talk while it holds its pane", () => {
@@ -74,18 +75,18 @@ test("A11-173: a run with After-merge lines reads Completed, not Needs you, and 
 test("A11-302: the After-merge checks list is the person's own: the open checks that wait on them for an item of the escalation list, and the failed ones they closed with no follow-up, oldest first", () => {
   const url = "https://linear.app/a11ign/issue/A11-145";
   const runs = [
-    { ticket: { key: "A11-145", url }, finishedAt: 2_000, afterMerge: [{ line: "the laptop run shows 3 of 3. The chairman, after merge.", owner: "The chairman" }, { line: "a second check", owner: null }] },
-    { ticket: { key: "A11-150" }, finishedAt: 1_000, afterMerge: [{ line: "The release manager: a live check", owner: null }] },
+    { ticket: { key: "A11-145", url }, finishedAt: 2000, afterMerge: [{ line: "the laptop run shows 3 of 3. The chairman, after merge.", owner: "The chairman" }, { line: "a second check", owner: null }] },
+    { ticket: { key: "A11-150" }, finishedAt: 1000, afterMerge: [{ line: "The release manager: a live check", owner: null }] },
     { ticket: { key: "A11-146" } },
   ];
-  const seeded = seedChecks(emptyChecks(), runs, { now: 9_000, planned: new Map([
+  const seeded = seedChecks(emptyChecks(), runs, { now: 9000, planned: new Map([
     ["A11-150", [planned("The release manager: a live check", "outward")]],
     ["A11-145", [planned("the laptop run shows 3 of 3. The chairman, after merge.", "legal"), planned("a second check", "access")]],
   ]) });
   assert.deepEqual(afterMergeChecks(seeded, 10_000), [
-    { id: "A11-150#1", key: "A11-150", url: null, line: "The release manager: a live check", runner: "person", listedAt: 1_000, state: "open", owner: "The release manager", followUpText: null, needsYou: "outward-facing", overdue: false, parkable: true },
-    { id: "A11-145#1", key: "A11-145", url, line: "the laptop run shows 3 of 3. The chairman, after merge.", runner: "person", listedAt: 2_000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false, parkable: true },
-    { id: "A11-145#2", key: "A11-145", url, line: "a second check", runner: "person", listedAt: 2_000, state: "open", owner: "run by the person", followUpText: null, needsYou: "money, access or security", overdue: false, parkable: true },
+    { id: "A11-150#1", key: "A11-150", url: null, line: "The release manager: a live check", runner: "person", listedAt: 1000, state: "open", owner: "The release manager", followUpText: null, needsYou: "outward-facing", overdue: false, parkable: true },
+    { id: "A11-145#1", key: "A11-145", url, line: "the laptop run shows 3 of 3. The chairman, after merge.", runner: "person", listedAt: 2000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false, parkable: true },
+    { id: "A11-145#2", key: "A11-145", url, line: "a second check", runner: "person", listedAt: 2000, state: "open", owner: "run by the person", followUpText: null, needsYou: "money, access or security", overdue: false, parkable: true },
   ], "oldest first, with its runner where the line names no one; a run with none adds none");
   const close = (file: ChecksFile, id: string, result: "passed" | "failed") => {
     const closed = closeCheck(file, id, { request: { result, evidence: "seen on the board", by: "person" }, now: 10_000 });
@@ -108,8 +109,8 @@ test("A11-302: a failure the person (or, before A11-302, their session) closed w
 });
 
 test("A11-302: the person's list shows no board or agent check, however old, and a ticket's checks of every runner are its Run detail's", () => {
-  const runs = [{ ticket: { key: "A11-145" }, finishedAt: 1_000, afterMerge: [{ line: "one", owner: null }, { line: "two", owner: null }, { line: "three", owner: null }, { line: "four", owner: "The chairman" }] }];
-  const seeded = seedChecks(emptyChecks(), runs, { now: 9_000, planned: new Map([["A11-145", [
+  const runs = [{ ticket: { key: "A11-145" }, finishedAt: 1000, afterMerge: [{ line: "one", owner: null }, { line: "two", owner: null }, { line: "three", owner: null }, { line: "four", owner: "The chairman" }] }];
+  const seeded = seedChecks(emptyChecks(), runs, { now: 9000, planned: new Map([["A11-145", [
     { line: "one", runner: "board" as const, observe: { kind: "wake" as const }, evidence: "x" }, { line: "two", runner: "agent" as const, evidence: "x" }, { line: "three", runner: "person" as const, escalation: "legal", evidence: "x" },
   ]]]) });
   const file: ChecksFile = { checks: { ...seeded.checks, "A11-145#5": { ...seeded.checks["A11-145#1"], id: "A11-145#5", runner: "session" } } };

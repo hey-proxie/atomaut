@@ -1,17 +1,18 @@
+import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { runReviewerConformance } from "../../src/plugins/conformance/reviewer.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { ReviewerGate,ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
-import { create } from "./index.ts";
 import type { DiffRange, GateRefusalOption, HelpersOver, SpawnOrder } from "./conformance.types.ts";
-import type { ReviewerHelpers, ReviewerGate } from "../../src/plugins/manifest.types.ts";
-import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
-import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
+import { create } from "./index.ts";
 
 const REPO = "owner/repo";
 const PR = `https://github.com/${REPO}/pull/7`;

@@ -1,19 +1,20 @@
 /**
  * A verdict line recorded by an older board stays on a run after its pull requests merge, because the pool watches no run with nothing open.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { firingWaits, unroutedWaits, UNROUTED_WAIT_SIGNAL, WAIT_LIMIT_MS } from "./detect.ts";
-import type { WaitCase } from "./detect.types.ts";
-import { verdictNote } from "../board-view/pull-status-and-notes.ts";
+import { test } from "node:test";
+
+import { attentionItems } from "../../mcp/needs-attention.ts";
 import { holderMove } from "../board-view/long-waits.ts";
+import { verdictNote } from "../board-view/pull-status-and-notes.ts";
 import { enqueue, type Entry, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { blockedLine } from "../review-blocks/block.ts";
 import { unansweredRuns } from "../session-asks/session-answers.ts";
 import { waitingRunAsks } from "../session-asks/session-asks.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { attentionItems } from "../../mcp/needs-attention.ts";
+import { firingWaits, UNROUTED_WAIT_SIGNAL, unroutedWaits, WAIT_LIMIT_MS } from "./detect.ts";
+import type { WaitCase } from "./detect.types.ts";
 
 const NOW = 1_700_000_000_000;
 const MIN = 60_000;
@@ -79,7 +80,7 @@ function waitingOnSession(escalation: string | undefined): Queue {
   const ticket = { key: "A11-508", title: "A11-508", description: "", url: "https://linear.app/a11ign/issue/A11-508", branch: "a11-508", status: "In Progress", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket;
   const queued = enqueue(emptyQueue(2), [ticket], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const ask = "On the agents host run `crontab -l` and quote it; a pass lists no hourly chairman script";
-  const note: WorkingNote = { reason: "needs the host's crontab", at: NOW - 41 * MIN, until: NOW + 24 * 60 * MIN, waits: [{ kind: "session", ask, ...(escalation === undefined ? {} : { escalation }) }] };
+  const note: WorkingNote = { reason: "needs the host's crontab", at: NOW - 41 * MIN, until: NOW + 24 * 60 * MIN, waits: [{ kind: "session", ask, ...(escalation !== undefined && { escalation }) }] };
   return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, working: note })) };
 }
 
@@ -177,14 +178,14 @@ function heldBehindA11_508(holder: object): Queue {
  * @param escalation the escalation item the wait's ask names, or none when undefined
  */
 const onSessionAsk = (escalation: string | undefined): object => ({ phase: "running", working: { kind: "working", reason: "needs the host's crontab", waiting: true, at: NOW - 41 * MIN, until: NOW + 24 * 60 * MIN,
-  waits: [{ kind: "session", ask: "On the agents host run `crontab -l` and quote it", ...(escalation === undefined ? {} : { escalation }) }] } });
+  waits: [{ kind: "session", ask: "On the agents host run `crontab -l` and quote it", ...(escalation !== undefined && { escalation }) }] } });
 
 /**
  * A11-508 as a Needs-you card for a stop that names `escalation`, finished 41 minutes ago: a round on its open pull request whose branch the board has not read pushed, so it still holds its files.
  * @param escalation the escalation item the stop names, or none when undefined
  */
 const onNeedsYou = (escalation: string | undefined): object => ({ phase: "finished", finishedAt: NOW - 41 * MIN, review: [{ repo: "agent-org", url: PULL }], pullStates: { [PULL]: "open" },
-  outcome: { kind: "needs-human", reason: "the crontab is the chairman's", ...(escalation === undefined ? {} : { escalation }) } });
+  outcome: { kind: "needs-human", reason: "the crontab is the chairman's", ...(escalation !== undefined && { escalation }) } });
 
 const HELD = "held-by-unpushed-run:A11-493:A11-508";
 
@@ -226,7 +227,7 @@ test("HEY-56: an approved, unqueued wait counts from the board's ask of the arm 
   const unmergedSince = NOW - 50 * MIN;
   const head = "a".repeat(40);
   const since = (record: object | undefined) => only([{ ticket: { key: "HEY-56" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] },
-    pullHeads: { [PULL]: { head, approved: true, review: "approved", unmergedSince } }, ...(record === undefined ? {} : { queueHeads: { [PULL]: record } }) }])[0]?.since;
+    pullHeads: { [PULL]: { head, approved: true, review: "approved", unmergedSince } }, ...(record !== undefined && { queueHeads: { [PULL]: record } }) }])[0]?.since;
   const asked = { head, step: "asked", removals: 0 };
   assert.equal(since({ ...asked, armAskedAt: NOW - 20 * MIN }), NOW - 20 * MIN, "asked at this head");
   assert.equal(since({ ...asked, head: "b".repeat(40), armAskedAt: NOW - 20 * MIN }), unmergedSince, "asked at another head");

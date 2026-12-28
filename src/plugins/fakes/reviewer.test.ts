@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { runReviewerConformance } from "../conformance/reviewer.ts";
 import { ContractError } from "../conformance/suite.ts";
 import type { Reviewer } from "../contracts/reviewer.types.ts";

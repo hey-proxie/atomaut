@@ -1,26 +1,26 @@
-import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
-import { isParked, runActions } from "../board-view/pull-status-and-notes.ts";
-import { conflictLine, conflictsIn } from "../worker-files/worker-files.ts";
 import { conflictingPulls } from "../board-view/pull-conflict.ts";
+import { isParked, runActions } from "../board-view/pull-status-and-notes.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
+import { conflictLine, conflictsIn } from "../worker-files/worker-files.ts";
+import type { Entry, Queue, WorkingNote } from "./queue-entries-and-outcomes.ts";
+import { BACKGROUND_GONE, BACKGROUND_GONE_MS, find, isLive, isReviewable, isWriterLive,LIVE, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
+import type { Background } from "./queue-entries-and-outcomes.types.ts";
 import { loggedPersonRound } from "./queue-person-round.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
-import { logEvent, shortReason } from "./run-log.ts";
-import { isSlotFree, restartSlotClock, withSlotMark, withoutSlotMark } from "./slot-free-wait.ts";
-import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
-import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, find, isLive, replace, reviewRound, isReviewable, isWriterLive } from "./queue-entries-and-outcomes.ts";
-import type { Entry, Queue, WorkingNote } from "./queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { BatchPlanOptions, BoardRecordsHolder, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartingOptions, WatchedNow, WatchOptions, WatchTiming, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
-import type { Background } from "./queue-entries-and-outcomes.types.ts";
-import type { BatchPlanOptions, BoardRecordsHolder, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartingOptions, WatchOptions, WatchTiming, WatchedNow, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";
+import { logEvent, shortReason } from "./run-log.ts";
+import { isSlotFree, restartSlotClock, withoutSlotMark,withSlotMark } from "./slot-free-wait.ts";
+export { hasRoundsLeft,MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 export { checkRound, conflictRound, feedbackRound, keepCheckHeads, recordCheckHeads } from "./queue-transitions/feedback-rounds.ts";
 export { markPublishRunning, markPublishStarting, observePublish, publishDone, publishFailed, queuePublish } from "./queue-transitions/publish-runs.ts";
+export { completableRuns, recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos, recordPullFiles, recordPullStates, recordRetargets, recordStackBase, recordTrackerStates, recordVerdictNotPosted, unreadBlockerKeys, unreadPaths, unsettledKeys, withoutForgotten } from "./queue-transitions/recorded-reads.ts";
 export { finish, park } from "./queue-transitions/run-endings.ts";
-export { completableRuns, recordBlockers, recordHeads, recordPathsFailure, recordPaths, recordProjectRepos, recordPullFiles, recordPullStates, recordRetargets, recordStackBase, recordTrackerStates, recordVerdictNotPosted, unreadBlockerKeys, unreadPaths, unsettledKeys, withoutForgotten } from "./queue-transitions/recorded-reads.ts";
-export { MAX_FEEDBACK_ROUNDS, hasRoundsLeft } from "./queue-round-cap.ts";
 export { isPathsUnread } from "./start-reads.ts";
 
 
@@ -49,7 +49,7 @@ export function respond(queue: Queue, key: string, { now, foundOnHost = [] }: Re
   const recorded = openPulls(entry);
   if (entry.outcome?.kind === "draft-pr") return approve(queue, key, now);
   const conflict = conflictToCarry(entry);
-  const queued = { ...queue, entries: [...queue.entries.filter((each) => each.ticket.key !== key), { ...reviewRound(withoutKeys(entry, "findingRounds"), recorded.length > 0 ? recorded : found, now), asked: true, ...(conflict === null ? {} : { conflict }) }] };
+  const queued = { ...queue, entries: [...queue.entries.filter((each) => each.ticket.key !== key), { ...reviewRound(withoutKeys(entry, "findingRounds"), recorded.length > 0 ? recorded : found, now), asked: true, ...(conflict !== null && { conflict }) }] };
   return loggedPersonRound(queued, entry, { by: "respond", now, reason: conflict === null ? null : shortReason(conflict) });
 }
 
@@ -147,7 +147,7 @@ export function setMax(queue: Queue, max: number): Queue {
 export function markStarting(queue: Queue, key: string, { now, worker }: StartingOptions): Queue {
   const held = find(queue, key)?.ciHold;
   const started = replace(queue, key, ({ sessionWait: _held, fitWait: _unfit, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, stoppedForLogin: _login, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, approvedPulls: _approved, ...entry }) =>
-    withoutSlotMark({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker === undefined ? {} : { worker }) }));
+    withoutSlotMark({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker !== undefined && { worker }) }));
   return held === undefined ? started : logEvent(started, key, { at: now, body: { kind: "round", cause: "ci-budget", reason: shortReason(held.reason) } });
 }
 
@@ -164,7 +164,7 @@ export function holdForSession(queue: Queue, key: string, { wait, note }: HoldOp
   return replace(queue, key, (entry) => {
     if (entry.phase !== "queued") return entry;
     const rest = withoutKeys(entry, "sessionWait");
-    return { ...rest, ...(wait === undefined ? {} : { sessionWait: wait }), ...(note === undefined ? {} : { sessionNote: note }) };
+    return { ...rest, ...(wait !== undefined && { sessionWait: wait }), ...(note !== undefined && { sessionNote: note }) };
   });
 }
 
@@ -211,7 +211,7 @@ export function observe(queue: Queue, key: string, { status, held = false, promp
   const before = find(queue, key);
   const wasWaiting = before?.waiting === true;
   const observed = replace(queue, key, ({ prompt: _earlier, ...entry }) => {
-    const seen: Entry = { ...entry, seenWorking: entry.seenWorking === true || status === "working", waiting: isWaiting, ...(isWaiting && prompt !== undefined ? { prompt } : {}) };
+    const seen: Entry = { ...entry, seenWorking: entry.seenWorking === true || status === "working", waiting: isWaiting, ...(isWaiting && prompt !== undefined && { prompt }) };
     return isWaiting || status === "working" ? restartSlotClock(seen) : seen;
   });
   if (before === undefined) return observed;
@@ -243,11 +243,11 @@ function workingNoteOf(entry: Entry, { reason, at, now, wait }: WorkingNoteWait)
   const { waitingOn, waits, until } = wait;
   return {
     reason, at, idleSince: now,
-    ...(waitingOn === undefined ? {} : { waitingOn }), ...(waits === undefined ? {} : { waits }), ...(until === undefined ? {} : { until }),
-    ...(entry.working?.resumed === true ? { resumed: true } : {}),
-    ...(entry.working?.fed === undefined ? {} : { fed: entry.working.fed }),
-    ...(entry.working?.stuckTold === undefined ? {} : { stuckTold: entry.working.stuckTold }),
-    ...(entry.working?.boxesGiven === undefined ? {} : { boxesGiven: entry.working.boxesGiven }),
+    ...(waitingOn !== undefined && { waitingOn }), ...(waits !== undefined && { waits }), ...(until !== undefined && { until }),
+    ...((entry.working?.resumed === true) && { resumed: true }),
+    ...(entry.working?.fed !== undefined && { fed: entry.working.fed }),
+    ...(entry.working?.stuckTold !== undefined && { stuckTold: entry.working.stuckTold }),
+    ...(entry.working?.boxesGiven !== undefined && { boxesGiven: entry.working.boxesGiven }),
     ...repeatOf(entry.working, waits),
   };
 }
@@ -293,7 +293,7 @@ function idleWatchedEntry(entry: Entry, note: WorkingNote, { now, stallMs, backg
   if (background === "over" && marked.stallReason === BACKGROUND_GONE) return { ...entry, working: withoutKeys(marked, "waiting") };
   if (background === "live" || note.waitingOn !== undefined) return { ...entry, working: undeclaredMark(marked, now, stallMs) };
   const plain = withoutKeys(marked, "waiting");
-  return { ...entry, working: { ...plain, ...(now - idleSince >= stallMs ? { stalled: true } : {}) } };
+  return { ...entry, working: { ...plain, ...((now - idleSince >= stallMs) && { stalled: true }) } };
 }
 
 /**
@@ -325,7 +325,7 @@ function backgroundMark(note: WorkingNote, background: Background, now: number):
  * @param options.now the time of the plan
  */
 export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = [], now }: BatchPlanOptions): Queue {
-  return replace(planDone(queue, key, { now }), key, ({ blockers: _stale, ...entry }) => ({ ...entry, plannedRepo: repo ?? undefined, ...(waitMerged.length > 0 ? { waitMerged } : {}) }));
+  return replace(planDone(queue, key, { now }), key, ({ blockers: _stale, ...entry }) => ({ ...entry, plannedRepo: repo ?? undefined, ...((waitMerged.length > 0) && { waitMerged }) }));
 }
 
 /**
@@ -342,15 +342,15 @@ export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = []
  */
 export function planDone(queue: Queue, key: string, { unattended = true, now }: PlanDoneOptions = {}): Queue {
   const planned = replace(queue, key, ({ ticket, repos, model, effort, queuedAt, blockers, plan, learned, blockersDeclared, plannedAgainst, movedFrom, steps, continues, stepBase, overlapOverride, brokenBlockers, fallbacks, refiled, ...rest }) =>
-    ({ ticket, repos, model, effort, ...(unattended ? { planned: true } : {}), ...(plan ? { plannedWith: plan } : {}), ...(learned ? { learned } : {}), ...(blockersDeclared ? { blockersDeclared } : {}), ...(plannedAgainst ? { plannedAgainst } : {}), ...recordsOf(rest),
-      ...(movedFrom ? { movedFrom } : {}), ...(refiled ? { refiled } : {}), ...(steps ? { steps } : {}), ...(continues ? { continues } : {}), ...(stepBase ? { stepBase } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(fallbacks ? { fallbacks } : {}), phase: "queued", queuedAt, ...(blockers ? { blockers } : {}) }));
+    ({ ticket, repos, model, effort, ...(unattended && { planned: true }), ...(plan && { plannedWith: plan }), ...(learned && { learned }), ...(blockersDeclared && { blockersDeclared }), ...(plannedAgainst && { plannedAgainst }), ...recordsOf(rest),
+      ...(movedFrom && { movedFrom }), ...(refiled && { refiled }), ...(steps && { steps }), ...(continues && { continues }), ...(stepBase && { stepBase }), ...(overlapOverride && { overlapOverride }), ...(brokenBlockers && { brokenBlockers }), ...(fallbacks && { fallbacks }), phase: "queued", queuedAt, ...(blockers && { blockers }) }));
   const entry = find(queue, key);
   return entry === undefined ? planned : logEvent(planned, key, { at: now, body: { kind: "planned", link: entry.ticket.url ?? null } });
 }
 
 /** What the board recorded on a run that a finished plan carries over: `boardRecords`, and `findingsUnread`, which holds the run as before. */
 const recordsOf = ({ boardRecords, findingsUnread }: BoardRecordsHolder): Pick<Entry, "boardRecords" | "findingsUnread"> =>
-  ({ ...(boardRecords ? { boardRecords } : {}), ...(findingsUnread ? { findingsUnread } : {}) });
+  ({ ...(boardRecords && { boardRecords }), ...(findingsUnread && { findingsUnread }) });
 
 /**
  * A parked run's agent is working again, answered in its terminal or woken by its own background work: the run is live once more, its old outcome and tracker state are dropped, and the log says it resumed. A run that is not parked is left alone.

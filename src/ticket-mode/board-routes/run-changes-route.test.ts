@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -30,7 +31,7 @@ const ask = (since: string | null, { method = "GET", path = "/api/run-changes", 
 
 const readSince = (minutes: number, queue: Queue = QUEUE): RunChangesRead => ask(String(NOW - minutes * MINUTE), { queue })![1] as RunChangesRead;
 
-const blocked = (at: number, misses?: string[]) => ({ attempts: 0, blocked: { fault: "acceptance", command: "c", reason: "r", at, ...(misses === undefined ? {} : { misses, body: "d" }) } });
+const blocked = (at: number, misses?: string[]) => ({ attempts: 0, blocked: { fault: "acceptance", command: "c", reason: "r", at, ...(misses !== undefined && { misses, body: "d" }) } });
 
 test("the news after since is answered oldest first with each run's key, a dismissed run's too, and nothing else of the log", () => {
   assert.deepEqual(readSince(20).changes.map(({ key, kind }) => `${key} ${kind}`), ["K-9 finished", "K-9 merged"]);

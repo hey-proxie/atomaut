@@ -1,23 +1,24 @@
 /**
  * The Linear source as the board builds it, over the outside client: its retries, its call ledger, the lines each call logs and its refusals.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
-import { dependenciesFor } from "../../../src/plugins/loader.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
+import { dependenciesFor } from "../../../src/plugins/loader.ts";
 import { createCallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";
-import { ATTEMPT_MS, RETRY_WAITS_MS, createOutsideClient } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
+import { ATTEMPT_MS, createOutsideClient,RETRY_WAITS_MS } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
 import { logged, operationOf } from "../call-line.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
-import { node, attached, linear } from "./linear-fixture.ts";
 import type { BoardSeams, CallCountFile, QueryBody, SilentServerCheck } from "./board-client.types.ts";
-import assert from "node:assert/strict";
+import { attached, linear,node } from "./linear-fixture.ts";
 
 /** What a call's line says of the event loop. */
 const HELD = String.raw`loop held \d+ ms at longest, \d+ ms in all`;
@@ -145,7 +146,7 @@ test("A11-359: every attempt is counted, a failed one is logged with the rate, a
   const lines: string[] = [];
   const { fetch } = dropping(2, staleSocket(), FOUND);
   let clock = 0;
-  await boardSource(fetch, { stateDir: directory, log: (line) => { lines.push(line); }, now: () => (clock += 2_000) }).read("NBF-1");
+  await boardSource(fetch, { stateDir: directory, log: (line) => { lines.push(line); }, now: () => (clock += 2000) }).read("NBF-1");
   const retries = lines.filter((line) => line.includes("a call failed"));
   assert.equal(retries.length, 2, "one retry line for each failed attempt");
   assert.match(retries[0], /^Linear: a call failed \(UND_ERR_SOCKET\), trying again on a new connection in 200 ms; 1 of 1 calls failed in the last hour \(100\.0%\)$/);
@@ -161,7 +162,7 @@ test("A11-436: a source made without the board's client makes each call once, as
 });
 
 test("A11-345: a call whose four attempts all fail while the host has no network is one failed call in the board's tracker figure, not four", async () => {
-  const ledger = createCallLedger(() => 1_000);
+  const ledger = createCallLedger(() => 1000);
   const down = (async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }) }); }) as typeof globalThis.fetch;
   const up = (async () => Response.json(FOUND, { status: 200 })) as typeof globalThis.fetch;
   for (let call = 0; call < 170; call += 1) await boardSource(up, { ledger }).read("NBF-1");
@@ -170,14 +171,14 @@ test("A11-345: a call whose four attempts all fail while the host has no network
 });
 
 test("A11-345, fifth reopen: a call that fails once on a stale connection and is answered on its retry is no failed call in the board's tracker figure", async () => {
-  const ledger = createCallLedger(() => 1_000);
+  const ledger = createCallLedger(() => 1000);
   const flaky = dropping(1, staleSocket(), FOUND).fetch;
   await boardSource(flaky, { ledger }).read("NBF-1");
   assert.deepEqual(ledger.figures().linear, { calls: 1, failures: 0, failuresPer100: 0 });
 });
 
 test("A11-345, fifth reopen: a call answered with a 503 and then a 200 is no failed call either", async () => {
-  const ledger = createCallLedger(() => 1_000);
+  const ledger = createCallLedger(() => 1000);
   let answered = 0;
   const unwell = (async () => Response.json(FOUND, { status: (answered += 1) === 1 ? 503 : 200 })) as typeof globalThis.fetch;
   await boardSource(unwell, { ledger }).read("NBF-1");
@@ -273,7 +274,7 @@ test("HEY-272: a call's operation is its kind and first field, a batch's count, 
  * @param seams the waits, ledger and attempt time to use in place of the defaults
  */
 function boardSource(request: typeof globalThis.fetch, seams: BoardSeams = {}) {
-  const { sleep = sleeping().sleep, ledger = createCallLedger(() => 1_000), attemptMs, ...source } = seams;
-  const client = createOutsideClient({ ledger, sleep, ...(attemptMs === undefined ? {} : { attemptMs: { ...ATTEMPT_MS, linear: attemptMs } }) });
+  const { sleep = sleeping().sleep, ledger = createCallLedger(() => 1000), attemptMs, ...source } = seams;
+  const client = createOutsideClient({ ledger, sleep, ...(attemptMs !== undefined && { attemptMs: { ...ATTEMPT_MS, linear: attemptMs } }) });
   return linearSource({ key: "k", fetch: request, outside: dependenciesFor("tracker", fakePluginDependencies({ fetch: request }), client).outside, ...source });
 }

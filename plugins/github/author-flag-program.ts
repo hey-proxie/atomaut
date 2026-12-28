@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+
 import type { AuthorFlagOptions, CanaryState, ReadFile, WriteText } from "./author-flag.types.ts";
 
 /**

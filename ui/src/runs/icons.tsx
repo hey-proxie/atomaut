@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import type { RunAction } from "../api/types.ts";
+
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
-import { labelOf } from "./runs-model.ts";
+import type { RunAction } from "../api/types.ts";
 import type { ActionIconProps, SpinnerProps, StatusIconProps } from "./icons.types.ts";
+import { labelOf } from "./runs-model.ts";
 
 const STATUS_SIZE = 18;
 const ACTION_SIZE = 14;

@@ -1,11 +1,11 @@
 // @ts-check
 import { STOPPED_ON_THE_BOARD, writerOf } from "../queue-store/queue.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { firstLine, releaseOf, sayOnce } from "./context.ts";
 import type { SweepContext } from "./context.types.ts";
 import { reaskOf } from "./filed.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import type { FailedAttempt, FiledRead, KeyedFiled, RefusedTicket, RequestEnd } from "./settle.types.ts";
 import type { Failed, Filed, Requested } from "./filed.types.ts";
+import type { FailedAttempt, FiledRead, KeyedFiled, RefusedTicket, RequestEnd } from "./settle.types.ts";
 
 /**
  * Read the state of every request: the ones the writer has finished are filed or failed, and a filed ticket not yet queued is queued.
@@ -81,7 +81,7 @@ function recordMadeTickets(context: SweepContext, ended: RequestEnd): void {
   const { state } = context;
   const ticket = run.tickets[0]!.key;
   if (run.tickets.length === 1 && run.failure === undefined) {
-    state.tickets[key] = { state: "filed", ticket, queue: true, queued: false, ...(entry.reasked === true ? { reasked: true } : {}) };
+    state.tickets[key] = { state: "filed", ticket, queue: true, queued: false, ...((entry.reasked === true) && { reasked: true }) };
   } else if (run.failure?.startsWith(STOPPED_ON_THE_BOARD) === true) {
     recordStoppedRun(context, ended, ticket);
   } else {
@@ -92,7 +92,7 @@ function recordMadeTickets(context: SweepContext, ended: RequestEnd): void {
 function recordStoppedRun(context: SweepContext, ended: RequestEnd, ticket: string): void {
   const { key, entry, run } = ended;
   const { state } = context;
-  state.tickets[key] = { state: "filed", ticket, queue: false, queued: false, ...(entry.reasked === true ? { reasked: true } : {}) };
+  state.tickets[key] = { state: "filed", ticket, queue: false, queued: false, ...((entry.reasked === true) && { reasked: true }) };
   context.deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} was ${run.failure}, so ${ticket} is left unqueued as the person left it`);
 }
 
@@ -107,7 +107,7 @@ function refuseRun(context: SweepContext, ended: RequestEnd, ticket: string): vo
 /** The entry of a request whose run made no ticket: how it `ended`, when by `deps` and in which release; it keeps the refusal `entry` was asked with. */
 function failedEntry({ deps }: SweepContext, entry: Requested, ended: FailedAttempt): Failed {
   const release = releaseOf(deps);
-  return { state: "failed", ...ended, at: deps.now(), ...(release === null ? {} : { release }), ...reaskOf(entry) };
+  return { state: "failed", ...ended, at: deps.now(), ...(release !== null && { release }), ...reaskOf(entry) };
 }
 
 /**
@@ -117,7 +117,7 @@ function failedEntry({ deps }: SweepContext, entry: Requested, ended: FailedAtte
  */
 function refuse(context: SweepContext, refused: RefusedTicket): void {
   const { key, ticket, refusal, reasked } = refused;
-  const filed: Filed = { state: "filed", ticket, queue: false, queued: false, refusal, ...(reasked ? { reasked } : {}) };
+  const filed: Filed = { state: "filed", ticket, queue: false, queued: false, refusal, ...(reasked && { reasked }) };
   context.record(key, filed);
   if (reasked) sayOnce(context, `dependency updates: ${key}: the writer was asked again with the refusal and the board still cannot queue ${ticket}: ${refusal}`);
   else context.deps.log(`dependency updates: ${ticket} is not queued for ${key} (${refusal}), so the writer is asked again with the refusal`);

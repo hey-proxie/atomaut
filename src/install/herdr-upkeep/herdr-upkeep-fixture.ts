@@ -3,13 +3,13 @@
  * Shipped, and not a test file, so `atomaut herdr-upkeep:rows` can run the upkeep on it on any host (HEY-29).
  * @module
  */
-import type { RunResult } from "../service.ts";
-import type { StandingFacts } from "../migration/standing-facts.types.ts";
-import type { HerdrIntegration, HerdrStatus, HerdrStatusFile, HerdrUpkeepDependencies as HerdrUpkeepDependencies } from "../herdr-upkeep.ts";
-import type { InstallRecord, PluginIdentity, PluginWithSource, Start, State, StatusTextOptions, WebUiSource } from "./herdr-upkeep-fixture.types.ts";
-import { herdrUpkeep } from "../herdr-upkeep.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
+import type { HerdrIntegration, HerdrStatus, HerdrStatusFile, HerdrUpkeepDependencies as HerdrUpkeepDependencies } from "../herdr-upkeep.ts";
+import { herdrUpkeep } from "../herdr-upkeep.ts";
+import type { StandingFacts } from "../migration/standing-facts.types.ts";
+import type { RunResult } from "../service.ts";
 import { releaseLink } from "../terminal-holder/terminal-release-fixture.ts";
+import type { InstallRecord, PluginIdentity, PluginWithSource, Start, State, StatusTextOptions, WebUiSource } from "./herdr-upkeep-fixture.types.ts";
 
 export const REPO = "devswha/herdr-web-ui";
 export const OK: RunResult = { status: 0, stdout: "", stderr: "" };
@@ -30,8 +30,8 @@ const PINNED_COMMIT = "35bf28fa1234567890abcdef1234567890abcdef";
 const entryOf = (id: string, source: WebUiSource): object => ({
   plugin_id: id, version: "0.4.12", plugin_root: id === NEW_ID ? NEW_ROOT : OLD_ROOT,
   source: {
-    kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(source.ref === false ? {} : { requested_ref: source.ref }), resolved_commit: source.commit ?? PINNED_COMMIT,
-    ...(source.installedAt === undefined ? {} : { installed_unix_ms: source.installedAt }),
+    kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(source.ref !== false && { requested_ref: source.ref }), resolved_commit: source.commit ?? PINNED_COMMIT,
+    ...(source.installedAt !== undefined && { installed_unix_ms: source.installedAt }),
   },
 });
 

@@ -7,8 +7,9 @@
 import { spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { eslintEntryOf } from "./lint-cache.ts";
+
 import type { InlineStage, Stage } from "./check-stages.types.ts";
+import { eslintEntryOf } from "./lint-cache.ts";
 import type { TypedLintCommand, TypedLintInput } from "./typed-lint.types.ts";
 
 /** The config of the typed run, as `package.json`'s `lint:types` script names it. */

@@ -1,5 +1,6 @@
 // @ts-check
 import { randomInt, timingSafeEqual } from "node:crypto";
+
 import type { Clock, LiveCell, LiveCode, Pairing, RandomPick } from "./pairing.types.ts";
 
 export const PAIR_MINUTES = 10;

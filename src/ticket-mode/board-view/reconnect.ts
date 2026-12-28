@@ -2,10 +2,10 @@
 import type { ReadConnection } from "./reconnect.types.ts";
 
 /** How long after a successful read the next one is made. */
-export const POLL_MS = 5_000;
+export const POLL_MS = 5000;
 
 /** The wait after the first failure in a row, which doubles with each further one up to `MAX_BACKOFF_MS`. */
-export const MIN_BACKOFF_MS = 2_000;
+export const MIN_BACKOFF_MS = 2000;
 export const MAX_BACKOFF_MS = 60_000;
 
 /**

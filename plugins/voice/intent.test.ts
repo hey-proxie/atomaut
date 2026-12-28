@@ -1,9 +1,10 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { threadCpuMs } from "../../src/lib/thread-cpu-fixture.ts";
 import { createIntentMatcher, isFinishedSentence, wordsOf } from "./intent.ts";
 import { DEFAULTS } from "./settings.ts";
-import { threadCpuMs } from "../../src/lib/thread-cpu-fixture.ts";
 
 const matcher = createIntentMatcher(DEFAULTS);
 const kindOf = (transcript: string) => matcher.match(transcript).kind;

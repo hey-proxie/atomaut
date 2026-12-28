@@ -5,19 +5,20 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import type { PullRecordComment, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { detectorId } from "../board-filing/ledger.ts";
 import { loadMarks, saveMarks } from "../board-filing/marks.ts";
 import { filingsRoute } from "../board-filing/route.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { takeWorkersLogin } from "../reviewer-port/reviewer-port.ts";
-import { syncDroppedRounds } from "./sweep.ts";
-import type { Case, Dismissed, Said } from "./settled.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import { takeWorkersLogin } from "../reviewer-port/reviewer-port.ts";
+import type { Case, Dismissed, Said } from "./settled.types.ts";
+import { syncDroppedRounds } from "./sweep.ts";
 
 const REPOSITORY = "example/app";
 const SELF = "atomaut-scheduler[bot]";

@@ -1,12 +1,13 @@
 /** HEY-137: a worker's push waits for `check:changed`. Every gate case goes through the hook's PreToolUse entry, with a payload whose `cwd` is a repository made here. Git is the stand-in `check-git.e2e.test.ts` holds to the real one. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { stampPathOf, writeStamp } from "../../lib/test-runs/check-stamp.ts";
+import { after, test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { pushesOf } from "../shell-reading/git-commands.ts";
+import { stampPathOf, writeStamp } from "../../lib/test-runs/check-stamp.ts";
 import { main } from "../hook.ts";
+import { pushesOf } from "../shell-reading/git-commands.ts";
 import { cliCheckGit, substituteCheckGit } from "./check-gate.ts";
 import { memoryCheckGit } from "./check-git-memory.test.support.ts";
 

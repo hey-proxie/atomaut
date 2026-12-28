@@ -1,22 +1,22 @@
 /** The prompt a run's worker is sent once its declared wait ends, the prompt that its background work is gone, and the wake events the log keeps. */
 // @ts-check
 
-import { log, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-state.ts";
-import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { deadlineOf, MAX_WAKE_TRIES, wakeRefused } from "../wait-on/wait-note.ts";
-import { wakePrompt, wordedAsks } from "../wait-on/wait-prompt.ts";
-import { sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "../pool-resume/pool-resume.ts";
-import { askCut, WAIT_ITEM_SEPARATOR, waitLabel } from "../wait-on/wait-types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { logEvent, shortReason } from "../queue/run-log.ts";
-import type { WakeWorkerInput, SaidWake, SentWake } from "./run-wake.types.ts";
-import type { Woke } from "../wait-on/index.types.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { isSameRun, log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
+import { sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "../pool-resume/pool-resume.ts";
+import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { logEvent, shortReason } from "../queue/run-log.ts";
 import { sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { handOver, takeBack } from "../session-asks/told-answers.ts";
 import type { WakingRun } from "../session-asks/told-answers.types.ts";
+import type { Woke } from "../wait-on/index.types.ts";
+import { deadlineOf, MAX_WAKE_TRIES, wakeRefused } from "../wait-on/wait-note.ts";
+import { wakePrompt, wordedAsks } from "../wait-on/wait-prompt.ts";
+import { askCut, WAIT_ITEM_SEPARATOR, waitLabel } from "../wait-on/wait-types.ts";
+import type { SaidWake, SentWake,WakeWorkerInput } from "./run-wake.types.ts";
 
 /** What the board tells a worker whose run is idle with no background work to wake it, once (A11-85). */
 const BACKGROUND_GONE_PROMPT = "your background work is gone; check it and carry on";
@@ -86,7 +86,7 @@ function recordWake(context: PoolContext, entry: Entry, sent: SentWake): void {
 /** The `wake` event of a sent prompt: its `woke`, what its `note` waited on, and herdr's `refusal` of it. PURE. */
 function wakeEvent({ note, woke, refusal }: SentWake) {
   return {
-    kind: "wake" as const, why: woke.why, wait: wakeWaitOf(note), ...(woke.on === undefined ? {} : { pending: woke.on }),
+    kind: "wake" as const, why: woke.why, wait: wakeWaitOf(note), ...(woke.on !== undefined && { pending: woke.on }),
     ...(refusal === null ? { accepted: true } : { accepted: false, refusal: shortReason(refusal) ?? refusal }),
   };
 }

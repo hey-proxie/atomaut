@@ -5,14 +5,15 @@
 import { readFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
+
 import { IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { SLOT_COUNT } from "../../suite-slots/suite-slots-program.ts";
 import { sendSamples } from "../failure-alerts/remote-write.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { idleEndLine, slotSamples } from "./figures.ts";
-import { readSlots } from "./reads.ts";
 import type { Seen, SlotStore } from "./publish.types.ts";
+import { readSlots } from "./reads.ts";
 
 /** How far before a board's first look an idle end is still logged: one written while the board was away for less than this is not lost. */
 export const LOOK_BACK_MS = 300_000;

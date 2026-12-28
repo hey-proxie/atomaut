@@ -3,12 +3,13 @@
  * is redirected with the terminal's pairing code in it, or answered with the page of a run that has ended.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
+
 import { API_BODY_BYTES, readJson, sendJson } from "../board-routes/local-http.ts";
 import { proxy } from "../remote-access/remote-proxy.ts";
-import { endedPage } from "./pages.ts";
 import type { EndedRun } from "./index.types.ts";
+import { endedPage } from "./pages.ts";
+import type { BodyRead,CallTarget, CodeReply, ConnectionLink, Exchange, Relay, TerminalReply, WorkerLink } from "./relay.types.ts";
 import { sameTerminal, terminalRunAt } from "./terminal-link.ts";
-import type { Relay, Exchange, WorkerLink, CallTarget, ConnectionLink, TerminalReply, CodeReply, BodyRead } from "./relay.types.ts";
 /**
  * A paired browser's follow of a worker link: a redirect to the link with the connection's terminal pairing code in it (A11-93). A failed mint
  * redirects to the plain link, and the code is never logged or answered anywhere but the `Location` of this response.

@@ -1,24 +1,25 @@
 // @ts-check
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import { writeVoiceprint } from "./enrolment/voiceprint.ts";
 import type { Started } from "./fakes/fake-child.ts";
+import { fakeClaude } from "./fakes/fake-claude.ts";
 import { FakeProcesses } from "./fakes/fake-processes.ts";
 import { fakeServers } from "./fakes/fake-servers.ts";
-import { fakeClaude } from "./fakes/fake-claude.ts";
 import { Front, PASS, SELF } from "./front.ts";
 import { create, createVoiceProvider, frontOf, onboardSteps, pair, voiceMatchFor } from "./index.ts";
 import type { Condition, ListeningOptions, MessageText, RefusalError } from "./index.types.ts";
-import { writeVoiceprint } from "./enrolment/voiceprint.ts";
 import { readMicrophoneState, recordMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
 import { WAKE_PHRASES } from "./send.ts";
-import { LEAD_IN_MS } from "./speech/tts.ts";
 import { voiceSettings } from "./settings.ts";
+import { LEAD_IN_MS } from "./speech/tts.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-plugin-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

@@ -1,11 +1,12 @@
 /** module: test support. The {@link ReleaseWorld} that starts no program: repositories as plain data, and `curl` and `tar` over files. One world for each fixture. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { memoryCurl, memoryTar, filesIn, publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
+
 import { answerGit, checkOut, commitOf, emptyRepository } from "./release-repository-memory.ts";
 import type { Repositories, Repository } from "./release-repository-memory.types.ts";
-import type { CheckoutClone } from "./release-world-memory.types.ts";
+import { filesIn, memoryCurl, memoryTar, publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import type { ReleaseWorld } from "./release-world.types.ts";
+import type { CheckoutClone } from "./release-world-memory.types.ts";
 
 export function memoryWorld(): ReleaseWorld {
   const all: Repositories = new Map();

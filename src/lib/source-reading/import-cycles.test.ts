@@ -113,7 +113,7 @@ describe("chainToRowMode", () => {
 });
 
 test("the module imports only its types, so it resolves in an installed copy, which ships no scripts/", () => {
-  const source = readFileSync(new URL("./import-cycles.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("import-cycles.ts", import.meta.url), "utf8");
   const imported = source.matchAll(/^import .* from "(.+)";$/gm).map((match) => match[1]).toArray();
   assert.deepEqual(imported, ["./import-cycles.types.ts"]);
 });

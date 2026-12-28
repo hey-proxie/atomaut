@@ -4,8 +4,8 @@
  * The rebuilt events are never written to the queue file, so every stored event is one that was recorded. This file stays in `board-view/`, since the page runs only what that folder holds.
  */
 import type { RunEvent } from "../queue/run-log.types.ts";
-import { pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
 import type { TimelineEvent } from "./run-timeline.types.ts";
+import { pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
 
 
 /**
@@ -54,7 +54,7 @@ function startedEvent(entry: ViewEntry): TimelineEvent[] {
  */
 function finishedEvent(entry: ViewEntry): TimelineEvent[] {
   const { finishedAt, outcome } = entry;
-  return finishedAt === undefined || outcome === undefined ? [] : [{ at: finishedAt, kind: "finished" as const, outcome: outcome.kind, ...(outcome.reason === undefined ? {} : { reason: outcome.reason }) }];
+  return finishedAt === undefined || outcome === undefined ? [] : [{ at: finishedAt, kind: "finished" as const, outcome: outcome.kind, ...(outcome.reason !== undefined && { reason: outcome.reason }) }];
 }
 
 /**

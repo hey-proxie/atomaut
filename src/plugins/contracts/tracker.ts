@@ -49,6 +49,6 @@
  * is told apart from "this instance ran it" (ADR A11-168-0001). Both are optional, so a 1.1 tracker still passes: a source without them has no claim to read, and no ticket is taken on its word.
  */
 
-export type { TicketMissing, TicketArchived, TicketLabel, Ticket, Assignee, TicketText, TicketComment, TicketComments, PullState, Keywords, TrackerWriting, RunTicket, ResolvedRunTicket, RunFiling, Blocker, StateMove, AutomaticCompletionUndo, People, ScopePage, NewTicket, FiledTicket, SearchOptions, TrackerProject, ActiveCount, ClosedTicket } from "./tracker-records.types.ts";
-export type { Priority, LinkKind } from "./tracker-records.ts";
-export { DEFAULT_KEYWORDS, PRIORITIES, LINK_KINDS } from "./tracker-records.ts";
+export type { LinkKind,Priority } from "./tracker-records.ts";
+export { DEFAULT_KEYWORDS, LINK_KINDS,PRIORITIES } from "./tracker-records.ts";
+export type { ActiveCount, Assignee, AutomaticCompletionUndo, Blocker, ClosedTicket,FiledTicket, Keywords, NewTicket, People, PullState, ResolvedRunTicket, RunFiling, RunTicket, ScopePage, SearchOptions, StateMove, Ticket, TicketArchived, TicketComment, TicketComments, TicketLabel, TicketMissing, TicketText, TrackerProject, TrackerWriting } from "./tracker-records.types.ts";

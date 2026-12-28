@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { countingGh, eventsOfCheckRuns, eventsOfTimeline, GITHUB_KINDS, readGithubEvents } from "./github-events.ts";
-import { appendEvents, eventsForRow, readStore, TraceEvent } from "../store.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { KindedEvent, OpenedOptions, PullEvent, RowEvent, RunFields, TimedEvent } from "./github-events.types.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { appendEvents, eventsForRow, readStore, TraceEvent } from "../store.ts";
 import { storedFormOf } from "../store/stored-form.ts";
+import { countingGh, eventsOfCheckRuns, eventsOfTimeline, GITHUB_KINDS, readGithubEvents } from "./github-events.ts";
+import type { KindedEvent, OpenedOptions, PullEvent, RowEvent, RunFields, TimedEvent } from "./github-events.types.ts";
 
 /**
  * Fixtures only: nothing here reaches GitHub, and `gh` is an injected table.
@@ -19,26 +20,26 @@ const at = (iso: string) => Date.parse(iso);
 
 const PR_TIMELINE = [
   { event: "committed", sha: HEAD, committer: { date: "2026-10-04T11:43:42Z" }, author: { date: "2026-10-04T11:43:42Z" } },
-  { id: 32441029391, event: "labeled", created_at: "2026-10-04T11:45:01Z", commit_id: null, label: { name: "session:orchestrator" }, actor: { login: "a11ign-ai-leads" } },
+  { id: 32_441_029_391, event: "labeled", created_at: "2026-10-04T11:45:01Z", commit_id: null, label: { name: "session:orchestrator" }, actor: { login: "a11ign-ai-leads" } },
   { id: 1, event: "labeled", created_at: "2026-10-04T11:50:00Z", label: { name: "pr:hold" }, actor: { login: "a11ign-ai-leads" } },
-  { id: 5405907533, event: "reviewed", submitted_at: "2026-10-04T11:54:54Z", commit_id: HEAD, state: "approved", user: { login: "a11ign-bot" } },
+  { id: 5_405_907_533, event: "reviewed", submitted_at: "2026-10-04T11:54:54Z", commit_id: HEAD, state: "approved", user: { login: "a11ign-bot" } },
   { id: 2, event: "unlabeled", created_at: "2026-10-04T12:00:00Z", label: { name: "pr:hold" }, actor: { login: "a11ign-ai-leads" } },
   { id: 3, event: "head_ref_force_pushed", created_at: "2026-10-04T13:00:00Z", commit_id: FORCED, actor: { login: "a11ign-ai-workers" } },
-  { id: 32446654569, event: "ready_for_review", created_at: "2026-10-04T14:08:33Z", commit_id: null, actor: { login: "a11ign-ai-workers" } },
-  { id: 32446663547, event: "added_to_merge_queue", created_at: "2026-10-04T14:08:49Z", commit_id: null, actor: { login: "a11ign-ci" } },
-  { id: 32447041943, event: "merged", created_at: "2026-10-04T14:20:02Z", commit_id: "fa4cc01b40206bf9b6d32948711a3546280365af", actor: { login: "a11ign-ci" } },
-  { id: 32447042014, event: "closed", created_at: "2026-10-04T14:20:02Z", commit_id: null, actor: { login: "a11ign-ci" } },
-  { id: 32447042017, event: "removed_from_merge_queue", created_at: "2026-10-04T14:20:02Z", commit_id: null, actor: { login: "github-merge-queue[bot]" } },
-  { id: 32447042712, event: "head_ref_deleted", created_at: "2026-10-04T14:20:03Z", commit_id: null, actor: { login: "a11ign-ci" } },
+  { id: 32_446_654_569, event: "ready_for_review", created_at: "2026-10-04T14:08:33Z", commit_id: null, actor: { login: "a11ign-ai-workers" } },
+  { id: 32_446_663_547, event: "added_to_merge_queue", created_at: "2026-10-04T14:08:49Z", commit_id: null, actor: { login: "a11ign-ci" } },
+  { id: 32_447_041_943, event: "merged", created_at: "2026-10-04T14:20:02Z", commit_id: "fa4cc01b40206bf9b6d32948711a3546280365af", actor: { login: "a11ign-ci" } },
+  { id: 32_447_042_014, event: "closed", created_at: "2026-10-04T14:20:02Z", commit_id: null, actor: { login: "a11ign-ci" } },
+  { id: 32_447_042_017, event: "removed_from_merge_queue", created_at: "2026-10-04T14:20:02Z", commit_id: null, actor: { login: "github-merge-queue[bot]" } },
+  { id: 32_447_042_712, event: "head_ref_deleted", created_at: "2026-10-04T14:20:03Z", commit_id: null, actor: { login: "a11ign-ci" } },
   { id: 9, event: "cross-referenced", created_at: "2026-10-04T15:00:00Z", actor: { login: "someone" } },
 ];
 const run = (id: number, name: string, { status, conclusion, started, completed, sha = HEAD }: RunFields) => ({ id, name, status, conclusion, started_at: started, completed_at: completed, head_sha: sha });
 const RUNS = {
   [HEAD]: [
-    run(111453737726, "comment", { status: "completed", conclusion: "success", started: "2026-10-04T14:10:13Z", completed: "2026-10-04T14:10:18Z" }),
-    run(111453637082, "mutate", { status: "completed", conclusion: "success", started: "2026-10-04T14:08:50Z", completed: "2026-10-04T14:09:09Z" }),
-    run(111453637025, "arm", { status: "completed", conclusion: "success", started: "2026-10-04T14:10:46Z", completed: "2026-10-04T14:11:08Z" }),
-    run(111453637082 + 1, "gate", { status: "completed", conclusion: "failure", started: "2026-10-04T11:51:18Z", completed: "2026-10-04T11:51:22Z" }),
+    run(111_453_737_726, "comment", { status: "completed", conclusion: "success", started: "2026-10-04T14:10:13Z", completed: "2026-10-04T14:10:18Z" }),
+    run(111_453_637_082, "mutate", { status: "completed", conclusion: "success", started: "2026-10-04T14:08:50Z", completed: "2026-10-04T14:09:09Z" }),
+    run(111_453_637_025, "arm", { status: "completed", conclusion: "success", started: "2026-10-04T14:10:46Z", completed: "2026-10-04T14:11:08Z" }),
+    run(111_453_637_082 + 1, "gate", { status: "completed", conclusion: "failure", started: "2026-10-04T11:51:18Z", completed: "2026-10-04T11:51:22Z" }),
   ],
   [FORCED]: [run(5, "gate", { status: "in_progress", conclusion: null, started: "2026-10-04T13:01:00Z", completed: null, sha: FORCED })],
 };
@@ -46,7 +47,7 @@ const ROW_TIMELINE = [
   { id: 20, event: "milestoned", created_at: "2026-10-04T17:54:45Z", actor: { login: "a11ign-ai-leads" } },
   { id: 21, event: "labeled", created_at: "2026-10-04T17:59:56Z", label: { name: "ready" }, actor: { login: "a11ign-ai-leads" } },
   { id: 22, event: "labeled", created_at: "2026-10-04T18:33:00Z", label: { name: "answer:product-manager" }, actor: { login: "a11ign-ai-workers" } },
-  { id: 5983103831, event: "commented", created_at: "2026-10-04T18:33:21Z", user: { login: "a11ign-ai-workers" },
+  { id: 5_983_103_831, event: "commented", created_at: "2026-10-04T18:33:21Z", user: { login: "a11ign-ai-workers" },
     body: "<!-- row-claim: claim record -->\n**Claim record** -- claimed by `worker-3508`.\n\nClaimed-branch: agent/the-trace-store-holds-3508" },
   { id: 23, event: "commented", created_at: "2026-10-04T18:40:00Z", user: { login: "someone" }, body: "a plain comment that quotes `claimed by`" },
   { id: 24, event: "unlabeled", created_at: "2026-10-04T19:00:00Z", label: { name: "answer:product-manager" }, actor: { login: "a11ign-ai-leads" } },

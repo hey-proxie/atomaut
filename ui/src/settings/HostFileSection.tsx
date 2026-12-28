@@ -1,11 +1,12 @@
 import { useState } from "react";
-import type { EditFile, SettingsView } from "../api/types.ts";
+
 import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
+import type { EditFile, SettingsView } from "../api/types.ts";
+import type { DefaultsToggleProps, FileHeadingProps, GroupSectionProps, HostFileHeadingProps, HostFileSectionProps, RowGroupsProps, SearchBoxProps, SearchRowProps } from "./HostFileSection.types.ts";
 import { SearchIcon } from "./icons.tsx";
 import { SettingRow } from "./SettingRow.tsx";
 import { EDIT_FILES, idOf, matchCount, pageGroups, searchWords, visibleGroups } from "./settings-model.ts";
 import type { RowFilter, RowGroup } from "./settings-model.types.ts";
-import type { DefaultsToggleProps, FileHeadingProps, GroupSectionProps, HostFileHeadingProps, HostFileSectionProps, RowGroupsProps, SearchBoxProps, SearchRowProps } from "./HostFileSection.types.ts";
 
 const HOST_WORDS = "What this instance has enabled, as its file says now. The instance read it when it started, except the brief and review notes, which are read for each run. Changes are reviewed, then saved.";
 

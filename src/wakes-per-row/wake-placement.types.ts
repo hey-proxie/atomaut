@@ -20,7 +20,7 @@ export type PlacedOnRow = { row: RowRef; as: WakeRole; };
 export type PlacementResult = PlacedOnRow | PlacementRefusal;
 
 /** The row a worker's wake belongs to, or the reason it belongs to none. */
-export type WorkerRowResult = { row: RowRef; } | PlacementRefusal;
+export type WorkerRowResult = PlacementRefusal | { row: RowRef; };
 
 /** The facts a wake is placed among. */
 export type PlacementContext = { session: string; instances: Instance[]; claimedAt: Map<RowRef, number | null>; rows: MergedRow[]; pulls: PullRequest[]; rowRepo: string; trackers: TrackerRef[]; };

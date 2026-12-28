@@ -2,15 +2,16 @@
  * The fixture hosts the host-kernel tests share: a host's files as the reads see them, a host to reboot that records its calls, and the source text the guards read. Every host here is a fixture.
  */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { after } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, kernelNotes, rebootUnits } from "../host-kernel-program.ts";
+import { after } from "node:test";
+
 import type { HostReads, RebootHost } from "../host-kernel-program.ts";
+import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, kernelNotes, PSTORE_ROOT, rebootUnits } from "../host-kernel-program.ts";
 import { ticketHolds } from "../install/ticket-drain.ts";
 import type { TicketReads } from "../install/ticket-drain.types.ts";
-import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import type { HostClock, HostOptions, HostRig, HostStored } from "./fake-host.test.support.types.ts";
 
 /** The text of the module, of its reboot record and of the hang-settings code it re-exports: the source-scanning guards cover all three, since the record's writes are in the second and the privileged command texts and the file's path in the third. */
@@ -154,7 +155,7 @@ function hostActs(over: HostOptions, rig: HostRig) {
     sleep: async (ms: number) => {
       rig.clock.advance(ms);
     },
-    ...(over.ignoreSeats === undefined ? {} : { ignoreSeats: over.ignoreSeats }),
+    ...(over.ignoreSeats !== undefined && { ignoreSeats: over.ignoreSeats }),
   };
 }
 

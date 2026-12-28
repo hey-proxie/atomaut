@@ -7,17 +7,18 @@
  * The code host is the fake one, stateful, so a claim LANDS here (the label it writes is the label the next read sees) and a release is the label going away,
  * which is all `instanceNow` can see of one. The same command as a child process is in `row-claim-command.e2e.test.ts`.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync, chmodSync, readFileSync, existsSync } from "node:fs";
+import { chmodSync, existsSync,mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { openClaimHome, runRowClaim } from "../../row-claim/command-in-process.test.support.ts";
-import { recordHeldRow } from "../../row-claim/claim-instance-state.ts";
-import { REPO } from "../../project/project-identity.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import type { FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
+import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { recordHeldRow } from "../../row-claim/claim-instance-state.ts";
+import { openClaimHome, runRowClaim } from "../../row-claim/command-in-process.test.support.ts";
 import type { ClaimOptions, Fixture, RegisteredSession } from "./spare-claim-recorded-at-claim.types.ts";
 
 const FIRST = 4069;

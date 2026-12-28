@@ -1,11 +1,11 @@
 /**
  * The reads of windows of the fake's rows and pull requests: the nodes a connection read returns, each in the shape its caller reads it.
  */
+import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
 import type { SinceRead } from "../../contracts/code-host-rows.ts";
 import type { LabelNode } from "../checks/code-host-rules.types.ts";
-import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
-import { isClosedUnmerged } from "../pulls/pull-closed.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
+import { isClosedUnmerged } from "../pulls/pull-closed.ts";
 import type { NodesConnection } from "../reports/code-host-health.types.ts";
 
 /** The pages a window read may walk when its ask names no `maxPages` (the plugin's `SINCE_MAX_PAGES`). */
@@ -50,9 +50,9 @@ function nodesOfKind(world: FakeRowsWorld, ask: SinceRead): any[] {
 function sinceExtras(pull: FakeRowPull, select: string): Record<string, unknown> {
   const isAsked = (field: string) => new RegExp(String.raw`\b${field}\b`).test(select);
   return {
-    ...(isAsked("title") ? { title: pull.title ?? "" } : {}),
-    ...(isAsked("mergeCommit") ? { mergeCommit: pull.mergeCommit === undefined ? null : { oid: pull.mergeCommit } } : {}),
-    ...(isAsked("files") ? { files: { nodes: (pull.files ?? []).map((path) => ({ path })) } } : {}),
+    ...(isAsked("title") && { title: pull.title ?? "" }),
+    ...(isAsked("mergeCommit") && { mergeCommit: pull.mergeCommit === undefined ? null : { oid: pull.mergeCommit } }),
+    ...(isAsked("files") && { files: { nodes: (pull.files ?? []).map((path) => ({ path })) } }),
   };
 }
 
@@ -104,6 +104,6 @@ export const asListJsonOf = (node: Record<string, unknown>): Record<string, unkn
  */
 export function projected(pull: FakeRowPull, fields: string): Record<string, unknown> {
   const all: Record<string, unknown> = { number: pull.number, body: pull.body, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })), isDraft: pull.isDraft, state: pull.merged ? "MERGED" : "OPEN",
-    url: `https://github.com/fake/pull/${pull.number}`, comments: pull.comments.map((body) => ({ body })), ...(pull.headRefOid === undefined ? {} : { headRefOid: pull.headRefOid }) };
+    url: `https://github.com/fake/pull/${pull.number}`, comments: pull.comments.map((body) => ({ body })), ...(pull.headRefOid !== undefined && { headRefOid: pull.headRefOid }) };
   return Object.fromEntries(fields.split(",").filter((field) => Object.hasOwn(all, field)).map((field) => [field, all[field]]));
 }

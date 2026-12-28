@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { overlapWait } from "../board-view/overlap-hold.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
+import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
-import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import { GENERATED_TTL_MS, generatedOf, readGenerated, takeGeneratedToRead } from "./read.ts";
 import type { Condition } from "./read.types.ts";
 

@@ -1,7 +1,8 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { isSettledGreenOf, unrequiredRedOf } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../plugins/active.ts";
+import { isSettledGreenOf, unrequiredRedOf } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
 
 afterEach(() => forgetActivation());
 

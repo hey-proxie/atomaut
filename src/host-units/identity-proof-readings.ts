@@ -1,11 +1,12 @@
 /**
  * The readings that prove a `github-apps` identity takes effect on the canary repository, kept one file per host, and the decision whether a role may widen on them.
  */
-import { mkdirSync, readFileSync, renameSync, chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+
 import { type GithubRole, HostConfigRefusal, roleIdentity, stateEntryPath } from "../host/host-config.ts";
-import { textOf } from "./shipped-unit-texts-and-declarations.ts";
-import { writeOwnedFile } from "./owned-file-write.ts";
 import type { IdentityProofReading, ProofFileLocation, ProofRecordingSeams, ProofTarget, WideningCheck, WideningDecision } from "./identity-proof-readings.types.ts";
+import { writeOwnedFile } from "./owned-file-write.ts";
+import { textOf } from "./shipped-unit-texts-and-declarations.ts";
 
 
 /**

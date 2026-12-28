@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { checkoutFolder } from "./capture-command.test.support.ts";
 
 test("HEY-349: the real command, run from inside another checkout, exits 1 and names both checkouts", () => {

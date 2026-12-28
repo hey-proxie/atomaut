@@ -9,15 +9,16 @@
  * `missedDays` is the one exemption: it steps UTC midnights forward from a stored date string, which is zone-free arithmetic, so only its body is removed and a UTC slice elsewhere in the file still fails.
  * Every board script but the definition is checked in both spellings, so a day of its own cannot hide in a file the list does not name.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-  categoryIdFor, editionDay, editionFor, editionTitle, publishEdition, todaysEditionExists, EDITION_CATEGORY_SLUG,
-} from "../../board/board-discussion.ts";
+
 import { REPO } from "../../board/board-data.ts";
+import {
+  categoryIdFor, EDITION_CATEGORY_SLUG,
+editionDay, editionFor, editionTitle, publishEdition, todaysEditionExists, } from "../../board/board-discussion.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { FakeDiscussion } from "../../plugins/fakes/reports/code-host-board.ts";

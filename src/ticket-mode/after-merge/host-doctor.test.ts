@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { Asked } from "./host-doctor.types.ts";
+
 import { DOCTOR_MS, DOCTOR_PROGRAM, doctorLineOf, doctorLinesOf, hostDoctorLines } from "./host-doctor.ts";
+import type { Asked } from "./host-doctor.types.ts";
 
 const LINES = [{ name: "instance", ok: true, detail: "running", fix: null }, { name: "linear mcp", ok: false, detail: "not connected", fix: null }];
 const printed = (stdout: string, status: number | null = 0) => ({ status, stdout, stderr: "" });
@@ -43,7 +44,7 @@ test("the doctor runs in a child of this Node, bounded, from the doctor module t
 
 test("A11-504: the child prints each check's warning and fix too, through doctorLineOf, from the module that exists, and the lines are read back with them", async () => {
   const lines = /import\("([^"]+)"\)\]/.exec(DOCTOR_PROGRAM)?.[1] ?? "";
-  assert.equal(lines, new URL("./host-doctor.ts", import.meta.url).href, "the child maps the checks with this module's doctorLineOf");
+  assert.equal(lines, new URL("host-doctor.ts", import.meta.url).href, "the child maps the checks with this module's doctorLineOf");
   assert.match(DOCTOR_PROGRAM, /checks\.map\(lines\.doctorLineOf\)/);
   assert.deepEqual(doctorLineOf({ name: "update lag", ok: false, detail: "behind", fix: "atomaut update", warning: true, section: "Install" }),
     { name: "update lag", ok: false, detail: "behind", warning: true, fix: "atomaut update" });

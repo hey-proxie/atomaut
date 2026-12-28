@@ -3,9 +3,10 @@
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Git } from "./sandbox.types.ts";
-import type { FetchRequest, FileTexts, Files, State } from "./git-memory.types.ts";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { FetchRequest, Files, FileTexts, State } from "./git-memory.types.ts";
+import type { Git } from "./sandbox.types.ts";
 
 /**
  * The stand-in over `commits`, by sha. A sha it does not hold fails the fetch, as git fails for a commit the source has not got.

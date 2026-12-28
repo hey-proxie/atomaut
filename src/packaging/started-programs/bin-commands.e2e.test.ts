@@ -1,11 +1,12 @@
 /** `atomaut` started as a program: that it refuses where there is no project, and that it hands a command's flags to its program. The other cases run in process, in `bin-commands.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { assertRefusesAndListsCommands, declareVoice, REFUSED } from "./bin-commands.test.support.ts";
 import type { DirectoryPreparation } from "./bin-commands.types.ts";
 

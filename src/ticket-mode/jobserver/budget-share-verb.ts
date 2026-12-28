@@ -10,16 +10,16 @@
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
 import { JOBS_ENV, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
-import type { CommandDependencies, ShareTold } from "./index.types.ts";
 import { onConnection } from "./budget-share.ts";
-import { raiseCap } from "./command-cap.ts";
 import type { GrantedShare, ShareRequest } from "./budget-share-verb.types.ts";
+import { raiseCap } from "./command-cap.ts";
+import type { CommandDependencies, ShareTold } from "./index.types.ts";
 
 /** The answer of `budget share` over `dependencies`, for the items `running` and the most `jobs` it can use from now on; the command checked that `--running` is there and that it is inside a run. */
 export async function shareVerb(dependencies: CommandDependencies, { running, jobs }: ShareRequest): Promise<number> {
   const told = toldOf(dependencies.env[SHARE_ENV]);
   if (told === null) return fixed(dependencies);
-  const asked = await attemptAsync(() => onConnection(dependencies, (client) => client.share({ ...told, running, ...(jobs === undefined ? {} : { jobs }) })));
+  const asked = await attemptAsync(() => onConnection(dependencies, (client) => client.share({ ...told, running, ...(jobs !== undefined && { jobs }) })));
   if (asked.ok && asked.value.ok) return resized(dependencies, told, asked.value);
   const why = asked.ok ? `board refused: ${asked.value.reason}` : "board not answering";
   return say(dependencies, told.startedJobs, `${why}: the ${told.startedJobs} you started with`);

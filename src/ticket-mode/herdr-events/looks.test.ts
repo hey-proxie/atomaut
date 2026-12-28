@@ -1,18 +1,19 @@
 /** HEY-281: a run herdr says changed is looked at at once, and a quick look never ends a run for what is missing. */
-import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { herdrName } from "../pool/pool.ts";
-import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
+import { afterEach, test } from "node:test";
+
 import { ASK_USER, DANGEROUS_RM } from "../pane-screen/safety-prompt-fixture.ts";
+import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import { closedLine, exitedLine, fakeSocket, statusLine, within } from "./fake-socket.ts";
 import type { AfterTest } from "./index.types.ts";
 import type { HeldStart, Over } from "./looks.types.ts";
-import { closedLine, exitedLine, fakeSocket, statusLine, within } from "./fake-socket.ts";
 import { herdrEvents } from "./subscription.ts";
-import assert from "node:assert/strict";
 
 /** What the running test started, stopped after it. */
 const stops: AfterTest[] = [];
@@ -54,14 +55,14 @@ async function listening(keys: readonly string[] = [KEY], over: Over = () => ({}
   await pool.ensureSession();
   await pool.tick();
   fixture.store.set(resumeQueue(fixture.store.get()));
-  await within(1_000, "the subscription", () => socket.live().length === 1);
+  await within(1000, "the subscription", () => socket.live().length === 1);
   const listings = (): number => fixture.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("list")).length;
   const prompts = (): number => fixture.herdr.calls.filter((arguments_) => arguments_.includes("prompt")).length;
   const outcome = (written: object): void => writeFileSync(join(ticketDirectory(fixture.settings, KEY), OUTCOME_FILE), JSON.stringify(written));
   const looked = async (line: object): Promise<void> => {
     const before = listings();
     socket.emit(line);
-    await within(2_000, "the look", () => listings() > before);
+    await within(2000, "the look", () => listings() > before);
     await new Promise((done) => setTimeout(done, 50));
   };
   return { ...fixture, pool, socket, clock, listings, prompts, outcome, looked, run: () => fixture.entry(KEY) };
@@ -72,7 +73,7 @@ test("HEY-281: a run that goes idle with an outcome is settled within 2 s", asyn
   made.status.set(NAME, "idle");
   made.outcome(PARKED);
   await made.looked(statusLine(PANE, "idle"));
-  await within(2_000, "the settle", () => made.run().phase === "finished");
+  await within(2000, "the settle", () => made.run().phase === "finished");
   assert.equal(made.run().outcome?.kind, "needs-human");
 });
 
@@ -80,7 +81,7 @@ test("HEY-281: a run that blocks at a dialog is read within 2 s", async () => {
   const made = await working();
   made.status.set(NAME, "blocked");
   made.socket.emit(statusLine(PANE, "blocked"));
-  await within(2_000, "the look", () => made.run().waiting === true);
+  await within(2000, "the look", () => made.run().waiting === true);
   assert.equal(made.run().phase, "running");
 });
 
@@ -133,11 +134,11 @@ test("HEY-281: a run is settled within 2 s while another is starting", async () 
   held.hold = true;
   made.status.set(NAME, "working");
   const pass = made.pool.tick();
-  await within(2_000, "the held start", () => held.release !== undefined && made.run().phase === "running");
+  await within(2000, "the held start", () => held.release !== undefined && made.run().phase === "running");
   made.status.set(NAME, "idle");
   made.outcome(PARKED);
   made.socket.emit(statusLine(PANE, "idle"));
-  await within(2_000, "the settle", () => made.run().phase === "finished");
+  await within(2000, "the settle", () => made.run().phase === "finished");
   assert.equal(made.entry("NBF-2").phase, "starting", "the other run is still opening");
   held.release!();
   await pass;
@@ -253,13 +254,13 @@ test("HEY-281: with the subscription dropped the timer's pass still finds the ch
   assert.equal(made.run().phase, "finished");
   const before = made.listings();
   await made.socket.listen();
-  await within(2_000, "the pass the new connection asks for", () => made.listings() > before);
+  await within(2000, "the pass the new connection asks for", () => made.listings() > before);
 });
 
 test("a look waits for the timing the pool was given, and not for the board's own", async () => {
   const made = await working(() => ({ lookTiming: { gatherMs: 60_000, betweenMs: 60_000 } }));
   const before = made.listings();
   made.socket.emit(statusLine(PANE, "idle"));
-  await new Promise((done) => setTimeout(done, 1_500));
+  await new Promise((done) => setTimeout(done, 1500));
   assert.equal(made.listings(), before, "the board's own timing makes the look after 300 ms");
 });

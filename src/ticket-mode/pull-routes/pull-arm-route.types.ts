@@ -1,6 +1,6 @@
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
-import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
+import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import type { Hold, Holds } from "../merge-holds/decide.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Body, PullRef, PullRouteDependencies } from "./index.types.ts";

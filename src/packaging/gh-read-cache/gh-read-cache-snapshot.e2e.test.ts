@@ -3,11 +3,12 @@
  * The plain cache keeps an entry 20 s, so the tick test ages its entry 120 s to show the snapshot still serves it.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { host, HIT, storedThenAged, verdictOf, writeGeneration, type Host } from "./gh-read-cache.test.support.ts";
+import { test } from "node:test";
+
+import { HIT, type Host,host, storedThenAged, verdictOf, writeGeneration } from "./gh-read-cache.test.support.ts";
 
 /** the verdict's `:`-separated parts: `<verdict>:<argument digest>:<key digest>:<repository slug>` */
 const DIGEST_ARGV = 1;

@@ -1,8 +1,9 @@
 /** HEY-66, end to end: the real child refuses on a host file with no project declaration, and loads the gate once there is one. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { realExecAsync } from "../../plugins/active.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { realExecAsync } from "../../plugins/active.ts";
 import { hostFile, primaryHost } from "../board-server/serve-ticket-only-host.test.support.ts";
 import { HOST_FILE_ENV } from "../settings/settings.ts";
 import { TICKET_ENV } from "../worktree-command.ts";

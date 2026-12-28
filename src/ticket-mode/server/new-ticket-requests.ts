@@ -1,26 +1,26 @@
 /**
  * The new-ticket requests: a ticket-writer run queued from a person's form or an agent's request, and the Grill, dismiss, stop and retry routes that act on those runs.
  */
-import { log } from "../pool/pool-state.ts";
-import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
-import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { loadLedger } from "../board-filing/ledger.ts";
 import { agentName, freshId, queueAgentWriterRequest } from "../board-filing/writer-requests.ts";
-import { askedAgain } from "../outside-calls/failed-retry.ts";
-import { placementOf } from "../run-filing/writer-placement.ts";
-import { dismissFinishedWriters, dismissWriter, queueWriter, writerOf } from "../queue-store/queue.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { PRIORITIES } from "../run-filing/writer.ts";
-import { sectionsNeeded } from "../ticket-source/open-decisions.ts";
-import { noteQueued } from "../tracker-upkeep/sweep.ts";
-import { filingRoom } from "../tracker-upkeep/filing-room.ts";
-import { loadUpkeep } from "../tracker-upkeep/state.ts";
-import { readChoice, writersViewOf } from "../read-routes.ts";
+import { askedAgain } from "../outside-calls/failed-retry.ts";
+import { log } from "../pool/pool-state.ts";
+import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
+import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { dismissFinishedWriters, dismissWriter, queueWriter, writerOf } from "../queue-store/queue.ts";
 import type { SavedChoice } from "../read-routes.ts";
+import { readChoice, writersViewOf } from "../read-routes.ts";
+import { PRIORITIES } from "../run-filing/writer.ts";
+import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
+import { placementOf } from "../run-filing/writer-placement.ts";
 import type { Placement } from "../run-filing/writer-placement.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
+import { sectionsNeeded } from "../ticket-source/open-decisions.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { filingRoom } from "../tracker-upkeep/filing-room.ts";
+import { loadUpkeep } from "../tracker-upkeep/state.ts";
+import { noteQueued } from "../tracker-upkeep/sweep.ts";
 import type { Board } from "./board-types.types.ts";
 import type { QueuedWriterParts, WriterChoice, WriterChoiceGiven } from "./new-ticket-requests.types.ts";
 
@@ -80,7 +80,7 @@ async function queuedWriterRequest({ board, body, request, mode, form, placement
   const queueAfter = queueAfterOf(body, saved);
   const { model, effort } = writerChoice({ settings, saved });
   const id = `w${now().toString(36)}`;
-  store.set(queueWriter(store.get(), { id, request, mode, placement, form, model, effort, ...(queueAfter === undefined ? {} : { queueAfter }) }, now()));
+  store.set(queueWriter(store.get(), { id, request, mode, placement, form, model, effort, ...(queueAfter !== undefined && { queueAfter }) }, now()));
   wake();
   return [200, { ...writersViewOf(store.get()), id }];
 }

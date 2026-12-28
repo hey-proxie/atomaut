@@ -1,10 +1,12 @@
 /** The listener says which atomaut version it loaded, which only a real start of it shows. FIRST: the import of `PROJECT_ROOT` makes the tool a project, which the listener resolves at import. */
 import { PROJECT_ROOT } from "../host-units-project.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { runNodeScript } from "../../install/update/release-world-real.ts";
 
 test("#3443: the listener's journal opens with the atomaut version it loaded, and a project with no `messaging` key still prints its OFF line after it", () => {

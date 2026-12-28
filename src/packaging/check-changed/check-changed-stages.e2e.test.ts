@@ -3,15 +3,16 @@
  * of their ends, and a large output does not block the run while an inline stage holds this process's event loop. The command's own acts over a real repository are in `check-changed-command.e2e.test.ts`.
  * What the run keeps and records is in `check-changed-stages.test.ts`, which starts no program.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { describeRun, failedStages, runStages, type Stage } from "../../../scripts/check-stages.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Reading } from "./check-changed-stages.types.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const SLEEP_MS = 1000;
 

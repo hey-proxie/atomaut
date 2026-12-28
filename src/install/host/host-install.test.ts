@@ -6,8 +6,9 @@
  *  2. What the install printed is the update's said lines, and a failure (an exit status, or a program that could not start) is an error with the install's own stderr.
  *  3. A tool with no `current` (an install that has not migrated) runs nothing and says so.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { hostInstallUpkeep } from "./host-install.ts";
 import type { RunnerAnswer, RunnerCall } from "./host-install.types.ts";
 

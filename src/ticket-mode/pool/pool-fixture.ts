@@ -1,21 +1,22 @@
-import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { QueueStore } from "./pool.ts";
-import type { PoolDependencies } from "./pool-seams.types.ts";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import { fakeHerdr } from "../herdr-events/fake-herdr.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+import type { DrainStore } from "../pool-start/pool-drain.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import { fakeHerdr } from "../herdr-events/fake-herdr.ts";
 import { programStandIns } from "./fixtures/program-stand-ins.test.support.ts";
-import type { FixtureOptions, MemoryDrain, DrainMemory, QueuedWithOptions } from "./pool-fixture.types.ts";
-import type { DrainStore } from "../pool-start/pool-drain.types.ts";
+import type { QueueStore } from "./pool.ts";
+import type { DrainMemory, FixtureOptions, MemoryDrain, QueuedWithOptions } from "./pool-fixture.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 export { fakeHerdr } from "../herdr-events/fake-herdr.ts";
 
 const fake = createFakeTracker();
@@ -82,8 +83,8 @@ function herdrFakes() {
 
 function optionalDependenciesOf({ privateTmpBase, memory, drain, startUpdate }: Pick<FixtureOptions, "privateTmpBase" | "memory" | "drain" | "startUpdate">) {
   return {
-    ...(privateTmpBase === undefined ? {} : { privateTmpBase }),
-    ...(memory === undefined ? {} : { memory }),
-    ...(drain === undefined ? {} : { drain }), ...(startUpdate === undefined ? {} : { startUpdate }),
+    ...(privateTmpBase !== undefined && { privateTmpBase }),
+    ...(memory !== undefined && { memory }),
+    ...(drain !== undefined && { drain }), ...(startUpdate !== undefined && { startUpdate }),
   };
 }

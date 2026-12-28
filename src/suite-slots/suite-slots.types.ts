@@ -1,12 +1,13 @@
-import type { Start } from "./hold-ceiling.ts";
-import type { SlotLooks } from "./suite-slot-looks.ts";
-import type { SlotLease } from "./parked-lease.types.ts";
 import type { ChildProcess } from "node:child_process";
+
+import type { Start } from "./hold-ceiling.ts";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
+import type { Clock,TextWriter } from "./index.types.ts";
+import type { SlotLease } from "./parked-lease.types.ts";
+import type { EndOnSignal } from "./suite-slot-end.ts";
 import type { Interrupts } from "./suite-slot-interrupts.ts";
 import type { StopHanding } from "./suite-slot-interrupts.types.ts";
-import type { EndOnSignal } from "./suite-slot-end.ts";
-import type { TextWriter, Clock } from "./index.types.ts";
+import type { SlotLooks } from "./suite-slot-looks.ts";
 import type { WaitReport } from "./suite-slot-wait-report.types.ts";
 
 /** The options of a run under a slot: the command and its arguments, its environment and folder, its label, and the seams a test gives. */

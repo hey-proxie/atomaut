@@ -1,5 +1,6 @@
 /** Test support: the modules a thread loads, followed from its entry modules over their relative imports. */
 import { posix } from "node:path";
+
 import type { Walking, WalkOptions, WalkResult } from "./import-walk.types.ts";
 
 const IMPORT = /^\s*(?:import|export)\s+(?!type\b)([^'"]*?)from\s+["'](\.[^"']+\.ts)["']/gms;

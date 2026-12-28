@@ -4,6 +4,7 @@
  */
 import { rmSync } from "node:fs";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
+
 import type { IndexDatabase } from "./index.types.ts";
 import type { CacheRestore, UserVersionRow, WholeStoreLoad, WriteWork } from "./index-database.types.ts";
 

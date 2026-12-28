@@ -1,13 +1,14 @@
 /**
  * HEY-275: a reviewer that can give no verdict writes why, the board says it on the run's card and tells whoever can mend it, and starts no other reviewer for that commit until something changes.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { existsSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board/board-cases.test.support.ts";
+import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { BlockedRead, ReviewBlock } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -24,8 +25,8 @@ import { restartReviewersAfter } from "../reviewer-after-restart/restart-reviewe
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { recordAsks } from "./ask-worker.ts";
 import { blockedLine } from "./block.ts";
-import { syncReviewBlocks, UNMENDED_MS } from "./sweep.ts";
 import type { BoardWork, StderrRestore } from "./review-blocks.types.ts";
+import { syncReviewBlocks, UNMENDED_MS } from "./sweep.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const [HEAD, NEXT_HEAD] = ["a".repeat(40), "b".repeat(40)];
@@ -59,7 +60,7 @@ async function board({ held = true } = {}) {
   await reviewer.load();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
   const queue = fixture.store.get();
-  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: START, ...(held ? { outcome, pullStates: { [url]: "open" } } : {}) }] });
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: START, ...(held && { outcome, pullStates: { [url]: "open" } }) }] });
   const live = { ctx: undefined as unknown as PoolContext };
   const reload = () => { live.ctx = newPoolContext(fixture.store, fixture.deps({ codeHost: host, reviewer })); };
   reload();

@@ -1,5 +1,5 @@
-import type { Entry, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { Entry, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { OwedRun } from "./owed-runs.types.ts";
 
 /** The restart a resume note carries for a run it wakes. */

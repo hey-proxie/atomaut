@@ -2,14 +2,14 @@
 /** module: `atomaut mcp`'s `record_check` (HEY-491): the result of an After-merge check a person ran by hand, sent to the board's own close route. A run never calls it: it is this server's, so the ticket hook refuses it under any server name. */
 import { EVIDENCE_CHARS } from "../../ticket-mode/after-merge/checks.ts";
 import { dayOf, MAX_PARK_DAYS } from "../../ticket-mode/after-merge/park.ts";
-import { actionTool, CHANGES } from "../action-tools.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
-import { checkArgument, CHECK_ID_SCHEMA } from "./check-now-tool.ts";
 import type { CheckAnswer } from "../../ticket-mode/after-merge/route.types.ts";
+import { actionTool, CHANGES } from "../action-tools.ts";
 import type { ActionDependencies } from "../action-tools.types.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import { CHECK_ID_SCHEMA,checkArgument } from "./check-now-tool.ts";
 import type { PersonResult, RecordCheckBody } from "./record-check-tool.types.ts";
 
 const RESULTS: readonly PersonResult[] = ["passed", "failed", "later"];
@@ -34,7 +34,7 @@ async function recordResult(board: BoardClient, arguments_: Arguments): Promise<
   if (unconfirmed !== null) return unconfirmed;
   const who = optionalText(arguments_, "who");
   const until = optionalText(arguments_, "until");
-  const body: RecordCheckBody = { result, evidence, by: "person", ...(who === undefined ? {} : { who }), ...(until === undefined ? {} : { until }) };
+  const body: RecordCheckBody = { result, evidence, by: "person", ...(who !== undefined && { who }), ...(until !== undefined && { until }) };
   return { text: answerWords(await board.send(path, body) as CheckAnswer) };
 }
 

@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { realpathSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { inspectorSampler } from "./sampler.ts";
 import type { ProbeAnswer, ProbeOptions } from "./watcher.e2e.types.ts";
@@ -52,7 +53,7 @@ test("HEY-490: a thread held in a file read is named by the read and the functio
     "readTheState();",
   ]);
   assert.equal(held.lastHour, 1);
-  assert.ok(held.longestMs > 1_000, String(held.longestMs));
+  assert.ok(held.longestMs > 1000, String(held.longestMs));
   assert.match(held.said[0] ?? "", /^probe: the board thread was held \d+ ms \(cpu \d+ ms\), in readFileSync at probe\.mjs:\d+.* level=info\n$/);
   assert.match(held.longestIn, /^readFileSync at probe\.mjs:\d+/);
   assert.ok(cpuOf(held) < 200, held.said[0]);

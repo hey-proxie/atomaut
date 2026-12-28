@@ -4,8 +4,9 @@
  * @module
  */
 import { isAbsolute } from "node:path";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+
 import type { DashboardFile, MonitoringSettings } from "./monitoring-settings.types.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 const FIELD = "tickets.monitoring";
 /** The parts of the block. It has one row in the schema, so what a version knows of it is read from here. */

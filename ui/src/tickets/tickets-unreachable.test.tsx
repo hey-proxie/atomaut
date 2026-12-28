@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
 import { HERE, PERSONAL, standFetch, ticket } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import type { TicketView } from "../api/types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { answers, BACKLOG, bar, keysShown, rowOf, textOf, tick } from "./tickets-harness.tsx";
-import { TicketsPage } from "./TicketsPage.tsx";
 import type { PageOnOptions } from "./tickets-unreachable.types.ts";
+import { TicketsPage } from "./TicketsPage.tsx";
 
 const REFUSAL = "cannot reach personal over SSH: agents: Permission denied (publickey).";
 const KEPT_AT = "2026-10-24T10:00:00.000Z";
@@ -16,7 +17,7 @@ const KEPT_AT = "2026-10-24T10:00:00.000Z";
  * A failed read that still keeps the value it last had, when there is one.
  * @param value the value the read last had, or undefined for none
  */
-const gone = (value: unknown) => ({ status: 502, error: REFUSAL, ...(value === undefined ? {} : { lastKnown: { value, readAt: KEPT_AT } }) });
+const gone = (value: unknown) => ({ status: 502, error: REFUSAL, ...(value !== undefined && { lastKnown: { value, readAt: KEPT_AT } }) });
 const expectEachDisabled = (controls: readonly Element[]) => { for (const control of controls) expect((control as HTMLInputElement).disabled).toBe(true); };
 const refocus = () => act(async () => { globalThis.dispatchEvent(new Event("focus")); });
 const readsOf = (fetchWith: ReturnType<typeof standFetch>, path: string) => fetchWith.paths.filter((read) => read === path).length;

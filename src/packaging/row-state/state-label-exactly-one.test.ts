@@ -2,12 +2,13 @@
  * Every open row carries exactly one state label. `row-file` adds the state label last, so a filing has a gap of 12 to 13 seconds with none, which the grace excuses.
  * The `process.env.ATOMAUT_HOST` assignment must come before the dynamic `await import(...)` lines below, because the tool resolves the fixture project at import.
  */
-import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -33,7 +34,7 @@ const { labelRefusal, boardingFor } = await import("../../row-file/title-kind-an
 
 afterEach(() => forgetActivation());
 
-const row = (number: number, labels: string[], state?: string) => ({ number, labels, ...(state ? { state } : {}) });
+const row = (number: number, labels: string[], state?: string) => ({ number, labels, ...(state && { state }) });
 
 test("each shape the timelines show is a finding, one case each, with the kind and the held states", () => {
   const found = stateLabelFindings([
@@ -68,7 +69,7 @@ test("a CLOSED row carrying none is NOT a finding (it has no lane to be in), and
 
 const NOW = Date.parse("2026-10-08T06:03:46Z");
 const created = (secondsAgo: number) => new Date(NOW - secondsAgo * 1000).toISOString();
-const dated = (number: number, labels: string[], createdAt?: string) => ({ number, labels, ...(createdAt === undefined ? {} : { createdAt }) });
+const dated = (number: number, labels: string[], createdAt?: string) => ({ number, labels, ...(createdAt !== undefined && { createdAt }) });
 const aged = (number: number, labels: string[], secondsAgo: number) => dated(number, labels, created(secondsAgo));
 
 test("a row with no state label created 13 seconds ago is not a finding; the same row 10 minutes old is NONE", () => {

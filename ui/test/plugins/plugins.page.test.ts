@@ -1,21 +1,23 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { BrowserContext, Page } from "playwright-core";
-import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
+
 import type { MessagingState } from "../../../src/plugins/view.types.ts";
+import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { ViewConnection } from "../../src/api/types.ts";
 import { boardSizedStand, HERE, PERSONAL } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
+import type { PageInContext } from "../index.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { modelsConfig, routeSettings } from "../settings/settings-stand.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { a11ign, answerOf, BOARD_HOST, failing, NO_CLAUDE, pluginsSettings, routePlugins, standOf as pluginsOf } from "./plugins-stand.ts";
-import type { PluginsStand } from "./plugins-stand.types.ts";
 import type { SharedSite } from "../site.types.ts";
 import type { Board, Stands } from "./plugins.page.types.ts";
-import type { PageInContext } from "../index.types.ts";
 import type { ControlHeading, DrawnCheck } from "./plugins.page.types.ts";
+import { a11ign, answerOf, BOARD_HOST, failing, NO_CLAUDE, pluginsSettings, routePlugins, standOf as pluginsOf } from "./plugins-stand.ts";
+import type { PluginsStand } from "./plugins-stand.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

@@ -4,11 +4,12 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { decisionLogPathFrom, decisionSwitchesPath } from "../decisions/decision-provider.ts";
 import type { Question } from "../decisions/decision-provider.types.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { ABSENT_ROUTING } from "../project/project-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { ABSENT_ROUTING } from "../project/project-config.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import type { Answers, CountCall, FakeInit, Given, PostedQuestion, QuestionsBody, RigDependencies, RigDependencyInput, RigOptions, Schema } from "./engineer-route-fixture.types.ts";
 export const HOST = JSON.stringify({
@@ -97,7 +98,7 @@ function fakeFetchOf(options: RigOptions, sent: unknown[], countCall: CountCall)
 
 function rigDependencies({ directory, options, haikuSwitch, reads, logPath, fake }: RigDependencyInput): RigDependencies {
   return {
-    host: withTriage(options.triage), fetch: options.fetch === undefined ? fake : options.fetch as typeof fetch, state: freshState(), timeoutMs: 50, diagnostic: () => {}, switchesPath: decisionSwitchesPath(directory), logPath, now: () => 1_000,
+    host: withTriage(options.triage), fetch: options.fetch === undefined ? fake : options.fetch as typeof fetch, state: freshState(), timeoutMs: 50, diagnostic: () => {}, switchesPath: decisionSwitchesPath(directory), logPath, now: () => 1000,
     readKey: (path) => readFakeKey(reads, path), haikuSwitchPath: haikuSwitch, routing: ABSENT_ROUTING,
   };
 }

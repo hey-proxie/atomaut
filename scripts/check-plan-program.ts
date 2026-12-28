@@ -11,15 +11,16 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+
+import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
+import type { CheckPlan, MergeBaseOptions, PlanWithReuseOptions, Tree } from "./check-plan.types.ts";
 import { planGitCli } from "./plan-git.ts";
 import type { PlanGit } from "./plan-git.types.ts";
 import { planReuse } from "./plan-reuse.ts";
 import { buildImporterMap, loadSources } from "./rstest/import-graph.ts";
-import { selectLintScope, selectTests, suiteTestFiles } from "./rstest/select-tests.ts";
 import type { LintScope, TestSelection } from "./rstest/index.types.ts";
+import { selectLintScope, selectTests, suiteTestFiles } from "./rstest/select-tests.ts";
 import { hashFiles, readRecord } from "./test-reuse.ts";
-import type { CheckPlan, MergeBaseOptions, PlanWithReuseOptions, Tree } from "./check-plan.types.ts";
-import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
 export type { CheckPlan } from "./check-plan.types.ts";
 
 const SOURCE_FILE = /\.(ts|tsx|mjs|js)$/;

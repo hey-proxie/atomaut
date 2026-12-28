@@ -1,9 +1,10 @@
 // @ts-check
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+
+import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { MergeFileFailure, MergeResult, RescueRequest, ThreeCopies, Verdict, VerdictInput } from "./rescue-hunk.types.ts";
 

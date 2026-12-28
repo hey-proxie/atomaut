@@ -4,7 +4,7 @@
  * run one at a time. A round, a Decisions round, a talk session and an interrupted run are no new work, and start as before. PURE.
  */
 import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { isLive, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { isSlotFree } from "../queue/slot-free-wait.ts";
 import { runUnitName } from "../run-scope/scope.ts";

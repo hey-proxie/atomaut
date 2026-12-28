@@ -1,6 +1,7 @@
 /** HEY-471: how Claude Code's self-block notice is told apart from the lines around it. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { readSafetyPrompt } from "./safety-prompt.ts";
 
 const UNENDED = "⚠ Claude Code will automatically block this request in 1:00";

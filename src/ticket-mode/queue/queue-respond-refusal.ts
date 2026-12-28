@@ -2,8 +2,8 @@
 /** Why a person's Respond cannot act on a run. Pure: it does no I/O. */
 import { isCompletedWithPartialOpen } from "../board-view/pull-settled.ts";
 import { CONCLUDED, openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { type PullRequest,SETTLED } from "./queue-entries-and-outcomes.ts";
 import { queueToContinue } from "./queue-next-step.ts";
-import { SETTLED, type PullRequest } from "./queue-entries-and-outcomes.ts";
 
 /**
  * Why a person's Respond cannot act on `entry`, or null when it can: the run is not on the board, is not finished, has a round queued already, its

@@ -1,11 +1,12 @@
 /**
  * When a file last changed, read from real files: chat picks the newest transcript of a session by it, so a file that is gone is `null` and never an error.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { statMtime } from "./pane-and-restart-reads.ts";
 
 const CHANGED_AT = new Date("2026-12-01T10:00:00Z");

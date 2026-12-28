@@ -2,14 +2,15 @@
  * No test here calls the live `conflictMetrics`, which would run `gh`: `composeConflictMetrics` is the same composition with the listing handed in, driven over the fake code host, so a local run makes no `gh` call.
  * The hazard that `hotspotFiles` measures is how many authors landed in a file, not how much it changed, so it counts distinct pull requests.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeLifetimeMinutes, hotspotFiles, mergedPRNeededReconciliation, composeConflictMetrics, PR_WINDOW_LIMIT } from "../../board/board-data.ts";
 import { readFileSync } from "node:fs";
-import { forgetActivation } from "../../plugins/active.ts";
+import { afterEach, test } from "node:test";
+
+import { composeConflictMetrics, hotspotFiles, mergedPRNeededReconciliation, mergeLifetimeMinutes, PR_WINDOW_LIMIT } from "../../board/board-data.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { NO_RUN, SINCE, windowWorld } from "./conflict-metrics.test.support.ts";
 import type { Seed } from "./conflict-metrics.types.ts";
-import { SINCE, NO_RUN, windowWorld } from "./conflict-metrics.test.support.ts";
 
 afterEach(() => forgetActivation());
 

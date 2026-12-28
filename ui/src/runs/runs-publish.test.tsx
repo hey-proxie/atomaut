@@ -1,8 +1,9 @@
-import type { PublishNow } from "./runs-publish.types.ts";
-import type { TicketKeyField } from "./runs-actions.types.ts";
 import { act } from "@testing-library/react";
-import { AWAITING_KEY, awaitingReviewRuns, selectOf, selectRuns, PUBLISHER_REASON, REFUSAL, TICKABLE, MESSAGE } from "../../test/publish/publish-stand.ts";
+
+import { AWAITING_KEY, awaitingReviewRuns, MESSAGE,PUBLISHER_REASON, REFUSAL, selectOf, selectRuns, TICKABLE } from "../../test/publish/publish-stand.ts";
+import type { TicketKeyField } from "./runs-actions.types.ts";
 import { fireEvent, keysShown, pageOn, posts, rowOf, screen, textOf, waitFor, within } from "./runs-harness.tsx";
+import type { PublishNow } from "./runs-publish.types.ts";
 
 /** The page's moment after the next read: the stand whose queue holds the runs and publish run of `now`. */
 function changing(now: PublishNow) {

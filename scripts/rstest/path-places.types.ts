@@ -1,4 +1,5 @@
 import ts from "typescript";
+
 import type { Module, Place } from "./index.types.ts";
 
 /** A path as far as it is read, or null. */

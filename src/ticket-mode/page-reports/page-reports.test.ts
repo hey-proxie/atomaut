@@ -1,28 +1,29 @@
 /** HEY-22: what a page reports of an update it showed is views and times and nothing else, a report sent twice is kept once, and the file keeps the last five updates. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { EMPTY_REPORTS, pageReportOf, pageReportsFileOf, PAGE_NAMES, withReport } from "./page-reports.ts";
-import type { PageReport, PageReportsFile } from "./page-reports.types.ts";
-import { pageReportsPath, readPageReports, savePageReport } from "./page-reports-file.ts";
-import type { UpdatesFile } from "./page-reports.types.ts";
 import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
+import { EMPTY_REPORTS, PAGE_NAMES, pageReportOf, pageReportsFileOf, withReport } from "./page-reports.ts";
+import type { PageReport, PageReportsFile } from "./page-reports.types.ts";
+import type { UpdatesFile } from "./page-reports.types.ts";
+import { pageReportsPath, readPageReports, savePageReport } from "./page-reports-file.ts";
 
 const report = (over: Partial<PageReport> = {}): PageReport => ({
-  id: "r1", connection: "local", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1_000, slowAt: null, backAt: 2_000, ...over,
+  id: "r1", connection: "local", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1000, slowAt: null, backAt: 2000, ...over,
 });
 
 /** A report of the update `n` (v0.<n> to v0.<n+1>), shown back at `n` seconds, with the fields of `over` in place of its own. */
-const update = (n: number, over: Partial<PageReport> = {}): PageReport => report({ id: `u${n}-${over.page ?? "Tickets"}`, from: `v0.${n}.0`, to: `v0.${n + 1}.0`, updatingAt: n * 1_000, backAt: n * 1_000 + 500, ...over });
+const update = (n: number, over: Partial<PageReport> = {}): PageReport => report({ id: `u${n}-${over.page ?? "Tickets"}`, from: `v0.${n}.0`, to: `v0.${n + 1}.0`, updatingAt: n * 1000, backAt: n * 1000 + 500, ...over });
 
 test("HEY-22: a report of Updating then Back is read as it is, with its page, versions and times", () => {
   assert.deepEqual(pageReportOf(report()), report());
 });
 
 test("HEY-22: a report of Updating, Slow and Back says the page showed Slow", () => {
-  const slow = report({ views: ["updating", "slow", "back"], slowAt: 1_500 });
+  const slow = report({ views: ["updating", "slow", "back"], slowAt: 1500 });
   assert.deepEqual(pageReportOf(slow), slow);
 });
 
@@ -69,14 +70,14 @@ test("HEY-22: the views are Back, Updating then Back, or Updating, Slow then Bac
   assert.equal(isRefused({ views: [["updating", "back"]] }), true, "a list inside the list is not the views");
   assert.equal(isRefused({ views: [["back"]], from: null, updatingAt: null }), true);
   assert.equal(isRefused({ views: ["back", "updating"] }), true);
-  assert.equal(isRefused({ views: ["slow", "back"], from: "v0.323.0", slowAt: 1_500 }), true, "Slow follows Updating");
+  assert.equal(isRefused({ views: ["slow", "back"], from: "v0.323.0", slowAt: 1500 }), true, "Slow follows Updating");
   assert.equal(isRefused({ views: ["updating", "slow", "back"] }), true, "Slow with no time for it");
-  assert.equal(isRefused({ slowAt: 1_500 }), true, "a time for a view that was not shown");
+  assert.equal(isRefused({ slowAt: 1500 }), true, "a time for a view that was not shown");
   assert.equal(isRefused({ views: ["back"], updatingAt: null }), true, "Back alone has no from");
   assert.equal(isRefused({ views: ["back"], from: null }), true, "Back alone has no time for Updating");
   assert.equal(isRefused({ from: null }), true, "a page that showed Updating knows where it moved from");
-  assert.equal(isRefused({ updatingAt: 3_000 }), true, "Back before Updating");
-  assert.equal(isRefused({ views: ["updating", "slow", "back"], slowAt: 2_500 }), true, "Slow after Back");
+  assert.equal(isRefused({ updatingAt: 3000 }), true, "Back before Updating");
+  assert.equal(isRefused({ views: ["updating", "slow", "back"], slowAt: 2500 }), true, "Slow after Back");
   assert.equal(isRefused({ backAt: null }), true);
   assert.equal(isRefused({ updatingAt: 1.5 }), true, "a time is whole milliseconds");
   assert.equal(isRefused({ updatingAt: "1000" }), true);
@@ -89,13 +90,13 @@ test("HEY-22: every page the board has is a name the report takes, and `Atomaut:
 });
 
 test("HEY-22: a report joins the update with its versions, and a second page of the same update is listed with the first", () => {
-  const file = withReport(withReport(EMPTY_REPORTS, report()), report({ id: "r2", page: "Runs", backAt: 2_100 }));
+  const file = withReport(withReport(EMPTY_REPORTS, report()), report({ id: "r2", page: "Runs", backAt: 2100 }));
   assert.equal(file.updates.length, 1);
-  assert.deepEqual(file.updates[0], { from: "v0.323.0", to: "v0.324.0", pages: [report(), report({ id: "r2", page: "Runs", backAt: 2_100 })] });
+  assert.deepEqual(file.updates[0], { from: "v0.323.0", to: "v0.324.0", pages: [report(), report({ id: "r2", page: "Runs", backAt: 2100 })] });
 });
 
 test("HEY-22: a Back that did not see Updating joins the update to its version, and one that comes first is given the from of a later page", () => {
-  const backOnly = report({ id: "b", views: ["back"], from: null, updatingAt: null, backAt: 2_050 });
+  const backOnly = report({ id: "b", views: ["back"], from: null, updatingAt: null, backAt: 2050 });
   const first = withReport(withReport(EMPTY_REPORTS, report()), backOnly);
   assert.deepEqual(first.updates.map(({ from, to, pages }) => [from, to, pages.length]), [["v0.323.0", "v0.324.0", 2]]);
   const second = withReport(withReport(EMPTY_REPORTS, backOnly), report());
@@ -106,7 +107,7 @@ test("HEY-22: a Back that did not see Updating joins the update to its version, 
 test("HEY-22: the same id sent twice is kept once, and the file that comes back is the one that went in", () => {
   const once = withReport(EMPTY_REPORTS, report());
   assert.equal(withReport(once, report()), once);
-  assert.equal(withReport(once, report({ backAt: 9_000 })), once, "the id is what names the report");
+  assert.equal(withReport(once, report({ backAt: 9000 })), once, "the id is what names the report");
   assert.equal(once.updates[0].pages.length, 1);
 });
 
@@ -118,12 +119,12 @@ test("HEY-22: six updates that each had a page report leave the last five, the o
 
 test("HEY-22: the updates are ordered by their newest Back, so a late page of an older update does not make it the last", () => {
   let file: PageReportsFile = EMPTY_REPORTS;
-  for (const entry of [update(1), update(2), update(1, { page: "Runs", backAt: 9_000 })]) file = withReport(file, entry);
+  for (const entry of [update(1), update(2), update(1, { page: "Runs", backAt: 9000 })]) file = withReport(file, entry);
   assert.deepEqual(file.updates.map(({ to }) => to), ["v0.3.0", "v0.2.0"]);
 });
 
 test("HEY-22: eleven pages of one update leave the newest ten", () => {
-  const pages = Array.from({ length: 11 }, (_, n) => report({ id: `p${n}`, backAt: 2_000 + n }));
+  const pages = Array.from({ length: 11 }, (_, n) => report({ id: `p${n}`, backAt: 2000 + n }));
   let file: PageReportsFile = EMPTY_REPORTS;
   for (const page of pages) file = withReport(file, page);
   assert.equal(file.updates.length, 1);
@@ -143,7 +144,7 @@ test("HEY-22: a file is read back only when every report in it is one", () => {
 test("HEY-22: the file's own keys are exactly the shape: an update holds from, to and pages, and a page the nine keys of a report", () => {
   const directory = temporaryDirectory("page-reports-");
   const path = pageReportsPath(directory);
-  savePageReport(path, report({ views: ["updating", "slow", "back"], slowAt: 1_500 }));
+  savePageReport(path, report({ views: ["updating", "slow", "back"], slowAt: 1500 }));
   const stored = JSON.parse(readFileSync(path, "utf8")) as UpdatesFile;
   assert.deepEqual(Object.keys(stored), ["updates"]);
   assert.deepEqual(Object.keys(stored.updates[0]).toSorted(byName), ["from", "pages", "to"]);

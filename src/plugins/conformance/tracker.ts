@@ -2,9 +2,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { createdKeyOf } from "../../ticket-mode/run-filing/writer.ts";
 import { type Blocker, PRIORITIES, type Ticket, type TrackerWriting } from "../contracts/tracker.ts";
 import type { TicketSource } from "../contracts/tracker.types.ts";
-import { createdKeyOf } from "../../ticket-mode/run-filing/writer.ts";
 import { expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
 import type { ConformanceResult } from "./suite.types.ts";
 import type { Conditional } from "./suite.types.ts";

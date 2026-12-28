@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { SweepGate } from "./sweep-gate.ts";
 
 /** A sweep that waits until its `finish` is called, then answers `value`. */

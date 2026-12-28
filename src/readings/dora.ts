@@ -2,27 +2,27 @@
 /**
  * This file imports nothing from the tool but the modules in `src/dora/` and `release-behind-main.ts`, so the test can run it with injected readers and no network.
  */
-import { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MS_PER_DAY, MINUTES_PER_DAY } from "../dora/reading-rules.ts";
-import { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, attempt, timedOutCalls, withReadLimits } from "../dora/read-budget.ts";
-import { githubReaders } from "../dora/github-readers.ts";
-import { cloneReader, declaredClones } from "../dora/clone-ancestry.ts";
 import { ancestryOf, fixingReleases } from "../dora/ancestry-history.ts";
-import { channelBlocks, isPublishingStraightToLatest } from "../dora/promotion-waits.ts";
-import { factOf, isUnreadable } from "../lib/unreadable.ts";
-import { utcDate, fixesOf, oldestCommit, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
+import { cloneReader, declaredClones } from "../dora/clone-ancestry.ts";
+import { githubReaders } from "../dora/github-readers.ts";
+import type { MergedPr, Readers,Release, Repository } from "../dora/index.types.ts";
+import { changeFailure, deploymentFrequency,fixesOf, leadTime, oldestCommit, timeToRestore, utcDate } from "../dora/metric-measures.ts";
 import { isRegressionInScope as regressionInScope } from "../dora/metric-measures.ts";
-import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "../dora/reading-text.ts";
+import { channelBlocks, isPublishingStraightToLatest } from "../dora/promotion-waits.ts";
+import { attempt, READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, timedOutCalls, withReadLimits } from "../dora/read-budget.ts";
+import { LOOKBACK_DAYS, MINUTES_PER_DAY,MS_PER_DAY, NEVER_PUBLISHED, UNKNOWN } from "../dora/reading-rules.ts";
+import { duration, failureText, frequencyText, leadText, promotionText, qualifiedText, restoreText } from "../dora/reading-text.ts";
+import { factOf, isUnreadable } from "../lib/unreadable.ts";
 import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
-import type { ChannelBlocksInput, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MeasuredReading, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, ReadingOfInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
-import type { Repository, Release, MergedPr, Readers } from "../dora/index.types.ts";
-export { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS } from "../dora/reading-rules.ts";
-export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "../dora/read-budget.ts";
-export { isNameReservation, commitFromAttestations, npmReleasesFrom, tagReleasesFrom, promotionRecordsFrom, githubReaders } from "../dora/github-readers.ts";
-export { waitOf, promotionTimeFrom } from "../dora/promotion-waits.ts";
-export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow, PromotionRecords, Range, DeclaredClones } from "../dora/index.types.ts";
+import type { ChannelBlocksInput, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasuredReading, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadingOfInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
 export type { Context } from "../dora/ancestry-history.types.ts";
-export type { Wait } from "../dora/promotion-waits.types.ts";
+export { commitFromAttestations, githubReaders,isNameReservation, npmReleasesFrom, promotionRecordsFrom, tagReleasesFrom } from "../dora/github-readers.ts";
 export type { CommitReaders } from "../dora/github-readers.types.ts";
+export type { DeclaredClones,MergedPr, PromotionRecords, Range, Readers, Regression, Release, ReleaseWindow, Repository } from "../dora/index.types.ts";
+export { promotionTimeFrom,waitOf } from "../dora/promotion-waits.ts";
+export type { Wait } from "../dora/promotion-waits.types.ts";
+export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "../dora/read-budget.ts";
+export { FAILURE_FOLLOW_HOURS,LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED, UNKNOWN } from "../dora/reading-rules.ts";
 
 /** The chairman's targets (#3911): a merge is on `next` in under 30 minutes, and a version is on `latest` in under 24 hours. */
 const NEXT_TARGET_MINUTES = 30;
@@ -234,9 +234,9 @@ function readingOf({ repository, scope, measures, windowStart, now }: ReadingOfI
 function namedReasons(reading: RepositoryReadings): Record<string, string> {
   const { lead, channel, fixing } = reading;
   return {
-    ...(lead === null ? {} : { leadTime: lead }),
-    ...(channel === null ? {} : { promotionLeadTime: channel, qualified: channel }),
-    ...(fixing === null ? {} : { changeFailure: fixing, restore: fixing }),
+    ...(lead !== null && { leadTime: lead }),
+    ...(channel !== null && { promotionLeadTime: channel, qualified: channel }),
+    ...(fixing !== null && { changeFailure: fixing, restore: fixing }),
   };
 }
 

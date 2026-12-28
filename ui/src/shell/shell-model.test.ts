@@ -1,7 +1,7 @@
-import { config, queueOf, ticket, unassignedTicket, OTHER } from "../../test/fixtures.ts";
-import type { PollView } from "../api/use-poll.types.ts";
+import { config, OTHER,queueOf, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import type { ConfigView, TicketView } from "../api/types.ts";
-import { ALL_GOALS_ID, contextParentsOf, goalEntries, goalShown, mergedTickets, NO_GOAL_ID, pillOf, runningCount, scopeOf, ticketsInScope, ticketsOfGoal, ticketsView, isLive, unreachableOf } from "./shell-model.ts";
+import type { PollView } from "../api/use-poll.types.ts";
+import { ALL_GOALS_ID, contextParentsOf, goalEntries, goalShown, isLive, mergedTickets, NO_GOAL_ID, pillOf, runningCount, scopeOf, ticketsInScope, ticketsOfGoal, ticketsView, unreachableOf } from "./shell-model.ts";
 
 /**
  * A read that answered `state`, with the sentence it gave when it failed: what `unreachableOf` looks at.

@@ -1,5 +1,5 @@
-import type { Ticket, Assignee, TicketText, TicketComments, PullState, Keywords, RunFiling, Blocker, StateMove, AutomaticCompletionUndo, People, ScopePage, NewTicket, FiledTicket,  SearchOptions, TrackerProject, ActiveCount, ClosedTicket } from "./tracker-records.types.ts";
 import type { LinkKind } from "./tracker-records.ts";
+import type { ActiveCount, Assignee, AutomaticCompletionUndo, Blocker, ClosedTicket,FiledTicket,  Keywords, NewTicket, People, PullState, RunFiling, ScopePage, SearchOptions, StateMove, Ticket, TicketComments, TicketText, TrackerProject } from "./tracker-records.types.ts";
 
 /** The type of a state {@link TrackerSetup.createState} makes: one for work not started, such as a planned state, or one for work under way. */
 export type NewStateType = "unstarted" | "started";

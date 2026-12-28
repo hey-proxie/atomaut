@@ -1,9 +1,10 @@
 /** HEY-56: the merge queue transitions of a pull request the queue never removed. The arm bot is asked once for a head that is approved, green and unarmed, and a removal that follows is answered as a first one is. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { queueStep, type QueuePull, type QueueStep } from "./pr-state-machine.ts";
+import { type QueuePull, type QueueStep,queueStep } from "./pr-state-machine.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/2146";
 const HEAD = "c3f2b457e09fb02e0e46763028d538694c498674";

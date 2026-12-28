@@ -5,8 +5,9 @@
  * no workflow at all and the branch protection covering `main` protects nothing here. Measured on #148:
  * `CLEAN/MERGEABLE`, zero check runs, 182 real insertions nothing ever tested.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { baseReason } from "../../merge-guard/base-rule.ts";
 
 test("a PR based on main raises no reason -- the common case must stay silent", () => {

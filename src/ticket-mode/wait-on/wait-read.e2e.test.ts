@@ -1,11 +1,12 @@
 /** The real run of the fleet program behind `wait-read.test.ts`: no shell, the host's command, and the timeout that cuts it. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { fleetJobStatusVia, readWait } from "./wait-read.ts";
 import type { WaitSeams } from "./wait-read.types.ts";
-import assert from "node:assert/strict";
 
 test("A11-245: the fleet program is run with no shell, answers what it printed, and is cut when it outlives its timeout", async () => {
   const fleetThat = (body: string, timeoutMs?: number) => {
@@ -19,7 +20,7 @@ test("A11-245: the fleet program is run with no shell, answers what it printed, 
   await assert.rejects(fleetThat('echo "no such job" >&2; exit 3')("fj-1"), /^Error: fleet job status fj-1 failed: no such job$/);
   const started = Date.now();
   await assert.rejects(fleetThat("exec sleep 30", 200)("fj-1"), /^Error: fleet job status fj-1 did not answer in 0.2 s$/);
-  assert.ok(Date.now() - started < 5_000, "the program that outlives its timeout does not hold the read");
+  assert.ok(Date.now() - started < 5000, "the program that outlives its timeout does not hold the read");
   await assert.rejects(fleetJobStatusVia({ env: { PATH: "" } })("fj-1"), /failed: /, "a box with no fleet program");
   const refusing = fleetThat('echo "ran" > /dev/null');
   for (const id of ["--help", "-h", "a b", ""]) await assert.rejects(refusing(id), /is not a fleet job ID/, `an ID of ${JSON.stringify(id)} is never handed to the program`);

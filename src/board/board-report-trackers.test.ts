@@ -8,13 +8,14 @@
  * A11-160, STEP 8: THE TRACKERS' ISSUES ARE THE CODE HOST'S ROWS (`issuePageOf`), so the readers run on the fake code host: the other tracker's rows are held in its repository, and a tracker the code host refuses
  * is one `refusals` names. The GraphQL page and its `after` variable are the plugin's (`plugins/github/rows/board-rows.test.ts`).
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import * as report from "./board-report.ts";
-import { REPO } from "./board-data.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { REPO } from "./board-data.ts";
+import * as report from "./board-report.ts";
 
 afterEach(() => forgetActivation());
 

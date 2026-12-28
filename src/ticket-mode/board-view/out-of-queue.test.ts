@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { APPROVED, MINUTE, NOW, PR, PRS, runWith } from "./not-merging.test.support.ts";
 import { outOfQueuePulls, outOfQueueWords } from "./out-of-queue.ts";
 

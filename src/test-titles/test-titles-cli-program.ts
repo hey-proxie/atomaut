@@ -11,6 +11,7 @@
  * THE ONLY IMPORTS OF THIS REPOSITORY ARE THIS FOLDER AND `../lib/git-environment.ts`: the CI job copies them into a scratch folder with `typescript`.
  */
 import { execFileSync } from "node:child_process";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { parseSource, readTitles, relativeImportsOf, wrappersOf } from "./read-titles.ts";
 import type { Title } from "./read-titles.types.ts";

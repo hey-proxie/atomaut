@@ -4,12 +4,13 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { homeHostConfig, primarySettingsOf } from "../host/host-config.ts";
+
 import { READY_LABEL } from "../claims/claim-labels.ts";
+import { homeHostConfig, primarySettingsOf } from "../host/host-config.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { rows } from "../plugins/rows.ts";
 import type {
-  Attempt, DeclaredTracker, DeclaredTrackers, Declared, HealthOrder, LivenessFacts, NoRunCase, Reading, ReadThunk, RepositoryReading, Run, RunCase, Slot,
+  Attempt, Declared, DeclaredTracker, DeclaredTrackers, HealthOrder, LivenessFacts, NoRunCase, Reading, ReadThunk, RepositoryReading, Run, RunCase, Slot,
 } from "./ci-health-liveness.types.ts";
 
 /**

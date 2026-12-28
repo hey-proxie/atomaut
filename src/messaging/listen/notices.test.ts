@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+
 import { STANCE } from "../../sessions/prompt-session-program.ts";
 import type { NoticeMessage } from "./index.types.ts";
-import { CHAIRMAN, core, createConverse, createFakeProvider, createInbound, createLedger, mint, messageUpdate, notReached, readLedgerLines, scratch, NOTICE_MAX_TRIES, retryUndeliveredNotices, tellingWhenUndelivered, nextDirectory, queueWillNotLoad, SOURCE, startNoticeRetries } from "./listen-fixture.test.support.ts";
+import { CHAIRMAN, core, createConverse, createFakeProvider, createInbound, createLedger, messageUpdate, mint, nextDirectory, NOTICE_MAX_TRIES, notReached, queueWillNotLoad, readLedgerLines, retryUndeliveredNotices, scratch, SOURCE, startNoticeRetries,tellingWhenUndelivered } from "./listen-fixture.test.support.ts";
 
 describe("a queue that cannot load is told, not dropped (done-when 2)", () => {
   const refusal = new Error("the declaration cannot be read: set ATOMAUT_HOST");

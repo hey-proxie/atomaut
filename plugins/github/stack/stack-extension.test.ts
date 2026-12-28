@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ensureStackExtension, githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, stacksOf, workerAccount } from "./stack-extension.ts";
 import type { Program, ProgramRunner } from "./stack-extension.types.ts";
 

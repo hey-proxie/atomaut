@@ -1,14 +1,14 @@
 /** What crash recovery does that needs the real thing: git's repair of an emptied object, and the order `ceo` is woken with. Git writes its objects read-only, so the test removes a loose object before it writes the empty file in its place. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { sandboxGitEnvironment } from "./lib/git-environment.ts";
-import { emptyGitFiles, repairGit, wakeCeoThrough } from "./crash-recover-program.ts";
 import type { ExitStatusError } from "./crash-recover.types.ts";
+import { emptyGitFiles, repairGit, wakeCeoThrough } from "./crash-recover-program.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 
 const made: string[] = [];
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });

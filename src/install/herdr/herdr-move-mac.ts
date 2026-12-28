@@ -6,11 +6,12 @@
  * It writes nothing outside its own file map, except the log folder `installLaunchd` makes with a real `mkdirSync` under `home`: the caller gives it a `home` it owns.
  */
 import { join } from "node:path";
+
 import { COMMANDS } from "../../commands.ts";
+import { type Run, type RunResult, type ServiceDependencies,unitFor } from "../service.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
-import type { HerdrPlace } from "./herdr-place.types.ts";
-import { unitFor, type Run, type RunResult, type ServiceDependencies } from "../service.ts";
 import type { MacStandIn, ProgramCall } from "./herdr-move-mac.types.ts";
+import type { HerdrPlace } from "./herdr-place.types.ts";
 
 export const IN_UNIT = { kind: "unit", where: "process group of io.github.atomaut.herdr" } as const satisfies HerdrPlace;
 
@@ -27,7 +28,7 @@ export function macStandIn(options: MacStandIn) {
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
   const { run, calls, placeOf } = recordingRun(from, options);
   const services = servicesOf(home, files, run);
-  const dependencies: MoveDependencies = { services, liveRuns: () => 0, placeOf, wait: async () => undefined, ...(start === undefined ? {} : { start }) };
+  const dependencies: MoveDependencies = { services, liveRuns: () => 0, placeOf, wait: async () => undefined, ...(start !== undefined && { start }) };
   return { deps: dependencies, services, calls, files, unit: unitFor("herdr", services) };
 }
 

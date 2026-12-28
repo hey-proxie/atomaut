@@ -1,8 +1,9 @@
 /** HEY-48: the span record's file is written by rename, and one that cannot be read is moved aside, never written over. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSpanRecord, moveAside, saveSpanRecord, spanRecordPath } from "./file.ts";
 import { emptySpanRecord, observe } from "./record.ts";

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { parseGenerated, prefixedGenerated } from "./declared.ts";
 
 const declaration = (...paths: string[]) => JSON.stringify({ generated: paths.map((path) => ({ path, regenerate: `regen ${path}` })) });

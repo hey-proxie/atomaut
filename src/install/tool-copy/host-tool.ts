@@ -5,6 +5,7 @@
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname } from "node:path";
+
 import { UNIT_SAFE_PATH } from "../../host-config/tool-and-mode-reading.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { toolVersionAt } from "../../lib/versions/version-folder-name.ts";

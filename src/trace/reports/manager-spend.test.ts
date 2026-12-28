@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { readStore } from "../store.ts";
+
 import type { TraceEvent } from "../store.ts";
+import { readStore } from "../store.ts";
 import { BASELINE_USD, isManagerSpend, managerSpendReading, parseManagerSpendArguments, renderReading, TARGET_BAND } from "./manager-spend.ts";
 import type { Fixture } from "./manager-spend.types.ts";
 

@@ -3,8 +3,9 @@
  * stubbed answers and which are the plugin's now (core's tests run on the fake code host's rows). The argument lists are copied from the callers they were moved from (the query text is written out here, piece by piece
  * as those callers wrote it, so a changed query fails); the answers are GitHub's own shape.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { buildRowOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber, mergedPullClosingOf } from "./closing-pull-reads.ts";
 
 /** A `run` that throws GitHub's answer that no issue or pull request has the number. */

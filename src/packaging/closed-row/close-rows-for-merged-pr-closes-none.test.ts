@@ -2,13 +2,14 @@
  * Nothing here reaches the network: the code host is the fake one.
  * A bare `#560` in the pull request's own repository names the same row, on the same branch.
  */
+import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+
+import { applyClosurePlan, closesNoneOwnRow, closingComment, type ClosureBasis,fileVerifyRowsFor, main, planClosesNone } from "../../close-rows-for-merged-pr.ts";
+import { closeOnePr } from "../../close-rows-sweep.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Said, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import assert from "node:assert/strict";
-import { applyClosurePlan, closesNoneOwnRow, closingComment, fileVerifyRowsFor, planClosesNone, main, type ClosureBasis } from "../../close-rows-for-merged-pr.ts";
-import { closeOnePr } from "../../close-rows-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";

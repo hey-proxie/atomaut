@@ -1,7 +1,7 @@
 // @ts-check
 import type { LedgerEntry } from "./index.types.ts";
-import { DEFAULT_TOP, withCall } from "./top-callers.ts";
 import { settle } from "./settle-points.ts";
+import { DEFAULT_TOP, withCall } from "./top-callers.ts";
 import type { QueryRow } from "./top-queries.types.ts";
 import type { QueryAsk, QueryReportOptions, QueryWindowScope } from "./top-queries.types.ts";
 

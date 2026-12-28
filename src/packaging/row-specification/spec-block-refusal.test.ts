@@ -1,9 +1,11 @@
 /**
  * The hand parser must read YAML and not a second dialect, so every block below is compared with `yaml`: the rule cannot import it, as `yaml` is a devDependency.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { parse } from "yaml";
+
 import { fileRefusalReason, parseSpecYaml, specBlockFlagOf, specBlockRefusal } from "../../row-file/issue-body-and-region-checks.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 

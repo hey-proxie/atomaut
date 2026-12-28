@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { setTimeout as settle } from "node:timers/promises";
+
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { board } from "../pull-routes/pull-review-route-fixture.ts";
+import type { FeedbackOver, JobsOfRepository } from "./board.types.ts";
 import { ciRun, ENDED, gateJob, HEAD, jobAddress, macJob, MINUTE, ranTests, redFeedback, RUN_ID } from "./fixture.ts";
 import { loadUnacquired } from "./store.ts";
-import type { FeedbackOver, JobsOfRepository } from "./board.types.ts";
 
 /** The board whose finished run NBF-1 holds pull request 11, red behind a Mac job no runner took, at a clock a test moves: the run holds `jobs`, and `over` is laid on the pull request's feedback. */
 async function redBoard(jobs: JobsOfRepository = (repository) => [macJob(repository), gateJob(repository)], over: FeedbackOver = () => ({})) {

@@ -4,8 +4,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ParsedWatch, ParsedWatchesFile, WatchesChange, WatchesFile } from "./store.types.ts";
+
 import { isUnreadable } from "../../lib/unreadable.ts";
+import type { ParsedWatch, ParsedWatchesFile, WatchesChange, WatchesFile } from "./store.types.ts";
 
 /** The file the watches are kept in: beside the queue and the After-merge checks. */
 export const RELIABILITY_WATCHES_FILE = "reliability-watches.json";

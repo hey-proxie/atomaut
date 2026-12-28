@@ -1,6 +1,7 @@
 /** HEY-467: the desk gives a command what was learnt of it, and learns from a stop */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 

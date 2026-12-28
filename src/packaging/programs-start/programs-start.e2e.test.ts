@@ -1,10 +1,11 @@
 /** The control of the `programs-start-*` files beside this one, which start every program of the command table: what they report when a program has lost its start. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { startEach, startProgram } from "./programs-start.test.support.ts";
 
 const MODULE = fileURLToPath(new URL("../../ticket-mode/watchdog.ts", import.meta.url));

@@ -5,12 +5,13 @@
  */
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { memoryReads } from "./worktree-git-memory-reads.ts";
+import type { MemoryCommit,MemoryState, MemoryTree, WorktreeGit } from "./index.types.ts";
+import type { AddTreeOptions, FileWrite, TreeAddRequest, UntypedCall } from "./worktree-git-memory.types.ts";
 import { memoryActs } from "./worktree-git-memory-acts.ts";
-import { BASE_FILES, MAIN, commitIn, filesAt, headOf, isIgnoredByRules, refSha, touch, treeAt } from "./worktree-git-memory-state.ts";
-import type { WorktreeGit, MemoryTree, MemoryState, MemoryCommit } from "./index.types.ts";
-import type { TreeAddRequest, AddTreeOptions, FileWrite, UntypedCall } from "./worktree-git-memory.types.ts";
+import { memoryReads } from "./worktree-git-memory-reads.ts";
+import { BASE_FILES, commitIn, filesAt, headOf, isIgnoredByRules, MAIN, refSha, touch, treeAt } from "./worktree-git-memory-state.ts";
 
 /** What a question that is made to fail answers; any method not named here throws the error. */
 const FAILED_ANSWERS: Partial<Record<keyof WorktreeGit, unknown>> = {

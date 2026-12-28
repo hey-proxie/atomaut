@@ -3,36 +3,36 @@
  * EVERY ROW, IN THE ORDER A PERSON FIXES THEM.
  */
 
-import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { withRepair, ok } from "./rows/check-row.ts";
-import type { Check } from "./rows/check-row.types.ts";
-import { hostCheck, hostText, aliasChecks } from "./rows/host-file-rows.ts";
-import { serviceChecks, autoUpdateCheck, watchdogCheck } from "./rows/service-rows.ts";
 import { restartChecks } from "../restart-watch/row.ts";
-import { boardFiguresWhenRunning, boardHealthChecks, loopChecks, hostHistoryChecks, drawChecks, reliabilityChecks, flakyTestsCheck } from "./rows/board-health-rows.ts";
-import { standingFolderChecks } from "./rows/folder-rows.ts";
-import { herdrPlaceOf, herdrRow, herdrUpkeepChecks, herdrScopeChecks } from "./rows/herdr-rows.ts";
-import { pluginsOf, pluginChecks } from "./rows/claude-plugin-rows.ts";
-import { placeReading, pluginHealthOf, sectionsOf } from "./provider-sections.ts";
-import { terminalChecks } from "./rows/terminal-rows.ts";
-import { nodeCheck, pnpmCheck, launcherCheck, chromiumChecks } from "./rows/required-program-rows.ts";
+import { realGit,uncommittedSettingsChecks } from "../settings-uncommitted.ts";
 import { judgeShellCommand, shellContext } from "../shell-command/shell-command.ts";
-import { toolRepair } from "./atomaut-repairs.ts";
-import { uncommittedSettingsChecks, realGit } from "../settings-uncommitted.ts";
-import { repositoryCloneChecks, organisationCloneCheck, cloneKeyChecks } from "./rows/clone-rows.ts";
-import { originChecks } from "./rows/origin-rows.ts";
-import { claudeRows } from "./doctor-claude-login.ts";
-import { writerCheck } from "./rows/ticket-writer-row.ts";
-import { preflightChecks } from "./rows/preflight-rows.ts";
-import { uiBuildCheck } from "./rows/ui-build-row.ts";
 import { PAIRING_STEPS } from "../terminal.ts";
-import { updateLagCheck, drainChecks, runVersionChecks } from "./rows/installed-version-rows.ts";
-import { longWaitChecks, waitDayRowsOf, spanRowsOf } from "./rows/queue-wait-rows.ts";
-import { testProgramChecks } from "./doctor-test-programs.ts";
+import { toolRepair } from "./atomaut-repairs.ts";
+import { claudeRows } from "./doctor-claude-login.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { eventTunnelRows } from "./doctor-event-tunnel.ts";
+import { testProgramChecks } from "./doctor-test-programs.ts";
+import { placeReading, pluginHealthOf, sectionsOf } from "./provider-sections.ts";
+import { boardFiguresWhenRunning, boardHealthChecks, drawChecks, flakyTestsCheck,hostHistoryChecks, loopChecks, reliabilityChecks } from "./rows/board-health-rows.ts";
+import { ok,withRepair } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
+import { pluginChecks,pluginsOf } from "./rows/claude-plugin-rows.ts";
+import { cloneKeyChecks,organisationCloneCheck, repositoryCloneChecks } from "./rows/clone-rows.ts";
+import { standingFolderChecks } from "./rows/folder-rows.ts";
+import { herdrPlaceOf, herdrRow, herdrScopeChecks,herdrUpkeepChecks } from "./rows/herdr-rows.ts";
+import { aliasChecks,hostCheck, hostText } from "./rows/host-file-rows.ts";
 import { hostFormatChecks } from "./rows/host-format-rows.ts";
-import { unknownSettingChecks } from "./rows/unknown-setting-rows.ts";
 import { hostToolChecks } from "./rows/host-tool-row.ts";
+import { drainChecks, runVersionChecks,updateLagCheck } from "./rows/installed-version-rows.ts";
+import { originChecks } from "./rows/origin-rows.ts";
+import { preflightChecks } from "./rows/preflight-rows.ts";
+import { longWaitChecks, spanRowsOf,waitDayRowsOf } from "./rows/queue-wait-rows.ts";
+import { chromiumChecks,launcherCheck, nodeCheck, pnpmCheck } from "./rows/required-program-rows.ts";
+import { autoUpdateCheck, serviceChecks, watchdogCheck } from "./rows/service-rows.ts";
+import { terminalChecks } from "./rows/terminal-rows.ts";
+import { writerCheck } from "./rows/ticket-writer-row.ts";
+import { uiBuildCheck } from "./rows/ui-build-row.ts";
+import { unknownSettingChecks } from "./rows/unknown-setting-rows.ts";
 
 /**
  * Every check, in the order a person fixes them.

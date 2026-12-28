@@ -18,7 +18,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Dropped, Descent, FilingLedger, Filing } from "./ledger.types.ts";
+
+import type { Descent, Dropped, Filing,FilingLedger } from "./ledger.types.ts";
 
 /** The ledger's file name, the board's to write: a run that writes it is refused by the ticket hook. */
 export const FILING_LEDGER_FILE = "board-filing.json";
@@ -118,7 +119,7 @@ export function observed(ledger: FilingLedger, ids: readonly string[], now: numb
   const quiet = Object.fromEntries(Object.entries(ledger.quiet).filter(([, until]) => until > now));
   const filed = Object.fromEntries(Object.entries(ledger.filed).filter(([id, { filedAt }]) => isKeptAlways(id) || isWithin(filedAt, now)));
   const unconfirmed = Object.fromEntries(Object.entries(ledger.unconfirmed ?? {}).filter(([id]) => isKeptAlways(id) || Object.hasOwn(seen, id)));
-  return { ...ledger, seen, quiet, filed, ...(ledger.unconfirmed === undefined ? {} : { unconfirmed }) };
+  return { ...ledger, seen, quiet, filed, ...(ledger.unconfirmed !== undefined && { unconfirmed }) };
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { Severity, Drainable } from "./drain-order.types.ts";
+import type { Drainable,Severity } from "./drain-order.types.ts";
 // @ts-check
 /**
  * The order held filings are filed in (HEY-265): what a person released first, then the most serious, then the oldest. PURE.

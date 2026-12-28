@@ -6,11 +6,13 @@
  * @module
  */
 import { posix } from "node:path";
+
 import ts from "typescript";
+
 import { givenTo, returnedBy } from "./given-values.ts";
-import { arrayRunOver, exportedFrom, joined, parentOf, placeAt, skipAs } from "./path-places-syntax.ts";
 import type { Importing, Module, Place } from "./index.types.ts";
 import type { Read, ReadAction, RepositoryCheck } from "./path-places.types.ts";
+import { arrayRunOver, exportedFrom, joined, parentOf, placeAt, skipAs } from "./path-places-syntax.ts";
 
 const SAME_AS_ARGUMENT: ReadonlySet<string> = new Set(["fileURLToPath", "String", "realpathSync", "normalize"]);
 const JOINS: ReadonlySet<string> = new Set(["join", "resolve"]);

@@ -1,8 +1,9 @@
 import { useState } from "react";
+
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
+import type { ConfirmBodyProps, ConfirmDialogProps, ConfirmFieldsProps, ConfirmFootProps, Held } from "./ConfirmDialog.types.ts";
 import { backupLine, RESTART_NOTE } from "./plugins-model.ts";
 import type { Given, Pending } from "./use-changes.types.ts";
-import type { ConfirmBodyProps, ConfirmDialogProps, ConfirmFieldsProps, ConfirmFootProps, Held } from "./ConfirmDialog.types.ts";
 
 /** What the inputs of `fields` hold to begin with: each setting's suggestion. */
 const suggestions = (fields: Pending["fields"]): Held => Object.fromEntries(fields.map(({ setting, suggested }) => [setting, suggested]));

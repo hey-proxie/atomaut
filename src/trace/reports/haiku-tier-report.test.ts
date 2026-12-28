@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
-import { closedRowOf, closedRowOrUnresolved, closersOf, measuresOf, reportLines } from "./haiku-tier-report-program.ts";
 import type { TraceEvent } from "../store.ts";
 import type { FixtureCloser, GhRepository, StoredOptions } from "./haiku-tier-report.types.ts";
+import { closedRowOf, closedRowOrUnresolved, closersOf, measuresOf, reportLines } from "./haiku-tier-report-program.ts";
 
 const T0 = Date.UTC(2026, 9, 10);
 const HOUR = 3_600_000;
@@ -16,7 +17,7 @@ const closedAt = new Date(T0 + HOUR).toISOString();
  */
 const ghRepository = { id: "R_kgDOfixture", name: "agent-org", owner: { id: "O_kgDOfixture", login: "a11ign" } };
 const ghIssue = (number: number, closer?: FixtureCloser, labels = [{ name: HAIKU_TIER_LABEL }]) =>
-  ({ number, labels, closedAt, ...(closer ? { closedByPullRequestsReferences: [closer] } : {}) });
+  ({ number, labels, closedAt, ...(closer && { closedByPullRequestsReferences: [closer] }) });
 
 /**
  * What the store holds for one row: a Haiku turn (it starts the window) and, if `merged`, the merge of its pull request under the repo the event id carries.

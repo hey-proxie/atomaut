@@ -1,17 +1,17 @@
 /**
  * Opening a run's herdr workspace and starting Claude in its pane, and making sure the session's herdr server answers before a start.
  */
-import { closesSettled, hasClosesOut } from "../pool/pool-close.ts";
+import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import { agentStartArguments, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
-import { defaultStartServer, herdrRefusal, herdrServiceOf } from "../pool/pool-herdr.ts";
 import { defaultServiceDependencies } from "../../install/service.ts";
+import { closesSettled, hasClosesOut } from "../pool/pool-close.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { defaultStartServer, herdrRefusal, herdrServiceOf } from "../pool/pool-herdr.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { refuseUnreadableHostFile } from "../run-environment/host-file-check.ts";
 import { capPane } from "../run-scope/cap-pane.ts";
 import { RUN_UNIT_ENV, runUnitName } from "../run-scope/scope.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import type { ClaudeLaunch, HerdrFailure, OpenedPane, ShellSetup, StartOptions, StartPlace } from "./agent-pane-start.types.ts";
 
 /** herdr waits on Claude's start; a slow one has been measured past 30 s, so a start gets 90. */
@@ -80,7 +80,7 @@ async function openCappedPane(context: PoolContext, place: StartPlace, shell: Sh
   const { env, label } = shell;
   const unit = runUnitName(place.runId ?? place.name);
   const paneEnvironment = context.deps.runScopes === undefined ? env : { ...env, [RUN_UNIT_ENV]: unit };
-  const opened = await openPaneAsync(readRunner(context), place.name, { env: paneEnvironment, cwd: place.folder, ...context.session, tmpBase: context.runTmpBase, ...(context.memory === undefined ? {} : { memory: context.memory }) });
+  const opened = await openPaneAsync(readRunner(context), place.name, { env: paneEnvironment, cwd: place.folder, ...context.session, tmpBase: context.runTmpBase, ...(context.memory !== undefined && { memory: context.memory }) });
   if ("refusal" in opened) throw new Error(opened.refusal, { cause: opened.cause });
   await capPane(context, { label, unit, pane: opened.pane });
   return opened;

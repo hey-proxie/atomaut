@@ -4,19 +4,21 @@
  * The issues permission already existed for an earlier reason, so the test only pins that this change did not add or widen it.
  * The gate runs under the host's own identity and never reads the arming token, which exists only inside Actions.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import { afterEach, test } from "node:test";
+
 import { parse as parseYaml } from "yaml";
-import { runArmPr, EXIT, looksPoolRefused, refusalScope } from "../../pulls/arm-pr-program.ts";
+
 import type { Pool } from "../../gh/api-pool.ts";
-import type { WorkflowFile, WorkflowGrants } from "./auto-arm-token.types.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { EXIT, looksPoolRefused, refusalScope,runArmPr } from "../../pulls/arm-pr-program.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import type { WorkflowFile, WorkflowGrants } from "./auto-arm-token.types.ts";
 
 const WORKFLOWS = join(HOME_CHECKOUT, ".github/workflows");
 const WORKFLOW = join(WORKFLOWS, "auto-arm.yml");
@@ -239,7 +241,7 @@ test("#1969: a pool with budget LEFT is reported as possibly SECONDARY -- the nu
   + "up as an exhausted primary pool", () => {
   const said = refusalScope({
     number: "1958", poolRefused: true,
-    pool: { remaining: 4_812, limit: 5_000, used: 188, resetInMinutes: 12,
+    pool: { remaining: 4812, limit: 5000, used: 188, resetInMinutes: 12,
       resource: "graphql", resetAt: "2026-09-22T19:13:44.000Z" },
   });
   assert.match(said, /SECONDARY limit/);

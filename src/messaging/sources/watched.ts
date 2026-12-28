@@ -1,8 +1,8 @@
 import { stateFingerprint } from "../watch/event.ts";
 import type { Watch } from "../watch/watch-list.types.ts";
-import { WATCHABLE, WATCH_KIND, activeWatches, readState, watchKey } from "../watch/watch-list-program.ts";
-import type { WatchedEventQuery, WatchedObservation, WatchedOptions } from "./watched.types.ts";
+import { activeWatches, readState, WATCH_KIND, WATCHABLE, watchKey } from "../watch/watch-list-program.ts";
 import { observe } from "./stall.ts";
+import type { WatchedEventQuery, WatchedObservation, WatchedOptions } from "./watched.types.ts";
 
 /**
  * One event per watched thing whose state differs from the last the chairman was given, in the order they were added.

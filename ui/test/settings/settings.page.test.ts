@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { BrowserContext, Page } from "playwright-core";
+
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { ViewConnection } from "../../src/api/types.ts";
 import { boardSizedStand, HERE, PERSONAL, queueOf } from "../fixtures.ts";
@@ -8,10 +10,10 @@ import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { BOARD_FILES, modelsConfig, routeSettings, standOf as settingsOf, viewOf } from "./settings-stand.ts";
-import type { SettingsStand } from "./settings-stand.types.ts";
 import type { SharedSite } from "../site.types.ts";
 import type { Board, StandOnOptions } from "./settings.page.types.ts";
+import { BOARD_FILES, modelsConfig, routeSettings, standOf as settingsOf, viewOf } from "./settings-stand.ts";
+import type { SettingsStand } from "./settings-stand.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {
@@ -179,7 +181,7 @@ const EVENT_SOURCES = [
 function standOn(connection: ViewConnection, { hold = false }: StandOnOptions = {}): Stand {
   const sized = boardSizedStand(connection);
   const instance = { ...sized.instances?.[connection.name], config: { ...modelsConfig(), viewer: { id: "u-me", name: "Me" }, pickDefault: "you" } as never, health: { eventSources: EVENT_SOURCES } };
-  return { connections: [connection], instances: { [connection.name]: instance }, ...(hold ? { holdInstance: true } : {}) };
+  return { connections: [connection], instances: { [connection.name]: instance }, ...(hold && { holdInstance: true }) };
 }
 
 describe("each of the ten boards' states, at 1440px and at 390px, with no horizontal overflow", () => {

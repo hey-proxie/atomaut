@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "./fakes/code-host.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
 import { reviewingBeforeActivation, reviewingHelpers } from "./reviewing-helpers.ts";

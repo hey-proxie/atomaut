@@ -1,9 +1,10 @@
 /** HEY-141: a run's pane is moved into a scope of its own, with what already runs under it; HEY-143: no scope has a memory cap */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { liftCapsArguments, paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
-import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
 import type { IsLoaded } from "./scope.types.ts";
+import { fakeHost, HERDR_CGROUP,inHerdr } from "./scope-fixture.ts";
 
 const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
 const SCOPE = "agent-org-run-HEY_141-100.scope";
@@ -27,7 +28,7 @@ test("HEY-143: the scope is in the runs slice with no memory limit, outlives a k
 });
 
 test("HEY-141: herdr's process-info names the pane's shell; anything else names none", () => {
-  assert.equal(shellPidOf(JSON.stringify({ result: { process_info: { shell_pid: 1155746 } } })), 1155746);
+  assert.equal(shellPidOf(JSON.stringify({ result: { process_info: { shell_pid: 1_155_746 } } })), 1_155_746);
   assert.equal(shellPidOf(JSON.stringify({ result: { process_info: {} } })), null);
   assert.equal(shellPidOf(JSON.stringify({ result: { process_info: { shell_pid: 0 } } })), null);
   assert.equal(shellPidOf("not json"), null);

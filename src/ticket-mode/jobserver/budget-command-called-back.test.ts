@@ -1,9 +1,10 @@
 /** HEY-526: which `budget run` around a break check gives cores back, and what `atomaut budget` says of one that does */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { SHARE_ENV } from "./budget-arguments.ts";
-import { main } from "./budget-command.ts";
 import { command, GB } from "./budget-command.test.support.ts";
+import { main } from "./budget-command.ts";
 import { asked, UNIT_A } from "./desk.test.support.ts";
 
 /** Run `words` under the name `check` with `flags`, and give what the command was started with and what was said. */

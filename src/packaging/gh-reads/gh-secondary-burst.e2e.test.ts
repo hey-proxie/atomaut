@@ -12,14 +12,15 @@
  *   (c) a read refused for a secondary limit is not asked again that tick, and the next tick asks: that is the code host's `readUnlessRefused` (#1523), so its case is the plugin's (`plugins/github/rows/row-lifecycle/rows-by-label-refusal.test.ts`);
  * The control of (b) is in `gh-secondary-burst-unpaced.e2e.test.ts`, since one file may start at most 50 programs.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolProbeAnswer as probeOf } from "../row-state/rows-by-label-fixtures.ts";
-import { CALLS, CLOCK_SLACK_MS, HAS_PROC_UPTIME, IN_FLIGHT, PER_WINDOW, WINDOW_MS, WRAPPER, accountConfig, currentPaceClockMs, pacedRun, peakInFlight, wrapperEnvironment } from "./gh-secondary-burst.test.support.ts";
+import { accountConfig, CALLS, CLOCK_SLACK_MS, currentPaceClockMs, HAS_PROC_UPTIME, IN_FLIGHT, pacedRun, peakInFlight, PER_WINDOW, WINDOW_MS, WRAPPER, wrapperEnvironment } from "./gh-secondary-burst.test.support.ts";
 import type { RefusingHostInput, StartsAfterOptions } from "./gh-secondary-burst.types.ts";
 
 const INSTALLATION_REFUSAL = "gh: API rate limit exceeded for installation ID 170075049";

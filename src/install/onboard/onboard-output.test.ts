@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { onboardOutput } from "./onboard-output.ts";
 import type { OutputChoices } from "./onboard-output.types.ts";
 

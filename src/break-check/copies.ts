@@ -7,12 +7,13 @@ import type { Dirent } from "node:fs";
 import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
+
 import { attemptAsync } from "../lib/attempt.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import { gitIn, pathsOf } from "./git.ts";
 import type { CopyOptions, Places } from "./index.types.ts";
-import { sourceHashOf } from "./source-hash.ts";
 import { clearScope } from "./limited-run.ts";
+import { sourceHashOf } from "./source-hash.ts";
 
 const PREFIX = "atomaut-break-check-";
 const RUN_DIRECTORY = new RegExp(String.raw`^${PREFIX}(\d+)-(\d+)-`);

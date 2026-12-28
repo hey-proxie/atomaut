@@ -1,18 +1,19 @@
 // @ts-check
-import type { Git } from "../worktree-ready/index.types.ts";
-import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { isPlanning, runPlace } from "../pool/pool-state.ts";
-import { isCapPlanner } from "../queue/queue-cap.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { worktreesIn } from "../pool/pool-paths.ts";
-import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { markOutcomeStale } from "./pool-outcome.ts";
-import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+
+import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { worktreesIn } from "../pool/pool-paths.ts";
+import { isPlanning, runPlace } from "../pool/pool-state.ts";
+import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { isCapPlanner } from "../queue/queue-cap.ts";
+import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
+import { markOutcomeStale } from "./pool-outcome.ts";
 import type { BranchError, BranchName, GitErrorParts, PullSettled, PushCheck, PushEachRequest, TicketBranch } from "./pool-push-check.types.ts";
 
 /** How many times the board tries the pair of pushes before it keeps the card: the first, and one retry. */

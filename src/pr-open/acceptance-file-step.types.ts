@@ -1,4 +1,4 @@
-import type { ErrorLine, CommandRead } from "./index.types.ts";
+import type { CommandRead,ErrorLine } from "./index.types.ts";
 
 /** The seams of the acceptance file step: the git reader, the file writer (off when absent) and the refusal printer. */
 export type AcceptanceFileSeams = { git?: CommandRead; write?: (path: string, text: string) => void; err: ErrorLine };

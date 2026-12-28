@@ -1,7 +1,7 @@
-import type { InboundEvent, Intent, ListenOptions } from "./provider-contract.types.ts";
-import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
 import { writtenFormProblems } from "../answers/spoken.ts";
-import type { SelfProvider, ChannelDeclared, Cut, DeclaredCapabilities, EditChange, Fields, FakeBooks, FakeOptions, FakeProfile, FakeWiring, InterruptTarget, LimitDeclared, OutgoingMessage, PinTarget, PollRequest, Pollable, Position, RefusalContext, Speech, Listener, Inbox } from "./fake-provider.types.ts";
+import type { ChannelDeclared, Cut, DeclaredCapabilities, EditChange, FakeBooks, FakeOptions, FakeProfile, FakeWiring, Fields, Inbox,InterruptTarget, LimitDeclared, Listener, OutgoingMessage, PinTarget, Pollable, PollRequest, Position, RefusalContext, SelfProvider, Speech } from "./fake-provider.types.ts";
+import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
+import type { InboundEvent, Intent, ListenOptions } from "./provider-contract.types.ts";
 
 const DEFAULT_MAX_TEXT = 4096;
 
@@ -43,9 +43,9 @@ function profileOf<D extends DeclaredCapabilities>({ id, declared, identity, int
   return {
     id,
     capabilities: declared,
-    ...(identity === undefined ? {} : { identity }),
+    ...(identity !== undefined && { identity }),
     interrupts: 0,
-    ...(interruptible ? { async interrupt(this: InterruptTarget) { this.interrupts += 1; speech.cutAll(); } } : {}),
+    ...(interruptible && { async interrupt(this: InterruptTarget) { this.interrupts += 1; speech.cutAll(); } }),
   };
 }
 
@@ -83,7 +83,7 @@ async function sendOver({ declared, speech, sendMs, books: { failures, sent } }:
   const destination = declared.destinations >= AUDIENCES.length ? audience : AUDIENCE.ask;
   sent.push({ messageRef, text: message.text, silent, actions: message.actions, replyTo: message.replyTo, audience, destination });
   const interrupted = sendMs > 0 && await speech.say(message.text.length);
-  return { messageRef, silent, audience, ...(interrupted ? { interrupted } : {}) };
+  return { messageRef, silent, audience, ...(interrupted && { interrupted }) };
 }
 
 function refuseSend(message: OutgoingMessage, { failures, declared }: RefusalContext): void {

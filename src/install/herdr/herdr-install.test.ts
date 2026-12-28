@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, herdrInstallDirectory, HerdrInstallRefusal, installHerdr, TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import type { HerdrInstallDependencies, ManifestOptions, SetupOverrides, SetupRun, WrittenFile } from "./herdr-install.types.ts";
 
@@ -41,7 +42,7 @@ function manifest(asset: string, over: ManifestOptions = {}): string {
   const pinned = over.pinned === undefined ? { assets: { [asset]: PINNED_URL(asset) }, sha256: { [asset]: sha(BINARY) } } : (over.pinned === false ? null : over.pinned);
   return JSON.stringify({
     version: "0.9.5", assets: { [asset]: NEWEST_URL(asset) }, sha256: { [asset]: sha(NEWEST_BINARY) },
-    releases: { "0.9.5": { assets: { [asset]: NEWEST_URL(asset) }, sha256: { [asset]: sha(NEWEST_BINARY) } }, ...(pinned === null ? {} : { "0.9.3": pinned }) },
+    releases: { "0.9.5": { assets: { [asset]: NEWEST_URL(asset) }, sha256: { [asset]: sha(NEWEST_BINARY) } }, ...(pinned !== null && { "0.9.3": pinned }) },
   });
 }
 

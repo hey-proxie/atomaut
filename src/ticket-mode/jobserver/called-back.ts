@@ -7,17 +7,17 @@
  *
  * NOTHING IS STOPPED: this only bounds what the holder is told at its next ask, so what runs finishes first. THE RESERVE outranks the least: what short work and runs take of it still shrinks a lease as before.
  */
+import { ticketKeyOf } from "../host-memory/words.ts";
+import type { Peaks } from "../host-pressure/peaks.types.ts";
 import { cutTo } from "./booking.ts";
 import { memoryRoom, reserveOf } from "./budget.ts";
-import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { CallContext, CalledBack, Caller, Callers, Claimed, GivingBack, NextShare, Spare } from "./called-back.types.ts";
 import type { Waiter } from "./desk.types.ts";
 import { holderWords, isElastic } from "./elastic.ts";
 import type { ElasticLease, HolderNames } from "./elastic.types.ts";
 import type { Lease, Ledger, ReadLook, Wanted } from "./index.types.ts";
 import { BREAK_CHECK_LEASE } from "./lease-parts.ts";
-import { tokensLeft, isWide } from "./ledger.ts";
-import { ticketKeyOf } from "../host-memory/words.ts";
+import { isWide,tokensLeft } from "./ledger.ts";
 
 /** How long an ask waits before it calls cores back. */
 export const ASK_CALLS_AFTER_MS = 60_000;
@@ -32,11 +32,11 @@ const isGiver = (lease: Lease): lease is ElasticLease => isElastic(lease) && lea
 const callerOf = (waiter: Waiter, owed: Wanted): Caller => {
   const { ask, asker: { unit }, service } = waiter;
   const { jobs, memoryBytes } = owed;
-  return { label: `${ask.name} (${holderLabel({ unit, ...(service === null ? {} : { service }) })})`, jobs, memoryBytes };
+  return { label: `${ask.name} (${holderLabel({ unit, ...(service !== null && { service }) })})`, jobs, memoryBytes };
 };
 
 /** How a person reads who holds `unit`, or `service`: its ticket's key, else {@link holderWords}. PURE. */
-export const holderLabel = ({ unit, service }: Readonly<HolderNames>): string => ticketKeyOf({ unit: unit ?? "" }) ?? holderWords({ unit, ...(service === undefined ? {} : { service }) });
+export const holderLabel = ({ unit, service }: Readonly<HolderNames>): string => ticketKeyOf({ unit: unit ?? "" }) ?? holderWords({ unit, ...(service !== undefined && { service }) });
 
 /** What is called back from the leases of `look` by those of `from` who call: every one of its `rounds`, then each of its `waiters` that has waited long enough by `now`, sized by its `--min-jobs` with the `peaks`, else by `owedTo`. PURE. */
 export function calledBy(look: ReadLook, from: Callers): CalledBack {
@@ -109,7 +109,7 @@ function takeOne(most: Map<string, number>, givers: readonly ElasticLease[], flo
 export function givingBackOf(ledger: Ledger, called: CalledBack, next: NextShare): GivingBack[] {
   const over = ledger.filter(isGiver).filter((lease) => (called.most.get(lease.id) ?? Infinity) < lease.jobs);
   const given = over.map((lease) => ({ lease, cores: lease.jobs - next(lease) })).filter(({ cores }) => cores > 0);
-  return given.map(({ lease, lease: { name, unit, service }, cores }) => ({ name, unit, ...(service === undefined ? {} : { service }), ...(isWide(lease) ? { wide: true as const } : {}), cores, caller: called.waiting[0]!, more: called.waiting.length - 1 }));
+  return given.map(({ lease, lease: { name, unit, service }, cores }) => ({ name, unit, ...(service !== undefined && { service }), ...(isWide(lease) && { wide: true as const }), cores, caller: called.waiting[0]!, more: called.waiting.length - 1 }));
 }
 
 /** The line `atomaut budget` says of the lease `given`, which gives back. PURE. */
@@ -118,5 +118,5 @@ export function givingBackWords(given: GivingBack): string {
   const items = name === BREAK_CHECK_LEASE ? "copies" : "items";
   const waits = more === 0 ? `${caller} waits` : `${caller} and ${more} more wait`;
   const when = wide === true ? "at the next look" : `after its running ${items}`;
-  return `${name} (${holderLabel({ unit, ...(service === undefined ? {} : { service }) })}) gives back ${cores} core${cores === 1 ? "" : "s"} ${when}: ${waits}`;
+  return `${name} (${holderLabel({ unit, ...(service !== undefined && { service }) })}) gives back ${cores} core${cores === 1 ? "" : "s"} ${when}: ${waits}`;
 }

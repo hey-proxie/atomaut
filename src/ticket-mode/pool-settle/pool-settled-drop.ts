@@ -1,12 +1,12 @@
+import { withinTime } from "../../install/time-limit.ts";
 import { passOfRun } from "../board-view/plan-steps.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { readStates } from "./pool-round-pulls.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { isQueuedRound, logRoundDropped, roundSettled, settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import { type Entry, find, remove, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { isQueuedRound, logRoundDropped, roundSettled, settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import type { PullState } from "../ticket-source/source.ts";
-import { withinTime } from "../../install/time-limit.ts";
+import { readStates } from "./pool-round-pulls.ts";
 import type { StateTypes } from "./pool-settled-drop.types.ts";
 
 /** The tracker states that say nobody wants a repeating step's next pass, or what remains of a merged partial run: not Done, which the tracker's integration sets on a partial pull request's merge (A11-178). */

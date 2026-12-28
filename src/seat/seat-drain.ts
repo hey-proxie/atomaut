@@ -10,18 +10,18 @@ import { dirname, join } from "node:path";
 import { herdrAgentName, herdrReason, herdrRunQuietlyAsync, readAgents } from "../agents/herdr-agents.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { levelLine } from "../lib/text/level-line.ts";
-import { homeSeatSession } from "./seat-session.ts";
 import { foldFyis } from "../ticket-mode/seat-prompt/handoff-batch.ts";
 import { readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
 import { accountPauseTick, allowanceRefusal, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 import { deliverToSeat } from "../ticket-mode/seat-prompt/seat-delivery.ts";
-import type { AllowanceCheck, DeliveryOptions, DrainDependencies, Queued, DrainReport, LineSink, SeatDrain, SeatWait, SessionOption } from "./seat-drain.types.ts";
+import type { AllowanceCheck, DeliveryOptions, DrainDependencies, DrainReport, LineSink, Queued, SeatDrain, SeatWait, SessionOption } from "./seat-drain.types.ts";
+import { homeSeatSession } from "./seat-session.ts";
 
 /** How long one wait lasts. Past it the listener's next call starts another. */
 const WAIT_MS = 10 * 60 * 1000;
 /** herdr ends its own wait at {@link WAIT_MS}; the child is killed only if it has not by this much later. */
-const WAIT_GRACE_MS = 5_000;
+const WAIT_GRACE_MS = 5000;
 
 /**
  * The drain of one process, over `dependencies`: at most one wait per seat, since the delivery that ends it carries every entry the seat has by then. The call

@@ -1,9 +1,10 @@
 /** HEY-287: the listener over a fake `gh event listen`: what it is run with, attach, events, its end, a refusal and stop. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { listenToPull } from "./event-listen.ts";
 import type { ListenedChild, ReadyCheck } from "./event-listen.types.ts";

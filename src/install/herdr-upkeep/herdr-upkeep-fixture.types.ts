@@ -2,9 +2,9 @@
  * Types of `herdr-upkeep-fixture.ts`: the stand-in worlds the herdr upkeep tests run against.
  * @module
  */
-import type { ServiceState } from "../service.ts";
-import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { HerdrNewest } from "../herdr/herdr-program.types.ts";
+import type { HerdrStatusFile } from "../herdr-upkeep.ts";
+import type { ServiceState } from "../service.ts";
 
 /** Where one copy of the web UI comes from: the `ref` asked for (false for none), the `commit` it resolved to, and when it was installed (`installedAt`, unix ms). */
 export type WebUiSource = Readonly<{ ref: string | false; commit?: string; installedAt?: number }>;

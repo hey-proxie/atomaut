@@ -1,8 +1,8 @@
 // @ts-check
+import type { TicketResult } from "../readings/run-eval.ts";
+import type { KnownCell, NumberCell, Pair, ScorePredicate,Scores } from "./compare.types.ts";
 import type { StoredRun } from "./store.types.ts";
 import { COLUMNS, layOut } from "./table.ts";
-import type { TicketResult } from "../readings/run-eval.ts";
-import type { KnownCell, NumberCell, Pair, Scores, ScorePredicate } from "./compare.types.ts";
 
 /**
  * A signed change, `+0.11` or `-2`, with `digits` decimals. PURE.

@@ -1,17 +1,18 @@
 /**
  * HEY-404: #2830. A first run opened it, parked on a `session` ask whose output it needed before merge, and the arm bot queued it on the approval.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { askRefusal } from "../../merge-holds/person.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { sessionAnswerRoute } from "../../session-asks/session-answers.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const REPO = "hey-proxie/atomaut";

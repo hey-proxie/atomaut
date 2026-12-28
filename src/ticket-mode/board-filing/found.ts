@@ -16,11 +16,12 @@
 import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { escalationItem } from "../decisions/escalation.ts";
+
 import { TEXT_CHARS, TITLE_CHARS } from "../board-routes/tracker-write-route.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { escalationItem } from "../decisions/escalation.ts";
 import { isSeverity, SEVERITIES } from "./drain-order.ts";
-import type { Mark, Single, Step, FoundRead, RunFileRead, Unreadable, EntryRead, CodedError, MarksRead } from "./found.types.ts";
+import type { CodedError, EntryRead, FoundRead, Mark, MarksRead,RunFileRead, Single, Step, Unreadable } from "./found.types.ts";
 
 /** The file's name in a ticket's folder. */
 export const FOUND_FILE = "found-on-path.json";
@@ -29,7 +30,7 @@ export const FOUND_FILE = "found-on-path.json";
 export const MAX_FINDINGS = 3;
 
 /** The most characters of a finding's description, leaving room under the tracker route's limit for what the filing adds. */
-export const DESCRIPTION_CHARS = Math.min(20_000, TEXT_CHARS - 2_000);
+export const DESCRIPTION_CHARS = Math.min(20_000, TEXT_CHARS - 2000);
 
 /** The most bytes of the file that are read: a file over it is not read. */
 export const FILE_BYTES = 200_000;

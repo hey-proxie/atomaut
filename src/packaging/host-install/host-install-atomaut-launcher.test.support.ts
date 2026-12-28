@@ -1,9 +1,11 @@
 /**
  * Test support: the scratch hosts and stub tools the two `host-install-atomaut-launcher` test files install into.
  */
+import "../host-units-project.ts";
+
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import "../host-units-project.ts";
+
 import { homeHostConfig } from "../../host/host-config.ts";
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -47,5 +49,5 @@ export function where(binDirectory: string, tool?: string) {
  * @param binDirectory the scratch directory the launcher is installed into
  */
 function hostWith(binDirectory: string, tool?: string) {
-  return { ...homeHostConfig(), home: scratch(), binDir: binDirectory, ...(tool === undefined ? {} : { tool }) };
+  return { ...homeHostConfig(), home: scratch(), binDir: binDirectory, ...(tool !== undefined && { tool }) };
 }

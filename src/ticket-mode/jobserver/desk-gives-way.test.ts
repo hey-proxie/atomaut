@@ -1,6 +1,7 @@
 /** HEY-523: the commands of a ticket the board queued itself get their cores after the others' */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
@@ -8,8 +9,8 @@ import { asked, madeUpDesk, UNIT_A, UNIT_B } from "./desk.test.support.ts";
 import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
 import type { GrownLease, PersonsShare } from "./desk-gives-way.test.types.ts";
 import { isFilledUnit } from "./gives-way.ts";
-import { MEMORY_KEPT_MS, PASSED_OVER_MS } from "./reservation.ts";
 import type { Answer, Lease } from "./index.types.ts";
+import { MEMORY_KEPT_MS, PASSED_OVER_MS } from "./reservation.ts";
 
 /** Process 1 is in the filled run, process 2 in a person's, and process 3 is a person's shell. */
 const FILLED = 1;

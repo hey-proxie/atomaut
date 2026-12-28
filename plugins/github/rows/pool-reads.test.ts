@@ -3,10 +3,11 @@
  * returns; that sentence is core's (`refusalScope`, tested on the fake code host in `auto-arm-token.test.ts`), and what is the code host's is the probe it sends and how the refusing response's headers are read.
  * Moved from `src/packaging/auto-arm/auto-arm-token.test.ts`, whose `run` stub threw the 403 for `arm-pr` itself.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
+import { test } from "node:test";
+
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
+import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
 
 /**

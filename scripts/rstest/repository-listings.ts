@@ -12,11 +12,13 @@
  * @module
  */
 import { posix } from "node:path";
+
 import ts from "typescript";
+
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
 import { givenTo, returnedBy } from "./given-values.ts";
-import { PathPlaces } from "./path-places.ts";
 import type { Importing, Module, Place, SourceAt, SourceText } from "./index.types.ts";
+import { PathPlaces } from "./path-places.ts";
 import type { Finding, HostSource, ImportedName, ParsedSource, Trail } from "./repository-listings.types.ts";
 
 const LISTERS: ReadonlySet<string> = new Set(["readdirSync", "readdir", "opendirSync", "globSync"]);

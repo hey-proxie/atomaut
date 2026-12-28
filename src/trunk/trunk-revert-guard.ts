@@ -4,7 +4,8 @@
  * This runs as a step inside `trunk.yml`'s `trunkGate` job, never a separate one, and a refusal fails that job, which is what fires `trunkRecheck` and the gate's `trunk-red` cause.
  */
 import { execFileSync } from "node:child_process";
-import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+
+import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { DeletionEvidence, GuardGit, MergeParents } from "./trunk-revert-guard.types.ts";
 

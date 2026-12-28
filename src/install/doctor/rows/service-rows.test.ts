@@ -1,7 +1,8 @@
-import { test } from "node:test";
-import { byName, dependencies as dependencies } from "../fake-machine-fixture.ts";
-import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { diagnose } from "../diagnose.ts";
+import { byName, dependencies as dependencies } from "../fake-machine-fixture.ts";
 import { report } from "../report.ts";
 
 test("doctor tells a running service that does not answer, and names the log to read", async () => {

@@ -2,23 +2,24 @@
  * A11-506: the board asks the arm bot for an approved, green, unheld pull request, after recording the person's decision, and refuses naming every unmet condition
  */
 import assert from "node:assert/strict";
-import { sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "../merge-holds/store.ts";
-import { pullArmRoute } from "./pull-arm-route.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PullRouteDependencies } from "./index.types.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import { sessionAnswersPath } from "../session-asks/session-answers.ts";
+import type { PullRouteDependencies } from "./index.types.ts";
 import type { ErrorBody } from "./index.types.ts";
-import type { ApprovalField, ArmBoardOptions, StillHeldField, HeadingAnswer, ArmCall, DisarmedBoardOptions, StackedField } from "./pull-arm-route.types.ts";
+import { pullArmRoute } from "./pull-arm-route.ts";
+import type { ApprovalField, ArmBoardOptions, ArmCall, DisarmedBoardOptions, HeadingAnswer, StackedField,StillHeldField } from "./pull-arm-route.types.ts";
 
 const NOW = new Date(2026, 11, 5, 12).getTime();
 const REPOSITORY = "a11ign/lab";
@@ -174,7 +175,7 @@ const BY_HAND = { who: null, at: "2026-12-05T11:00:00.000Z" };
 const DISARMED: Hold = { key: "A11-2", since: NOW, forPerson: true, byHand: BY_HAND };
 const HELD_LABELS = ["hold:board"];
 const runOf = (phase: string, kind: string | null, over: Partial<Entry> = {}): Entry =>
-  ({ ticket: { key: "A11-2" }, phase, review: [{ repo: "lab", url: URL }], ...(kind === null ? {} : { outcome: { kind, prs: [{ repo: "lab", url: URL }], reason: "r" } }), ...over }) as unknown as Entry;
+  ({ ticket: { key: "A11-2" }, phase, review: [{ repo: "lab", url: URL }], ...(kind !== null && { outcome: { kind, prs: [{ repo: "lab", url: URL }], reason: "r" } }), ...over }) as unknown as Entry;
 
 /** {@link board} over `record`, with a state directory holding `hold` for pull request 7, and a queue of `entries`; the arm over them. */
 function disarmedBoard({ hold = DISARMED, record = ready({ labels: HELD_LABELS }), entries = [] }: DisarmedBoardOptions = {}) {

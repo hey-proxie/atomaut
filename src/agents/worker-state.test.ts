@@ -4,12 +4,13 @@
 import assert from "node:assert/strict";
 import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { after, afterEach, test } from "node:test";
+
 import { COMMANDS } from "../commands.ts";
-import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, lastDeliveredTo, parseDeclaration, readDeclarations, splitArguments, writeDeclaration } from "./worker-state.ts";
-import type { Declaration } from "./worker-state.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import { MIN, parse, runMain, scratch,T0 } from "../worker-state/worker-state.test.support.ts";
+import type { Declaration } from "./worker-state.ts";
+import { DECLARED_STATES, DEFAULT_ANSWERER, lastDeliveredTo, parseDeclaration, readDeclarations, splitArguments, WORKER_STATE_DIR, writeDeclaration } from "./worker-state.ts";
 import type { ParsedDeclaration, RefusedParse, RefusedWhy } from "./worker-state.types.ts";
-import { MIN, T0, parse, runMain, scratch } from "../worker-state/worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());
 

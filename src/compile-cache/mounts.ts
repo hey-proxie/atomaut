@@ -4,6 +4,7 @@
  * @module
  */
 import { readFileSync, realpathSync } from "node:fs";
+
 import type { Mount } from "./mounts.types.ts";
 
 /** `/proc/self/mountinfo`, or null on a host without it. */

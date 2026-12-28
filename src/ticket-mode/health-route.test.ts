@@ -2,27 +2,28 @@
  * Call `childProcess.spawnSync` through the module object, since the wrappers are put on it and a named import keeps the original.
  * The `startHealth` case runs in a process of its own, because `startHealth` puts its ledger on the process's `node:child_process` once.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { syncBuiltinESMExports } from "node:module";
 import childProcess from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
+import { figuresOf, snapshotOf } from "./board-thread.ts";
+import { HEALTH_SITES, healthView, isHoldWatcherOn,memoOver, requestHealthView, startRequestHealth } from "./health-route.ts";
+import type { HealthSource, HealthView } from "./health-route.types.ts";
 import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
-import { figuresOf, snapshotOf } from "./board-thread.ts";
-import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
-import { HEALTH_SITES, healthView, memoOver, requestHealthView, startRequestHealth, isHoldWatcherOn } from "./health-route.ts";
-import type { HealthSource, HealthView } from "./health-route.types.ts";
 import type { LoopReading } from "./instance-health/loop-delay.types.ts";
+import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import { createBoard, intervalMs } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 
-const READING: LoopReading = { p50Ms: 1.5, p99Ms: 2_013, maxMs: 2_020, windowMs: 60_000, sinceStartMaxMs: 6_680, at: 1_761_400_000_000 };
+const READING: LoopReading = { p50Ms: 1.5, p99Ms: 2013, maxMs: 2020, windowMs: 60_000, sinceStartMaxMs: 6680, at: 1_761_400_000_000 };
 
 const SITES: BlockingSite[] = Array.from({ length: 12 }, (_, made) => ({ site: `plugins/github/pulls/pull-feedback.ts:${made + 1}`, program: "gh", count: 1, totalMs: 100 - made, maxMs: 100 - made }));
 
@@ -31,7 +32,7 @@ const GH_CALLS: GithubCallCounts = { since: "2026-10-28T00:00:00.000Z", total: 4
 
 test("the health view is the loop's reading as board's, and the ten sites that held it the longest", () => {
   const asked: number[] = [];
-  const hour = { p50Ms: 1, p99Ms: 90, maxMs: 2_020, windowMs: 3_600_000 };
+  const hour = { p50Ms: 1, p99Ms: 90, maxMs: 2020, windowMs: 3_600_000 };
   const calls = { linear: { calls: 200, failures: 3, failuresPer100: 1.5 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } };
   const view = healthView({ read: () => READING, readHour: () => hour }, { worst: (count) => { asked.push(count); return SITES.slice(0, count); } }, { sources: { holds: { total: () => 12 }, calls: { figures: () => calls } } });
   assert.deepEqual(asked, [HEALTH_SITES]);
@@ -46,7 +47,7 @@ function boardWith(health?: HealthSource) {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
   return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, next: () => null,
-    ...(health === undefined ? {} : { health }) });
+    ...(health !== undefined && { health }) });
 }
 
 test("GET /api/health answers the instance's health view, read fresh on every request", async () => {
@@ -63,15 +64,15 @@ test("a board made without health does not serve the route, as an instance from 
 });
 
 test("an interval override is a whole number of ms above 0 in ATOMAUT_<name>, and anything else keeps the constant", () => {
-  assert.equal(intervalMs({ ATOMAUT_TICK_MS: "1500" }, "TICK_MS", 30_000), 1_500);
+  assert.equal(intervalMs({ ATOMAUT_TICK_MS: "1500" }, "TICK_MS", 30_000), 1500);
   for (const bad of [undefined, "", "0", "-5", "1.5", "soon"]) assert.equal(intervalMs({ ATOMAUT_TICK_MS: bad }, "TICK_MS", 30_000), 30_000, String(bad));
   assert.equal(intervalMs({ ATOMAUT_TRACKER_MS: "900" }, "TICK_MS", 30_000), 30_000, "each override names its own interval");
 });
 
 test("the request thread's health is both loops, how old the board thread's snapshot is, the board thread's spawns, and the request thread's own count", () => {
   const requests = { ...READING, p99Ms: 4 };
-  const latest = { snapshot: { loop: READING, blocking: SITES.slice(0, 2), githubCalls: GH_CALLS }, receivedAt: 1_000 };
-  assert.deepEqual(requestHealthView(requests, latest, { now: 3_500, syncCalls: 0 }), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2_500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, load: null, eventSources: null, githubCalls: GH_CALLS });
+  const latest = { snapshot: { loop: READING, blocking: SITES.slice(0, 2), githubCalls: GH_CALLS }, receivedAt: 1000 };
+  assert.deepEqual(requestHealthView(requests, latest, { now: 3500, syncCalls: 0 }), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, load: null, eventSources: null, githubCalls: GH_CALLS });
   assert.equal(requestHealthView(requests, latest, { now: 900, syncCalls: 0 }).boardSnapshotAgeMs, 0, "a clock that steps back never reads a negative age");
 });
 
@@ -95,7 +96,7 @@ const CALLS = { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github
 
 const POOL = {
   runs: { sinceLastStartMs: 60_000, startable: 2, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null },
-  fill: { sinceLastCompletedMs: 4_000, lastEarlyReturn: { reason: "a read of the tracker or the code host failed: fetch failed", agoMs: 9_000 } },
+  fill: { sinceLastCompletedMs: 4000, lastEarlyReturn: { reason: "a read of the tracker or the code host failed: fetch failed", agoMs: 9000 } },
 };
 
 test("the board thread's snapshot carries the figures: the loop over a minute and an hour, the holds and calls of the hour, the pool's runs and passes, and the instance's age", () => {
@@ -112,12 +113,12 @@ test("the board thread's snapshot carries the figures: the loop over a minute an
 });
 
 test("/api/health serves the figures as the latest snapshot holds them, with the snapshot's age, and the watchdog's record when it has restarted anything", () => {
-  const figures = figuresOf({ pool: { figures: () => POOL } } as unknown as Parameters<typeof figuresOf>[0], { loop: { board: READING }, blocking: [], measured: measuredOver(READING), githubCalls: null }, { at: 1_000, startedAt: 0 });
+  const figures = figuresOf({ pool: { figures: () => POOL } } as unknown as Parameters<typeof figuresOf>[0], { loop: { board: READING }, blocking: [], measured: measuredOver(READING), githubCalls: null }, { at: 1000, startedAt: 0 });
   const watchdog = { restartsLastHour: 1, restartsLastDay: 1, restartsTotal: 1, last: { at: 1, reason: "no-fill" as const, detail: "no fill() pass has completed for 5.2 min" } };
-  const view = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1_000 }, { now: 4_000, syncCalls: 0, watchdog });
-  assert.deepEqual([view.figures, view.boardSnapshotAgeMs, view.watchdog], [figures, 3_000, watchdog]);
+  const view = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1000 }, { now: 4000, syncCalls: 0, watchdog });
+  assert.deepEqual([view.figures, view.boardSnapshotAgeMs, view.watchdog], [figures, 3000, watchdog]);
   const page = { linear: { calls: 100, failures: 100, failuresPer100: 100 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } };
-  const joined = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1_000 }, { now: 4_000, syncCalls: 0, pageCalls: page });
+  const joined = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1000 }, { now: 4000, syncCalls: 0, pageCalls: page });
   assert.deepEqual(joined.figures?.calls.linear, { calls: 100, failures: 100, failuresPer100: 100 }, "the page's reads are the instance's calls too");
   assert.deepEqual(joined.figures?.outsideCalls, { calls: 100, failures: 100, failuresPer100: 100 }, "the one failure figure is worked out again with the page's calls in it (A11-436)");
 });
@@ -139,11 +140,11 @@ test("the page's thread reads the watchdog's record from its file at most every 
 });
 
 test("the last hour's reading is kept for a few seconds, because the snapshot that carries it follows every queue change", () => {
-  let clock = 1_000;
+  let clock = 1000;
   let reads = 0;
-  const hour = memoOver(() => ++reads, 5_000, () => clock);
+  const hour = memoOver(() => ++reads, 5000, () => clock);
   assert.deepEqual([hour(), hour()], [1, 1], "a second read inside the time is the first's");
-  clock += 5_000;
+  clock += 5000;
   assert.equal(hour(), 2, "and it is worked out again when the time is up");
 });
 
@@ -151,14 +152,14 @@ test("HEY-274: the board's own load crosses to the request thread in the snapsho
   const load = { minutes: [{ endedAt: 60_000, writtenBytes: 1_200_000, blockMs: 140 }], share: null, ownStalls: [] };
   const health: HealthView = { loop: { board: READING }, blocking: [], measured: measuredOver(READING), githubCalls: null, load };
   const board = { store: { get: () => ({ entries: [], max: 3, paused: false }) }, update: () => null, pool: {} } as unknown as Parameters<typeof snapshotOf>[0];
-  const snapshot = snapshotOf(board, null, { health, at: 1_000 });
-  assert.deepEqual(requestHealthView(READING, { snapshot, receivedAt: 1_000 }, { now: 1_000, syncCalls: 0 }).load, load);
+  const snapshot = snapshotOf(board, null, { health, at: 1000 });
+  assert.deepEqual(requestHealthView(READING, { snapshot, receivedAt: 1000 }, { now: 1000, syncCalls: 0 }).load, load);
 });
 
 test("HEY-490: the board thread's holds go from the view to the figures, and are absent while nothing watches the thread", () => {
-  const hour = { p50Ms: 1, p99Ms: 90, maxMs: 2_020, windowMs: 3_600_000 };
+  const hour = { p50Ms: 1, p99Ms: 90, maxMs: 2020, windowMs: 3_600_000 };
   const calls = measuredOver(READING).calls;
-  const holds = { lastHour: 4, longestMs: 4_256, longestIn: "lstatSync at src/a.ts:105" };
+  const holds = { lastHour: 4, longestMs: 4256, longestIn: "lstatSync at src/a.ts:105" };
   const viewOf = (figures: () => typeof holds | undefined) => healthView({ read: () => READING, readHour: () => hour }, { worst: () => [] }, { sources: { holds: { total: () => 0 }, calls: { figures: () => calls }, loopHolds: { figures } } });
   assert.deepEqual(figuresFrom(viewOf(() => holds))?.loopHolds, holds);
   assert.equal("loopHolds" in viewOf(() => undefined).measured, false);
@@ -166,7 +167,7 @@ test("HEY-490: the board thread's holds go from the view to the figures, and are
 });
 
 function figuresFrom(view: HealthView) {
-  return figuresOf({ pool: { figures: () => ({ runs: {}, fill: {} }) } } as never, view, { at: 2_000, startedAt: 1_000 });
+  return figuresOf({ pool: { figures: () => ({ runs: {}, fill: {} }) } } as never, view, { at: 2000, startedAt: 1000 });
 }
 
 test("HEY-490: the hold watcher runs unless ATOMAUT_LOOP_HOLDS says off", () => {

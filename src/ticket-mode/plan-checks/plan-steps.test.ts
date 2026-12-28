@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterPartialMerge, remainingRangeOf, currentStepOf, isStepMerging, currentStepPaths, partialStepOf, partOfStepOf, stepNamed, stepQueuedLine, stepRunningLine } from "../board-view/plan-steps.ts";
+import { test } from "node:test";
+
+import { afterPartialMerge, currentStepOf, currentStepPaths, isStepMerging, partialStepOf, partOfStepOf, remainingRangeOf, stepNamed, stepQueuedLine, stepRunningLine } from "../board-view/plan-steps.ts";
 
 test("A11-168: a declaration names a step as `step <N> of <M>`, in any case, wherever the words are, and the first one counts", () => {
   assert.deepEqual(stepNamed("step 1 of 9 of the plan. Steps 2 to 9 remain."), { step: 1, of: 9 });

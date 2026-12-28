@@ -12,11 +12,12 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { DIFFS, MOVED_ON, REVIEWED, REVIEWED_PLUS_MAIN, writeCheckout } from "./stale-head-fixture.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { DoorCase, DoorCopy, DoorMutant, DoorRun, DoorScenario, Review, ReviewPlacement } from "../door/door-refuses-stale-head.types.ts";
+import { DIFFS, MOVED_ON, REVIEWED, REVIEWED_PLUS_MAIN, writeCheckout } from "./stale-head-fixture.ts";
 
 export const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 

@@ -1,9 +1,10 @@
 /** The host's cores and memory for break-check: taken from `atomaut budget run`, which starts break-check again with them. */
 import { fileURLToPath } from "node:url";
+
 import { startUnderBudget } from "../suite-slots/leased-start.ts";
 import type { Granted } from "../suite-slots/leased-start.types.ts";
-import { CORES_ENV, JOBS_ENV, MEMORY_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { BYTES_PER_GB } from "../ticket-mode/jobserver/budget.ts";
+import { CORES_ENV, JOBS_ENV, MEMORY_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { BREAK_CHECK_LEASE } from "../ticket-mode/jobserver/lease-parts.ts";
 import type { CopyShare, Wanted } from "./index.types.ts";
 
@@ -27,7 +28,7 @@ export function shareOfQuota(environment: NodeJS.ProcessEnv, quotaPercent: numbe
   const jobs = String(Math.max(1, Math.floor(quotaPercent / 100)));
   const python = environment[PYTHON_CPUS_ENV];
   const isOurs = python === undefined || python === environment[JOBS_ENV];
-  return { quotaPercent, told: { [JOBS_ENV]: jobs, ...(isOurs ? { [PYTHON_CPUS_ENV]: jobs } : {}) } };
+  return { quotaPercent, told: { [JOBS_ENV]: jobs, ...(isOurs && { [PYTHON_CPUS_ENV]: jobs }) } };
 }
 
 const neededBytes = (memoryBytes: number): number => Math.min(memoryBytes, NEEDED_BYTES);

@@ -1,7 +1,7 @@
 import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
+import type { Narrowing } from "../narrowed-lines/narrowed-lines.types.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
-import type { Narrowing } from "../narrowed-lines/narrowed-lines.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 

@@ -1,26 +1,27 @@
 /**
  * Each form runs in a world of its own (a fresh recording runner, a fresh directory), since a step changes the world it runs in.
  */
-import { runTemporaryName } from "../../test-host/session-temporary.ts";
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { afterEach, test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Asked, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { uncommittedPathsOf } from "../../reviewer/reviewer-gate-sync.ts";
-import { closeReviewer } from "./reviewer-workspaces.ts";
 import { ensureReviewerToken, linkKeyedDependencies, prepareReviewCheckout, removeReviewCheckout, spawnReviewer } from "../../reviewer/reviewer-gate-sync.ts";
-import { didCloseReviewerAsync } from "./reviewer-workspaces.ts";
-import { ensureReviewerTokenAsync, linkKeyedDependenciesAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync, runDoorAsync, spawnReviewerAsync, uncommittedPathsOfAsync } from "./reviewer-start-async.ts";
-import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
-import type { HerdrRun } from "./reviewer-workspaces.types.ts";
+import { runTemporaryName } from "../../test-host/session-temporary.ts";
 import type { TreeInstallAsync } from "./review-install.types.ts";
+import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
+import { ensureReviewerTokenAsync, linkKeyedDependenciesAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync, runDoorAsync, spawnReviewerAsync, uncommittedPathsOfAsync } from "./reviewer-start-async.ts";
 import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintRun, MintSettings, Outcome, RecordedAnswer, RecordedLine, SpawnCaseOptions } from "./reviewer-start-async.types.ts";
+import { closeReviewer } from "./reviewer-workspaces.ts";
+import { didCloseReviewerAsync } from "./reviewer-workspaces.ts";
+import type { HerdrRun } from "./reviewer-workspaces.types.ts";
 
 const HEAD_SHA = "abc12345abc12345";
 

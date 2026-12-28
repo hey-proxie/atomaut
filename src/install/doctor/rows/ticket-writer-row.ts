@@ -3,19 +3,19 @@
  * CHECK THE TICKET WRITER (A11-94).
  */
 
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { ok, failed, withRepair } from "./check-row.ts";
-import type { Check } from "./check-row.types.ts";
-import { notProvidedWhy, skillRefs, hostFactsOf, isSkillProvided } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
-import { fixOf } from "./claude-plugin-rows.ts";
 import type { Repair } from "../../../plugins/manifest.types.ts";
-import { guardedRepair } from "../doctor-repair.ts";
-import { isRecord, namedBlock } from "./host-file-rows.ts";
 import { trackerWritingOf } from "../../../plugins/registry.ts";
-import type { ConnectorList, NamedWriter } from "./ticket-writer-row.types.ts";
+import { hostFactsOf, isSkillProvided,notProvidedWhy, skillRefs } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { Edit } from "../../../ticket-mode/settings-view/json-edit.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { guardedRepair } from "../doctor-repair.ts";
+import { failed, ok, withRepair } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
+import { fixOf } from "./claude-plugin-rows.ts";
+import { isRecord, namedBlock } from "./host-file-rows.ts";
+import type { ConnectorList, NamedWriter } from "./ticket-writer-row.types.ts";
 
 const escapeRegExp = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 

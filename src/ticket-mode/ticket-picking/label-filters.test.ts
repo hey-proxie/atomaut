@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clearedRow, groupTags, labelChoice, labelRows, isMeetingLabels, UNGROUPED, withLabels } from "./label-filters.ts";
+import { test } from "node:test";
+
+import { clearedRow, groupTags, isMeetingLabels, labelChoice, labelRows, UNGROUPED, withLabels } from "./label-filters.ts";
 import type { LabelledTicket } from "./label-filters.types.ts";
 
 const goal = (name: string) => ({ name, group: "Goal" });

@@ -1,13 +1,14 @@
 /** The state-dir migration: `~/.cache/a11ign` moves into `~/.cache/atomaut` for a host that declares no `stateDir`, and stays put for one that does */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { type ServiceDependencies } from "../service.ts";
-import { migrateStateDirectories } from "./state-directory-migration.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
+import { migrateStateDirectories } from "./state-directory-migration.ts";
 
 /**
  * The marker a test lays in a state directory, read back.

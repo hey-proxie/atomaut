@@ -2,19 +2,19 @@
 /**
  * The follow-up tickets of the After-merge checks that need work before a verifier run can read them (HEY-470): filed and queued through the board's own new-ticket requests, and followed until they end.
  */
-import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
+import { withinTime } from "../../install/time-limit.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import type { ChecksFile } from "../after-merge/checks.ts";
-import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
 import { awaitingWork, forgetWorkRequests, recordWorkRequest, recordWorkTickets, settleWork, shareWork, unfiledWork, workRequest } from "../after-merge/work.ts";
+import type { WaitingCheck } from "../after-merge/work.types.ts";
+import { retryIdOf } from "../outside-calls/failed-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { withinTime } from "../../install/time-limit.ts";
-import { retryIdOf } from "../outside-calls/failed-retry.ts";
-import { READ_TIMEOUT_MS } from "../queue/start-reads.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
+import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { READ_TIMEOUT_MS } from "../queue/start-reads.ts";
 import { freshId, hasFreeTicketPlace, queueBoardRequest, sayAndMark } from "./pool-check-runs.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
-import type { WaitingCheck } from "../after-merge/work.types.ts";
 import type { Followed, WorkMemory } from "./pool-check-work.types.ts";
 
 /** The states of the work tickets are read from the tracker at most this often. */

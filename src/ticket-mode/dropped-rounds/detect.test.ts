@@ -1,16 +1,17 @@
 /** HEY-305: #2603's decisions round, queued at 23:27 on 2026-12-22, was dropped at 23:40 because the pull request had merged, and nothing said the decision was not met. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { syncBoardFiling } from "../board-filing/sweep.ts";
-import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
+import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { decisionsRound } from "../queue/queue-decisions.ts";
-import { find, replace, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { find, type Queue,replace, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import { feedbackRound } from "../queue/queue-transitions.ts";
 import { logEvent } from "../queue/run-log.ts";

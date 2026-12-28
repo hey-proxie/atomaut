@@ -4,8 +4,8 @@
  */
 import { refusalStatus } from "../../lib/text/gh-status.ts";
 import type { ProjectFileRead, WorkflowLocation, WorkflowRunsRead } from "./absent.types.ts";
-import { NotApplicable } from "./stall.ts";
 import type { Repository } from "./readers.types.ts";
+import { NotApplicable } from "./stall.ts";
 
 /**
  * What `read` makes of the fleet file at `path`. A MISSING file is a project with no fleet; one that is there but stale, malformed or unreadable stays a

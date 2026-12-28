@@ -1,13 +1,14 @@
 /** What the monitoring tunnel's key may do on the shipping host: `release-tunnel.sh`, run by a real `sh` over a stand-in for the tunnel's sshd. `tunnel.host.test.ts` asks a real sshd. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
 import type { Shipper } from "./release-tunnel.types.ts";
+import { installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
 
 const skip = existsSync("/proc/self/stat") ? false : "the script reads /proc";
 

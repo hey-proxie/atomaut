@@ -19,21 +19,22 @@
  * this module only reports the newest version for `doctor` to warn about, and never runs `herdr update`.
  */
 import { execFileSync } from "node:child_process";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/versions/release-tag.ts";
 import { firstLine } from "./herdr/herdr-program.ts";
-export { fetchHerdrNewest, isHerdrBehind, herdrVersionOf, runHerdr } from "./herdr/herdr-program.ts";
+export { fetchHerdrNewest, herdrVersionOf, isHerdrBehind, runHerdr } from "./herdr/herdr-program.ts";
 import { pluginEntries } from "./herdr/herdr-plugins.ts";
 export { installedPlugin, pluginEntries } from "./herdr/herdr-plugins.ts";
 import type { InstalledPlugin } from "./herdr/herdr-plugins.types.ts";
 export type { PluginEntries } from "./herdr/herdr-plugins.types.ts";
-import { TERMINAL_PLUGIN } from "./terminal.ts";
+import { levelLine } from "../lib/text/level-line.ts";
 import { isUnknownToHerdr } from "./herdr/herdr-status.ts";
 import type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr/herdr-status.types.ts";
-import { describeInstalled, missingBuild, movePlugin, isRestartOwed, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
-import { levelLine } from "../lib/text/level-line.ts";
-import type { HerdrUpkeepDependencies, Lines, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.types.ts";
 import type { HerdrUpkeep, IntegrationRead, IntegrationState, NewestTagResult, PluginKeepRequest, PluginNewestRead, PluginStanding, PluginUpkeepRequest, RemoteTagsReader } from "./herdr-upkeep.types.ts";
+import { describeInstalled, isRestartOwed, missingBuild, movePlugin, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
+import type { HerdrUpkeepDependencies, Lines, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.types.ts";
+import { TERMINAL_PLUGIN } from "./terminal.ts";
 
 /** The herdr integrations atomaut needs: the agents it runs (`opencode` since 2026-12-06, when a row could first name it; herdr 0.9.3 lists it `current (v13)`). */
 export const HERDR_INTEGRATIONS = ["claude", "codex", "opencode"] as const;
@@ -49,7 +50,6 @@ export const HERDR_PLUGINS: readonly string[] = [TERMINAL_PLUGIN];
 export const integrationInstallCommand = (name: HerdrIntegration): string => `herdr integration install ${name}`;
 
 export { isInstallCommand, PLUGIN_INSTALL_ACTION, pluginInstallCommand } from "./herdr/herdr-plugin-step.ts";
-
 export { describeInstalled, describeMissing, herdrOutput, missingBuild, pluginUninstallCommand } from "./herdr-upkeep/plugin-moves.ts";
 
 /**
@@ -75,7 +75,6 @@ export const gitRemoteTags = (repository: string): string =>
 
 export { herdrStatusPath, readHerdrStatus, writeHerdrStatus } from "./herdr/herdr-status.ts";
 export type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr/herdr-status.types.ts";
-
 export type { HerdrUpkeepDependencies, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.types.ts";
 
 /** What upkeep did from what the run said in `lines`: its new failures counted. */
@@ -216,7 +215,7 @@ const earlierFailure = (last: HerdrStatusFile, repository: string): PluginFailur
  * @param known the newest release tag, or why it cannot be read
  * @param failed the failure to keep, if any
  */
-const recordOf = (repository: string, known: PluginNewestRead, failed: PluginFailure | undefined): PluginRecord => ({ repo: repository, ...known, ...(failed === undefined ? {} : { failed }) });
+const recordOf = (repository: string, known: PluginNewestRead, failed: PluginFailure | undefined): PluginRecord => ({ repo: repository, ...known, ...(failed !== undefined && { failed }) });
 
 /**
  * One plugin: move it to the newest release tag when it is behind, or repair it where it is when it cannot run (A11-469: a root with no release, and no `node_modules` or no `dist`, whatever release

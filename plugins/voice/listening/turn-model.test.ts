@@ -1,12 +1,13 @@
 // @ts-check
 /** The turn model's features and loading (`turn-model.ts`), without the model or onnxruntime-node: those are only on a machine that turned the model on. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FRAMES, MELS, TURN_MODEL, lazyFinishedTurn, whisperFeatures } from "./turn-model.ts";
+import { after, test } from "node:test";
+
+import { FRAMES, lazyFinishedTurn, MELS, TURN_MODEL, whisperFeatures } from "./turn-model.ts";
 import type { TurnModel } from "./turn-model.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-turn-model-"));
@@ -30,10 +31,10 @@ test("the features are Whisper's: 80 mel bands of 800 frames, equal to transform
 
 test("only the last 8 seconds are heard: what was said before them changes nothing", () => {
   const last = tones();
-  const longer = new Float32Array(16_000 * 8 + 4_000);
-  longer.set(Float32Array.from({ length: 4_000 }, () => 0.9));
-  longer.set(Float32Array.from({ length: 16_000 * 8 }, (_, at) => last[at % last.length]), 4_000);
-  const kept = longer.subarray(4_000);
+  const longer = new Float32Array(16_000 * 8 + 4000);
+  longer.set(Float32Array.from({ length: 4000 }, () => 0.9));
+  longer.set(Float32Array.from({ length: 16_000 * 8 }, (_, at) => last[at % last.length]), 4000);
+  const kept = longer.subarray(4000);
   assert.deepEqual(whisperFeatures(longer), whisperFeatures(Float32Array.from(kept)));
 });
 

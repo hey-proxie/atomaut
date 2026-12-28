@@ -1,12 +1,12 @@
-
 // @ts-check
 /**
  * module: a fake `claude` for the voice front's tests: it answers each stream-json message it is written, in turn, and records what it was written and how it was started
  */
-import type { Started, UserEvent } from "./fake-claude.types.ts";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
+
 import type { Child, Processes } from "../seams.types.ts";
+import type { Started, UserEvent } from "./fake-claude.types.ts";
 
 /** A `claude` that answers each message it is written with the next of its answers, as stream-json; a `null` answer is never given. */
 class FakeClaude {

@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { SERVICE_NAMES, TOOL_SERVICES } from "./service.ts";
 
 /** A page at `path`. Each one is spelled out below: `check:changed` selects a test that names a changed file's path (scripts/rstest/select-tests.ts). */

@@ -1,12 +1,13 @@
 // @ts-check
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { baseFrom, ORIGIN_HEAD_ARGS } from "../../lib/git/diff-base.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import type { GitAsync } from "./index.types.ts";
+import type { DiffInputs, DiffOutcome, LocalReviewDependencies, LocalReviewResult, NoVerdictInputs, ReplyInputs, ReviewerAnswer, ReviewerAsk, ReviewPromptInputs, WrittenDiff } from "./local-review.types.ts";
 import { LOCAL_REVIEW_RECORD_FILE, short, writeLocalReview } from "./local-review-record.ts";
 import type { LocalVerdict } from "./local-review-record.types.ts";
-import type { DiffInputs, DiffOutcome, LocalReviewDependencies, LocalReviewResult, NoVerdictInputs, ReplyInputs, ReviewerAnswer, ReviewerAsk, ReviewPromptInputs, WrittenDiff } from "./local-review.types.ts";
 
 /** Where the ticket's run keeps each review's diff and reply, beside its outcome file. */
 export const LOCAL_REVIEW_DIR = "local-reviews";
@@ -214,6 +215,6 @@ function recordReply(dependencies: LocalReviewDependencies, { tree, dir, record,
   const replyFile = join(dir, `${head}.md`);
   writeFileSync(replyFile, reply);
   const verdict = dependencies.verdictOf(reply);
-  writeLocalReview(join(dependencies.ticketDir, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict, review: replyFile, ...(verdict === null ? { problem: "the reply has no verdict line" } : {}) });
+  writeLocalReview(join(dependencies.ticketDir, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict, review: replyFile, ...((verdict === null) && { problem: "the reply has no verdict line" }) });
   return { code: codeOf(verdict), out: `${reply.trimEnd()}\n\nticket:review-local: ${verdict ?? "no verdict"} at ${short(head)} (${base}...HEAD); the review is kept at ${replyFile}.\n` };
 }

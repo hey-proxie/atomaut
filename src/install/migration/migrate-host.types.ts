@@ -1,7 +1,7 @@
-import type { AliasRead } from "../../ticket-mode/providers/setting-reads.types.ts";
-import type { writeAtomic } from "../write-atomic.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import type { resolveProviders } from "../../ticket-mode/providers/providers.ts";
+import type { AliasRead } from "../../ticket-mode/providers/setting-reads.types.ts";
+import type { writeAtomic } from "../write-atomic.ts";
 
 /** A host file as it is read from disk: any JSON object, keyed by name. */
 export type Host = Record<string, unknown>;

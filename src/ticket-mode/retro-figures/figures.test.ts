@@ -1,12 +1,13 @@
 /** HEY-440: the figures of `retro`, from recorded runs, waits, send-backs and pull requests, beside the period before. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import type { MergedPull } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
+import type { SendBack } from "../paperwork/send-backs.types.ts";
 import { coverageOf, quantile, retroAnswer } from "./figures.ts";
 import type { Duration, QueueRemoval, RetroAnswer, Sources, Tally } from "./figures.types.ts";
-import type { SendBack } from "../paperwork/send-backs.types.ts";
 import type { RetroEvent } from "./record.types.ts";
 import { retroText } from "./text.ts";
 

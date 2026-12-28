@@ -1,5 +1,5 @@
-import type { Budget } from "./bounded-removal.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Budget } from "./bounded-removal.ts";
 /** What is known of a directory no held run owns: its queue run is over or its session is gone (`ended`), its session is listed (`listed`), or herdr could not be asked and so nothing is known (`unknown`). */
 export type Fate = "ended" | "listed" | "unknown";
 

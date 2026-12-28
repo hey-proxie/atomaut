@@ -1,6 +1,6 @@
-import type { RepeatedReads } from "./repeated-reads.ts";
 import type { CallLedger, CallService, Clock } from "../outside-calls/call-outcomes.types.ts";
 import type { OutageLines } from "../outside-calls/outage-lines.types.ts";
+import type { RepeatedReads } from "./repeated-reads.ts";
 
 /** What the rule is told of one read that failed and that a sweep asks again. */
 export type Miss = Readonly<{

@@ -1,6 +1,6 @@
 /** The store's count of each row's wakes, set against wakes-per-row's count, and the reason each count that differs is different. */
-import type { TraceEvent } from "../store.ts";
 import { reviewerTarget } from "../../readings/wakes-per-row.ts";
+import type { TraceEvent } from "../store.ts";
 import { subjectsOfEvent } from "./pull-keys.ts";
 import type { ReviewWindow, StoreWakeCountsInput, WakeComparisonInput, WakeDifference, WakeDifferenceInput, WhyDifferentFacts } from "./wake-counts.types.ts";
 

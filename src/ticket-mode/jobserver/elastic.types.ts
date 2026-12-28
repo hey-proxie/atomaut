@@ -1,6 +1,6 @@
 import type { CalledBack } from "./called-back.types.ts";
-import type { Lent } from "./ledger.types.ts";
 import type { Lease, Look, ReadLook } from "./index.types.ts";
+import type { Lent } from "./ledger.types.ts";
 
 /** A lease whose holder asks again. */
 export type ElasticLease = Lease & Required<Pick<Lease, "elastic">>;

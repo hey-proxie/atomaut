@@ -1,16 +1,17 @@
 /** HEY-482: the real `ticket:search-hook` command, and the conversation with `codex app-server`, a stand-in for Codex answering it. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { codexReview } from "../../run-eval/codex-reviewer.ts";
-import { codexHookCommand } from "./search-hook.ts";
-import { codexHookArguments } from "./search-hook-start.ts";
-import type { Making } from "./search-hook.types.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
+import { codexHookCommand } from "./search-hook.ts";
+import type { Making } from "./search-hook.types.ts";
+import { codexHookArguments } from "./search-hook-start.ts";
 
 const ROOTS: SearchRoots = { home: "/srv/u", guarded: ["/srv/u"], siblings: [], clones: [] };
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));

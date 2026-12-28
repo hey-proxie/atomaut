@@ -1,7 +1,8 @@
 /**
  * The one `ready` row the drain's claim tests claim, in the fake code host.
  */
-import { REPO, createFakeCodeHost, fakeRow, substituteCodeHost } from "./drain-roster-fixture.ts";
+import { createFakeCodeHost, fakeRow, REPO, substituteCodeHost } from "./drain-roster-fixture.ts";
+
 import type { ReadyRowOptions } from "./drain-claim-row.test.support.types.ts";
 
 /**

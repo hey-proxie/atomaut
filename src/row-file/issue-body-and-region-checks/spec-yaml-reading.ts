@@ -1,9 +1,8 @@
 /**
  * The small YAML grammar a build row's `spec` block is written in, read without a YAML parser: one block's value, or a thrown `SpecUnreadable` for anything outside that grammar.
  */
-import { SpecUnreadable } from "./spec-unreadable.ts";
-
 import type { SpecMap, SpecValue } from "./index.types.ts";
+import { SpecUnreadable } from "./spec-unreadable.ts";
 import type { SpecLine, ValueAfter } from "./spec-yaml-reading.types.ts";
 
 const SPEC_KEY_LINE = /^("[^"]*"|'[^']*'|[A-Za-z_][\w.-]*):(?:\s+(.*))?$/;

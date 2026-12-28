@@ -1,15 +1,16 @@
 /** HEY-372: an update brings the installed collector's rules up to date. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { defaultPlace } from "./install-program.ts";
 import type { Place } from "./install.types.ts";
-import type { CommandRecord, InstalledOptions, OldUnitCollector, Refreshed, RefusalRule, UnitSeen } from "./refresh.types.ts";
+import { defaultPlace } from "./install-program.ts";
 import { secretPatterns } from "./journal.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { handSetLimitPath, liveSeams, refreshReleaseScript, refreshRules } from "./refresh.ts";
+import type { CommandRecord, InstalledOptions, OldUnitCollector, Refreshed, RefusalRule, UnitSeen } from "./refresh.types.ts";
 import { collectorUnit, receiveConfig, vectorConfig } from "./render.ts";
 import { installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
 

@@ -1,15 +1,16 @@
 /** HEY-426: a decline's explanation that is refused and sent again is info; one that is never delivered is one error. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
+import { herdrName } from "../pool/pool.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { runPlace } from "../pool/pool-state.ts";
-import { newPoolContext } from "../pool/pool-context.ts";
-import { herdrName } from "../pool/pool.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { TELL_WINDOW_MS } from "./pool-decline.ts";
 

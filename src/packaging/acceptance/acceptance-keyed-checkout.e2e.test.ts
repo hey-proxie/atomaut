@@ -1,16 +1,16 @@
 /** A row filed into a second tracker has its pull request land in that repository, and its Acceptance runs in that clone's primary checkout, which carries the change only after the merge. */
 /** The end-to-end half of `acceptance-keyed-checkout.test.ts`: the host is read once per process, at import, from the file `ATOMAUT_HOST` names, so each host is a child. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { DECLARATION, fiveBodies } from "./acceptance-keyed-checkout-bodies.test.support.ts";
-import type { KeyedRowBodiesFor, KeyedVerdictsOptions, KeyedVerdictsRun } from "./acceptance-keyed-checkout.e2e.test.types.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import type { KeyedRowBodiesFor, KeyedVerdictsOptions, KeyedVerdictsRun } from "./acceptance-keyed-checkout.e2e.test.types.ts";
+import { DECLARATION, fiveBodies } from "./acceptance-keyed-checkout-bodies.test.support.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "keyed-cd-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

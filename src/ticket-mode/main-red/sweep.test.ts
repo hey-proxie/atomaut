@@ -1,18 +1,19 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
-import { RETRY_MS } from "../dependency-updates/sweep.ts";
 import { loadState } from "../dependency-updates/filed.ts";
+import { RETRY_MS } from "../dependency-updates/sweep.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { fixKey } from "./fix-record.ts";
 import type { BoardOptions, QueuedCall } from "./sweep.types.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
-import assert from "node:assert/strict";
 
 const REPO = "a11ign/agent-org";
 /** The epic the board's settings name (`tickets.dependencyEpic`) in these tests. */

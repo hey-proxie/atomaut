@@ -9,9 +9,10 @@
  * host file its own way: the install's does not load ticket mode's settings, which row mode must not reach.
  */
 import { existsSync } from "node:fs";
+
 import { hostFilePath, instanceHostFilePath } from "../install/paths.ts";
-import type { Environment } from "./index.types.ts";
 import type { Named, SettingsReader } from "./exposure-settings.types.ts";
+import type { Environment } from "./index.types.ts";
 
 
 /** Whether a host file names an exposure provider, in the block of its `providers` or by the `tickets.serve` alias. PURE. */

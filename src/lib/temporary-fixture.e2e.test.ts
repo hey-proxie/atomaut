@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+
 import { runNode } from "./stand-ins/canary-run-fixture.ts";
 import { temporaryDirectory } from "./temporary-fixture.ts";
 
@@ -22,7 +23,7 @@ syncBuiltinESMExports();
 
 const threeTests = `
 import { test } from "node:test";
-import { temporaryDirectory } from ${JSON.stringify(new URL("./temporary-fixture.ts", import.meta.url).href)};
+import { temporaryDirectory } from ${JSON.stringify(new URL("temporary-fixture.ts", import.meta.url).href)};
 for (const name of ["first", "second", "third"]) test(name, () => { temporaryDirectory(name + "-"); });
 `;
 

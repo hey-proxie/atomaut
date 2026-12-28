@@ -1,6 +1,6 @@
 import type { ArmingPullRead, QueueSeat } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { armedNodeOf, armedReason } from "./armed-state.ts";
-import type { AddLabelsArguments, ArmMergeSeams, ArmOutcome, ErrorSink, BlockedByRow, CommentBody, CommentOnPullArguments, JumpToFrontArguments, LabelName, PullReadArguments, PullRefArguments, RowOfRepositoryArguments, TrunkRunsPageArguments } from "./arming.types.ts";
+import type { AddLabelsArguments, ArmMergeSeams, ArmOutcome, BlockedByRow, CommentBody, CommentOnPullArguments, ErrorSink, JumpToFrontArguments, LabelName, PullReadArguments, PullRefArguments, RowOfRepositoryArguments, TrunkRunsPageArguments } from "./arming.types.ts";
 
 /**
  * The OPEN blockers of the row `number` of `repo` (see {@link openBlockersOf}): `null` for a list that cannot be trusted whole. THROWS when the read is refused.
@@ -95,7 +95,7 @@ const SETTLED_STATES = new Set(["MERGED", "CLOSED"]);
  * two seconds apart is long enough for the platform to settle and short enough that a real refusal is not held up.
  */
 const SETTLE_ATTEMPTS = 5;
-const SETTLE_INTERVAL_MS = 2_000;
+const SETTLE_INTERVAL_MS = 2000;
 const sleepFor = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
 /**

@@ -1,22 +1,23 @@
 /**
  * Trust and safety prompts are never restarted, and nothing is pressed in any of them.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { oneLine } from "../../lib/text/level-line.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { replacedLine } from "../outside-calls/fallback-once.ts";
+import { ADD_DIR_TRUST, ASK_USER, BOX, DANGEROUS_RM, IMPORTS } from "../pane-screen/safety-prompt-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../queue/run-log.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import { logOf } from "../queue/run-log.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { replacedLine } from "../outside-calls/fallback-once.ts";
 import { MAX_SAFETY_DECLINES } from "./pool-decline.ts";
-import { ADD_DIR_TRUST, ASK_USER, BOX, DANGEROUS_RM, IMPORTS } from "../pane-screen/safety-prompt-fixture.ts";
-import { oneLine } from "../../lib/text/level-line.ts";
-import assert from "node:assert/strict";
 
 const KEY = "NBF-1";
 const ASKED = "Which database should the migration use?";

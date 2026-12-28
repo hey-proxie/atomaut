@@ -6,11 +6,12 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
-import { defaultPlace } from "./install-program.ts";
 import type { Place, Spawner } from "./install.types.ts";
-import type { ConfigFile, HandSetLimit, ProcessFailure, RecoverInput, ReleaseFiles, Restart, RefreshRulesOptions, RefreshSeams, Validated, Validation, ValidationTarget } from "./refresh.types.ts";
+import { defaultPlace } from "./install-program.ts";
 import { secretPatterns } from "./journal.ts";
+import type { ConfigFile, HandSetLimit, ProcessFailure, RecoverInput, RefreshRulesOptions, RefreshSeams, ReleaseFiles, Restart, Validated, Validation, ValidationTarget } from "./refresh.types.ts";
 import { collectorUnit, receiveConfig, vectorConfig } from "./render.ts";
 import type { Collector } from "./render.types.ts";
 import { hasOldReleaseScript, installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
@@ -72,7 +73,7 @@ function releaseFiles(directory: string, path: string): ReleaseFiles {
 
 /** The configurations of the collector in `directory`: the door for a shipping host only where it `isReceiving`. */
 function configsOf({ directory, isReceiving }: Collector): ConfigFile[] {
-  const rendered = { vector: vectorConfig(join(directory, "vector-data"), secretPatterns()), ...(isReceiving ? { receive: receiveConfig() } : {}) };
+  const rendered = { vector: vectorConfig(join(directory, "vector-data"), secretPatterns()), ...(isReceiving && { receive: receiveConfig() }) };
   return Object.entries(rendered).map(([name, text]) => {
     const path = join(directory, `${name}.yaml`);
     return { path, installed: existsSync(path) ? readFileSync(path, "utf8") : null, rendered: text };

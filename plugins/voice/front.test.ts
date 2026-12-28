@@ -1,11 +1,12 @@
 // @ts-check
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { answerOf, FRONT_ANSWER_MS, FRONT_BRIEF, Front, frontArguments, PASS, SELF } from "./front.ts";
+import { after, test } from "node:test";
+
 import { fakeClaude } from "./fakes/fake-claude.ts";
+import { answerOf, Front, FRONT_ANSWER_MS, FRONT_BRIEF, frontArguments, PASS, SELF } from "./front.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-front-"));
 const folder = join(scratch, "front");

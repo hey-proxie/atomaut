@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+
+import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { rows } from "../plugins/rows.ts";
 import type { ExitStatusCause, GhTask, GrepTask, MessageCause, ReadTask, Result, RunCommand, RunGhOptions, RunGrepOptions, RunReadOptions, SurveyOptions, Task } from "./survey.types.ts";
@@ -19,7 +20,7 @@ const MAX_GH_OUTPUT_BYTES = 8 * 1024 * 1024;
 const defaultRun: RunCommand = (command, arguments_, options): string => (execFileSync(command, arguments_, options) as string);
 
 export function main() {
-  refuseUnknownFlags(["--tasks", "--repo"], { entry: new URL("./survey.ts", import.meta.url).href, command: "pnpm run survey" });
+  refuseUnknownFlags(["--tasks", "--repo"], { entry: new URL("survey.ts", import.meta.url).href, command: "pnpm run survey" });
   const cwd = flagValue(process.argv, "repo") ?? process.cwd();
   const results = survey(tasksFromArgv(), { cwd });
   process.stdout.write(`${render(results)}\n`);

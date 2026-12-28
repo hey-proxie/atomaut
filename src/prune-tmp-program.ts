@@ -1,20 +1,21 @@
 // @ts-check
 import { existsSync } from "node:fs";
+
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { queueFor, topEntries } from "./prune-tmp/candidate-paths.ts";
+import type { Family, PruneDependencies, PruneReport } from "./prune-tmp/index.types.ts";
 import { formatAppliedReport, formatDryRunReport } from "./prune-tmp/report-text.ts";
 import { startRun, sweepAll } from "./prune-tmp/sweep-run.ts";
-import type { Family, PruneDependencies, PruneReport } from "./prune-tmp/index.types.ts";
-export { ACTIVITY_WINDOW_MS, FIXTURE_WINDOW_MS, MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS, PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./prune-tmp/run-options.ts";
-export { agedFamilyOf, DOOMED_PREFIX, FIXTURE_PREFIXES, familyOf, REVIEW_PREFIXES, SCRATCHPAD_ROOT } from "./prune-tmp/family-names.ts";
-export { newestMtimeMs } from "./prune-tmp/entry-age-and-owner.ts";
-export { heldEntries, processStrings, selfSessions } from "./prune-tmp/process-holds.ts";
-export { openPullRequests } from "./prune-tmp/open-pull-requests.ts";
-export { classifyEntry } from "./prune-tmp/verdicts.ts";
-export { removePath, isRemovedFromLeaves as removeFromLeaves } from "./prune-tmp/tree-removal.ts";
-export { formatAppliedReport, formatDryRunReport } from "./prune-tmp/report-text.ts";
 export { agedPaths, doomedPaths, fixturePaths, sweepablePaths } from "./prune-tmp/candidate-paths.ts";
-export type { Family, PathStatus, Authorities, Verdict, PruneReport } from "./prune-tmp/index.types.ts";
+export { newestMtimeMs } from "./prune-tmp/entry-age-and-owner.ts";
+export { agedFamilyOf, DOOMED_PREFIX, familyOf, FIXTURE_PREFIXES, REVIEW_PREFIXES, SCRATCHPAD_ROOT } from "./prune-tmp/family-names.ts";
+export type { Authorities, Family, PathStatus, PruneReport,Verdict } from "./prune-tmp/index.types.ts";
+export { openPullRequests } from "./prune-tmp/open-pull-requests.ts";
+export { heldEntries, processStrings, selfSessions } from "./prune-tmp/process-holds.ts";
+export { formatAppliedReport, formatDryRunReport } from "./prune-tmp/report-text.ts";
+export { ACTIVITY_WINDOW_MS, FIXTURE_WINDOW_MS, MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS, PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./prune-tmp/run-options.ts";
+export { isRemovedFromLeaves as removeFromLeaves,removePath } from "./prune-tmp/tree-removal.ts";
+export { classifyEntry } from "./prune-tmp/verdicts.ts";
 
 /**
  * A command named like a report is run to look at, on a host with live sessions, so the default is the listing.
@@ -24,7 +25,7 @@ export type { Family, PathStatus, Authorities, Verdict, PruneReport } from "./pr
  */
 export async function main() {
   refuseUnknownFlags(["--apply", "--tmp", "--fixtures-only", "--timer"],
-    { entry: new URL("./prune-tmp.ts", import.meta.url).href, command: "node packages/agent-org/src/prune-tmp.ts" });
+    { entry: new URL("prune-tmp.ts", import.meta.url).href, command: "node packages/agent-org/src/prune-tmp.ts" });
   const isDryRun = !process.argv.includes("--apply");
   const temporaryRoot = process.argv.find((a) => a.startsWith("--tmp="))?.slice("--tmp=".length) ?? "/tmp";
   if (!existsSync(temporaryRoot)) throw new Error(`prune-tmp: ${temporaryRoot} does not exist -- nothing was read or written`);

@@ -1,16 +1,17 @@
 import { act, cleanup, render } from "@testing-library/react";
-import { HERE, queueOf, standFetch } from "../../test/fixtures.ts";
+
 import { pageReportOf } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
+import { HERE, queueOf, standFetch } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
+import type { Fetch } from "../api/request.types.ts";
 import type { QueueView } from "../api/types.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { KEPT_REPORT } from "./kept-report.ts";
 import { BACK_AFTER_MS, SLOW_AFTER_MS } from "./update-model.ts";
-import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
-import type { Fetch } from "../api/request.types.ts";
 import type { UpdateInfo } from "./update-model.types.ts";
-import type { Page } from "../shell/routes.types.ts";
 import type { Answer, AnswerBox, SentReport } from "./use-update-report.types.ts";
 
 /**
@@ -71,7 +72,7 @@ type Service = ReturnType<typeof service>;
 async function leftOpenAndDown(served: Service, link: Link, page: Page = "tickets") {
   const opened = await pageLeftOpen(served, page);
   link.stop();
-  await advance(5_000);
+  await advance(5000);
   return opened;
 }
 
@@ -96,11 +97,11 @@ describe("a page left open reports Updating, then Back", () => {
     const link = linkOf(NORMAL);
     const served = service(link);
     await leftOpenAndDown(served, link);
-    const began = Date.now() - 5_000;
+    const began = Date.now() - 5000;
     await advance(20_000);
     expect(served.sent).toEqual([]);
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(served.sent).toHaveLength(1);
     const { report } = served.sent[0];
     expect(report).toMatchObject({ connection: "here", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], slowAt: null });
@@ -115,7 +116,7 @@ describe("a page left open reports Updating, then Back", () => {
     const served = service(link);
     await leftOpenAndDown(served, link);
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(served.sent[0].init).toMatchObject({ method: "POST", keepalive: true, headers: { "Content-Type": "application/json" } });
   });
 
@@ -124,7 +125,7 @@ describe("a page left open reports Updating, then Back", () => {
     const served = service(link);
     const { reload } = await leftOpenAndDown(served, link);
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(served.sent).toHaveLength(1);
     expect(reload).not.toHaveBeenCalled();
     await advance(BACK_AFTER_MS);
@@ -137,7 +138,7 @@ describe("a page left open reports Updating, then Back", () => {
     const served = service(link);
     await leftOpenAndDown(served, link, "run");
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(served.sent[0].report).toMatchObject({ page: "Run detail" });
   });
 
@@ -147,7 +148,7 @@ describe("a page left open reports Updating, then Back", () => {
     await leftOpenAndDown(served, link);
     await advance(SLOW_AFTER_MS);
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(served.sent).toHaveLength(1);
     const report = served.sent[0].report as PageReport;
     expect(report.views).toEqual(["updating", "slow", "back"]);
@@ -184,7 +185,7 @@ describe("a page that saw no Updating before Back", () => {
     const served = service(link);
     await leftOpenAndDown(served, link);
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(served.sent).toHaveLength(1);
     expect(served.sent[0].report).toMatchObject({ views: ["back"], from: null, updatingAt: null, to: "v0.324.0" });
   });
@@ -196,7 +197,7 @@ describe("the record is sent although the board was down", () => {
     const served = service(link, { current: down });
     await leftOpenAndDown(served, link);
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(served.sent).toHaveLength(1);
     const first = served.sent[0].report;
     expect(kept()).toEqual(first);
@@ -214,7 +215,7 @@ describe("the record is sent although the board was down", () => {
     const served = service(link, { current: refused(status) });
     await leftOpenAndDown(served, link);
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(kept()).toEqual(served.sent[0].report);
   });
 
@@ -223,7 +224,7 @@ describe("the record is sent although the board was down", () => {
     const served = service(link, { current: refused(400) });
     await leftOpenAndDown(served, link);
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(served.sent).toHaveLength(1);
     expect(kept()).toBeNull();
     cleanup();
@@ -236,7 +237,7 @@ describe("the record is sent although the board was down", () => {
     const served = service(link);
     await leftOpenAndDown(served, link);
     link.startOn(BACK);
-    await advance(5_000);
+    await advance(5000);
     expect(kept()).toBeNull();
     cleanup();
     await pageLeftOpen(served);

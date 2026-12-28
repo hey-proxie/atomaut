@@ -9,6 +9,7 @@ import { appendFileSync } from "node:fs";
 import files from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { Readable } from "node:stream";
+
 import type { ExecFileArguments, ExecFileCall, ReadFileCall, ReplaceableChildProcess, ReplaceableFiles, SpawnCall, StoodInChild } from "./loop-load-quiet.types.ts";
 
 const { LOOP_LOAD_QUIET_LOG: log } = process.env;

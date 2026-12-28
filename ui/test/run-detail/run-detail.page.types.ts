@@ -1,4 +1,5 @@
 import type { Page } from "playwright-core";
+
 import type { detailStand } from "./run-detail-stand.ts";
 
 /** A way herdr does not open when Talk to it is pressed: the stand that makes it, what the page's banner then says, and whether the browser refuses every new tab. */

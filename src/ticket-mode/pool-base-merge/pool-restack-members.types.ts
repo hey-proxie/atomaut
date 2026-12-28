@@ -1,7 +1,7 @@
 // @ts-check
 
-import type { FoundMember } from "./pool-found-stack.types.ts";
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import type { FoundMember } from "./pool-found-stack.types.ts";
 
 /** The bases and found members a restack takes its members from. */
 export type RestackMembersInput = { bases: Readonly<Record<string, string>>; found: readonly FoundMember[] };

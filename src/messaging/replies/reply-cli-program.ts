@@ -3,18 +3,18 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs, promisify } from "node:util";
 
-import { completionPath } from "../../lib/state-files/tick-completion.ts";
 import { hostFilePath } from "../../install/paths.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, type MessagingSite, messagingOffPlace, messagingSiteOf } from "../config.ts";
-import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";
-import { createGhReaders } from "../placeholders.ts";
+import { completionPath } from "../../lib/state-files/tick-completion.ts";
 import { rows } from "../../plugins/rows.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, type MessagingOn, type MessagingSite, messagingSiteOf } from "../config.ts";
+import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";
+import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "../ledger/state.ts";
+import { createGhReaders } from "../placeholders.ts";
 import { isSpokenProvider, pluginProviders } from "../providers/plugin.ts";
-import { createReply, prepareReply } from "./reply.ts";
-import type { CheckedCommand, ArgvAssertion, CheckedOutcome, CommandLine, CommandMessage, CommandRunner, FleetStatePaths, HostFiles, HostFilesInput, HostPathInput, LineWriter, OutputStreams, ProviderFactory, RefusedOutcome, ReplyLimits, StartConfigured, StartRefused } from "./reply-cli.types.ts";
-import type { PrepareOptions, SendOutcome } from "./reply.types.ts";
 import { SecretFileRefusal } from "../providers/secret.ts";
-import { isAccountDeclared, defaultLedgerPath, trackerRepository } from "../ledger/state.ts";
+import { createReply, prepareReply } from "./reply.ts";
+import type { PrepareOptions, SendOutcome } from "./reply.types.ts";
+import type { ArgvAssertion, CheckedCommand, CheckedOutcome, CommandLine, CommandMessage, CommandRunner, FleetStatePaths, HostFiles, HostFilesInput, HostPathInput, LineWriter, OutputStreams, ProviderFactory, RefusedOutcome, ReplyLimits, StartConfigured, StartRefused } from "./reply-cli.types.ts";
 
 /**
  * Text that looks like a flag is refused wherever it arrived, because a `--` separator or stdin hands words over unparsed, so the check sits on the text and not in the parser.

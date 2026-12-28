@@ -8,9 +8,10 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+
 import { agentOrgHome } from "../../install/paths.ts";
-import type { AtMostAtOnce, ChildAnswerLimits, ChildEnded, ChildLimits, LateTimer, OwnJournal, ReaderOptions, SlotSource } from "./reader.types.ts";
 import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
+import type { AtMostAtOnce, ChildAnswerLimits, ChildEnded, ChildLimits, LateTimer, OwnJournal, ReaderOptions, SlotSource } from "./reader.types.ts";
 
 /** Why a journal is not read, with the HTTP status that says whose turn it is. */
 export class JournalRefusal extends Error {
@@ -24,7 +25,7 @@ export class JournalRefusal extends Error {
 /** How long one read may take: under the 20 s the board's client waits. */
 const READ_MS = 15_000;
 const AT_ONCE = 2;
-const CHILD = fileURLToPath(new URL("./child.ts", import.meta.url));
+const CHILD = fileURLToPath(new URL("child.ts", import.meta.url));
 
 export function journalReader({ host = hostname(), platform = process.platform, readMs = READ_MS, env: environment = process.env }: ReaderOptions = {}): OwnJournal {
   const inTurn = atMostAtOnce(AT_ONCE);

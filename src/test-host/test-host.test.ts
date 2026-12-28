@@ -1,21 +1,22 @@
 /**
  * HEY-74: the fixture host a test run is given, and the sentinel that watches the live one. What needs real git or a process of its own is in `test-host.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { hostFilePath } from "../install/paths.ts";
-import { browsersPath } from "../lib/test-runs/playwright-browsers-path.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { TEST_RUN_HOME_ENV } from "../lib/test-runs/test-run-state.ts";
-import { layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
-import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
-import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
-import type { LaidHost } from "./test-host.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { browsersPath } from "../lib/test-runs/playwright-browsers-path.ts";
+import { TEST_RUN_HOME_ENV } from "../lib/test-runs/test-run-state.ts";
+import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
+import { layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
+import type { LaidHost } from "./test-host.types.ts";
+import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 

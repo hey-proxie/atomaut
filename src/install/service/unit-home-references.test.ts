@@ -1,14 +1,15 @@
 /** HEY-258: a unit left naming the tool's old home is re-pointed at the new one, only for a path that is gone there and stands here. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { repointUnitHomes } from "./unit-home-references.ts";
-import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import type { ServiceDependencies } from "../service.ts";
-import type { UpdateOutcome } from "./unit-home-references.types.ts";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { ServiceDependencies } from "../service.ts";
+import { migrateInstall } from "../tool-copy/tool-migrate.ts";
+import { repointUnitHomes } from "./unit-home-references.ts";
+import type { UpdateOutcome } from "./unit-home-references.types.ts";
 
 type Rig = ReturnType<typeof movedHome>;
 

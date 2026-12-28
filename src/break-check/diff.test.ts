@@ -1,6 +1,7 @@
 /** HEY-439: the changed lines of a diff */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { changedFilesOf, wholeFileHunk } from "./diff.ts";
 
 const DIFF = [

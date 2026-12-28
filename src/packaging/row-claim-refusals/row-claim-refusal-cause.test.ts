@@ -1,12 +1,13 @@
-import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fetchLabels, recordClaimRefusal } from "../../row-claim-program.ts";
+import { after, afterEach, test } from "node:test";
+
+import type { ThrowingCall } from "../../lib/processes/thrown-by.types.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import type { ThrowingCall } from "../../lib/processes/thrown-by.types.ts";
+import { fetchLabels, recordClaimRefusal } from "../../row-claim-program.ts";
 import type { GhStandIn } from "./row-claim-refusal-cause.types.ts";
 
 const SCRATCH = temporaryDirectoryForFile("row-claim-refusal-cause-");

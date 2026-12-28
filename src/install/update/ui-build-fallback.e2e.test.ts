@@ -2,17 +2,18 @@
 /**
  * A missing UI build is fetched with the real `curl` and `tar` from a local release server.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { fixUiBuild } from "../doctor/rows/ui-build-row.ts";
 import { healBuildOf } from "../../ticket-mode/ui-server.ts";
+import { fixUiBuild } from "../doctor/rows/ui-build-row.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
-import type { DeferredWork, MissingBuildBody, ReleaseSource, SourceMaker } from "./ui-build-fallback.types.ts";
 import { tool } from "./ui-build-fallback.test.support.ts";
+import type { DeferredWork, MissingBuildBody, ReleaseSource, SourceMaker } from "./ui-build-fallback.types.ts";
 
 /** A built UI as `astro build` leaves it, published as v0.2.0's release asset on a local server: the stand-in for GitHub. */
 async function released(): Promise<ReleaseSource> {

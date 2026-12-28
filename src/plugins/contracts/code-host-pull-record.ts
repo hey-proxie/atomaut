@@ -1,4 +1,3 @@
-
 // @ts-check
 
 /** The most overlapping pull requests a record names. */

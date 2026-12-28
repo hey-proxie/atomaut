@@ -1,23 +1,24 @@
 /** HEY-120: an expired Claude login on the host is recognised from a pane and from `claude auth status`, not read as an idle agent; the hold, the sentence and the card say it in the ticket's words. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
-import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { join } from "node:path";
-import type { Ticket } from "../ticket-source/source.ts";
-import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, hasLoginHold, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
-import { reasonOf } from "../board-view/run-reason.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { requeueStopped } from "../queue/queue-pins.ts";
-import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
-import { markStarting } from "../queue/queue-transitions.ts";
-import { LIST_FIELDS } from "../queue-view/queue-view.ts";
-import { attentionItems } from "../../mcp/needs-attention.ts";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { healthOf, MINUTE, NOW as ATTENTION_NOW, queueOf } from "../../mcp/board/board-cases.test.support.ts";
+import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { requeueStopped } from "../queue/queue-pins.ts";
+import { markStarting } from "../queue/queue-transitions.ts";
+import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
+import { LIST_FIELDS } from "../queue-view/queue-view.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { dropLoginHeld, hasLoginHold, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/claude-login/${name}`, import.meta.url), "utf8");
 const NOW = Date.UTC(2026, 11, 15, 19, 0, 0);

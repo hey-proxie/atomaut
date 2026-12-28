@@ -11,15 +11,16 @@
  * arm #3507. The doors' tests below fail there on BEHAVIOUR (the pull request is armed), the decider's on its absence; the run is
  * pasted on the row.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import * as armPr from "../../pulls/arm-pr-program.ts";
-import { refusalBeforeArming } from "../../pulls/auto-arm-sweep-program.ts";
+import { afterEach, test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
+import * as armPr from "../../pulls/arm-pr-program.ts";
+import { refusalBeforeArming } from "../../pulls/auto-arm-sweep-program.ts";
 import type { ArmFixture, Blocker, CallRecordingWorld, RowPut, RowSpec, VerdictLike, WorldArrangement } from "./arm-refuses-open-blocker.types.ts";
 
 const { runArmPr, EXIT } = armPr;

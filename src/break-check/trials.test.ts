@@ -1,6 +1,7 @@
 /** HEY-439: what each fault comes to, over made-up runs */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { Fault, Helpers, Run, RunEnd, RunRequest, TestReport, Tried } from "./index.types.ts";
 import type { ChangedTrial, Faulty, HelpingWith, TrialOf, WholeCommandOf } from "./trials.test.types.ts";
 import { batchesOf, runTrials } from "./trials.ts";
@@ -154,7 +155,7 @@ async function wholeCommand({ end = {}, faults = [FAULT, FAULT, FAULT], now = ()
   const settled: Tried[] = [];
   const run: Run = async ({ fault, files }) => {
     asked.push(fault);
-    return ended({ report: report(files), ...(fault === null ? end : {}) });
+    return ended({ report: report(files), ...((fault === null) && end) });
   };
   const onSettled = (each: Tried): void => void settled.push(each);
   const results = await runTrials({ faults, tests: { "src/a.ts": [NEAR] }, isWholeCommand: true, jobs: 2, deadline: 10, now, run, onSettled });

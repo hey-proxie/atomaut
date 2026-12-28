@@ -9,11 +9,11 @@
  *
  * A COMMAND'S SCOPE WITH NO LEASE GETS NO ANSWER, so its limit stays as it is: after a restart the holders need a few seconds to come back (ADR 0030).
  */
+import type { ScopeSample } from "../host-pressure/sample.types.ts";
+import type { Ledger } from "../jobserver/index.types.ts";
 import { isWide } from "../jobserver/ledger.ts";
 import { unscopedJobs } from "../jobserver/run-cores.ts";
 import { WIDE_START_MS } from "../jobserver/wide.ts";
-import type { ScopeSample } from "../host-pressure/sample.types.ts";
-import type { Ledger } from "../jobserver/index.types.ts";
 import type { LimitsLook, ScopeLimit, SharedScope } from "./limits.types.ts";
 
 /** A run's own scope is named after its unit and the time it was made; a command's has `-cmd-` in it. */

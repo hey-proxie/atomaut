@@ -4,6 +4,7 @@
 
 import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
+
 import type { EntryFilter, Git, GitRepair, GitRepairRequest, MoveAsideRequest } from "./git-repair.types.ts";
 
 const OBJECT_DIR = /^[0-9a-f]{2}$/;

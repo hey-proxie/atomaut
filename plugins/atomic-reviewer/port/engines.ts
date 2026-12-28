@@ -2,16 +2,17 @@
  * The port's side of the second engine (HEY-397): the engine a start runs on, the hold a limit message puts on one, what each seat's reviewer is told of its engine, and what it was started with.
  */
 import { join } from "node:path";
+
 import { chooseEngine, claudeModelFor, codexHoldUntil, UNKNOWN_HOLD_MS } from "../engine/engine-choice.ts";
 import type { EngineChoice } from "../engine/engine-choice.types.ts";
-import type { Engine } from "../engine/index.types.ts";
 import { holdEngine, keepSeat, readEngines, seatEngineAt } from "../engine/engine-state.ts";
 import type { SeatEngine } from "../engine/engine-state.types.ts";
 import { engineLine, engineWords } from "../engine/engine-words.ts";
+import type { Engine } from "../engine/index.types.ts";
 import type { SeatLabelHead } from "../index.types.ts";
+import type { EngineOrder, ModelFacts, ModelOrder } from "./engines.types.ts";
 import { nowOf } from "./port-context.ts";
 import type { Context } from "./port-context.types.ts";
-import type { EngineOrder, ModelFacts, ModelOrder } from "./engines.types.ts";
 
 /**
  * The engine a start runs on now, or why none may: Codex where the port has no second engine.

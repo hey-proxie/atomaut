@@ -1,7 +1,7 @@
 // @ts-check
-import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import { parsePull } from "../board-view/pull-url.ts";
-import { SETTLED, type Entry, type PullRequest, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
+import { type Entry, type PullRequest, type Queue,SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 
 /**

@@ -3,17 +3,18 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { agentOrgHome } from "../../install/paths.ts";
+import type { BoardLogAsk, BoardLogLine, BoardLogRead, FileLines, LogDependencies } from "./board-log.types.ts";
 import { kindsOf } from "./board-log-kinds.ts";
 import type { LogUnit } from "./board-log-kinds.types.ts";
-import type { BoardLogAsk, BoardLogLine, BoardLogRead, FileLines, LogDependencies } from "./board-log.types.ts";
 
 /** A read of the log that could not be made: its message names the command or file, and why. */
 export class LogReadFailure extends Error {}
 
 /** The most lines one read takes: of the journal in all, or of each launchd file. A day of both units on the agents host is about 8 600 lines, of which the watchdog timer's routine is half. */
 export const JOURNAL_LINES = 20_000;
-export const FILE_LINES = 5_000;
+export const FILE_LINES = 5000;
 const RUN_TIMEOUT_MS = 10_000;
 const RUN_MAX_BUFFER = 64 * 1024 * 1024;
 

@@ -1,8 +1,9 @@
 /** module: HEY-491 -- which open checks a person may close */
 import assert from "node:assert/strict";
+
 import { testEach } from "../../lib/test-each.ts";
-import { personCloseRefusal } from "./person-close.ts";
 import type { CheckRecord } from "./checks.ts";
+import { personCloseRefusal } from "./person-close.ts";
 
 const needs = { capability: "agents-host", why: "x" };
 

@@ -19,15 +19,16 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { installedToolLink, mirrorPath, toolDirectory, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 import { rows } from "../../plugins/rows.ts";
 import { sandboxGitEnvironment } from "../git-environment.ts";
-import { chooseReleaseTag, LATEST } from "./release-tag.ts";
 import { agreement, agreementReport, MS_PER_MINUTE, NOT_FOUND } from "../test-runs/runner-comparison.ts";
-import type { RunnerFact, AgreementInput } from "../test-runs/runner-comparison.types.ts";
+import type { AgreementInput,RunnerFact } from "../test-runs/runner-comparison.types.ts";
+import { chooseReleaseTag, LATEST } from "./release-tag.ts";
+import { gitIn,liveToolVersion } from "./tool-version.ts";
 import type { GitCall } from "./tool-version.types.ts";
 import type { CiReaders, CiRunTarget, CiVersion, CiVersionReaders, CodedError, FactsOptions, GatingRunOf, HostDeclaration, InstalledToolReaders, MessageCarrier, RemoteTagReaders, RemoteTags, RunMemo, RunOfRepository, TagCutSources, ToolCheckoutReaders, ToolHost, WorktreeReaders } from "./tool-version-agreement.types.ts";
-import { liveToolVersion, gitIn } from "./tool-version.ts";
-import { installedToolLink, mirrorPath, toolDirectory, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 
 export { agreement, agreementReport } from "../test-runs/runner-comparison.ts";
 

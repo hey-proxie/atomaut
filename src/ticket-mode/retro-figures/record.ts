@@ -6,12 +6,13 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { waitTarget } from "../board-view/long-waits.ts";
 import { claimOf, holderClaimOf, sharedPaths } from "../board-view/overlap-hold.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { isLive, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { Held, HeldAct, RetroEvent, RetroLine, RetroRecord, Seen } from "./record.types.ts";

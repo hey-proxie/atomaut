@@ -2,10 +2,11 @@
  * `npm run typecheck` refuses the TypeScript syntax Node cannot run: Node only removes the types, so an `enum` or a constructor's `private x` stops the program when the file is loaded.
  * The project's own `tsconfig.json` is read here, so removing `erasableSyntaxOnly` from it fails this test.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import ts from "typescript";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");

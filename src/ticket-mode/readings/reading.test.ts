@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { GOOD } from "./reading.test.support.ts";
-import { daysBetween, MAX_CADENCE_DAYS, MAX_NAME, MAX_MISSES, MAX_TEXT, MAX_WORD, parseReading, parseReadingText, periodStart, READING_SCHEMA } from "./reading.ts";
+import { daysBetween, MAX_CADENCE_DAYS, MAX_MISSES, MAX_NAME, MAX_TEXT, MAX_WORD, parseReading, parseReadingText, periodStart, READING_SCHEMA } from "./reading.ts";
 
 /** The reason `value` is refused for; the call fails when it was accepted. */
 const reasonOf = (value: unknown): string => {
@@ -33,7 +34,7 @@ test("A11-548: a name that is not lower-case words joined by hyphens is refused,
 });
 
 test("A11-548: a period is a real UTC calendar date, and a cadence a whole number of days", () => {
-  for (const period of ["2026-13-01", "2026-02-30", "26-11-30", "2026-11-30T00:00:00Z", "", 20261130, undefined]) assert.match(reasonOf({ ...GOOD, period }), /period must be/, String(period));
+  for (const period of ["2026-13-01", "2026-02-30", "26-11-30", "2026-11-30T00:00:00Z", "", 20_261_130, undefined]) assert.match(reasonOf({ ...GOOD, period }), /period must be/, String(period));
   for (const cadenceDays of [0, -7, 7.5, "7", MAX_CADENCE_DAYS + 1, undefined, null]) assert.match(reasonOf({ ...GOOD, cadenceDays }), /cadenceDays must be/, String(cadenceDays));
   assert.equal(parseReading({ ...GOOD, cadenceDays: MAX_CADENCE_DAYS }).ok, true);
   assert.equal(parseReading({ ...GOOD, period: "2028-02-29" }).ok, true, "a leap day is a date");

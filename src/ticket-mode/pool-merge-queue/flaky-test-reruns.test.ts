@@ -1,12 +1,13 @@
-import { TEARDOWN_JOB_LOG } from "../check-failures/fixture.ts";
-import { test } from "node:test";
-import type { CiRun, PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import { queueNote } from "../board-view/run-reason.ts";
-import { answerQueue } from "./pool-merge-queue.ts";
-import { boardLogOf } from "../board-log/board-log-capture.ts";
-import { REPO, URL, HEAD, RUN, RUN_URL, MIDDLEWARE, GATE, STEP, stamped, ETARGET, RUNNER_LOST, removal, failure, feedback, removedFrom, entryWith, asked, watching, seedQueue, readyPr, ARMED, lost, finishedRun, noRound, world } from "./merge-queue-fixture.ts";
-import type { WorldOptions } from "./merge-queue-fixture.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { CiRun, PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
+import { queueNote } from "../board-view/run-reason.ts";
+import { TEARDOWN_JOB_LOG } from "../check-failures/fixture.ts";
+import { ARMED, asked, entryWith, ETARGET, failure, feedback, finishedRun, GATE, HEAD, lost, MIDDLEWARE, noRound, readyPr, removal, removedFrom, REPO, RUN, RUN_URL, RUNNER_LOST, seedQueue, stamped, STEP, URL, watching, world } from "./merge-queue-fixture.ts";
+import type { WorldOptions } from "./merge-queue-fixture.types.ts";
+import { answerQueue } from "./pool-merge-queue.ts";
 
 const FLAKY_TEST = "src/pages-return.test.tsx > a ticket request's Stop waits for the instance's own answer";
 /** The tail of the `middleware` job's log with the test that failed, as the runner prints it. */

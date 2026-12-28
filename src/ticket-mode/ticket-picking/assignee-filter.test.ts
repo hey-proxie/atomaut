@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ANYONE, defaultScope, isInScope, NO_VIEWER, ownerName, scopeChips, scopeEmptyText, scopeToRead, scopeWord, isShowingOwner, UNASSIGNED, YOU } from "./assignee-filter.ts";
+import { test } from "node:test";
+
+import { ANYONE, defaultScope, isInScope, isShowingOwner, NO_VIEWER, ownerName, scopeChips, scopeEmptyText, scopeToRead, scopeWord, UNASSIGNED, YOU } from "./assignee-filter.ts";
 import type { Owned, Viewer } from "./assignee-filter.types.ts";
 
 const DAN: Viewer = { id: "dan", name: "Dan Beck" };

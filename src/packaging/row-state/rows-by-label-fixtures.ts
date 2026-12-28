@@ -109,8 +109,8 @@ export function connectionOf(rows: readonly FakeRow[], { hasNextPage = false }: 
   return JSON.stringify({ data: { repository: { issues: {
     pageInfo: { hasNextPage, endCursor: hasNextPage ? "cursor" : null },
     nodes: rows.map((row) => ({ ...row, labels: { nodes: (row.labels ?? []).map(namedLabel) }, blockedBy: row.blockedBy ?? { nodes: [] },
-      ...(Array.isArray(row.comments) ? { comments: { nodes: row.comments } } : {}),
-      ...(Array.isArray(row.closedByPullRequestsReferences) ? { closedByPullRequestsReferences: { nodes: row.closedByPullRequestsReferences } } : {}) })),
+      ...(Array.isArray(row.comments) && { comments: { nodes: row.comments } }),
+      ...(Array.isArray(row.closedByPullRequestsReferences) && { closedByPullRequestsReferences: { nodes: row.closedByPullRequestsReferences } }) })),
   } } } });
 }
 

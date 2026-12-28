@@ -1,37 +1,38 @@
 /**
  * The dependencies the MCP, repository-move and settings routes are built from, each read from the board that holds them.
  */
-import { boardGuard } from "../missing-tickets/board.ts";
-import { forgetMissing } from "../missing-tickets/post.ts";
 import { existsSync } from "node:fs";
-import { boardKeyPath } from "../remote-access/board-key.ts";
-import type { McpRouteDependencies } from "../board-routes/mcp-routes.types.ts";
-import { releaseWait } from "../queue/queue-blocker-wait.ts";
-import { forgetTrackerState } from "../queue/queue-next-step.ts";
-import { fileOnOwningBoard, movedRepositoryNamed, owningBoardDependencies } from "../repo-holds/owning-board.ts";
-import { reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
-import { hostFilePath } from "../settings/settings.ts";
-import { pageAddressOf } from "../board-routes/page-address-route.ts";
-import { defaultHostDependencies, readHost } from "../board-routes/host-route.ts";
-import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
-import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
-import { readRoute } from "../read-routes.ts";
-import type { MoveRouteDependencies } from "../repo-holds/move-route.types.ts";
-import type { OwningBoardDependencies } from "../repo-holds/owning-board.types.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
-import type { View } from "../settings-view/settings-view.types.ts";
-import type { ReadWindows } from "../claude-limits/reading.types.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Board } from "./board-types.types.ts";
-import { heldRuns } from "../queue/queue-pins.ts";
-import { hostTreeOf } from "../settings/unknown-settings.ts";
-import { runKnowledge } from "../settings-view/run-knowledge.ts";
+
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { versionSettingsOf } from "../../install/tool-copy/version-settings.ts";
-import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
+import { defaultHostDependencies, readHost } from "../board-routes/host-route.ts";
+import type { McpRouteDependencies } from "../board-routes/mcp-routes.types.ts";
+import { pageAddressOf } from "../board-routes/page-address-route.ts";
 import { readClaudeLimits } from "../claude-limits/reading.ts";
-import { messageOf } from "../pool/pool-state.ts";
+import type { ReadWindows } from "../claude-limits/reading.types.ts";
 import { boardRecorderOf } from "../decisions/board-records.ts";
+import { boardGuard } from "../missing-tickets/board.ts";
+import { forgetMissing } from "../missing-tickets/post.ts";
+import { messageOf } from "../pool/pool-state.ts";
+import { releaseWait } from "../queue/queue-blocker-wait.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { forgetTrackerState } from "../queue/queue-next-step.ts";
+import { heldRuns } from "../queue/queue-pins.ts";
+import { readRoute } from "../read-routes.ts";
+import { boardKeyPath } from "../remote-access/board-key.ts";
+import type { MoveRouteDependencies } from "../repo-holds/move-route.types.ts";
+import { fileOnOwningBoard, movedRepositoryNamed, owningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.types.ts";
+import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
+import { realOriginRun,reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import { hostFilePath } from "../settings/settings.ts";
+import { hostTreeOf } from "../settings/unknown-settings.ts";
+import { runKnowledge } from "../settings-view/run-knowledge.ts";
+import type { View } from "../settings-view/settings-view.types.ts";
+import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
+import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
+import type { Board } from "./board-types.types.ts";
 
 /**
  * What the MCP routes act on (A11-476, A11-477): the tracker, the clock, the code host, and the repositories a bare `repo#n` is resolved against, the dependency sweep's when a test names them, else the reviewer gate's;
@@ -43,7 +44,7 @@ export function mcpDependenciesOf(board: Board): McpRouteDependencies {
   const { deps } = board;
   const { readPane, review, following, transcriptAt } = board.pool;
   return { source: board.source, now: board.now, queue: () => board.store.get(), stateDir: board.settings.stateDir, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
-    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? undefined, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...(transcriptAt === undefined ? {} : { transcriptAt }), ...hostReaderOf(board), settings: settingKeysOf(board), ...limitNotesOf(board),
+    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? undefined, ...(readPane !== undefined && { pane: readPane }), ...(review !== undefined && { review }), ...(following !== undefined && { following }), ...(transcriptAt !== undefined && { transcriptAt }), ...hostReaderOf(board), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repository) => movedRepositoryNamed(board.store.get(), repository), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDependenciesOf(board), movedTo, filing),
     recorded: boardRecorderOf(board.store),
@@ -74,7 +75,7 @@ function hostReaderOf({ deps, store, settings }: Board): Pick<McpRouteDependenci
   const { pressure } = deps;
   const reviewLimits = reviewLimitsReaderOf(deps.settings.providers.blocks.reviewer);
   const claudeLimits = () => claudeLimitsOrNone(store.get(), settings);
-  return { host: () => readHost(defaultHostDependencies({ claudeLimits, ...(pressure === undefined ? {} : { pressure }), ...(reviewLimits === undefined ? {} : { reviewLimits }) })) };
+  return { host: () => readHost(defaultHostDependencies({ claudeLimits, ...(pressure !== undefined && { pressure }), ...(reviewLimits !== undefined && { reviewLimits }) })) };
 }
 
 /** Claude's allowance from the live runs of `queue` under the state folder of `settings`, or none, said on the error stream, when a file cannot be read: one file must not cost the whole host read. */
@@ -132,6 +133,6 @@ async function gateRepositories(clones: TicketSettings["clones"]): Promise<reado
  */
 function settingKeysOf(board: Board): NonNullable<McpRouteDependencies["settings"]> {
   const { paths } = board;
-  return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath === undefined ? {} : { queuePath: paths.queuePath }), exists: existsSync, runKnowledge: (key, value) => runKnowledge({ runs: heldRuns(board.store.get()), ownRoot: TOOL_ROOT, known: hostTreeOf(), settingsOf: versionSettingsOf }, key, value),
+  return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath !== undefined && { queuePath: paths.queuePath }), exists: existsSync, runKnowledge: (key, value) => runKnowledge({ runs: heldRuns(board.store.get()), ownRoot: TOOL_ROOT, known: hostTreeOf(), settingsOf: versionSettingsOf }, key, value),
     view: async () => ((await readRoute(board, { method: "GET", path: "/api/settings", query: new URLSearchParams() })) as [number, View])[1] };
 }

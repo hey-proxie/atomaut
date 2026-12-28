@@ -5,9 +5,9 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { createInbound } from "./inbound.ts";
 import type { Handled } from "./inbound.types.ts";
+import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 
 /**
  * The scan of the module graph in the brand test imports modules that reach the project's declaration when they load, so it must be findable, because the acceptance row runs the two test files in separate processes.
@@ -17,8 +17,8 @@ if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST
 
 export const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 export const STRANGER_ID = 9001;
-export const GROUP_ID = -1001234;
-export const CHANNEL_ID = -1005678;
+export const GROUP_ID = -1_001_234;
+export const CHANNEL_ID = -1_005_678;
 /** The fixtures that look like credentials are assembled from parts, because this repository is public. */
 export const GITHUB_TOKEN = ["gh", "p_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("");
 export const PRIVATE_KEY_HEADER = ["-----BEGIN ", "RSA PRIVATE", " KEY-----"].join("");

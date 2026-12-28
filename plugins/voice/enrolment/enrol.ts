@@ -5,10 +5,10 @@
  * The lines mix short commands with sentences, said close to the microphone and from an arm's length away, since those are what the listener must later hear. Only sentences of a second and a
  * half or more make the voiceprint, as a short one says less about a voice; every utterance is scored against it, so the person sees their short commands pass too.
  */
-import type { Enrolment, EnrolSource, Recorders } from "./enrol.types.ts";
 import { FRAME_SAMPLES, SAMPLE_RATE } from "../listening/levels.ts";
 import type { Segment } from "../listening/utterance.types.ts";
 import { Vad } from "../listening/vad.ts";
+import type { Enrolment, EnrolSource, Recorders } from "./enrol.types.ts";
 import { floatSamples, similarity, voiceprintOf } from "./voiceprint.ts";
 import type { Embed } from "./voiceprint.types.ts";
 

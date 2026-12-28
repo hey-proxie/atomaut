@@ -1,7 +1,8 @@
 /** @file What the reviewer is told of the step it judges (HEY-323): one part of a step, and the steps already merged, in a first review and a re-review. */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { ReviewStep } from "../../src/plugins/contracts/reviewer.types.ts";
 import { NO_SECTION_LINE, PART_NO_SECTION_LINE, rereviewWords, reviewWords } from "./prompt.ts";
 

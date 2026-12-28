@@ -1,11 +1,12 @@
 // @ts-check
 import { existsSync } from "node:fs";
 import path from "node:path";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { REPO, ROOT, gh } from "./board-data.ts";
 import { rows } from "../plugins/rows.ts";
-import { editionDay } from "./board-discussion.ts";
+import { gh,REPO, ROOT } from "./board-data.ts";
 import type { GhRun } from "./board-data.types.ts";
+import { editionDay } from "./board-discussion.ts";
 import type { EditionGapInput, LivenessVerdict, MissedDay, MissedWindowInput, RecentWorkflowRun, ScheduleNeverFiredInput, WorkflowRunEvent, WorkflowRunStamp } from "./board-schedule-liveness.types.ts";
 
 const ISSUE = "20";

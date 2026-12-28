@@ -8,22 +8,24 @@
  *   4. THE WORKFLOW READS THE FLAG BEFORE IT MINTS, and the schedule reaches no job that already ran on another event.
  * The literal `GH_TOKEN` in an assertion message is what charges this file to the token check, so keep it there and never use a token here.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse as parseYaml } from "yaml";
+
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { OUTSIDE_ARM_FLAG, outsideArmOn } from "../../pulls/arm-pr-program.ts";
 import { main as sweep } from "../../pulls/auto-arm-sweep-program.ts";
 import { main as stalled } from "../../queue/queue-stalled-program.ts";
-import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import type { RanCommand, CommandEntry, StepMatch, WorkflowFile } from "./outside-arm.types.ts";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import type { CommandEntry, RanCommand, StepMatch, WorkflowFile } from "./outside-arm.types.ts";
 
 const REPO = "a11ign/a11ign";
 const directory = temporaryDirectoryForFile("outside-arm-");

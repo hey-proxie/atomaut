@@ -6,6 +6,7 @@
  */
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { SEARCH_TOOLS, wideSearchRefusal } from "../wide-search/wide-search.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import type { ClaudeHooks, HookAnswer, HookPayload } from "./search-hook.types.ts";

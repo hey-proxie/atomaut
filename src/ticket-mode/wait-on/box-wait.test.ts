@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boxDetail, boxLine, boxReading, keptByOthers, withKept, BOX_KEPT_MS } from "./box-wait.ts";
-import type { BoxReading } from "./box-wait.types.ts";
+import { test } from "node:test";
+
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { BOX_KEPT_MS,boxDetail, boxLine, boxReading, keptByOthers, withKept } from "./box-wait.ts";
+import type { BoxReading } from "./box-wait.types.ts";
 
 const row = (box: string, over: object = {}) => ({ box, out: null, trial: null, ...over });
 const lease = (boxes: unknown, over: object = {}) => ({ holder: "fleet-jobs:fj-1", kind: "capture", label: "A11-1046", boxes, ...over });

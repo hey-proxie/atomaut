@@ -3,11 +3,11 @@
  * The fleet's leases as the start of a filled ticket reads them (HEY-523). The read runs beside the pass, which never awaits it, at most once a minute, and only while a filled ticket would otherwise start. An answer
  * that is old says nothing of now, so it counts as none: after a quiet hour the next ticket waits for a fresh one.
  */
-import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { underWayStillReported } from "../pool/work-under-way.ts";
 import { leasesOf } from "../wait-on/wait-read.ts";
 import type { CausedError, FleetHeld, FleetRead } from "./give-way.types.ts";
-import { underWayStillReported } from "../pool/work-under-way.ts";
 
 /** How long passes between two reads. */
 export const FLEET_READ_EVERY_MS = 60_000;

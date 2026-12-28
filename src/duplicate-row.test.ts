@@ -6,16 +6,17 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+
 import { DUPLICATE_SIMILARITY } from "./board-truth-audit/board-truth-shapes.ts";
-import { parseHostConfig } from "./host/host-config.ts";
-import { freshState } from "./routes/triage-provider.ts";
-import type { FakeRequest, FetchInit, Open, Says, SaysOf } from "./duplicate-row.types.ts";
-import { appendDistinctFrom, candidatesFor, CANDIDATE_OVERLAP, distinctFromOf, DISTINCT_FROM_FLAG, duplicateRowCheck, MAX_CANDIDATES } from "./duplicate-row.ts";
 import { similarity, wordsOf } from "./board-truth-audit/duplicate-questions.ts";
-import { withFiledBy } from "./row-file/issue-body-and-region-checks.ts";
+import { appendDistinctFrom, CANDIDATE_OVERLAP, candidatesFor, DISTINCT_FROM_FLAG, distinctFromOf, duplicateRowCheck, MAX_CANDIDATES } from "./duplicate-row.ts";
+import type { FakeRequest, FetchInit, Open, Says, SaysOf } from "./duplicate-row.types.ts";
+import { parseHostConfig } from "./host/host-config.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { freshState } from "./routes/triage-provider.ts";
+import { withFiledBy } from "./row-file/issue-body-and-region-checks.ts";
 
 afterEach(() => forgetActivation());
 
@@ -55,7 +56,7 @@ function rig({ triage = JEV as unknown, absent = false, on = true, says = {} as 
   const directory = ledger ? mkdtempSync(join(tmpdir(), "duplicate-row-")) : undefined;
   const input = {
     argv, title, body: REGION_BODY, repo: "a11ign/a11ign", host: host(absent ? undefined : triage),
-    ...(directory === undefined ? {} : { ledgerPath: join(directory, "wake-ledger") }),
+    ...(directory !== undefined && { ledgerPath: join(directory, "wake-ledger") }),
     deps: {
       fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line: string) => { lines.push(line); }, switches: { "duplicate-row": on } as const,
       readKey: (path: string) => { keyReads.push(path); if (!keyReadable) throw new Error("no key"); return "tsk-FAKE"; },

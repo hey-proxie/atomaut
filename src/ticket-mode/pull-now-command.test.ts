@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { pullNowOf } from "./pull-now-command.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1933";

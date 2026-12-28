@@ -5,14 +5,15 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { attributed, DIRECT_RECORD_FILE } from "../../sessions/prompt-session-program.ts";
 import { HANDOFF_QUEUE_FILE } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
-import { ghCommandsOf, hourOf, openTraceIndex, outcomeSplit, OUTCOME_QUIET_MS, readStore, repositoryWriteOf, sendsOfLogs, wakeOutcomes, countedHours } from "../../trace/store.ts";
-import { PROMPT_LOG_FILES, renderOutcomeSplit, servedWakeEvents, settleWakeOutcomes, SETTLE_AFTER_MS } from "../../trace/trace.ts";
 import type { TraceEvent } from "../../trace/store.ts";
+import { countedHours,ghCommandsOf, hourOf, openTraceIndex, OUTCOME_QUIET_MS, outcomeSplit, readStore, repositoryWriteOf, sendsOfLogs, wakeOutcomes } from "../../trace/store.ts";
+import { PROMPT_LOG_FILES, renderOutcomeSplit, servedWakeEvents, SETTLE_AFTER_MS,settleWakeOutcomes } from "../../trace/trace.ts";
 import type { WakeGhCallOptions, WakeOutcomeOptions } from "./trace-wake-outcome.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 const T0 = Date.parse("2026-10-10T12:00:00Z");
 const minute = (n: number) => T0 + n * 60_000;
@@ -249,7 +250,7 @@ test("settling: the production readability scan ends for the final wake of a ses
   ] as TraceEvent[]);
   const started = Date.now();
   const done = settleWakeOutcomes({ index: hostFiles.index, ghLedgers: [hostFiles.ledger], promptLogs: hostFiles.logs, now: atTime("2026-10-10T18:00:00Z") });
-  assert.ok(Date.now() - started < 5_000, "the scan is bounded by the wake's own last turn");
+  assert.ok(Date.now() - started < 5000, "the scan is bounded by the wake's own last turn");
   const wakes = hostFiles.read();
   assert.equal(wakes.z.outcome, "no-op", "a final wake in a whole hour is told, with the same scan the ingest runs");
   assert.equal(wakes.z.runId, "run-z");

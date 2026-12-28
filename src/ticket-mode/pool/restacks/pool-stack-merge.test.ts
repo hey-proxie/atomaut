@@ -1,14 +1,15 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
-import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { retargetStacked } from "../../pool-tracker/pool-tracker.ts";
-import { retargetNote } from "../../board-view/pull-status-and-notes.ts";
-import { STACK_MERGE_ASK_AGAIN_MS } from "../../stacked-pulls/stack-merge.ts";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
+import { retargetNote } from "../../board-view/pull-status-and-notes.ts";
 import { writeHolds } from "../../merge-holds/store.ts";
+import { retargetStacked } from "../../pool-tracker/pool-tracker.ts";
+import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { STACK_MERGE_ASK_AGAIN_MS } from "../../stacked-pulls/stack-merge.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import type { QueueSet, StackMergeWorldOver } from "./pool-stack-merge.types.ts";
-import assert from "node:assert/strict";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1872);

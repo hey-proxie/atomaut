@@ -2,12 +2,13 @@
  * This module opens no file and reads no home directory; the Codex session files are read, never written.
  */
 import { basename } from "node:path";
+
+import type { TraceEvent } from "../../trace/store.ts";
+import type { CodexCarry, CodexRecordAt, CodexRequest, CodexRequests, CodexSessionInput, CodexSessionRead, CodexSource, TurnEventsInput } from "./codex-turns.types.ts";
 import { readRecords } from "./jsonl-records.ts";
 import type { Rec } from "./jsonl-records.types.ts";
-import type { CodexCarry, CodexRecordAt, CodexRequest, CodexRequests, CodexSessionInput, CodexSessionRead, CodexSource, TurnEventsInput } from "./codex-turns.types.ts";
 import { costOf } from "./prices.ts";
 import { subjectOfSession } from "./session-subject.ts";
-import type { TraceEvent } from "../../trace/store.ts";
 
 /**
  * A rollout's id: the uuid ending its file name (`rollout-<time>-<uuid>.jsonl`), which is what `CODEX_THREAD_ID` holds in a shell that session started, so `plugins/github/wrapper/gh`'s id on a call names it.
@@ -50,7 +51,7 @@ function turnEventsOf(requests: CodexRequest[], { file, named, subject }: TurnEv
     const cached = usage.cached_input_tokens ?? 0;
     const tokens = { input: Math.max(0, (usage.input_tokens ?? 0) - cached), output: usage.output_tokens ?? 0, cacheRead: cached, cacheWrite5m: 0, cacheWrite1h: 0 };
     return {
-      id: `codex-turn:${response}`, kind: "turn" as const, source: "transcript" as const, at, session: named, ...(rolloutId(file) ? { transcript: rolloutId(file) } : {}), ...subject, cause: null, causeKey: null,
+      id: `codex-turn:${response}`, kind: "turn" as const, source: "transcript" as const, at, session: named, ...(rolloutId(file) && { transcript: rolloutId(file) }), ...subject, cause: null, causeKey: null,
       wakeId: null, model: used ?? undefined, tokens, costUsd: costOf(used ?? undefined, tokens) ?? undefined, wallClockMs: since === null ? undefined : Math.max(0, at - since), sidechain: false,
       harness: "codex" as const,
     };

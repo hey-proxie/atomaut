@@ -1,11 +1,12 @@
 /** HEY-143: services outside the runs are read, and a heavy one holds a CPU token and the memory it has lately used */
 import assert from "node:assert/strict";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor } from "../jobserver/budget.ts";
 import { admit } from "./admission.ts";
@@ -52,7 +53,7 @@ test("HEY-143: the sample has every service of the user manager outside the runs
 test("HEY-143: a service that spiked holds a token and what it gave back for ten minutes, and then only what it uses", () => {
   const watch = serviceWatch();
   watch(using(0, 10 * GB));
-  const after = watch(using(5_000, 0.5 * GB));
+  const after = watch(using(5000, 0.5 * GB));
   assert.deepEqual([serviceMemory(after.services), serviceTokens(after.services)], [9.5 * GB, 1]);
   const later = watch(using(SERVICE_WINDOW_MS, 0.5 * GB));
   assert.deepEqual([serviceMemory(later.services), serviceTokens(later.services)], [0, 0]);
@@ -61,7 +62,7 @@ test("HEY-143: a service that spiked holds a token and what it gave back for ten
 test("HEY-143: a service that never used a gigabyte holds nothing", () => {
   const watch = serviceWatch();
   watch(using(0, 0.9 * GB));
-  const after = watch(using(5_000, 0.1 * GB));
+  const after = watch(using(5000, 0.1 * GB));
   assert.deepEqual([serviceMemory(after.services), serviceTokens(after.services)], [0, 0]);
 });
 

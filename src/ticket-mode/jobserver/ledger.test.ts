@@ -1,9 +1,10 @@
 /** HEY-143: a lease holds back its tokens, and the part of its memory that its holder does not use yet */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import { freeMemory, freeTokens, holderBytes } from "./ledger.ts";
 import type { Lease } from "./index.types.ts";
+import { freeMemory, freeTokens, holderBytes } from "./ledger.ts";
 
 const UNIT = "agent-org-run-HEY_1";
 

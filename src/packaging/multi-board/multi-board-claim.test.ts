@@ -1,19 +1,20 @@
-import { afterEach, test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { parseProjectDeclaration } from "../../project/project-config.ts";
-import {
-  b4Lines, claimNames, claimWithWorktree, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor,
-} from "../../row-claim-program.ts";
-import {
-  declaredClosedRows, fileOverlapReason, lookupMyRegionFiles, lookupOpenPrFiles,
-} from "../../row-claim/file-overlap-rule.ts";
-import { declaredRegionFiles, regionCoversIn, splitRegionEntry } from "../../specs/region-paths.ts";
+import { afterEach, beforeEach,test } from "node:test";
+
 import { closesDeclarationReport, closesReferences, extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { checkBody, checkRegion, main } from "../../pulls/pr-open.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { parseProjectDeclaration } from "../../project/project-config.ts";
+import { checkBody, checkRegion, main } from "../../pulls/pr-open.ts";
+import {
+  declaredClosedRows, fileOverlapReason, lookupMyRegionFiles, lookupOpenPrFiles,
+} from "../../row-claim/file-overlap-rule.ts";
+import {
+  b4Lines, claimNames, claimWithWorktree, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor,
+} from "../../row-claim-program.ts";
+import { declaredRegionFiles, regionCoversIn, splitRegionEntry } from "../../specs/region-paths.ts";
 import type { FakeWorldSpec, RefusedClaim, TaggedPull } from "./multi-board-claim.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

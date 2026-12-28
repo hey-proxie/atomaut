@@ -1,12 +1,13 @@
-import type { Talk, TalkPress, TalkOpening, Finish, TerminalLookReader } from "./use-talk.types.ts";
 import { useState } from "react";
+
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
-import { openTerminalWhenReady } from "../tickets/terminal.ts";
-import type { TerminalLook } from "../tickets/terminal.types.ts";
-import { isBlank, lookAtRun } from "../runs/use-run-actions.ts";
-import type { ActionInputs } from "../runs/use-run-actions.types.ts";
 import type { Answer } from "../api/answer.types.ts";
 import type { QueueView } from "../api/types.ts";
+import { isBlank, lookAtRun } from "../runs/use-run-actions.ts";
+import type { ActionInputs } from "../runs/use-run-actions.types.ts";
+import { openTerminalWhenReady } from "../tickets/terminal.ts";
+import type { TerminalLook } from "../tickets/terminal.types.ts";
+import type { Finish, Talk, TalkOpening, TalkPress, TerminalLookReader } from "./use-talk.types.ts";
 /** What the banner says when herdr could not be opened, and what to do. The first is the words `board-view.ts` already uses for Grill. */
 export const NO_TERMINAL = "Talk to it needs a terminal: name tickets.terminal in the host file";
 export const TAB_BLOCKED = "The browser blocked the new tab: allow pop-ups for this page, then press Talk to it again";

@@ -1,8 +1,9 @@
 /** HEY-397: what Codex's session files say of its limits. The fixtures are cut from real sessions, with only `timestamp` and `rate_limits` kept; `over-the-limit.jsonl` is `under-the-limit.jsonl` with the weekly use raised to 98. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { codexSessionsDirectoryOf, readCodexLimits } from "./codex-limits.ts";
 import type { ReadLimits } from "./codex-limits.types.ts";
@@ -27,7 +28,7 @@ const read = async (directory: string): Promise<ReadLimits> => {
 
 test("under the limit: both windows, their resets in milliseconds, and when the record was written", async () => {
   assert.deepEqual(await read(sessions(["2026/12/25", "under-the-limit"])), {
-    kind: "read", at: Date.parse("2026-12-25T01:37:35.063Z"), fiveHour: { usedPercent: 23, resetsAt: 1798168758000 }, week: { usedPercent: 79, resetsAt: 1798322557000 },
+    kind: "read", at: Date.parse("2026-12-25T01:37:35.063Z"), fiveHour: { usedPercent: 23, resetsAt: 1_798_168_758_000 }, week: { usedPercent: 79, resetsAt: 1_798_322_557_000 },
   });
 });
 

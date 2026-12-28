@@ -31,7 +31,7 @@ export type LocalReviewStamp = { head: string; base: string; at: string };
 export type WrittenDiff = { dir: string; diffFile: string };
 
 /** A review's diff as written, or the refusal that says why nothing was reviewed. */
-export type DiffOutcome = { refused: LocalReviewResult } | WrittenDiff;
+export type DiffOutcome = WrittenDiff | { refused: LocalReviewResult };
 
 /** What the review's diff is read for: the worktree, the branch it is read against, and the review's stamp. */
 export type DiffInputs = { tree: string; base: string; record: LocalReviewStamp };

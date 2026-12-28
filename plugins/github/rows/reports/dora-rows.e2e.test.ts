@@ -1,24 +1,25 @@
 /**
  * The read bounds over a real `gh` script, so the real timeout ends a real child.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readRepository } from "../../../../src/readings/dora.ts";
+import { test } from "node:test";
+
+import { temporaryDirectoryForFile } from "../../../../src/lib/temporary-fixture.ts";
 import { substituteCodeHost } from "../../../../src/plugins/active.ts";
 import { fakePluginDependencies } from "../../../../src/plugins/fakes/dependencies.ts";
 import { realExec } from "../../../../src/plugins/real-seams.ts";
-import { temporaryDirectoryForFile } from "../../../../src/lib/temporary-fixture.ts";
+import { readRepository } from "../../../../src/readings/dora.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
+import { EMPTY_MERGED_PAGE,NOW } from "./dora-rows.test.support.ts";
 import type { UncheckedValue } from "./dora-rows.types.ts";
-import { NOW, EMPTY_MERGED_PAGE } from "./dora-rows.test.support.ts";
 
 const FIRST = "a11ign/first";
 
 const HUNG = "a11ign/hung";
 
-const TIGHT = { timeoutMs: 400, repositoryMs: 2_000 };
+const TIGHT = { timeoutMs: 400, repositoryMs: 2000 };
 
 /**
  * The GitHub plugin in place over a `gh` script that answers every read with an empty world and never returns for `HUNG` (`exec`, so the sleep IS the child and killing it ends it). `started` counts the calls made.

@@ -17,14 +17,15 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+
 import { describeSelection } from "./check-changed-program.ts";
-import { changedSince, mergeBaseOf, planChecksIn, readTree, textsAt } from "./check-plan-program.ts";
 import type { CheckPlan } from "./check-plan.types.ts";
-import type { Against, BenchOptions, CloneBody, MergesOptions, MissedAt, MustSelectReport, ParsedBenchValues, PlanAt, RefSelection, RepositoryOf, Spread } from "./selection-bench.types.ts";
+import { changedSince, mergeBaseOf, planChecksIn, readTree, textsAt } from "./check-plan-program.ts";
 import { planGitCli } from "./plan-git.ts";
 import type { BenchGit } from "./plan-git.types.ts";
-import { fallbackReasonFor, selectTests } from "./rstest/select-tests.ts";
 import type { TestSelection } from "./rstest/index.types.ts";
+import { fallbackReasonFor, selectTests } from "./rstest/select-tests.ts";
+import type { Against, BenchOptions, CloneBody, MergesOptions, MissedAt, MustSelectReport, ParsedBenchValues, PlanAt, RefSelection, RepositoryOf, Spread } from "./selection-bench.types.ts";
 
 const DEFAULT_BRANCHES = ["origin/main", "main"] as const;
 const SHORT_SHA = 9;
@@ -78,7 +79,7 @@ export function parseBenchArguments(argv: readonly string[]): BenchOptions | nul
   const isCountsFit = [merges, skip].every((count) => count === undefined || WHOLE_NUMBER.test(count));
   const isModeFits = modes <= 1 && (skip === undefined || merges !== undefined) && (rest.base === undefined || modes === 1);
   if (!isCountsFit || !isModeFits) return null;
-  return { ...rest, ...(merges === undefined ? {} : { merges: Number(merges) }), ...(skip === undefined ? {} : { skip: Number(skip) }), ...(mustSelect === undefined ? {} : { mustSelect }) };
+  return { ...rest, ...(merges !== undefined && { merges: Number(merges) }), ...(skip !== undefined && { skip: Number(skip) }), ...(mustSelect !== undefined && { mustSelect }) };
 }
 
 /** The flags of `argv` as the strings they were given, or null for one this tool does not take. */

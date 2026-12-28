@@ -10,8 +10,9 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+
 import { withSessionBus } from "../lib/processes/session-bus.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { limitedRun } from "./limited-run.ts";
 import { copyShare } from "./share.ts";
@@ -58,7 +59,7 @@ async function coresOfCopies(context: TestContext, quotaPercent?: number): Promi
   const said = Array.from({ length: COPIES }, (_, copy) => join(directory, `cgroup-${copy}`));
   const runs = said.map((file, copy) => limitedRun({
     command: ["sh", "-c", script, file], cwd: directory, environment: process.env, scope: `hosttest501-${process.pid}-${Date.now()}-${copy}.scope`, control: { systemctl: liveDependencies().systemctl },
-    signal: stop.signal, memoryBytes: 512 * 1024 * 1024, timeLimitMs: 30_000, ...(quotaPercent === undefined ? {} : { quotaPercent }),
+    signal: stop.signal, memoryBytes: 512 * 1024 * 1024, timeLimitMs: 30_000, ...(quotaPercent !== undefined && { quotaPercent }),
   }));
   await sleep(1500);
   const used = await coresOver(said.map(directoryOf), 4000);

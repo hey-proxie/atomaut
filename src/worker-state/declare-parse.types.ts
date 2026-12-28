@@ -1,7 +1,7 @@
 /**
  * The types of the command's parsing: the split of its arguments, the declaration base it builds, and the parse outcomes.
  */
-import type { DeclaredState, Declaration, DoneWhenReading, Refusal } from "./index.types.ts";
+import type { Declaration, DeclaredState, DoneWhenReading, Refusal } from "./index.types.ts";
 
 /** The arguments split into their words, their flags and the flags that were not known. */
 export type SplitArguments = { words: string[]; flags: Record<string, string>; unknown: string[]; };

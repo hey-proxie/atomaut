@@ -1,8 +1,8 @@
-import type { AsyncRowsRun } from "../../contracts/code-host-rows-facts.types.ts";
 import { substituteCodeHost } from "../../active.ts";
+import type { AsyncRowsRun } from "../../contracts/code-host-rows-facts.types.ts";
 import { createFakeCodeHost } from "../code-host.ts";
-import type { MessagingSeed } from "./messaging-world.types.ts";
 import { watchedRows } from "../watched-rows.test.support.ts";
+import type { MessagingSeed } from "./messaging-world.types.ts";
 
 export { forgetActivation } from "../../active.ts";
 export { fakeRow, type FakeRowsWorld } from "../code-host-rows.ts";

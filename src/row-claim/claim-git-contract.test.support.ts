@@ -7,12 +7,13 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { FIXTURE } from "./claim-git-memory-state.test.support.ts";
-import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { Answer, Git, GitFailure, Side, Step } from "./claim-git-contract.test.support.types.ts";
+import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
+import { FIXTURE } from "./claim-git-memory-state.test.support.ts";
 
 
 const CHANGES = new Set(["merge", "worktree", "checkout", "switch", "commit", "reset", "clean", "branch"]);

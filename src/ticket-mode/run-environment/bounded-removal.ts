@@ -2,6 +2,7 @@
 import type { Dir, Dirent } from "node:fs";
 import { opendir, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
+
 import type { EntryRemoval, Guard, RemovalScope } from "./bounded-removal.types.ts";
 
 /** Entries left to remove in this pass: spent one per `unlink` or `rmdir`. */

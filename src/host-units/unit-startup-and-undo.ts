@@ -1,14 +1,15 @@
 /**
  * What happens to the units once they are written: the manager is reloaded, the new units are started or restarted, a window that ended on purpose is left alone, and a failed pass puts the previous text back.
  */
-import type { UnitWrites } from "./unit-install-types.types.ts";
 import { join } from "node:path";
-import { startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+
 import { startAfresh } from "./forget-failures.ts";
+import { startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { handOverSocket } from "./socket-handover.ts";
 import type { HandoverDependencies } from "./socket-handover.types.ts";
-import type { ReloadSeams, SocketFailure, SocketWrites, StartupSeams, SystemctlCall, UndoSeams, UnitStartSeams } from "./unit-startup-and-undo.types.ts";
+import type { UnitWrites } from "./unit-install-types.types.ts";
 import type { LineSink } from "./unit-node.types.ts";
+import type { ReloadSeams, SocketFailure, SocketWrites, StartupSeams, SystemctlCall, UndoSeams, UnitStartSeams } from "./unit-startup-and-undo.types.ts";
 
 /**
  * The end of an UNATTENDED pass (A11-354): the manager reads what was written, a unit that was not installed before is started, and a timer that was replaced while it ran is restarted

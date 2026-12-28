@@ -1,13 +1,14 @@
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { nearestRank } from "../aggregate.ts";
 import { defaultStore } from "../otel-receiver-program.ts";
-import { readStoreLight } from "../store.ts";
 import type { TraceEvent } from "../store.ts";
-import { CHECK_KINDS, checkKindOf } from "./check-kind.ts";
+import { readStoreLight } from "../store.ts";
 import type { CheckKind } from "./check-kind.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { Figures, CheckTime, Window } from "./check-time.types.ts";
+import { CHECK_KINDS, checkKindOf } from "./check-kind.ts";
+import type { CheckTime, Figures, Window } from "./check-time.types.ts";
 
 export const DEFINITIONS = [
   "RUN: one session (`event.session`). Its turns are those in the window; a subagent's (sidechain) turns are left out.",

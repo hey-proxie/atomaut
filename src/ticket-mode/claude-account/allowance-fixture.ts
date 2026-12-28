@@ -1,9 +1,10 @@
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool/pool-fixture.ts";
+
 import { herdrName } from "../pool/pool.ts";
-import type { ClockNow, Role, SaidLine } from "./allowance-fixture.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
+import type { ClockNow, Role, SaidLine } from "./allowance-fixture.types.ts";
 
 export const MIN = 60_000;
 /** 13:00 UTC: the board's clock when the worker is refused. */

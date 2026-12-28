@@ -4,4 +4,4 @@
  */
 import "./offline-fetch-preload.ts";
 
-process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, `--import=${new URL("./offline-fetch-preload.ts", import.meta.url).href}`].filter(Boolean).join(" ");
+process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, `--import=${new URL("offline-fetch-preload.ts", import.meta.url).href}`].filter(Boolean).join(" ");

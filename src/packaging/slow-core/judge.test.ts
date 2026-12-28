@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
+
 import { checkFiles } from "../../../scripts/slow-core/check.ts";
 import { ENDS_ON_TIME } from "../../../scripts/slow-core/ends-on-time.ts";
 import { judgeFile } from "../../../scripts/slow-core/judge.ts";

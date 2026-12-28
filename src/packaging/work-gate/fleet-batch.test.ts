@@ -1,9 +1,10 @@
 /** The fleet batch: every open fleet-gated row offered as one order, and the waits and screens that take a row out of it. */
-import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach,beforeEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
-import { FLEET_GATED_SELECTOR } from "../../work-gate/causes/rows-fleet-batch.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
+import { FLEET_GATED_SELECTOR } from "../../work-gate/causes/rows-fleet-batch.ts";
 
 afterEach(() => forgetActivation());
 

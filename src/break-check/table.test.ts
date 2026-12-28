@@ -1,6 +1,7 @@
 /** HEY-439: the Markdown break-check prints */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { Outcome, Tried } from "./index.types.ts";
 import { progressWords, reportOf, resultWords, stoppedWords } from "./table.ts";
 

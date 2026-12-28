@@ -3,8 +3,9 @@
  * `newestConclusion`, `newestPerName`, `newestRun` and `normaliseConclusion` stay in the module because `queue-stalled.ts` still reads them.
  * GitHub reports an in-flight run with the zero date and an empty conclusion, not nulls.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { newestConclusion, newestPerName, newestRun, normaliseConclusion, SUCCESS } from "../../ci/newest-check-run.ts";
 import type { CheckRunTiming } from "./newest-check-run.types.ts";
 
@@ -65,18 +66,18 @@ test("newestConclusion: startedAt is the fallback key when completedAt is absent
 
 const gate = (conclusion: string, startedAt: string, { completedAt, run }: CheckRunTiming) => ({
   name: "gate", conclusion, startedAt, completedAt,
-  ...(run ? { detailsUrl: `https://github.com/a11ign/a11ign/actions/runs/${run}/job/1` } : {}),
+  ...(run && { detailsUrl: `https://github.com/a11ign/a11ign/actions/runs/${run}/job/1` }),
 });
 /**
  * When both entries name a workflow run, the newer run decides, not the later completion: a cancelled gate in the newer run completed first and still held its PR.
  */
 const CANCELLED_NEWEST = [
-  gate("CANCELLED", "2026-09-14T14:49:33Z", { completedAt: "2026-09-14T14:49:32Z", run: 34858134371 }),
-  gate("SUCCESS", "2026-09-14T14:51:37Z", { completedAt: "2026-09-14T14:51:42Z", run: 34858130620 }),
+  gate("CANCELLED", "2026-09-14T14:49:33Z", { completedAt: "2026-09-14T14:49:32Z", run: 34_858_134_371 }),
+  gate("SUCCESS", "2026-09-14T14:51:37Z", { completedAt: "2026-09-14T14:51:42Z", run: 34_858_130_620 }),
 ];
 const SUCCESS_NEWEST = [
-  gate("CANCELLED", "2026-09-14T14:22:34Z", { completedAt: "2026-09-14T14:22:33Z", run: 34855015256 }),
-  gate("SUCCESS", "2026-09-14T14:26:18Z", { completedAt: "2026-09-14T14:26:21Z", run: 34855153052 }),
+  gate("CANCELLED", "2026-09-14T14:22:34Z", { completedAt: "2026-09-14T14:22:33Z", run: 34_855_015_256 }),
+  gate("SUCCESS", "2026-09-14T14:26:18Z", { completedAt: "2026-09-14T14:26:21Z", run: 34_855_153_052 }),
 ];
 
 test("newestConclusion: #1617's cancelled gate is newest -- its workflow run is newer -- in either order", () => {
