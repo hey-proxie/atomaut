@@ -130,3 +130,29 @@ test("a lease that is let go makes no connection afterwards, so a run that has e
   await lease.resume(process.pid);
   assert.deepEqual(board.calls, []);
 });
+
+/** A board that hands out a connection of its own each time, whose `park` fails on the first, and how to see each one close. */
+function reconnectingBoard() {
+  const ends: (typeof doNothing)[] = [];
+  const connect = async (): Promise<JobserverClient> => {
+    const isFirst = ends.length === 0;
+    const closed = new Promise<void>((end) => { ends.push(end); });
+    const park = async (): Promise<Released> => {
+      if (isFirst) throw new Error("gone");
+      return PARKED;
+    };
+    return { park, close: doNothing, closed } as unknown as JobserverClient;
+  };
+  return { connect, end: async (index: number) => { ends[index]!(); await new Promise(setImmediate); } };
+}
+
+test("a connection that closes late leaves the lease parked over the one after it, whose own end unparks it", async () => {
+  const board = reconnectingBoard();
+  const lease = leaseOn(board);
+  await lease.park();
+  await lease.park();
+  await board.end(0);
+  assert.equal(lease.isParked(), true);
+  await board.end(1);
+  assert.equal(lease.isParked(), false);
+});

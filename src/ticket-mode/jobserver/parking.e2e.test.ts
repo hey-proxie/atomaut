@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { lockedSlots, lockFileOf } from "../../suite-slots/suite-slot-record.ts";
+import { lockedSlots, lockFileOf, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { locksAreListed } from "../../packaging/slot-ceiling/slot-lock.test.support.ts";
 import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
@@ -113,6 +113,7 @@ for (const [way, start] of Object.entries(WAYS)) {
     await until("the run to have its slot", run.hasSlot);
     assert.equal(host.mine().jobs, 8);
     await run.done();
+    assert.ok(existsSync(join(host.slots.directory, WAITS_LOG)), "the wait for the slot is recorded");
   });
 
   test(`${way} that loses the freed slot to a quicker run gives its cores back again`, async () => {
