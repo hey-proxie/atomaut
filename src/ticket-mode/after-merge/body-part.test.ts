@@ -237,3 +237,8 @@ test("HEY-549: a labelled line under Acceptance is in the part pr:open writes", 
   assert.ok(result.body.includes(`${HEADING}\n\n- "After merge: ${PLAIN}"\n  - **Who:** run by an agent\n  - **How:** time the load`), result.body);
   assert.match(AFTER_MERGE_BRIEF_RULE, /^For every After-merge line of the ticket, wherever it stands,/);
 });
+
+test("HEY-549: the worker's push step says an After-merge line is not partial wherever it stands", () => {
+  const brief = briefText({ ticket: fakeTicket(KEY), folder: "/f", ticketDir: "/d", attachments: [], clones: {}, worktreeCommand: "w", prOpenCommand: "pr:open", drafts: false, keywords: DEFAULT_KEYWORDS });
+  assert.ok(brief.includes("An After-merge line of the ticket, wherever it stands, is not partial"));
+});
