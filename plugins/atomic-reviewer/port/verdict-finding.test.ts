@@ -18,10 +18,10 @@ test("a verdict file is found by what it says, in the checkout or one folder dow
   writeFileSync(join(tree, "verdict-7.md"), `${verdictLine(H1, "convinced")}\n`);
   utimesSync(join(tree, "verdict-7.md"), new Date(1_000), new Date(1_000));
   writeFileSync(join(tree, "sub", "verdict.md"), `${verdictLine(H1, "not convinced")}\n`);
-  assert.equal(verdictFileIn(tree, 7, H1), join(tree, "sub", "verdict.md"), "the newer of the two files for the head, one folder down");
-  assert.equal(verdictFileIn(tree, 7, H2), join(tree, "old-head.md"), "a file for the head it names");
-  assert.equal(verdictFileIn(tree, 8, H1), null, "none for another pull request");
-  assert.equal(verdictFileIn(join(tree, "missing"), 7, H1), null, "none in a checkout that is not there");
+  assert.equal(await verdictFileIn(tree, 7, H1), join(tree, "sub", "verdict.md"), "the newer of the two files for the head, one folder down");
+  assert.equal(await verdictFileIn(tree, 7, H2), join(tree, "old-head.md"), "a file for the head it names");
+  assert.equal(await verdictFileIn(tree, 8, H1), null, "none for another pull request");
+  assert.equal(await verdictFileIn(join(tree, "missing"), 7, H1), null, "none in a checkout that is not there");
 });
 
 test("HEY-275: why a reviewer could give no verdict is read from its seat's checkout, for the head it names, and a pull request with no seat has none", async () => {
@@ -41,5 +41,5 @@ test("A11-290: the copy the door keeps of a refused verdict is found where the r
   const tree = temporaryDirectory("reviewer-refused-");
   const text = `${verdictLine(H1, "not convinced")}\n\nThe limit is still exceeded.\n`;
   writeFileSync(join(tree, "refused-verdict.md"), text);
-  assert.equal(verdictFileIn(tree, 7, H1), join(tree, "refused-verdict.md"), "the reviewer deleted verdict.md; the door's copy is what is left");
+  assert.equal(await verdictFileIn(tree, 7, H1), join(tree, "refused-verdict.md"), "the reviewer deleted verdict.md; the door's copy is what is left");
 });

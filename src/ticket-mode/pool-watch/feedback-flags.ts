@@ -1,7 +1,7 @@
 /** The notes a feedback watch flags on a finished run's card: a stale block, a merge note, a reviewer dialog, and a decision the reviewer asks. */
 // @ts-check
 
-import { update } from "../pool/pool-state.ts";
+import { update, log, messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
@@ -23,17 +23,17 @@ import type { UrlRead } from "./index.types.ts";
  * @param context the pool
  * @param keys the ticket keys of the runs to flag
  */
-export function flagRecorded(context: PoolContext, keys: readonly string[], ended: ReadonlyMap<string, EndedPull>): void {
+export async function flagRecorded(context: PoolContext, keys: readonly string[], ended: ReadonlyMap<string, EndedPull>): Promise<void> {
   for (const key of keys) {
-    flagRunNotes(context, key, ended);
+    await flagRunNotes(context, key, ended);
   }
 }
 
-function flagRunNotes(context: PoolContext, key: string, ended: ReadonlyMap<string, EndedPull>): void {
-  flagReadNote(context, { key, ended }, DECISION_NOTE);
-  flagStaleBlock(context, key);
+async function flagRunNotes(context: PoolContext, key: string, ended: ReadonlyMap<string, EndedPull>): Promise<void> {
+  await flagReadNote(context, { key, ended }, DECISION_NOTE);
+  await flagStaleBlock(context, key);
   flagMerge(context, key);
-  flagReadNote(context, { key, ended }, DIALOG_NOTE);
+  await flagReadNote(context, { key, ended }, DIALOG_NOTE);
 }
 
 /**
@@ -61,8 +61,11 @@ function clearOverNotes(context: PoolContext, entry: Entry): void {
  * @param context the pool
  * @param key the ticket key of the run
  */
-function flagStaleBlock(context: PoolContext, key: string): void {
-  flagHandedBack(context, key, (queue, entry, at) => recordStaleBlock(queue, key, { note: isAwaitingAnsweredRereview(context, entry) ? null : staleBlockNote(entry, at), now: at }));
+async function flagStaleBlock(context: PoolContext, key: string): Promise<void> {
+  const known = entryOf(context, key);
+  if (known === undefined) return;
+  const isAwaiting = await isAwaitingAnsweredRereview(context, known);
+  flagHandedBack(context, key, (queue, entry, at) => recordStaleBlock(queue, key, { note: isAwaiting ? null : staleBlockNote(entry, at), now: at }));
 }
 
 /**
@@ -94,7 +97,13 @@ function flagHandedBack(context: PoolContext, key: string, record: HandedBackRec
 
 
 /** A decision the reviewer asks for (HEY-82). It is flagged ahead of the stale block: a block with a decision asked over it reads as the decision, not as nobody answering it. */
-const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: (context, entry, again) => askBeforeNote(context, entry, { again, reads: judgedReads(context, entry) }) };
+const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: async (context, current, again) => {
+  const reads = await judgedReads(context, current());
+  return askBeforeNote(context, current(), { again, reads });
+} };
+
+/** The run `key` as the store of `context` has it now. */
+const entryOf = (context: PoolContext, key: string): Entry | undefined => context.store.get().entries.find((each) => each.ticket.key === key);
 
 /** A reviewer stopped on a dialog it cannot answer (A11-221): the card quotes the dialog's first line. */
 const DIALOG_NOTE: ReadNote = { noteOf: reviewerDialogNote, record: (queue, { key, note, now }) => recordReviewerDialog(queue, key, { note, now }) };
@@ -111,18 +120,38 @@ export function noteEnded(ended: Map<string, EndedPull>, readable: readonly UrlR
 /**
  * Flag the finished run `run` (its `key`, and the pull requests this watch read as merged or closed) with what the pool `context` read of its open pull requests (A11-221, HEY-82): the note becomes its `handedBack`, so the board reads Needs you, and it goes again at the first look that reads nothing to say on any of them,
  * or when the pool has no reviewer, since no look is then to come. A pull request the pool has not read yet (a restart) leaves the note as it is, unless this watch read it merged or closed (`run.ended`, HEY-118): such a pull request owes no verdict and no
- * dialog, and is left out of the note. Written only when it changes. `read` says which note: its `noteOf`, `record` and `readsFor`.
+ * dialog, and is left out of the note. Written only when it changes, on the run as it is once the reads are made. `read` says which note: its `noteOf`, `record` and `readsFor`.
  */
-function flagReadNote(context: PoolContext, run: FlaggedRun, read: ReadNote): void {
-  const { noteOf, record, readsFor } = read;
+async function flagReadNote(context: PoolContext, run: FlaggedRun, read: ReadNote): Promise<void> {
+  const { noteOf, record } = read;
   const { pullReads, store } = context;
-  const entry = store.get().entries.find((each) => each.ticket.key === run.key);
+  const reads = await noteReadsOf(context, run, read);
+  const entry = entryOf(context, run.key);
   if (entry === undefined) return;
   const live = withEnded(entry, run.ended);
-  const note = noteOf(live, readsFor === undefined ? pullReads : readsFor(context, live, () => flagReadNote(context, run, read)));
+  const note = noteOf(live, reads);
   if (note === null && context.reviewer !== undefined && openPulls(live).some(({ url }) => !pullReads.has(url))) return;
   const next = record(store.get(), { key: run.key, note, now: context.now() });
   if (next.entries.find((each) => each.ticket.key === run.key)?.handedBack !== entry.handedBack) update(context, () => next);
+}
+
+/** What the note `read` of the run `run` is written from, as `context` reads it now. */
+async function noteReadsOf(context: PoolContext, run: FlaggedRun, read: ReadNote): Promise<PoolContext["pullReads"]> {
+  const known = entryOf(context, run.key);
+  if (known === undefined || read.readsFor === undefined) return context.pullReads;
+  const current = (): Entry => withEnded(entryOf(context, run.key) ?? known, run.ended);
+  return read.readsFor(context, current, () => void didFlagAgain(context, run, read));
+}
+
+/** {@link flagReadNote} of `run`'s note `read` in `context` once more, for an answerer that has let go. Nobody awaits it, so a failure is logged, answers false and rejects nothing. */
+async function didFlagAgain(context: PoolContext, run: FlaggedRun, read: ReadNote): Promise<boolean> {
+  try {
+    await flagReadNote(context, run, read);
+    return true;
+  } catch (error) {
+    log(`${run.key}: its note could not be flagged again: ${messageOf(error)}`);
+    return false;
+  }
 }
 
 /**

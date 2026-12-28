@@ -16,8 +16,6 @@
     "plugins/atomic-reviewer/codex-trust.ts": 9,
     "plugins/atomic-reviewer/engine/engine-state.ts": 5,
     "plugins/atomic-reviewer/port/port-context.ts": 1,
-    "plugins/atomic-reviewer/port/verdict-files.ts": 6,
-    "plugins/atomic-reviewer/port/verdict-json.ts": 11,
     "plugins/atomic-reviewer/port/verdict-posting.ts": 2,
     "plugins/github-issues/settings.ts": 1,
     "plugins/github-issues/source.ts": 1,

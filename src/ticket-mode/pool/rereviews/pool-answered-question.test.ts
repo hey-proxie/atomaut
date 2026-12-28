@@ -243,8 +243,8 @@ test("HEY-466: a stale block under an answered question raises no note, and does
 });
 
 /** Dates the door's refused copy of `run`'s reviewer by the fixture's clock, which runs far behind the file system's, so it reads as written before the next start. */
-function dateRefusedCopy(run: AskedRun): void {
-  utimesSync(run.reviewer.verdictFileOf(run.ref)!, clock.ms / 1000, clock.ms / 1000);
+async function dateRefusedCopy(run: AskedRun): Promise<void> {
+  utimesSync((await run.reviewer.verdictFileOf(run.ref))!, clock.ms / 1000, clock.ms / 1000);
 }
 
 test("HEY-466: a kept ask whose answered re-review ends with no verdict is still the question", async () => {
@@ -256,7 +256,7 @@ test("HEY-466: a kept ask whose answered re-review ends with no verdict is still
   await run.reviewer.close(run.ref);
   await look(run);
   assert.ok(run.entry().handedBack?.includes("Which limit?"), run.entry().handedBack);
-  dateRefusedCopy(run);
+  await dateRefusedCopy(run);
 
   clock.ms += MINUTE;
   await run.decide(DECIDED);
@@ -321,7 +321,7 @@ test("HEY-466: a kept ask that only a worker's reply summons a re-review over is
   await run.refuseRereview(`**Review of #1 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\nWhich limit?\n`);
   await run.reviewer.close(run.ref);
   await look(run);
-  dateRefusedCopy(run);
+  await dateRefusedCopy(run);
   clock.ms += MINUTE;
   run.reply("And another thing.", clock.ms / MINUTE);
   await run.pool.reviewNewHeads();
@@ -377,12 +377,12 @@ test("HEY-466: one more line under Decisions the reviewer already read is an ans
   assert.equal(run.entry().handedBack, undefined);
 });
 
-test("HEY-466: a head with no look, where no first-seen time could be kept, does not wait on a session's answer", () => {
+test("HEY-466: a head with no look, where no first-seen time could be kept, does not wait on a session's answer", async () => {
   const stateDirectory = temporaryDirectory("answered-no-look-");
   const file = sessionAnswersPath(stateDirectory);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({ answers: [{ key: "NBF-1", ask: "Which reading?", at: 0, result: "The second.", answeredAt: 9 }] }));
   const entry = { ticket: { key: "NBF-1", description: "" }, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: URL }] } };
   const context = { reviewerMemory: { looks: new Map() }, store: { get: () => ({ entries: [entry] }) }, settings: { stateDir: stateDirectory }, now: () => 10 } as unknown as PoolContext;
-  assert.deepEqual(judgeQuestion(context, { url: URL, head: HEAD, question: { text: "Q", at: 5 }, isLive: false }), { state: "owed" });
+  assert.deepEqual(await judgeQuestion(context, { url: URL, head: HEAD, question: { text: "Q", at: 5 }, isLive: false }), { state: "owed" });
 });

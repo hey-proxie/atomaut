@@ -40,7 +40,7 @@ export const fallbackEngineOf = ({ fallbackEngine }: PluginSettings): FallbackEn
 export function create(settings: PluginSettings, dependencies: PluginDependencies): Reviewer {
   const { reviewing } = dependencies;
   const engines = { readLimits: () => reviewing.codex.read(dependencies.env), file: { stateDir: dependencies.stateDir, log: dependencies.log } };
-  const port = portWhereGateLoads(atomicReviewerPort(reviewing, { codexTrust: codexTrustSeam(dependencies), engines }, { ...fallbackOf(settings), ...fallbackEngineOf(settings) }), reviewing.gateRefusal);
+  const port = portWhereGateLoads(atomicReviewerPort(reviewing, { codexTrust: codexTrustSeam(dependencies), engines, ready: { stateDir: dependencies.stateDir, log: dependencies.log } }, { ...fallbackOf(settings), ...fallbackEngineOf(settings) }), reviewing.gateRefusal);
   return { ...port, load: reviewing.loadGate, refusal: reviewing.gateRefusal };
 }
 
