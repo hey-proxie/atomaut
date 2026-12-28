@@ -42,7 +42,7 @@ export function filingTools(dependencies: FilingDependencies): Tool[] {
 function filingsTool(dependencies: FilingDependencies, now: Clock): Tool {
   return readTool({ board: dependencies.board, now }, { name: "filings", title: "Held filings", inputSchema: objectSchema({ state: { type: "string", enum: STATES, description: "held (the default), released, dismissed or all" }, detail: DETAIL_SCHEMA }),
     description: "The tickets the board would file for what its workers found but holds back: because the daily cap of agent-filed tickets is reached, the tracker is near its issue limit, the finding is in an escalation item's area "
-      + "(a person decides), or it is about another board's repository. The same defect found by several workers is one group, listed once with the others named. They are listed in the order they are filed. Each line starts with the id that filing_release, "
+      + "(a person decides), it names no rule and was seen on one page or in one reading only (a person decides), or it is about another board's repository. The same defect found by several workers is one group, listed once with the others named. They are listed in the order they are filed. Each line starts with the id that filing_release, "
       + "filing_dismiss and filing_merge take." }, (_, commandArguments) => filings(dependencies, now(), commandArguments));
 }
 
@@ -53,7 +53,7 @@ function filingsTool(dependencies: FilingDependencies, now: Clock): Tool {
 function releaseTool(dependencies: FilingDependencies): Tool {
   return actionTool({ name: "filing_release", title: "Release a held filing", annotations: CHANGES, inputSchema: objectSchema({ id: ID_SCHEMA, ids: IDS_SCHEMA, confirm: CONFIRM_SCHEMA }, ["confirm"]),
     description: "Give id, or ids for up to 50 at once. File a held filing now, past the daily cap, with the others of its group (the same defect found by other workers) related to it. The board files it at its next tracker refresh, not inside this call, and the tracker's "
-      + "issue limit still holds what is past the room left under it, which the answer says, and a request to the ticket writer waits until the writer has room, listed by `filings` as waiting for it. Releasing a finding in an escalation item's area is the person's yes to it: call this only on their decision. The board refuses a filing about another board's repository. Needs confirm: true." }, (commandArguments) => release(dependencies, commandArguments));
+      + "issue limit still holds what is past the room left under it, which the answer says, and a request to the ticket writer waits until the writer has room, listed by `filings` as waiting for it. Releasing a finding in an escalation item's area, or one seen on one page or in one reading only, is the person's yes to it: call this only on their decision. The board refuses a filing about another board's repository. Needs confirm: true." }, (commandArguments) => release(dependencies, commandArguments));
 }
 
 /**

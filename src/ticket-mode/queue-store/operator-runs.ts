@@ -14,7 +14,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { queueFileOf } from "../../install/instance-queue.ts";
 import { isRunRecord, KEEP_DAYS, ledgerPath, loadLedger } from "../operator/ledger.ts";
 import type { OperatorLedger, RunRecord } from "../operator/index.types.ts";
-import { inTransaction, openBoardDatabase } from "./database.ts";
+import { inTransaction, openBesideThread } from "./database.ts";
 import { DATABASE_FILE } from "./outside-file.ts";
 import type { BoardWork, RunsPlace, RunsWork, StoredRunRow } from "./operator-runs.types.ts";
 
@@ -60,7 +60,7 @@ function withRuns<T>(place: RunsPlace, work: RunsWork<T>): T | null {
 
 /** `work` over the database at `path`, opened for it and closed after. */
 function overBoard<T>(path: string, work: BoardWork<T>): T {
-  using database = openBoardDatabase(path);
+  using database = openBesideThread(path);
   return work(database);
 }
 

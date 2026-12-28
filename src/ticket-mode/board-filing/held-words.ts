@@ -14,6 +14,8 @@ export function whyWords(why: HeldWhy, escalation: string | null): string {
   if (why === "writer") return "waiting for the ticket writer";
   if (why === "retry") return "held: the last try did not file it, and the board tries again";
   if (why === "moved") return "for another board: its repository is not one of this board's";
+  if (why === "one-page") return "a person decides: seen on one page only";
+  if (why === "one-reading") return "a person decides: seen in one reading only";
   return `a person decides: ${escalation === null ? "an escalation item" : `${escalation} area`}`;
 }
 

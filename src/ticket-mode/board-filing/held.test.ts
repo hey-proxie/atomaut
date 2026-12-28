@@ -71,3 +71,9 @@ test("HEY-265: a detector's items and requests to the ticket writer each stand a
   const requests = ["a", "b"].map((id) => entry(`writer-request:HEY-1:${id}`, "write a ticket for the stale pool lock"));
   assert.equal(groupHeld([...stalled, ...requests]).length, 4);
 });
+
+test("HEY-523: findings seen once group with their own kind alone", () => {
+  const title = "installed-layout.test.ts fails on a host whose pnpm is 12 and not the pinned 10.34.5";
+  const groups = groupHeld([entry("1", title, { why: "one-page" }), entry("2", title, { why: "one-page" }), entry("3", title, { why: "one-reading" }), entry("4", title)]);
+  assert.deepEqual(groups.map(({ members }) => members.length), [2, 1, 1]);
+});

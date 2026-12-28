@@ -4,6 +4,8 @@
  *
  * A HOST NOBODY HAS LOOKED AT HOLDS NOTHING BACK: a pool given no `hostView`, as in every test that names none, starts as before.
  */
+import { fleetHeld, newFleetRead } from "../filled-tickets/fleet-held.ts";
+import { givesWayTo, hasPendingFleetJob } from "../filled-tickets/give-way.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import { log, messageOf, updateEach } from "../pool/pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -11,7 +13,6 @@ import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import { waitKey } from "../wait-on/wait-types.ts";
 import { admit } from "./admission.ts";
 import { roleOf, ticketRunKeys } from "./run-keys.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -22,7 +23,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 
 
 
-export const newFitState = (): FitState => ({ claims: [], waits: new Map(), reviewerKeys: new Map(), said: new Set(), owed: new Map(), starting: new Set() });
+export const newFitState = (): FitState => ({ claims: [], waits: new Map(), reviewerKeys: new Map(), said: new Set(), owed: new Map(), starting: new Set(), fleet: newFleetRead() });
 
 /** {@link waitFor} on `context`, for `candidate`, which is no queue entry and is called `label`: its wait is kept for the board until it is admitted. */
 export function waitKept(context: PoolContext, label: string, candidate: Candidate): Wait | null {
@@ -85,15 +86,26 @@ export function reviewersUnderWay({ pullReads, reviewerRereviewed }: PoolContext
   return [...pullReads].filter(([url, read]) => read.reviewing && (read.verdict === null || read.rereview === true || isDismissedUnderRereview(url, read))).length;
 }
 
-/** The admission of one pass over the queue of `context`: `fits` says whether the run of an entry starts, and keeps in `waiting` why the others do not, by their key. */
+/** The admission of one pass over the queue of `context`: `fits` says whether the run of an entry starts, and keeps in `waiting` why the others do not, by their key. A filled run that gives way (HEY-523) claims nothing. */
 export function fitGate(context: PoolContext): Readonly<FitGate> {
   const waiting = new Map<string, Wait>();
+  const admitted = new Set<string>();
   const doesFit = (entry: Entry): boolean => {
-    const wait = waitFor(context, runOf(entry), candidateOf(context, entry));
+    const wait = givingWay(context, entry, admitted) ?? waitFor(context, runOf(entry), candidateOf(context, entry));
+    if (wait === null) admitted.add(runOf(entry));
     if (wait !== null) waiting.set(entry.ticket.key, wait);
     return wait === null;
   };
   return { fits: doesFit, waiting };
+}
+
+/** The wait of `entry` when it gives way to other work of `context`, beside the runs `admitted` in this pass; null otherwise, and on a host nobody has looked at. */
+function givingWay(context: PoolContext, entry: Entry, admitted: ReadonlySet<string>): Wait | null {
+  const host = context.deps.hostView?.();
+  if (host === undefined) return null;
+  const world = { queue: context.store.get(), ledger: host.ledger, waiting: context.deps.budgetWaits?.() ?? [], fleet: () => fleetHeld(context), admitted };
+  const wait = givesWayTo(entry, world);
+  return wait === null ? null : { wait, brief: wait, givesWay: true };
 }
 
 /** What the run of `entry` is, to admission, under the `settings` of the board. */
@@ -133,9 +145,9 @@ function withoutFitWait(entry: Entry): Entry {
   return rest;
 }
 
-/** Every start that waits to fit on the board of `context`, by what it is called. */
+/** Every start that waits to fit on the board of `context`, by what it is called. A run that gives way says nothing about the host, so it is left out. */
 export function heldForFit(context: PoolContext): Readonly<RunWait & Wait>[] {
-  const entries = context.store.get().entries.filter(({ fitWait }) => fitWait !== undefined).map(({ ticket, fitWait }) => ({ run: ticket.key, ...fitWait! }));
+  const entries = context.store.get().entries.filter(({ fitWait }) => fitWait !== undefined && fitWait.givesWay !== true).map(({ ticket, fitWait }) => ({ run: ticket.key, ...fitWait! }));
   return [...entries, ...[...context.fit.waits].map(([run, wait]) => ({ run, ...wait }))];
 }
 
@@ -145,9 +157,7 @@ export const phaseOfRun = (context: PoolContext, unit: string): string | null =>
 /** Whether the run scoped under `unit` on the board of `context` is live and its current `working` outcome declares a fleet job wait that has not ended (HEY-246): it drives the fleet from the board's side, whatever its processes show. */
 export function isWaitingOnFleetJob(context: PoolContext, unit: string): boolean {
   const entry = entryOfUnit(context, unit);
-  if (entry === undefined || !isLive(entry)) return false;
-  const ended = new Set((entry.working?.ended ?? []).map(waitKey));
-  return (entry.working?.waits ?? []).some((wait) => wait.kind === "fleetJob" && !ended.has(waitKey(wait)));
+  return entry !== undefined && hasPendingFleetJob(entry);
 }
 
 /** Type `text` into the run scoped under `unit` on the board of `context`, if it is running: a parked run waits on a person, and typing into it would set its agent working. */

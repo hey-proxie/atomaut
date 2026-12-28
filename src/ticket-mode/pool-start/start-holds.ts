@@ -36,9 +36,10 @@ const WHY_LISTED = 8;
 
 /** Why a pass starts no run when each one it would have started is `unfit` for the host (HEY-143), or null when none is. The figures are left out, so a wait that lasts is said once. PURE. */
 export function fitHold(unfit: ReadonlyMap<string, Wait>): string | null {
-  if (unfit.size === 0) return null;
-  const named = [...unfit].slice(0, WHY_LISTED).map(([key, { brief }]) => `${key} (${brief})`);
-  return `${unfit.size} queued that the host cannot take now: ${named.join("; ")}${unfit.size > WHY_LISTED ? `; and ${unfit.size - WHY_LISTED} more` : ""}`;
+  const refused = [...unfit].filter(([, { givesWay }]) => givesWay !== true);
+  if (refused.length === 0) return null;
+  const named = refused.slice(0, WHY_LISTED).map(([key, { brief }]) => `${key} (${brief})`);
+  return `${refused.length} queued that the host cannot take now: ${named.join("; ")}${refused.length > WHY_LISTED ? `; and ${refused.length - WHY_LISTED} more` : ""}`;
 }
 
 /**

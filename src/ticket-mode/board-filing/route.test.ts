@@ -305,3 +305,21 @@ test("HEY-293: a release with an unreadable upkeep record is refused whole, and 
   assert.throws(() => board.call("POST", "/api/filings/release", { id: TWO[0].id }), /is not a record/);
   assert.deepEqual(board.marks(), NO_MARKS);
 });
+
+/** A released follow-up, an unreleased silent failure like it that is held for `why`, and a defect of its own to release. */
+const oneAlike = (why: HeldEntry["why"]): readonly HeldEntry[] => [
+  { id: "found:HEY-3:" + "c".repeat(64), title: "the page sweep skips the first element", runKey: "HEY-3", why: "cap", escalation: null, since: NOW - 3000, severity: "follow-up" },
+  { id: "found:HEY-5:" + "e".repeat(64), title: "a timer never fires", runKey: "HEY-5", why: "cap", escalation: null, since: NOW - 2000, severity: "defect" },
+  { id: "found:HEY-4:" + "d".repeat(64), title: "page sweep skips the first element of a page", runKey: "HEY-4", why, escalation: null, since: NOW - 1000, severity: "silent-failure" },
+];
+
+testEach("HEY-523: a finding seen once, not released, lifts no released one like it, where one the cap holds does", [
+  { name: "seen once: it takes no part, so the defect takes the room", why: "one-page" as const, sentence: TODAY("a timer never fires") },
+  { name: "held by the cap: the two are one older filing, which takes the room", why: "cap" as const, sentence: HELD("a timer never fires", "239 of 250, the last 10 kept for people") },
+], ({ why, sentence }) => {
+  const held = oneAlike(why);
+  const board = heldBoard(held);
+  saveMarks(board.stateDir, { ...NO_MARKS, released: { [held[0]!.id]: NOW - 100 } });
+  saveUpkeep(board.stateDir, { countedAt: NOW, active: 239, limit: 250, archivedAt: null });
+  assert.equal((board.call("POST", "/api/filings/release", { id: held[1]!.id })[1] as FilingActionView).sentence, sentence);
+});

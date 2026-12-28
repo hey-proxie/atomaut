@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { testEach } from "../../lib/test-each.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import { attentionItems } from "../needs-attention.ts";
 import { BACKLOG_AGE_MS, BACKLOG_GROUPS, findingsBacklogItems } from "./findings-backlog.ts";
@@ -35,4 +36,8 @@ test("HEY-265: it is gone once the backlog has drained, when the filings cannot 
   assert.deepEqual(findingsBacklogItems(viewOf(0), NOW), []);
   assert.deepEqual(findingsBacklogItems(null, NOW), []);
   assert.deepEqual(findingsBacklogItems(viewOf(20, { why: "escalation", escalation: "access", since: NOW - 90 * HOUR }), NOW), []);
+});
+
+testEach("HEY-523: a finding seen once never drains, so it is no part of the backlog", [{ name: "one page", why: "one-page" as const }, { name: "one reading", why: "one-reading" as const }], ({ why }) => {
+  assert.deepEqual(findingsBacklogItems(viewOf(20, { why, since: NOW - 90 * HOUR }), NOW), []);
 });

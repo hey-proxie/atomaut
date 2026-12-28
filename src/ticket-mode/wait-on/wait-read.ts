@@ -51,7 +51,7 @@ export function fleetLeasesVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = RE
     execFile(program, [...prefix, "lease", "list", "--json"], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env: environment }, (error, stdout, stderr) => {
       if (error === null) return resolve(stdout);
       const isCut = (error as NodeJS.ErrnoException & KilledError).killed === true;
-      reject(new Error(isCut ? `fleet lease list did not answer in ${timeoutMs / MS_PER_SECOND} s` : `fleet lease list failed: ${firstLine(stderr) || firstLine(error.message)}`));
+      reject(new Error(isCut ? `fleet lease list did not answer in ${timeoutMs / MS_PER_SECOND} s` : `fleet lease list failed: ${firstLine(stderr) || firstLine(error.message)}`, { cause: error }));
     });
   });
 }
@@ -378,7 +378,7 @@ function isHoldingWait(wait: FleetLeaseWait | FleetFreeWait, lease: HeldLease): 
  * @param text what the client printed, possibly after a banner
  * @returns the leases, or null
  */
-function leasesOf(text: string): readonly HeldLease[] | null {
+export function leasesOf(text: string): readonly HeldLease[] | null {
   const answer = parsedStatus(text);
   if (!isObject(answer) || !Array.isArray(answer.leases)) return null;
   const entries: unknown[] = answer.leases;

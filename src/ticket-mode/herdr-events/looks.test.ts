@@ -71,7 +71,7 @@ test("HEY-281: a run that goes idle with an outcome is settled within 2 s", asyn
   const made = await working();
   made.status.set(NAME, "idle");
   made.outcome(PARKED);
-  made.socket.emit(statusLine(PANE, "idle"));
+  await made.looked(statusLine(PANE, "idle"));
   await within(2_000, "the settle", () => made.run().phase === "finished");
   assert.equal(made.run().outcome?.kind, "needs-human");
 });

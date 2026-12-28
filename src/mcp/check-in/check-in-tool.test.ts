@@ -371,3 +371,9 @@ test("HEY-490: the board thread's holds are said although the host could not be 
   const text = await textOf({ ...ROUTES, "GET /api/health": healthHolding({ lastHour: 0, longestMs: 0, longestIn: null }), "GET /api/host": undefined as never });
   assert.match(text, /Host: unknown .*\nBoard thread: no hold over 1 s/);
 });
+
+test("HEY-523: the line under Cannot start says that the ticket gives way, and to what", async () => {
+  const line = "gives way to HEY-12, which is queued";
+  const text = await textOf({ ...ROUTES, "GET /api/queue": queueOf([queuedFor("HEY-30", MINUTE, { fitWait: { wait: line, brief: line, givesWay: true } })] as never) });
+  assert.match(text, /Cannot start \(1\):\n- HEY-30: gives way to HEY-12, which is queued/);
+});

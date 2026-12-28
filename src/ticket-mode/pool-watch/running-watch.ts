@@ -54,8 +54,10 @@ async function watchResumedRuns(context: PoolContext, status: ReadonlyMap<string
 }
 
 async function watchAfterRuns(context: PoolContext, status: ReadonlyMap<string, string>): Promise<void> {
-  watchParked(context, { status, quick: false });
-  rereadUnreadable(context);
+  const parked = watchParked(context, { status, quick: false });
+  if (parked !== null) await parked;
+  const unreadable = rereadUnreadable(context);
+  if (unreadable !== null) await unreadable;
   const resettling = resettleRefusedPlans(context);
   if (resettling !== null) await resettling;
   await watchBoardRuns(context, { status, quick: false });
