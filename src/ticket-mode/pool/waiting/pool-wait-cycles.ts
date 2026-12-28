@@ -103,8 +103,8 @@ export async function tellWaitCycles(context: PoolContext, before: readonly Wait
  * @param ledger what the board remembers of the cycles it told
  */
 async function repostRefused(context: PoolContext, ledger: Ledger): Promise<void> {
-  // eslint-disable-next-line unicorn/no-useless-spread -- the copy is needed: posting a notice can change the pending map while it is walked
-  for (const { notice, retryAt } of [...ledger.pending.values()]) if (context.now() >= retryAt) await post(context, ledger, notice);
+  const pendingNow = ledger.pending.values().toArray();
+  for (const { notice, retryAt } of pendingNow) if (context.now() >= retryAt) await post(context, ledger, notice);
 }
 
 /**

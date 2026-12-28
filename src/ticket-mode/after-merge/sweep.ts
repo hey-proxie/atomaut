@@ -313,17 +313,23 @@ async function ciFailures(watch: CiWatch): Promise<readonly Sighting[] | null> {
 }
 
 async function failedSightings(watch: CiWatch, runs: readonly BranchCiRun[]): Promise<Sighting[] | null> {
-  const { context, repository, workflow, branch } = watch;
-  const { codeHost } = context;
   const sightings: Sighting[] = [];
   const completed = runs.filter((each) => each.status === "completed").slice(0, CI_RUNS_READ);
-  for (const run of completed) {
-    const read = await rememberCiRun({ codeHost, repository, run, branch, known: memoryOf(context).runs });
-    if (read === null) return null;
-    // eslint-disable-next-line no-else-return -- unicorn/no-negated-condition forbids the `!== null` form of this same test, so the early return stays first
-    else sightings.push(...namedFailures(read, workflow));
+  for await (const failures of failuresOfEach(watch, completed)) {
+    if (failures === null) return null;
+    sightings.push(...failures);
   }
   return sightings;
+}
+
+/** The named failures of each of `runs` on the branch `watch` follows, or null for one that cannot be read. A run is read only when it is asked for, so none is read after the caller stops. */
+async function* failuresOfEach(watch: CiWatch, runs: readonly BranchCiRun[]): AsyncGenerator<Sighting[] | null> {
+  const { context, repository, workflow, branch } = watch;
+  const { codeHost } = context;
+  for (const run of runs) {
+    const read = await rememberCiRun({ codeHost, repository, run, branch, known: memoryOf(context).runs });
+    yield read === null ? null : namedFailures(read, workflow);
+  }
 }
 
 function namedFailures(read: ReadRun, workflow: string): Sighting[] {

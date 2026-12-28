@@ -34,6 +34,7 @@ import type { ParsedHost } from "./index.types.ts";
 import { readHost, wantedSeat } from "./seat-host.ts";
 import type { AgentListAnswer, AgentListRow, HerdrCall, LiaisonMcpConfig, LiaisonTier, OpenedPane, ShippedRoster, ShippedSeat, TicketsWithAssistant, TicketsWithTier } from "./seat.types.ts";
 import { isPaneShellNotReady } from "../pool-start/pool-start.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 export { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 
 /** The seat's name: its workspace's label and its agent's name, and the recipient `messaging/converse.ts` addresses (`RECIPIENT`; a test pins the two together). */
@@ -118,14 +119,9 @@ class SeatKeeper {
 
   /** The sweep, its failure said in the log, and the sweep marked as out no longer. */
   async #watch(): Promise<void> {
-    try {
-      await this.#sweep();
-    // eslint-disable-next-line clean-code/ai-no-ceremonial-catch -- the pool's pass never waits for a sweep, so a failure is said in the log here and the next sweep tries again
-    } catch (error) {
-      log(`liaison: the sweep failed: ${messageOf(error).split("\n", 1)[0]}`);
-    } finally {
-      this.#running = null;
-    }
+    const swept = await attemptAsync(() => this.#sweep());
+    this.#running = null;
+    if (!swept.ok) log(`liaison: the sweep failed: ${messageOf(swept.error).split("\n", 1)[0]}`);
   }
 
   /** Whether a minute has passed since the last sweep, which this one then is. */

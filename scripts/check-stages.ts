@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { format } from "node:util";
 import type { ChildStage, InlineStage, LineWriter, OutputOf, RestoreConsole, RunRecord, Stage, StageResult, StagedRun, StatusHandler, Work } from "./check-stages.types.ts";
+import { numberIn } from "../src/lib/values/number-in.ts";
 export type { Stage } from "./check-stages.types.ts";
 
 /**
@@ -136,8 +137,7 @@ function settleChild(child: ChildProcess, done: StatusHandler): void {
  * @returns the milliseconds, or null when it wrote none
  */
 function timeOf(file: string): number | null {
-  // eslint-disable-next-line unicorn/prefer-number-coercion -- an empty file must read as no time at all, and Number("") is 0 where parseFloat gives NaN and so null
-  const ms = Number.parseFloat(readFileSync(file, "utf8"));
+  const ms = numberIn(readFileSync(file, "utf8"));
   return Number.isFinite(ms) ? ms : null;
 }
 

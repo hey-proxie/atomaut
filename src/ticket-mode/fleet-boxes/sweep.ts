@@ -80,14 +80,19 @@ const memoryOf = (context: PoolContext, at: number): BoardMemory => {
   return held;
 };
 
-/** Write the fleet-boxes signals of `context`'s board when a read is due and none is under way, from the client and the log `reads` gives (the pool's by default). */
-// eslint-disable-next-line unicorn/no-object-as-default-parameter -- the default client is the board's own, read from `context`, so it cannot be a fixed object
-export async function syncFleetBoxes(context: PoolContext, reads: FleetBoxReads = { fleetStatus: context.deps.fleetStatus, say: log }): Promise<void> {
+/**
+ * Write the fleet-boxes signals of `context`'s board when a read is due and none is under way.
+ * @param context the board's pool
+ * @param reads what the read uses
+ * @param reads.fleetStatus the fleet client's answer: the pool's own client by default
+ * @param reads.say where a failure is said: the board's log by default
+ */
+export async function syncFleetBoxes(context: PoolContext, { fleetStatus = context.deps.fleetStatus, say = log }: Partial<FleetBoxReads> = {}): Promise<void> {
   const at = context.now();
   const memory = memoryOf(context, at);
   if (!memory.isReadDue(at)) return;
   memory.begin();
-  await readOnce({ context, reads, memory, at });
+  await readOnce({ context, reads: { fleetStatus, say }, memory, at });
 }
 
 /** One read of `read`, which ends the read under way on its board however the read ends. */

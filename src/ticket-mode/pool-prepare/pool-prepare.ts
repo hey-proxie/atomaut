@@ -197,9 +197,20 @@ async function workerRound(context: PoolContext, entry: Entry, run: GatheredRun)
   writeFileSync(join(directory, BRIEF_FILE), briefText({ ticket, folder, ticketDir: directory, attachments, parent: parent ?? undefined, blockers: entry.blockers,
     stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry) ?? undefined, unpushable: unpushableClones(snapshot),
     notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview ?? undefined, keywords: source.keywords ?? DEFAULT_KEYWORDS,
-    // eslint-disable-next-line unicorn/max-nested-calls -- this read comes after the awaits in the brief, so it sees the store as they leave it
-    read, comments: await readTicketComments(source, ticket.key), findings, closed: isClosed, numberedSteps: hasStartedSteps(store.get().entries, entry), opened: await openedPullsOf(context, entry), held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
+    read, ...(await lateReadsOf(context, entry, ticket.key)), findings, closed: isClosed, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
     lessons: lessonsFor(context, lessonRepos) }));
+}
+
+/**
+ * What the brief reads last: the steps are read from the store as it stands once the comments are in.
+ * @param context The pool context.
+ * @param entry The run's queue entry.
+ * @param key The ticket's key.
+ */
+async function lateReadsOf(context: PoolContext, entry: Entry, key: string) {
+  const comments = await readTicketComments(context.source, key);
+  const hasNumberedSteps = hasStartedSteps(context.store.get().entries, entry);
+  return { comments, numberedSteps: hasNumberedSteps, opened: await openedPullsOf(context, entry) };
 }
 
 /**

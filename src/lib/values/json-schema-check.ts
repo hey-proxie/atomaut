@@ -54,8 +54,7 @@ function isOfType(type: string, value: unknown): boolean {
   switch (type) {
     case "string": return typeof value === "string";
     case "number": return typeof value === "number" && Number.isFinite(value);
-    // eslint-disable-next-line unicorn/prefer-number-is-safe-integer -- a JSON integer beyond 2^53 is still an integer, and isSafeInteger would refuse it
-    case "integer": return typeof value === "number" && Number.isInteger(value);
+    case "integer": return Number.isSafeInteger(value);
     case "boolean": return typeof value === "boolean";
     case "null": return value === null;
     case "array": return Array.isArray(value);

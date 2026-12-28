@@ -3,6 +3,7 @@ import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getCallSites } from "node:util";
 import type { AnyCall, BlockingLedger, BlockingSite, Install, LedgerDependencies, LedgerParts, Restore, SiteAccount, SpawnCount, StackFrame, SyncSpawn, TimedCall } from "./blocking-ledger.types.ts";
 
 const HERE = fileURLToPath(import.meta.url);
@@ -15,27 +16,10 @@ export const HOLD_MS = 100;
 /** The modules that only pass a spawn on: a frame in one of them is not the call site. Paths from the checkout's root. */
 export const SEAMS: ReadonlySet<string> = new Set(["src/plugins/real-seams.ts", "plugins/github/gh.ts", "plugins/github/calls/call-counter.ts", "src/agents/herdr-agents.ts", "src/ticket-mode/pool/pool-herdr.ts", "src/install/service/command-runs.ts"]);
 const SYNC_SPAWNS: readonly SyncSpawn[] = ["spawnSync", "execFileSync", "execSync"];
-/**
- * The frames of the seams and the wrappers come first, so the default ten could stop before the code that asked.
- */
-const ownStack = (): string => {
-  const restore = raiseStackLimit();
-  try {
-    return new Error("call site").stack ?? "";
-  } finally {
-    restore();
-  }
-};
-
-function raiseStackLimit(): Restore {
-  const { stackTraceLimit } = Error;
-  // eslint-disable-next-line unicorn/no-nonstandard-builtin-properties -- V8 reads the stack depth from this property; no standard API sets it
-  Error.stackTraceLimit = 30;
-  return () => {
-    // eslint-disable-next-line unicorn/no-nonstandard-builtin-properties -- V8 reads the stack depth from this property; no standard API sets it
-    Error.stackTraceLimit = stackTraceLimit;
-  };
-}
+/** How many frames are read: the seams and the wrappers come first, so Node's default of ten could stop before the code that asked. */
+const STACK_FRAMES = 30;
+/** This call's own stack as text, a line for each frame below the first. */
+const ownStack = (): string => ["call site", ...getCallSites(STACK_FRAMES).map(({ functionName, scriptName, lineNumber, columnNumber }) => `at ${functionName} (${scriptName}:${lineNumber}:${columnNumber})`)].join("\n");
 
 const round = (ms: number): number => Math.round(ms * 10) / 10;
 

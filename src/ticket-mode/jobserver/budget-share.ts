@@ -147,11 +147,6 @@ function heldAsEstimated(ask: Ask, share: Share, why: string): HoldAsk {
 
 /** Do `act` with a connection to the jobserver of `seams`, and close it. REJECTS when the jobserver does not answer. */
 export async function onConnection<T>(seams: ShareSeams, act: ClientAct<T>): Promise<T> {
-  const client = await seams.connect();
-  // eslint-disable-next-line unicorn/prefer-dispose -- the connection is closed in the finally below, after the act settles, and the client is not a Disposable that `using` could close
-  try {
-    return await act(client);
-  } finally {
-    client.close();
-  }
+  using client = await seams.connect();
+  return await act(client);
 }

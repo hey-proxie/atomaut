@@ -139,7 +139,10 @@ export function claimTicket(context: PoolContext, key: string): void {
   const { settings, source } = context;
   const claim = source.claim?.bind(source);
   if (claim === undefined) return;
-  // eslint-disable-next-line unicorn/prefer-promise-try -- the claim must start on a later turn, as the caller has already returned, so Promise.try (which calls it now) would change when it runs
-  void Promise.resolve().then(() => bestEffort(context, () => claim(key, claimantOf(settings))))
-    .catch((error) => log(`${key} could not be claimed in the tracker: ${messageOf(error)}`));
+  void claimSayingFailure(key, () => bestEffort(context, () => claim(key, claimantOf(settings))));
+}
+
+async function claimSayingFailure(key: string, claim: WriteAttempt<unknown>): Promise<void> {
+  const claimed = await attemptAsync(claim);
+  if (!claimed.ok) log(`${key} could not be claimed in the tracker: ${messageOf(claimed.error)}`);
 }
