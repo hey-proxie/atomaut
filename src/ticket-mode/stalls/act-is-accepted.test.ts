@@ -28,18 +28,18 @@ function actOf(board: Board): string {
   return reading.signal.act;
 }
 
-/** The calls `act` names, in order: `name(key: "K", …)`, with `board_status` read as it is written. PURE. */
+/** The calls `act` names, in order, each written `name(key: "K", …)`. PURE. */
 function callsOf(act: string): Named[] {
   return act.matchAll(/([a-z_]+)\(([^)]*)\)/g)
     .map(([, name, list]) => ({ name, arguments_: JSON.parse(`{${list.replaceAll(/(\w+):/g, '"$1":')}}`) as Record<string, unknown> })).toArray();
 }
 
-const isRead: Holds = (board) => board.entry() !== undefined;
+const isStillHeld: Holds = (board) => board.entry() !== undefined;
 
 /** What the board holds, or did, once `name` was taken. */
 const TAKEN: Readonly<Record<string, Holds>> = {
-  board_status: isRead,
-  pane: isRead,
+  board_status: isStillHeld,
+  pane: isStillHeld,
   remove: (board) => board.entry() === undefined,
   stop: (board) => board.entry()?.phase === "finished" && board.entry()?.outcome?.kind === "stopped",
   pane_input: (board) => board.herdrCalls.some((arguments_) => arguments_.includes("prompt") && arguments_.includes("continue")),
