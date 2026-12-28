@@ -14,6 +14,7 @@ import { herdrName, type QueueStore as Store } from "../pool/pool.ts";
 import { createdWith, movableReads, MIN, T0 } from "../pool-resume/pool-resume-fixture.ts";
 import { STARTED_AGAIN_PROMPT } from "../pool-resume/resume-prompt.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { queueWriter } from "../queue-store/queue.ts";
 import { writerDirectory, writerFolder } from "../ticket-source/ticket-paths.ts";
 import { WAITING_FILE } from "../worker-files/run-file-names.ts";
 import type { Given, Hooks, Kind, Uncheckable } from "./board-run-reseat.test.types.ts";
@@ -266,15 +267,45 @@ test("HEY-514: a blocked run whose pane cannot be read is not started again", as
   assert.deepEqual([made.creates(), made.closes()], [0, []]);
 });
 
-test("HEY-514: the start dialog of the new pane is answered", async () => {
-  const made = started({ kind: "publish" });
+const trustDialog = (folder: string): string => `Is this a project you created or one you trust?\n${folder}`;
+
+testEach("HEY-514: the start dialog of the new pane is answered, as it starts or on a later pass", [
+  { name: "a publish run's, at once", kind: "publish" as const, isLate: false }, { name: "a publish run's, later", kind: "publish" as const, isLate: true },
+  { name: "a new-ticket run's, later", kind: "quick" as const, isLate: true },
+], async ({ kind, isLate }) => {
+  const made = started({ kind });
   made.hooks.on.start = () => {
     made.status.set(made.name, "blocked");
-    made.herdr.screens.set("w1:p1", `Is this a project you created or one you trust?\n${made.folder}`);
+    if (!isLate) made.herdr.screens.set("w1:p1", trustDialog(made.folder));
   };
   await made.advance();
-  assert.ok(made.keys() > 0);
+  const answeredAtStart = made.keys();
+  made.herdr.screens.set("w1:p1", trustDialog(made.folder));
+  await made.advance();
+  assert.deepEqual([answeredAtStart > 0, made.keys() > answeredAtStart], [!isLate, isLate]);
 });
+
+test("HEY-514: a bare run at work is still watched as any working run is, on each pass", async () => {
+  const made = started({ kind: "grill", status: "working", seenWorking: false });
+  await made.advance();
+  assert.equal(made.run().seenWorking, true);
+  const queue = made.store.get();
+  made.store.set({ ...queue, writers: queue.writers!.map((run) => ({ ...run, waiting: { question: "Which goal?", since: T0 } })) });
+  await made.advance();
+  assert.equal((made.run() as WriterRun).waiting, undefined);
+});
+
+testEach("HEY-514: a first start writes the run's model into its settings",
+  [{ name: "a new-ticket run", isPublish: false, model: "sonnet" }, { name: "a publish run", isPublish: true, model: "haiku" }], async ({ isPublish, model }) => {
+    const tickets = { ...TICKETS, writer: { ...TICKETS.writer, model: "sonnet" } };
+    const made = poolFixture({ keys: [], tickets });
+    const queue = made.store.get();
+    const writer = queueWriter(queue, { id: "w1", request: "file it", mode: "quick", placement: "auto", form: {} }, 0);
+    made.store.set(isPublish ? { ...queue, publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 0 } } : writer);
+    await made.restart({ publisher: createFakePublisher() }).tick();
+    const folder = isPublish ? publishFolder(made.settings) : writerFolder(made.settings, "w1");
+    assert.equal(JSON.parse(readFileSync(join(folder, ".claude", "settings.local.json"), "utf8")).model, model);
+  });
 
 test("HEY-514: what the board kept of the old pane's menu is dropped, so the new pane is not told to carry on", async () => {
   const made = started({ kind: "quick", env: NO_BUS, screen: MENU });
@@ -297,7 +328,7 @@ test("HEY-514: a run given another workspace since it was read is read again", a
   made.store.set({ ...queue, writers: queue.writers!.map((run) => ({ ...run, workspace: "w7", pane: "w7:p1" })) });
   made.herdr.envs.set("w7:p1", BARE);
   await made.see("idle");
-  assert.deepEqual(made.closes(), ["w7"]);
+  assert.deepEqual([made.creates(), made.closes()], [1, ["w7"]]);
 });
 
 testEach("HEY-514: a refused close leaves what the publish run's record says of having worked",
