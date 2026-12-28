@@ -37,9 +37,8 @@
  * other), and the full atomaut suite, `node src/suite-slots/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slots/suite-slot-hold.ts`, HEY-55).
  */
 
-import type { Writable } from "node:stream";
-import { slotLease } from "./parked-lease.ts";
-import type { SlotLease } from "./parked-lease.types.ts";
+import { startLeased } from "./leased-start.ts";
+import { bookBeforeTry, slotLease } from "./parked-lease.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { constants as osConstants } from "node:os";
@@ -106,7 +105,6 @@ exec 9>>"$lock" || exit ${REFUSED_EXIT}
 printf '%s\t%s\t%s\n' "$$" "$since" "$label" > "$lock"
 echo held >&3
 exec 3>&-
-if [ -n "$ATOMAUT_SLOT_GATE" ]; then unset ATOMAUT_SLOT_GATE; read -r go <&4; exec 4<&-; fi
 exec "$nice" -n "$level" "$ionice" -c "$class" "$@"`;
 
 /** Refused before anything runs, and the message names what is missing: this is the error a caller prints and exits on. */
@@ -157,12 +155,18 @@ async function statusOf(sub: string | undefined, rest: string[]): Promise<number
 }
 
 async function commandStatus(sub: string | undefined, rest: string[]): Promise<number | null> {
-  if (sub === "suite" && rest.length === 0) return await runUnderSlot({ ...SUITE_COMMAND, label: "atomaut suite" });
+  if (sub === "suite" && rest.length === 0) return await runLeased({ ...SUITE_COMMAND, label: "atomaut suite" });
   const split = rest.indexOf("--");
   const flags = sub === "run" && split !== -1 && rest[split + 1] !== undefined ? rest.slice(0, split) : null;
   if (flags === null || flags.some((flag) => !flag.startsWith("--label="))) return null;
   const label = flags.find((flag) => flag.startsWith("--label="))?.slice("--label=".length);
-  return await runUnderSlot({ command: rest[split + 1], args: rest.slice(split + 2), label });
+  return await runLeased({ command: rest[split + 1], args: rest.slice(split + 2), label });
+}
+
+/** {@link runUnderSlot} of `options`, with this command line started again under a lease first when it has none (HEY-546). */
+async function runLeased(options: RunUnderSlotOptions): Promise<number> {
+  const leased = await startLeased({ name: "suite" });
+  return leased ?? (await runUnderSlot(options));
 }
 
 function refusedStatus(refusal: SuiteSlotRefusal): number {
@@ -256,16 +260,46 @@ async function waitForSlot(tries: SlotTries): Promise<number> {
  * @param tries what the wait is made of
  */
 async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
+  const isBooked = await bookCores(tries);
   const interrupted = tries.interrupts.received();
   if (interrupted !== null) return signalStatus(interrupted);
-  for (let index = 0; index < tries.slots; index += 1) {
-    const taken = await tries.looks.attempt(index, () => trySlotInTurn(tries, index));
-    if (taken !== null) return taken;
-  }
+  const ran = isBooked ? await tryEachSlot(tries) : null;
+  if (ran !== null) return ran;
   tries.wait.say();
   await tries.lease?.park();
   await tries.sleep(tries.pollMs);
   return null;
+}
+
+/**
+ * Each slot tried once: the status of the run of the one that was taken, or null when all are held.
+ * @param tries what the wait is made of
+ */
+async function tryEachSlot(tries: SlotTries): Promise<number | null> {
+  for (let index = 0; index < tries.slots; index += 1) {
+    const taken = await tries.looks.attempt(index, () => trySlotInTurn(tries, index));
+    if (taken !== null) return taken;
+  }
+  return null;
+}
+
+/**
+ * {@link bookBeforeTry} for this run, whose lease a signal lets go, which ends a wait for its cores.
+ * @param tries what the wait is made of: its `lease`, the `looks` at its `slots`, and the `interrupts`
+ */
+async function bookCores(tries: SlotTries): Promise<boolean> {
+  if (tries.interrupts.received() !== null) return false;
+  const stopDropping = tries.interrupts.during(() => tries.lease?.drop());
+  return bookThenStop(tries, stopDropping);
+}
+
+/** {@link bookBeforeTry} of `lease` for the `looks` at the `slots`, then `stop`, however it ends. */
+async function bookThenStop({ lease, looks, slots }: SlotTries, stop: StopHanding): Promise<boolean> {
+  try {
+    return await bookBeforeTry(lease, looks, slots);
+  } finally {
+    stop();
+  }
 }
 
 /**
@@ -276,7 +310,7 @@ async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
 async function trySlotInTurn(tries: SlotTries, index: number): Promise<number | null> {
   const onStart = (pid: number) => startSlot(tries, index, pid);
   const outcome = await tryOnce({ index, tools: tries.tools, dir: tries.slotDir, command: tries.command, args: tries.args, label: tries.named, since: tries.now(), env: tries.env, cwd: tries.cwd, output: tries.output, onStart,
-    interrupts: tries.interrupts, write: tries.write, start: tries.start, lease: tries.lease });
+    interrupts: tries.interrupts, write: tries.write, start: tries.start });
   return outcome.held ? outcome.status : null;
 }
 
@@ -290,6 +324,7 @@ function startSlot(tries: SlotTries, index: number, pid: number): CeilingEnd {
   const waited = tries.wait.waited();
   tries.wait.taken();
   tries.looks.stop();
+  tries.lease?.drop();
   if (waited !== null) recordWait({ slotDir: tries.slotDir, index, waited, label: tries.named, cwd: tries.cwd, at: tries.now(), write: tries.write });
   recordRun({ slotDir: tries.slotDir, slot: index, slots: tries.slots, pid, label: tries.named, at: tries.now(), write: tries.write });
   return endAtCeiling({ pid, slot: index, slotDir: tries.slotDir, label: tries.named, since: Date.now(), maxHoldMs: tries.maxHoldMs, idleMs: tries.idleMs, graceMs: tries.graceMs }, { output: tries.output, write: tries.write, start: tries.start });
@@ -384,10 +419,10 @@ function isExecutable(file: string): boolean {
  * @returns how the try ended
  */
 function tryOnce(options: TryOnceOptions): Promise<TryOutcome> {
-  const { index, tools, dir, command, args, label, since, env, cwd, output, onStart, interrupts, write, start, lease } = options;
+  const { index, tools, dir, command, args, label, since, env, cwd, output, onStart, interrupts, write, start } = options;
   const lockFile = lockFileOf(dir, index);
   return new Promise((settle, fail) => holdSlot({
-    lockFile, since, label, tools, command, args, env, index, cwd, output, onStart, interrupts, write, start, lease, settle, fail,
+    lockFile, since, label, tools, command, args, env, index, cwd, output, onStart, interrupts, write, start, settle, fail,
   }));
 }
 
@@ -402,24 +437,16 @@ function holdSlot(attempt: SlotAttempt): void {
   child.on("close", (code, signal) => closeHolder({ attempt, started, ending, stopListening, code, signal }));
 }
 
-function spawnHolder({ lockFile, since, label, tools, command, args, env, index, cwd, output, onStart, start, lease }: SlotAttempt): SpawnedHolder {
+function spawnHolder({ lockFile, since, label, tools, command, args, env, index, cwd, output, onStart, start }: SlotAttempt): SpawnedHolder {
   const started: StartedHolder = {};
   const child = start("/bin/sh", ["-c", HOLDER_SCRIPT, "suite-slot",
     lockFile, String(since), label, tools.flock, tools.nice, String(NICE_LEVEL), tools.ionice, String(IONICE_CLASS), command, ...args],
-  { cwd, env: { ...env, [SLOT_ENV]: String(index), ...(lease ? { ATOMAUT_SLOT_GATE: "1" } : {}) }, stdio: [output, output, output, "pipe", lease ? "pipe" : "ignore"] });
+  { cwd, env: { ...env, [SLOT_ENV]: String(index) }, stdio: [output, output, output, "pipe"] });
   child.stdio[3]?.on("data", () => {
     if (started.close !== undefined) return;
     started.close = onStart(child.pid as number);
-    if (lease) openGate(child, lease);
   });
   return { child, started };
-}
-
-/** Let the command of `child`, which has its slot, start once `lease` is booked again. */
-function openGate(child: ChildProcess, lease: SlotLease): void {
-  const gate = child.stdio[4] as Writable | null;
-  gate?.on("error", () => {});
-  void lease.resume(child.pid as number).finally(() => gate?.end("go\n"));
 }
 
 function closeHolder({ attempt, started, ending, stopListening, code, signal }: CloseHolderInput): void {

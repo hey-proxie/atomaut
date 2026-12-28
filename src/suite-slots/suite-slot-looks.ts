@@ -32,6 +32,11 @@ export class SlotLooks {
     return taken;
   }
 
+  /** Whether one of the `slots` is not known to be held. It starts no program. */
+  mayBeFree(slots: number): boolean {
+    return Array.from({ length: slots }, (_, index) => index).some((index) => !this.#isKnownHeld(index));
+  }
+
   /** End what still waits on a lock: this run no longer waits for a slot. */
   stop(): void {
     for (const waiter of this.#waiters.values()) waiter.kill("SIGKILL");

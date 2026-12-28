@@ -8,12 +8,16 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { lockFileOf } from "../../suite-slots/suite-slot-record.ts";
+import { lockedSlots, lockFileOf } from "../../suite-slots/suite-slot-record.ts";
+import { locksAreListed } from "../../packaging/slot-ceiling/slot-lock.test.support.ts";
 import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { environment, freshIn, killAll, until } from "../../packaging/slot-ceiling/slot-ceiling.test.support.ts";
 import { asked, closedAfter, madeUpDesk, socketStateDirectory } from "./desk.test.support.ts";
 import { connectJobserver } from "./client.ts";
+import type { Desk } from "./desk.ts";
+import type { SlotRelease } from "../../suite-slots/suite-slot-hold.types.ts";
+import type { EndLease, FullSlots, ParkedHost, Wanting } from "./parking.e2e.test.types.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
 
 const scratch = temporaryDirectoryForFile("suite-parking-");
@@ -21,47 +25,138 @@ const fresh = freshIn(scratch);
 const started: ReturnType<typeof spawn>[] = [];
 after(() => killAll(started, scratch));
 
-/** A private slot folder with both slots held, and how to free them. */
-async function fullSlots() {
-  const directory = fresh("slots");
-  mkdirSync(directory, { recursive: true });
-  const lockers = [0, 1].map((index) => spawn("flock", [lockFileOf(directory, index), "sleep", "60"], { stdio: "ignore", detached: true }));
-  started.push(...lockers);
-  await until("the lock files of both slots", () => [0, 1].every((index) => existsSync(lockFileOf(directory, index))));
-  const free = (): void => {
-    for (const locker of lockers) process.kill(-locker.pid!, "SIGKILL");
-  };
-  return { directory, free };
+/** A desk on a served socket where this process holds a lease of 8 cores, and a full slot folder. */
+async function parkedHost(): Promise<ParkedHost> {
+  const { desk, served, host } = await servedDesk();
+  asked(desk, { pid: process.pid, jobs: 8, name: "check" });
+  const slots = await fullSlots();
+  const said: string[] = [];
+  const given = { ...environment(slots.directory), ATOMAUT_HOST: host, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: `${process.pid}:check` };
+  const write = (text: string): void => { said.push(text); };
+  const isWaitingForCores = (): boolean => said.some((text) => text.includes("a slot is free; waiting for the cores it gave back"));
+  const mine = () => desk.leases().find((lease) => lease.pid === process.pid)!;
+  return { desk, served, slots, environment: given, write, isWaitingForCores, mine, takeCores: () => takeCores(desk) };
 }
 
-test("while a check waits for a slot the budget shows none of its cores booked, and they are booked again before it goes on", async () => {
+/** A made-up desk served on a socket of its own, and the host file that names it. */
+async function servedDesk() {
   const state = socketStateDirectory();
-  const host = join(scratch, "host.json");
+  const host = join(fresh("host"), "host.json");
   writeFileSync(host, JSON.stringify({ stateDir: state }));
   const { desk, world } = madeUpDesk();
   world.units[process.pid] = "agent-org-run-HEY_1";
   const served = await serveJobserver(jobserverSocket(state), desk);
   closedAfter(() => served.close());
-  asked(desk, { pid: process.pid, jobs: 8, name: "check" });
-  const slots = await fullSlots();
-  const marker = join(scratch, "went-on");
-  const said: string[] = [];
-  const run = runUnderSlot({
-    command: "touch", args: [marker], dir: slots.directory, env: { ...environment(slots.directory), ATOMAUT_HOST: host, ATOMAUT_BUDGET_RUN: `${process.pid}:check` }, pollMs: 50,
-    write: (text) => {
-      said.push(text);
-    }, output: "ignore",
-  });
-  await until("the lease to be parked", () => desk.held().jobs === 0);
+  return { desk, served, host };
+}
+
+/** Have another lease on `desk` take the cores that a parked one gave back, and answer how it ends. */
+function takeCores(desk: Desk): EndLease {
   const other = asked(desk, { pid: 2, jobs: 12, name: "other" }).answers[0]!;
   assert.equal(other.ok, true);
-  slots.free();
-  await until("the run to wait for its cores", () => said.some((text) => text.includes("waits for the cores it gave back")));
-  assert.equal(existsSync(marker), false);
-  desk.release(other.ok ? other.lease.id : "");
-  assert.equal(await run, 0);
-  assert.equal(existsSync(marker), true);
-  assert.equal(desk.leases()[0]!.jobs, 8);
+  return () => void desk.release(other.ok ? other.lease.id : "");
+}
+
+/** A private slot folder with both slots held, and how to free them and hold them again. */
+async function fullSlots(): Promise<FullSlots> {
+  const directory = fresh("slots");
+  mkdirSync(directory, { recursive: true });
+  let lockers: ReturnType<typeof spawn>[] = [];
+  const hold = async (): Promise<void> => {
+    lockers = [0, 1].map((index) => spawn("flock", [lockFileOf(directory, index), "sleep", "60"], { stdio: "ignore", detached: true }));
+    started.push(...lockers);
+    await until("both slots to be locked", () => [0, 1].every((index) => existsSync(lockFileOf(directory, index))) && (!locksAreListed(directory) || lockedSlots(directory, [0, 1]) === 2));
+  };
+  const free = async (): Promise<void> => {
+    for (const locker of lockers) process.kill(-locker.pid!, "SIGKILL");
+    await until("both slots to be free", () => !locksAreListed(directory) || lockedSlots(directory, [0, 1]) === 0);
+  };
+  await hold();
+  return { directory, free, hold };
+}
+
+/** A command run in a slot of `host`. */
+function commandRun(host: ParkedHost): Wanting {
+  const marker = join(fresh("went-on"), "mark");
+  const status = runUnderSlot({ command: "touch", args: [marker], dir: host.slots.directory, env: { ...host.environment }, pollMs: 50, write: host.write, output: "ignore" });
+  return { hasSlot: () => existsSync(marker), done: async () => assert.equal(await status, 0) };
+}
+
+/** A suite run that takes a slot of `host`, as an rstest config does. */
+function suiteRun(host: ParkedHost): Wanting {
+  let release: SlotRelease | null = null;
+  const taking = (async () => { release = await takeFor(host); })();
+  return { hasSlot: () => release !== null, done: async () => {
+    await taking;
+    await release!();
+  } };
+}
+
+const takeFor = (host: ParkedHost, signal?: AbortSignal): Promise<SlotRelease> =>
+  holdSuiteSlot({ label: "waits", dir: host.slots.directory, env: { ...host.environment }, platform: "linux", pollMs: 50, write: host.write, signal });
+
+/** The two ways a run takes a slot. */
+const WAYS = { "a command in a slot": commandRun, "a suite run": suiteRun };
+
+for (const [way, start] of Object.entries(WAYS)) {
+  test(`${way} takes a freed slot only once its cores are booked, and holds neither while it waits for them`, async () => {
+    const host = await parkedHost();
+    const run = start(host);
+    await until("the lease to be parked", () => host.desk.held().jobs === 0);
+    const endOther = host.takeCores();
+    await host.slots.free();
+    await until("the run to wait for its cores", host.isWaitingForCores);
+    assert.equal(lockedSlots(host.slots.directory, [0, 1]), 0);
+    assert.equal(host.mine().jobs, 0);
+    assert.equal(run.hasSlot(), false);
+    endOther();
+    await until("the run to have its slot", run.hasSlot);
+    assert.equal(host.mine().jobs, 8);
+    await run.done();
+  });
+
+  test(`${way} that loses the freed slot to a quicker run gives its cores back again`, async () => {
+    const host = await parkedHost();
+    const run = start(host);
+    await until("the lease to be parked", () => host.desk.held().jobs === 0);
+    const endOther = host.takeCores();
+    await host.slots.free();
+    await until("the run to wait for its cores", host.isWaitingForCores);
+    await host.slots.hold();
+    endOther();
+    await until("the lease to be parked again", () => host.desk.held().jobs === 0 && host.mine().parked !== undefined);
+    assert.equal(run.hasSlot(), false);
+    await host.slots.free();
+    await until("the run to have its slot", run.hasSlot);
+    assert.equal(host.mine().jobs, 8);
+    await run.done();
+  });
+}
+
+test("a board that goes away while a run waits for its cores leaves it to take the free slot", async () => {
+  const host = await parkedHost();
+  const run = commandRun(host);
+  await until("the lease to be parked", () => host.desk.held().jobs === 0);
+  host.takeCores();
+  await host.slots.free();
+  await until("the run to wait for its cores", host.isWaitingForCores);
+  await host.served.close();
+  await until("the run to have its slot", run.hasSlot);
+  await assert.doesNotReject(run.done);
+});
+
+test("a signal that aborts a suite run's wait for its cores ends the wait and lets the lease go", async () => {
+  const host = await parkedHost();
+  const ending = new AbortController();
+  const taking = takeFor(host, ending.signal);
+  await until("the lease to be parked", () => host.desk.held().jobs === 0);
+  host.takeCores();
+  await host.slots.free();
+  await until("the run to wait for its cores", host.isWaitingForCores);
+  ending.abort();
+  await assert.rejects(taking, { name: "AbortError" });
+  await until("its lease to be booked again", () => host.mine().jobs === 8);
+  assert.equal(lockedSlots(host.slots.directory, [0, 1]), 0);
 });
 
 test("a lease is booked again when the connection that parked it closes", async () => {

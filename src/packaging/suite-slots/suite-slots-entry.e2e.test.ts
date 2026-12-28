@@ -3,13 +3,15 @@
  * A file of its own, because the waiting cases in `suite-slots.e2e.test.ts` use most of the 50 programs a file may start.
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findOnPath, IONICE_CLASS, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, isInsideSlot } from "../../suite-slots/suite-slots-program.ts";
+import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
+import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 
@@ -121,6 +123,27 @@ describe("the entry points", () => {
     const unknown = run("nothing");
     assert.equal(unknown.status, 2);
     assert.match(unknown.stderr, /usage:/);
+  });
+});
+
+describe("a run with no lease asks for one before it takes its slot (HEY-546)", () => {
+  test("`run -- <command>` runs its command under a lease of the board, which ends with it", async () => {
+    const state = socketStateDirectory();
+    const directory = fresh("leased-run");
+    writeFileSync(join(directory, "host.json"), JSON.stringify({ stateDir: state, clones: { fixture: directory } }));
+    const { desk } = madeUpDesk();
+    const served = await serveJobserver(jobserverSocket(state), desk);
+    closedAfter(() => served.close());
+    const out = join(directory, "out");
+    const environment_ = environment({ [SLOT_DIR_ENV]: directory, ATOMAUT_HOST: join(directory, "host.json"), ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "" });
+    const run = spawn(process.execPath, [SELF, "run", "--", "sh", "-c", `echo "$ATOMAUT_BUDGET_RUN" > "$0.part"; mv "$0.part" "$0"; until [ -e "$0.go" ]; do sleep 0.02; done`, out], { env: environment_, stdio: "ignore" });
+    const exit = new Promise<number | null>((done) => run.once("close", done));
+    await until("the command to start", () => existsSync(out));
+    assert.match(readFileSync(out, "utf8"), /^\d+:suite$/m);
+    assert.deepEqual(desk.leases().map((lease) => lease.name), ["suite"]);
+    writeFileSync(`${out}.go`, "");
+    assert.equal(await exit, 0);
+    await until("the lease to be given back", () => desk.leases().length === 0);
   });
 });
 

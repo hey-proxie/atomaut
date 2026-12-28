@@ -24,8 +24,14 @@ export type FreeSlot = Omit<TakenSlot, "waited">;
 /** What {@link runLow} runs; `env` and `platform` are for a test. */
 export interface LowRun { command: string; args: string[]; env?: Record<string, string | undefined>; platform?: NodeJS.Platform }
 
-/** Says that all the slots are held, as a wait does on each poll. */
-export type WaitSay = () => Promise<void>;
+/** What a wait for a slot does between two looks: `say` that all are held, which parks the lease, and `book` its cores again, which says whether the slots may be tried. */
+export type LeaseSteps = Readonly<{ say: () => Promise<void>; book: () => Promise<boolean> }>;
+
+/** Ends what a wait for a slot started. */
+export type StopWaiting = () => void;
+
+/** {@link LeaseSteps}, with how long the wait has been and how it is ended. */
+export type WaitSteps = LeaseSteps & Readonly<{ waited: () => number | null; stop: StopWaiting }>;
 
 /** The folder of the slots that a report reads, and the hours it covers. */
 export type SlotReportOptions = { dir: string; hours: number };
