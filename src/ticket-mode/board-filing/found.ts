@@ -160,10 +160,10 @@ function readOne(entry: unknown, key: string, number: number): EntryRead {
 
 /** The optional marks of an entry, in the order their unread lines are said. */
 const MARKS: readonly Mark[] = [
-  { name: "severity", isRead: (value) => isSeverity(value), unread: `has a severity that is not one of ${SEVERITIES.join(", ")}` },
-  { name: "step", isRead: (value) => isStep(value), unread: "has a step that is not { after: a pull request's address, needs: merged or installed }" },
-  { name: "repository", isRead: (value) => isRepository(value), unread: "has a repository that is not an owner/name or a clone key" },
-  { name: "single", isRead: (value) => isSingle(value), unread: "has a single that is not page or reading" },
+  { name: "severity", read: (value) => (isSeverity(value) ? value : undefined), unread: `has a severity that is not one of ${SEVERITIES.join(", ")}` },
+  { name: "step", read: (value) => (isStep(value) ? stepOf(value) : undefined), unread: "has a step that is not { after: a pull request's address, needs: merged or installed }" },
+  { name: "repository", read: (value) => (isRepository(value) ? value : undefined), unread: "has a repository that is not an owner/name or a clone key" },
+  { name: "single", read: (value) => (isSingle(value) ? value : undefined), unread: "has a single that is not page or reading" },
 ];
 
 /**
@@ -171,10 +171,10 @@ const MARKS: readonly Mark[] = [
  * @param fields the entry's fields
  */
 function marksOf(fields: Readonly<Record<string, unknown>>): MarksRead {
-  const marks = MARKS.map(({ name, isRead, unread }) => ({ name, value: fields[name] ?? null, isRead, unread }));
+  const marks = MARKS.map(({ name, read, unread }) => ({ name, given: fields[name] ?? null, read: read(fields[name]), unread }));
   return {
-    read: Object.fromEntries(marks.filter(({ value, isRead }) => isRead(value)).map(({ name, value }) => [name, name === "step" ? stepOf(value as Step) : value])),
-    unread: marks.filter(({ value, isRead }) => value !== null && !isRead(value)).map(({ unread }) => unread),
+    read: Object.fromEntries(marks.filter(({ read }) => read !== undefined).map(({ name, read }) => [name, read])),
+    unread: marks.filter(({ given, read }) => given !== null && read === undefined).map(({ unread }) => unread),
   };
 }
 

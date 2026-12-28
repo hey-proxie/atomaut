@@ -24,8 +24,8 @@ export type EntryRead = Readonly<{ finding: Finding | null; skips: readonly stri
 /** An error that may carry a `code`, as the file system's errors do. */
 export type CodedError = { code?: unknown };
 
-/** One optional mark of an entry: its field, whether a value of it can be read, and what is said when it cannot. */
-export type Mark = Readonly<{ name: "severity" | "step" | "repository" | "single"; isRead: (value: unknown) => boolean; unread: string }>;
+/** One optional mark of an entry: its field, what of a value is kept (undefined when it cannot be read), and what is said when it cannot. */
+export type Mark = Readonly<{ name: "severity" | "step" | "repository" | "single"; read: (value: unknown) => unknown; unread: string }>;
 
 /** The fields of a mark entry that were read, and the ones that were not. */
 export type MarksRead = Readonly<{ read: Pick<Finding, "severity" | "step" | "repository" | "single">; unread: readonly string[] }>;
