@@ -28,5 +28,8 @@ export type PollOptions = { note: WorkingNote; clock: () => number; seams: WaitS
 /** What the check that a poll is due is given: the polls, the name, the note and the clock. */
 export type DuePollOptions = { polls: WaitPolls; name: string; note: WorkingNote; clock: () => number };
 
+/** One read of a run's declared wait, and the judging of it. */
+export type ReadAndJudge = () => Promise<void>;
+
 /** A step that does something and gives nothing back. */
 export type WatchAction = () => void;

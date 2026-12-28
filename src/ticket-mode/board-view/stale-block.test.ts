@@ -13,6 +13,7 @@ import { reasonOf } from "./run-reason.ts";
 import { blockRoundLine, blocksToAnswer, isStaleBlockNote, STALE_BLOCK_MINUTES, staleBlockNote, stampedBlocks } from "./stale-block.ts";
 import type { PullHead, ViewEntry } from "./view-types-and-filters.ts";
 import type { BlockedPoolOptions, SettledState } from "./stale-block.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const MINUTE = 60_000;
 const PR = "https://github.com/a11ign/control/pull/132";
@@ -225,7 +226,7 @@ test("A11-213: a flag set on a run whose pull request then merges or whose ticke
 });
 
 /** Let the tick that a feedback round wakes, which `watchFeedback` does not wait for, finish before the test's directory is removed. */
-const roundStarted = async () => { for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const roundStarted = () => poolWorkSettled();
 
 test("A11-213: a round the same watch starts is not lost to the flag: new feedback on a pull request that goes stale in that watch starts its round, and the round carries no note", async () => {
   const { clock, host, pool, entry } = blockedPool({ outcome: REVIEWED, paused: true });

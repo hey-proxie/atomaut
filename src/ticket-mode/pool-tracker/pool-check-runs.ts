@@ -24,6 +24,7 @@ import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "../queue/writer-modes.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "../dependency-updates/request.ts";
 import type { CapabilityRequest, CloseResult, InstalledTest, ReadyRun, OpenVerdict, BoardRequest, VerifyBrief } from "./pool-check-runs.types.ts";
+import { underWayStillReported } from "../pool/work-under-way.ts";
 
 /** Who asked, on a new-ticket request the board makes itself: it waits its turn as an agent's does, and is not taken for a person's. */
 const BOARD_ASKS = "board";
@@ -52,11 +53,16 @@ function verifyRunBrief(file: ChecksFile, id: string, { directory, settings }: V
 /**
  * A check run's outcome, read once its agent is idle (A11-302). A verifier run's `passed`, `failed` or `superseded` closes its check, and its `cannot-run-here` parks it (A11-361), its `read-again` sets a new `dueAt` (HEY-220), and its `needs-work` sends it to a follow-up ticket (HEY-470); a migration pass's answers rewrite the checks it was given (`applyMigration`). An outcome the contract
  * refuses, or a run that could not decide (`needs-human`), ends the run failed with that reason: the sweep then tries the check again, or settles it without the run.
+ * Its caller does not wait, so it ends with what the register holds: a failure of it is still reported as unhandled.
  * @param context the pool's context
  * @param run the check run that ended
  * @param text the final output of its agent, the outcome it wrote
  */
-export async function finishCheckRun(context: PoolContext, run: WriterRun, text: string): Promise<void> {
+export function finishCheckRun(context: PoolContext, run: WriterRun, text: string): Promise<void> {
+  return underWayStillReported(context, `the end of the check run ${run.id}`, finishCheck(context, run, text));
+}
+
+async function finishCheck(context: PoolContext, run: WriterRun, text: string): Promise<void> {
   const finishing = markFinishing(context, run);
   try {
     recordCheckOutcome(context, run, text);

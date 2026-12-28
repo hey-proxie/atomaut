@@ -1,4 +1,4 @@
-import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -149,7 +149,7 @@ function herdr(status: Map<string, string>) {
 }
 
 /** Let the tick that a feedback round wakes, which `watchFeedback` does not wait for, start the round. */
-const roundStarted = async () => { for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const roundStarted = () => poolWorkSettled();
 
 function assertNoRound(made: Made, verdict: string): void {
   const run = made.entry("NBF-1");

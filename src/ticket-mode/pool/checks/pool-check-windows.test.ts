@@ -11,6 +11,7 @@ import type { WorldOptions, AsyncBody } from "./pool-check-windows.types.ts";
 import type { Release } from "../index.types.ts";
 import type { RunEvent } from "../../queue/run-log.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";
@@ -23,7 +24,7 @@ const needs = (capability: string) => ({ capability, why: "this host lacks it" }
  */
 const compareCodeUnits = (left: string, right: string): number => (left < right ? -1 : Number(left > right));
 
-const settledAll = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settledAll = async (): Promise<void> => poolWorkSettled();
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
   id, key: id.split("#", 1)[0], url: `https://linear.app/a11ign/issue/${id.split("#", 1)[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open", ...over,

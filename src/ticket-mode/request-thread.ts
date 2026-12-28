@@ -65,15 +65,16 @@ function isExecutableFile(file: string): boolean {
  *
  * @param data the thread's start data: the settings, the paths and the snapshot to answer from
  * @param port the board thread's port, which the requests this thread does not answer are sent over
- * @param options what a test may drive in place of a real interval and of the plugins' checks
+ * @param options what a test may drive in place of a real interval, of the plugins' checks and of the tracker
  * @param options.every the interval that drives the minutes of the loop's record
  * @param options.plugins what answers the Plugins section; the plugins' own checks, which run programs, when absent
+ * @param options.tracker what the tracker's reads ask; the enabled tracker plugin's source, which asks its service, when absent
  */
-export async function serveRequests(data: RequestThreadData, port: BoardPort, { every, plugins = checkedPlugins(data) }: ServeSeams = {}): Promise<Server> {
+export async function serveRequests(data: RequestThreadData, port: BoardPort, { every, plugins = checkedPlugins(data), tracker }: ServeSeams = {}): Promise<Server> {
   let latest = { snapshot: data.snapshot, receivedAt: Date.now() };
   const recorder = loopRecorderOf(data, () => latest);
   const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });
-  const board = readBoardOf(data, { source: await trackerOf(data.settings), plugins, latest: () => latest.snapshot, health: health.view, terminalRead: () => port.postMessage({ kind: "terminal" }) });
+  const board = readBoardOf(data, { source: tracker ?? await trackerOf(data.settings), plugins, latest: () => latest.snapshot, health: health.view, terminalRead: () => port.postMessage({ kind: "terminal" }) });
   const routes = routesOf(board, port, (snapshot) => { latest = { snapshot: { ...snapshot, queue: snapshot.queue ?? latest.snapshot.queue }, receivedAt: Date.now() }; });
   const server = serverOf(data, routes, recorder);
   listenAndAnnounce({ server, boardPort: port, portNumber: data.settings.port, listening: health.listening });

@@ -9,6 +9,7 @@ import { ticketDecisionsDefect } from "./plan-ticket-decisions.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const DECIDED = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-10-25)\n\n* **Round cap:** keep the current wording.\n";
 const plan = (decisions: string | null) => `# Plan\n\n## Approach\n\nChange the cap.\n\n${decisions === null ? "" : `## Ticket decisions\n\n${decisions}\n\n`}## Paths\n\n- \`atomaut:src/a.ts\`\n`;
@@ -46,7 +47,7 @@ test("A11-250: the section is found in any of the plan's files, a Conflicts bull
 
 const fake = createFakeTracker();
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 /** A planner for a ticket whose description is `description` ends on the plan `text`: what the board did with it. */
 async function settledPlan(description: string, text: string) {

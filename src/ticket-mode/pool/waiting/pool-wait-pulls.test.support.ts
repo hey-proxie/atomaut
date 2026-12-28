@@ -8,13 +8,14 @@ import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PromptRefusal, TestClock, TickingPool, WaitingRunOptions, WrittenTo } from "./pool-wait-pulls.types.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 export const NAME = herdrName("NBF-1");
 export const PANE = "w1:p1";
 export const MIN = 60_000;
 export const T0 = Date.UTC(2026, 9, 27, 10, 0, 0);
 export const TOOLCHAIN = "a11ign/toolchain";
-export const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+export const flush = () => poolWorkSettled();
 export const CHANGES = { verdictAtHead: "changes-requested" } as const;
 
 /**

@@ -9,7 +9,7 @@ import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { recordDecision } from "../decisions/decision-route.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { APP_LOGIN, clock, HEAD, MINUTE, PLANNER, REPO, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
-import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { settleDecision } from "../pool/standoff/pool-deciding.ts";
@@ -67,7 +67,7 @@ async function onePass(run: Run): Promise<void> {
   await run.pool.watchFeedback();
   await settled();
   await run.pool.tick();
-  await wokenPassFinished();
+  await poolWorkSettled();
 }
 
 /** `run` armed, and its entry then changed by `over`: the states an arm can find a run in later. */

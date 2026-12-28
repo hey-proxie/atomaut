@@ -13,6 +13,7 @@ import type { VerdictRef } from "./index.types.ts";
 import { recordAnswer } from "../../queue/queue-answer.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 export const REPO = "a11ign/nbl-ui-netbox";
 export const HEAD = "h1";
@@ -20,7 +21,7 @@ export const MINUTE = 60_000;
 export const BODY = "Closes NBF-1\n\n## Outside-Region\n\nnone\n";
 
 /** Lets what the pool started and did not wait for (the round a watch queued and the tick it kicked) finish, so it writes nothing after the test's folder is removed. */
-export const settled = async (): Promise<void> => { for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+export const settled = async (): Promise<void> => poolWorkSettled();
 
 /** The clock of the tests, in milliseconds: every look is stamped with it. */
 export const clock = { ms: 0 };

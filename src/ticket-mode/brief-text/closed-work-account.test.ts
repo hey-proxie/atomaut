@@ -15,6 +15,7 @@ import { batchPlanBriefText, briefText, planBriefText } from "../worker-files/wo
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { UniqueKind } from "./closed-work-account.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const FIRST = "1234567".padEnd(40, "a");
 const SECOND = "7654321".padEnd(40, "b");
@@ -138,7 +139,7 @@ test("A11-249: the planning briefs, single and batch, and the worker's brief car
 
 const fake = createFakeTracker();
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 /**
  * A pool with NBF-1 started as a planning run, `records` kept in its folder first, and a tracker that records what it is asked to attach.

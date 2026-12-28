@@ -13,6 +13,7 @@ import { clockOf } from "../../board-view/update-banner.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
 import type { WaitingRunRead, WaitOptions } from "./pool-wait.types.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 /** The pane NBF-1's agent is in, which every prompt reaches it by: herdr 0.9.3 lists Claude agents with no name (A11-279). */
@@ -21,7 +22,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 const REPO = "a11ign/agent-org";
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 
 /**
  * What the job service says of fleet job `fj-1`: its state, with 4 of 6 pages done unless a test says otherwise.

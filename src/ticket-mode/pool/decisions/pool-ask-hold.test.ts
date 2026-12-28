@@ -11,12 +11,13 @@ import { sessionAnswerRoute } from "../../session-asks/session-answers.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const REPO = "hey-proxie/atomaut";
 const ASK = "On agents: run the comparison and send back the whole output";
 const T0 = Date.parse("2026-12-25T15:00:00Z");
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 
 /** NBF-1 in its first run, which opened an approved, green, queued pull request the board knows through `opened` alone, and then wrote `outcome`. */
 async function firstRun() {

@@ -12,6 +12,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Act, FakeHost, FinishedRunOptions, WatchablePool, WorldOptions } from "./merge-queue-fixture.types.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 export const REPO = "a11ign/announcement-emulator";
 export const URL = `https://github.com/${REPO}/pull/18`;
@@ -55,9 +56,7 @@ export const NOW = 1_000_000;
 export const PR = { repo: "announcement-emulator", url: URL };
 
 /** Let the tick that a round `watchFeedback` queues wakes, which it does not wait for, finish: left running it writes the run's state folder after the test removed it. */
-export const settled = async () => {
-  for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve));
-};
+export const settled = () => poolWorkSettled();
 /**
  * Watch the run's pull requests once, and wait for the tick that wakes.
  * @param pool the pool whose pull requests are watched

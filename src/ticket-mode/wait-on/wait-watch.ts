@@ -9,8 +9,9 @@ import type { Judged } from "./wait-verdict.types.ts";
 import { waitText } from "./wait-text.ts";
 import { waitKey } from "./wait-types.ts";
 import type { Reading } from "./index.types.ts";
-import type { WaitPoll, SaidUnreadable, WaitPolls, StartedPoll } from "./wait-watch.types.ts";
+import type { WaitPoll, SaidUnreadable, WaitPolls, StartedPoll, ReadAndJudge } from "./wait-watch.types.ts";
 import type { WatchAction, DuePollOptions, PollOptions } from "./wait-watch.types.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 
 /** The least time between two reads of the same run's unfinished items: one minute. */
 export const POLL_EVERY_MS = 60_000;
@@ -56,7 +57,7 @@ const shouldRead = (note: WorkingNote): boolean => {
 
 /**
  * Starts a read of a run's declared wait when one is due: the note declares events and has not woken its worker, no read is under way, and a minute has passed since the last began. Call it only while the run's agent is
- * idle or done. `say` is told, once, of an item unreadable {@link UNREADABLE_SAID_AFTER} reads in a row. It returns at once; the reading is there for a later tick through {@link judgedWait}. A run with no wait to read drops what was held for it.
+ * idle or done. `say` is told, once, of an item unreadable {@link UNREADABLE_SAID_AFTER} reads in a row. It returns at once, with the read it started (for its caller to hold, and it never rejects) or undefined; the reading is there for a later tick through {@link judgedWait}. A run with no wait to read drops what was held for it.
  * `readWaits` never rejects, and the catch keeps a defect in this folder's own code from becoming an unhandled rejection that stops the board.
  *
  * @param polls the polls the board holds, by run
@@ -67,16 +68,23 @@ const shouldRead = (note: WorkingNote): boolean => {
  * @param options.seams what the reads use to read each wait
  * @param options.say told once of an item that cannot be read
  */
-export function pollWhenDue(polls: WaitPolls, name: string, options: PollOptions): void {
+export function pollWhenDue(polls: WaitPolls, name: string, options: PollOptions): Promise<void> | undefined {
   const { note, clock, seams, say = () => undefined } = options;
   const started = startedPoll({ polls, name, note, clock });
   if (started === undefined) return;
   const { poll, waits, now } = started;
-  void readWaits(waits, poll.readings, seams).then((readings) => {
+  return readAndJudge(() => { poll.running = false; }, async () => {
+    const readings = await readWaits(waits, poll.readings, seams);
     poll.readings = new Map(readings.map((reading) => [waitKey(reading.wait), reading]));
     countUnreadable(poll, readings, say);
     poll.judged = { verdict: judgeWaits(readings), readAt: now, text: waitText(readings, clock()), readings };
-  }).catch(() => undefined).finally(() => { poll.running = false; });
+  });
+}
+
+/** Runs the read `judge`, and `ended` once it has ended. Never rejects. */
+async function readAndJudge(ended: WatchAction, judge: ReadAndJudge): Promise<void> {
+  await attemptAsync(judge);
+  ended();
 }
 
 /**

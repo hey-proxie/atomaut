@@ -27,6 +27,7 @@ import { compared, isAccepting, isTicketDecision, planDecisionIn, reviewQuestion
 import { readVerdictForAnswer } from "./verdict.ts";
 import type { Verdict } from "./review-gate.types.ts";
 import type { Accepted, Answering, Ask, Asked, Askable, Attempt, Eligible, Found, HeldBack, Memory, NoteFrom, Parking, Reads } from "./review-answer.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /** The longest a card is held for an answered verdict while no re-review looks at its head. */
 const REREVIEW_HOLD_MS = 60 * 60_000;
@@ -120,7 +121,7 @@ function startAsking(context: PoolContext, entry: Entry, attempt: Attempt): bool
   const verdict = readVerdictForAnswer(body);
   if ("parked" in verdict) return park(parking, verdict.parked);
   memoryOf(context).set(parking.id, { kind: "asking", at: context.now() });
-  void tryVerdict({ ...parking, ask: { ...attempt, verdict } }).catch((error) => park(parking, messageOf(error))).finally(attempt.again);
+  void underWay(context, `${entry.ticket.key}: the automatic answer to its review`, tryOrPark({ ...parking, ask: { ...attempt, verdict } })).finally(attempt.again);
   return true;
 }
 
@@ -148,6 +149,15 @@ function park(parking: Parking, why: string): false {
   memoryOf(context).set(id, { kind: "parked" });
   log(`${entry.ticket.key}: its reviewer's question on ${id} was not answered automatically, so it waits on a person: ${why}`);
   return false;
+}
+
+/** {@link tryVerdict} of `answering`, parking its verdict when the try fails. */
+async function tryOrPark(answering: Answering): Promise<void> {
+  try {
+    await tryVerdict(answering);
+  } catch (error) {
+    park(answering, messageOf(error));
+  }
 }
 
 async function tryVerdict(answering: Answering): Promise<void> {

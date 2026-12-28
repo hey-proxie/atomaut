@@ -16,13 +16,16 @@ import { recordPullStandingNow } from "../pull-merges/sweep.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { HeldPull } from "./read-requests.types.ts";
 import type { PoolReads } from "./pool-reads.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /**
  * The reads of `ctx` for hints. A read drops what the code host remembers first, so it is a fresh one, and drops all of it before the first look, so the looks share one query.
  * @param context the pool
  */
 export function hintedReadsOf(context: PoolContext): PoolReads {
-  return { openPulls: () => openPullsOf(context), recordStanding: (url) => recordStanding(context, url), readPulls: (urls) => readPulls(context, urls), listening: listeningOf(context) };
+  const standing = (url: string): Promise<void> => underWay(context, `a hinted read of how ${url} stands`, recordStanding(context, url));
+  const pulls = (urls: readonly string[]): Promise<void> => underWay(context, `a hinted read of ${urls.join(", ")}`, readPulls(context, urls));
+  return { openPulls: () => openPullsOf(context), recordStanding: standing, readPulls: pulls, listening: listeningOf(context) };
 }
 
 /**

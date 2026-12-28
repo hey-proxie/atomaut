@@ -13,6 +13,7 @@ import { idleVerdict, idleTeardown, roundStarted } from "./pull-and-reviewer-fix
 import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { QueueStore } from "./run-setup-fixture.types.ts";
 import type { AttachedPlan, CreateFiling, DoneControl, DraftOptions, EndWithGiven, FilesThenEnds, RereviewControl, RestoreControl, ReviewerLife, ReviewerStart, ReviewerWithGiven, ReviewTime, PostedVerdict, TrackerCall, TicketTextUpdate, UnpostedAnswers, WatchedRun, WriterRequest, WritingGiven, StateMove } from "./tracker-and-writer-fixture.test.support.types.ts";
+import { poolWorkSettled, until } from "../../pool-settle/pool-settled-fixture.ts";
 
 /**
  * The run of NBF-1 ended on `outcome`, with its ticket held In Progress as the board holds a worked ticket.
@@ -309,18 +310,18 @@ export function recordFiled(directory: string, keys: readonly string[]): void {
  * @param given.end the state the agent goes to once it has written it
  */
 export async function filesThenEnds(fixture: ReturnType<typeof writing>, given: FilesThenEnds): Promise<void> {
-  const { record, outcome, end } = given;
+  const { record, outcome, end, heldAt } = given;
   await fixture.pool.tick();
   writeFileSync(join(fixture.dir, CREATED_FILE), record);
   leaveOutcome(fixture.dir, outcome);
   await agentIs(fixture, fixture.name, "working");
   await agentIs(fixture, fixture.name, end);
-  await writerSettled();
+  await (heldAt === undefined ? writerSettled() : until(heldAt, "the call the test holds"));
 }
 
 /** Let the reads a finished writer run makes (each filed ticket read back from the tracker) settle. */
 export async function writerSettled(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  await poolWorkSettled();
 }
 
 /**

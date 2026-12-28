@@ -17,12 +17,13 @@ import { fleetJobStatusVia, fleetLeasesVia } from "../../wait-on/wait-read.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";
 import type { UntilDone, UntilStep } from "./fleet-exec-seam.e2e.types.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 21, 16, 0, 0);
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 const lease = (over: Record<string, unknown> = {}) => ({ id: "l-1", holder: "fleet-jobs:fj-9", kind: "capture", boxes: ["a11y-worker-1", "a11y-worker-2"], label: "A11-794", takenAt: "2026-12-21T15:00:00Z", ...over });
 const listing = (...leases: object[]): string => JSON.stringify({ at: "2026-12-21T16:00:00Z", leases, queue: [] });
 const job = (state: string, over: Record<string, unknown> = {}): string => JSON.stringify({ id: "fj-1", state, progress: { done: 4, total: 6 }, ...over });

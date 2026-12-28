@@ -1,7 +1,6 @@
 /** HEY-143: the pool starts what fits the host, keeps why the rest waits where it is seen, and starts it by itself once it fits */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setImmediate as settle } from "node:timers/promises";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -27,6 +26,7 @@ import { waitFor, waitKept } from "./pool-fit.ts";
 import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { HostOptions, ReviewerOptions } from "./pool-fit.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 /** A lease that takes nothing, so the host is not one with nothing under way, which always starts one. */
 const HELD_LEASE = { id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 };
@@ -317,7 +317,7 @@ function filledBoard() {
   const phases = (): string[] => ["F-1", "F-2"].map((key) => made.entry(key).phase);
   const pass = async (): Promise<void> => {
     await pool.tick();
-    await settle();
+    await poolWorkSettled();
     await pool.tick();
   };
   return { ...made, pool, host, set, phases, pass };
@@ -352,7 +352,7 @@ test("HEY-523: with a run of a person on the board, the fill starts nothing; wit
   run.host.leases = [{ holder: "fleet-jobs:fj-1", kind: "capture", label: "P-1", boxes: 1 }];
   const fresh = run.restart({ hostView: () => run.host.view, waitSeams: { fleetLeases: async () => JSON.stringify({ leases: run.host.leases }) } });
   await fresh.tick();
-  await settle();
+  await poolWorkSettled();
   await fresh.tick();
   assert.deepEqual(run.phases(), ["queued", "queued"]);
   assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which holds a lease of the fleet");

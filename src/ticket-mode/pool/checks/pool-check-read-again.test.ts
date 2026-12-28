@@ -8,12 +8,13 @@ import { poolFixture } from "../pool-fixture.ts";
 import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { RunEvent } from "../../queue/run-log.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";
 const EVIDENCE = "run the doctor on the host and quote the version line";
 
-const settledAll = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settledAll = async (): Promise<void> => poolWorkSettled();
 
 const check = (): CheckRecord => ({
   id: "HEY-33#1", key: "HEY-33", url: "https://linear.app/a11ign/issue/HEY-33", line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open",

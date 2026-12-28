@@ -21,4 +21,4 @@ export type HeldWork = () => Promise<void>;
 export type Case = Readonly<{ outcome: Record<string, unknown>; reason: RegExp; kinds: readonly OutcomeKind[] }>;
 
 /** What a live run is started as: a planning run, the machine's settings, its tracker, the board's other fakes, and what the run is made after it starts (a review round, a step, sub-issues). */
-export type RunShape = Readonly<{ planning?: boolean; tickets?: Record<string, unknown>; source?: TicketSource; over?: (made: ReturnType<typeof poolFixture>) => Partial<PoolDependencies>; as?: (entry: Entry) => Entry }>;
+export type RunShape = Readonly<{ planning?: boolean; tickets?: Record<string, unknown>; source?: TicketSource; over?: (made: ReturnType<typeof poolFixture>) => Partial<PoolDependencies>; as?: (entry: Entry) => Entry; holds?: boolean }>;

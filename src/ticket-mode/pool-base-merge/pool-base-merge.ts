@@ -28,8 +28,8 @@ import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import type { BaseMergeStep } from "../queue/run-log.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { underWay } from "../pool/work-under-way.ts";
 export { restoreAfterRound } from "../queue/queue-round-restore.ts";
-
 /** The steps that are events of the run's log: the others are the sweep's own bookkeeping. */
 const LOGGED: ReadonlySet<BaseMerge["step"]> = new Set<BaseMerge["step"]>(["merging", "behind", "round", "waiting", "capped", "held"]);
 
@@ -347,7 +347,7 @@ function remember({ ctx: context, entry, url, base, next }: Readonly<RememberInp
  */
 function listingOf(context: PoolContext, entry: Entry, pull: HeadedPull): ConflictListing | null {
   const settled = listThenDecide(context, entry, pull);
-  return settled === null ? null : { settled };
+  return settled === null ? null : { settled: underWay(context, `${entry.ticket.key}: the settling of a base merge of ${pull.url}`, settled) };
 }
 
 /**

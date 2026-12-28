@@ -18,11 +18,12 @@ import { PLANNER } from "../standoff/pool-standoff-fixture.ts";
 import { retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { unpark } from "../../queue/queue-transitions.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import { poolWorkSettled, untilOnly } from "../../pool-settle/pool-settled-fixture.ts";
 
 const WAITER = "NBF-1";
 const BLOCKER = "NBF-2";
 const FILES = ["lab:middleware/runtime/main.py", "lab:middleware/pyproject.toml", "lab:middleware/src/", "lab:middleware-spike.yml"];
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 const T0 = Date.UTC(2026, 9, 25, 12, 3, 0);
 const WAITS_ON_BLOCKER = { kind: "working", reason: "step 2 needs NBF-2's step 3", waitingOn: [{ ticket: BLOCKER, until: "done" }] };
 
@@ -32,8 +33,9 @@ const WAITS_ON_BLOCKER = { kind: "working", reason: "step 2 needs NBF-2's step 3
  * @param options.paths the files NBF-1 runs on
  * @param options.max the most runs the pool starts at once
  * @param options.source the tracker the pool reads
+ * @param options.settle what a pass waits for, for a test that holds work open
  */
-async function incident({ paths = FILES, max = 3, source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]) }: IncidentOptions = {}) {
+async function incident({ paths = FILES, max = 3, source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]), settle = flush }: IncidentOptions = {}) {
   let clock = T0;
   const made = poolFixture({ keys: [WAITER, BLOCKER], now: () => clock, source, max });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, paths })) });
@@ -44,7 +46,7 @@ async function incident({ paths = FILES, max = 3, source = createFakeTracker([fa
     clock += 60_000;
     for (const entry of made.store.get().entries) if (!made.status.has(herdrName(entry.ticket.key))) made.status.set(herdrName(entry.ticket.key), "working");
     await made.pool.tick();
-    await flush();
+    await settle(made.pool);
   };
   const write = async (key: string, outcome: Record<string, unknown>) => {
     const file = join(ticketDirectory(made.settings, key), "outcome.json");
@@ -106,12 +108,16 @@ test("A11-272: when the ticket it waited on is done, the released run starts aga
 test("A11-272: a wait on a ticket that is in no cycle is still let go only once its first reading finds the ticket not done", async () => {
   const source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]);
   const stateTypes = source.stateTypes!;
-  source.stateTypes = async (keys) => { await flush(); return stateTypes(keys); };
-  const run = await incident({ paths: [], max: 1, source });
+  const reading = Promise.withResolvers<void>();
+  source.stateTypes = async (keys) => { await reading.promise; return stateTypes(keys); };
+  const run = await incident({ paths: [], max: 1, source, settle: (pool) => untilOnly(pool, "the read of its declared wait") });
   assert.equal(run.entry(BLOCKER).phase, "queued", "held for the one slot, and on no file");
   await run.write(WAITER, WAITS_ON_BLOCKER);
+  assert.ok(run.pool.workNames().includes("NBF-1: the read of its declared wait"), run.pool.workNames().join("; "));
   assert.equal(run.entry(WAITER).phase, "running", "no cycle: the first tick only starts the reading");
   assert.equal(run.source.comments.length, 0, "and the chairman is told nothing");
+  reading.resolve();
+  await flush();
   await run.pass();
   assert.equal(run.entry(WAITER).phase, "queued", "the reading found NBF-2 not done");
 });

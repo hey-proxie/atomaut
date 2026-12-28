@@ -16,12 +16,13 @@ import { logOf } from "../../queue/run-log.ts";
 import { captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
 import { shapeOf } from "../../../monitoring/own-journal/rules.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 9, 25, 13, 50, 0);
 const REPO = "a11ign/agent-org";
 const REFUSAL = '{"error":{"code":"agent_busy","message":"the pane is busy"}}';
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 
 const job = (state: string): string => JSON.stringify({ id: "job-4471", state, progress: { done: 4, total: 6 } });
 

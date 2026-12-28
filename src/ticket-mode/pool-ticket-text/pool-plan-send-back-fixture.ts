@@ -1,5 +1,5 @@
 /** A planning run over fakes, for the tests of a plan sent back to its planner. */
-import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+import { createSettledPool, poolWorkSettled, until, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -18,6 +18,7 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { PlanningHerdr, PlanningOptions, PlanningPlace, PlanningPoolParts, PlanningShape, PlanWriterParts, ReaderParts, ReleaseWaiter, SentBackFile } from "./pool-plan-send-back.types.ts";
+import type { Named } from "../pool-settle/pool-settled-fixture.types.ts";
 
 export const KEY = "NBF-1";
 export const OTHER = "NBF-2";
@@ -25,7 +26,7 @@ export const LINE = "Chairman session: the next release reaches every machine wi
 export const DESCRIPTION = ["Fix it.", "", "## Done-when", "", "### Before merge", "", "* The tests pass.", "", "### After merge", "", `* ${LINE}`, ""].join("\n");
 /** The pool's clock starts an hour ahead of the real one, so a file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const START = Date.now() + 3_600_000;
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 /**
  * Whether a herdr call is a prompt to an agent. PURE.
@@ -52,9 +53,15 @@ export async function planning({ batch = false, asyncPrompts = false, descriptio
   const pool = planningPool(store, { place, source: tracked.source, herdr, isAsync: asyncPrompts, clock });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const tick = async () => { clock.now += 60_000; await pool.tick(); await settled(); };
+  const tick = async () => { clock.now += 60_000; await pool.tick(); await (herdr.seen.heldPrompts.on ? settledButHeldPrompt(pool, herdr) : settled()); };
   const { directory, ...rest } = place;
   return { ...rest, dir: directory, ...herdr.seen, store, tick, clock, attached: tracked.attached, writes: planWriter({ place, status: herdr.status, tick }), ...readersOf({ place, store, calls: herdr.calls }) };
+}
+
+/** A held prompt keeps the settling of its outcome under way, so this waits for `herdr` to be asked the prompt and for everything else in `pool` to end. */
+async function settledButHeldPrompt(pool: Named, herdr: PlanningHerdr): Promise<void> {
+  await until(() => herdr.seen.heldPrompts.waiting.length > 0, "the held prompt");
+  await untilOnly(pool, "the settling of a run's outcome");
 }
 
 function planningPlace({ isBatch }: PlanningShape): PlanningPlace {

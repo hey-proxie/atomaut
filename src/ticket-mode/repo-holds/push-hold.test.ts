@@ -25,6 +25,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
 import type { PoolSetup, PushReply, RepositoryHoldsAnswer, RunCard, StderrCapture, WhileLogged } from "./push-hold.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const CLONE = "nbl-ui-netbox";
 const OTHER = "other-repo";
@@ -32,7 +33,7 @@ const CLAIM = { kind: "needs-human", escalation: "access", reason: "The workers 
 const FIRST_LINE = "remote: Permission to a11ign/agent-org.git denied to the-workers[bot].";
 const REMOTE = `${FIRST_LINE}\nfatal: unable to access 'https://github.com/a11ign/agent-org.git/': The requested URL returned error: 403`;
 const SENTENCE = `${CLONE} is held: a run's push was refused twice (${FIRST_LINE}); a passing push check or release_repo clears it, and so does NBF-1 being Done or its pull request merging`;
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 type Run = Awaited<ReturnType<typeof pool>>;
 

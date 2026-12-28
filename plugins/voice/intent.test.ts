@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createIntentMatcher, isFinishedSentence, wordsOf } from "./intent.ts";
 import { DEFAULTS } from "./settings.ts";
+import { threadCpuMs } from "../../src/lib/thread-cpu-fixture.ts";
 
 const matcher = createIntentMatcher(DEFAULTS);
 const kindOf = (transcript: string) => matcher.match(transcript).kind;
@@ -29,10 +30,11 @@ test("a stop said with filler words around it is still a stop, and the ways peop
 });
 
 test("a transcript that repeats a stop phrase over and over is judged at once", () => {
-  const from = performance.now();
-  assert.equal(kindOf(`${"stop claude stop ".repeat(24)}the build`), null);
-  assert.equal(kindOf("stop claude stop ".repeat(24)), "stop");
-  assert.ok(performance.now() - from < 500);
+  const cpuMs = threadCpuMs(() => {
+    assert.equal(kindOf(`${"stop claude stop ".repeat(24)}the build`), null);
+    assert.equal(kindOf("stop claude stop ".repeat(24)), "stop");
+  });
+  assert.ok(cpuMs < 500);
 });
 
 test("goodbye Claude and bye Claude put the listener to sleep", () => {

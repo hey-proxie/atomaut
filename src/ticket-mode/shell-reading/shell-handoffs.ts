@@ -4,7 +4,7 @@
  * @module
  */
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
-import type { Given, RunnerScript } from "./shell-handoffs.types.ts";
+import type { Given, OptionFinder, RunnerScript } from "./shell-handoffs.types.ts";
 
 /** A shell that runs its next argument, and the option that hands it one (`-c`, `-lc`, `-ce`). */
 export const SHELL = /^(?:(?:\S*\/)?(?:ba|z|da|k|fi)?sh|\$\{?SHELL\}?)$/;
@@ -36,22 +36,25 @@ const READS_INPUT = /^(?:ssh|su|runuser|source|\.|at|batch)$/;
 const SSH_VALUE_OPTIONS = /^-[bcDEeFIiJLlmOopQRSWw]$/;
 const COMMAND_OPTION = /^(?:-\w*c|--command)$/;
 
-/** The script each program that runs what it is given runs out of its arguments, or an empty string when it runs none. */
+/** The script each program that runs all or most of what it is given runs out of its arguments, or an empty string when it runs none. */
 const RUNNERS: Readonly<Record<string, RunnerScript>> = {
   eval: (arguments_) => arguments_.join(" "),
   trap: (arguments_) => operands(arguments_)[0] ?? "",
   ssh: (arguments_) => operands(arguments_, SSH_VALUE_OPTIONS).slice(1).join(" "),
   watch: (arguments_) => operands(arguments_, /^(?:-n|--interval)$/).join(" "),
   parallel: (arguments_) => operands(arguments_).join(" ").split(":::", 1)[0],
-  su: (arguments_) => optionValue(arguments_, COMMAND_OPTION),
-  runuser: (arguments_) => optionValue(arguments_, COMMAND_OPTION),
-  script: (arguments_) => optionValue(arguments_, COMMAND_OPTION),
-  flock: (arguments_) => optionValue(arguments_, COMMAND_OPTION),
-  env: (arguments_) => optionValue(arguments_, /^(?:-\w*S|--split-string)$/),
-  "nix-shell": (arguments_) => optionValue(arguments_, /^(?:--run|--command)$/),
   tmux: (arguments_) => phrases(arguments_),
   herdr: (arguments_) => phrases(arguments_),
   xterm: (arguments_) => phrases(arguments_),
+};
+/** The programs that run the value of one option, and that option. */
+const OPTION_RUNNERS: Readonly<Record<string, RegExp>> = {
+  su: COMMAND_OPTION,
+  runuser: COMMAND_OPTION,
+  script: COMMAND_OPTION,
+  flock: COMMAND_OPTION,
+  env: /^(?:-\w*S|--split-string)$/,
+  "nix-shell": /^(?:--run|--command)$/,
 };
 
 /**
@@ -64,7 +67,7 @@ const phrases = (arguments_: readonly string[]): string => arguments_.filter((ar
 export function handedScripts(words: readonly string[]): Given[] {
   const script = shellScriptOption(words);
   if (script !== null) return [{ text: script, remote: false }];
-  return runPositions(words).flatMap((at) => runnerScripts(words.slice(at)));
+  return runnerScripts(words);
 }
 
 /** What a shell among `words` is given by `-c`, or null. A shell counts wherever it stands before a `git`, as in `find -exec sh -c`. */
@@ -75,10 +78,53 @@ function shellScriptOption(words: readonly string[]): string | null {
   return option < 0 ? null : (operands(words.slice(option + 1), /^[-+][oO]$/)[0] ?? "");
 }
 
-function runnerScripts([program, ...arguments_]: readonly string[]): Given[] {
-  const name = baseName(program);
-  const text = Object.hasOwn(RUNNERS, name) ? RUNNERS[name](arguments_) : "";
-  return text === "" ? [] : [{ text, remote: name === "ssh" }];
+/**
+ * The scripts the programs run in `words` are handed. The rest of the command is copied only for a program that reads all of it, and an option is looked for once from every place, so a long chain of wrappers
+ * does not stall the hook (HEY-539). An option that several of them lead to hands its script on once.
+ */
+function runnerScripts(words: readonly string[]): Given[] {
+  const nextOption = optionFinder(words);
+  const handedOptions = new Set<number>();
+  return runPositions(words).flatMap((at) => {
+    const name = baseName(words[at]);
+    if (Object.hasOwn(RUNNERS, name)) return givenBy({ text: RUNNERS[name](words.slice(at + 1)), remote: name === "ssh" });
+    const option = Object.hasOwn(OPTION_RUNNERS, name) ? nextOption(OPTION_RUNNERS[name], at + 1) : -1;
+    if (option === -1 || handedOptions.has(option)) return [];
+    handedOptions.add(option);
+    return givenBy({ text: valueAt(words, option), remote: false });
+  });
+}
+
+/** What `given` hands on: nothing when it has no text. */
+const givenBy = (given: Given): Given[] => (given.text === "" ? [] : [given]);
+
+/** Finds, for an option and a place in `words`, where the option first stands from there on, or -1. Each option's places are read once, from the end backwards. */
+function optionFinder(words: readonly string[]): OptionFinder {
+  const found = new Map<RegExp, number[]>();
+  return (option, from) => {
+    let next = found.get(option);
+    if (next === undefined) found.set(option, (next = nextPlaces(words, option)));
+    return next[from] ?? -1;
+  };
+}
+
+/** For each place in `words`, where `option` first stands from there on, or -1. */
+function nextPlaces(words: readonly string[], option: RegExp): number[] {
+  const next: number[] = [];
+  let nearest = -1;
+  for (let at = words.length - 1; at >= 0; at -= 1) {
+    if (isOption(words[at], option)) nearest = at;
+    next[at] = nearest;
+  }
+  return next;
+}
+
+const isOption = (word: string, option: RegExp): boolean => option.test(word.split("=", 1)[0]);
+
+/** The value of the option at `at` of `words`: what follows its `=`, or the next word. */
+function valueAt(words: readonly string[], at: number): string {
+  const equals = words[at].indexOf("=");
+  return equals === -1 ? (words[at + 1] ?? "") : words[at].slice(equals + 1);
 }
 
 /**
@@ -230,8 +276,6 @@ function argumentsAfter(arguments_: readonly string[], verb: string): string {
  * @param option the option to find
  */
 function optionValue(arguments_: readonly string[], option: RegExp): string {
-  const at = arguments_.findIndex((argument) => option.test(argument.split("=", 1)[0]));
-  if (at === -1) return "";
-  const equals = arguments_[at].indexOf("=");
-  return equals === -1 ? (arguments_[at + 1] ?? "") : arguments_[at].slice(equals + 1);
+  const at = arguments_.findIndex((argument) => isOption(argument, option));
+  return at === -1 ? "" : valueAt(arguments_, at);
 }

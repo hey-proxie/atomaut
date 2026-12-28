@@ -1,4 +1,4 @@
-import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -21,7 +21,7 @@ import type { AttachedPlan, GivenClaim, PlanningOptions } from "./plan-claims-se
 const fake = createFakeTracker();
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 /** What A11-196 (Tickets) holds in the plan its worker was given: whole folders, as on the morning A11-200 sat queued. */
 const HELD_PLAN = "## Paths\n\n- `atomaut:ui/src/shell/`\n- `atomaut:ui/e2e/`\n- `atomaut:ui/captures/`\n";

@@ -1,5 +1,5 @@
 /** HEY-452: on the real pool, a narrowing the plan names is judged and written into the ticket's Decisions before the plan is attached and any building run starts. */
-import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
+import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -38,8 +38,7 @@ const ENTRY = `* **Decision:** The plan narrows "${LINE}". It reads: "${READS}" 
 const narrowedSection = (line = LINE): string => `${NARROWED_HEADING}\n\n- \`${line}\`\n  - Reads: ${READS}\n  - Why: ${WHY}\n`;
 const plan = (...sections: string[]): string => `# Fit\n\n${sections.join("\n")}\n## Paths\n\n- \`atomaut:src/fit.ts\`\n`;
 const START = Date.now() + 3_600_000;
-const TURNS = 8;
-const settled = async () => { for (let i = 0; i < TURNS; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 
 /** A pool over a planning run of NBF-1 (and NBF-2 with `batch`) whose plan is `text`, that has written `planned`, against a tracker that holds the tickets, whose attach `attempt` sees, and a judge that answers as `judge` says. After that the next `refusedReads` reads fail with a 429, and `whileJudging` may stop the run while the judge is asked. Paused after its first tick. */

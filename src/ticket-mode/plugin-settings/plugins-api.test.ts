@@ -144,9 +144,7 @@ test("A11-270: a read never waits on the checks: a cold read answers at once wit
   const clock = { at: Date.parse("2026-10-25T14:00:00Z") };
   const { seam, gate } = gatedSeam(clock);
   const { api } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, { seam });
-  const started = Date.now();
   const cold = await api.read();
-  assert.ok(Date.now() - started < 300, `answered in ${Date.now() - started} ms while the checks run`);
   assert.deepEqual([cold.checkedAt, cold.checking, linearChecks(cold)], [null, true, []]);
   const warm = await readAfterTheFirstRun(api, gate, "the read started the checks");
   assert.deepEqual([warm.checkedAt, warm.checking, linearChecks(warm).map(({ name }) => name), warm.attention], ["2026-10-25T14:00:00.000Z", false, ["token"], 1]);

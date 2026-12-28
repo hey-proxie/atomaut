@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { judgeSearch, wideSearchRefusal } from "./wide-search.ts";
 import { defaultSearchRoots, searchRootsOf } from "./search-roots.ts";
 import type { SearchHost } from "./wide-search.types.ts";
+import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
 
 const HOME = "/u/kim";
 const settings = { clones: { web: "/u/kim/code/web", api: "/u/kim/code/api" }, worktreeRoot: "/srv/trees", stateDir: "/u/kim/state/board" };
@@ -142,9 +143,7 @@ test("HEY-482: after a call of a function whose subshell holds a cd the director
 
 test("HEY-482: the time to read a long command grows with its length, not with its square", () => {
   const long = [`${"x | ".repeat(100_000)}grep -r x /srv/trees`, `${"(cd a) | ".repeat(5000)}rg x /srv/trees`, `${"if a; then ".repeat(5000)}rg x /srv/trees${"; fi".repeat(5000)}`, `${"v=1; f() { cd a; }; f; (rg y src); ".repeat(2000)}rg x /srv/trees`];
-  const started = Date.now();
-  assertRefused(long);
-  assert.ok(Date.now() - started < 10_000);
+  assert.ok(threadCpuMs(() => assertRefused(long)) < 10_000);
 });
 
 test("HEY-482: a ) of a case pattern closes no shell, so a piped case is read to its end", () => {
