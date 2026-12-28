@@ -38,6 +38,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { sweepFollows, sweepRestacks } from "./restack-notes.ts";
 import { sweepStackMerges } from "./stack-merge-notes.ts";
+import { releaseMergedSteps } from "../queue/queue-step-release.ts";
 import { beginTrackerPass } from "../tracker-changes/changed-tickets.ts";
 import type { StackFacts, BaseSweepRequest, CompleteFunction, CompletionWrite, DecidedNotes, DecisionRecording, NoteDecisionRequest, Notes, NotesRecording, RestackPass, RestackSayer, StateTypesFunction, SweepNotes } from "./pool-tracker.types.ts";
 import type { TrackerPass } from "../tracker-changes/changed-tickets.types.ts";
@@ -85,6 +86,7 @@ async function readTrackerState(context: PoolContext): Promise<TrackerPass> {
 async function advanceQueue(context: PoolContext): Promise<void> {
   for (const entry of earlyCompletions(context.store.get())) await undoEarlyCompletion(context, entry);
   await releaseMergedBlockers(context);
+  update(context, (queue) => releaseMergedSteps(queue, context.now()));
   await readPlanSteps(context);
   await recordClosedWork(context);
   await queueSteps(context);

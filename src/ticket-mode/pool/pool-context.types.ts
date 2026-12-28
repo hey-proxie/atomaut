@@ -211,6 +211,10 @@ export type PoolContext = Readonly<{
   workspaceCloses: WorkspaceCloses;
   /** Asks for a pass now (A11-364): `createPool` sets it to its tick, and work that queues a run after the pass decided calls it (a plan attached, a run moved to the repository its worker named). Nothing until then, as in a context no pool made. */
   wake: { run: () => void };
+  /** Told when a run ends with pull requests the board has read as merged (HEY-530). */
+  mergedEnd: { run: (key: string, urls: readonly string[]) => void };
+  /** The tracker's refresh as the board asks for it, one at a time. */
+  trackerRefresh: { run: () => Promise<void> };
   /**
    * Reads the board's fix tickets for checks red on main (A11-428): which fix owns a held check, and whether it merged. Undefined when the machine's `tickets.fixRedMain` is off, and in a context no pool made: a held pull
    * request then names only the owner its `Blocked-by:` line or the check's refusal names, as before A11-428.

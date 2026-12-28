@@ -3,7 +3,8 @@
  * The board's side of a change hint: what it holds open, and the reads it makes for it (HEY-287).
  */
 import { attempt } from "../../lib/attempt.ts";
-import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { isSamePull, repositorySlugOf } from "../board-view/pull-url.ts";
+import { runPlace } from "../pool/pool-state.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
 import { loadFollowed } from "../followed-pulls/store.ts";
 import type { FollowedPull } from "../followed-pulls/store.types.ts";
@@ -83,7 +84,19 @@ function headsOf(context: PoolContext, url: string): string[] {
  */
 async function recordStanding(context: PoolContext, url: string): Promise<void> {
   context.codeHost.refreshPull?.(url);
+  watchHoldersAtOnce(context, url);
   await recordPullStandingNow(context, url);
+}
+
+/**
+ * Has the watch read each running run that opened the pull request at `url` in a pass asked for now, inside its minute (HEY-530): a merge may end the run's wait.
+ * @param context the pool
+ * @param url the pull request's address
+ */
+function watchHoldersAtOnce(context: PoolContext, url: string): void {
+  const holders = context.store.get().entries.filter((entry) => entry.phase === "running" && (entry.opened ?? []).some((pull) => isSamePull(pull.url, url)));
+  for (const entry of holders) context.pullReadAt.delete(runPlace(context, entry).name);
+  if (holders.length > 0) context.wake.run();
 }
 
 /**

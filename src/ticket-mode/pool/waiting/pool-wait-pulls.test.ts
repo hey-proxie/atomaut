@@ -353,3 +353,62 @@ test("HEY-529: a wait for the review of a blocker's pull request is still told o
   const [told] = await afterAReviewOfTheBlocker("listed", "reviewed");
   assert.equal(told, 1);
 });
+
+/** A run set up with `options`, whose opened pull requests are `others` and the merged toolchain#60. */
+async function openedAndMerged(options: Parameters<typeof waitingRun>[0] = {}, others: readonly string[] = []) {
+  const run = await waitingRun({ state: "merged", waits: [{ ciRun: "a11ign/toolchain#1" }], ...options });
+  const opened = [run.url, ...others].map((url) => ({ repo: "toolchain", url }));
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, opened })) });
+  const merged = () => run.prompts().filter((prompt) => prompt.includes("merged, so your wait is over"));
+  return { ...run, merged };
+}
+
+test("HEY-530: a worker whose pull request merged is told once, also after a later read and a new working note", async () => {
+  const run = await openedAndMerged();
+  await run.passes(3);
+  assert.equal(run.merged().length, 1);
+  await run.write({ kind: "working", reason: "still reading", waitingOn: "the check", until: "2026-10-28T10:00:00Z" });
+  await run.passes(3);
+  assert.equal(run.merged().length, 1);
+});
+
+test("HEY-530: a refused prompt of the merge is offered again at the next read", async () => {
+  const run = await openedAndMerged({ refusePrompts: true });
+  await run.passes(3);
+  assert.deepEqual(run.merged(), []);
+  run.refusal.on = false;
+  await run.passes(3);
+  assert.equal(run.merged().length, 1);
+});
+
+test("HEY-530: no merge prompt while another of the run's pull requests is open, or when the merge is its declared wait", async () => {
+  const other = fakePullUrl(TOOLCHAIN, 61);
+  const open = await openedAndMerged({}, [other]);
+  open.host.seedPull(TOOLCHAIN, 61, { state: "open" });
+  await open.passes(3);
+  assert.deepEqual(open.merged(), []);
+  const awaited = await openedAndMerged({ waits: [{ pullRequest: fakePullUrl(TOOLCHAIN, 60), until: "merged" }] });
+  await awaited.passes(3);
+  assert.deepEqual(awaited.merged(), []);
+});
+
+test("HEY-530: the merge prompt is sent when the run's other pull request was closed unmerged", async () => {
+  const closed = await openedAndMerged({}, [fakePullUrl(TOOLCHAIN, 61)]);
+  closed.host.seedPull(TOOLCHAIN, 61, { state: "closed" });
+  await closed.passes(3);
+  assert.equal(closed.merged().length, 1);
+});
+
+test("HEY-530: a hint that a running run's pull request closed has the watch read it in a pass asked for at once, inside its minute", async () => {
+  const run = await openedAndMerged({ state: "open" });
+  await run.passes(1);
+  run.pull.state = "merged";
+  await run.pool.hintedReads().recordStanding(fakePullUrl(TOOLCHAIN, 61));
+  for (let turn = 0; turn < 50; turn += 1) await flush();
+  assert.deepEqual(run.merged(), [], "a hint of a pull request the run did not open reads nothing of it");
+  await run.pool.hintedReads().recordStanding(run.url);
+  for (let turn = 0; turn < 50; turn += 1) await flush();
+  const bare = await waitingRun();
+  await bare.pool.hintedReads().recordStanding(bare.url);
+  assert.equal(run.merged().length, 1, "no time has passed and no pass of the timer ran");
+});
