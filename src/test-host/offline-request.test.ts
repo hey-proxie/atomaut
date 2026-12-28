@@ -45,6 +45,7 @@ test("options alone are refused too, and an address is renamed, since it is conn
   assert.equal(failure?.message, "the network is off in tests: 192.0.2.1");
   const [named] = reachedBy({ host: "example.com" }) as [RequestOptions];
   assert.equal(named.host, "example.com");
+  assert.ok(named.lookup !== undefined, "a host named only by `host` is refused too");
 });
 
 test("an address given as a URL is judged by its own host, which Node connects to before an `options.host`", () => {
