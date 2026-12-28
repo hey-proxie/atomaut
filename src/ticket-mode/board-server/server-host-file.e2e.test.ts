@@ -1,10 +1,11 @@
 /** HEY-258: the running instance refuses a start whose host file is gone, so the read it gives its pool is the real one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { haveHostReadsBegun, wasCalled } from "../loop-load/host-reads.test.support.ts";
 import { QUIET_LOG, startThrowawayInstance, waitFor } from "../../../scripts/loop-load-program.ts";
 import type { Throwaway } from "../../../scripts/loop-load.types.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
@@ -32,15 +33,6 @@ function loggedInClaude(directory: string): void {
   mkdirSync(join(directory, "stub"), { recursive: true });
   writeFileSync(join(directory, "stub", "claude"), "#!/bin/sh\necho '{\"loggedIn\":true}'\n", { mode: 0o755 });
 }
-
-/** Whether the stand-in's log `name` in `directory` says it was called with `words`. */
-const wasCalled = (directory: string, name: string, words: string): boolean => existsSync(join(directory, name)) && readFileSync(join(directory, name), "utf8").includes(words);
-
-/**
- * Whether the reads of the host that the judging pass starts, and does not wait for, have all begun: a board stopped before then has started fewer programs, by as many as the machine was slow.
- * @param directory the throwaway folder, which holds the stand-ins' logs
- */
-const haveHostReadsBegun = (directory: string): boolean => wasCalled(directory, "gh.log", "actions/artifacts?name=board-reading") && wasCalled(directory, "gh.log", "per_page=100&event=schedule") && wasCalled(directory, "systemctl.log", "list-units --state=failed");
 
 /**
  * Take the host file from `instance` while its first pass is held at the listing of herdr's agents, before anything is started, then let the pass go on to judge the queued start with no host file.

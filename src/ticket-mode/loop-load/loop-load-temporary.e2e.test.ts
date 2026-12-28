@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { haveHostReadsBegun } from "./host-reads.test.support.ts";
 import { startThrowawayInstance, waitFor } from "../../../scripts/loop-load-program.ts";
 import { memoryBaseIn } from "../../../scripts/loop-load-stand-ins.ts";
 import type { Stopper } from "../../../scripts/loop-load.types.ts";
@@ -22,10 +23,10 @@ function endedFolder(path: string): string {
   return path;
 }
 
-/** Waits for the board's sweep to take every one of `folders`, then calls `stop`, which it also does when the wait fails. */
-async function stopOnceGone(folders: readonly string[], stop: Stopper): Promise<void> {
+/** Waits until `isSettled` says the board has done what the test reads, then calls `stop`, which it also does when the wait fails. */
+async function stopOnceSettled(isSettled: () => boolean, stop: Stopper): Promise<void> {
   try {
-    await waitFor("the sweep of the throwaway's own folders", () => folders.every((folder) => !existsSync(folder)));
+    await waitFor("the sweep of the throwaway's own folders, and the reads of the host its pass starts", isSettled);
   } finally {
     await stop();
   }
@@ -39,6 +40,6 @@ test("HEY-518: a started throwaway board sweeps its own temp base and legacy roo
   const run = endedFolder(join(directory, "private-tmp", "run-t-NBF-1"));
   const legacy = endedFolder(join(directory, "legacy-tmp", "ended"));
   const { env, stop } = await startThrowawayInstance(directory, { quiet: true });
-  await stopOnceGone([run, legacy], stop);
+  await stopOnceSettled(() => !existsSync(run) && !existsSync(legacy) && haveHostReadsBegun(directory), stop);
   assert.equal(existsSync(memoryBaseIn(env)), false);
 });
