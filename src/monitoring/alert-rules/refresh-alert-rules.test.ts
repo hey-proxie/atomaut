@@ -31,12 +31,14 @@ function store({ unit = true, container = true } = {}) {
   rmSync(join(folder, NEW_RULE));
   writeFileSync(join(folder, "rules.yaml"), OLD);
   const ran: string[] = [];
+  const commands: string[] = [];
   const said: string[] = [];
   const answers = { status: (_restart: number) => "running", restarts: (_look: number) => 0, refused: false };
   const seen = { restarts: 0, looks: 0 };
   const docker = (commandArguments: readonly string[]) => {
     const words = commandArguments.join(" ").replace(/^compose --project-name atomaut-monitoring --project-directory \S+ --file \S+ /, "");
     ran.push(words);
+    commands.push(commandArguments.join(" "));
     if (words === "ps --all --quiet grafana") return container ? "b\n" : "\n";
     if (words === "ps --all --quiet") return "a\nb\n";
     if (words.startsWith("inspect ")) return `a metrics exited 9\nb grafana ${answers.status(seen.restarts)} ${answers.restarts(seen.looks++)}`;
@@ -49,7 +51,7 @@ function store({ unit = true, container = true } = {}) {
   const read = (name: string) => readFileSync(join(folder, name), "utf8");
   const files = () => readdirSync(folder).toSorted(compareCodeUnits);
   const restarts = () => ran.filter((words) => words === "restart grafana").length;
-  return { place, folder, ran, said, answers, refresh, read, files, restarts };
+  return { place, folder, ran, commands, said, answers, refresh, read, files, restarts };
 }
 
 const released = (name: string) => readFileSync(join(MONITORING_DIR, "grafana/provisioning/alerting", name), "utf8");
@@ -80,9 +82,10 @@ test("a host that is no store, and a store whose containers were removed, are le
 });
 
 test("a Grafana that is not running after the wait gets the files before back, and the step throws", () => {
-  const { refresh, read, files, answers, restarts, said, place } = store();
+  const { refresh, read, files, answers, restarts, said, place, commands } = store();
   answers.status = (restart) => restart === 1 ? "exited" : "running";
   assert.throws(refresh, /did not stay up on this release's alert rules; the files before them are back\. not running: grafana/);
+  assert.ok(commands.every((command) => command.startsWith(`compose --project-name atomaut-monitoring --project-directory ${place.dir} `) || command.startsWith("inspect ")), commands.join("\n"));
   assert.equal(read("rules.yaml"), OLD);
   assert.equal(files().includes(NEW_RULE), false);
   assert.deepEqual([restarts(), said, existsSync(join(place.dir, "alerts.owed"))], [2, [], false]);
@@ -99,7 +102,7 @@ test("a Grafana that restarted during the wait is not one that stayed up", () =>
 test("a way back that fails too stays owed, and the next update restarts Grafana", () => {
   const { refresh, answers, restarts, place } = store();
   answers.refused = true;
-  assert.throws(refresh, /alert rules|failed/);
+  assert.throws(refresh, /did not start on them.*daemon says why/s);
   answers.refused = false;
   answers.status = () => "exited";
   assert.throws(refresh, /did not start on them|did not stay up/);
@@ -115,7 +118,8 @@ test("an update cut off before the restart is finished by the next one, which ca
   const { refresh, folder, files, read, restarts, place, answers } = store();
   cpSync(join(MONITORING_DIR, "grafana/provisioning/alerting"), folder, { recursive: true });
   writeFileSync(join(folder, "should-have-run.yaml"), missedRunRules());
-  const noted = [{ path: join(folder, "rules.yaml"), installed: OLD }, { path: join(folder, NEW_RULE), installed: null }];
+  const neverWritten = { path: join(folder, "never-written.yaml"), installed: null };
+  const noted = [{ path: join(folder, "rules.yaml"), installed: OLD }, { path: join(folder, NEW_RULE), installed: null }, neverWritten];
   writeFileSync(join(place.dir, "alerts.owed"), JSON.stringify(noted));
   answers.status = (restart) => restart === 1 ? "exited" : "running";
   assert.throws(refresh, /the files before them are back/);

@@ -180,7 +180,7 @@ Each host's board sends the figures once a minute, with those of "What holds us 
 - **Claude's allowance is what the status line of the board's live runs says.** Claude Code gives it to a status-line command after a run's first answer, to a claude.ai subscriber, and each window can be absent. The board's runs keep it in `claude-limits.json` in their ticket folders, removed when a run starts there, and their status line replaces any the person's own settings name; the board reads no login and asks Anthropic nothing. The newest reset of each window wins, and among its readings the highest use. With no run live there is no figure.
 - A repository the board names has 0 pull requests when everything was read and none is its own, and no figure when a source could not be read.
 
-At the bottom of **Hosts and failures**, **Log collector memory** draws one chart for each host: what its collector holds without the file cache, its limit (dashed) and its swap. A host whose collector has not been updated has no lines in it.
+At the bottom of **Hosts and failures**, **Log collector memory** draws one chart for each host: what its collector holds without the file cache, its limit (dashed) and its swap. The chart of a host whose collector has not been updated says "No data".
 
 Every dashboard marks **deploys** (blue) and **restarts** of a host (orange), so that a change in a line can be matched to what was deployed. Each mark can be switched off at the top of the dashboard. A restart is the host starting (`host_boot_time`, from Vector), not the board's service restarting.
 
