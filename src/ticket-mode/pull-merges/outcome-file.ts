@@ -93,13 +93,15 @@ async function addSettled(path: string, settled: SettledPulls, write: SettledWri
 }
 
 /**
- * What the file at `path` is now, or null when it cannot be had, such as when there is none.
+ * What the file at `path` is now, or null when there is none. THROWS for any other failure, so it is logged and tried again, not remembered as done.
  * @param files the file calls
  * @param path the file's path
  */
 async function statOrNull(files: OutcomeFiles, path: string): Promise<Stats | null> {
   const found = await attemptAsync(() => files.stat(path));
-  return found.ok ? found.value : null;
+  if (found.ok) return found.value;
+  if ((found.error as NodeJS.ErrnoException).code === "ENOENT") return null;
+  throw found.error;
 }
 
 /**

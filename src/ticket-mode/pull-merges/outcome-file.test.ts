@@ -9,7 +9,8 @@ import { dirname } from "node:path";
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import { board, COMMIT, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
 import { settledPulls } from "./outcome-file.ts";
-import type { BeforeCall, FileCall, OutcomeFiles } from "./outcome-file.types.ts";
+import type { OutcomeFiles } from "./outcome-file.types.ts";
+import type { BeforeCall, FileCall } from "./outcome-file.test.types.ts";
 import type { MergedPull } from "../ticket-source/outcome.types.ts";
 import { duringBoardStop } from "../pool/board-stop.ts";
 import { syncPullMerges } from "./sweep.ts";
@@ -244,6 +245,14 @@ test("HEY-512: a read that fails is tried again at the next sweep", async () => 
   await syncPullMerges(made.ctx);
   rmSync(path, { recursive: true });
   writeFileSync(path, worker);
+  await syncPullMerges(made.ctx);
+  assert.deepEqual(mergedIn(made, "A-1"), [pullUrl(100)]);
+});
+
+test("HEY-512: a file that cannot be looked at is tried again at the next sweep", async () => {
+  const made = mergedBoard(1);
+  const refused = hooked(counted().files, "stat", () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); });
+  await syncPullMerges(made.ctx, refused);
   await syncPullMerges(made.ctx);
   assert.deepEqual(mergedIn(made, "A-1"), [pullUrl(100)]);
 });

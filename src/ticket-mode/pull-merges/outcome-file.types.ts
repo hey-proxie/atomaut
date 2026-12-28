@@ -22,9 +22,3 @@ export type SettledWriteResult = "written" | "left" | "superseded";
 
 /** A write of an outcome file that has read it, with what the file was then. */
 export type ReadOutcomeWrite = SettledWrite & Readonly<{ read: Stats }>;
-
-/** Any one of the file calls, as a test that wraps them calls it. */
-export type FileCall = (...all: unknown[]) => Promise<unknown>;
-
-/** What a test runs ahead of a file call. */
-export type BeforeCall = () => unknown;

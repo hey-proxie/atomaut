@@ -26,10 +26,6 @@ import type { WatchOneParkedPr, UnparkedRunInput, OutcomeRead, ReadRun, RunFilte
  */
 const isUnreadable = (entry: Entry): boolean => entry.phase === "finished" && !isParked(entry) && entry.outcome?.kind === "needs-human" && entry.outcome.unreadable === true;
 
-/**
- * Each finished run whose outcome file was unreadable is checked again on every pass (A11-118). A file written after the run ended is read: a
- * corrected one ends the run on its real outcome, so the board moves it off Needs you without a Dismiss. A file that is still wrong changes nothing.
- */
 /** Whether a fresh outcome of an unreadable finished run ends it: a valid one other than `working`, which takes no note once a run has ended (A11-118). PURE.
  * @param fresh the outcome the run's file holds now, or null
  */
