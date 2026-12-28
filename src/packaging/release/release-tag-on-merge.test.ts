@@ -21,7 +21,7 @@
  *     `release-triggers-itself.test.ts` for the permissions.
  * What stays HERE is what only this repository's call can get wrong: that it IS a call (one job, no steps of its own, no secrets), that the workflow it calls is pinned by a
  * FULL sha (a tag or branch would let a push to toolchain change what is released here), and the inputs: `kind: tag`, the gate this repository's required check is named,
- * and the pnpm version a repository with no `packageManager` has to name (and the changesets version a repository with no lockfile would). Each property is ALSO run on a copy with exactly that thing broken.
+ * and the pnpm version a repository with no `packageManager` has to name, with no `changesets-version` beside it: that input repeats a version the lockfile holds (HEY-536). Each property is ALSO run on a copy with exactly that thing broken.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,9 +44,6 @@ const inputsOf = (w: Workflow): Record<string, unknown> => callJob(w).with ?? {}
 /** The path, in the real workflow, of `callJob`'s job: where a mutant below breaks the call. */
 const CALL = `jobs.${Object.keys(REAL.jobs).find((name) => REAL.jobs[name].uses !== undefined) ?? Object.keys(REAL.jobs)[0]}`;
 
-/** The `@changesets/cli` version package.json's `changeset` script runs, which the shared workflow's `pnpm dlx` must run too so the changelog is written by the same tool. */
-const scriptChangesets = (): string | undefined => /@changesets\/cli@(\d+\.\d+\.\d+)/.exec(PACKAGE.scripts["changeset"] ?? "")?.[1];
-
 /**
  * Beside `consumer-check` (a11ign/a11ign#4412; its own pin is `release-consumer-check.test.ts`) and the two jobs that follow it to build and attach the board UI (A11-191; `ui-build` and `ui-attach`,
  * pinned by `release-triggers-itself.test.ts` and `ui-asset.test.ts`), one job named `release` that is a call, pinned by full sha, with no steps of its own, a `needs`
@@ -67,7 +64,7 @@ function callProblems(workflow: Workflow): string[] {
 }
 
 /**
- * What the call asks for: tags only, ci.yml's required check as the gate, the node this file always ran, and the two versions the call names (pnpm-version is read here; changesets-version only where there is no lockfile, see `lockfileProblems`).
+ * What the call asks for: tags only, ci.yml's required check as the gate, the node this file always ran, and the pnpm version the call names.
  *
  * @param workflow the parsed workflow file whose call job's inputs are checked
  */
@@ -78,7 +75,7 @@ function inputProblems(workflow: Workflow): string[] {
   if (inputs["gate-check"] !== "gate") problems.push(`gate-check is '${inputs["gate-check"]}', not the required check 'gate'`);
   if (inputs["node-version"] !== "22.22.1") problems.push(`node-version is '${inputs["node-version"]}', not the 22.22.1 the release has always run`);
   if (!/^\d+\.\d+\.\d+$/.test(String(inputs["pnpm-version"] ?? ""))) problems.push(`pnpm-version is '${inputs["pnpm-version"]}': with no packageManager the shared workflow refuses the run`);
-  if (inputs["changesets-version"] !== scriptChangesets()) problems.push(`changesets-version is '${inputs["changesets-version"]}', not the '${scriptChangesets()}' package.json's \`changeset\` script runs`);
+  if ("changesets-version" in inputs) problems.push("a `changesets-version` is set: it repeats a version the lockfile holds, and is ignored while the lockfile stands");
   if ("dist-tag" in inputs) problems.push("a `dist-tag` is set, and `kind: tag` publishes nothing for it to name");
   return problems;
 }
@@ -91,23 +88,20 @@ function inputProblems(workflow: Workflow): string[] {
 const gateProblems = (w: Workflow): string[] => (Object.hasOwn(CI.jobs, String(inputsOf(w)["gate-check"])) ? [] : [`ci.yml has no job named '${inputsOf(w)["gate-check"]}', and the called workflow would wait out its time for a check that never comes`]);
 
 /**
- * What the shared workflow does with the pins depends on the repository, read at the pinned toolchain sha (`release-per-merge.yml` lines 33-36, `scripts/release-per-merge.mjs` `pnpmSetup` and `changesetVersionInCi`):
+ * What the shared workflow does with this repository, read at the pinned toolchain sha (`release-per-merge.yml` lines 33-36, `scripts/release-per-merge.mjs` `pnpmSetup` and `changesetVersionInCi`):
  *   - `pnpm-version` is read ONLY where package.json has no `packageManager`, and a repository with neither is refused. atomaut has a lockfile and still no `packageManager`, so the input is live;
- *   - `changesets-version` is read ONLY where there is no lockfile (`pnpm dlx @changesets/cli@<it>`). With a lockfile the workflow runs `pnpm install --frozen-lockfile` and the repository's own `pnpm exec changeset`, so
- *     the input is a fallback that does nothing today, and what must be true instead is that the CLI it would fetch is the one the repository installs: a dependency, at that version, in the lockfile.
+ *   - with a lockfile the workflow runs `pnpm install --frozen-lockfile` and the repository's own `pnpm exec changeset`, so what must be true is that there is a lockfile, that package.json declares
+ *     `@changesets/cli` and that the lockfile locks it. Without one it would need a `changesets-version`, which this call does not pass.
  *
  * @param packageJson the parsed package.json
  * @param lockfile the text of pnpm-lock.yaml, or undefined where there is none
  */
 function lockfileProblems(packageJson: PackageJson, lockfile: string | undefined): string[] {
-  const inputs = inputsOf(REAL);
   const problems: string[] = [];
   if (packageJson.packageManager !== undefined) problems.push("package.json now has a packageManager: the shared workflow reads that and ignores the pnpm-version input, so drop the input");
-  if (lockfile === undefined) return problems;
-  const version = String(inputs["changesets-version"] ?? "");
-  const declared = packageJson.devDependencies?.["@changesets/cli"] ?? packageJson.dependencies?.["@changesets/cli"];
-  if (declared !== version) problems.push(`there is a pnpm-lock.yaml, so the shared workflow runs the repository's own changeset and ignores changesets-version '${version}', and package.json declares @changesets/cli '${declared}', not that version`);
-  if (!lockfile.includes(`'@changesets/cli@${version}'`)) problems.push(`there is a pnpm-lock.yaml and it does not lock @changesets/cli@${version}, the CLI the repository's own changeset would run`);
+  if (lockfile === undefined) return [...problems, "there is no pnpm-lock.yaml, so the shared workflow has no locked changeset CLI to run"];
+  if ((packageJson.devDependencies?.["@changesets/cli"] ?? packageJson.dependencies?.["@changesets/cli"]) === undefined) problems.push("package.json declares no @changesets/cli, the CLI the shared workflow runs from the repository");
+  if (!lockfile.includes("'@changesets/cli@")) problems.push("pnpm-lock.yaml does not lock @changesets/cli");
   return problems;
 }
 
@@ -120,7 +114,7 @@ test("the real release.yml is a tag-only call of the shared workflow, and has no
   assert.deepEqual(problemsOf(REAL), []);
 });
 
-test("the call names pnpm because package.json has no packageManager, and the changesets it names is the one the lockfile installs; it says when either stops being true", () => {
+test("the call names pnpm because package.json has no packageManager, and the lockfile locks the declared changesets CLI; it says when either stops being true", () => {
   assert.deepEqual(lockfileProblems(PACKAGE, readLockfile()), []);
 });
 
@@ -130,14 +124,13 @@ test("positive control: the premise test above runs on this tree (a tracked lock
   assert.equal(PACKAGE.packageManager, undefined);
   const broken = (mutate: LockfileMutation): string[] => lockfileProblems(...mutate(structuredClone(PACKAGE), lockfile));
   assert.ok(broken((packageJson, lock) => [{ ...packageJson, packageManager: "pnpm@10.34.5" }, lock]).some((p) => p.includes("packageManager")), "a packageManager is not refused");
-  assert.ok(broken((packageJson, lock) => [{ ...packageJson, devDependencies: {} }, lock]).some((p) => p.includes("declares @changesets/cli")), "a package.json without @changesets/cli is not refused");
+  assert.ok(broken((packageJson, lock) => [{ ...packageJson, devDependencies: {} }, lock]).some((p) => p.includes("declares no @changesets/cli")), "a package.json without @changesets/cli is not refused");
   assert.ok(broken((packageJson) => [packageJson, "lockfileVersion: '9.0'\n"]).some((p) => p.includes("does not lock @changesets/cli")), "a lockfile without the CLI is not refused");
-  assert.deepEqual(broken((packageJson) => [{ ...packageJson, devDependencies: {} }, undefined]), [], "with no lockfile the changeset comes from dlx, and the inputs property owns the version");
+  assert.ok(broken((packageJson) => [packageJson, undefined]).some((p) => p.includes("there is no pnpm-lock.yaml")), "a tree with no lockfile is not refused");
 });
 
-test("positive control: the properties are about something (a pinned call, a changesets version the script names, and a gate job that exists)", () => {
+test("positive control: the properties are about something (a pinned call, and a gate job that exists)", () => {
   assert.match(callJob(REAL).uses ?? "", SHARED);
-  assert.match(scriptChangesets() ?? "", /^\d+\.\d+\.\d+$/);
   assert.ok(CI.jobs["gate"]);
 });
 
@@ -158,7 +151,7 @@ test("positive control: each copy with ONE thing broken is refused by the proper
     ["inputs", "another gate check, one that ci.yml has", (w) => withFieldAt(w, `${CALL}.with.gate-check`, "typecheck")],
     ["inputs", "another node", (w) => withFieldAt(w, `${CALL}.with.node-version`, "22")],
     ["inputs", "no pnpm-version", (w) => withoutFieldAt(w, `${CALL}.with.pnpm-version`)],
-    ["inputs", "a changesets version the script does not run", (w) => withFieldAt(w, `${CALL}.with.changesets-version`, "2.0.0")],
+    ["inputs", "a changesets-version that came back", (w) => withFieldAt(w, `${CALL}.with.changesets-version`, "3.2.0")],
     ["inputs", "a dist-tag", (w) => withFieldAt(w, `${CALL}.with.dist-tag`, "next")],
   ];
   for (const [owner, what, mutate] of mutants) {

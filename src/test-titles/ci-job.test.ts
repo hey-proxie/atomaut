@@ -1,23 +1,21 @@
 /** HEY-356: the `test-titles` job compares every pull request with the live body, and `gate` needs it and reads its result. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import type { CiCheck, Job, JobEdit, RunEdit, Workflow } from "./ci-job.types.ts";
 
 const load = (): Workflow => parse(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8")) as Workflow;
 const scriptOf = (job: Job | undefined): string => (job?.steps ?? []).map((step) => step.run ?? "").join("\n");
-const cliModules = readdirSync(new URL("./", import.meta.url)).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith(".types.ts"));
 
 /** Each check of the `test-titles` job and `gate`: what is wrong in `ci`, or `null`. */
 const CHECKS: ReadonlyArray<CiCheck> = [
   (ci) => (ci.jobs["test-titles"] === undefined ? "there is no `test-titles` job" : null),
   (ci) => (ci.jobs["test-titles"]?.if === undefined ? null : "the job has an `if:`, so a skipped run would be read by gate"),
   (ci) => (ci.jobs["test-titles"]?.steps?.find((step) => step.uses?.startsWith("actions/checkout"))?.with?.["fetch-depth"] === 0 ? null : "the checkout is shallow, so there may be no merge base"),
-  (ci) => (/test-titles-cli\.ts" --base HEAD\^1 --head HEAD\^2\b/.test(scriptOf(ci.jobs["test-titles"])) ? null : "the CLI is not run from HEAD^1 to HEAD^2"),
+  (ci) => (/test-titles-cli\.ts --base HEAD\^1 --head HEAD\^2\b/.test(scriptOf(ci.jobs["test-titles"])) ? null : "the CLI is not run from HEAD^1 to HEAD^2"),
   (ci) => (/PR_BODY="\$\(gh api "repos\/\$REPOSITORY\/pulls\/\$NUMBER" --jq [^\n]*\n\s*export PR_BODY/.test(scriptOf(ci.jobs["test-titles"])) ? null : "the body is not read live, on a line of its own"),
-  (ci) => (scriptOf(ci.jobs["test-titles"]).includes("typescript@^6.0.3") ? null : "typescript is not installed for the CLI"),
-  (ci) => ([...cliModules.map((name) => `src/test-titles/${name}`), "src/lib/git-environment.ts"].every((path) => scriptOf(ci.jobs["test-titles"]).includes(path)) ? null : "a module the CLI imports is not copied beside it"),
+  (ci) => (/^pnpm install --frozen-lockfile --ignore-scripts$[\s\S]*test-titles-cli\.ts/m.test(scriptOf(ci.jobs["test-titles"])) ? null : "the CLI is not run after a frozen lockfile install with no scripts"),
   (ci) => (Array.isArray(ci.jobs.gate?.needs) && ci.jobs.gate.needs.includes("test-titles") ? null : "gate does not need the `test-titles` job"),
   (ci) => (scriptOf(ci.jobs.gate).includes("${{ needs.test-titles.result }}") ? null : "gate's script does not read the test-titles job's result"),
 ];
@@ -46,8 +44,8 @@ test("HEY-356: each test-titles check sees the thing it checks broken, on a copy
   assert.match(seen("test-titles", (job) => ({ ...job, steps: job.steps?.map((step) => (step.uses?.startsWith("actions/checkout") ? { ...step, with: { "fetch-depth": 2 } } : step)) })), /shallow/);
   assert.match(runs("test-titles", "--head HEAD^2", "--head HEAD"), /HEAD\^1 to HEAD\^2/);
   assert.match(runs("test-titles", "export PR_BODY", ":"), /not read live/);
-  assert.match(runs("test-titles", "typescript@^6.0.3", "yaml"), /typescript is not installed/);
-  assert.match(runs("test-titles", "src/test-titles/read-titles.ts", ""), /not copied/);
+  assert.match(runs("test-titles", "pnpm install --frozen-lockfile --ignore-scripts\n", ""), /frozen lockfile install/);
+  assert.match(runs("test-titles", " --ignore-scripts", ""), /frozen lockfile install/);
   assert.match(seen("gate", (job) => ({ ...job, needs: (job.needs as string[]).filter((need) => need !== "test-titles") })), /gate does not need/);
   assert.match(runs("gate", "${{ needs.test-titles.result }}", "success"), /does not read/);
 });

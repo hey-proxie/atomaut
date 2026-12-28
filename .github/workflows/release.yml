@@ -14,11 +14,11 @@ name: release
 #
 # THE PIN IS A FULL SHA, because a tag or a branch would let a push to toolchain change what this repository releases with no pull request here; Dependabot's `github-actions`
 # entry moves it in a pull request that is reviewed. THE INPUTS: `kind: tag` (no registry, and no OIDC token is minted), `gate-check: gate` (ci.yml's required check),
-# `node-version` as this file always ran, `pnpm-version` and `changesets-version`. agent-org has a tracked `pnpm-lock.yaml` and NO `packageManager`, and the shared workflow reads the two inputs differently
-# for that (`release-per-merge.yml` at the pinned sha: "pnpm itself comes from `packageManager`, else from the `pnpm-version` input, and a repository with neither is refused by name"; "With [a lockfile],
+# `node-version` as this file always ran, and `pnpm-version`. agent-org has a tracked `pnpm-lock.yaml` and NO `packageManager`, and the shared workflow reads that input, and the
+# `changesets-version` this call does not pass, differently for that (`release-per-merge.yml` at the pinned sha: "pnpm itself comes from `packageManager`, else from the `pnpm-version` input, and a repository with neither is refused by name"; "With [a lockfile],
 # `version` runs `pnpm install --frozen-lockfile` and the repository's own `changeset`. Without, it ... runs `pnpm dlx @changesets/cli@<changesets-version>`"). So `pnpm-version` is LIVE, because there is no
-# `packageManager`; `changesets-version` is IGNORED while the lockfile stands, and is the fallback that would run if it were removed, so it names the `@changesets/cli` the lockfile installs (3.2.0, also
-# package.json's `changeset` script). `release-tag-on-merge.test.ts` pins both and fails if the lockfile stops locking that version or a `packageManager` appears.
+# `packageManager`; `changesets-version` would be IGNORED while the lockfile stands, so it is not passed, and no copy of the `@changesets/cli` version lives here to fall behind a Dependabot update (HEY-536).
+# `release-tag-on-merge.test.ts` pins this and fails if the input comes back, the lockfile stops locking the declared CLI or a `packageManager` appears.
 #
 # `id-token: write` IS HELD BY THE CALL, AND NOTHING IS MINTED WITH IT (ceo review of a11ign/agent-org#352). The called file's `publish` job asks for `id-token: write`, and GitHub checks a
 # called workflow's job permissions against the caller's when the workflow is LOADED, not against a job's `if:`: a caller that withholds it fails the whole call before any job runs,
@@ -66,9 +66,12 @@ jobs:
           ref: main
           path: consumer
           persist-credentials: false
-      # By name, as ci.yml's `suite` does (no lockfile here): Node 24 runs the `.ts` programs itself, `typescript` reads each declared module's exports, `yaml` parses the workflow the second test pins.
+      # From the lockfile, as ci.yml does: Node 24 runs the `.ts` programs itself, `typescript` reads each declared module's exports, `yaml` parses the workflow the second test pins.
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.5
       - name: Install the dependencies the two tests import
-        run: npm install --no-save --no-package-lock "typescript@^6.0.3" "yaml@^2.9.0"
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: The public-interface check -- every declared subpath and name is still delivered
         run: node --test src/public-interface.test.ts
       - name: The consumer check -- what a11ign imports is a subset of the declared interface
@@ -95,7 +98,6 @@ jobs:
       gate-check: gate
       node-version: 22.22.1
       pnpm-version: 10.34.5
-      changesets-version: 3.2.0
 
   # THE UI BUILD, BUILT FOR THE RELEASE JUST CUT AND ATTACHED TO ITS GITHUB RELEASE (A11-191; parent A11-187: CI builds the UI into each release, so no machine needs its toolchain). The shared workflow above
   # declares NO `workflow_call` outputs, so the call is never told which tag it cut, and a tag pushed with GITHUB_TOKEN starts no workflow (`on: release` and `on: push: tags` never fire). So the two jobs

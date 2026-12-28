@@ -31,7 +31,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@hey-proxie/toolchain": "^0.18.1",
+    "@hey-proxie/toolchain": "^0.19.0",
     "@clack/prompts": "1.9.0",
     "playwright-core": "1.66.0",
     "smol-toml": "1.9.1",
@@ -61,7 +61,7 @@
     "lint:types": "TSESTREE_SINGLE_RUN=true eslint --no-config-lookup --config eslint.types.config.ts --concurrency 2 src plugins scripts ui eslint.config.ts",
     "lint:report": "node scripts/lint-report.ts",
     "test": "node scripts/test-entry.ts",
-    "changeset": "pnpm dlx @changesets/cli@3.2.0",
+    "changeset": "changeset",
     "ui:dev": "pnpm --dir ui dev",
     "ui:build": "pnpm --dir ui build",
     "ui:test": "pnpm --dir ui test",
