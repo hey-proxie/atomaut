@@ -152,7 +152,7 @@ function blockerPulls(entry: Entry, entries: readonly Entry[]): ReadonlySet<stri
   const { blockers = [] } = entry;
   const listed = blockers.flatMap(({ pulls = {} }) => Object.keys(pulls));
   const runs = entries.filter(({ ticket }) => blockers.some(({ key }) => key === ticket.key));
-  return new Set([...listed, ...runs.flatMap((run) => [...pullsOf(run), ...(run.opened ?? [])].map(({ url }) => url))]);
+  return new Set([...listed, ...runs.flatMap((run) => pullsOf(run)).map(({ url }) => url)]);
 }
 
 /**
