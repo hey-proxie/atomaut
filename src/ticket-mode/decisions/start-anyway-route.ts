@@ -2,7 +2,7 @@
 /** module: a Start anyway that says why (HEY-297): the reason is recorded in the ticket's Decisions, and then the run starts past its overlap */
 import { ANSWER_CHARS, isBadName } from "../pool/pool-answer.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { heldOverlap, startAnyway } from "../queue/queue-transitions.ts";
+import { heldOverlap, startAnywayWith } from "../queue/queue-transitions.ts";
 import { WHO_CHARS } from "./answer-decision.ts";
 import { recordDecision } from "./decision-route.ts";
 import type { DecisionWritten } from "./decision-route.types.ts";
@@ -20,7 +20,7 @@ export async function startAnywayRoute(dependencies: StartAnywayDependencies, ke
   const [who, said] = [body.who, oneLine(body.reason)];
   if (!isAbsentOrName(who)) return [400, { error: `who is one line of at most ${WHO_CHARS} characters` }];
   if (said === "" || said.length > ANSWER_CHARS) return [400, { error: `reason must say in at most ${ANSWER_CHARS} characters why the run starts now` }];
-  const passed = startAnyway(dependencies.queue(), key, dependencies.now()).entries.find(({ ticket }) => ticket.key === key)!.overlapOverride!;
+  const passed = startAnywayWith(dependencies.queue(), key, { now: dependencies.now(), canUnlink: dependencies.source.unlink !== undefined }).entries.find(({ ticket }) => ticket.key === key)!.overlapOverride!;
   const [status, written] = await recordDecision(dependencies, key, { text: `${START_ANYWAY_MARK} ${said} (it overlapped ${overlapWords(passed)})`, ...(who !== undefined && { who }), recordOnly: true });
   if (status !== 200) return [status, written];
   const { heading } = written as DecisionWritten;

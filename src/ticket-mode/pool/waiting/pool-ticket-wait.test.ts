@@ -1,23 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { releaseWait } from "../../queue/queue-blocker-wait.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName } from "../pool.ts";
-import { poolFixture } from "../pool-fixture.ts";
-
-const WAITER = "NBF-1";
-const BLOCKER = "NBF-2";
-const FILES = ["lab:middleware/runtime/main.py", "lab:middleware/README.md", "lab:middleware/src/", "lab:middleware-spike.yml"];
-const flush = () => poolWorkSettled();
-const T0 = Date.UTC(2026, 9, 25, 12, 3, 0);
+import { BLOCKER, deadlock, T0, tracker, WAITER, WAITS_ON_BLOCKER } from "./pool-ticket-wait.test.support.ts";
 
 const DECISION = "\n\n## Decisions (Daniel, 2026-12-21)\n\n* **Decision:** the wait is over: NBF-2's lease ended, go on\n";
 
@@ -95,43 +85,6 @@ async function waitingRun() {
   return { ...run, source };
 }
 
-/**
- * The board's pool over a tracker that holds both tickets, with NBF-1 and NBF-2 queued on the same files: NBF-1 starts, and NBF-2 is held behind its files.
- * A run the pass starts is listed working, as its agent is: the passes a start wakes would otherwise read it as gone from herdr.
- * @param source the tracker the pool reads
- * @param keys the keys of the tickets the pool is given
- */
-async function deadlock(source: TicketSource & Partial<ReturnType<typeof createFakeTracker>>, keys = [WAITER, BLOCKER]) {
-  let clock = T0;
-  const made = poolFixture({ keys, now: () => clock, source, max: 3 });
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, paths: FILES })) });
-  await made.pool.tick();
-  made.status.set(herdrName(WAITER), "working");
-  await made.pool.tick();
-  const write = async (key: string, outcome: Record<string, unknown>) => {
-    const file = join(ticketDirectory(made.settings, key), "outcome.json");
-    writeFileSync(file, JSON.stringify(outcome));
-    utimesSync(file, new Date(clock), new Date(clock));
-    made.status.set(herdrName(key), "idle");
-    await pass();
-  };
-  const pass = async () => {
-    clock += 60_000;
-    for (const entry of made.store.get().entries) if (!made.status.has(herdrName(entry.ticket.key))) made.status.set(herdrName(entry.ticket.key), "working");
-    await made.pool.tick();
-    await flush();
-  };
-  const starts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
-  const closes = () => made.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close"));
-  const statusOf = (key: string) => runStatus(made.entry(key), made.store.get().entries);
-  return { ...made, write, pass, starts, closes, statusOf };
-}
-
-/** NBF-1's worker finds that it needs NBF-2's work, and declares the wait. */
-const WAITS_ON_BLOCKER = { kind: "working", reason: "step 2 needs NBF-2's step 3", waitingOn: [{ ticket: BLOCKER, until: "done" }] };
-
-const tracker = () => createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]);
-
 test("A11-272: the deadlock reproduced: NBF-2 is held behind NBF-1's files, and once NBF-1's worker declares it waits on NBF-2, NBF-2 is held no longer and starts", async () => {
   const run = await deadlock(tracker());
   assert.deepEqual([run.entry(WAITER).phase, run.statusOf(BLOCKER)], ["running", "blocked"], "an ordinary overlap: NBF-1 holds the files");
@@ -181,7 +134,7 @@ test("A11-272: when the ticket it waited on is done, the stopped run starts agai
 
 test("A11-272: a tracker that cannot record a blocker still holds the stopped run until the ticket it waits on is completed", async () => {
   const fake = createFakeTracker([fakeTicket(WAITER), fakeTicket("NBF-9")]);
-  const source = withoutKeys(fake, "addBlockers");
+  const source = withoutKeys(fake, "addBlockers", "link");
   const run = await deadlock(source, [WAITER]);
   await run.write(WAITER, { ...WAITS_ON_BLOCKER, waitingOn: [{ ticket: "NBF-9", until: "done" }] });
   await run.pass();
