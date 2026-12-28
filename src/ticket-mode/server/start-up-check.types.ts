@@ -9,5 +9,8 @@ export type ProgramRunner = (program: string) => Promise<ProgramOutcome> | Progr
 /** Receives the outcome of a child program that has ended. */
 export type ProgramOutcomeHandler = (outcome: ProgramOutcome) => void;
 
-/** The options of the start-up check: where its report is written, and how its child program runs. */
-export type GhWrapperCheckOptions = { err?: LineSay; run?: ProgramRunner };
+/** What a test saw of one start-up check: how many programs it ran, and what it wrote. */
+export type CheckRecord = { asked: number; said: string };
+
+/** The options of the start-up check: the host file it reads, where its report is written, and how its child program runs. */
+export type GhWrapperCheckOptions = { hostPath?: string; err?: LineSay; run?: ProgramRunner };
