@@ -34,7 +34,7 @@ export async function madeUpTrial({ copy, isLooked, faults = 40 }: MadeUpTrial) 
 function madeUpCheck(host: MadeUpHost, copy: MadeUpTrial["copy"]) {
   const environment = { ATOMAUT_BUDGET_JOBS: String(LEASE), ATOMAUT_BUDGET_MEMORY: String(3 * GB), ATOMAUT_BUDGET_SHARE: JSON.stringify({ most: LEASE }) };
   const say = (words: string): void => void host.said.push(words);
-  const held = heldBy({ environment, copies: LEASE, say, now: () => host.now, ask: async (_running, jobs) => jobs ?? LEASE });
+  const held = heldBy({ environment, copies: LEASE, say, now: () => host.now, ask: async (_running, jobs = LEASE) => jobs });
   const use = new CopyUse({ read: readerOf(host, copy), now: () => host.now, everyMs: LOOK_MS });
   const watch = new CopyWatch({ use, held, say, bookedBytesPerCore: 1.5 * GB, everyMs: LOOK_MS, every: timerOf(host) });
   return { watch, run: runOn(host, held, watch) };

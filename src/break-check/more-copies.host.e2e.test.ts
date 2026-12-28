@@ -16,6 +16,7 @@ import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { listening } from "./break-check.e2e.test.support.ts";
 import { breakCheck } from "./command.ts";
 import type { BreakCheckDependencies } from "./index.types.ts";
+import type { HostTrial } from "./more-copies.host.e2e.test.types.ts";
 import { bareRepository } from "./own-forms.e2e.test.support.ts";
 
 const LEASE = 2;
@@ -57,7 +58,7 @@ test("HEY-533: copies that compute are never more than the cores of the lease", 
 });
 
 /** A trial of the faults of `functions` functions whose tests `wait`, looked at every second when `isLooked`: how long it took and the most copies that ran at once, said on `context`. */
-async function checked(context: TestContext, { wait, functions, isLooked }: Readonly<{ wait: string; functions: number; isLooked: boolean }>) {
+async function checked(context: TestContext, { wait, functions, isLooked }: HostTrial) {
   const marks = join(temporaryDirectory("hosttest533-"), "marks");
   const sizes = Array.from({ length: functions }, (_, at) => `export const isSmall${at} = (n: number): boolean => n < 5;\n`).join("");
   const check = `import { appendFileSync } from "node:fs";\nimport * as size from "./size.ts";\nappendFileSync("${marks}", "+");\n${wait}\nappendFileSync("${marks}", "-");\nif (!Object.values(size).every((isSmall) => isSmall(1))) process.exit(1);\n`;
