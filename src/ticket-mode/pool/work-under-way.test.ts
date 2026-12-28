@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { underWay, workNames, workSettled } from "./work-under-way.ts";
 
 function held() {
-  let end = () => {};
-  const work = new Promise<void>((resolve) => { end = resolve; });
+  const { promise: work, resolve: end } = Promise.withResolvers<void>();
   return { work, end };
 }
 
@@ -15,13 +14,16 @@ test("HEY-537: a wait ends only once the work begun while it waits has ended too
   const owner = {};
   const [first, second] = [held(), held()];
   void underWay(owner, "first", first.work);
-  let settled = false;
-  const waiting = workSettled(owner).then(() => { settled = true; });
+  let isSettled = false;
+  const waiting = (async () => {
+    await workSettled(owner);
+    isSettled = true;
+  })();
   void underWay(owner, "second", second.work);
   assert.deepEqual(workNames(owner), ["first", "second"]);
   first.end();
   await turn();
-  assert.deepEqual([settled, workNames(owner)], [false, ["second"]]);
+  assert.deepEqual([isSettled, workNames(owner)], [false, ["second"]]);
   second.end();
   await waiting;
   assert.deepEqual(workNames(owner), []);

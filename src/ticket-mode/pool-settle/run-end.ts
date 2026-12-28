@@ -54,7 +54,7 @@ async function workWhileHeld(attaching: Set<string>, name: string, work: HeldWor
  */
 export function refuseOnce(context: PoolContext, entry: Entry, refused: RefusedOutcome): void {
   const sendBack = sendBackBeforeParking(context, entry, { ...refused, park: (current) => end(context, current, { kind: "needs-human", reason: refused.refusal }) });
-  void underWay(context, `${entry.ticket.key}: the send-back of its refused outcome`, sendBack.catch(settleFailed(entry)));
+  void underWay(context, `${entry.ticket.key}: the send-back of its refused outcome`, sendBack).catch(settleFailed(entry));
 }
 
 /**
@@ -118,8 +118,8 @@ function afterEnding(context: PoolContext, entry: Entry, { outcome, movedTo, end
   appendOutcomes(context, ends);
   if (movedTo === undefined) tellMergedEnd(context, entry, toldMergedOf(entry));
   else context.wake.run();
-  const recording = recordPullsAtEnd(context, entry, outcome).catch((error: unknown) => log(`${entry.ticket.key}: the files and heads of its pull requests could not be read (${messageOf(error)}), so its repository is held until the next watch reads them`));
-  void underWay(context, `${entry.ticket.key}: the reads of its pull requests at its run's end`, recording);
+  const recording = underWay(context, `${entry.ticket.key}: the reads of its pull requests at its run's end`, recordPullsAtEnd(context, entry, outcome));
+  void recording.catch((error: unknown) => log(`${entry.ticket.key}: the files and heads of its pull requests could not be read (${messageOf(error)}), so its repository is held until the next watch reads them`));
   if (!HANDED_BACK.has(outcome.kind)) for (const { ticket } of runMembers(context, entry)) void underWay(context, `${ticket.key}: the restore of its ticket`, restoreAndLog(context, ticket.key));
   forgetRun(context, name);
 }

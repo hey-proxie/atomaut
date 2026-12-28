@@ -43,7 +43,7 @@ import { recoverStalledReviewers } from "../reviewer-stall/sweep.ts";
 import { hintedReadsOf } from "../change-hints/pool-reads.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
-import { poolWorkNames, poolWorkSettled, underWay } from "./work-under-way.ts";
+import { contextWorkNames, contextWorkSettled, underWay } from "./work-under-way.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { Answer } from "./pool-answer.types.ts";
 import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
@@ -168,12 +168,18 @@ function hostSignals(context: PoolContext) {
     hostAlerts: () => context.hostAlerts.alerts,
     hostAlertsSettled: () => hostAlertsSettled(context),
     claudeLoginSettled: () => claudeLoginSettled(context),
-    startReadsSettled: () => startReadsSettled(context),
-    workSettled: () => poolWorkSettled(context),
-    workNames: () => poolWorkNames(context),
+    ...workReads(context),
     held: () => context.gate.held(),
     holdsForPressure: () => context.deps.hostView?.().state?.state === "pressure",
     heldForFit: () => heldForFit(context),
+  };
+}
+
+function workReads(context: PoolContext) {
+  return {
+    startReadsSettled: () => startReadsSettled(context),
+    workSettled: () => contextWorkSettled(context),
+    workNames: () => contextWorkNames(context),
   };
 }
 

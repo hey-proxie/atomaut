@@ -7,9 +7,9 @@
  */
 import { endingWith } from "../../lib/running-work.ts";
 import type { PoolContext } from "./pool-context.types.ts";
-import type { HeldPromise } from "./work-under-way.types.ts";
+import type { WorkRecord } from "./work-under-way.types.ts";
 
-const UNDER_WAY = new WeakMap<object, Set<HeldPromise>>();
+const UNDER_WAY = new WeakMap<object, Set<WorkRecord>>();
 
 /**
  * Holds `work` for `owner` until it ends. What it gives back settles as `work` does, so the caller's `catch` sees a failure, and a failure nobody handles is still reported as unhandled.
@@ -18,11 +18,32 @@ const UNDER_WAY = new WeakMap<object, Set<HeldPromise>>();
  * @param work the work under way
  */
 export function underWay<T>(owner: object, name: string, work: Promise<T>): Promise<T> {
-  const held = UNDER_WAY.get(owner) ?? new Set<HeldPromise>();
+  const held = UNDER_WAY.get(owner) ?? new Set<WorkRecord>();
   UNDER_WAY.set(owner, held);
   const record = { name, work };
   held.add(record);
   return endingWith(work, () => { held.delete(record); });
+}
+
+/**
+ * Resolves once nothing {@link contextWorkNames} names is under way, work begun while it waits included. Never rejects.
+ * @param context the pool
+ */
+export async function contextWorkSettled(context: PoolContext): Promise<void> {
+  const { startReads, workspaceCloses, pendingMoves } = context;
+  while (contextWorkNames(context).length > 0) await Promise.allSettled([workSettled(context), ...startReads.pending, ...workspaceCloses, ...pendingMoves.values()]);
+}
+
+/**
+ * {@link workNames}, and the work the pool's context already keeps: the reads for a start, the workspace closes and the moves of tickets. PURE.
+ * @param context the pool
+ */
+export function contextWorkNames(context: PoolContext): string[] {
+  const { startReads, workspaceCloses, pendingMoves } = context;
+  const reads = startReads.pending.values().map(() => ["a read for a start or a queued run's pass", ...startReads.reading].join(" ")).toArray();
+  const closes = workspaceCloses.values().map(() => "a workspace close").toArray();
+  const moves = pendingMoves.keys().map((key) => `the move of ${key} to its working state`).toArray();
+  return [...workNames(context), ...reads, ...closes, ...moves];
 }
 
 /**
@@ -31,32 +52,11 @@ export function underWay<T>(owner: object, name: string, work: Promise<T>): Prom
  */
 export async function workSettled(owner: object): Promise<void> {
   const held = UNDER_WAY.get(owner);
-  while (held !== undefined && held.size > 0) await Promise.allSettled([...held].map(({ work }) => work));
+  while (held !== undefined && held.size > 0) await Promise.allSettled(held.values().map(({ work }) => work));
 }
 
 /**
  * The names of the work held for `owner`.
  * @param owner the pool whose work is named
  */
-export const workNames = (owner: object): string[] => [...UNDER_WAY.get(owner) ?? []].map(({ name }) => name);
-
-/**
- * {@link workNames}, and the work the pool's context already keeps: the reads for a start, the workspace closes and the moves of tickets. PURE.
- * @param context the pool
- */
-export function poolWorkNames(context: PoolContext): string[] {
-  const { startReads, workspaceCloses, pendingMoves } = context;
-  const reads = [...startReads.pending].map(() => ["a read for a start or a queued run's pass", ...startReads.reading].join(" "));
-  const closes = [...workspaceCloses].map(() => "a workspace close");
-  const moves = [...pendingMoves.keys()].map((key) => `the move of ${key} to its working state`);
-  return [...workNames(context), ...reads, ...closes, ...moves];
-}
-
-/**
- * Resolves once nothing {@link poolWorkNames} names is under way, work begun while it waits included. Never rejects.
- * @param context the pool
- */
-export async function poolWorkSettled(context: PoolContext): Promise<void> {
-  const { startReads, workspaceCloses, pendingMoves } = context;
-  while (poolWorkNames(context).length > 0) await Promise.allSettled([workSettled(context), ...startReads.pending, ...workspaceCloses, ...pendingMoves.values()]);
-}
+export const workNames = (owner: object): string[] => UNDER_WAY.get(owner)?.values().map(({ name }) => name).toArray() ?? [];

@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { queueView } from "../queue-view/queue-view.ts";
@@ -129,16 +130,11 @@ test("HEY-408: an overdue read reaches the lane though the tracker's read never 
   await made.pool.refreshTracker();
   made.clock.now = MERGED_AT + 10 * MINUTE;
   assert.equal(seen(made).status, "waiting", "overdue, and no refresh has looked yet");
-  const releases: Array<() => void> = [];
-  const unanswered = () => new Promise<never>((_resolve, reject) => { releases.push(() => reject(new Error("released"))); });
-  const hung = made.restart({ source: { ...made.source, stateTypes: unanswered, pullStates: unanswered }, codeHost: made.codeHost });
-  const refreshing = hung.refreshTracker().catch(() => {});
-  try {
-    assert.deepEqual([seen(made).status, seen(made).count], ["needs-you", 1]);
-  } finally {
-    for (const release of releases) release();
-    await refreshing;
-  }
+  const unanswered = Promise.withResolvers<never>();
+  const hung = made.restart({ source: { ...made.source, stateTypes: () => unanswered.promise, pullStates: () => unanswered.promise }, codeHost: made.codeHost });
+  const refreshing = Promise.allSettled([hung.refreshTracker()]);
+  await releasingAfter(() => unanswered.reject(new Error("released")), () => assert.deepEqual([seen(made).status, seen(made).count], ["needs-you", 1]));
+  await refreshing;
 });
 
 test("HEY-408: a later read that succeeds drops the record and queues the next step in the same refresh", async () => {

@@ -3,43 +3,38 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolWorkSettled } from "./pool-settled-fixture.ts";
+import { poolWorkSettled, releasingAfter } from "./pool-settled-fixture.ts";
+import type { Gate, GateState, Held, Left, WhileHeld } from "./pool-settled-fixture.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/244";
 const NAME = herdrName("NBF-1");
 
-/** A gate a test shuts on one call: the call is made once the test opens it, then `after` runs. */
-function hold() {
-  let open = () => {};
-  let reach = () => {};
-  let finish = () => {};
-  const opened = new Promise<void>((resolve) => { open = resolve; });
-  const reached = new Promise<void>((resolve) => { reach = resolve; });
-  const finished = new Promise<void>((resolve) => { finish = resolve; });
-  const gate = { isShut: false, open: () => open(), reached, finished, after: () => {} };
-  const through = async <T>(call: () => T | Promise<T>): Promise<Awaited<T>> => {
-    if (!gate.isShut) return await call();
-    reach();
-    await opened;
-    gate.after();
-    try {
-      return await call();
-    } finally {
-      finish();
-    }
+const nothing = (): void => {};
+
+/** A gate a test shuts on one call: the call is made once the test opens it, after `state.after`. */
+function hold(): Gate {
+  const opened = Promise.withResolvers<void>();
+  const reached = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  const state: GateState = { isShut: false, after: nothing };
+  const through = async <T>(call: WhileHeld<T>): Promise<T> => {
+    if (!state.isShut) return await call();
+    reached.resolve();
+    await opened.promise;
+    state.after();
+    return await releasingAfter(() => finished.resolve(), call);
   };
-  return Object.assign(gate, { through });
+  return { state, through, open: () => opened.resolve(), reached: reached.promise, finished: finished.promise };
 }
 
 /** NBF-1 started and at work on the real pool, over the in-memory tracker and code host, with `over` as the dependencies a case holds. */
-async function atWork(over: (made: ReturnType<typeof poolFixture>, source: TicketSource) => Partial<PoolDependencies> = () => ({})) {
+async function atWork(over: Held = () => ({})) {
   const clock = { ms: Date.UTC(2026, 11, 28, 4, 0, 0) };
   const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "Todo", statusType: "unstarted" })]);
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState, restoreState } = tracker;
@@ -52,7 +47,6 @@ async function atWork(over: (made: ReturnType<typeof poolFixture>, source: Ticke
   made.status.set(NAME, "working");
   await pool.tick();
   await poolWorkSettled();
-  /** The worker writes `outcome` and goes idle on it; the pass that reads it is not waited for past its own end. */
   const end = async (outcome: Record<string, unknown>): Promise<void> => {
     clock.ms += 60_000;
     const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
@@ -64,16 +58,18 @@ async function atWork(over: (made: ReturnType<typeof poolFixture>, source: Ticke
   return { made, pool, source, codeHost, tracker, end };
 }
 
-/** What a case leaves behind for the one that follows it. */
-type Left = { root: string; finished: Promise<void>; names: () => string[] };
 const left: Left[] = [];
 
-/** Ends the held call 200 ms from now, past the end of the test's body, and has it write into the state folder first. */
-function releaseAfterTheTest(gate: ReturnType<typeof hold>, stateDirectory: string): void {
-  gate.after = () => {
+/**
+ * Ends the held call 200 ms from now, past the end of the test's body, and has it write into the state folder first.
+ * @param gate the gate that holds the call
+ * @param stateDirectory the state folder it writes into
+ */
+function releaseAfterTheTest(gate: Gate, stateDirectory: string): void {
+  Object.assign(gate.state, { after: () => {
     mkdirSync(stateDirectory, { recursive: true });
     writeFileSync(join(stateDirectory, "late-write"), "");
-  };
+  } });
   setTimeout(gate.open, 200);
 }
 
@@ -85,14 +81,15 @@ async function assertRemovedAfterItsWork(): Promise<void> {
 
 test("HEY-537: a woken pass is held open past the end of its test", async () => {
   const gate = hold();
-  let wake = () => {};
+  let wake = nothing;
   const run = await atWork((made) => ({
     herdrAsync: (arguments_) => gate.through(() => made.herdr.run(arguments_)),
-    herdrEvents: ({ reconnected }) => { wake = reconnected; return () => {}; },
+    herdrEvents: ({ reconnected }) => { wake = reconnected; return nothing; },
   }));
-  gate.isShut = true;
+  Object.assign(gate.state, { isShut: true });
   wake();
   await gate.reached;
+  assert.ok(run.pool.workNames().length > 0, "the woken pass is under way");
   releaseAfterTheTest(gate, run.made.settings.stateDir);
   left.push({ root: run.made.root, finished: gate.finished, names: run.pool.workNames });
 });
@@ -101,9 +98,9 @@ test("HEY-537: the woken pass had ended before its folder was removed, and the f
 
 test("HEY-537: the refresh of a merged end is held open past the end of its test", async () => {
   const gate = hold();
-  const run = await atWork((_made, source) => ({ source: { ...source, stateTypes: () => gate.through(() => source.stateTypes!()) } }));
+  const run = await atWork((_made, source) => ({ source: { ...source, stateTypes: (...given: Parameters<NonNullable<TicketSource["stateTypes"]>>) => gate.through(() => source.stateTypes!(...given)) } }));
   run.codeHost.seedPull("a11ign/agent-org", 244, { state: "merged", findings: { title: "t", number: 244, body: "Closes NBF-1\n", sections: [] } });
-  gate.isShut = true;
+  Object.assign(gate.state, { isShut: true });
   await run.end({ kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: PR }], reason: "merged" });
   await gate.reached;
   assert.ok(run.pool.workNames().includes("the tracker refresh"), run.pool.workNames().join("; "));
@@ -116,23 +113,20 @@ test("HEY-537: the merged end's refresh had ended before its folder was removed,
 test("HEY-537: a wait past its limit fails naming the work, and the next wait does not meet that work again", async () => {
   const gate = hold();
   const run = await atWork((made) => ({ herdrAsync: (arguments_) => gate.through(() => made.herdr.run(arguments_)) }));
-  gate.isShut = true;
+  Object.assign(gate.state, { isShut: true });
   const pass = run.pool.tick();
   await gate.reached;
-  try {
+  await releasingAfter(gate.open, async () => {
     await assert.rejects(poolWorkSettled(20), /still under way after 20 ms: .*a pass/);
     await poolWorkSettled(20);
-  } finally {
-    gate.isShut = false;
-    gate.open();
-    await pass;
-  }
+  });
+  await pass;
 });
 
 test("HEY-537: a pass nobody awaits is named until it ends", async () => {
   const gate = hold();
   const run = await atWork((made) => ({ herdrAsync: (arguments_) => gate.through(() => made.herdr.run(arguments_)) }));
-  gate.isShut = true;
+  Object.assign(gate.state, { isShut: true });
   const pass = run.pool.tick();
   await gate.reached;
   assert.deepEqual(run.pool.workNames(), ["a pass"]);
@@ -160,7 +154,7 @@ for (const { work, name, held, outcome } of HELD_AT_A_RUNS_END) {
         ...(held === "restoreState" ? { restoreState: (...given: Parameters<NonNullable<TicketSource["restoreState"]>>) => gate.through(() => source.restoreState!(...given)) } : {}),
       },
     }));
-    gate.isShut = true;
+    Object.assign(gate.state, { isShut: true });
     if (held === "readOwnLogin") {
       const login = run.codeHost.readOwnLogin.bind(run.codeHost);
       run.codeHost.readOwnLogin = () => gate.through(login);

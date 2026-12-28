@@ -122,7 +122,7 @@ function settleEndRungs(context: PoolContext, entry: Entry, outcome: Outcome): v
  * @param say what a failure of `work` is said as, given the error
  */
 function settleInBackground(context: PoolContext, work: Promise<void>, say: Say): void {
-  void underWay(context, "the settling of a run's outcome", work.catch(say));
+  void underWay(context, "the settling of a run's outcome", work).catch(say);
 }
 
 /**

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -34,14 +35,12 @@ const agentStarts = (run: Run): string[] => run.herdr.calls.filter((arguments_) 
 
 async function assertAllFourResumed(note: Record<string, unknown>): Promise<void> {
   const { run, before, release } = await twoOfFourStartedAgain(note);
-  try {
+  await releasingAfter(release, async () => {
     await newInstance(run);
     assert.deepEqual(startedFor(run, before), [...FOUR], "each started again exactly once");
     assert.deepEqual(FOUR.map((key) => run.entry(key).resume?.environment), FOUR.map(() => "restored"));
     assert.deepEqual(owedKeys(run), []);
-  } finally {
-    release();
-  }
+  });
 }
 
 /**
