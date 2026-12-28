@@ -20,6 +20,8 @@ import { assertServiceManagerAllowed, SERVICE_UNITS_ENV } from "../../plugins/se
 import { attempt } from "../../lib/attempt.ts";
 import type { Look, PressedProcess, ProcessOutput, ProcessRun } from "./process.types.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { liveDependencies } from "../jobserver/budget-host.ts";
+import { verbatimArguments } from "../jobserver/command-cap.ts";
 import { unitArguments } from "./command.ts";
 import { KILLED } from "./end-others.ts";
 import { liveMachine } from "./machine.ts";
@@ -73,6 +75,8 @@ const stateDirectory = join(root, "state");
 const ticketDirectory = ticketFilesDirectory(stateDirectory, KEY);
 const machine = liveMachine();
 if (skip === false) layOut();
+/** What has the run's scope pass a command's words as they are, where the host takes the flag. */
+const verbatim = skip === false ? await verbatimArguments(liveDependencies().canScope) : [];
 
 const environment = { ...process.env, ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_HOST: join(root, "host.json") };
 
@@ -93,12 +97,12 @@ const scopeName = (key: string = KEY): string => `${runUnitName(key)}-${Date.now
 
 /**
  * `atomaut process` with `args`, from inside a scope of the run of the ticket `key`, as a session of it types it; its exit code and all it said.
- * The scope is told to keep the words as given (HEY-521): else it empties a `${x}` before `atomaut` reads it, which a session's shell does not do.
+ * The scope is given {@link verbatim} (HEY-521): else it can empty a `${x}` before `atomaut` reads it, which a session's shell does not do.
  * @param key the ticket's key
  * @param commandArguments the arguments after the verb
  */
 const inRunOf = (key: string, commandArguments: readonly string[]): Promise<ProcessRun> => new Promise((done) => {
-  execFile("systemd-run", ["--user", "--scope", "--quiet", "--expand-environment=no", `--unit=${scopeName(key)}`, "--", process.execPath, COMMAND, ...commandArguments], { env: { ...environment, ATOMAUT_TICKET: key }, cwd: root }, (error, stdout, stderr) => {
+  execFile("systemd-run", ["--user", "--scope", "--quiet", ...verbatim, `--unit=${scopeName(key)}`, "--", process.execPath, COMMAND, ...commandArguments], { env: { ...environment, ATOMAUT_TICKET: key }, cwd: root }, (error, stdout, stderr) => {
     done({ code: error === null ? 0 : Number(error.code), said: stdout + stderr });
   });
 });
