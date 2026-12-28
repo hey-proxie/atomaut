@@ -3,7 +3,7 @@ import type { Sides } from "../../test-titles/test-titles-cli.types.ts";
 import type { Paperwork, TicketFacts } from "./misses.types.ts";
 
 /** What the check of a pull request at `head` answers. */
-export type PaperworkRead = Paperwork & Readonly<{ head: string }>;
+export type PaperworkRead = Paperwork & Readonly<{ head: string; /** The pull request is merged or closed, so nothing was checked. */ isSettled?: boolean }>;
 
 /** The outside calls a paperwork read makes: the code host, the clones, `git` in them, the titles and the ticket. */
 export type ReadSeams = Readonly<{

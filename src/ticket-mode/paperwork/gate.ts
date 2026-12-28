@@ -64,10 +64,10 @@ async function answerOf({ ctx, url }: Look, reader: PaperworkReader): Promise<Pa
   }
 }
 
-/** What the `answer` of a read makes of the head `key` of `look`: held for its misses, else let go, and `seenAs` added to `cleared` when nothing is missing. */
+/** What the `answer` of a read makes of the head `key` of `look`: held for its misses, else let go, and `seenAs` added to `cleared` when nothing is missing. A settled answer is not added, since a closed pull request can be reopened at the same head and body. */
 function judge(look: Look, answer: PaperworkAnswer, { key, seenAs, cleared }: JudgedHead): string | null {
   if ("unread" in answer) return unreadHead(look, key, answer.unread);
-  if (answer.head !== look.state.head) return lift(look, key);
+  if (answer.isSettled || answer.head !== look.state.head) return lift(look, key);
   if (answer.misses.length > 0) return hold(look, key, missEntries(answer.misses));
   cleared.add(seenAs);
   return lift(look, key);

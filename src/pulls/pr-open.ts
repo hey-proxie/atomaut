@@ -5,7 +5,7 @@
 import { EXIT_NOTHING_SENT, EXIT_USAGE } from "../pr-open/exit-codes.ts";
 import { defaultRowBody, defaultRowLabels, defaultVerifyStamp, defaultGit, defaultBranchHead, localDiffReading, diffBaseOf, defaultLabelExists, defaultPullState } from "../pr-open/git-and-row-reads.ts";
 import { machineryRefusal } from "../pr-open/machinery-declaration.ts";
-import { regionStep, claimedRowStep } from "../pr-open/region-and-claim-checks.ts";
+import { regionStep, bareClosesStep, claimedRowStep } from "../pr-open/region-and-claim-checks.ts";
 import { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 import { ownerOfTree, ownerOfPr } from "../pr-open/pr-owner.ts";
 import { sendToGitHub, writeError } from "../pr-open/create-send-and-labels.ts";
@@ -372,7 +372,7 @@ function ownerStampedSend(invocation: Invocation, seams: Seams, { isSettled }: S
  */
 function beforeBodyCheck({ isSettled, mode, rest, body, ticket, git, rootFiles, rowBody, code, openPulls, claimedRows, out, err }: BeforeBodyCheckInput): number | null {
   if (ticket !== undefined) return ticketBodyCheck({ isSettled, mode, rest, body, ticket, git, rootFiles, out, err });
-  return (isSettled ? null : regionStep(body, rest, { git, rowBody, rootFiles, code, openPulls: mode === "create" ? openPulls : undefined, out, err }))
+  return (isSettled ? bareClosesStep(body, rest, { git, code, out, err }) : regionStep(body, rest, { git, rowBody, rootFiles, code, openPulls: mode === "create" ? openPulls : undefined, out, err }))
     ?? claimedRowStep(body, rest, { git, code, claimedRows, out, err });
 }
 

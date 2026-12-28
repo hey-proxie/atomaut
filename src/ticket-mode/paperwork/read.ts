@@ -18,7 +18,7 @@ import type { Clone, Commits, PaperworkRead, ReadSeams } from "./read.types.ts";
 export async function readPaperwork(url: string, seams: ReadSeams): Promise<PaperworkRead> {
   const state = await seams.state(url);
   if (state === null) throw new Error("the pull request could not be read");
-  if (isSettledPull(state.view.state)) return { head: state.head, misses: [], unchecked: [] };
+  if (isSettledPull(state.view.state)) return { head: state.head, misses: [], unchecked: [], isSettled: true };
   const facts = await factsOf(url, state, seams);
   return { head: state.head, ...paperworkOf(facts) };
 }

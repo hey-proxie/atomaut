@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { unreadOf } from "./command-read.ts";
+import { paperworkAnswerOf, unreadOf } from "./command-read.ts";
 import { readPaperwork } from "./read.ts";
 import type { ReadSeams } from "./read.types.ts";
 
@@ -81,6 +81,7 @@ for (const settled of ["MERGED", "CLOSED"]) {
     const given = seams(asked);
     const state = { head: HEAD, view: { number: 7, state: settled, body: "" } } as unknown as ReviewState;
     const answer = await readPaperwork(URL_ONE, { ...given, state: async () => state });
-    assert.deepEqual([answer, asked], [{ head: HEAD, misses: [], unchecked: [] }, []]);
+    assert.deepEqual([answer, asked], [{ head: HEAD, misses: [], unchecked: [], isSettled: true }, []]);
+    assert.deepEqual(paperworkAnswerOf(JSON.stringify(answer)), answer, "the board reads it from the command's output");
   });
 }

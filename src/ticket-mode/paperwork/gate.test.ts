@@ -274,6 +274,19 @@ for (const settled of ["MERGED", "CLOSED"]) {
   });
 }
 
+test("HEY-543: a read that found the pull request closed is not remembered, so the head is read again once it is open", async () => {
+  const run = await board();
+  const open = (await run.host.readReviewState(run.url))!;
+  let reads = 0;
+  const paperwork = async (): Promise<PaperworkAnswer> => ({ head: HEAD, misses: [], unchecked: [], isSettled: ++reads === 1 });
+  const context = newPoolContext(run.fixture.store, run.fixture.deps({ codeHost: run.host, reviewer: run.reviewer, paperwork }));
+  const look = () => paperworkHold({ ctx: context, url: run.url, state: open, remember: () => {} });
+  await look();
+  await look();
+  await look();
+  assert.equal(reads, 2, "the settled answer is read again, the complete one is not");
+});
+
 test("facts that cannot be read hold nothing back, and the log says so", async () => {
   const run = await board();
   run.facts.broken = true;

@@ -105,6 +105,15 @@ test("HEY-543: a merged row's edit is checked against no Region, and its claimed
   assert.deepEqual(asked, ["claim"]);
 });
 
+test("HEY-543: a merged row's bare Closes in another repository is still refused", () => {
+  const lab = "a11ign/lab";
+  const result = edit("Closes #4889\n", { ticket: undefined, owner: () => null, code: [{ key: "", repo: REPO }, { key: "lab", repo: lab }],
+    git: (commandArguments) => (commandArguments[0] === "remote" ? `https://github.com/${lab}.git` : gitFor(EMPTY)(commandArguments)) });
+  assert.equal(result.code, EXIT_NOTHING_SENT);
+  assert.match(result.refused, /`Closes #4889` names an issue of a11ign\/lab/);
+  assert.deepEqual(result.sent, []);
+});
+
 test("HEY-543: a create reads no state", () => {
   const refused: string[] = [];
   const code = main({ argv: ["create", "--body", BODY, "--title", "t"], dependencies: {
