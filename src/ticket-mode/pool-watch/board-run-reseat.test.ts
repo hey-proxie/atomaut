@@ -321,6 +321,14 @@ test("HEY-514: what the board kept of the old pane's menu is dropped, so the new
   assert.deepEqual([made.creates(), made.prompts()], [1, 0]);
 });
 
+test("HEY-514: a waiting grill run whose new pane shows the resume menu while herdr calls it idle has it answered, with no restart read", async () => {
+  const made = started({ kind: "grill", waitingSince: T0 });
+  await made.advance();
+  made.herdr.screens.set("w1:p1", MENU);
+  await made.advance();
+  assert.deepEqual([made.creates(), made.keys()], [1, 1]);
+});
+
 test("HEY-514: a run given another workspace since it was read is read again", async () => {
   const made = started({ kind: "quick", env: NO_BUS, status: "working" });
   writeSession(made.root, made.folder, "its-session");

@@ -13,7 +13,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { readScreen, sendToAgentAsync } from "../pool-resume/agent-pane.ts";
-import { answerMenu, isWatchingBoardRunMenus } from "../pool-resume/resume-menu.ts";
+import { MENU_WATCH_MS, answerMenu, isWatchingBoardRunMenus } from "../pool-resume/resume-menu.ts";
 import { CARRY_ON_PROMPT } from "../pool-resume/resume-prompt.ts";
 import type { MenuRun } from "../pool-resume/resume-menu.types.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
@@ -38,11 +38,17 @@ const heldBy = <T>(maps: WeakMap<PoolContext, Map<string, T>>, context: PoolCont
 /** Whether the pool `context` saw the run `name` wait for its person at the last look before the restart watch began. */
 export const wasWaitingBeforeRestart = (context: PoolContext, name: string): boolean => heldBy(waited, context).get(name) === true;
 
-/** The run `name` has a new pane: what the pool `context` found and pressed on the old one is dropped. */
-export function forgetResumeMenu(context: PoolContext, name: string): void {
+/** Until when each run started again has its new pane read for the menu, by run name. */
+const newPanes = new WeakMap<PoolContext, Map<string, number>>();
+
+/** The run `name` has a new pane, which may show the menu: what the pool `context` found and pressed on the old one is dropped, and the new one is read as after a restart. */
+export function watchNewPane(context: PoolContext, name: string): void {
   heldBy(found, context).delete(name);
   heldBy(pressed, context).delete(name);
+  heldBy(newPanes, context).set(name, context.now() + MENU_WATCH_MS);
 }
+
+const isNewPane = (context: PoolContext, name: string): boolean => context.now() < (heldBy(newPanes, context).get(name) ?? 0);
 
 /**
  * Deal with the resume menu on the run's pane, and answer whether it keeps this look from judging the run: the menu shows and is answered, or the run sits at its prompt after the summary and is told to carry on. A held run is not ended for having no
@@ -75,7 +81,7 @@ export async function holdOnResumeMenu(context: PoolContext, run: BoardRunSeen):
 function isPaneRead(context: PoolContext, { place, seen, waiting }: BoardRunSeen): boolean {
   if (!isStoppedWorking(seen)) return true;
   if (existsSync(join(place.dir, OUTCOME_FILE))) return false;
-  return !waiting || isWatchingBoardRunMenus(context) || heldBy(found, context).has(place.name);
+  return !waiting || isWatchingBoardRunMenus(context) || isNewPane(context, place.name) || heldBy(found, context).has(place.name);
 }
 
 /** The run of the pool `context` at `place` shows the menu: answered, and kept as found, with what was `known` of it; one `waiting` for its person owes no line. A menu that cannot be answered is said once in the board log. */

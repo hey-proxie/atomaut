@@ -24,7 +24,7 @@ import { STARTED_AGAIN_PROMPT } from "../pool-resume/resume-prompt.ts";
 import { refuseUnreadableHostFile } from "../run-environment/host-file-check.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import { forgetResumeMenu, wasWaitingBeforeRestart } from "./board-run-menu.ts";
+import { wasWaitingBeforeRestart, watchNewPane } from "./board-run-menu.ts";
 import type { AdoptedStart, BareRun, LookAt, NewStart, PaneNote } from "./board-run-reseat.types.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
@@ -203,7 +203,7 @@ async function adopt(context: PoolContext, run: BareRun, { workspace, session, o
 function noteStarted(context: PoolContext, name: string, workspace: string): void {
   markDone(context, name, workspace);
   mapOf(settling, context).set(name, context.now() + SETTLE_MS);
-  forgetResumeMenu(context, name);
+  watchNewPane(context, name);
   context.answered.delete(name);
   context.misses.delete(name);
 }
