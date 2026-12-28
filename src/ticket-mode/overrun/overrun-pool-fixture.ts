@@ -115,4 +115,3 @@ export function endRound(board: World): void {
   clock.ms += 5 * MINUTE;
   board.change({ phase: "finished", startedAt, finishedAt: clock.ms, outcome: { kind: "ready-pr", prs: [{ repo: "atomaut", url: URL }] } } as Partial<Entry>);
 }
-

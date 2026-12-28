@@ -13,7 +13,7 @@ export const KEPT_MS = 24 * 60 * 60_000;
 const keptBy = new WeakMap<CodeHost, Map<string, Kept>>();
 
 /**
- * The longest of the past durations of `check`, in milliseconds, or null when there are too few to say or the code host of `ctx` could not be asked. An answer is kept by the check's job, and by its name for the next job so called. Two workflows may each have a job of one name: `isTooShort` says which answers kept by name
+ * The longest of the past durations of `check`, in milliseconds, or null when there are too few to say or the code host of `context` could not be asked. An answer is kept by the check's job, and by its name for the next job so called. Two workflows may each have a job of one name: `isTooShort` says which answers kept by name
  * would have the check stopped, and those are read again for its own job. What was read for a job is good for it, so two checks of one name that both run long are each read once.
   * @param context the pool context whose code host is asked
  */

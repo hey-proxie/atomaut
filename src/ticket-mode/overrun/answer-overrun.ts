@@ -82,7 +82,7 @@ async function unlessProgressing(context: PoolContext, found: OverlongCheck): Pr
 }
 
 /**
- * How far the check at `detailsUrl` has got as the code host of `ctx` says, or null when it cannot: a read that fails must not keep a hung job alive.
+ * How far the check at `detailsUrl` has got as the code host of `context` says, or null when it cannot: a read that fails must not keep a hung job alive.
  * @param context the pool context whose code host is asked
  */
 async function progressOf(context: PoolContext, detailsUrl: string): Promise<CheckProgress | null> {
