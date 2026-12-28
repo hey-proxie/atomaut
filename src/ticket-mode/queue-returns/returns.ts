@@ -18,14 +18,20 @@ import { againWords, returnBlockedBy, unstartedCauseOf, unstartedWords } from ".
 /** How long an unread run, and a refused ask, wait before they are tried again. */
 export const RETURN_RETRY_MS = 15 * 60_000;
 
-/** What is kept of the pull request at `url` at `head`, or undefined when nothing is, and null when the record cannot be read, which is said: nothing is put back while it cannot be. */
+/** How often an entry that is still looked at is written again, so that it is not dropped for age. */
+const SEEN_EVERY_MS = 24 * 60 * 60_000;
+
+/** What is kept of the pull request at `url` at `head`, noted as looked at once a day, or undefined when nothing is, and null when the record cannot be read, which is said: nothing is put back while it cannot be. */
 export function keptReturn(context: PoolContext, url: string, head: string): QueueReturn | null | undefined {
   const read = attempt(() => loadQueueReturns(context.settings.stateDir)[url]);
   if (!read.ok) {
     log(`the board's record of the merge queue's removals cannot be read, so ${url} is not put back for jobs GitHub could not start (${messageOf(read.error)})`);
     return null;
   }
-  return read.value?.head === head ? read.value : undefined;
+  if (read.value?.head !== head) return undefined;
+  const { seen = read.value.at } = read.value;
+  if (context.now() - seen > SEEN_EVERY_MS) isKept(context, url, read.value);
+  return read.value;
 }
 
 /** Write `entry` for the pull request at `url`; false, said, when it cannot be written. */
@@ -65,8 +71,8 @@ function verdictOf(failure: QueueFailure | null, now: number): Pick<QueueReturn,
 export async function returnToQueue(ask: ReturnAsk): Promise<ReturnOutcome> {
   const { context, read, entry } = ask;
   const words = unstartedWords(entry.unstarted!);
-  if (entry.returned !== undefined) return alreadyReturned(ask, words);
   if (read.queue?.queued === true || read.armed === true) return { kind: "queued", words };
+  if (entry.returned !== undefined) return alreadyReturned(ask, words);
   if (entry.why !== undefined && context.now() < (entry.retryAt ?? 0)) return { kind: "waiting", words, why: entry.why };
   const why = ask.barred ?? returnBlockedBy(read, context.codeHost.requestStackMerge !== undefined) ?? await holdRefusal(context, ask.url);
   if (why !== null) return notReturned(ask, words, { why });

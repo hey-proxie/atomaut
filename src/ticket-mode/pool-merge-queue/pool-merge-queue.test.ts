@@ -7,6 +7,9 @@ import { URL, HEAD, PUSHED, GROUPS, RUN_URL, MIDDLEWARE, GATE, STEP, DRIFT, RUNN
 import type { ReasonNamedCase } from "./pool-merge-queue.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import assert from "node:assert/strict";
+import { writeHolds } from "../merge-holds/store.ts";
+import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { logOf, recordedFailure, WORDS } from "../queue-returns/fixture.ts";
 
 const removedRead = (...removals: QueueRemoval[]) => feedback(removedFrom(...removals));
@@ -264,4 +267,26 @@ test("HEY-545: a real failure is judged once: its run is read once in the pass t
   assert.match(first.feedback ?? "", /^middleware failed at step /m);
   assert.equal(asked(host, "readQueueFailure").length, 1);
   assert.equal(host.stackMerges.requests.length, 0);
+});
+
+test("HEY-545: a run's pull request held for an unanswered ask is not sent to the arm bot, and is once the hold is gone", async () => {
+  const { answered, host, ctx } = await removedWith(["unstarted"]);
+  writeHolds(ctx.settings.stateDir, { [URL]: { key: "A11-232", since: 1, ask: { text: "post it?", at: 1 } } } as never);
+  const held = await answered(1);
+  assert.equal(host.stackMerges.requests.length, 0);
+  writeHolds(ctx.settings.stateDir, {});
+  await answered(1, held.heads[URL]);
+  assert.equal(host.stackMerges.requests.length, 1);
+});
+
+test("HEY-545: a run's card drops the note once the pull request is queued again, and says when the ask armed nothing", async () => {
+  const { answered, host, clock, ctx } = await removedWith(["unstarted"]);
+  const first = await answered(1);
+  const read = (over: Partial<PullFeedback>) => answerQueue(ctx, entryWith(first.heads), [{ url: URL, read: { ...removedRead(removal(0)), ...over } }]);
+  const queued = await read({ queue: { queued: true, removals: [removal(0)] } });
+  assert.equal(queued.heads[URL]!.note, undefined);
+  clock.at += ARM_CONFIRM_MS;
+  const still = await read({ armed: false });
+  assert.match(still.heads[URL]!.note ?? "", /; not queued again: the arm bot was asked at .* and it is still out: queue it by hand$/);
+  assert.equal(host.stackMerges.requests.length, 1);
 });

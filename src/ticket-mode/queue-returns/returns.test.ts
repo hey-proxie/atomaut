@@ -134,10 +134,10 @@ test("HEY-545: a record that cannot be read or written puts nothing back", async
   assert.match(unwritten, /cannot be written, so .* is not put back/);
 });
 
-test("HEY-545: entries older than 14 days are dropped at a write", () => {
+test("HEY-545: entries not looked at for 14 days are dropped at a write", () => {
   const stateDirectory = temporaryDirectory("queue-returns-");
   const entry = (at: number): QueueReturn => ({ head: HEAD, at, real: true });
-  keepQueueReturn(stateDirectory, "old", { entry: entry(NOW - KEEP_MS - 1), now: NOW - KEEP_MS });
+  keepQueueReturn(stateDirectory, "old", { entry: entry(NOW - KEEP_MS - 1), now: NOW - KEEP_MS - 1 });
   keepQueueReturn(stateDirectory, "recent", { entry: entry(NOW - KEEP_MS), now: NOW - KEEP_MS });
   keepQueueReturn(stateDirectory, "new", { entry: entry(NOW), now: NOW });
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(queueReturnsPath(stateDirectory), "utf8"))), ["recent", "new"]);
@@ -173,4 +173,16 @@ test("HEY-545: the standing rules that stop a put-back", () => {
   assert.equal(returnBlockedBy(approved({ approvedAtHead: false }), true), "it is not approved at this head");
   assert.equal(returnBlockedBy(approved({ failing: ["test"] }), true), "its own checks are red");
   assert.equal(returnBlockedBy(approved({ conflicting: true }), true), "it conflicts with its base");
+});
+
+test("HEY-545: a put-back of a pull request still looked at outlives 14 days", async () => {
+  const on = board();
+  await judge(on, await recordedFailure());
+  await answer(on);
+  for (let day = 0; day < 20; day += 2) {
+    on.state.now += 2 * 24 * 60 * 60_000;
+    keptReturn(on.context, URL, HEAD);
+  }
+  keepQueueReturn(on.stateDir, "another", { entry: { head: HEAD, at: on.state.now, real: true }, now: on.state.now });
+  assert.equal(keptReturn(on.context, URL, HEAD)?.returned?.at, NOW);
 });

@@ -16,7 +16,7 @@ export async function answerUnstartedRemoval(context: PoolContext, { url, state,
   if (removal === null || inPersonsHandsOf(context, url) !== false) return;
   const { entry } = await judgeRemoval(context, { url, head: head!, removal }, () => readRemovalFailure(context, url, removal));
   if (entry?.unstarted === undefined) return;
-  const barred = await unarmedWords(context, url);
+  const barred = entry.returned === undefined ? await unarmedWords(context, url) : null;
   await returnToQueue({ context, url, read: feedback, entry, lead: "ticketless:", ...(barred === null ? {} : { barred }) });
 }
 

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import type { QueueReturn, QueueReturns } from "./queue-returns.types.ts";
 
-/** How long an entry is kept, from its removal. */
+/** How long an entry is kept after the board last looked at it: one of a pull request still watched is never dropped, or its head would be put back a second time. */
 export const KEEP_MS = 14 * 24 * 60 * 60_000;
 
 /** The file the record is kept in, in the board's state directory `stateDirectory`. */
@@ -24,12 +24,12 @@ export function loadQueueReturns(stateDirectory: string): QueueReturns {
   return parsed as QueueReturns;
 }
 
-/** Keep `entry` for the pull request at `url` in `stateDirectory`, and drop the other entries whose removal is older than {@link KEEP_MS} at `now`. */
+/** Keep `entry` for the pull request at `url` in `stateDirectory`, and drop the other entries not looked at for more than {@link KEEP_MS} at `now`. */
 export function keepQueueReturn(stateDirectory: string, url: string, { entry, now }: Readonly<{ entry: QueueReturn; now: number }>): void {
-  const recent = Object.entries(loadQueueReturns(stateDirectory)).filter(([, { at }]) => now - at <= KEEP_MS);
+  const recent = Object.entries(loadQueueReturns(stateDirectory)).filter(([, { at, seen = at }]) => now - seen <= KEEP_MS);
   const path = queueReturnsPath(stateDirectory);
   const next = `${path}.next`;
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(next, `${JSON.stringify({ ...Object.fromEntries(recent), [url]: entry }, null, 2)}\n`);
+  writeFileSync(next, `${JSON.stringify({ ...Object.fromEntries(recent), [url]: { ...entry, seen: now } }, null, 2)}\n`);
   renameSync(next, path);
 }

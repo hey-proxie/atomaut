@@ -6,10 +6,11 @@ export type UnstartedCause = Readonly<{ jobs: readonly string[]; cause: string |
 
 /**
  * What the board keeps of one pull request's newest judged removal (`at`, epoch milliseconds), at one `head`: `real` for a failure that is the code's to answer, `unstarted` for jobs GitHub could not start, or `unread` for a run that could not be read, asked again from `retryAt`.
+ * `seen` is when the board last looked at the entry, to the day, which its age is counted from.
  * `returned` is the one put-back of this head for this reason: when it was asked (`at`) and after which removal (`after`). `why` is why the pull request was not put back, and `retryAt` then when a refused ask is made again.
  */
 export type QueueReturn = Readonly<{
-  head: string; at: number; real?: true; unread?: true; unstarted?: UnstartedCause;
+  head: string; at: number; seen?: number; real?: true; unread?: true; unstarted?: UnstartedCause;
   returned?: Readonly<{ at: number; after: number }>; why?: string; retryAt?: number;
 }>;
 
@@ -28,7 +29,7 @@ export type Judgement<Failure> = Readonly<{ entry: QueueReturn | null; failure: 
 export type ReturnAsk = Readonly<{ context: PoolContext; url: string; read: PullFeedback; entry: QueueReturn; lead: string; barred?: string; isStillOwed?: () => boolean }>;
 
 /**
- * What came of it, with the sentence that names the cause and the run: `asked` when the arm bot was asked for this removal, now or before; `again` for a later removal of a head already put back once; `waiting` when something stops it (`why`); `queued` while the pull request is in the queue or armed.
+ * What came of it, with the sentence that names the cause and the run: `asked` when the arm bot was asked for this removal, now or before; `again` for a later removal of a head already put back once; `waiting` when something stops it (`why`); `queued` while the pull request is in the queue or armed, whether or not the board asked.
  */
 export type ReturnOutcome =
   | Readonly<{ kind: "asked"; words: string; at: number }>

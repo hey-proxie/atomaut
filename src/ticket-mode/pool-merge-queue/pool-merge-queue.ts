@@ -19,6 +19,8 @@ import { boardHoldOn } from "../merge-holds/store.ts";
 import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import { armBotRefusal, readRemovalFailure } from "../queue-returns/asks.ts";
 import { judgeRemoval, keptReturn, returnToQueue } from "../queue-returns/returns.ts";
+import { loadQueueReturns } from "../queue-returns/store.ts";
+import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
 import { againWords, ownEjection } from "../queue-returns/unstarted.ts";
 import type { ReturnOutcome } from "../queue-returns/queue-returns.types.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
@@ -142,7 +144,8 @@ function withoutOwnDequeues(context: PoolContext, read: Pull["read"]): Pull["rea
  */
 function withoutReturned(context: PoolContext, url: string, read: Pull["read"]): Pull["read"] {
   if (read.head === null || read.queue === undefined) return read;
-  const after = keptReturn(context, url, read.head)?.returned?.after;
+  const kept = attempt(() => loadQueueReturns(context.settings.stateDir)[url]);
+  const after = kept.ok && kept.value?.head === read.head ? kept.value.returned?.after : undefined;
   if (after === undefined) return read;
   return { ...read, queue: { ...read.queue, removals: read.queue.removals.filter(({ at }) => at !== after) } };
 }
@@ -218,7 +221,7 @@ function addPullAnswer(gathered: Gathered, url: string, answer: PullAnswer): Gat
 async function answerPull(context: PoolContext, entry: Entry, { pull, kept }: AnswerPullInput): Promise<PullAnswer> {
   const known = kept?.holding === undefined ? kept : kept.holding.before;
   const note = holdNoteOf(context.settings.stateDir, pull.url);
-  const unstarted = await answerUnstarted(context, entry, { pull, kept: known });
+  const unstarted = await answerUnstarted(context, entry, { pull, kept: known, note });
   if (note !== null) return { record: heldRecord(pull, note, known) };
   if (unstarted.answer !== undefined) return unstarted.answer;
   const seen = queuePullOf(context, entry, pull);
@@ -236,9 +239,9 @@ function withRead(step: Exclude<QueueStep, { do: "answer" }>, read: UnstartedAns
 
 /**
  * Judge the newest removal of `pull` before the machine counts it (HEY-545), and answer it here when GitHub could not start its jobs: it is put back with no round and no rerun, and a second time it is only named. Else `read` is the run that was read, for the machine.
- * A head held from the arm bot that the pull request has moved off is the machine's to release first.
+ * A head held from the arm bot that the pull request has moved off is the machine's to release first. A `note` of a hold bars the ask, and the caller's card says it.
  */
-async function answerUnstarted(context: PoolContext, entry: Entry, { pull, kept: known }: AnswerPullInput): Promise<UnstartedAnswer> {
+async function answerUnstarted(context: PoolContext, entry: Entry, { pull, kept: known, note }: AnswerPullInput & Readonly<{ note: string | null }>): Promise<UnstartedAnswer> {
   const { url, read } = pull;
   const { head, queue } = read;
   const removal = queue === undefined || head === null ? null : ownEjection(queue);
@@ -248,9 +251,15 @@ async function answerUnstarted(context: PoolContext, entry: Entry, { pull, kept:
   const judged = await judgeRemoval(context, { url, head: head!, removal }, () => readRemovalFailure(context, url, removal));
   if (judged.entry?.unstarted === undefined) return judged.failure === undefined ? {} : { read: { at: removal.at, failure: judged.failure } };
   const atHead = known?.head === head ? known : undefined;
-  const barred = atHead?.step === "held" ? "it is held from the arm bot" : undefined;
+  const barred = note ?? (atHead?.step === "held" ? "it is held from the arm bot" : undefined);
   const outcome = await returnToQueue({ context, url, read, entry: judged.entry, lead: `${entry.ticket.key}:`, ...(barred === undefined ? {} : { barred }) });
-  return { answer: { record: returnedRecord(head!, atHead, outcome) } };
+  return { answer: { record: returnedRecord(head!, atHead, stillOut(context, read, outcome)) } };
+}
+
+/** `outcome`, or that the ask of it armed nothing: asked long enough ago, and the pull request `read` is still out of the queue and unarmed. It is not asked again, so it is left to a person. */
+function stillOut(context: PoolContext, { armed }: Pull["read"], outcome: ReturnOutcome): ReturnOutcome {
+  if (outcome.kind !== "asked" || armed !== false || context.now() - outcome.at < ARM_CONFIRM_MS) return outcome;
+  return { kind: "waiting", words: outcome.words, why: `the arm bot was asked at ${timeOf(outcome.at)} and it is still out: queue it by hand` };
 }
 
 /** The record of a head whose newest removal was for jobs GitHub could not start, by what came of it: the counts of the record `known` stand, since this removal is in none of them. PURE. */
