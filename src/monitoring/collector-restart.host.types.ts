@@ -9,13 +9,13 @@ export type StandInStore = { ports: Ports; stored: Set<string>; refused: Set<str
 export type Receiver = { directory: string; receive: Ports };
 
 /** A running collector's process. */
-export type Collector = ChildProcess;
+export type RunningCollector = ChildProcess;
 
 /** The other host's collector: its process, whose input is its lines. */
 export type OtherHost = ChildProcess;
 
 /** What a restart is tried in: the store, the receiving collector's files, the other host and the collector that runs. */
-export type World = { store: StandInStore; receiver: Receiver; other: OtherHost; collector: Collector };
+export type World = { store: StandInStore; receiver: Receiver; other: OtherHost; collector: RunningCollector };
 
 /** What a stand-in server does with each request, once its body is whole. */
 export type Serving = (incoming: IncomingMessage, body: Buffer, answer: ServerResponse) => void;
@@ -27,4 +27,4 @@ export type ShippedSinks = { sinks: { logs: object } };
 export type PostedLine = { message: string };
 
 /** The collector that runs after a restart, and the lines that must all be stored. */
-export type Restarted = { collector: Collector; lines: string[] };
+export type Restarted = { collector: RunningCollector; lines: string[] };

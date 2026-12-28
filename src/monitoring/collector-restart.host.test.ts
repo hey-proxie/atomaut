@@ -13,7 +13,7 @@ import { gunzipSync } from "node:zlib";
 import { parse, stringify } from "yaml";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { binary, end, stopAll, vector, writeToJournal } from "./collector-restart-fixture.ts";
-import type { Collector, OtherHost, PostedLine, Receiver, Restarted, Serving, ShippedSinks, StandInStore, World } from "./collector-restart.host.types.ts";
+import type { RunningCollector, OtherHost, PostedLine, Receiver, Restarted, Serving, ShippedSinks, StandInStore, World } from "./collector-restart.host.types.ts";
 import { secretPatterns } from "./journal.ts";
 import { receiveConfig, vectorConfig } from "./render.ts";
 import type { Ports } from "./render.types.ts";
@@ -129,7 +129,7 @@ async function restartedOver(signal: NodeJS.Signals, { store, receiver, other, c
   return { collector: restarted, lines: [...local, ...remote] };
 }
 
-function start({ directory }: Receiver): Collector {
+function start({ directory }: Receiver): RunningCollector {
   return vector([join(directory, "vector.yaml"), join(directory, "receive.yaml")]);
 }
 
