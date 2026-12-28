@@ -2,12 +2,13 @@
 /**
  * It stays out of ./lib/, whose listing agent-org-outward-edges.test.ts pins exactly.
  */
+import { utimes } from "node:fs/promises";
 import { HERDR_AGENT_RULE, derivedName } from "../derived-name.ts";
 import { defaultRun, defaultRunAsync } from "../herdr-agents/herdr-runner.ts";
 import { markPaneless, markPanelessAsync, sayPaneless } from "../herdr-agents/paneless-marking.ts";
 import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/processes/session-bus.ts";
-import { privateTemporaryEnvironment, TMPDIR_ENV } from "../test-host/session-temporary.ts";
+import { privateTemporaryEnvironment, runTemporaryDirectory, TMPDIR_ENV } from "../test-host/session-temporary.ts";
 import { NODE_OPTIONS_ENV } from "../ticket-mode/memory-folder/environment.ts";
 import type { SessionOption, AgentStartOptions, OpenPaneOptions, HerdrRun, HerdrRunAsync, ReadAgentsOptions, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, AgentsAndPanes, LabelAndStatus, OpenedPane, PaneRefusal, PaneRefusalCaused, NamedWorkspaceRefusal, PaneCreateOptions, CreateAnswer } from "./herdr-agents.types.ts";
 import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
@@ -263,7 +264,7 @@ export function openPane(run: HerdrRun, label: string, options: OpenPaneOptions)
 }
 
 /**
- * {@link openPane} without holding the loop: the same call, the same answers, over an async runner.
+ * {@link openPane} without holding the loop: the same call, the same answers, over an async runner. It also makes the folders of a session started again young before the call (HEY-513).
  *
  * @param run the herdr call, over an async runner
  * @param label the label the new workspace is made for
@@ -276,6 +277,7 @@ export function openPane(run: HerdrRun, label: string, options: OpenPaneOptions)
 export async function openPaneAsync(run: HerdrRunAsync, label: string, options: OpenPaneOptions): Promise<OpenedPane | PaneRefusalCaused> {
   const { env, cwd, session = ORG_SESSION, tmpBase, memory } = options;
   const create = paneCreateArguments({ label, env, cwd, session, tmpBase, ...(memory === undefined ? {} : { memory }) });
+  if (tmpBase !== undefined) await makeSessionFoldersYoung(label, memory === undefined ? [tmpBase] : [tmpBase, memory.base]);
   const answer = await createAnswerAsync(run, create);
   if (!answer.ok) return paneRefusal(label, answer.err);
   const opened = openedPane(answer.value, label);
@@ -283,6 +285,23 @@ export async function openPaneAsync(run: HerdrRunAsync, label: string, options: 
   return { refusal: `${opened.refusal}${opened.workspace === undefined ? "" : await closedNoteAsync(run, opened.workspace, { session })}` };
 }
 
+
+/**
+ * A session started again under its `label` is given the folder it had under each of `bases`, as old as its last write. The board's sweep may have listed herdr before this workspace was there, and leaves only a young folder (HEY-513).
+ */
+async function makeSessionFoldersYoung(label: string, bases: readonly string[]): Promise<void> {
+  const now = new Date();
+  await Promise.all(bases.map((base) => touchIfThere(runTemporaryDirectory(base, label), now)));
+}
+
+/** Set the times of `directory` to `at`. One that could not be made was said when the pane's arguments were built. */
+async function touchIfThere(directory: string, at: Date): Promise<void> {
+  try {
+    await utimes(directory, at, at);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") defaultSay(`${directory} could not be touched: ${(error as Error).message.split("\n", 1)[0]}`);
+  }
+}
 
 /**
  * The parsed answer of the `workspace create` call, or the failure it threw.
