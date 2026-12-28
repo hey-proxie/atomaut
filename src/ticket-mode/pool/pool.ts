@@ -258,6 +258,7 @@ async function endedPass(context: PoolContext, done: PassDone): Promise<void> {
  * which takes the run out of `finished`, and the watch leaves it alone. The restack is idempotent per merged member (its pull requests are read again, and nothing is restacked or asked twice), so it still runs on its own timer too. A restack that throws is said, and the watch runs.
  * A conflict is a state, not an event, so a pull request that conflicts is feedback on every watch until a round clears it.
  * A run is not ready because its round ended: it is ready once its pull requests are approved at their head and green there.
+ * The watch left running is tracked through `endingWith`: {@link underWay} hears its end, and a failure nobody awaits must still be reported as unhandled.
  * @param context the board
  */
 async function restackThenWatch(context: PoolContext): Promise<void> {
