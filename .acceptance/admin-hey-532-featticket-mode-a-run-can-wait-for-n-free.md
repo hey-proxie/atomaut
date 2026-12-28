@@ -5,5 +5,5 @@
 Acceptance:
 
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/pool/waits/pool-wait-boxes.test.ts src/ticket-mode/wait-on/box-wait.test.ts src/ticket-mode/wait-on/wait-parse.test.ts src/ticket-mode/wait-on/wait-text.test.ts src/ticket-mode/wait-on/wait-read.test.ts src/ticket-mode/pool/waits/pool-wait-lease.test.ts src/ticket-mode/worker-files/outcome-and-wait-rules.test.ts src/ticket-mode/hook/working-stops.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/pool/waits/pool-wait-boxes.test.ts src/ticket-mode/wait-on/box-wait.test.ts src/ticket-mode/wait-on/wait-parse.test.ts src/ticket-mode/wait-on/wait-text.test.ts src/ticket-mode/wait-on/wait-read.test.ts src/ticket-mode/pool/waits/pool-wait-lease.test.ts src/ticket-mode/worker-files/outcome-and-wait-rules.test.ts src/ticket-mode/hook/working-stops.test.ts src/ticket-mode/wait-on/wait-note.test.ts src/ticket-mode/after-merge/observe.test.ts
 ```
