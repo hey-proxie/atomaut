@@ -1,11 +1,9 @@
 [
-  "@typescript-eslint/consistent-type-imports",
   "@typescript-eslint/no-explicit-any",
   "@typescript-eslint/no-non-null-assertion",
   "@typescript-eslint/no-require-imports",
   "clean-code/filename-matches-module",
   "clean-code/max-files-per-directory",
-  "no-duplicate-imports",
   "unicorn/import-style",
   "unicorn/no-barrel-files"
 ]

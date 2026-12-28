@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { Entry } from "../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
+import type * as queueModule from "../../src/ticket-mode/queue-store/queue.ts";
+import type * as queueFixtureModule from "../../src/ticket-mode/queue-store/queue-fixture.ts";
 import type { SizedQueue } from "./hold-trial.types.ts";
 
 const TICKETS = 620;
@@ -40,8 +42,8 @@ export async function writeState(tree: string, work: string): Promise<void> {
 
 async function sizedQueue(tree: string): Promise<SizedQueue> {
   const load = (path: string) => import(pathToFileURL(join(tree, "src/ticket-mode/queue-store", path)).href);
-  const { queueOf } = await load("queue-fixture.ts") as typeof import("../../src/ticket-mode/queue-store/queue-fixture.ts");
-  const { saveQueue } = await load("queue.ts") as typeof import("../../src/ticket-mode/queue-store/queue.ts");
+  const { queueOf } = await load("queue-fixture.ts") as typeof queueFixtureModule;
+  const { saveQueue } = await load("queue.ts") as typeof queueModule;
   const queue = queueOf(...Array.from({ length: TICKETS }, (_, n) => `NBF-${n}`));
   const entries = queue.entries.map((entry, n): Entry => ({ ...entry, phase: n < TICKETS - LIVE ? "finished" : "queued", ticket: { ...entry.ticket, description: text(DESCRIPTION_KIB * KIB) } }));
   const job = { labels: [text(100)], startedAt: "2026-12-22T10:00:00Z", completedAt: "2026-12-22T10:01:00Z" };

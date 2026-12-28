@@ -5,8 +5,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { PANE_FIXTURES, type PaneFixture, paneFixture, PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
 import { paneRoute } from "./pane-route.ts";
-import type { PaneRead, PaneRouteDependencies as PaneRouteDependencies } from "./pane-route.types.ts";
-import type { ErrorBody } from "./pane-route.types.ts";
+import type { ErrorBody, PaneRead, PaneRouteDependencies as PaneRouteDependencies } from "./pane-route.types.ts";
 import { PaneReadFailure } from "./pool-pane-read.ts";
 import type { PaneTail } from "./pool-pane-read.types.ts";
 

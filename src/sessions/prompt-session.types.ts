@@ -1,5 +1,7 @@
 import type { LedgerIo } from "../prompt-session/order-records.types.ts";
 import type { Stance } from "../prompt-session/stance-declaration.types.ts";
+import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
+import type { OrderClock } from "../ticket-mode/seat-prompt/order-clock.types.ts";
 /** The roster herdr lists for the seats, or null when it could not be read. */
 export type RosterListing = { label: string; status: string; }[] | null;
 /** The allowance read of one seat: why it is out of usage allowance, or null. */
@@ -28,7 +30,7 @@ export type LedgerAndClock = { ledger?: LedgerIo; now?: number };
 export type PromptOrder = {
         run: (arguments_: string[]) => string; label: string; text: string; agents: RosterListing;
         path: string; stance: Stance; sender: string | null; sleep?: (ms: number) => void;
-        checkout?: import("../ticket-mode/reviewer-gate/review-checkout.types.ts").CheckoutDependencies; contextRoot?: string; clock?: import("../ticket-mode/seat-prompt/order-clock.types.ts").OrderClock;
+        checkout?: CheckoutDependencies; contextRoot?: string; clock?: OrderClock;
         /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
         live?: boolean;
         /** The herdr session the seat lives in, `org` unless a caller that means this host's seats passes {@link homeSeatSession} (HEY-103). */

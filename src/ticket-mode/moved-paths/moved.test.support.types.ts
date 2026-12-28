@@ -1,4 +1,5 @@
 import type { DiffRow } from "./find.types.ts";
+import type * as movedModule from "./moved.test.support.ts";
 
 /** One commit of the default branch that removed or renamed files: what the stand-in git answers of it. */
 export type Commit = Readonly<{ commit: string; at: string; subject: string; rows: readonly DiffRow[] }>;
@@ -10,4 +11,4 @@ export type Branch = { head: string; present: Set<string>; commits: Commit[]; br
 export type Started = Readonly<{ running: readonly string[]; at: number }>;
 
 /** A pool over a stand-in clone, as `movedPool` makes it. */
-export type Pool = ReturnType<typeof import("./moved.test.support.ts").movedPool>;
+export type Pool = ReturnType<typeof movedModule.movedPool>;

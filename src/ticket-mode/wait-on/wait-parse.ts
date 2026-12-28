@@ -1,7 +1,6 @@
 /** Items are checked for shape only: whether a job, run, pull request or ticket exists is the board's reading, later. */
 import type { CiRunWait, SessionWait, Wait } from "./index.types.ts";
-import type { ItemRead } from "./wait-parse.types.ts";
-import type { WaitParser } from "./wait-parse.types.ts";
+import type { ItemRead, WaitParser } from "./wait-parse.types.ts";
 import { waitKey } from "./wait-types.ts";
 
 /** The most items one wait may declare. */

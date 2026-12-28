@@ -5,8 +5,7 @@ import { test } from "node:test";
 import { asked, madeUpDesk } from "../jobserver/desk.test.support.ts";
 import type { Lease } from "../jobserver/index.types.ts";
 import { admit } from "./admission.ts";
-import type { Candidate, HostView, UnderWay } from "./admission.types.ts";
-import type { ViewOverrides } from "./admission.types.ts";
+import type { Candidate, HostView, UnderWay, ViewOverrides } from "./admission.types.ts";
 import type { Peaks } from "./peaks.types.ts";
 import { FLOOR, GB, hostSample, scopeSample } from "./samples.test.support.ts";
 

@@ -1,3 +1,4 @@
+import type * as projectConfigModule from "../../project/project-config.ts";
 import type { ProblemOptions } from "../plugin-settings/plugins.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { Json } from "./settings-verdict.types.ts";
@@ -23,7 +24,7 @@ export type SettingsReadOptions = Readonly<{
 }>;
 
 /** The project's configuration module, as the page loads it. */
-export type ProjectConfig = typeof import("../../project/project-config.ts");
+export type ProjectConfig = typeof projectConfigModule;
 
 /** The sections a page's view is built from: the host file, its tickets block, the project, the notes and the host's writer. */
 export type Sections = Readonly<{ host: Section; tickets: Section; project: Section; notes: readonly string[]; hostWriter: WriterOfHost; hostRaw: Readonly<Record<string, unknown>> | null }>;

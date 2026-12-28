@@ -10,8 +10,7 @@ import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { isFinalRefusal } from "./final-refusal.ts";
 import { dependenciesFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
 import type { ModuleImporter, Thrower } from "./loader.types.ts";
-import type { PluginModule } from "./manifest.types.ts";
-import type { PluginDependencies } from "./manifest.types.ts";
+import type { PluginDependencies, PluginModule } from "./manifest.types.ts";
 import { buildCatalog, pluginNamed } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";
 

@@ -15,8 +15,7 @@ import { batchPlanBriefText, briefText, planBriefText } from "../worker-files/wo
 import { CLOSED_PULLS_DIR } from "./closed-work.ts";
 import type { ClosedWorkRecord } from "./closed-work.types.ts";
 import { ACCOUNT_HEADING, accountRefusal, accountSection, closedWorkLines, closedWorkOf, closedWorkText } from "./closed-work-account.ts";
-import type { KeptClosedWork } from "./closed-work-account.types.ts";
-import type { UniqueKind } from "./closed-work-account.types.ts";
+import type { KeptClosedWork, UniqueKind } from "./closed-work-account.types.ts";
 
 const FIRST = "1234567".padEnd(40, "a");
 const SECOND = "7654321".padEnd(40, "b");

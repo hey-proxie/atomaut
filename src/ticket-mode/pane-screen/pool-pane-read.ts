@@ -6,8 +6,7 @@ import { runPlace } from "../pool/pool-state.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import type { Phase } from "../queue/queue-entries-and-outcomes.ts";
 import { redact } from "../remote-access/remote.ts";
-import type { PaneTail } from "./pool-pane-read.types.ts";
-import type { PaneReadRequest } from "./pool-pane-read.types.ts";
+import type { PaneReadRequest, PaneTail } from "./pool-pane-read.types.ts";
 
 /** herdr could not read a run's pane: the message names herdr, and its reason is redacted. */
 export class PaneReadFailure extends Error {}

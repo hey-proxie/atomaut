@@ -1,3 +1,8 @@
+import type * as fsModule from "node:fs";
+import type * as moduleModule from "node:module";
+import type * as pathModule from "node:path";
+import type * as utilModule from "node:util";
+
 /** What a child that ran the suite's setup says: its run root, the base it published, and the base left after the teardown. */
 export type SuiteRunRead = [string, string, string | null];
 
@@ -22,7 +27,7 @@ export type LinkCalls = Readonly<{
 }>;
 
 /** Node's `util`, as the preload requires it. */
-export type Utility = typeof import("node:util");
+export type Utility = typeof utilModule;
 
 /** One call that may throw, and one that may reject. */
 export type Act = () => void;
@@ -56,9 +61,9 @@ export type MakeNow = () => string;
 export type Environment = Record<string, string | undefined>;
 
 /** Node's `fs`, `path` and `module`, as the preload requires them. */
-export type Fs = typeof import("node:fs");
-export type NodePath = typeof import("node:path");
-export type ModuleApi = typeof import("node:module");
+export type Fs = typeof fsModule;
+export type NodePath = typeof pathModule;
+export type ModuleApi = typeof moduleModule;
 
 /** What `install` is given: the session's variables, what is read of the host, what links, and where the sentence goes. */
 export type InstallOptions = Readonly<{ environment: Environment; reads?: RoomReads; links?: LinkCalls; say: (line: string) => void }>;

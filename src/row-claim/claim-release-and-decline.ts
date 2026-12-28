@@ -11,7 +11,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { BACKLOG_LABEL, BLOCKED_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { DECLINED_FROM_READY_LABEL, READY_LABEL } from "../queue/ready-label-audit.ts";
-import { runBatch } from "../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
+import type { runBatch } from "../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { moveProjectStatus } from "./claim-project-status.ts";
 import { claimedObjects, claimStatus, fetchClaimComments, ghSaid } from "./claim-record-reading.ts";
 import type { ClaimedObjects, GhFailure } from "./claim-record-reading.types.ts";
@@ -20,6 +20,7 @@ import { ANSWER_LABEL_PREFIX, BRANCH_LABEL_PREFIX, CLAIM_RECORD_BRANCH, CLAIM_RE
 import type { IssueClaim, Tracker } from "./claim-runners-and-vocabulary.types.ts";
 import { recordPredecessorGone, removeClaimedWorktree, removeOrKeepWorktree } from "./claim-worktree-removal.ts";
 import type { TrackerDeclaration } from "./index.types.ts";
+
 export { predecessorGonePath, recordPredecessorGone, removeClaimedWorktree, removeOrKeepWorktree } from "./claim-worktree-removal.ts";
 
 /**

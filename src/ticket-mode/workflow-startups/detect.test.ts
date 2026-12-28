@@ -4,8 +4,7 @@ import { test } from "node:test";
 
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { declaredEvents, stillStuck, STUCK_AFTER, stuckWorkflows, withoutUndeclared, workflowTarget } from "./detect.ts";
-import type { DeclaredEvents } from "./detect.types.ts";
-import type { PackageDependencies, WorkflowSetup } from "./detect.types.ts";
+import type { DeclaredEvents, PackageDependencies, WorkflowSetup } from "./detect.types.ts";
 
 const MINUTE = 60 * 1000;
 const T0 = Date.parse("2026-12-04T18:29:00.000Z");

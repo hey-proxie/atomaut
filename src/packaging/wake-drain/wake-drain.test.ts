@@ -1,5 +1,4 @@
-import { activeDrain, CLEAN_CYCLE, DRAINED_ROSTER, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, drainedRoles, drainInForce, drainReason, FIXTURE_DIR, forgetActivation, reading, STANDING, withoutDrainField } from "./drain-roster-fixture.ts";
-import { PROJECT } from "./drain-roster-fixture.ts";
+import { activeDrain, CLEAN_CYCLE, DRAINED_ROSTER, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, drainedRoles, drainInForce, drainReason, FIXTURE_DIR, forgetActivation, PROJECT, reading, STANDING, withoutDrainField } from "./drain-roster-fixture.ts";
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";

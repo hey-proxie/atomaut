@@ -3,8 +3,7 @@ import { afterEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/active.ts";
 import { fakePluginDependencies } from "../../../../src/plugins/fakes/dependencies.ts";
-import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
-import type { ExecOptions } from "../../../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.types.ts";
 import { githubReaders, readRepository } from "../../../../src/readings/dora.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
 import { recording } from "../recording-run.test.support.ts";

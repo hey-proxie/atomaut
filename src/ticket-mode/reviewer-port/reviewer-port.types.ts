@@ -1,5 +1,15 @@
+import type * as hostConfigModule from "../../host/host-config.ts";
 import type { Review } from "../../plugins/contracts/code-host.types.ts";
+import type * as projectConfigModule from "../../project/project-config.ts";
+import type * as projectIdentityModule from "../../project/project-identity.ts";
+import type * as reviewTrustModule from "../../review/review-trust.ts";
+import type * as reviewerDoorPathModule from "../../reviewer/reviewer-door-path.ts";
+import type * as reviewerGateSyncModule from "../../reviewer/reviewer-gate-sync.ts";
 import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
+import type * as reviewerEnvironmentModule from "../reviewer-gate/reviewer-environment.ts";
+import type * as reviewerStartAsyncModule from "../reviewer-gate/reviewer-start-async.ts";
+import type * as reviewerWorkspacesModule from "../reviewer-gate/reviewer-workspaces.ts";
+import type * as verdictOrdersModule from "../reviewer-gate/verdict-orders.ts";
 
 
 /**
@@ -7,9 +17,9 @@ import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
  * (`plugins/manifest.ts`), the part of each it calls, with a signature of its own; `reviewing-helpers.ts` is where the two are held to each other.
  */
 export type ReviewerGate = {
-  wake: typeof import("../../reviewer/reviewer-gate-sync.ts") & typeof import("../reviewer-gate/reviewer-start-async.ts") & typeof import("../reviewer-gate/reviewer-environment.ts") & typeof import("../reviewer-gate/reviewer-workspaces.ts");
-  trust: typeof import("../../review/review-trust.ts") & Pick<typeof import("../reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../../project/project-config.ts");
-  identity: typeof import("../../project/project-identity.ts"); orders: typeof import("../reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../../reviewer/reviewer-door-path.ts"); host: typeof import("../../host/host-config.ts");
+  wake: typeof reviewerGateSyncModule & typeof reviewerStartAsyncModule & typeof reviewerEnvironmentModule & typeof reviewerWorkspacesModule;
+  trust: typeof reviewTrustModule & Pick<typeof reviewerStartAsyncModule, "runDoorAsync">; config: typeof projectConfigModule;
+  identity: typeof projectIdentityModule; orders: typeof verdictOrdersModule; doorPath: typeof reviewerDoorPathModule; host: typeof hostConfigModule;
 };
 
 /** The host's checkouts by repository name (`host.json`'s `clones`), which carry no owner: a name is one of this org's repositories. */

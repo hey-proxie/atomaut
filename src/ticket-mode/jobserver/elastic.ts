@@ -9,9 +9,7 @@
 import { memoryRoom, reserveOf } from "./budget.ts";
 import type { ElasticLease, HolderNames, IsFilled, Owed, OwedContext, ShareNow, ShareState, SmallSeen } from "./elastic.types.ts";
 import { shortReason } from "./floor.ts";
-import type { ReadLook, Wanted } from "./index.types.ts";
-import type { Lease } from "./index.types.ts";
-import type { SmallLease } from "./index.types.ts";
+import type { Lease, ReadLook, SmallLease, Wanted } from "./index.types.ts";
 import { holderOf, isWide, lentBy, tokensLeft } from "./ledger.ts";
 
 export const CALM_BEFORE_GROWTH_MS = 60_000;

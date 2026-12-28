@@ -1,11 +1,13 @@
-import type { readdirSync, readFileSync } from "node:fs";
-
 /**
  * The types the shipped unit readers share: the host and project declarations, the dependencies a reader takes, and the context a unit's text is read from.
  */
-export type HostConfig = import("../../host/host-config.types.ts").HostConfig;
-export type UnitsDeclaration = import("../../host/host-config.ts").UnitsDeclaration;
-export type EventsDeclaration = import("../../host/host-config.ts").EventsDeclaration;
+import type { readdirSync, readFileSync } from "node:fs";
+
+import type { UnitsDeclaration } from "../../host/host-config.ts";
+import type { HostConfig } from "../../host/host-config.types.ts";
+
+export type { EventsDeclaration, UnitsDeclaration } from "../../host/host-config.ts";
+export type { HostConfig } from "../../host/host-config.types.ts";
 
 /**
  * `declaredKeys` stands in for the project's top-level keys, which decide `OPTIONAL_UNITS`; a fixture directory declares none. `projectUnitsDir` is the project's own units: the real one when `shippedDir` is left to default, and NONE when a test hands its own `shippedDir`, so a fixture directory is never silently joined by a11ign's eight units. `host` and `units` stand in for the two declarations a template is rendered from. `env` is where `@@tool@@` looks for the installed tool (`ATOMAUT_HOME`): the process's own when left out.

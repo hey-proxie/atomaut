@@ -7,8 +7,7 @@ import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.t
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { stepBranchOf } from "../board-view/plan-steps.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { stackDepthLine } from "../board-view/step-stack.ts";
-import { isStepPaused } from "../board-view/step-stack.ts";
+import { isStepPaused, stackDepthLine } from "../board-view/step-stack.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { keptPullRound, restoreAfterRound } from "../pool-base-merge/pool-base-merge.ts";

@@ -10,12 +10,7 @@ import { join } from "node:path";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import type { WorkspacePackage } from "./control-plane-hygiene.types.ts";
-import type { UserQuota } from "./control-plane-hygiene.types.ts";
-import type { QuotaReading } from "./control-plane-hygiene.types.ts";
-import type { Measured } from "./control-plane-hygiene.types.ts";
-import type { DistributionTrap } from "./control-plane-hygiene.types.ts";
-import type { MountOptionsRead, PackagesNamedIn, QuotaRead, QuotaVerdict, ReadQuota, UsedVerdict } from "./control-plane-hygiene.types.ts";
+import type { DistributionTrap, Measured, MountOptionsRead, PackagesNamedIn, QuotaRead, QuotaReading, QuotaVerdict, ReadQuota, UsedVerdict, UserQuota, WorkspacePackage } from "./control-plane-hygiene.types.ts";
 
 const REPO_ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"],
   { encoding: "utf8", env: sandboxGitEnvironment() }).trim();

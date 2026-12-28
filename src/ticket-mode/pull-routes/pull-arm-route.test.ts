@@ -16,8 +16,7 @@ import { mergeHoldsPath, readHolds, writeHolds } from "../merge-holds/store.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { sessionAnswersPath } from "../session-asks/session-answers.ts";
-import type { PullRouteDependencies } from "./index.types.ts";
-import type { ErrorBody } from "./index.types.ts";
+import type { ErrorBody, PullRouteDependencies } from "./index.types.ts";
 import { pullArmRoute } from "./pull-arm-route.ts";
 import type { ApprovalField, ArmBoardOptions, ArmCall, DisarmedBoardOptions, HeadingAnswer, StackedField, StillHeldField } from "./pull-arm-route.types.ts";
 

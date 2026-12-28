@@ -1,5 +1,6 @@
 import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../plugins/row-mode.ts";
+import type { GithubWriter } from "../answers.types.ts";
 import type { GhRunOptions } from "./index.types.ts";
 
 const GH_TIMEOUT_MS = 60_000;
@@ -20,7 +21,7 @@ const runGh: AsyncRowsRun = (argv) => rows().asyncRunnerWith({ timeoutMs: GH_TIM
  * @param options what the writer's calls run through
  * @param options.run the runner that starts `gh`; a test of the plugin injects one that records argv
  */
-export function createGithubWriter({ run = runGh }: GhRunOptions = {}): import("../answers.types.ts").GithubWriter {
+export function createGithubWriter({ run = runGh }: GhRunOptions = {}): GithubWriter {
   return {
     readRow: async (row) => rows().readRowAsync({ ...row, run }),
     comment: async (row, body) => rows().commentOnRowAsync({ ...row, body, run }),

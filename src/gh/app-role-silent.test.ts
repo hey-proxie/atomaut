@@ -5,7 +5,6 @@
  * Each role is its own question: one role working as its app does not rescue another.
  * The episode ref names the role and its last app line, and a failed mint neither adds to it nor moves it.
  */
-import "../packaging/host-units-project.ts";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 
 import assert from "node:assert/strict";

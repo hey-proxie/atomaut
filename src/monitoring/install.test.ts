@@ -7,8 +7,7 @@ import { test } from "node:test";
 import { parse } from "yaml";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { Place, Seams } from "./install.types.ts";
-import type { BatchedConfig, ComposeFile, Dashboard, ReceiveConfig, Rule, RuleDeletions, RuleFile, Service, VectorConfigShape } from "./install.types.ts";
+import type { BatchedConfig, ComposeFile, Dashboard, Place, ReceiveConfig, Rule, RuleDeletions, RuleFile, Seams, Service, VectorConfigShape } from "./install.types.ts";
 import { fetchVector, install, optionsOf, writeStoreFiles } from "./install-program.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";

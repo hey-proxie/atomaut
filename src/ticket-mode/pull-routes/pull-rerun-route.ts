@@ -18,8 +18,7 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
 import { firstLine } from "../decisions/decision-route.ts";
-import type { PullRouteDependencies } from "./index.types.ts";
-import type { Answer, Body, PullRef } from "./index.types.ts";
+import type { Answer, Body, PullRef, PullRouteDependencies } from "./index.types.ts";
 import type { Bot, Feedback, Plan, PullRerunRequest, Rebase, Rerun } from "./pull-rerun-route.types.ts";
 import { resolved } from "./pull-route.ts";
 import { rerunFailed } from "./rerun-failed.ts";

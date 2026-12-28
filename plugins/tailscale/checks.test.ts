@@ -6,8 +6,7 @@ import { DEFAULT_TERMINAL_PORT as CORE_TERMINAL_PORT } from "../../src/install/t
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
-import type { PluginCheck, ProbeRequest } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginSettings, ProbeRequest } from "../../src/plugins/manifest.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort, tailnetChecks } from "./checks.ts";
 import type { ProbedDependencies } from "./checks.types.ts";
 import type { TailscaleState } from "./stub.types.ts";

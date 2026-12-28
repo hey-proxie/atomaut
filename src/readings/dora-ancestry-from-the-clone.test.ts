@@ -4,8 +4,7 @@ import { test } from "node:test";
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import { readRepository, renderDora } from "./dora.ts";
-import type { UntypedFixture } from "./index.types.ts";
-import type { RangeArguments } from "./index.types.ts";
+import type { RangeArguments, UntypedFixture } from "./index.types.ts";
 
 const RELEASES = 160;
 const MS_PER_MINUTE = 60_000;

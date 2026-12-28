@@ -3,8 +3,7 @@ import { planContextOf, writePlan } from "./cli.ts";
 import type { PluginCliDependencies } from "./cli.types.ts";
 import { planDisable, planEnable, planInstallOrSwitch, planUninstall, PluginCommandRefusal, replacementOf } from "./manage.ts";
 import type { GivenSettings, PlanContext } from "./manage.types.ts";
-import type { ActionDone, ActionPlanner } from "./page-actions.types.ts";
-import type { ActionRequest } from "./page-actions.types.ts";
+import type { ActionDone, ActionPlanner, ActionRequest } from "./page-actions.types.ts";
 import { pluginNamed } from "./registry.ts";
 
 export const PAGE_ACTIONS = ["install", "enable", "disable", "uninstall"] as const;

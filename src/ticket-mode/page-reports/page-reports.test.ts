@@ -7,8 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
 import { EMPTY_REPORTS, PAGE_NAMES, pageReportOf, pageReportsFileOf, withReport } from "./page-reports.ts";
-import type { PageReport, PageReportsFile } from "./page-reports.types.ts";
-import type { UpdatesFile } from "./page-reports.types.ts";
+import type { PageReport, PageReportsFile, UpdatesFile } from "./page-reports.types.ts";
 import { pageReportsPath, readPageReports, savePageReport } from "./page-reports-file.ts";
 
 const report = (over: Partial<PageReport> = {}): PageReport => ({

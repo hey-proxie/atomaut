@@ -3,11 +3,9 @@
  * WHICH CALLER SPENT THE POINTS. `gh api rate_limit` shows how much is left and is a broken gauge (#1967); it never says who spent it (#3448).
  */
 
-import type { LedgerEntry } from "./index.types.ts";
-import type { LedgerScope } from "./index.types.ts";
+import type { LedgerEntry, LedgerScope } from "./index.types.ts";
 import { points, readCost, settle } from "./settle-points.ts";
-import type { CallerRow } from "./top-callers.types.ts";
-import type { CallerReportScope, CallTally } from "./top-callers.types.ts";
+import type { CallerReportScope, CallerRow, CallTally } from "./top-callers.types.ts";
 
 export const DEFAULT_TOP = 15;
 

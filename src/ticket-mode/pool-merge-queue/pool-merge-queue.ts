@@ -30,8 +30,8 @@ import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { accountNameOf } from "../reviewer-port/reviewer-port.ts";
 import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
-import type { RunAsked } from "./pool-merge-queue.types.ts";
-import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, MachineInput, PendingStep, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep, WithRunRead } from "./pool-merge-queue.types.ts";
+import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, MachineInput, PendingStep, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep, RunAsked, WithRunRead } from "./pool-merge-queue.types.ts";
+
 export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/pr-state-machine.ts";
 
 

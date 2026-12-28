@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { capabilityOf, capabilityRequest, CHECK_RUNNERS, hostRunners, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked, runnerWith } from "./capability.ts";
+import type { CHECK_RUNNERS } from "./capability.ts";
+import { capabilityOf, capabilityRequest, hostRunners, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked, runnerWith } from "./capability.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({

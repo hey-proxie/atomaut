@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { REPO } from "../../board/board-data.ts";
-import { daysSince, EXIT, livenessVerdict, newestEditionDay }
+import { daysSince, EXIT, hostWorkflowFile, hoursSincePreviousRun, livenessVerdict, missedTodaysWindow, newestEditionDay, watchdogSilenceLine }
   from "../../board/board-schedule-liveness.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -100,10 +100,6 @@ test("daysSince counts whole days, so 'today' is 0 and does not read as stale", 
   assert.equal(daysSince("2026-09-20", NOW), 0);
   assert.equal(daysSince("2026-09-17", NOW), 3);
 });
-
-import { missedTodaysWindow } from "../../board/board-schedule-liveness.ts";
-import { hostWorkflowFile, hoursSincePreviousRun, watchdogSilenceLine }
-  from "../../board/board-schedule-liveness.ts";
 
 /**
  * This guard reads only `.agent-org`, so a diff that cannot reach it need not run this file.

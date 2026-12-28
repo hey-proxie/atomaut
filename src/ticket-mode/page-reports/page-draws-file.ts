@@ -11,8 +11,7 @@ import { dirname, join } from "node:path";
 
 import { parseDraws } from "./page-draws.ts";
 import type { PageDraw } from "./page-draws.types.ts";
-import type { Options } from "./page-draws-file.types.ts";
-import type { AppendLine, NoteFailure, ReadTime, Unwritten } from "./page-draws-file.types.ts";
+import type { AppendLine, NoteFailure, Options, ReadTime, Unwritten } from "./page-draws-file.types.ts";
 
 /** How long the file may grow before it is cut. */
 export const TRIM_ABOVE_LINES = 4000;

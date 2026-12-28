@@ -10,8 +10,7 @@ import { waitText } from "./wait-text.ts";
 import { waitKey } from "./wait-types.ts";
 import { judgeWaits } from "./wait-verdict.ts";
 import type { Judged } from "./wait-verdict.types.ts";
-import type { ReadAndJudge, SaidUnreadable, StartedPoll, WaitPoll, WaitPolls } from "./wait-watch.types.ts";
-import type { DuePollOptions, PollOptions, WatchAction } from "./wait-watch.types.ts";
+import type { DuePollOptions, PollOptions, ReadAndJudge, SaidUnreadable, StartedPoll, WaitPoll, WaitPolls, WatchAction } from "./wait-watch.types.ts";
 
 /** The least time between two reads of the same run's unfinished items: one minute. */
 export const POLL_EVERY_MS = 60_000;

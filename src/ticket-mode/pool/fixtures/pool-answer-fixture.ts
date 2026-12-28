@@ -6,9 +6,7 @@ import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { type Herdr, herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import type { BeforeSettle, EndsOnParts, HeldTicket, ReaderParts, TrackerParts, WriterParts } from "./pool-answer-fixture.types.ts";
-import type { AnswerFixtureOptions } from "./pool-answer-fixture.types.ts";
-import type { Writes } from "./pool-answer-fixture.types.ts";
+import type { AnswerFixtureOptions, BeforeSettle, EndsOnParts, HeldTicket, ReaderParts, TrackerParts, WriterParts, Writes } from "./pool-answer-fixture.types.ts";
 
 const base = createFakeTracker();
 

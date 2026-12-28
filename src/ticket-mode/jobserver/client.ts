@@ -6,11 +6,7 @@ import type { GivingBack } from "./called-back.types.ts";
 import type { Outcome, Send, Taking, Waiting } from "./client.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import type { IdleCores } from "./idle-cores.types.ts";
-import type { Answer, ShareAnswer, StoppedAnswer } from "./index.types.ts";
-import type { SmallLease } from "./index.types.ts";
-import type { Budget, BudgetAnswer, Held, JobserverClient, Released } from "./index.types.ts";
-import type { Message } from "./index.types.ts";
-import type { WaitingAsk } from "./index.types.ts";
+import type { Answer, Budget, BudgetAnswer, Held, JobserverClient, Message, Released, ShareAnswer, SmallLease, StoppedAnswer, WaitingAsk } from "./index.types.ts";
 import { readLines, sendLine } from "./lines.ts";
 import type { ParkedWords } from "./parking.types.ts";
 

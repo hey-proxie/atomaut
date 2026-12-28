@@ -1,5 +1,4 @@
-import type { ListedAgent } from "./paneless-marking.types.ts";
-import type { AsyncHerdrRun, HerdrRun, LineSink, PanelessMarking, PanelessMarkingAsync } from "./paneless-marking.types.ts";
+import type { AsyncHerdrRun, HerdrRun, LineSink, ListedAgent, PanelessMarking, PanelessMarkingAsync } from "./paneless-marking.types.ts";
 /**
  * The listed agents whose pane herdr no longer has, which are ended rather than live, and the one line that says which labels were treated so.
  * Only a pane read that answers `pane_not_found` marks an agent; any other failure leaves it unmarked.

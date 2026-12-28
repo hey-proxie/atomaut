@@ -5,8 +5,7 @@ import { test } from "node:test";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { budgetFor, neverFits, reserveOf, waitReason } from "./budget.ts";
-import type { Look } from "./index.types.ts";
-import type { Lease } from "./index.types.ts";
+import type { Lease, Look } from "./index.types.ts";
 
 const CALM: PressureState = { state: "calm", why: "nothing is stalling", quiet: 0 };
 const BUSY: PressureState = { state: "busy", why: "load 20.0 past 16 cores", quiet: 0 };

@@ -10,6 +10,7 @@
 import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import type * as hostConfigModule from "../../host/host-config.ts";
 import { messageOf } from "../../lib/attempt.ts";
 import { realLocation } from "../../lib/git/real-location.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
@@ -130,7 +131,7 @@ async function declaredBeforeTick(clone: string): Promise<string | null> {
  * @param config the `host-config.ts` module: its `readHostConfig`, `readBeforeTick` and `settingsOf`
  * @param clone the clone's folder
  */
-function declaredIn(config: typeof import("../../host/host-config.ts"), clone: string): string | null {
+function declaredIn(config: typeof hostConfigModule, clone: string): string | null {
   const { readHostConfig, readBeforeTick, settingsOf } = config;
   const project = readHostConfig().projects.find(({ checkout }) => realLocation(checkout) === realLocation(clone));
   return project === undefined ? null : readBeforeTick(settingsOf(project));

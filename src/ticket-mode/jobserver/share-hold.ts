@@ -8,9 +8,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { Share, ShareSeams } from "./index.types.ts";
-import type { JobserverClient } from "./index.types.ts";
-import type { HoldAsk } from "./index.types.ts";
+import type { HoldAsk, JobserverClient, Share, ShareSeams } from "./index.types.ts";
 import type { Holding } from "./share-hold.types.ts";
 
 /** How long a share with no connection is left before the board is tried again. */

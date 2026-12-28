@@ -1,6 +1,4 @@
-import type { Budget } from "./index.types.ts";
-import type { JobserverClient } from "./index.types.ts";
-import type { Answer } from "./index.types.ts";
+import type { Answer, Budget, JobserverClient } from "./index.types.ts";
 
 /** A refusal of a share, with the reason the board or this machine gives. */
 export type Refused = Readonly<{ refused: string }>;

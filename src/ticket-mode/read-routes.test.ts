@@ -3,8 +3,7 @@ import { createServer, request, type Server } from "node:http";
 import { test } from "node:test";
 
 import { answerKeyed, trackerReads } from "./read-routes.ts";
-import type { Api } from "./read-routes.types.ts";
-import type { ListeningPort, Serving } from "./read-routes.types.ts";
+import type { Api, ListeningPort, Serving } from "./read-routes.types.ts";
 import type { Assignee, People, TicketSource } from "./ticket-source/source.ts";
 
 const KEY = "b".repeat(48);
