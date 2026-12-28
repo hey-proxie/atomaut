@@ -134,3 +134,14 @@ test("HEY-532: a refused prompt drops the boxes its own wake gave, and keeps tho
   const own = { ...woke, at: AT };
   assert.equal(wakeRefused({ ...note, woke: own }, "busy", own).boxesGiven, undefined);
 });
+
+test("HEY-532: a wake gives boxes when the wait is over, and none when the deadline passes with another item pending", () => {
+  const free: Reading = { wait: { kind: "fleetFree", boxes: 1 }, status: "finished", rows: [], kept: [], given: ["a"] };
+  const pending = { wait: JOB, status: "unreadable", why: "no answer" } as Reading;
+  const note = { reason: "r", at: AT, until: AT + 1, waits: [free.wait, JOB] };
+  const late = declaredMark(note, AT + 1, { stallMs: 1, judged: judged([free, pending], AT + 1) });
+  assert.equal(late.woke?.why, "late");
+  assert.equal(late.boxesGiven, undefined);
+  const over = declaredMark(note, AT, { stallMs: 1, judged: judged([free]) });
+  assert.deepEqual(over.boxesGiven, { boxes: ["a"], at: AT });
+});
