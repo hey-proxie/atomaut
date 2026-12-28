@@ -12,6 +12,14 @@ const URL = "https://github.com/a11ign/agent-org/pull/244";
 const MIN = 60_000;
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+/** {@link runningPart}, idle on a `working` note when its pull request merges. */
+async function waitingOnBreakCheck() {
+  const part = await runningPart();
+  await part.write({ kind: "working", reason: "the break check is running", waitingOn: "the break check", until: "2026-12-29T00:00:00Z" });
+  part.merge();
+  return part;
+}
+
 /** A further part of step 3 of 4, running, with a way to write its outcome and to merge its pull request, whose body says it is a part. */
 async function runningPart() {
   const clock = { ms: Date.UTC(2026, 11, 28, 4, 0, 0) };
@@ -39,14 +47,6 @@ async function runningPart() {
   const sent = () => made.herdr.calls.filter((call) => call.includes("prompt")).map((call) => String(call.at(-1)));
   const prompts = () => sent().filter((prompt) => prompt.includes("merged, so your wait is over"));
   return { made, write, merge, pass, prompts };
-}
-
-/** {@link runningPart}, idle on a `working` note when its pull request merges. */
-async function waitingOnBreakCheck() {
-  const part = await runningPart();
-  await part.write({ kind: "working", reason: "the break check is running", waitingOn: "the break check", until: "2026-12-29T00:00:00Z" });
-  part.merge();
-  return part;
 }
 
 async function settle(): Promise<void> {
