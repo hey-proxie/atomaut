@@ -10,7 +10,7 @@ import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts
 import { asked } from "../ticket-mode/jobserver/desk.test.support.ts";
 import type { CommandDependencies } from "../ticket-mode/jobserver/index.types.ts";
 import { listening, written } from "./break-check.e2e.test.support.ts";
-import type { Beside, Inside } from "./break-check-grows.e2e.types.ts";
+import type { Beside, Inside } from "./break-check-grows.e2e.test.types.ts";
 import { breakCheck } from "./command.ts";
 import { askerOver } from "./held-cores.ts";
 import { bareRepository, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
