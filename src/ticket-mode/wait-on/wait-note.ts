@@ -96,7 +96,7 @@ const pendingOf = (waits: readonly Wait[], ended: readonly Wait[]): string => wa
  * The note of an idle run that declared its wait (A11-245), at `now`, given the latest judged reading of it (null when none has been read). A wait whose items are over, or past its deadline with items pending, earns
  * the worker one prompt: `woke` is set here, and the pool sends the prompt and sets nothing twice. Until then the run is waiting, with the card's line for what was last read. A run whose prompt herdr refused
  * {@link MAX_WAKE_TRIES} times is stalled with the refusal. A note marked a repeat (see {@link repeatOf}) is read once: if what it declares is over already it is stalled and woken for nothing, and if not (a CI
- * run rerun under the same ID, a pull request pushed again) it is an ordinary wait. PURE.
+ * run rerun under the same ID, a pull request pushed again) it is an ordinary wait, as it is when a box the run was given has been taken since (HEY-532). PURE.
  * @param note the run's working note
  * @param now the time of this pass
  * @param options the stall limit, and the latest reading of the declared wait
@@ -142,7 +142,7 @@ function firstWake(note: WorkingNote, now: number, judged: Judged | null): Pick<
 }
 
 /**
- * A repeat note before its first reading is waiting; once read, it is stalled for re-declaring what had ended, or, if that is not over, the ordinary wait it is. PURE.
+ * A repeat note before its first reading is waiting; once read, it is stalled for re-declaring what had ended, or, if that is not over or a box it was given has been taken, the ordinary wait it is. PURE.
  * @param note the repeat note
  * @param now the time of this pass
  * @param options the stall limit, and the latest reading of the declared wait
