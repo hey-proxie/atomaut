@@ -55,19 +55,27 @@ function rowsOf(description: string): Row[] {
 
 /**
  * Whether a code fence holds each of `lines`, its own two lines included. Only the same character, at least as many of it and nothing else, closes a fence, so inline code at a line's start and
- * a fence shown inside another hide nothing after them. PURE.
- * @param lines the description's lines
+ * a fence shown inside another hide nothing after them. A fence that is never closed ends at the next blank line or heading (HEY-549). This is not `linesOf`: its other callers read a
+ * ticket's Decisions and a pull request's body with every line under an unclosed fence held, and must go on doing so. PURE.
+ * @param lines the description's lines, trailing space taken off
  */
 function fencedLines(lines: readonly string[]): boolean[] {
-  let open: string | null = null;
-  return lines.map((text) => {
-    if (open === null) {
-      open = FENCE_OPEN.exec(text)?.[1] ?? null;
-      return open !== null;
-    }
-    if (isClosing(text.trim(), open)) open = null;
+  let end = 0;
+  return lines.map((text, at) => {
+    if (at < end) return true;
+    const open = FENCE_OPEN.exec(text)?.[1];
+    if (open === undefined) return false;
+    end = fenceEnd(lines, at, open);
     return true;
   });
+}
+
+/** The index past the fence that `open` begins at `at` of `lines`. PURE. */
+function fenceEnd(lines: readonly string[], at: number, open: string): number {
+  const close = lines.findIndex((text, index) => index > at && isClosing(text.trim(), open));
+  if (close !== -1) return close + 1;
+  const stop = lines.findIndex((text, index) => index > at && (text === "" || HEADING.test(text)));
+  return stop === -1 ? lines.length : stop;
 }
 
 /** Whether the line `closing` closes the fence `open`. PURE. */

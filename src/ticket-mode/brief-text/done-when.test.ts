@@ -226,6 +226,8 @@ test("HEY-549: a label on the line under a `Before merge:` paragraph is its own 
   assert.deepEqual(linesIn("**Before merge:** a test", "wrapped onto a second line.", after, "and wrapped."), [`${after} and wrapped.`]);
   assert.deepEqual(linesIn("After merge: one", "Before merge: a test"), ["After merge: one Before merge: a test"], "only under it");
   assert.deepEqual(linesIn("Before the merge of a branch,", after), [], "prose that says before merge is not the label");
+  assert.deepEqual(linesIn("Before merge: a test. After merge: x"), [], "the words in the middle of a line");
+  assert.deepEqual(linesIn("Before merge: the tests, and what is read After merge: x"), [], "the words in the middle of a sentence");
 });
 
 test("HEY-549: only a real fence hides what follows it", () => {
@@ -239,7 +241,18 @@ test("HEY-549: only a real fence hides what follows it", () => {
     ["- ```", "  code", "  ```"],
   ];
   for (const block of closed) assert.deepEqual(linesIn(...block, "", line), [line], block.join(" / "));
-  for (const open of [["```", line], ["```", "```ts", line], ["````", "```", line], ["~~~", "```", line]]) assert.deepEqual(linesIn(...open), [], open.join(" / "));
+  assert.deepEqual(linesIn("```", "", line, "```"), [], "a closed fence holds what is in it, blank lines and all");
+});
+
+/** `open`, a fence that is never closed, holds its own lines and no line past a blank one or a heading. */
+function assertEndsAtBlankOrHeading(open: string[]): void {
+  assert.deepEqual(linesIn(...open), [], `held up to there: ${open.join(" / ")}`);
+  assert.deepEqual(linesIn(...open, "", "After merge: y"), ["After merge: y"], `a blank line: ${open.join(" / ")}`);
+  assert.deepEqual(linesIn(...open, "## After merge", "- y"), ["y"], `a heading: ${open.join(" / ")}`);
+}
+
+test("HEY-549: a fence that is never closed ends at the next blank line or heading", () => {
+  for (const open of [["```", "After merge: x"], ["```", "```ts", "After merge: x"], ["````", "```", "After merge: x"], ["~~~", "```", "After merge: x"]]) assertEndsAtBlankOrHeading(open);
 });
 
 test("HEY-549: a deeply indented sub-bullet stays in its list after an unindented wrapped line, and is code after a paragraph of its own", () => {
