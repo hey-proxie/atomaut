@@ -10,8 +10,9 @@ import { herdrName } from "../pool/pool.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
-import type { AsyncAct, PullFeedbackOptions, Restore } from "./pool-wait-own-review.types.ts";
+import type { AsyncAct, PullFeedbackOptions, Refusal, Restore } from "./pool-wait-own-review.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled, releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -19,9 +20,8 @@ const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 17, 0, 0, 0);
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 /** Lets what the pool started and did not wait for finish. */
-const quiet = async (): Promise<void> => { for (let turn = 0; turn < 50; turn += 1) await flush(); };
 
 /** The board's log lines while `act` runs. */
 async function logged(act: AsyncAct): Promise<string[]> {
@@ -49,7 +49,7 @@ function redirectStderr(written: string[]): Restore {
   return () => { process.stderr.write = write; };
 }
 
-async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", opened = true, reviewerOn = true, reviewer = createFakeReviewer() }: PullFeedbackOptions = {}) {
+async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", opened = true, reviewerOn = true, reviewer = createFakeReviewer(), holdsAsk = false }: PullFeedbackOptions = {}) {
   await loadReviewerGate();
   let clock = T0;
   const host = createFakeCodeHost("worker-bot");
@@ -66,8 +66,9 @@ async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", o
   writeFileSync(file, JSON.stringify({ kind: "working", reason: `waits for ${url}`, waitingOn: [{ pullRequest: url, until }], until: "2026-12-17T03:00:00Z" }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(NAME, "idle");
+  const quiet = holdsAsk ? () => untilOnly(pool, "the ask for the review it waits on") : flush;
   await pool.tick();
-  await flush();
+  await quiet();
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await quiet(); };
   const passes = async (count: number) => { for (let i = 0; i < count; i += 1) await pass(); };
   const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
@@ -98,7 +99,7 @@ test("HEY-155: a second read, or a sweep at the same head, starts no second revi
   const run = await waitingOnOwn();
   await run.passes(5);
   await run.pool.reviewNewHeads();
-  await quiet();
+  await flush();
   assert.equal(run.reviewer.started.length, 1, "five reads and a sweep: one reviewer for the head");
   run.pull.head = "h2";
   run.pull.feedback = {};
@@ -152,11 +153,15 @@ test("HEY-155: the reviewer's changes-requested verdict on the waited pull reque
 
 test("HEY-155: a start that never answers does not hold back the trouble prompt to the worker, and is not asked again meanwhile", async () => {
   let asks = 0;
-  const reviewer = reviewerStartingWith(async () => { asks += 1; return new Promise<never>(() => {}); });
-  const run = await waitingOnOwn({ feedback: { conflicting: true }, reviewer });
-  await run.passes(8);
-  assert.equal(run.prompts().length, 1, "a conflict at a green head is told to the worker though a start is under way");
-  assert.equal(asks, 1, "and the head whose start is under way is not asked for again, though eight minutes have passed");
+  const started = Promise.withResolvers<Refusal>();
+  const reviewer = reviewerStartingWith(async () => { asks += 1; return started.promise; });
+  await releasingAfter(() => started.resolve({ refusal: "the test is over" }), async () => {
+    const run = await waitingOnOwn({ feedback: { conflicting: true }, reviewer, holdsAsk: true });
+    await run.passes(8);
+    assert.deepEqual(run.pool.workNames(), ["NBF-1: the ask for the review it waits on"]);
+    assert.equal(run.prompts().length, 1, "a conflict at a green head is told to the worker though a start is under way");
+    assert.equal(asks, 1, "and the head whose start is under way is not asked for again, though eight minutes have passed");
+  });
 });
 
 test("HEY-155: a start the host refuses is asked for again once in five minutes, not every minute", async () => {

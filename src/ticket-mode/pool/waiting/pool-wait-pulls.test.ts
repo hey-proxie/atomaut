@@ -404,10 +404,10 @@ test("HEY-530: a hint that a running run's pull request closed has the watch rea
   await run.passes(1);
   run.pull.state = "merged";
   await run.pool.hintedReads().recordStanding(fakePullUrl(TOOLCHAIN, 61));
-  for (let turn = 0; turn < 50; turn += 1) await flush();
+  await flush();
   assert.deepEqual(run.merged(), [], "a hint of a pull request the run did not open reads nothing of it");
   await run.pool.hintedReads().recordStanding(run.url);
-  for (let turn = 0; turn < 50; turn += 1) await flush();
+  await flush();
   const bare = await waitingRun();
   await bare.pool.hintedReads().recordStanding(bare.url);
   assert.equal(run.merged().length, 1, "no time has passed and no pass of the timer ran");

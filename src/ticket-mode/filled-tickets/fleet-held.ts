@@ -7,6 +7,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { leasesOf } from "../wait-on/wait-read.ts";
 import type { CausedError, FleetHeld, FleetRead } from "./give-way.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /** How long passes between two reads. */
 export const FLEET_READ_EVERY_MS = 60_000;
@@ -27,7 +28,7 @@ export const newFleetRead = (): FleetRead => ({ askedAt: -Infinity, reading: fal
 export function fleetHeld(context: PoolContext): FleetHeld {
   const { fleet } = context.fit;
   const now = context.now();
-  if (!fleet.reading && now - fleet.askedAt >= FLEET_READ_EVERY_MS) void readFleet(context);
+  if (!fleet.reading && now - fleet.askedAt >= FLEET_READ_EVERY_MS) void underWay(context, "the read of the fleet's leases", readFleet(context));
   const { answer } = fleet;
   return answer === null || now - answer.at >= FLEET_STALE_MS ? { unread: NOT_READ_YET } : answer.held;
 }

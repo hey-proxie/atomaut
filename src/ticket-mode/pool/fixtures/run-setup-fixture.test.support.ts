@@ -1,5 +1,5 @@
 /** The fakes a pool test starts from: the tracker, herdr, a run's setup and transcript, and the git and batch helpers the run tests share. */
-import { createSettledPool, readsSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterMergeChecksPath } from "../../after-merge/store.ts";
@@ -278,8 +278,7 @@ export const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Ru
  * A pass that began reads for a start is woken by them, so the run they let start has started when this settles.
  */
 export const settled = async () => {
-  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
-  await readsSettled();
+  await poolWorkSettled();
 };
 
 export const BATCH_PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {keys} into {dir}", state: "Planned" } };

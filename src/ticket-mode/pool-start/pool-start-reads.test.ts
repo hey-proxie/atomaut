@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { createPool, type QueueStore } from "../pool/pool.ts";
+import type { createPool, QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -16,6 +16,7 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import type { AwaitedWork, StderrRestore } from "./index.types.ts";
 import type { BlockerRead, WorldOptions } from "./pool-start-reads.types.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
+import { createKnownPool } from "../pool-settle/pool-settled-fixture.ts";
 
 const START = Date.UTC(2026, 9, 27, 22, 5);
 
@@ -60,7 +61,7 @@ function world(keys: readonly string[], read: BlockerRead, { max = 5, known = []
   queue = { ...queue, entries: queue.entries.map((entry): Entry => (known.includes(entry.ticket.key) ? { ...entry, blockers: [], blockersReadAt: START, ...(plan ? {} : { paths: [] }) } : entry)) };
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const herdr = fakeHerdr(new Map());
-  const pool = createPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
+  const pool = createKnownPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), readMs: 30, restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   made.push(pool);
   const entry = (key: string) => queue.entries.find((each) => each.ticket.key === key)!;

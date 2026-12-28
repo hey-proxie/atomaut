@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { board, HEAD } from "../../pull-routes/pull-review-route-fixture.ts";
 import { logEvent, logOf } from "../../queue/run-log.ts";
 import { settled } from "./pool-standoff-fixture.ts";
-import { wokenPassFinished } from "../../pool-settle/pool-settled-fixture.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";
 import type { QueuedBoardOptions } from "./body-change-fixture.types.ts";
@@ -54,5 +54,5 @@ export async function watch(run: Awaited<ReturnType<typeof board>>): Promise<voi
   await run.pool.watchFeedback();
   await settled();
   await run.pool.tick();
-  await wokenPassFinished();
+  await poolWorkSettled();
 }

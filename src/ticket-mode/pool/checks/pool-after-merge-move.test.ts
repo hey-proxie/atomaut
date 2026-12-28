@@ -1,4 +1,4 @@
-import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
+import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -38,9 +38,7 @@ const RELEASE_MOVE = `- \`\`${RELEASE_LINE}\`\` — release — Chairman session
 const HOUR_MS = 3_600_000;
 /** The pool's clock starts an hour ahead of the real one, so an outcome file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const START = Date.now() + HOUR_MS;
-/** How many turns of the event loop a tick's attach is given to finish. */
-const TURNS = 5;
-const settled = async () => { for (let i = 0; i < TURNS; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 
 

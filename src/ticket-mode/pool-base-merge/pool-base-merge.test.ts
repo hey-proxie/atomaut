@@ -3,9 +3,9 @@
  *
  * The pool over the fake code host, and the git stand-in over a clone that conflicts: no program is started.
  */
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { releasingAfter, wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
+import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
@@ -13,7 +13,6 @@ import { logOf } from "../queue/run-log.ts";
 import { KEY, NOW } from "./pool-base-merge-unheld-fixture.ts";
 import { URL, CONFLICT_1, MERGE_WITH, nextStepQueue, finishedOnPull, logged, until, world } from "../fixtures/pool-base-merge-fixture.ts";
 
-afterEach(wokenPassFinished);
 
 const unlisted = Promise.withResolvers<string>();
 const hung: Git = () => unlisted.promise;
@@ -235,6 +234,17 @@ test("A11-286: a failure of the watch that runs again once the files are listed 
   });
   assert.match(said, /could not be answered once its conflict was listed: gh exploded\n/);
   assert.ok(head.length > 0 && entry().phase === "finished");
+});
+
+test("HEY-537: the listing of a base merge's conflicts is registered as work under way until the round is decided", async () => {
+  const listing = Promise.withResolvers<string>();
+  const { host, pool, entry } = world({ queue: finishedOnPull(), git: () => listing.promise });
+  host.branchUpdates.answers.set(URL, { kind: "conflict" });
+  await releasingAfter(() => listing.resolve(""), async () => {
+    await pool.watchFeedback();
+    assert.ok(pool.workNames().includes(`${KEY}: the settling of a base merge of ${URL}`), pool.workNames().join("; "));
+    assert.equal(entry().phase, "finished");
+  });
 });
 
 test("A11-286: a finished run that starts a round for new review feedback is not pushed to first, and its worker is told of the conflict", async () => {

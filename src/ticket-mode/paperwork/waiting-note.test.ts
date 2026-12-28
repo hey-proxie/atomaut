@@ -19,6 +19,7 @@ import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import type { PaperworkAnswer } from "./command-read.types.ts";
 import { toldPath } from "./told.ts";
 import type { RestoreStderr, Work } from "./waiting-note.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -28,7 +29,7 @@ const HEAD = "a".repeat(40);
 const NEXT_HEAD = "b".repeat(40);
 const LINE = "Outside-Region: src/a.ts — <reason>";
 const SECOND_LINE = "Tests-removed: 1 -- <why>";
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 
 test("a waiting run gets the note once, on one line, and its wait stands", async () => {
   const run = await waitingRun();

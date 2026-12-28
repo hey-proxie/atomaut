@@ -24,6 +24,7 @@ import type { World } from "./run-setup-fixture.types.ts";
 import type { ApprovedRunGiven, CommitGiven, CopiedRepository, DescribedOf, FinishRoundGiven, GitWrap, HoldOf, Holds, KeyStep, ReadyRunGiven } from "./pull-and-reviewer-fixture.test.support.types.ts";
 import type { Described } from "./pull-feedback-fixture.test.support.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 /**
  * Commit `text` to `file` in `cwd` as the test's committer, and return the new head.
@@ -188,7 +189,7 @@ const READY_HEAD = { head: "1a2b3c4d", approved: true, review: "approved", red: 
 /** `queue` with NBF-1's pull request recorded as ready to merge, so that Publish may tick it. */
 export const readRatherReady = (queue: Queue): Queue => recordPullHeads(queue, "NBF-1", { heads: { [approvedPr.url]: READY_HEAD } });
 /** Let the tick that a feedback round wakes, which `watchFeedback` does not wait for, start the round. */
-export const roundStarted = async () => { for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+export const roundStarted = () => poolWorkSettled();
 
 /**
  * A red check is rerun before a worker is asked (A11-300): the first watch reruns it, and the next, which reads it red again, starts the round.

@@ -9,8 +9,7 @@ import type { CheckRecord } from "../after-merge/checks.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
-import { createPool } from "../pool/pool.ts";
+import { poolWorkSettled, createKnownPool, releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import { PLANNER, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter } from "../queue-store/queue.ts";
@@ -150,9 +149,12 @@ test("HEY-284: a due run does not take the slot kept for an urgent run that was 
   const planned = changeEntry(made.store.get(), "NBF-1", { planned: true, ticket: fakeTicket("NBF-1", { priority: 1 }) });
   made.store.set({ ...planned, runLog: { "NBF-1": [{ kind: "planned", at: NOW - 1 }] } } as unknown as Queue);
   ask(made, { id: "w1", queuedAt: WAITED, agent: "mcp" });
-  const pool = createPool(made.store, made.deps({ source: { ...made.deps({}).source, blockers: () => new Promise(() => {}) } }));
-  await pool.tick();
-  assert.equal(made.store.get().writers?.[0].phase, "queued");
+  const read = Promise.withResolvers<never>();
+  const pool = createKnownPool(made.store, made.deps({ source: { ...made.deps({}).source, blockers: () => read.promise } }));
+  await releasingAfter(() => read.reject(new Error("the test is over")), async () => {
+    await pool.tick();
+    assert.equal(made.store.get().writers?.[0].phase, "queued");
+  });
 });
 
 /**
@@ -166,7 +168,7 @@ async function decidingRound({ load = 1, change = (queue) => queue, preflightFai
   fixture.store.set({ ...fixture.store.get(), paused: true });
   await run.refuseRereview();
   await run.pool.watchFeedback();
-  await wokenPassFinished();
+  await poolWorkSettled();
   const queued = run.entry();
   assert.deepEqual([queued.phase, queued.standoff?.stage], ["queued", "planner"]);
   const queuedAt = Date.now() - waited;

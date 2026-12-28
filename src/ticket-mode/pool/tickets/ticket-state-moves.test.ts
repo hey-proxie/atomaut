@@ -24,6 +24,7 @@ import type { DenyRule } from "../index.types.ts";
 import { batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import assert from "node:assert/strict";
+import { releasingAfter, untilOnly } from "../../pool-settle/pool-settled-fixture.ts";
 
 /**
  * A run that asked a person a question and parked, on a machine that moves its ticket to In Progress; its workspace is closed and a retry is queued.
@@ -269,9 +270,10 @@ test("a restore that comes before the move has resolved waits for it, and puts t
   const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await pool.tick();
   pool.stop("NBF-1");
-  await settled();
-  assert.deepEqual(calls, [], "the restore waits while the move is still on its way");
-  gate.resolve();
+  await releasingAfter(gate.resolve, async () => {
+    await untilOnly(pool, "the restore of its ticket", "to its working state");
+    assert.deepEqual(calls, [], "the restore waits while the move is still on its way");
+  });
   await settled();
   assert.deepEqual([calls, states.get("NBF-1"), entry("NBF-1").movedFrom], [["move In Progress", "restore Todo"], "Todo", undefined]);
 });

@@ -5,6 +5,12 @@ import type { TicketSource } from "../ticket-source/source.ts";
 /** Lets work a test holds end. */
 export type Release = () => void;
 
+/** Whether the state a test waits for is there. */
+export type Reached = () => boolean;
+
+/** What names the work it has under way, as a pool does. */
+export type Named = Readonly<{ workNames: () => string[] }>;
+
 /** What a test does while work is held. */
 export type WhileHeld<T> = () => T | Promise<T>;
 

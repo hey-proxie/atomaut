@@ -9,10 +9,11 @@ import { herdrName } from "../pool.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes.ts";
 import type { FleetShape, ReadFleet, WaitingOptions } from "./pool-wait-boxes.types.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 28, 5, 0, 0);
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 const BOXES = Array.from({ length: 11 }, (_, index) => `a11y-worker-${index + 1}`);
 
 /** Eleven boxes; all but the ones `free` names are held by A11-1046. */

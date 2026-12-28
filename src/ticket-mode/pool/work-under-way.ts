@@ -31,20 +31,22 @@ export function underWay<T>(owner: object, name: string, work: Promise<T>): Prom
  * @param context the pool
  */
 export async function contextWorkSettled(context: PoolContext): Promise<void> {
-  const { startReads, workspaceCloses, pendingMoves } = context;
-  while (contextWorkNames(context).length > 0) await Promise.allSettled([workSettled(context), ...startReads.pending, ...workspaceCloses, ...pendingMoves.values()]);
+  const { startReads, workspaceCloses, pendingMoves, claudeLogin, hostAlerts } = context;
+  while (contextWorkNames(context).length > 0) await Promise.allSettled([workSettled(context), ...startReads.pending, ...workspaceCloses, ...pendingMoves.values(), claudeLogin.pending, hostAlerts.pending]);
 }
 
 /**
- * {@link workNames}, and the work the pool's context already keeps: the reads for a start, the workspace closes and the moves of tickets. PURE.
+ * {@link workNames}, and the work the pool's context already keeps: the reads for a start, the workspace closes, the moves of tickets and the reads of the Claude login and the host alerts. PURE.
  * @param context the pool
  */
 export function contextWorkNames(context: PoolContext): string[] {
-  const { startReads, workspaceCloses, pendingMoves } = context;
+  const { startReads, workspaceCloses, pendingMoves, claudeLogin, hostAlerts } = context;
   const reads = startReads.pending.values().map(() => ["a read for a start or a queued run's pass", ...startReads.reading].join(" ")).toArray();
   const closes = workspaceCloses.values().map(() => "a workspace close").toArray();
   const moves = pendingMoves.keys().map((key) => `the move of ${key} to its working state`).toArray();
-  return [...workNames(context), ...reads, ...closes, ...moves];
+  const login = claudeLogin.pending === null ? [] : ["the read of the Claude login"];
+  const alerts = hostAlerts.pending === null ? [] : ["the read of the host's alerts"];
+  return [...workNames(context), ...reads, ...closes, ...moves, ...login, ...alerts];
 }
 
 /**

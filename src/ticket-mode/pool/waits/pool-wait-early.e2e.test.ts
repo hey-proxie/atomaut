@@ -7,12 +7,13 @@ import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
 import type { Release, StderrAct } from "../index.types.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 18, 12, 4, 0);
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 /** Real time for the stub client process to run and for its reading to land: the board reads off the tick. */
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 const JOB = "fj-20261218T120413Z-3e6598";

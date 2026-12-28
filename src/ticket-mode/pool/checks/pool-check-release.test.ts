@@ -6,6 +6,7 @@ import { OTHER_REPOSITORY_GRACE_MS } from "../../after-merge/installed.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { RunEvent } from "../../queue/run-log.types.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const HOUR = 60 * 60_000;
 const MINUTE = 60_000;
@@ -17,7 +18,7 @@ const check = (more: Partial<CheckRecord> = {}): CheckRecord => ({
   id: "HEY-33#1", key: "HEY-33", url: null, line: "On the agents host after the release, the doctor shows one version.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...more,
 });
 
-const settledAll = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settledAll = async (): Promise<void> => poolWorkSettled();
 
 /** The releases the sweep read for a board whose one check is `one`. */
 async function releaseReads(one: CheckRecord): Promise<readonly string[]> {

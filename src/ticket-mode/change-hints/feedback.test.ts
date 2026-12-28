@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readsSettled, wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { UNREAD_WATCHES } from "../pool/waiting/pool-unread-pulls.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { amendHolds } from "../merge-holds/store.ts";
@@ -51,7 +51,7 @@ test("HEY-287: a hint during a full watch is not lost", async () => {
   const hinted = board.pool.hintedReads().readPulls([board.url(1)]);
   held.release();
   await Promise.all([full, hinted]);
-  await asked(board);
+  await asked();
   assert.notEqual(board.entry(1).phase, "finished");
 });
 
@@ -64,7 +64,7 @@ test("HEY-287: a full watch asked for during a repository's watch runs after it"
   const full = board.pool.watchFeedback();
   held.release();
   await Promise.all([full, hinted]);
-  await asked(board);
+  await asked();
   assert.notEqual(board.entry(2).phase, "finished");
 });
 
@@ -74,7 +74,7 @@ test("HEY-287: a stacked run is left to the full watch, which restacks first", a
   await settledHint(board, 1);
   assert.equal(board.entry(1).feedback, undefined, "a repository's watch does not answer it");
   await board.pool.watchFeedback();
-  await asked(board);
+  await asked();
   assert.match(board.entry(1).feedback ?? "", /New review feedback/);
 });
 
@@ -109,5 +109,5 @@ test("HEY-287: hinted reads of an unreadable pull request do not count toward it
   assert.deepEqual(loadSignals(board.stateDir).map(({ kind }) => kind), []);
   for (let watch = 0; watch < UNREAD_WATCHES; watch += 1) await board.pool.watchFeedback();
   assert.deepEqual(loadSignals(board.stateDir).map(({ kind }) => kind), ["unread-pull"]);
-  await Promise.all([readsSettled(), wokenPassFinished()]);
+  await poolWorkSettled();
 });

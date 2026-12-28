@@ -1,4 +1,4 @@
-import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support
 const PLANNED = "NBF-1";
 const BLOCKER = "NBF-2";
 const START = Date.now() + 3_600_000;
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 const plan = (middle: string) => `# Step 2 waits on ${BLOCKER}\n\n${middle}## Paths\n\n- \`atomaut:src/fit.ts\`\n`;
 const BLOCKED_BY = `## Blocked by\n\nBlocked-by: ${BLOCKER}\nstep 2 needs ${BLOCKER}'s step 3\n\n`;
 

@@ -10,6 +10,7 @@ import { RESUME_PROMPT } from "./resume-prompt.ts";
 import type { RestartReads } from "./restart-reading.types.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { Clock, Fixture, HerdrSetup, MoveClock, Pool, Refusing, StartLiveGiven } from "./pool-resume-fixture.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 export const MIN = 60_000;
 
@@ -115,9 +116,7 @@ function advancerOf(pool: Pool, move: MoveClock) {
   return async (ms: number) => {
     move(ms);
     await pool.tick();
-    await new Promise<void>((resolve) => {
-      setImmediate(resolve);
-    });
+    await poolWorkSettled();
   };
 }
 

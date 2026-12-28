@@ -12,6 +12,7 @@ import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { DoneOutcome, DoneRunGiven, EscalationRead, NeedsHumanOutcome, WriteAttempt } from "./pool-write-retry.types.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
 const DONE = { kind: "done", reason: "Dependabot's update had merged; every Done-when line holds on main", evidence: ["npm test: 12 pass"] };
@@ -20,7 +21,7 @@ const answered = (status: number, message: string) => Object.assign(new Error(me
 const HOUR = 3_600_000;
 /** The pool's clock starts ahead of the real one, so an outcome file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const START = Date.now() + HOUR;
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 /** What the tracker does with the nth completion (from 1): throws, answers with a note, or takes it. */
 /**

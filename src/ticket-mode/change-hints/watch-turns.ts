@@ -1,5 +1,6 @@
 import { onceEnded, startAfter } from "../../lib/running-work.ts";
 import type { TurnPass } from "./watch-turns.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
 // @ts-check
 /**
  * The order of a board's feedback watches, full and of one repository (HEY-287): one at a time. One asked for during another runs after it, because the one under way may already have read the old state.
@@ -75,5 +76,5 @@ const TURNS = new WeakMap<object, Turns>();
 export function takeTurn(owner: object, repository: string | null, pass: TurnPass): Promise<void> {
   const turns = TURNS.get(owner) ?? new Turns();
   TURNS.set(owner, turns);
-  return turns.covering(repository) ?? turns.add(repository ?? FULL, pass);
+  return turns.covering(repository) ?? underWay(owner, "a watch of the feedback", turns.add(repository ?? FULL, pass));
 }

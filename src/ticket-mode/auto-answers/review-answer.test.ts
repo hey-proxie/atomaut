@@ -14,6 +14,7 @@ import { askBeforeNote } from "./review-answer.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Run, Setup, Change } from "./review-answer.test.types.ts";
+import { until, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 
 const DECISION = "Code-host contract 5.8 becomes 5.9, for the two optional callbacks.";
 const PLAN = `# Plan\n\n## Decisions made without a person\n\n- Technical: ${DECISION} They are additive.\n- Technical: the rule narrows only outages of the code host, and nothing else.\n`;
@@ -53,16 +54,20 @@ async function asked({ body = verdict(), answer = reply(), description = DESCRIP
     const ticket = await tracker.read("NBF-1");
     return ticket!.description;
   };
+  const askedAndOtherwiseSettled = async (): Promise<void> => {
+    await until(() => prompts.length > 0, "the ask of the model");
+    await untilOnly(pool, "the automatic answer to its review");
+  };
   const watch = async (): Promise<void> => {
     await pool.watchFeedback();
-    await finished();
+    await (hold === undefined ? finished() : askedAndOtherwiseSettled());
   };
   return { ...made, pool, tracker, prompts, written, watch };
 }
 
 /** The ask the pool started reads the ticket, the pull request and the sources before it ends. */
 async function finished(): Promise<void> {
-  for (let turn = 0; turn < 6; turn += 1) await settled();
+  await settled();
 }
 
 const hasCard = (run: Run): boolean => isDecisionVerdictNote(run.entry().handedBack);
@@ -255,6 +260,7 @@ test("HEY-52: no card while the model is asked, one after two minutes, and a lat
   const { promise: gate, resolve: release } = Promise.withResolvers<void>();
   const run = await asked({ hold: () => gate });
   await run.watch();
+  assert.ok(run.pool.workNames().includes("NBF-1: the automatic answer to its review"), run.pool.workNames().join("; "));
   assert.equal(hasCard(run), false, "while asked");
   clock.ms += MINUTE;
   await run.watch();

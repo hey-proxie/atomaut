@@ -16,6 +16,7 @@ import { HandReviewRefusal, reviewByHand } from "./pool-review-by-hand.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { OwedReview, Ask } from "./pool-wait-own-review.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 
 
@@ -56,7 +57,7 @@ function askOnce(context: PoolContext, entry: Entry, owed: OwedReview): void {
   if (last !== undefined && isRecentOrUnderWay(last, context.now())) return;
   const ask = { at: context.now(), underWay: true };
   asked.set(key, ask);
-  void startOwedReview(context, entry, owed).finally(() => { ask.underWay = false; });
+  void underWay(context, `${entry.ticket.key}: the ask for the review it waits on`, startOwedReview(context, entry, owed)).finally(() => { ask.underWay = false; });
 }
 
 /** Whether `ask` is still under way, or was made less than {@link ASK_EVERY_MS} before `now`. PURE. */

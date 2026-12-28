@@ -14,6 +14,7 @@ import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { BoardOptions, Clock, Prompting, Tick, World } from "./watch.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 export const KEY = "NBF-1";
 export const REPOSITORY = "a11ign/nbl-ui-netbox";
@@ -24,7 +25,7 @@ export const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 const DEFAULTS: BoardOptions = { budget: 10, runs: [], readsBranches: true, finished: false, others: 0 };
 
 /** Wait for what `watchFeedback` and a tick started. */
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 
 /** A job on `labels` that ran for `minutes` whole minutes; {@link run} says when it started. */
 export const job = (labels: string[], minutes: number) => ({ labels, startedAt: "2026-10-25T10:00:05Z", completedAt: new Date(Date.parse("2026-10-25T10:00:05Z") + minutes * MINUTE).toISOString() });
@@ -105,7 +106,7 @@ function seenBy({ made }: World) {
 
 /** What a test does to the board `pool` over `world`: it sweeps, ticks and moves the clock. */
 function drivenBy(world: World, pool: Awaited<ReturnType<typeof startedPool>>) {
-  const sweep = async () => { await pool.watchFeedback(); await flush(); await flush(); };
+  const sweep = async () => { await pool.watchFeedback(); await flush(); };
   const tick = async () => { world.clock.advance(MINUTE); await pool.tick(); await flush(); };
   return { sweep, tick, advance: world.clock.advance, ...branchOf(world), resumed: () => resume(world, tick), merged: () => merge(world) };
 }

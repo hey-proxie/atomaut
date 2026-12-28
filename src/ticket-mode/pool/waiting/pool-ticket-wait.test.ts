@@ -10,11 +10,12 @@ import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { releaseWait } from "../../queue/queue-blocker-wait.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const WAITER = "NBF-1";
 const BLOCKER = "NBF-2";
 const FILES = ["lab:middleware/runtime/main.py", "lab:middleware/README.md", "lab:middleware/src/", "lab:middleware-spike.yml"];
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 const T0 = Date.UTC(2026, 9, 25, 12, 3, 0);
 
 const DECISION = "\n\n## Decisions (Daniel, 2026-12-21)\n\n* **Decision:** the wait is over: NBF-2's lease ended, go on\n";

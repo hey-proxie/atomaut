@@ -13,6 +13,7 @@ import { claimantOf } from "../settings/settings.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import type { StartMove, UndoAutomaticCompletion, WriteAttempt } from "./tracker-start-writes.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 const START_WRITE_WAITS_MS = ATTACH_WAITS_MS.slice(0, 2);
 
@@ -139,7 +140,12 @@ export function claimTicket(context: PoolContext, key: string): void {
   const { settings, source } = context;
   const claim = source.claim?.bind(source);
   if (claim === undefined) return;
-  // eslint-disable-next-line unicorn/prefer-promise-try -- the claim must start on a later turn, as the caller has already returned, so Promise.try (which calls it now) would change when it runs
-  void Promise.resolve().then(() => bestEffort(context, () => claim(key, claimantOf(settings))))
-    .catch((error) => log(`${key} could not be claimed in the tracker: ${messageOf(error)}`));
+  void underWay(context, `${key}: its claim in the tracker`, claimLogged(context, key, () => claim(key, claimantOf(settings))));
+}
+
+/** Makes the `claim` of `key` for the pool `context` on a later turn, as the caller has already returned, and logs its failure. Never rejects. */
+async function claimLogged(context: PoolContext, key: string, claim: WriteAttempt<unknown>): Promise<void> {
+  await Promise.resolve();
+  const claimed = await attemptAsync(() => bestEffort(context, claim));
+  if (!claimed.ok) log(`${key} could not be claimed in the tracker: ${messageOf(claimed.error)}`);
 }

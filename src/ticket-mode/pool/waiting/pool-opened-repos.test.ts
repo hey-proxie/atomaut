@@ -10,6 +10,7 @@ import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
 import { repositoriesOfTicket, sameCheckouts, splitOpened } from "./pool-opened-repos.ts";
 import type { LoggedBody } from "./index.types.ts";
 import { OPENED_FILE } from "../../worker-files/worker-files.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const FIXTURE = { repo: "x/nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };
@@ -18,7 +19,7 @@ const TOOLCHAIN = { repo: "a11ign/toolchain", url: "https://github.com/a11ign/to
 const CLONES = { "agent-org": "/repos/agent-org", toolchain: "/repos/toolchain" };
 const CLONE_OF: Readonly<Record<string, string>> = { "a11ign/agent-org": "agent-org", "a11ign/toolchain": "toolchain" };
 const cloneOf = (repository: string) => CLONE_OF[repository];
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 const line = (pull: object) => `${JSON.stringify(pull)}\n`;
 
 const dotGithubClone = (repository: string) => (repository === "a11ign/.github" ? ".github" : undefined);

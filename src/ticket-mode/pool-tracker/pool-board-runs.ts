@@ -28,19 +28,24 @@ import { recordWorkTickets } from "../after-merge/work.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 import { withoutBoardRecords } from "../decisions/board-records.ts";
-
+import { endingWith } from "../../lib/running-work.ts";
+import { underWay } from "../pool/work-under-way.ts";
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
  * the record the hook kept, read back from the tracker, and shown, and the run ends with them. A quick run's `needs-human` ends it failed, with its reason,
  * and keeps the tickets it made. A grill run's `needs-human` is its question, which it waits on (`askPerson`). A run whose request asked for it queues its tickets as it ends (A11-420).
+ * Its caller does not wait, so it ends with what the register holds: a failure of it is still reported as unhandled.
  * @param context the pool
  * @param run the run whose agent went idle
  * @param given the run's folder and its other paths, and the outcome the run's agent wrote
  * @param given.place the run's folder and its other paths
  * @param given.text the outcome the run's agent wrote, as read
  */
-export async function finishWriter(context: PoolContext, run: WriterRun, given: WriterFinish): Promise<void> {
-  const { place, text } = given;
+export function finishWriter(context: PoolContext, run: WriterRun, given: WriterFinish): Promise<void> {
+  return endingWith(underWay(context, `the end of the new-ticket run ${run.id}`, finishOutcome(context, run, given)), () => {});
+}
+
+async function finishOutcome(context: PoolContext, run: WriterRun, { place, text }: WriterFinish): Promise<void> {
   const { finishing } = context;
   finishing.add(run.id);
   await settleOutcome(context, { run, place, text });

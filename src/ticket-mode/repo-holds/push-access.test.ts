@@ -5,7 +5,6 @@ import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { createPool } from "../pool/pool.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
@@ -19,6 +18,7 @@ import { repositoryHoldRoute } from "./release-route.ts";
 import { movedRepositoryNamed } from "./owning-board.ts";
 import type { PushQuestionAnswer } from "./push-access.types.ts";
 import assert from "node:assert/strict";
+import { createKnownPool } from "../pool-settle/pool-settled-fixture.ts";
 
 const CLONE = "agent-org";
 const OLD = "a11ign/agent-org";
@@ -175,7 +175,7 @@ function startingPool(canPushTo: PushQuestionAnswer) {
 test("HEY-392: a pass does not start a run before the host has answered, and the answer wakes the pool to start it", async () => {
   const answer = Promise.withResolvers<boolean>();
   const run = startingPool(() => answer.promise);
-  const pool = createPool(run.made.store, run.deps);
+  const pool = createKnownPool(run.made.store, run.deps);
   await pool.tick();
   assert.equal(run.phase(), "queued");
   answer.resolve(true);

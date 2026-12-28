@@ -12,13 +12,14 @@ import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { readRequests } from "./read-requests.ts";
 import { webhookSource } from "./webhook-source.ts";
 import type { HintedBoardOptions, Look, LookingDependencies, WindowEnd } from "./fixture.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 export const REPO = "a11ign/nbl-ui-netbox";
 export const HEAD = "h1";
 export const T0 = Date.parse("2026-12-23T10:00:00Z");
 
 /** Lets the reads a hint started and nothing waited for finish. */
-export const settled = async (): Promise<void> => { for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+export const settled = async (): Promise<void> => poolWorkSettled();
 
 /** NBF-1 finished with pull request 1 open at {@link HEAD}, its checks green unless `green` is false, and the source that reads the queue, its cursor at the end. */
 export async function hintedBoard({ green = true }: HintedBoardOptions = {}) {
