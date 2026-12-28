@@ -29,14 +29,14 @@ test("HEY-523: a person's lease keeps its cores, and takes no more, when filled 
 
 test("HEY-523: the list of small leases says a person's could hold what a filled one would give back", () => {
   const made = madeWith([2]);
-  const blocker = leaseOf(made, { pid: SHELL, name: "blocker", jobs: 12 });
+  const blocker = leaseOf(made, { pid: SHELL, name: "blocker", jobs: 10 });
   leaseOf(made, { pid: 1, name: "person", jobs: 12, elastic: true });
+  leaseOf(made, { pid: 2, name: "filled", jobs: 12, elastic: true });
   made.desk.release(blocker.id);
-  leaseOf(made, { pid: 2, name: "filled", jobs: 2, elastic: true });
   made.desk.sweep();
   made.world.now += 3_600_000;
   made.desk.sweep();
-  assert.equal(made.desk.small().find(({ name }) => name === "person")?.couldHold, 10);
+  assert.equal(made.desk.small().find(({ name }) => name === "person")?.couldHold, 11);
 });
 
 /** What the elastic lease of process 1, which took every free core, is told once each of the processes `others` holds one job, where those of `filled` are filled and the host is in `state`. */
