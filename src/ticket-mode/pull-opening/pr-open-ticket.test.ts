@@ -373,3 +373,16 @@ test("HEY-462: a plan's paths with a space or an accent are the Region, so their
   assert.match(other.refused, /REFUSED -- 1 path\(s\) changed outside/);
   assert.match(other.refused, /^ {2}docs\/Other File\.md$/m);
 });
+
+test("HEY-527: a create for step 2 with a file of step 1 is refused by name, and sent once the line is there", () => {
+  const stepped = ticket({ regionText: "## Region\n\n```\nagent-org:src/x.ts\nagent-org:src/one.ts\n```\n", stepPaths: { "1": ["agent-org:src/one.ts"], "2": ["agent-org:src/x.ts"] } });
+  const seams = { ticket: stepped, git: gitFor({ files: ["src/x.ts", "src/one.ts"] }) };
+  const body = `Refs ${KEY}\nPartial: step 2 of 3\n\nMutation: none -- these tests drive the ticket checks\n`;
+  const refused = open(["--body", body, "--title", "fix: the thing"], seams);
+  assert.equal(refused.code, 1, refused.said);
+  assert.match(refused.refused, /1 path\(s\) changed outside A11-74's Region[\s\S]*\n {2}src\/one\.ts\n[\s\S]*The Region is read from step 2's paths in the plan\./);
+  assert.deepEqual(refused.sent, []);
+  const sent = open(["--body", `${body}Outside-Region: src/one.ts — the step needs it\n`, "--title", "fix: the thing"], seams);
+  assert.equal(sent.code, 0, sent.refused);
+  assert.match(sent.said, /1 cleared by an Outside-Region line\. The Region is read from step 2's paths in the plan\./);
+});

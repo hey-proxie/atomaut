@@ -93,3 +93,7 @@ test("A11-306: the house notes tell a worker to end at the push, and say the boa
 test("A11-533: the worker notes say, beside the session wait's shape, that a session ask is never a watch over time", () => {
   assert.ok(WORKER_NOTES.includes("a fact a command on the host can read is not an ask for a person, run the command and quote its output as evidence. A session ask is for something the session does now, never a watch over hours or days: that is an After-merge check, and the Stop hook sends back a session ask that asks for one."));
 });
+
+test("HEY-527: the worker's house notes say a plan step's pull request declares a file outside that step's paths", () => {
+  assert.ok(WORKER_NOTES.includes("for a plan step's pull request, outside that step's paths"), WORKER_NOTES);
+});

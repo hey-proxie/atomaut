@@ -1,3 +1,4 @@
+import type { Miss } from "./misses.types.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 
@@ -18,3 +19,6 @@ export type RecordedKind = Readonly<{ kind: string }>;
 
 /** How to put back what was written to standard error before it was captured. */
 export type StderrRestore = () => void;
+
+/** The misses of a pull request whose description is `body`, as a test's paperwork check answers them. */
+export type MissesOf = (body: string) => readonly Miss[];
