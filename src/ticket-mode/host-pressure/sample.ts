@@ -142,8 +142,15 @@ async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceSa
   const walk = { seams, runs: slice, judged };
   const root = /^(.*)\/user\.slice\/user-\d+\.slice\/user@/.exec(slice)?.[1];
   const found = await Promise.all([servicesUnder(walk, manager, SERVICE_DEPTH), ...(root === undefined ? [] : [servicesUnder(walk, join(root, "system.slice"), 0)])]);
-  return found.flat();
+  return mergedByName(found.flat());
 }
+
+/** `services` with one entry a name, what two of a name hold added up: the history and the leases know a service by its name, and a user and a system one can share it (HEY-552). PURE. */
+const mergedByName = (services: readonly ServiceSample[]): ServiceSample[] =>
+  [...groupBy(services, (each) => each.service).values()].map((named) => {
+    const bytes = named.reduce((sum, each) => sum + each.bytes, 0);
+    return { ...named[0]!, bytes, recentBytes: bytes };
+  });
 
 /** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */
 async function servicesUnder(walk: Readonly<ServiceWalk>, directory: string, depth: number): Promise<ServiceSample[]> {

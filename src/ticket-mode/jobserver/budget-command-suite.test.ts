@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
 import type { Ask } from "./index.types.ts";
@@ -45,4 +46,16 @@ test("HEY-552: --help says --suite and what it is for", async () => {
   await main(["--help"], made.deps);
   assert.match(made.out.join("\n"), /--wide \| --suite\]/);
   assert.match(made.out.join("\n"), /--suite is for a test suite: it starts on 3 cores or more/);
+});
+
+test("HEY-552: a suite with no scope is still wide, so what it holds above its least is lent", async () => {
+  const made = await command({ env: { [RUN_UNIT_ENV]: "" } });
+  const acquire = made.desk.acquire.bind(made.desk);
+  let seen: Ask | undefined;
+  made.desk.acquire = (ask, reply) => {
+    seen = ask;
+    return acquire(ask, reply);
+  };
+  await main(["run", "--name=suite", "--suite", "--", "sh", "suite.sh"], made.deps);
+  assert.equal(seen!.wide, true);
 });

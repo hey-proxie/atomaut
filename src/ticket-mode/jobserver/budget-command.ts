@@ -233,10 +233,10 @@ async function sharedOf(dependencies: CommandDependencies, request: BudgetReques
   return { ask, command, inRun: unit !== null, scope, ...(oneProcess !== null && { oneProcess }), ...(elastic && { askedElastic: true as const }) };
 }
 
-/** What is asked for `sized`, over `dependencies`, under `name`: wide when it has a `scope` and may start so (HEY-528), with what its command is. */
+/** What is asked for `sized`, over `dependencies`, under `name`: wide when it has a `scope` and may start so (HEY-528), or is a suite's, which lends what it holds above its least with a scope or without (HEY-552); with what its command is. */
 async function asked(dependencies: CommandDependencies, sized: BudgetRequest, { name, scope }: Asking): Promise<Ask> {
   const key = await commandKeyOf(sized.command, dependencies);
-  const wide = scope !== null && isStartingWide(sized) ? { wide: true as const } : {};
+  const wide = (scope !== null || sized.suite === true) && isStartingWide(sized) ? { wide: true as const } : {};
   const suite = sized.suite === true ? { suite: true as const, askedAt: dependencies.now() } : {};
   return { ...askOf(dependencies, sized, name), ...wide, ...suite, ...(key !== undefined && { command: key }) };
 }

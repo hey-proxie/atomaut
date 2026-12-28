@@ -93,8 +93,8 @@ export function lentAbove(lease: Lease, least: number): Lease {
 export const leaseLeast = ({ asked, single, elastic }: Lease, sample: Sample): number => suiteLeast({ jobs: asked, minJobs: elastic?.least, single }, sample);
 
 /**
- * The ask that books the parked `lease` again as a suite's, made `since` then and at `now`, which `reply` is told of: what it had, raised to the least where its command named no cores, by the `peaks` on the host of `sample`.
- * It is not put in front as a resume is: it waits its turn. PURE.
+ * The ask that books the parked `lease` again as a suite's, made `since` then, which `reply` is told of: what it had, raised to the least where its command named no cores, by the `peaks` on the host of `sample`.
+ * Only a wide one may take fewer cores than that, down to its least: the command of a fixed one runs as many processes as it was told (HEY-546). It is not put in front as a resume is: it waits its turn. PURE.
  */
 export function suiteWaiter(lease: Lease, reply: Reply, { since, sample, peaks }: SuiteAsked): Waiter {
   const { pid, name, command, unit, service = null, asked, single } = lease;
@@ -104,7 +104,7 @@ export function suiteWaiter(lease: Lease, reply: Reply, { since, sample, peaks }
   const jobs = isRaised ? least : had;
   const ask: Ask = { pid, name, ...(command !== undefined && { command }), suite: true, wide: true };
   const needed = isRaised && !isWide(lease) ? cutTo(peaks, ask, { jobs, basis: jobs }).memoryBytes : hadBytes;
-  const resumes = { id: lease.id, wanted: { jobs, memoryBytes: Math.max(hadBytes, needed) }, least: Math.min(least, jobs) };
+  const resumes = { id: lease.id, wanted: { jobs, memoryBytes: Math.max(hadBytes, needed) }, ...(isWide(lease) && { least: Math.min(least, jobs) }) };
   return { ask, asker: { unit, pid }, reply, since, service, patience: { from: since, shortMs: 0 }, resumes };
 }
 

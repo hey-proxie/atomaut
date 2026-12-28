@@ -122,3 +122,32 @@ test("HEY-552: the asks kept while the board settles are served in the order the
   assert.deepEqual(made.desk.leases().map(({ name }) => name), ["earlier"]);
   later.catch(() => {});
 });
+
+test("HEY-552: a fixed lease is booked again with all the cores it had, never cut to the free ones", async () => {
+  const made = await served();
+  leaseOf(await (await made.connect()).acquire({ pid: 1, name: "script", jobs: 8 }, () => {}));
+  press(made);
+  const pending = (await made.connect()).suite(1, () => {});
+  await until(() => made.desk.leases()[0]!.jobs === 0);
+  made.world.units[3] = "agent-org-run-HEY_3";
+  made.desk.hold({ pid: 3, name: "other", jobs: 7, memoryBytes: 1, at: 0 });
+  calm(made);
+  assert.equal(made.desk.leases()[0]!.jobs, 0, "5 cores are free, and the command runs 8");
+  made.world.dead.add(3);
+  made.desk.sweep();
+  assert.equal(leaseOf(await pending).jobs, 8);
+});
+
+test("HEY-552: a lease a resume books while its suite waits is marked a suite's", async () => {
+  const made = await served();
+  await plainLease(made);
+  press(made);
+  const parker = await made.connect();
+  await parker.park(1);
+  const pending = (await made.connect()).suite(1, () => {});
+  await until(() => made.desk.waiting().length === 1);
+  calm(made);
+  made.desk.resume(1, () => {});
+  made.desk.sweep();
+  assert.equal(leaseOf(await pending).suite, 2);
+});

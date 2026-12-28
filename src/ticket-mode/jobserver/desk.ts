@@ -550,6 +550,7 @@ export class Desk {
 
   /** Give `waiter` its lease when it now fits and no cores it would take are kept for another. */
   #serveOne(waiter: Waiter): void {
+    this.#markResumed(waiter);
     if (answeredAsSettled(waiter, this.#ledger)) {
       this.#waiters = this.#waiters.filter((each) => each !== waiter);
       return;
@@ -559,6 +560,14 @@ export class Desk {
     const kept = this.#reservation();
     this.#waiters = this.#waiters.filter((each) => each !== waiter);
     this.#grant(waiter, wanted, kept === null || kept.waiter === waiter ? {} : PASSED);
+  }
+
+  /** Mark as a suite's the lease that `waiter` asks to book as one and that a `resume` has booked already: it holds its cores, so there is no turn to wait for. */
+  #markResumed({ ask, resumes }: Waiter): void {
+    if (ask.suite !== true || resumes === undefined) return;
+    const lease = this.#ledger.find((each) => each.id === resumes.id);
+    if (lease === undefined || lease.parked !== undefined || lease.suite !== undefined) return;
+    this.#put(lentAbove(lease, Math.min(leaseLeast(lease, this.#look().sample), lease.jobs)));
   }
 
   /** Take the reservation from an ask that has been short of memory for {@link MEMORY_KEPT_MS} in all while it had it: it is passed over anew from now. */
