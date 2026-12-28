@@ -12,7 +12,6 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
 import { DISK_PRESSURE, QUIET_LOOKS, waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
