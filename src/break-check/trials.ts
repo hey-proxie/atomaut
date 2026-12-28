@@ -79,7 +79,7 @@ function settle(shared: SharedTrials, at: number, { attempt, outcome }: Settled)
 function onward(shared: SharedTrials, attempt: Attempt, { files, verdict }: BatchRun): Attempt | Outcome {
   const isOfChanged = shared.changed?.has(files[0]!) === true;
   if (verdict.kind === "passed" || verdict.kind === "blind") return afterPassing(attempt, { files, isOfChanged }, verdict);
-  return verdict.kind === "unusable" && isOfChanged ? { ...attempt, setAside: verdict.why } : settledBy(verdict, attempt);
+  return isOfChanged && verdict.kind === "unusable" ? { ...attempt, setAside: verdict.why } : settledBy(verdict, attempt);
 }
 
 /** `attempt` once the run of `files` has said nothing against its fault, as `verdict` has it; `isOfChanged` when they are the change's own. */
