@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 
@@ -14,15 +15,15 @@ function seeded() {
   world.repo = "a11ign/agent-org";
   world.rows.set(928, fakeRow(world, 928, { title: "the standing row", body: "b", labels: ["ready", "lane:any"] }));
   world.foreignRows.set("o/other#5", fakeRow(world, 5, { title: "elsewhere" }));
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a comment by input lands on the row of its repository, at the world's clock, and is recorded; an absent row is a throw and records nothing", () => {
   const { world, rows } = seeded();
   rows.commentOnRowByInput({ repo: "a11ign/agent-org", number: 928, body: "an incident", timeoutMs: 1 });
   rows.commentOnRowByInput({ repo: "o/other", number: "5", body: "elsewhere too", timeoutMs: 1 });
-  assert.deepEqual(world.rows.get(928)!.comments.map((comment) => comment.body), ["an incident"]);
-  assert.deepEqual(world.foreignRows.get("o/other#5")!.comments.map((comment) => comment.body), ["elsewhere too"]);
+  assert.deepEqual(present(world.rows.get(928), "the row with number 928 in the world").comments.map((comment) => comment.body), ["an incident"]);
+  assert.deepEqual(present(world.foreignRows.get("o/other#5"), "the foreign row o/other#5 in the world").comments.map((comment) => comment.body), ["elsewhere too"]);
   assert.deepEqual(world.reports.trace.inputComments, [{ repo: "a11ign/agent-org", number: "928", body: "an incident" }, { repo: "o/other", number: "5", body: "elsewhere too" }]);
   assert.throws(() => rows.commentOnRowByInput({ repo: "a11ign/agent-org", number: 1, body: "x", timeoutMs: 1 }), /holds no row a11ign\/agent-org#1/);
   assert.equal(world.reports.trace.inputComments.length, 2, "CONTROL: the refused comment is not recorded");
@@ -31,7 +32,7 @@ test("a comment by input lands on the row of its repository, at the world's cloc
 test("a row is viewed as number, state, title, body and the labels as {name}; an absent row is a throw", () => {
   const { world, rows } = seeded();
   assert.deepEqual(rows.rowSnapshotOf({ repo: "a11ign/agent-org", number: 928, run: refused }), { number: 928, state: "OPEN", title: "the standing row", body: "b", labels: [{ name: "ready" }, { name: "lane:any" }] });
-  world.rows.get(928)!.state = "CLOSED";
+  present(world.rows.get(928), "the row with number 928 in the world").state = "CLOSED";
   assert.equal(rows.rowSnapshotOf({ repo: "{owner}/{repo}", number: 928, run: refused }).state, "CLOSED");
   assert.throws(() => rows.rowSnapshotOf({ repo: "a11ign/agent-org", number: 2, run: refused }), /holds no row/);
 });

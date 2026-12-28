@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { cloneKeys } from "../../../src/derived-name.ts";
 import { HOST_CONFIG_ENV, hostConfigPath } from "../../../src/host/host-config.ts";
+import { present } from "../../../src/lib/present.ts";
 import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";
 import { homeProjectDeclaration } from "../../../src/project/project-config.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
@@ -39,7 +40,7 @@ test("the atomic reviewer starts a reviewer for a repository the host clones and
   assert.deepEqual(await made.port.start({ pr: PLUGIN_URL, head: "h1" }), { label: "reviewer-plugin-7" });
   assert.deepEqual(made.checkouts, [{ pr: 7, session: "reviewer-plugin-7", trust: INSIDE, repoRoot: "/repos/plugin" }], "the checkout is made in the clone");
   assert.deepEqual(made.spawned[0].env, { GH_REPO: `${OWNER}/plugin`, [HOST_CONFIG_ENV]: hostConfigPath(), ATOMAUT_INSTANCE: "work" }, "the reviewer's door posts to the clone's repository");
-  const prompt = made.herd.calls.find((arguments_) => arguments_.includes("prompt"))!;
+  const prompt = present(made.herd.calls.find((arguments_) => arguments_.includes("prompt")), "the herdr prompt call for the cloned repository");
   assert.equal(prompt[4], "reviewer-plugin-7", "the gate's prompt goes to the clone's seat");
 });
 
@@ -90,7 +91,7 @@ test("A11-259: a clone whose name is not a reviewer key as it stands gets one ma
 
 test("a declared repository whose name is also a clone keeps its declared key, with no clone as its checkout and only the instance added to its environment", async () => {
   await loadReviewerGate();
-  const declared = homeProjectDeclaration().code.find((code) => code.key !== "")!;
+  const declared = present(homeProjectDeclaration().code.find((code) => code.key !== ""), "the first declared repository that has a key");
   const made = clonedPort(new Map(), { [declared.key]: "/repos/elsewhere" });
   assert.deepEqual(await made.port.start({ pr: `https://github.com/${declared.repo}/pull/7`, head: "h1" }), { label: `reviewer-${declared.key}-7` });
   assert.equal("repoRoot" in made.checkouts[0], false, "the gate takes the declared clone, as it does now");
@@ -123,11 +124,11 @@ async function namesTheSeatItStarts(port: ReviewerPort, pr: string): Promise<voi
 
 test("HEY-407: the seat a pull request is named is the one its reviewer starts in, before and after the retire, and a pull request with none has no name", async () => {
   await loadReviewerGate();
-  const declared = homeProjectDeclaration().code.find((code) => code.key !== "")!;
+  const declared = present(homeProjectDeclaration().code.find((code) => code.key !== ""), "the first declared repository that has a key");
   const made = clonedPort(new Map());
   await namesTheSeatItStarts(made.port, `https://github.com/${REPO}/pull/7`);
   await namesTheSeatItStarts(made.port, `https://github.com/${declared.repo}/pull/7`);
   await namesTheSeatItStarts(made.port, PLUGIN_URL);
-  assert.equal(made.port.seatLabelOf!(`https://github.com/${OWNER}/not-cloned/pull/7`), null);
-  assert.equal(portWhereGateLoads(made.port, () => "the gate does not load").seatLabelOf!(PLUGIN_URL), null);
+  assert.equal(made.port.seatLabelOf(`https://github.com/${OWNER}/not-cloned/pull/7`), null);
+  assert.equal(portWhereGateLoads(made.port, () => "the gate does not load").seatLabelOf(PLUGIN_URL), null);
 });

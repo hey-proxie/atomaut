@@ -137,8 +137,8 @@ test("A11-559: a ticket labelled Do not queue, in any case, is not queued", asyn
 
 test("A11-559: a ticket with an open blocker is not queued, and one whose blocker is done is", async () => {
   const scene = world({ tickets: [ready("A11-1"), ready("A11-2"), fakeTicket("A11-80", { status: "In Progress", statusType: "started" }), fakeTicket("A11-81", { status: "Done", statusType: "completed" })] });
-  await scene.tracker.link!("A11-80", "A11-1", "blocks");
-  await scene.tracker.link!("A11-81", "A11-2", "blocks");
+  await scene.tracker.link("A11-80", "A11-1", "blocks");
+  await scene.tracker.link("A11-81", "A11-2", "blocks");
   await scene.atMinute(0);
   await scene.atMinute(16);
   assert.deepEqual(scene.queued, [["A11-2"]]);

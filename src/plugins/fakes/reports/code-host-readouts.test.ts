@@ -31,7 +31,7 @@ function seeded() {
       { sha: "c3", at: "2026-10-06T00:00:00Z", files: [{ filename: "docs/only.md" }], pulls: [] },
     ],
   });
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a tree the world holds is listed, one it holds an error for throws it, and one it holds nothing of is a refused read", () => {

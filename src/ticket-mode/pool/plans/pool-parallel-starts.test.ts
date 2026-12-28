@@ -51,7 +51,7 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
   const keys = Object.keys(plans);
   const tracker = createFakeTracker([fakeTicket(RUNNING), ...keys.map((key) => fakeTicket(key))]);
   for (const key of keys) tracker.attach(key, `${key}-0001-plan-work.md`, planOf(plans[key]));
-  for (const [key, blockers] of Object.entries(after)) await tracker.addBlockers!(key, blockers);
+  for (const [key, blockers] of Object.entries(after)) await tracker.addBlockers(key, blockers);
   let queue: Queue = resumeQueue(enqueue(emptyQueue(SLOTS), [fakeTicket(RUNNING)], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();

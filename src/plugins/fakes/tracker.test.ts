@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ContractError } from "../conformance/suite.ts";
 import { runTrackerConformance } from "../conformance/tracker.ts";
@@ -97,36 +98,36 @@ test("download writes the files a ticket holds, with their text, into the folder
 
 test("A11-173: comment posts one comment on a ticket in any state, moves nothing, and is refused for a ticket the tracker has none of", async () => {
   const fake = seeded();
-  await fake.complete!("FAKE-1", "completed");
-  await fake.comment!("FAKE-1", "After-merge checks for FAKE-1");
+  await fake.complete("FAKE-1", "completed");
+  await fake.comment("FAKE-1", "After-merge checks for FAKE-1");
   assert.deepEqual(fake.comments, [{ key: "FAKE-1", text: "completed" }, { key: "FAKE-1", text: "After-merge checks for FAKE-1" }], "one call, one comment, on a ticket already completed");
   assert.equal(fake.ticketOf("FAKE-1")?.statusType, "completed", "and the ticket is where it was");
-  await assert.rejects(fake.comment!("FAKE-404", "text"), /no ticket/);
+  await assert.rejects(fake.comment("FAKE-404", "text"), /no ticket/);
 });
 
 test("A11-178: undoAutomaticCompletion moves back a completion by the integration with a comment, leaves a person's alone, and says nothing was completed otherwise", async () => {
   const fake = createFakeTracker([fakeTicket("FAKE-1", { status: "In Progress", statusType: "started" }), fakeTicket("FAKE-2", { status: "In Progress", statusType: "started" }), fakeTicket("FAKE-3")]);
   fake.completeAs("FAKE-1", "integration");
   fake.completeAs("FAKE-2", "person");
-  assert.deepEqual(await fake.undoAutomaticCompletion!("FAKE-1", "put back"), { reopened: { from: "In Progress", to: "Done" }, by: "integration", note: null });
+  assert.deepEqual(await fake.undoAutomaticCompletion("FAKE-1", "put back"), { reopened: { from: "In Progress", to: "Done" }, by: "integration", note: null });
   assert.deepEqual([fake.ticketOf("FAKE-1")?.status, fake.ticketOf("FAKE-1")?.statusType, fake.comments], ["In Progress", "started", [{ key: "FAKE-1", text: "put back" }]], "moved back to the state it left, once, with the comment");
-  assert.deepEqual(await fake.undoAutomaticCompletion!("FAKE-1", "again"), { reopened: null, by: "none", note: null }, "a ticket no longer completed is left alone, and gets no second comment");
-  assert.deepEqual(await fake.undoAutomaticCompletion!("FAKE-2", "put back"), { reopened: null, by: "person", note: null });
+  assert.deepEqual(await fake.undoAutomaticCompletion("FAKE-1", "again"), { reopened: null, by: "none", note: null }, "a ticket no longer completed is left alone, and gets no second comment");
+  assert.deepEqual(await fake.undoAutomaticCompletion("FAKE-2", "put back"), { reopened: null, by: "person", note: null });
   assert.deepEqual([fake.ticketOf("FAKE-2")?.status, fake.comments.length], ["Done", 1], "a person's completion stays, with no comment");
-  const undone = await fake.undoAutomaticCompletion!("FAKE-3", "put back");
+  const undone = await fake.undoAutomaticCompletion("FAKE-3", "put back");
   assert.equal(undone.by, "none");
-  await assert.rejects(fake.undoAutomaticCompletion!("FAKE-404", "put back"), /no ticket/);
+  await assert.rejects(fake.undoAutomaticCompletion("FAKE-404", "put back"), /no ticket/);
 });
 
 test("A11-207: a blocker's titles are optional: the fake gives a pull request's title when it was linked with one, and none otherwise", async () => {
   const fake = createFakeTracker([fakeTicket("FAKE-1"), fakeTicket("FAKE-2"), fakeTicket("FAKE-3")]);
-  await fake.addBlockers!("FAKE-1", ["FAKE-2", "FAKE-3"]);
+  await fake.addBlockers("FAKE-1", ["FAKE-2", "FAKE-3"]);
   fake.linkPull("FAKE-2", "https://github.com/a11ign/x/pull/1", "merged");
   fake.titlePull("FAKE-2", "https://github.com/a11ign/x/pull/1", "feat: x");
   fake.linkPull("FAKE-2", "https://github.com/a11ign/x/pull/2", "open");
   fake.linkPull("FAKE-3", "https://github.com/a11ign/x/pull/3", "open");
-  const blockers = await fake.blockers!(["FAKE-1"]);
-  const [titled, untitled] = blockers.get("FAKE-1")!;
+  const blockers = await fake.blockers(["FAKE-1"]);
+  const [titled, untitled] = present(blockers.get("FAKE-1"), "the blockers of the ticket FAKE-1");
   assert.deepEqual(titled.titles, { "https://github.com/a11ign/x/pull/1": "feat: x" }, "only the pull request linked with a title has one");
   assert.deepEqual(Object.keys(titled.pulls), ["https://github.com/a11ign/x/pull/1", "https://github.com/a11ign/x/pull/2"]);
   assert.equal("titles" in untitled, false, "a blocker none of whose pull requests has a title carries no titles");
@@ -141,30 +142,30 @@ test("A11-207: a tracker whose blockers give a title for a pull request the bloc
 
 test("HEY-8: the fake's setup refuses a team it has none of and a name its team already has, and a state it made can be moved to", async () => {
   const fake = createFakeTracker([fakeTicket("FAKE-1")]);
-  await assert.rejects(fake.setup!.states("NONE"), /no team "NONE"/);
-  await assert.rejects(fake.setup!.createState("FAKE", "todo", "unstarted"), /the state todo is there already/);
-  await assert.rejects(fake.setup!.createLabel("FAKE", "Ticket mode"), /the label Ticket mode is there already/);
-  await fake.setup!.createState("FAKE", "Planned", "unstarted");
-  assert.deepEqual(await fake.setState!("FAKE-1", "Planned"), { from: "Todo", to: "Planned" });
+  await assert.rejects(fake.setup.states("NONE"), /no team "NONE"/);
+  await assert.rejects(fake.setup.createState("FAKE", "todo", "unstarted"), /the state todo is there already/);
+  await assert.rejects(fake.setup.createLabel("FAKE", "Ticket mode"), /the label Ticket mode is there already/);
+  await fake.setup.createState("FAKE", "Planned", "unstarted");
+  assert.deepEqual(await fake.setState("FAKE-1", "Planned"), { from: "Todo", to: "Planned" });
   assert.equal(fake.ticketOf("FAKE-1")?.statusType, "unstarted");
 });
 
 test("HEY-8: a closed ticket of the title is no epic to reuse", async () => {
   const fake = createFakeTracker([fakeTicket("FAKE-1", { title: "Dependency updates", status: "Done", statusType: "completed" })]);
-  assert.equal(await fake.setup!.findEpic("FAKE", "Dependency updates"), null);
+  assert.equal(await fake.setup.findEpic("FAKE", "Dependency updates"), null);
 });
 
 test("HEY-312: texts gives the priority the ticket holds, and setPriority changes it", async () => {
   const tracker = createFakeTracker([fakeTicket("FAKE-1")]);
   tracker.setPriority("FAKE-1", 2);
-  const texts = await tracker.texts!(["FAKE-1"]);
+  const texts = await tracker.texts(["FAKE-1"]);
   assert.equal(texts.get("FAKE-1")?.priority, 2);
 });
 
 test("HEY-312: a texts answer passes the contract suite without a priority or with read's, and fails it with another", async () => {
   const answering = (priority: number | undefined): TicketSource => {
     const tracker = seeded();
-    const texts = async (keys: readonly string[]) => new Map([...(await tracker.texts!(keys))].map(([key, { description, updatedAt }]) => [key, { description, updatedAt, ...(priority !== undefined && { priority }) }] as const));
+    const texts = async (keys: readonly string[]) => new Map([...(await tracker.texts(keys))].map(([key, { description, updatedAt }]) => [key, { description, updatedAt, ...(priority !== undefined && { priority }) }] as const));
     return { ...tracker, texts };
   };
   await runTrackerConformance(answering(undefined), probe);

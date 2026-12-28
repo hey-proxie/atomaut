@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
@@ -134,7 +135,7 @@ test("the newest comments of several rows are ONE aliased GraphQL read, and null
   const nodes = [{ id: 1, body: "b", createdAt: "t", author: { login: "x" } }];
   const read = recording({ data: { repository: { r4: { number: 4, comments: { nodes } }, r5: { number: 5, comments: {} } } } });
   const got = rows().newestCommentsOf({ repo: REPO, numbers: [4, 5], last: 20, run: read.run });
-  assert.deepEqual([...got!], [[4, nodes]], "a row whose comments the answer does not carry is left out, never filled with []");
+  assert.deepEqual([...present(got, "the newest comments of rows 4 and 5")], [[4, nodes]], "a row whose comments the answer does not carry is left out, never filled with []");
   assert.deepEqual(read.asked, [["api", "graphql", "-f", "query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { r4: issue(number: 4) { number comments(last: 20) { nodes { id body createdAt author { login } } } } r5: issue(number: 5) { number comments(last: 20) { nodes { id body createdAt author { login } } } } } }",
     "-F", "owner=a11ign", "-F", "name=agent-org"]]);
   assert.equal(rows().newestCommentsOf({ repo: REPO, numbers: [4], last: 20, run: recording({ errors: [{}], data: { repository: {} } }).run }), null);

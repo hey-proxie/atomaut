@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { newTeam } from "../../../plugins/linear/stub.ts";
+import { present } from "../../lib/present.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { onboard } from "../onboard.ts";
@@ -78,7 +79,7 @@ test("HEY-8: a profile run creates what an empty team lacks without asking, and 
   await onboard(options({ profile: "example-laptop" }), run.deps);
   assert.deepEqual(run.offered, []);
   assert.deepEqual(run.tracker(), EVERY_TRACKER_ROW_OK);
-  assert.deepEqual(run.rows.at(-1)!.filter(({ ok: passed }) => !passed), [], "doctor exits 0: no row fails");
+  assert.deepEqual(present(run.rows.at(-1), "the last doctor row of the run").filter(({ ok: passed }) => !passed), [], "doctor exits 0: no row fails");
 });
 
 test("HEY-8: a profile run on an empty team and an organisation with no project board reaches doctor exit 0 through onboarding alone", async () => {
@@ -91,7 +92,7 @@ test("HEY-8: a profile run on an empty team and an organisation with no project 
   host.tickets.providers.codeHost = { provider: "github", identity: { reviewer: { mode: "github-apps", slug: "example-reviewer", appId: "111", keyPath: join(run.home, "example-reviewer.pem") } } };
   writeFileSync(hostFile, JSON.stringify({ ...host, primary: "app", projects: [{ id: "app", checkout: run.repo }] }));
   await onboard(options({ profile: "example-laptop" }), run.deps);
-  const [before, after] = [run.rows[0], run.rows.at(-1)!];
+  const [before, after] = [run.rows[0], present(run.rows.at(-1), "the last doctor row of the run")];
   assert.deepEqual(before.filter(({ name }) => name.startsWith("project board ")).map(({ name, ok: passed }) => [name, passed]), [["project board acme#7", false]]);
   assert.deepEqual(after.filter(({ name }) => name.startsWith("project board ") || name.startsWith("app ")).map(({ name, ok: passed }) => [name, passed]),
     [["project board acme#1", true], ["app reviewer on acme", true]], "the board is there under the number GitHub gave, read from the declaration as it now is");

@@ -70,7 +70,7 @@ test("A11-477 refusal: a ticket whose Decisions do not decide to close the pull 
 
 test("A11-477 full close: the carry-over is in the ticket's Decisions BEFORE the close, and the pull request is closed with a comment naming the key, the heading, the successor and the branch", async () => {
   const { host, held, close } = board();
-  const original = host.closePull!;
+  const original = host.closePull;
   let atClose = "";
   host.closePull = async (url, comment) => { atClose = await held(); return original(url, comment); };
   const [status, answer] = await close(CLOSE);

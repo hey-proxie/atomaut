@@ -329,7 +329,7 @@ function codeHostOf(host: ReturnType<typeof createFakeCodeHost>, pulls: Record<n
   const { described, isHeld } = holds;
   return {
     ...host,
-    updateBranch: async (url, expectedHead) => (described(url)?.mergeable === "CONFLICTING" || described(url)?.mergeStateStatus === "DIRTY" ? { kind: "refused", reason: "this world's host does not merge into a conflicting pull request" } : host.updateBranch!(url, expectedHead)),
+    updateBranch: async (url, expectedHead) => (described(url)?.mergeable === "CONFLICTING" || described(url)?.mergeStateStatus === "DIRTY" ? { kind: "refused", reason: "this world's host does not merge into a conflicting pull request" } : host.updateBranch(url, expectedHead)),
     readPullFeedback: readPullFeedbackOf(host, described, isHeld),
     readReviewState: async (url) => (isHeld(url) ? host.readReviewState(url) : null),
     readPullState: async (url) => (isHeld(url) ? host.readPullState(url) : null),

@@ -58,7 +58,7 @@ async function planning(text: string, over: TrackerOverride = (tracker) => track
   };
   const entry = (key: string) => queue.entries.find((each) => each.ticket.key === key)!;
   const starts = () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
-  const blockedBy = async () => { const found = await tracker.blockers!([PLANNED]); return found.get(PLANNED)?.map(({ key }) => key) ?? []; };
+  const blockedBy = async () => { const found = await tracker.blockers([PLANNED]); return found.get(PLANNED)?.map(({ key }) => key) ?? []; };
   return { tick, entry, starts, tracker, blockedBy, statusOf: (key: string) => runStatus(entry(key), queue.entries) };
 }
 
@@ -97,7 +97,7 @@ test("A11-272: a tracker that refuses the blocker, or takes none, still has the 
 test("A11-272: a tracker that refuses one of the planned blockers still records the others, and the entry waits to merge on those", async () => {
   const run = await planning(plan("## Blocked by\n\nBlocked-by: NBF-9\nBlocked-by: NBF-2\n\n"), (tracker) => ({ ...tracker, addBlockers: async (key, keys) => {
     if (keys.includes("NBF-9")) throw new Error("NBF-9 is no ticket");
-    await tracker.addBlockers!(key, keys);
+    await tracker.addBlockers(key, keys);
   } }));
   await run.tick();
   assert.deepEqual(await run.blockedBy(), [BLOCKER]);

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { present } from "../lib/present.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { skipUnlessProgram } from "../lib/test-runs/needs-program.ts";
 import type { JobOutcome, JobRunner, ScriptRun, ScriptStep, ScriptWorkflow, SharedCheckout, StepOutcome } from "./ci-job-script.e2e.types.ts";
@@ -57,7 +58,7 @@ function runStep(step: ScriptStep, runner: JobRunner): StepOutcome {
   const { checkout, bin, temp } = runner;
   const path = [bin, dirname(process.execPath), process.env.PATH].join(delimiter);
   const environment = { ...sandboxGitEnvironment(), ...environmentOf(step), PATH: path, RUNNER_TEMP: temp, GITHUB_WORKSPACE: checkout };
-  const ran = spawnSync("bash", ["-e", "-c", step.run!], { cwd: checkout, env: environment, encoding: "utf8" });
+  const ran = spawnSync("bash", ["-e", "-c", present(step.run, "the run script of the CI step")], { cwd: checkout, env: environment, encoding: "utf8" });
   return { ok: ran.status === 0, out: `${ran.stdout}${ran.stderr}` };
 }
 

@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 
 import { COMMANDS } from "../commands.ts";
+import { present } from "../lib/present.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -198,7 +199,7 @@ test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"doc
   codeHost.repoPaths.answers.set(repositoryPathKey("a11ign/agent-org", "docs/human-waits.md"), { repository: "a11ign/agent-org", path: "docs/human-waits.md", ref: null, kind: "file", sha: "f".repeat(40), size: Buffer.byteLength(text), text });
   const dependencies = { source: {} as never, now: () => NOW, codeHost, repositories: async () => ["a11ign/agent-org", "a11ign/lab"] };
   const query = new URLSearchParams({ repo: "agent-org", path: "docs/human-waits.md" });
-  const board = await serveFakeBoard({ [`GET /api/repo-file?${query.toString()}`]: async () => (await mcpRoutes(dependencies, { method: "GET", path: "/api/repo-file", body: {}, query }))! }, boardKey(boardKeyPath(stateDirectory)));
+  const board = await serveFakeBoard({ [`GET /api/repo-file?${query.toString()}`]: async () => present(await mcpRoutes(dependencies, { method: "GET", path: "/api/repo-file", body: {}, query }), "the repo-file answer of the MCP routes") }, boardKey(boardKeyPath(stateDirectory)));
   const result = await closingAfter(board, () => callTool(hostFileOn(board.port, stateDirectory), "repo_file", { repo: "agent-org", path: "docs/human-waits.md" }));
   assert.equal(result.isError, false);
   assert.equal(result.content[0].text, `a11ign/agent-org:docs/human-waits.md at the default branch (fffffff): lines 1-3 of 3, ${Buffer.byteLength(text)} bytes\n# Human waits\n\nA11-462's follow-ups.`);

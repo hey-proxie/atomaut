@@ -27,7 +27,7 @@ function world(over: Partial<TicketSource> = {}) {
     undoAutomaticCompletion: async (key, text) => {
       undone.push(key);
       if (refusal.message !== null) throw new Error(refusal.message);
-      return tracker.undoAutomaticCompletion!(key, text);
+      return tracker.undoAutomaticCompletion(key, text);
     }, ...over };
   const made = poolFixture({ keys: ["NBF-1"] });
   const codeHost = createFakeCodeHost();

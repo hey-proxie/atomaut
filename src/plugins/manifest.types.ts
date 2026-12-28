@@ -303,6 +303,8 @@ export type ReviewerBoard = Readonly<{
   tmpBase?: string;
   /** The memory folders' place (HEY-487): an inside reviewer is started with a memory folder there. Absent: it is started with none. */
   memoryFolders?: MemoryFolderPlace | undefined;
+  /** Puts a reviewer's pane in its scope before its agent starts (HEY-553). Absent: the pane is scoped by the minute's sweep. */
+  scopePane?: (label: string, pane: string) => Promise<void>;
   /** When each OTHER instance was last seen under the claim's context on any head (epoch ms, by instance name), which the pool keeps across a restart (A11-172): a restart within the lease still knows a second instance is there. */
   seen: Map<string, number>;
   attribution: Readonly<{
@@ -376,7 +378,7 @@ export type ReviewerGate = Readonly<{
      * synchronous spawn; the members above are the synchronous forms. `expected` is the pull request's reported head and its branch: the async checkout alone takes it, and fetches the branch when the pull reference cannot be (HEY-262). `order`, `agents` and `options` are what the member above takes.
      */
     spawnReviewerAsync(order: Readonly<{ session: string; cause?: string; causeKey?: string; trust?: ReviewTrust; model?: string; engine?: "claude"; hidden?: string }>, agents: { label: string; status: string }[],
-      options: Readonly<{ run?: (commandArguments: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string; memoryFolders?: MemoryFolderPlace | undefined }>): Promise<Readonly<{ label: string; workspace: string; profile: Readonly<{ kind: string; model: string; effort: string }> }> | Readonly<{ refusal: string }>>;
+      options: Readonly<{ run?: (commandArguments: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string; memoryFolders?: MemoryFolderPlace | undefined; scopePane?: ReviewerBoard["scopePane"] }>): Promise<Readonly<{ label: string; workspace: string; profile: Readonly<{ kind: string; model: string; effort: string }> }> | Readonly<{ refusal: string }>>;
     prepareReviewCheckoutAsync(options: Readonly<{ pr: number; session: string; trust?: ReviewTrust; repoRoot?: string; expected?: Readonly<{ head: string; branch: string }> }>): Promise<Readonly<{ path: string; head: string; note?: string }> | Readonly<{ refusal: string }>>;
     removeReviewCheckoutAsync(options: Readonly<{ pr: number; session: string; key?: string; repoRoot?: string }>): Promise<string | null>;
     /** The pull request's own diff (A11-375), for the `options` its pull request, seat, base and head name: its base fetched by name, and the head's files against the merge base with it, as the code host lists them; or the refusal. `repoRoot` is the checkout's. */

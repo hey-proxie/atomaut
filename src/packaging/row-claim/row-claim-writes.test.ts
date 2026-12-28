@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -185,13 +186,13 @@ function twoRepos() {
   world.rows.set(481, fakeRow(world, 481, { title: "A row", labels: ["ready"], body: BODY, onBoard: true }));
   world.foreignRows.set(`${KEYED_REPO}#481`, fakeRow(world, 481, { title: "A row", labels: ["ready"], body: BODY, onBoard: true }));
   const moves: ProjectStatusMove[] = [];
-  const base = host.rows!;
+  const base = host.rows;
   const rows = { ...base, setProjectStatus: (request: ProjectStatusMove) => { moves.push(request); } } as unknown as typeof base;
   const watched = watchedRows({ ...host, rows });
   substituteCodeHost(watched.host);
   const calls = watched.calls;
   const writes = () => calls.filter((call) => WRITE_OPS.has(call.op));
-  return { world, calls, moves, writes, keyed: () => world.foreignRows.get(`${KEYED_REPO}#481`)!, primary: () => world.rows.get(481)! };
+  return { world, calls, moves, writes, keyed: () => present(world.foreignRows.get(`${KEYED_REPO}#481`), "the keyed repository's row 481"), primary: () => present(world.rows.get(481), "the primary repository's row 481") };
 }
 
 const keyedClaim = (dependencies: Record<string, unknown>) =>

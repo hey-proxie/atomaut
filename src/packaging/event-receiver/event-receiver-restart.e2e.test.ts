@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import type { QueueLine } from "../../event-receiver.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import type { ReceiverUnderTest, SentDelivery, WaitCondition } from "./event-receiver-restart.e2e.types.ts";
 
 const SECRET = "restart-secret";
@@ -111,7 +112,7 @@ function open(deliveryId: string, secret = SECRET) {
   const sent = request({ host: "127.0.0.1", port: receiver.port, method: "POST", agent: false, timeout: 8000,
     headers: { "x-hub-signature-256": signature, "x-github-delivery": deliveryId, "x-github-event": "pull_request", "content-length": Buffer.byteLength(BODY) } });
   const status = new Promise<number | string>((resolve) => {
-    sent.on("response", (response) => { response.resume(); response.on("end", () => resolve(response.statusCode!)); });
+    sent.on("response", (response) => { response.resume(); response.on("end", () => resolve(present(response.statusCode, "the HTTP status code of the response"))); });
     sent.on("error", (error: NodeJS.ErrnoException) => resolve(error.code ?? error.message));
     sent.on("timeout", () => sent.destroy(new Error("no answer")));
   });
@@ -128,7 +129,7 @@ async function restartUnderLoad(sent: readonly unknown[]): Promise<void> {
 /** Ends the running receiver as a unit restart does, and waits for the next to listen on the same socket. */
 async function restart(): Promise<void> {
   const next = started() + 1;
-  process.kill(pids().at(-1)!, "SIGTERM");
+  process.kill(present(pids().at(-1), "the process id of the last receiver"), "SIGTERM");
   await until("the next receiver", () => started() === next);
 }
 
@@ -166,7 +167,7 @@ test("HEY-414: a request whose body is still arriving at SIGTERM is answered bef
   slow.sent.write(BODY.slice(0, 10));
   assert.equal(await deliver("after-slow"), 200, "connections are accepted in order, so the slow one is accepted");
   const next = started() + 1;
-  process.kill(pids().at(-1)!, "SIGTERM");
+  process.kill(present(pids().at(-1), "the process id of the last receiver"), "SIGTERM");
   await pause(300);
   slow.sent.end(BODY.slice(10));
   assert.equal(await slow.status, 200);

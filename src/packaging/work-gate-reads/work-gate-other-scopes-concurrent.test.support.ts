@@ -1,5 +1,6 @@
 /** Test support: what `work-gate-other-scopes-concurrent.test.ts` and `work-gate-other-scopes-concurrent.e2e.test.ts` share. */
 import { SHADOW_STATE_DIR_ENV } from "../../host/host-config.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { trunkRunsKey } from "../../plugins/fakes/pulls/code-host-queue.ts";
@@ -22,8 +23,8 @@ export const OTHER_CODE = OTHERS.filter((scope) => scope.code !== null);
  */
 export function giveOtherWorkflowsNoRuns(host: ReturnType<typeof createFakeCodeHost>): void {
   for (const { key, code } of OTHER_CODE) {
-    const source = trunkOfCodeRepository(key, code!.repo);
-    for (const filter of noRunFiltersOf(source)) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(code!.repo, source.workflow, filter), []);
+    const source = trunkOfCodeRepository(key, present(code, "the code repository of the other workflows").repo);
+    for (const filter of noRunFiltersOf(source)) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(present(code, "the code repository of the other workflows").repo, source.workflow, filter), []);
   }
 }
 

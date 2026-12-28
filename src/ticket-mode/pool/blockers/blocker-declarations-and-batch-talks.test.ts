@@ -91,7 +91,7 @@ test("A11-206: a pull request whose declaration is recorded is not read again, a
 
 test("HEY-409: what a blocker's pull request declared is recorded though the read of its diff is refused", async () => {
   const { world, host, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
-  const answer = host.readMergedFindings!;
+  const answer = host.readMergedFindings;
   host.readMergedFindings = async () => { throw new Error("gh: diff too large (HTTP 406)"); };
   const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, gh });
   await captureStderr(() => made.pool.refreshTracker());
@@ -110,7 +110,7 @@ test("HEY-409: what a blocker's pull request declared is recorded though the rea
 
 test("HEY-409: a code host of contract 5.7 is asked once a sweep for both what a blocker's pull request declared and what it found", async () => {
   const { world, host, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
-  host.readMergedDescription = undefined;
+  Reflect.deleteProperty(host, "readMergedDescription");
   const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, gh });
   await made.pool.refreshTracker();
   assert.equal(host.calls.filter((call) => call === `readMergedFindings ${EMULATOR_PULL(3)}`).length, 1);

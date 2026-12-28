@@ -4,6 +4,7 @@
 import type { BenchGit } from "../../../scripts/plan-git.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { differing, filesOfTree, type MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+import { present } from "../../lib/present.ts";
 import type { HistoryQuestion, Repositories, RepositoryAt, RepositoryQuestion } from "./plan-git-memory.test.support.types.ts";
 
 /**
@@ -70,11 +71,11 @@ function answered(ask: RepositoryQuestion): string | null {
 /** `base` of `repository` and each first parent before it, newest first. */
 function firstParentLine(repository: MemoryRepository, base: string): string[] {
   const line = [repository.resolve(base)];
-  for (let parent = repository.commits.get(line[0])!.parents[0]; parent !== undefined; parent = repository.commits.get(parent)!.parents[0]) line.push(parent);
+  for (let parent = present(repository.commits.get(line[0]), "the commit at the start of the line").parents[0]; parent !== undefined; parent = present(repository.commits.get(parent), "the parent commit on the first-parent line").parents[0]) line.push(parent);
   return line;
 }
 
-const mergesOn = (repository: MemoryRepository, base: string): string[] => firstParentLine(repository, base).filter((sha) => repository.commits.get(sha)!.parents.length > 1);
+const mergesOn = (repository: MemoryRepository, base: string): string[] => firstParentLine(repository, base).filter((sha) => present(repository.commits.get(sha), "the commit with the given sha").parents.length > 1);
 
 function mergesSince(repository: MemoryRepository, commit: string, base: string): string[] {
   const before = repository.ancestors(repository.resolve(commit));

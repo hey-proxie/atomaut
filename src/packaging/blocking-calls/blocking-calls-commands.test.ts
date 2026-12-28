@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
+import { present } from "../../lib/present.ts";
 import { judgedRoot } from "../gh-calls/gh-call-inventory-program.ts";
 import type { BlockingBaseline } from "./blocking-calls-growth-fixture.types.ts";
 
@@ -39,7 +40,7 @@ function assertIsCliEntryPoint(file: string, reason: string) {
 
 /** The source files of `src/` and `plugins/` that import `file`, statically or by `import(...)`. */
 function importersOf(file: string): string[] {
-  const name = file.split("/").pop()!.replaceAll(".", String.raw`\.`);
+  const name = present(file.split("/").pop(), "the bare file name of the imported file").replaceAll(".", String.raw`\.`);
   const importer = new RegExp(String.raw`(?:from|import\()\s*["'][^"']*/${name}["']`);
   return SOURCES.filter((source) => source !== file && importer.test(readFileSync(join(ROOT, source), "utf8")));
 }

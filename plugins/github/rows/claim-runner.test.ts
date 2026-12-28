@@ -8,7 +8,7 @@ import type { RunnerCall } from "./claim-runner.types.ts";
 function codeHost(environment: Record<string, string>) {
   const calls: RunnerCall[] = [];
   const host = createCodeHost(fakePluginDependencies({ env: environment, exec: (_file, arguments_, options = {}) => { calls.push({ args: arguments_, options }); return { status: 0, stdout: "ok", stderr: "" }; } }));
-  return { calls, rows: host.rows! };
+  return { calls, rows: host.rows };
 }
 
 test("a runner with a bound asks `gh` for that bound, and one made without git's variables takes the ones that are set off the call", () => {

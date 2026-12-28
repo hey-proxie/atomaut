@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import { forgetActivation, loadedCodeHost, substituteCodeHost } from "./active.ts";
 import type { DeferredCall } from "./conformance/suite.types.ts";
@@ -33,7 +34,7 @@ test("a checkout with no bundled plugin says its plugins folder is missing, and 
 
 test("a code host that is a fake, or a plugin of a contract major this atomaut does not read, is refused by name", () => {
   assert.throws(() => loadCodeHostSync(hostText({ codeHost: { provider: "fake-codeHost" } }), { env: {}, depsFor: DEPS }), /the code host is fake-codeHost, which has no code to run on a host: name a bundled code host plugin in tickets\.providers\.codeHost/);
-  const github = pluginNamed(defaultCatalog(), "github")!;
+  const github = present(pluginNamed(defaultCatalog(), "github"), "the bundled github plugin");
   const catalog = { plugins: [{ ...github, contract: "1.0" }], refusals: [] };
   assert.throws(() => loadCodeHostSync(null, { env: {}, depsFor: DEPS, catalog }), /the code host plugin github was refused: .*1\.0/);
   const broken = { plugins: [{ ...github, entry: "package.json" }], refusals: [] };

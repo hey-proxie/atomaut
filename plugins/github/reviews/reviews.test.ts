@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { createPullSnapshots, SNAPSHOT_TTL_MS } from "../pulls/pull-snapshot.ts";
@@ -149,7 +150,7 @@ test("A11-356: each read answers a state of its own, so a caller that changes th
   const { gh } = github({ [REPO]: [pull(1)] });
   const reads = readsOver(gh);
   const first = await reads.state(urlOf(1), policy);
-  (first!.reviews as unknown[]).length = 0;
+  (present(first, "the first state read of the pull request").reviews as unknown[]).length = 0;
   const again = await reads.state(urlOf(1), policy);
   assert.equal(again?.reviews.length, 1);
 });

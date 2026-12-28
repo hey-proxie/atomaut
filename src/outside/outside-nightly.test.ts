@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 import { closeOnePr } from "../close-rows-sweep.ts";
+import { present } from "../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import type { CommentRead } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -99,12 +100,12 @@ function issue928(comments: IssueComment[], { postFails = false, reads }: IssueW
   world.repo = "o/r";
   let clock = Date.UTC(2026, 9, 16, 11, 52);
   world.now = () => clock;
-  const rowOf = (number: number) => world.rows.get(number) ?? world.rows.set(number, fakeRow(world, number)).get(number)!;
+  const rowOf = (number: number) => world.rows.get(number) ?? present(world.rows.set(number, fakeRow(world, number)).get(number), "the row of the given number in the world");
   rowOf(REPORT_ISSUE);
   for (const { at, body, issue = REPORT_ISSUE } of comments) rowOf(issue).comments.push({ id: world.nextCommentId++, body, createdAt: new Date(at).toISOString() });
   const before = rowOf(REPORT_ISSUE).comments.length;
   if (postFails) world.failures.set("commentOnIssue", new Error("HTTP 403"));
-  substituteCodeHost({ ...host, rows: { ...host.rows!, ...commentReadsOf(reads) } });
+  substituteCodeHost({ ...host, rows: { ...host.rows, ...commentReadsOf(reads) } });
   const said: string[] = [];
   const advance = (minutes: number) => { clock += minutes * 60_000; };
   const gh: Dependencies["gh"] = reads !== undefined && "ghPrints" in reads ? reads.ghPrints : noGh;

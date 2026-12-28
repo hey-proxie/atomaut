@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -104,7 +105,7 @@ test("#623: UNKNOWN is never omitted and sorts LAST", () => {
   ];
   const groups = groupByOwner(facts);
   assert.equal(groups.length, 3);
-  assert.match(groups.at(-1)![0], /^UNKNOWN/, "unknown last, so it is not buried mid-table");
+  assert.match(present(groups.at(-1), "the last owner group of the branch inventory")[0], /^UNKNOWN/, "unknown last, so it is not buried mid-table");
   assert.equal(groups[0][0], "worker-capture",
     "an owner who can ANSWER comes first, whatever the group sizes are");
   assert.deepEqual(groups.map(([, rows]) => rows.length).reduce((a, b) => a + b, 0), facts.length,

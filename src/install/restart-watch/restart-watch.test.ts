@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { errorLineOf } from "./error-line.ts";
 import { restartingServices, sayRestarting } from "./finding.ts";
 import { readServices } from "./reading.ts";
@@ -78,8 +79,9 @@ test("on Linux the count is systemd's NRestarts and the line comes from the jour
 
 test("the error line is redacted, cut short, and the last line when none names an error", () => {
   const secret = `ERROR token=${"a".repeat(40)}`;
-  assert.doesNotMatch(errorLineOf(secret)!, /aaaaaaaa/);
-  assert.equal(errorLineOf(`ERROR ${"word ".repeat(100)}`)!.length, 200);
+  assert.doesNotMatch(present(errorLineOf(secret), "the error line of the token text"), /aaaaaaaa/);
+  const errorLine = present(errorLineOf(`ERROR ${"word ".repeat(100)}`), "the error line of the long word text");
+  assert.equal(errorLine.length, 200);
   assert.equal(errorLineOf("one\ntwo\n\n"), "two");
   assert.equal(errorLineOf(""), null);
 });

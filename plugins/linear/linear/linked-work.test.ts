@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker-records.types.ts";
 import { downloadName, linearSource, pullState, uploadLinks } from "../linear.ts";
@@ -61,7 +62,7 @@ test("pullStates() reads each linked pull request's state by URL from Linear's G
     k1: { nodes: [{ attachments: { nodes: [{ url: draft, sourceType: "github", metadata: { status: "draft", draft: true } }] } }] },
     k2: { nodes: [] },
   } }]);
-  const pulls = await linearSource({ key: "k", fetch }).pullStates!(["NBF-1936", "VE-65", "NBF-9999"]);
+  const pulls = await linearSource({ key: "k", fetch }).pullStates(["NBF-1936", "VE-65", "NBF-9999"]);
   assert.deepEqual([...pulls], [["NBF-1936", { [merged]: "merged" }], ["VE-65", { [draft]: "open" }]]);
   assert.equal(requests.length, 1, "one request for the whole batch");
   assert.deepEqual(JSON.parse(String(requests[0].init.body)).variables, { t0: "NBF", n0: 1936, t1: "VE", n1: 65, t2: "NBF", n2: 9999 });
@@ -81,7 +82,7 @@ test("blockers() reads each ticket's \"blocked by\" from Linear's inverse relati
     k1: { nodes: [{ inverseRelations: { nodes: [] } }] },
     k2: { nodes: [] },
   } }]);
-  const blockers = await linearSource({ key: "k", fetch }).blockers!(["NBF-1940", "NBF-1", "NBF-9999"]);
+  const blockers = await linearSource({ key: "k", fetch }).blockers(["NBF-1940", "NBF-1", "NBF-9999"]);
   assert.deepEqual([...blockers], [
     ["NBF-1940", [{ key: "NBF-1936", state: "completed", status: "Done", branch: "nbf-1936-libs", pulls: { [merged]: "merged" }, titles: { [merged]: "feat: libs release" } }, { key: "NBF-1944", state: "unstarted", status: "Planned", branch: "nbf-1944-x", pulls: {} }]],
     ["NBF-1", []],
@@ -103,8 +104,8 @@ test("A11-207: a blocker's pull request carries its attachment's title, and one 
     ] } } },
     { type: "blocks", issue: { identifier: "A11-190", branchName: "a11-190", state: { type: "started", name: "In Progress" }, attachments: { nodes: [{ url: untitled, sourceType: "github", metadata: { status: "open" } }] } } },
   ] } }] } } }]);
-  const blockersByTicket = await linearSource({ key: "k", fetch }).blockers!(["A11-207"]);
-  const [first, second] = blockersByTicket.get("A11-207")!;
+  const blockersByTicket = await linearSource({ key: "k", fetch }).blockers(["A11-207"]);
+  const [first, second] = present(blockersByTicket.get("A11-207"), "the blockers of ticket A11-207");
   assert.deepEqual(first.titles, { [titled]: "feat(ticket-mode): a title" });
   assert.deepEqual(first.pulls, { [titled]: "merged", [untitled]: "open", [blank]: "open" }, "every pull request is listed, titled or not");
   assert.equal("titles" in second, false, "a blocker none of whose pull requests has a title carries no titles at all");
@@ -121,7 +122,7 @@ test("stateTypes() reads every key's state type in one aliased request by team a
     k1: { nodes: [] },
     k2: { nodes: [{ identifier: "VE-61", state: { type: "started" } }] },
   } }]);
-  const states = await linearSource({ key: "lin_api_secret", fetch }).stateTypes!(["NBF-1270", "NBF-9999", "ve-61", "not a key"]);
+  const states = await linearSource({ key: "lin_api_secret", fetch }).stateTypes(["NBF-1270", "NBF-9999", "ve-61", "not a key"]);
   assert.deepEqual([...states], [["NBF-1270", "completed"], ["ve-61", "started"]]);
   assert.equal(requests.length, 1, "one request for the whole batch");
   const sent = JSON.parse(String(requests[0].init.body));
@@ -131,7 +132,7 @@ test("stateTypes() reads every key's state type in one aliased request by team a
 
 test("addBlockers() records each blocker Linear does not have yet as blocking the ticket, on the blocker, with the blocked ticket as the related one", async () => {
   const { fetch, requests } = linear([blocked("NBF-1"), { data: { k0: { nodes: [{ id: "uuid-2" }] }, k1: { nodes: [{ id: "uuid-3" }] } } }, created, created]);
-  await linearSource({ key: "k", fetch }).addBlockers!("NBF-4", ["NBF-1", "NBF-2", "NBF-3", "NBF-2"]);
+  await linearSource({ key: "k", fetch }).addBlockers("NBF-4", ["NBF-1", "NBF-2", "NBF-3", "NBF-2"]);
   const bodies = requests.map((r) => JSON.parse(String(r.init.body)));
   assert.match(bodies[0].query, /inverseRelations\(includeArchived: true\) \{ nodes \{ type issue \{ identifier \} \} \}/, "it reads what Linear has first, archived blockers included");
   assert.deepEqual(bodies[1].variables, { t0: "NBF", n0: 2, t1: "NBF", n1: 3 }, "a related ticket is no blocker, so NBF-3 is still recorded, and NBF-1 already is");
@@ -142,15 +143,15 @@ test("addBlockers() records each blocker Linear does not have yet as blocking th
 
 test("addBlockers() makes nothing when Linear has every relation already, so a cut-off attempt can be repeated", async () => {
   const { fetch, requests } = linear([blocked("NBF-1", "NBF-2")]);
-  await linearSource({ key: "k", fetch }).addBlockers!("NBF-4", ["NBF-1", "NBF-2"]);
+  await linearSource({ key: "k", fetch }).addBlockers("NBF-4", ["NBF-1", "NBF-2"]);
   assert.equal(requests.length, 1, "only read");
 });
 
 test("addBlockers() is refused when Linear answers success false, and when it has no ticket by either key", async () => {
   const refused = linear([blocked(), { data: { k0: { nodes: [{ id: "uuid-2" }] } } }, notCreated]);
-  await assert.rejects(linearSource({ key: "k", fetch: refused.fetch }).addBlockers!("NBF-4", ["NBF-2"]),
+  await assert.rejects(linearSource({ key: "k", fetch: refused.fetch }).addBlockers("NBF-4", ["NBF-2"]),
     /Linear did not record that NBF-2 blocks NBF-4/);
-  await assert.rejects(linearSource({ key: "k", fetch: linear([{ data: { issues: { nodes: [] } } }]).fetch }).addBlockers!("NBF-404", ["NBF-2"]), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
+  await assert.rejects(linearSource({ key: "k", fetch: linear([{ data: { issues: { nodes: [] } } }]).fetch }).addBlockers("NBF-404", ["NBF-2"]), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
   const blockedOnly = linear([blocked(), { data: { k0: { nodes: [] } } }]);
-  await assert.rejects(linearSource({ key: "k", fetch: blockedOnly.fetch }).addBlockers!("NBF-4", ["NBF-404"]), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
+  await assert.rejects(linearSource({ key: "k", fetch: blockedOnly.fetch }).addBlockers("NBF-4", ["NBF-404"]), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
 });

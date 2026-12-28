@@ -249,7 +249,7 @@ test("A11-168: a partial run whose ticket the tracker finished queues no next st
   await pool.refreshTracker();
   assert.equal(entry("NBF-1").trackerState, "unstarted", "the board last read the ticket open, with its pull request open");
   tracker.linkPull("NBF-1", STEP_1_PR, "merged");
-  await tracker.complete!("NBF-1", "closed by a person");
+  await tracker.complete("NBF-1", "closed by a person");
   await pool.refreshTracker();
   assert.deepEqual([entry("NBF-1").phase, runStatus(entry("NBF-1")), entry("NBF-1").trackerState], ["finished", "completed", "completed"], "the tracker's word on the ticket wins: step 2 is not queued");
 });
@@ -260,7 +260,7 @@ test("A11-168: a merged partial run that is not queued keeps asking the tracker,
   tracker.linkPull("NBF-1", STEP_1_PR, "merged");
   await pool.refreshTracker();
   assert.equal(runStatus(entry("NBF-1")), "needs-you");
-  await tracker.complete!("NBF-1", "finished by hand");
+  await tracker.complete("NBF-1", "finished by hand");
   await pool.refreshTracker();
   assert.equal(runStatus(entry("NBF-1")), "completed");
 });

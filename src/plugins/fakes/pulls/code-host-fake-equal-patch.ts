@@ -11,7 +11,7 @@ import type { EqualPatchQuery } from "./code-host-fake-equal-patch.types.ts";
  * @param pulls every pull request the fake holds, by address
  * @param calls where each read is recorded
  */
-export function equalPatchesOf(pulls: Pulls, calls: string[]): Pick<CodeHost, "readEqualPatchApproval"> {
+export function equalPatchesOf(pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "readEqualPatchApproval">> {
   return {
     async readEqualPatchApproval(url, head, reviewer) {
       calls.push(`readEqualPatchApproval ${url} ${head}`);

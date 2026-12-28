@@ -75,7 +75,7 @@ test("HEY-368: a hand hold ends when the pull request closes, and the sweep clea
 
 test("HEY-368: a disarm made while the sweep was lifting keeps its record, and the label is put back", async () => {
   const board = world({ key: "HEY-299", since: 1 }, entry("finished", "reviewed"));
-  const original = board.host.holdFromQueue!;
+  const original = board.host.holdFromQueue;
   board.host.holdFromQueue = async (url, on) => {
     if (!on) writeHolds(board.stateDir, { [URL]: HAND });
     return original(url, on);

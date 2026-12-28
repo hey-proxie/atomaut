@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { type CheckRecord, EVIDENCE_CHARS } from "../../ticket-mode/after-merge/checks.ts";
@@ -32,7 +33,7 @@ function board(over: Partial<CheckRecord> = PERSON, clock: Clock = fixedClock())
   const file = afterMergeChecksPath(stateDirectory);
   saveChecks(file, { checks: { [ID]: { id: ID, key: "HEY-467", url: null, line: "The owner picks the licence.", owner: null, runner: "agent", listedAt: 1000, state: "open", ...over } } });
   const route = { stateDir: stateDirectory, now: () => clock.now };
-  const client = fakeBoard({ [`POST ${PATH}`]: (body) => afterMergeRoute(route, { method: "POST", path: PATH, body })! });
+  const client = fakeBoard({ [`POST ${PATH}`]: (body) => present(afterMergeRoute(route, { method: "POST", path: PATH, body }), "the after-merge answer recording the check") });
   const call = (arguments_: Record<string, unknown>) => recordCheckTools({ board: client })[0].call(arguments_);
   const page = (body: Record<string, unknown>) => afterMergeRoute(route, { method: "POST", path: PATH, body });
   return { call, page, calls: client.calls, stored: () => loadChecks(file).checks[ID], view: () => afterMergeQueueView(stateDirectory, clock.now).afterMergeChecks };
@@ -64,7 +65,7 @@ test("HEY-491: a passed check leaves the person's list; a failed one stays on it
   assert.deepEqual(passed.view(), []);
   const failed = board();
   const { text } = await failed.call({ ...asked, result: "failed" });
-  const [row] = failed.view()!;
+  const [row] = present(failed.view(), "the check view after the failed result");
   assert.deepEqual([row.id, row.state], [ID, "failed"]);
   assert.equal(text, `${ID} is failed, closed by a person: the licence is chosen\nIt stays on the board's page until its follow-up is decided there. The follow-up's text:\n${row.followUpText}`);
 });
@@ -99,7 +100,7 @@ testEach("HEY-491: record_check answers the route's refusal and changes nothing"
 test("HEY-491: an unknown check is refused with the route's words", async () => {
   const path = ["", "api", "after-merge", "HEY-9", "1"].join("/");
   const route = { stateDir: temporaryDirectory("record-check-"), now: () => NOW };
-  const client = fakeBoard({ [`POST ${path}`]: (body) => afterMergeRoute(route, { method: "POST", path, body })! });
+  const client = fakeBoard({ [`POST ${path}`]: (body) => present(afterMergeRoute(route, { method: "POST", path, body }), "the after-merge answer for the unknown check") });
   const answer = await recordCheckTools({ board: client })[0].call({ ...asked, id: "HEY-9#1" });
   assert.deepEqual([answer.isError, answer.text], [true, "no After-merge check HEY-9#1"]);
 });
@@ -185,12 +186,12 @@ test("HEY-493: a parked check is listed under Watching with its reason and date,
   const listed = () => attentionItems({ asks: [], queue: { entries: [], max: 1, afterMergeChecks: made.view() }, health: null }, clock.now).map(({ kind, lane, reason }) => [kind, lane, reason]);
   const watching = [["person-check-parked", "watching", `${ID} waits until 1970-01-05 by the person's choice: the release is held (The owner picks the licence.)`]];
   assert.deepEqual(listed(), watching);
-  assert.deepEqual([made.view()![0].needsYou, made.view()![0].parkable], [null, true]);
+  assert.deepEqual([present(made.view(), "the check view of the parked check")[0].needsYou, present(made.view(), "the check view of the parked check")[0].parkable], [null, true]);
   clock.now = BACK - 1;
   assert.deepEqual(listed(), watching);
   clock.now = BACK;
   assert.deepEqual(listed().map(([kind, lane]) => [kind, lane]), [["person-check", "needs-you"]]);
-  assert.deepEqual([made.view()![0].parked, made.view()![0].parkable], [undefined, true]);
+  assert.deepEqual([present(made.view(), "the check view of the parked check")[0].parked, present(made.view(), "the check view of the parked check")[0].parkable], [undefined, true]);
 });
 
 test("HEY-493: a parked check can still be answered", async () => {

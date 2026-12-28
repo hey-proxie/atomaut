@@ -2,6 +2,7 @@
  * Shared setup for the claim-stall tests: the clock and ids, the claim and comment writers, the fake tick and host, and the release and spawn fixtures.
  */
 
+import { present } from "../../lib/present.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -73,7 +74,7 @@ function editWatchedRows(host: ReturnType<typeof createFakeCodeHost>, asked: Lab
     if (name === "editRowLabels") asked.push({ removed: [...(arguments_[0] as LabelEditRequest).remove], added: [...(arguments_[0] as LabelEditRequest).add] });
     return member.apply(host.rows, arguments_);
   };
-  return Object.fromEntries(Object.entries(host.rows!).map(([name, member]) => [name, typeof member === "function" ? watchedCall(name, member as HostMember) : member]));
+  return Object.fromEntries(Object.entries(host.rows).map(([name, member]) => [name, typeof member === "function" ? watchedCall(name, member as HostMember) : member]));
 }
 export const RECORD = [claimRecordComment({ session: "worker-7", branch: BRANCH, worktree: WT })];
 export const NO_STATUS = () => ({ moved: true }) as const;
@@ -121,7 +122,7 @@ function revParseAnswer(world: World, arguments_: string[]) {
 }
 
 function logAnswer(world: World, arguments_: string[], ref: number) {
-  const minutes = arguments_.at(-1)!.includes("origin/main..origin/") ? world.push : world.commit;
+  const minutes = present(arguments_.at(-1), "the range argument of the git call").includes("origin/main..origin/") ? world.push : world.commit;
   return { status: 0, out: minutes === undefined ? "" : `${Math.floor((ref - minutes * MIN) / 1000)}\n` };
 }
 

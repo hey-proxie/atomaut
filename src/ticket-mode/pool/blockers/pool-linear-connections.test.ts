@@ -19,7 +19,7 @@ type LinearStub = Awaited<ReturnType<typeof linearThatResetsReuse>>;
 async function assertEveryCallOwnSocket(linear: LinearStub): Promise<void> {
   const source = linearSource({ key: "k", fetch: linear.transport, ...boardClient() });
   for (let call = 0; call < 4; call += 1) {
-    const read = await source.blockers!(["NBF-1"]);
+    const read = await source.blockers(["NBF-1"]);
     assert.deepEqual([...(read.get("NBF-1") ?? [])], [], `call ${call + 1}`);
   }
   assert.equal(linear.resets(), 0, "no socket was used twice, so none was reset");
@@ -29,7 +29,7 @@ async function assertEveryCallOwnSocket(linear: LinearStub): Promise<void> {
 async function assertPooledSocketIsReset(linear: LinearStub): Promise<void> {
   const pooled = (input: string | URL | Request, init?: RequestInit) => fetch(String(input).replace(LINEAR_API, () => linear.origin), init);
   const source = linearSource({ key: "k", fetch: pooled as typeof fetch, ...boardClient(2000) });
-  for (let call = 0; call < 3; call += 1) await source.blockers!(["NBF-1"]);
+  for (let call = 0; call < 3; call += 1) await source.blockers(["NBF-1"]);
   assert.equal(linear.resets() > 0, true, "a socket that was used again was closed by Linear");
 }
 

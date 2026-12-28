@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { mergedFields } from "../../ticket-mode/queue/run-log.ts";
 import type { RunEvent } from "../../ticket-mode/queue/run-log.types.ts";
 import { writtenForm } from "../../ticket-mode/queue-store/written-form.ts";
@@ -27,7 +28,7 @@ const served = (event: RunEvent): RunEvent => JSON.parse(JSON.stringify(event, w
 async function ticketOf(states: Record<string, string>, runLog: RunEvent[], stopped?: StoppedRun): Promise<string> {
   const entry = { ...entryOf(states), ...stopped };
   const board = fakeBoard({ "GET /api/queue/A11-666": { entry, runLog } });
-  const tool = readTools({ board, now: () => NOW }).find((each) => each.name === "ticket")!;
+  const tool = present(readTools({ board, now: () => NOW }).find((each) => each.name === "ticket"), "the ticket read tool");
   const answer = await tool.call({ key: "A11-666" });
   return answer.text;
 }

@@ -9,6 +9,7 @@ import { afterEach, test } from "node:test";
 import type { Delivery } from "../decision-confidence-post.types.ts";
 import { TRACKER_EPIC } from "../decision-confidence-post-program.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "../failures/failure-ledger.ts";
+import { present } from "../lib/present.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";
 import { createFakeProvider } from "../messaging/providers/fake-provider.ts";
@@ -230,7 +231,7 @@ function epicHost(comments: EpicComment[] = []) {
   host.rowsWorld.repo = "a11ign/a11ign";
   host.rowsWorld.rows.set(TRACKER_EPIC, fakeRow(host.rowsWorld, TRACKER_EPIC, { comments: comments.map((comment, i) => ({ id: 9000 + i, ...comment })) }));
   substituteCodeHost(host);
-  return { host, epic: host.rowsWorld.rows.get(TRACKER_EPIC)!, delivery: { via: "tracker", repo: "a11ign/a11ign", run: refusedRun } as TrackerDelivery };
+  return { host, epic: present(host.rowsWorld.rows.get(TRACKER_EPIC), "the tracker epic row in the world"), delivery: { via: "tracker", repo: "a11ign/a11ign", run: refusedRun } as TrackerDelivery };
 }
 
 test("one post per day on the epic, carrying its own marker; nothing at all without a provider", async () => {

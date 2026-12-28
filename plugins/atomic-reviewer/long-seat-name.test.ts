@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { HERDR_AGENT_NAME, herdrAgentName } from "../../src/agents/herdr-agents.ts";
+import { present } from "../../src/lib/present.ts";
 import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
@@ -56,10 +57,10 @@ test("A11-241: the reviewer for announcement-emulator#11 keeps the full workspac
   const port = portOver(herd.run);
   assert.equal(LABEL.length, 33, "the seat's label is the one herdr refuses as an agent name");
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }), { label: LABEL });
-  const create = herd.calls.find((arguments_) => arguments_.includes("create"))!;
+  const create = present(herd.calls.find((arguments_) => arguments_.includes("create")), "the herdr call that creates the workspace");
   assert.equal(create[create.indexOf("--label") + 1], LABEL, "the workspace is labelled with the full name");
-  const start = herd.calls.find((arguments_) => arguments_.includes("start"))!;
-  const prompt = herd.calls.find((arguments_) => arguments_.includes("prompt"))!;
+  const start = present(herd.calls.find((arguments_) => arguments_.includes("start")), "the herdr call that starts the agent");
+  const prompt = present(herd.calls.find((arguments_) => arguments_.includes("prompt")), "the herdr call that prompts the agent");
   const name = start[start.indexOf("start") + 1];
   assert.match(name, HERDR_AGENT_NAME);
   assert.equal(name, herdrAgentName(LABEL));
@@ -92,7 +93,7 @@ test("A11-241: a blocked reviewer with a long label has its pane read and its tr
   const codeHost = hostWithPull();
   const helpers = reviewingHelpers({ session: "tickets", run, runAsync: async (arguments_) => run(arguments_), codeHost: () => codeHost, clones: { "announcement-emulator": root }, instance: "work", heads: new Map([[LABEL, "h1"]]) });
   const port = atomicReviewerPort(helpers, { codexTrust: { rootOf: async () => root, ensure: (trusted) => ({ kind: "present", root: trusted, file: "config.toml", level: "trusted" }), log: () => {} } });
-  const answer = await port.unblock!({ pr: PR_URL, head: "h1" });
+  const answer = await port.unblock({ pr: PR_URL, head: "h1" });
   assert.ok(answer !== null && "answered" in answer, JSON.stringify(answer));
   const name = herdrAgentName(LABEL);
   assert.deepEqual(calls.find((arguments_) => arguments_.includes("read")), ["--session", "tickets", "agent", "read", name, "--source", "visible"]);

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
 import type { AnyOperation } from "./code-host-rows.types.ts";
@@ -19,28 +20,29 @@ function seeded() {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   for (const number of [1, 2, 3]) world.rows.set(number, fakeRow(world, number, { createdAt: `2026-10-0${number}T00:00:00.000Z` }));
-  return { host, world, rows: host.rows! };
+  return { host, world, rows: host.rows };
 }
 
 test("the port over the world: state and flags are the labels the port's vocabulary names, and a change that changes nothing says false", () => {
   const { world, rows } = seeded();
-  world.rows.get(1)!.labels.push("ready", "lane:any", "answer:ceo", "hold");
+  present(world.rows.get(1), "the row with number 1 in the world").labels.push("ready", "lane:any", "answer:ceo", "hold");
   const port = rows.ticketAdapter({ run: refused, scope: SCOPE });
   const ref = { tracker: "github", scope: SCOPE, id: 1 };
-  const item = port.readItem(ref)!;
+  const item = present(port.readItem(ref), "the item read through the port");
   assert.equal(item.state, "ready");
   assert.deepEqual([...item.flags].toSorted(compareCodeUnits), ["answer-owed:ceo", "hold", "lane:any"]);
   assert.equal(port.readItem({ ...ref, scope: "other/repo" }), null, "an item of another scope is not this port's");
   assert.equal(port.readItem({ ...ref, id: 99 }), null, "an item the fake holds none of is one it cannot read: null, never an empty item");
   assert.equal(port.changeState(ref, { state: "in-progress", removeFlags: ["lane:any"], addFlags: ["priority"] }), true);
-  assert.deepEqual(world.rows.get(1)!.labels.toSorted(compareCodeUnits), ["answer:ceo", "hold", "in-progress", "priority"], "the old state label leaves with the new one's arrival");
+  assert.deepEqual(present(world.rows.get(1), "the row with number 1 in the world").labels.toSorted(compareCodeUnits), ["answer:ceo", "hold", "in-progress", "priority"], "the old state label leaves with the new one's arrival");
   assert.equal(port.changeState(ref, { state: "in-progress" }), false, "to the state it is in: nothing changes");
   assert.equal(port.changeState(ref, {}), false, "an empty change is no change");
   const id = port.postDecision(ref, { role: "ceo", runId: "r1", kind: "ruling", text: "Ruled.\n" });
-  assert.equal(world.rows.get(1)!.comments.at(-1)?.body.endsWith("<!-- decided-by: ceo run: r1 -->"), true);
-  assert.equal(String(world.rows.get(1)!.comments.at(-1)?.id), id);
+  assert.equal(present(world.rows.get(1), "the row with number 1 in the world").comments.at(-1)?.body.endsWith("<!-- decided-by: ceo run: r1 -->"), true);
+  const decidedRow = present(world.rows.get(1), "the row with number 1 in the world");
+  assert.equal(String(decidedRow.comments.at(-1)?.id), id);
   port.addBlocker(ref, { tracker: "github", scope: SCOPE, id: 2 });
-  assert.deepEqual(port.readItem(ref)!.relations.blockedBy.map(({ id: blocker }) => blocker), [2]);
+  assert.deepEqual(present(port.readItem(ref), "the item read through the port").relations.blockedBy.map(({ id: blocker }) => blocker), [2]);
   const heard: string[] = [];
   const cancel = port.subscribe({ kinds: ["state-changed"] }, (event) => { heard.push(event.kind); });
   port.publish({ kind: "flag-added", ref, at: "t", actor: null });
@@ -52,8 +54,8 @@ test("the port over the world: state and flags are the labels the port's vocabul
 
 test("the open items name whether each is on the board, and tell the caller the budget the world holds", () => {
   const { world, rows } = seeded();
-  world.rows.get(2)!.onBoard = true;
-  world.rows.get(3)!.state = "CLOSED";
+  present(world.rows.get(2), "the row with number 2 in the world").onBoard = true;
+  present(world.rows.get(3), "the row with number 3 in the world").state = "CLOSED";
   world.budget = { account: "a", resource: "graphql", remaining: 10, limit: 20, resetAt: null };
   const told: unknown[] = [];
   const items = rows.ticketAdapter({ run: refused, scope: SCOPE }).readOpenItems({ onBudget: (budget) => { told.push(budget); } });
@@ -63,9 +65,9 @@ test("the open items name whether each is on the board, and tell the caller the 
 
 test("rows by label, claimed rows, a window since a time, and the pure helpers a caller folds pages with", () => {
   const { world, rows } = seeded();
-  world.rows.get(1)!.labels.push("in-progress");
-  world.rows.get(2)!.labels.push("in-progress");
-  world.rows.get(2)!.state = "CLOSED";
+  present(world.rows.get(1), "the row with number 1 in the world").labels.push("in-progress");
+  present(world.rows.get(2), "the row with number 2 in the world").labels.push("in-progress");
+  present(world.rows.get(2), "the row with number 2 in the world").state = "CLOSED";
   assert.deepEqual(rows.readRowsByLabel({ label: "in-progress", state: "OPEN", select: "number", run: refused }).map((node) => node.number), [1]);
   assert.deepEqual(rows.readRowsByLabel({ label: "in-progress", state: "CLOSED", select: "number", run: refused }).map((node) => node.number), [2]);
   assert.deepEqual(rows.readClaimedRows({ run: refused }).map((row) => row.number), [1]);
@@ -82,7 +84,7 @@ test("rows by label, claimed rows, a window since a time, and the pure helpers a
 test("creating a row, commenting, editing a comment, closing a row and boarding a filed one", () => {
   const { world, rows } = seeded();
   const number = rows.createRow({ repo: SCOPE, title: "Tick record", labels: ["lane:ceo"], body: "b", run: refused });
-  assert.deepEqual([world.rows.get(number)!.title, world.rows.get(number)!.labels], ["Tick record", ["lane:ceo"]]);
+  assert.deepEqual([present(world.rows.get(number), "the row created with that number").title, present(world.rows.get(number), "the row created with that number").labels], ["Tick record", ["lane:ceo"]]);
   rows.postRowComment({ repo: SCOPE, row: number, body: "marker one", run: refused });
   rows.commentOnIssue({ repo: SCOPE, issue: number, body: "another", run: refused });
   const [first] = rows.keyedCommentsOf({ repo: SCOPE, row: number, marker: "marker", since: "2000-01-01T00:00:00Z", run: refused });
@@ -96,9 +98,9 @@ test("creating a row, commenting, editing a comment, closing a row and boarding 
   assert.equal(rows.commentsSince({ repo: SCOPE, since: 0, run: () => null })?.length, 2, "every comment of the repository since the time");
   assert.equal(rows.isIssueOnBoard(number, { read: refused }), false);
   rows.boardFiledRow({ repo: SCOPE, number, owner: "o", projectNumber: 1, status: "Ready", labels: ["ready"], run: refused });
-  assert.deepEqual([rows.isIssueOnBoard(number, { read: refused }), world.rows.get(number)!.boardStatus, world.rows.get(number)!.labels], [true, "Ready", ["lane:ceo", "ready"]]);
+  assert.deepEqual([rows.isIssueOnBoard(number, { read: refused }), present(world.rows.get(number), "the row created with that number").boardStatus, present(world.rows.get(number), "the row created with that number").labels], [true, "Ready", ["lane:ceo", "ready"]]);
   rows.closeRowWithComment({ row: number, repo: SCOPE, comment: "Done.", run: refused });
-  assert.equal(world.rows.get(number)!.state, "CLOSED");
+  assert.equal(present(world.rows.get(number), "the row created with that number").state, "CLOSED");
   assert.throws(() => rows.closeRowWithComment({ row: 999, repo: SCOPE, comment: "x", run: refused }), /holds no row #999/, "a close of a row it holds none of is a refusal, never done");
   rows.ensureTriageLabel({ repo: SCOPE, label: "triage", description: "d", run: refused });
   rows.ensureTriageLabel({ repo: SCOPE, label: "triage", description: "d", run: refused });
@@ -108,13 +110,13 @@ test("creating a row, commenting, editing a comment, closing a row and boarding 
 test("incidents are the rows labelled `incident`: open and closed ones are told apart, filing adds one and closing leaves a comment", () => {
   const { world, rows } = seeded();
   rows.createIncident(SCOPE, { title: "Release failed", body: "kind: release" }, refused);
-  const [open] = rows.openIncidentsOf(SCOPE, refused)!;
+  const [open] = present(rows.openIncidentsOf(SCOPE, refused), "the open incidents of the scope");
   assert.deepEqual([open.title, open.body], ["Release failed", "kind: release"]);
   assert.deepEqual(rows.closedIncidentsOf(SCOPE, refused), []);
   rows.closeIncident(SCOPE, { number: open.number, comment: "Fixed." }, refused);
   assert.deepEqual(rows.openIncidentsOf(SCOPE, refused), []);
   assert.deepEqual(rows.closedIncidentsOf(SCOPE, refused)?.map((row) => row.number), [open.number]);
-  assert.equal(world.rows.get(open.number)!.comments.at(-1)?.body, "Fixed.");
+  assert.equal(present(world.rows.get(open.number), "the row of the open incident").comments.at(-1)?.body, "Fixed.");
 });
 
 test("pull requests: the fields asked, the open heads, arming, readiness, the chairman's brief and the merge queue", () => {
@@ -130,14 +132,14 @@ test("pull requests: the fields asked, the open heads, arming, readiness, the ch
   delete world.unreadOpenPulls;
   assert.equal(rows.pullRequestFieldsOf({ repo: SCOPE, number: 99, fields: "number", run: refused }), null, "a pull request it holds none of cannot be read");
   rows.readyPullRequest({ number: 7, repo: SCOPE, run: refused });
-  assert.equal(world.pulls.get(7)!.isDraft, false);
+  assert.equal(present(world.pulls.get(7), "the pull request with number 7 in the world").isDraft, false);
   rows.readyPullRequest({ number: 7, repo: SCOPE, run: refused, undo: true });
-  assert.equal(world.pulls.get(7)!.isDraft, true);
+  assert.equal(present(world.pulls.get(7), "the pull request with number 7 in the world").isDraft, true);
   assert.equal(rows.readDisarmSeat({ number: "7", repo: SCOPE, run: refused }).armed, true);
   rows.disableAutoMergeOf({ number: "7", repo: SCOPE, run: refused });
   assert.equal(rows.readDisarmSeat({ number: "7", repo: SCOPE, run: refused }).armed, false);
   rows.briefChairmanOnPull({ repo: SCOPE, number: 7, label: "needs:chairman", body: "Brief.", run: refused });
-  assert.deepEqual([world.pulls.get(7)!.labels, world.pulls.get(7)!.comments], [["needs:chairman"], ["Brief."]]);
+  assert.deepEqual([present(world.pulls.get(7), "the pull request with number 7 in the world").labels, present(world.pulls.get(7), "the pull request with number 7 in the world").comments], [["needs:chairman"], ["Brief."]]);
   assert.deepEqual(rows.readMergedPullRequests({ repo: SCOPE, select: "number", run: refused, window: { newest: 5 } }).map((pull) => pull.number), [8]);
   world.queue.entries = [{ state: "AWAITING_CHECKS", enqueuedAt: "t", position: 1, headSha: "abc", pull: 7, pullId: "PR_node_7" }];
   assert.equal(rows.queueEntriesOf({ repo: SCOPE, branch: "main", run: refused }).length, 1);
@@ -171,7 +173,7 @@ test("rows and comments the fake creates are numbered from where the test set th
   assert.deepEqual([world.rows.get(40)?.title, world.rows.get(41)?.title, world.nextNumber], ["one", "two", 42]);
   rows.postRowComment({ repo: SCOPE, row: 1, body: "first", run: refused });
   rows.postRowComment({ repo: SCOPE, row: 1, body: "second", run: refused });
-  assert.deepEqual(world.rows.get(1)!.comments.map(({ id }) => id), [500, 501]);
+  assert.deepEqual(present(world.rows.get(1), "the row with number 1 in the world").comments.map(({ id }) => id), [500, 501]);
 });
 
 test("an operation whose answer is GitHub's own throws, naming itself, and is never an empty answer", () => {

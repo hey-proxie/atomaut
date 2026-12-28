@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { FillLog } from "../../../ticket-mode/instance-health/fill-log.ts";
 import { noStartForMs } from "../../../ticket-mode/instance-health/no-start.ts";
 import { healthOf, HOUR, MINUTE, NOW, queueOf } from "../../board/board-cases.test.support.ts";
@@ -14,7 +15,7 @@ const FLAPPING: Runs = { sinceLastStartMs: 10 * HOUR, startable: 1, freeSlots: 1
 const REASON = "1 queued run could start and 1 slot is free, but no run has started, although runs could for 24 min in all";
 const ACT = "no board action: the watchdog restarts a board only for a run that stays startable for 10 min; board_status says what holds each queued run";
 
-const restartedAgo = (health: HealthRead, ago: number): HealthRead => ({ ...health, watchdog: { ...health.watchdog!, last: { reason: "no-start", at: NOW - ago } as never } });
+const restartedAgo = (health: HealthRead, ago: number): HealthRead => ({ ...health, watchdog: { ...present(health.watchdog, "the watchdog record of the board health"), last: { reason: "no-start", at: NOW - ago } as never } });
 
 const notStarting = (health: HealthRead) => attentionItems({ asks: [], queue: queueOf([]), health }, NOW).filter(({ kind }) => kind === "not-starting");
 
@@ -31,7 +32,7 @@ test("with no restart on record, 24 min startable in all is the same item", () =
 
 test("the act says why the board holds where the last pass gave a reason", () => {
   const health = healthOf(FLAPPING);
-  const figures = { ...health.figures!, fill: { ...health.figures!.fill, lastEarlyReturn: { reason: "tracker unreachable", agoMs: 1000 } } };
+  const figures = { ...present(health.figures, "the figures of the board health"), fill: { ...present(health.figures, "the figures of the board health").fill, lastEarlyReturn: { reason: "tracker unreachable", agoMs: 1000 } } };
   assert.equal(notStarting({ ...health, figures })[0]?.act, `${ACT}; it holds because tracker unreachable`);
 });
 
@@ -64,7 +65,7 @@ function feedReading(log: FillLog, minute: number) {
   const { startableSince } = log.read();
   if (startableSince === null) return null;
   const health = healthOf({ ...FLAPPING, startableForMs: now - startableSince, startableInAllMs: log.startableInAllMs(now) });
-  return { minute, listed: notStarting(health).length > 0, countedMs: noStartForMs(health.figures!.runs)! };
+  return { minute, listed: notStarting(health).length > 0, countedMs: present(noStartForMs(present(health.figures, "the figures of the board health").runs), "the no-start time counted from the run figures") };
 }
 
 test("stretches of 5 min startable and 1 min not list the item once they pass 20 min, while the watchdog's count never reaches 10", () => {

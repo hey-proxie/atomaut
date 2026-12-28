@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { diagnose } from "../diagnose.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { assertRow, byName, dependencies, HOST, HOST_WITH_PROJECT } from "../fake-machine-fixture.ts";
@@ -90,11 +91,11 @@ test("A11-360: doctor fails a `clones` entry that is no repository (not a declar
 
 test("A11-292: doctor fails a declared repository with no clone under its key or its name, and names both and the entry that fixes it", async () => {
   const rows = cloneRows(await diagnose(dependencies({ readFile: () => withClones({ "agent-org": "/c/agent-org" }), declaredRepositories: DECLARED })));
-  const github = rows.find((row) => row.name === "clone of a11ign/.github")!;
+  const github = present(rows.find((row) => row.name === "clone of a11ign/.github"), "the clone row of a11ign/.github");
   assert.equal(github.ok, false);
   assert.equal(github.detail, "host.json `clones` has no clone for a11ign/.github under `github` or `.github`, so a reviewer of it has no checkout");
   assert.equal(github.fix, 'add `".github": "<absolute path of the clone>"` to `clones` in the host file');
-  assert.equal(rows.find((row) => row.name === "clone of a11ign/agent-org")!.ok, true, "a repository that has one still passes");
+  assert.equal(present(rows.find((row) => row.name === "clone of a11ign/agent-org"), "the clone row of a11ign/agent-org").ok, true, "a repository that has one still passes");
 });
 
 test("A11-292: doctor fails a declared key that does not round-trip through a reviewer's label, even when its clone is listed", async () => {

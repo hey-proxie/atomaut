@@ -4,11 +4,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { pullRerunTools } from "./pull-rerun-tools.ts";
 
 const URL = "https://github.com/a11ign/lab/pull/7";
-const tool = (board: ReturnType<typeof fakeBoard>, name: string) => pullRerunTools({ board }).find((each) => each.name === name)!;
+const tool = (board: ReturnType<typeof fakeBoard>, name: string) => present(pullRerunTools({ board }).find((each) => each.name === name), "the pull rerun tool of the given name");
 
 test("rerun_checks sends the pull request to the rerun route and says which checks it reran", async () => {
   const board = fakeBoard({ "POST /api/pulls/rerun": { url: URL, head: "abcdef0123", checks: ["gate", "suite"] } });

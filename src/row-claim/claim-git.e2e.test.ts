@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { present } from "../lib/present.ts";
 import type { Git, GitFailure } from "./claim-git.e2e.types.ts";
 import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
 
@@ -79,7 +80,7 @@ const doesTalkToAPerson = (commandArguments: string[]) => (commandArguments[0] =
  */
 function answersOf(git: Git, directory: string): string[] {
   const names = new Map<string, string>();
-  const named = (sha: string) => names.get(sha) ?? names.set(sha, `commit-${names.size}`).get(sha)!;
+  const named = (sha: string) => names.get(sha) ?? present(names.set(sha, `commit-${names.size}`).get(sha), "the name given to the commit");
   return STEPS.map(([where, ...commandArguments]) => {
     const said = asked(git, where === "." ? directory : join(directory, "..", "tree"), commandArguments);
     return said.replaceAll(join(directory, ".."), "<root>").replaceAll(/\b[0-9a-f]{40}\b/g, named);

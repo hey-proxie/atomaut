@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../lib/present.ts";
 import type { ErrorWithStderr } from "./index.types.ts";
 import { contract } from "./worktree-git-contract-fixture.ts";
 import type { Scene } from "./worktree-git-contract-fixture.types.ts";
@@ -29,21 +30,24 @@ contract(arrange, [
     assert.deepEqual(git.statusOf(facts.dirty).length, 1, "and the tree keeps its edit");
   }],
   ["createRef() makes a ref that reads back, and refuses one that exists or a name git does not allow", ({ git }, facts) => {
-    git.createRef("refs/salvage/x-1", facts.made.get("stash")!);
-    assert.equal(git.commitOfRef("refs/salvage/x-1"), facts.made.get("stash")!);
-    assert.throws(() => git.createRef("refs/salvage/x-1", facts.made.get("stash")!));
-    assert.throws(() => git.createRef("refs/salvage/bad..name", facts.made.get("stash")!));
+    git.createRef("refs/salvage/x-1", present(facts.made.get("stash"), "the commit the fixture made as stash"));
+    assert.equal(git.commitOfRef("refs/salvage/x-1"), present(facts.made.get("stash"), "the commit the fixture made as stash"));
+    assert.throws(() => git.createRef("refs/salvage/x-1", present(facts.made.get("stash"), "the commit the fixture made as stash")));
+    assert.throws(() => git.createRef("refs/salvage/bad..name", present(facts.made.get("stash"), "the commit the fixture made as stash")));
   }],
   ["refsMatching() gives each ref its commit, tree and first parent", ({ git }, facts) => {
-    const expected = { ref: "refs/salvage/x-1", commit: facts.made.get("stash")!, tree: git.treeOf(facts.made.get("stash")!), parent: git.commitOfHead(facts.dirty) };
+    const expected = { ref: "refs/salvage/x-1", commit: present(facts.made.get("stash"), "the commit the fixture made as stash"), tree: git.treeOf(present(facts.made.get("stash"), "the commit the fixture made as stash")), parent: git.commitOfHead(facts.dirty) };
     assert.deepEqual(git.refsMatching("refs/salvage/x-*"), [expected]);
     assert.deepEqual(git.refsMatching("refs/salvage/none-*"), []);
   }],
   ["equalsCommit() is true while the tracked files match, and false for a newer edit or a tree it cannot read", (scene, facts) => {
-    assert.equal(scene.git.equalsCommit(facts.dirty, facts.made.get("stash")!), true);
+    const matchingStash = present(facts.made.get("stash"), "the commit the fixture made as stash");
+    assert.equal(scene.git.equalsCommit(facts.dirty, matchingStash), true);
     scene.write(facts.dirty, "app.txt", "one\nan edit\nand one since\n");
-    assert.equal(scene.git.equalsCommit(facts.dirty, facts.made.get("stash")!), false);
-    assert.equal(scene.git.equalsCommit(facts.missing, facts.made.get("stash")!), false);
+    const outdatedStash = present(facts.made.get("stash"), "the commit the fixture made as stash");
+    assert.equal(scene.git.equalsCommit(facts.dirty, outdatedStash), false);
+    const stashForMissingTree = present(facts.made.get("stash"), "the commit the fixture made as stash");
+    assert.equal(scene.git.equalsCommit(facts.missing, stashForMissingTree), false);
   }],
   ["removeTree() refuses a tree with changes, the primary, and what is no tree", ({ git, root }, facts) => {
     assert.throws(() => git.removeTree(facts.dirty));

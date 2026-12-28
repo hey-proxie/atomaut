@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { CopyUse, readCopyUnder, readingOf } from "./copy-use.ts";
 import type { Reading } from "./copy-use.types.ts";
@@ -42,7 +43,7 @@ test("HEY-533: demand is CPU time and both stalls over the time passed, since th
   assert.deepEqual(await use.look(), { scopes: ["a"], demand: 0.5, bytes: 100 * MB });
   clock.now += 5000;
   readings.set("a", reading(6000, { stallMs: 1000, ioMs: 500 }));
-  assert.equal((await use.look())!.demand, 1);
+  assert.equal(present(await use.look(), "the demand reading from the look").demand, 1);
 });
 
 test("HEY-533: a copy that began between two looks is counted over its own time", async () => {
@@ -53,7 +54,7 @@ test("HEY-533: a copy that began between two looks is counted over its own time"
   clock.now += 1000;
   readings.set("a", reading(0));
   readings.set("b", reading(500));
-  assert.equal((await use.look())!.demand, 0.5);
+  assert.equal(present(await use.look(), "the demand reading from the look").demand, 0.5);
 });
 
 test("HEY-533: a copy that cannot be read asks for a whole core", async () => {
@@ -61,7 +62,7 @@ test("HEY-533: a copy that cannot be read asks for a whole core", async () => {
   use.started("a");
   use.started("b");
   clock.now += 5000;
-  assert.equal((await use.look())!.demand, 2);
+  assert.equal(present(await use.look(), "the demand reading from the look").demand, 2);
 });
 
 test("HEY-533: a copy that ends while it is read is left out", async () => {

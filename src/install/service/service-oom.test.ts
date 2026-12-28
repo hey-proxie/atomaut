@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ioWeightWarning, keepRunsSlice, type ServiceName, startService, unitFor } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
@@ -45,7 +46,10 @@ test("HEY-249: the instance and the ui alone are kept out of swap, and an update
   const made = installed(["herdr", "instance", "ui"]);
   const rewired = { ...made.services, toolRoot: join(made.home, "tool", "current") };
   migrateInstall({ oldRoot: join(made.home, "tool", "versions", "v0.1.0"), tool: join(made.home, "tool"), home: made.home, env: rewired.env, services: rewired, hostPath: join(made.home, ".agent-org", "host.json"), binDir: made.home });
-  for (const name of ["instance", "ui"]) assert.match(made.files.get(serviceFile(made.home, `atomaut-${name}.service`))!, /^MemorySwapMax=0$/m, name);
+  for (const name of ["instance", "ui"]) {
+    const path = serviceFile(made.home, `atomaut-${name}.service`);
+    assert.match(present(made.files.get(path), "the unit file of the instance or ui service"), /^MemorySwapMax=0$/m, name);
+  }
 });
 
 test("HEY-141: the launchd agents are unchanged", () => {
@@ -139,8 +143,12 @@ test("HEY-141: the update's migration rewrites an installed host's board units w
   const made = installed(["herdr", "instance", "ui"]);
   const services = { ...made.services, toolRoot: join(made.home, "tool", "current") };
   migrateInstall({ oldRoot: join(made.home, "tool", "versions", "v0.1.0"), tool: join(made.home, "tool"), home: made.home, env: services.env, services, hostPath: join(made.home, ".agent-org", "host.json"), binDir: made.home });
-  for (const name of ["herdr", "instance", "ui"]) assert.match(made.files.get(serviceFile(made.home, `atomaut-${name}.service`))!, /^OOMScoreAdjust=100$/m, name);
-  assert.match(made.files.get(serviceFile(made.home, "atomaut-herdr.service"))!, /^OOMPolicy=continue$/m);
+  for (const name of ["herdr", "instance", "ui"]) {
+    const path = serviceFile(made.home, `atomaut-${name}.service`);
+    assert.match(present(made.files.get(path), "the unit file of the instance or ui service"), /^OOMScoreAdjust=100$/m, name);
+  }
+  const unitFile = present(made.files.get(serviceFile(made.home, "atomaut-herdr.service")), "the unit file of the herdr service");
+  assert.match(unitFile, /^OOMPolicy=continue$/m);
   assert.deepEqual(made.calls.filter((call) => /restart|start|stop/.test(call) && call.includes("herdr")), []);
 });
 

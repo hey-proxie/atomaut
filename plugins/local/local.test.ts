@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
+import { present } from "../../src/lib/present.ts";
 import { loadActive } from "../../src/plugins/active.ts";
 import { runExposureConformance } from "../../src/plugins/conformance/exposure.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
@@ -35,7 +36,7 @@ test("the registry finds the plugin as the bundled exposure local, and the manif
   assert.ok(plugin !== undefined);
   assert.deepEqual([plugin.concern, plugin.where, plugin.contract, plugin.entry], ["exposure", "bundled", "1.1", "index.ts"]);
   assert.deepEqual(Object.keys(plugin.settings), ["port", "uiPort", "terminal"]);
-  const shared = pluginNamed(defaultCatalog(), "tailscale")!;
+  const shared = present(pluginNamed(defaultCatalog(), "tailscale"), "the tailscale plugin in the catalog");
   for (const name of ["port", "uiPort", "terminal"]) assert.deepEqual(plugin.settings[name], shared.settings[name], `${name} is described once, and the same for both exposures`);
   assert.deepEqual(onboardSteps, [], "loopback needs nothing installed");
 });

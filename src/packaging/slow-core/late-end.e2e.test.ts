@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { test } from "node:test";
 
 import { LATE_MS } from "../../../scripts/slow-core/late-end-setup.ts";
+import { present } from "../../lib/present.ts";
 import type { End, WaitingChild } from "./late-end.e2e.types.ts";
 
 /** A timer may fire a few milliseconds early by the clock it is measured with. */
@@ -34,7 +35,7 @@ test("child.kill and process.kill send their signal a second late", async () => 
       assert.equal(first.child.kill("SIGTERM"), true);
       assert.equal(first.child.killed, true, "killed reads true as soon as it is asked for");
     }),
-    msUntilExit(second.child, () => process.kill(second.child.pid!, "SIGTERM")),
+    msUntilExit(second.child, () => process.kill(present(second.child.pid, "the process id of the second child"), "SIGTERM")),
   ]);
   for (const ms of taken) assert.ok(ms >= LATE_MS - CLOCK_SLACK_MS, `ended after ${ms} ms`);
 });
@@ -44,11 +45,11 @@ test("a signal that ends nothing goes through at once, a process that is gone is
   assert.equal(said, "false");
   const waiting = timers();
   assert.equal(child.kill(0), true);
-  assert.equal(process.kill(child.pid!, 0), true);
+  assert.equal(process.kill(present(child.pid, "the process id of the child"), 0), true);
   assert.equal(child.kill("SIGWINCH"), true);
-  assert.equal(process.kill(child.pid!, "SIGWINCH"), true);
+  assert.equal(process.kill(present(child.pid, "the process id of the child"), "SIGWINCH"), true);
   assert.equal(timers(), waiting, "nothing is left to send later");
   await msUntilExit(child, () => child.kill("SIGKILL"));
   assert.equal(child.kill(), false);
-  assert.throws(() => process.kill(child.pid!, "SIGTERM"), { code: "ESRCH" });
+  assert.throws(() => process.kill(present(child.pid, "the process id of the child"), "SIGTERM"), { code: "ESRCH" });
 });

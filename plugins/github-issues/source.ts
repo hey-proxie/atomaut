@@ -9,7 +9,7 @@ import type { IssueJson, Repository } from "./index.types.ts";
 import { attachmentBody, attachmentIn, CLAIM_PREFIX, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepositoryPath, repositoryPath, ticketOf } from "./issues.ts";
 import { branchOf, isOpenType, keyOf, numberOf, priorityOf, stateNamed } from "./mapping.ts";
 import { BEFORE_PLANNING, BEFORE_WORK, currentState, fetchIssueOrThrow, moveIssueFrom, restoreIssueState, writeState } from "./moves.ts";
-import type { BlockerLink, Call, CloseEvent, IssueReader, IssueSearchPage, IssuesSourceOptions, LoginReader, LookupInputs, Milestone, NumberFor, PlanTicket, Scope, TicketReadInputs, UserAnswer } from "./source.types.ts";
+import type { BlockerLink, Call, CloseEvent, IssueReader, IssueSearchPage, IssuesSource, IssuesSourceOptions, LoginReader, LookupInputs, Milestone, NumberFor, PlanTicket, Scope, TicketReadInputs, UserAnswer } from "./source.types.ts";
 
 /**
  * The words GitHub reads in a pull request's body. GitHub closes an issue on merge for any of `closingWords` followed by `#<number>` or the issue's address: close, fix and resolve, each with
@@ -31,7 +31,7 @@ const fetchOpenTickets = async (scope: Scope, query: string): Promise<Ticket[]> 
  * The GitHub Issues source of one repository.
  * @param options the repository, its client and the pick scope
  */
-export function issuesSource(options: IssuesSourceOptions): TicketSource {
+export function issuesSource(options: IssuesSourceOptions): IssuesSource {
   const scope = scopeOf(options);
   return { keywords: KEYWORDS, ...pickOperations(scope), ...ticketOperations(scope), ...planOperations(scope), ...stateOperations(scope), ...writeOperations(scope) };
 }
@@ -41,7 +41,7 @@ export function issuesSource(options: IssuesSourceOptions): TicketSource {
  * It writes only what the board hands the tracker, as the Linear plugin does.
  * @param scope the repository's shared reads and writes
  */
-function writeOperations(scope: Scope): Pick<TicketSource, "comment" | "updateTicketText" | "claim" | "claims" | "addBlockers"> {
+function writeOperations(scope: Scope): Required<Pick<TicketSource, "comment" | "updateTicketText" | "claim" | "claims" | "addBlockers">> {
   return {
     comment: async (key, body) => {
       const issue = await scope.issueOf(key);
@@ -54,28 +54,28 @@ function writeOperations(scope: Scope): Pick<TicketSource, "comment" | "updateTi
   };
 }
 
-function updateTextOperation(scope: Scope): TicketSource["updateTicketText"] {
+function updateTextOperation(scope: Scope): Required<TicketSource>["updateTicketText"] {
   return async (key, text) => {
     const issue = await scope.issueOf(key);
     await scope.call("PATCH", `${scope.base}/issues/${issue.number}`, { ...(text.title !== undefined && { title: text.title }), ...(text.description !== undefined && { body: text.description }) });
   };
 }
 
-function claimOperation(scope: Scope): TicketSource["claim"] {
+function claimOperation(scope: Scope): Required<TicketSource>["claim"] {
   return async (key, claimant) => {
     const issue = await scope.issueOf(key);
     if ((await scope.fetchClaimant(issue.number)) !== claimant) await scope.postComment(issue.number, `${CLAIM_PREFIX}${claimant}`);
   };
 }
 
-function claimsOperation(scope: Scope): TicketSource["claims"] {
+function claimsOperation(scope: Scope): Required<TicketSource>["claims"] {
   return async (keys) => {
     const claimants = await scope.fetchByKey(keys, (issue) => scope.fetchClaimant(issue.number));
     return new Map([...claimants].flatMap(([key, claimant]) => (claimant === null ? [] : [[key, claimant] as const])));
   };
 }
 
-function addBlockersOperation(scope: Scope): TicketSource["addBlockers"] {
+function addBlockersOperation(scope: Scope): Required<TicketSource>["addBlockers"] {
   return (key, blockerKeys) => addBlockersTo(scope, key, blockerKeys);
 }
 
@@ -100,7 +100,7 @@ async function addBlockerIfMissing({ scope, issue, held }: BlockerLink, blockerK
  * The board's bodies name the key (`Closes GH-12`), which GitHub does not read, so the board's `complete` closes the ticket once its pull request merges.
  * @param scope the repository's shared reads and writes
  */
-function stateOperations(scope: Scope): Pick<TicketSource, "moveToWorkingState" | "restoreState" | "complete" | "undoAutomaticCompletion"> {
+function stateOperations(scope: Scope): Required<Pick<TicketSource, "moveToWorkingState" | "restoreState" | "complete" | "undoAutomaticCompletion">> {
   return {
     moveToWorkingState: async (key, state) => moveIssueFrom(scope.at, await scope.issueOf(key), { name: state, from: BEFORE_WORK }),
     restoreState: async (key, move) => restoreIssueState(scope.at, await scope.issueOf(key), move),
@@ -109,7 +109,7 @@ function stateOperations(scope: Scope): Pick<TicketSource, "moveToWorkingState" 
   };
 }
 
-function completeOperation(scope: Scope): TicketSource["complete"] {
+function completeOperation(scope: Scope): Required<TicketSource>["complete"] {
   return async (key, comment) => {
     const issue = await scope.issueOf(key);
     if (issue.state !== "open") return null;
@@ -119,7 +119,7 @@ function completeOperation(scope: Scope): TicketSource["complete"] {
   };
 }
 
-function undoAutomaticCompletionOperation(scope: Scope): TicketSource["undoAutomaticCompletion"] {
+function undoAutomaticCompletionOperation(scope: Scope): Required<TicketSource>["undoAutomaticCompletion"] {
   return async (key, comment): Promise<AutomaticCompletionUndo> => {
     const issue = await scope.issueOf(key);
     if (currentState(issue).type !== "completed") return { reopened: null, by: "none", note: null };
@@ -147,14 +147,14 @@ async function findCloser(scope: Scope, issue: IssueJson): Promise<AutomaticComp
  * A plan's files kept as comments, and their removal before a re-plan.
  * @param scope the repository's shared reads and writes
  */
-function planOperations(scope: Scope): Pick<TicketSource, "attachPlan" | "detachPlan"> {
+function planOperations(scope: Scope): Required<Pick<TicketSource, "attachPlan" | "detachPlan">> {
   return {
     attachPlan: attachPlanOperation(scope),
     detachPlan: detachPlanOperation(scope),
   };
 }
 
-function attachPlanOperation(scope: Scope): TicketSource["attachPlan"] {
+function attachPlanOperation(scope: Scope): Required<TicketSource>["attachPlan"] {
   return async (key, files, state) => {
     const issue = await scope.issueOf(key);
     const comments = await fetchComments(scope.at, issue.number);
@@ -167,7 +167,7 @@ function attachPlanOperation(scope: Scope): TicketSource["attachPlan"] {
   };
 }
 
-function detachPlanOperation(scope: Scope): TicketSource["detachPlan"] {
+function detachPlanOperation(scope: Scope): Required<TicketSource>["detachPlan"] {
   return async (key, titles) => {
     const issue = await scope.issueOf(key);
     const comments = await fetchComments(scope.at, issue.number);
@@ -194,7 +194,7 @@ async function postPlanFile(scope: Scope, ticket: PlanTicket, file: string): Pro
  * The reads of a ticket and of several by key, and the download of its plans.
  * @param scope the repository's shared reads and writes
  */
-function ticketOperations(scope: Scope): Pick<TicketSource, "read" | "download" | "stateTypes" | "texts" | "pullStates" | "blockers" | "projectSummaries" | "readComments"> {
+function ticketOperations(scope: Scope): Required<Pick<TicketSource, "read" | "download" | "stateTypes" | "texts" | "pullStates" | "blockers" | "projectSummaries" | "readComments">> {
   return {
     read: (key) => scope.fetchTicket(key),
     download: downloadOperation(scope),
@@ -207,21 +207,21 @@ function ticketOperations(scope: Scope): Pick<TicketSource, "read" | "download" 
   };
 }
 
-function pullStatesOperation(scope: Scope): NonNullable<TicketSource["pullStates"]> {
+function pullStatesOperation(scope: Scope): NonNullable<Required<TicketSource>["pullStates"]> {
   return (keys) => scope.fetchByKey(keys, async (issue): Promise<Readonly<Record<string, PullState>>> => {
     const linked = await fetchLinkedPulls(scope.at.client, issue);
     return linked.pulls;
   });
 }
 
-function blockersOperation(scope: Scope): NonNullable<TicketSource["blockers"]> {
+function blockersOperation(scope: Scope): NonNullable<Required<TicketSource>["blockers"]> {
   return (keys) => scope.fetchByKey(keys, async (issue) => {
     const blockers = await scope.fetchBlockedBy(issue.number);
     return Promise.all(blockers.map((blocker) => fetchBlocker(scope, blocker)));
   });
 }
 
-function downloadOperation(scope: Scope): TicketSource["download"] {
+function downloadOperation(scope: Scope): Required<TicketSource>["download"] {
   return async (ticket, directory) => {
     const issue = await scope.issueOf(ticket.key);
     const comments = await fetchComments(scope.at, issue.number);
@@ -233,14 +233,14 @@ function downloadOperation(scope: Scope): TicketSource["download"] {
   };
 }
 
-function projectSummariesOperation(scope: Scope): TicketSource["projectSummaries"] {
+function projectSummariesOperation(scope: Scope): Required<TicketSource>["projectSummaries"] {
   return async (keys) => {
     const issues = await fetchEachIssue(scope.at, keys, scope.numberFor);
     return new Map([...issues].flatMap(([key, issue]) => (issue.milestone === null ? [] : [[key, issue.milestone.description] as const])));
   };
 }
 
-function readCommentsOperation(scope: Scope): TicketSource["readComments"] {
+function readCommentsOperation(scope: Scope): Required<TicketSource>["readComments"] {
   return async (key): Promise<TicketComments> => {
     const issue = await scope.issueOf(key);
     const fetched = await fetchComments(scope.at, issue.number);
@@ -272,7 +272,7 @@ const isLeftOut = (exact: Ticket, options: SearchOptions): boolean => options.cl
  * The Pick view's reads: the list, the viewer, the milestones as projects, and search.
  * @param scope the repository's shared reads and writes
  */
-function pickOperations(scope: Scope): Pick<TicketSource, "assigned" | "viewer" | "me" | "projects" | "projectPage" | "search"> {
+function pickOperations(scope: Scope): Required<Pick<TicketSource, "assigned" | "viewer" | "me" | "projects" | "projectPage" | "search">> {
   return {
     assigned: assignedOperation(scope),
     viewer: () => scope.fetchLogin(),
@@ -283,14 +283,14 @@ function pickOperations(scope: Scope): Pick<TicketSource, "assigned" | "viewer" 
   };
 }
 
-function projectsOperation(scope: Scope): NonNullable<TicketSource["projects"]> {
+function projectsOperation(scope: Scope): NonNullable<Required<TicketSource>["projects"]> {
   return async () => {
     const milestones = await scope.fetchMilestones();
     return milestones.map(({ number, title }) => ({ id: String(number), name: title }));
   };
 }
 
-function assignedOperation(scope: Scope): TicketSource["assigned"] {
+function assignedOperation(scope: Scope): Required<TicketSource>["assigned"] {
   return async () => {
     const pick = scope.options.pick;
     if (pick === "assigned") return fetchOpenTickets(scope, `&assignee=${encodeURIComponent(await scope.fetchLogin())}`);
@@ -301,14 +301,14 @@ function assignedOperation(scope: Scope): TicketSource["assigned"] {
   };
 }
 
-function meOperation(scope: Scope): TicketSource["me"] {
+function meOperation(scope: Scope): Required<TicketSource>["me"] {
   return async () => {
     const name = await scope.fetchLogin();
     return { id: name, name };
   };
 }
 
-function searchOperation(scope: Scope): TicketSource["search"] {
+function searchOperation(scope: Scope): Required<TicketSource>["search"] {
   return async (text, options = {}) => {
     const words = text.trim();
     if (words === "") return [];

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
 import { onMain, proveOriginMainReadable, refsCarryingSymbol, subjectAndRegionFacts, symbolOnMain } from "../../row-reachability-program.ts";
 import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../../specs/region-paths.ts";
@@ -104,7 +105,7 @@ function proseMentionFacts(rows: Rows, body: string) {
 function recordingDiffs(run: GitRunner, asked: string[]): GitRunner {
   return (arguments_: string[]) => {
     if (arguments_[0] === "diff") {
-      asked.push(arguments_.at(-1)!);
+      asked.push(present(arguments_.at(-1), "the last argument of the diff call"));
     }
     return run(arguments_);
   };

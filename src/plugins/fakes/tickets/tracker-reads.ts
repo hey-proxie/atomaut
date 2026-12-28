@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../contracts/tracker.types.ts";
 import type { Assignee, Blocker, People, ScopePage, Ticket, TicketComment, TicketText } from "../../contracts/tracker-records.types.ts";
 import { changesReadOf } from "./tracker-changes.ts";
@@ -23,7 +24,7 @@ const textOf = (ticket: Ticket): TicketText => ({ description: ticket.descriptio
  * @param calls the list the reads the board records are recorded in
  * @param comments the comments the board posted
  */
-export function readsOf(held: Tickets, calls: string[], comments: readonly BoardComment[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "changedSince" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
+export function readsOf(held: Tickets, calls: string[], comments: readonly BoardComment[]): Required<Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "changedSince" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims">> {
   return {
     ...assignedAndReadOf(held, calls),
     ...viewerAndScopeReadsOf(held),
@@ -35,7 +36,7 @@ export function readsOf(held: Tickets, calls: string[], comments: readonly Board
   };
 }
 
-function assignedAndReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "assigned" | "read"> {
+function assignedAndReadOf(held: Tickets, calls: string[]): Required<Pick<TicketSource, "assigned" | "read">> {
   return {
     async assigned() {
       calls.push("assigned");
@@ -48,7 +49,7 @@ function assignedAndReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "
   };
 }
 
-function viewerAndScopeReadsOf(held: Tickets): Pick<TicketSource, "viewer" | "me" | "people" | "scoped"> {
+function viewerAndScopeReadsOf(held: Tickets): Required<Pick<TicketSource, "viewer" | "me" | "people" | "scoped">> {
   return {
     viewer: async () => ME.name,
     me: async () => ME,
@@ -65,7 +66,7 @@ function viewerAndScopeReadsOf(held: Tickets): Pick<TicketSource, "viewer" | "me
  * @param held the tickets the fake holds
  * @param calls the list the call is recorded in
  */
-function downloadReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "download"> {
+function downloadReadOf(held: Tickets, calls: string[]): Required<Pick<TicketSource, "download">> {
   return {
     async download(ticket, directory) {
       calls.push(`download ${ticket.key}`);
@@ -82,13 +83,13 @@ function downloadReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "dow
  * `pullStates` answers a copy of each ticket's pulls: a pull request linked after a read must not change what the board recorded from it.
  * @param held the tickets the fake holds
  */
-function ticketFieldReadsOf(held: Tickets): Pick<TicketSource, "stateTypes" | "texts" | "pullStates" | "claims" | "projectSummaries"> {
+function ticketFieldReadsOf(held: Tickets): Required<Pick<TicketSource, "stateTypes" | "texts" | "pullStates" | "claims" | "projectSummaries">> {
   return {
     stateTypes: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, heldOf(held, key).statusType] as const] : []))),
     texts: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, textOf(heldOf(held, key).ticket)] as const] : []))),
     pullStates: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, { ...heldOf(held, key).pulls }] as const] : []))),
-    claims: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.claimant === undefined ? [] : [[key, held.get(key)!.claimant!] as const]))),
-    projectSummaries: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.ticket.projectSummary === undefined ? [] : [[key, held.get(key)!.ticket.projectSummary!] as const]))),
+    claims: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.claimant === undefined ? [] : [[key, present(present(held.get(key), "the held ticket with the key").claimant, "the claimant of the held ticket")] as const]))),
+    projectSummaries: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.ticket.projectSummary === undefined ? [] : [[key, present(present(held.get(key), "the held ticket with the key").ticket.projectSummary, "the project summary of the held ticket")] as const]))),
   };
 }
 
@@ -98,7 +99,7 @@ function ticketFieldReadsOf(held: Tickets): Pick<TicketSource, "stateTypes" | "t
  * @param calls the list the call is recorded in
  * @param comments the comments the board posted
  */
-function readCommentsOf(held: Tickets, calls: string[], comments: readonly BoardComment[]): Pick<TicketSource, "readComments"> {
+function readCommentsOf(held: Tickets, calls: string[], comments: readonly BoardComment[]): Required<Pick<TicketSource, "readComments">> {
   return {
     async readComments(key) {
       calls.push(`readComments ${key}`);
@@ -108,7 +109,7 @@ function readCommentsOf(held: Tickets, calls: string[], comments: readonly Board
   };
 }
 
-function blockersReadOf(held: Tickets): Pick<TicketSource, "blockers"> {
+function blockersReadOf(held: Tickets): Required<Pick<TicketSource, "blockers">> {
   return {
     async blockers(keys) {
       return new Map(keys.flatMap((key): [string, Blocker[]][] => (held.has(key) ? [[key, heldOf(held, key).blockedBy.map((blocker) => blockerOf(held, blocker))]] : [])));
@@ -126,7 +127,7 @@ function blockerOf(held: Tickets, blocker: string): Blocker {
  * The project picker's reads (contract 1.9): the projects the open tickets are in, a project's open tickets as one page, and a search of the open tickets by key or by words of the title. A search with `closed: true` (contract 1.10) finds a completed, canceled or duplicate ticket too, and one of the open tickets with `alike: true` (contract 1.17) answers all of them.
  * @param held the tickets the fake holds
  */
-export function projectReadsOf(held: Tickets): Pick<TicketSource, "projects" | "projectPage" | "search"> {
+export function projectReadsOf(held: Tickets): Required<Pick<TicketSource, "projects" | "projectPage" | "search">> {
   const open = (): Ticket[] => held.values().filter(isOpen).map(({ ticket }) => ticket).toArray();
   const every = (): Ticket[] => held.values().map(({ ticket }) => ticket).toArray();
   return {

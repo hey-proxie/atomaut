@@ -81,7 +81,7 @@ test("HEY-171: a read that fails is tried again after ten minutes, and one that 
   const made = board([{ key: "A-1", pulls: [121], states: { 121: "merged" } }]);
   made.codeHost.seedPull(REPOSITORY, 121, { state: "merged", ended: { mergedAt: MERGED_AT } });
   made.store.set(logEvent(made.store.get(), "A-1", { at: T0 - 20 * MINUTE, body: { kind: "merged", url: pullUrl(121) } }));
-  const real = made.codeHost.readPullMerge!.bind(made.codeHost);
+  const real = made.codeHost.readPullMerge.bind(made.codeHost);
   let isFailing = true;
   made.codeHost.readPullMerge = async (url) => (isFailing ? null : real(url));
   await syncPullMerges(made.ctx);

@@ -79,7 +79,7 @@ const isHeld = (settled: ReadonlyMap<number, number>, run: BranchCiRun): boolean
  * @param state what the test seeded and what each read asked
  * @param calls the list each read is recorded in
  */
-export function branchCiOf(state: FakeBranchCi, calls: string[]): Pick<CodeHost, "readBranchCi"> {
+export function branchCiOf(state: FakeBranchCi, calls: string[]): Required<Pick<CodeHost, "readBranchCi">> {
   return {
     async readBranchCi(repository, branch, settled) {
       calls.push(`readBranchCi ${repository} ${branch}`);
@@ -91,7 +91,7 @@ export function branchCiOf(state: FakeBranchCi, calls: string[]): Pick<CodeHost,
 }
 
 /** The read of a repository's newest workflow runs over what a test seeded in `state`, each read recorded in `calls`: at most `limit` of them, newest first, only those of `event` when one is named. */
-export function workflowRunsOf(state: FakeWorkflowRuns, calls: string[]): Pick<CodeHost, "recentWorkflowRuns"> {
+export function workflowRunsOf(state: FakeWorkflowRuns, calls: string[]): Required<Pick<CodeHost, "recentWorkflowRuns">> {
   return {
     async recentWorkflowRuns(repository, limit, event) {
       calls.push(`recentWorkflowRuns ${repository}`);
@@ -102,7 +102,7 @@ export function workflowRunsOf(state: FakeWorkflowRuns, calls: string[]): Pick<C
 }
 
 /** The read of a workflow's standing over what a test seeded in `state`, each read recorded in `calls`; `holds` says whether the fake holds a repository it was seeded no standing for. */
-export function workflowStandingsOf(state: FakeWorkflowStandings, holds: RepositoryHold, calls: string[]): Pick<CodeHost, "readWorkflowStanding"> {
+export function workflowStandingsOf(state: FakeWorkflowStandings, holds: RepositoryHold, calls: string[]): Required<Pick<CodeHost, "readWorkflowStanding">> {
   return {
     async readWorkflowStanding(repository, workflow) {
       calls.push(`readWorkflowStanding ${repository} ${workflow}`);

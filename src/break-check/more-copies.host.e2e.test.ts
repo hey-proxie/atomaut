@@ -11,6 +11,7 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { withSessionBus } from "../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
@@ -72,7 +73,7 @@ async function checked(context: TestContext, { wait, functions, isLooked }: Host
   assert.equal(await breakCheck(["--base", "HEAD", "--fresh", "--", "node", "check.mjs"], dependencies), 0, lines.join("\n"));
   const tookMs = Date.now() - since;
   const most = mostAtOnce(readFileSync(marks, "utf8"));
-  context.diagnostic(`looks ${isLooked ? "on" : "off"}: ${(tookMs / 1000).toFixed(1)} s, at most ${most} copies at once; ${lines.at(-1)!.split("\n").at(-1)}`);
+  context.diagnostic(`looks ${isLooked ? "on" : "off"}: ${(tookMs / 1000).toFixed(1)} s, at most ${most} copies at once; ${present(lines.at(-1), "the last line of the look output").split("\n").at(-1)}`);
   return { tookMs, most };
 }
 

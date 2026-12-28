@@ -8,6 +8,7 @@ import { join, relative } from "node:path";
 import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../lib/present.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import type { ClaimComment } from "./index.types.ts";
@@ -121,7 +122,7 @@ test("(2) POSITIVE CONTROL: a claim REFUSED on the swept Region after the overru
 test("(2) NEGATIVE CONTROL: the same refusal with NO overrun notice on the sweep's row writes nothing", () => {
   const world = claimWorld({ comments: [claimRecord(200)] });
   const reason = claimFor();
-  world.rows.get(SWEEP)!.comments.length = 1;
+  present(world.rows.get(SWEEP), "the row of the sweep in the world").comments.length = 1;
   assert.ok(reason !== null, "the refusal is the same");
   assert.equal(readSweepWindows(reads)?.[0]?.reported.overrun, false, "control: the read is conclusive and NO notice is on the row");
   const path = ledgerPath();

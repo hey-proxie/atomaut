@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { parse } from "smol-toml";
 
+import { present } from "../../src/lib/present.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
@@ -13,7 +14,7 @@ import type { ClonesConfigText, TrustLevelEntry } from "./onboard.types.ts";
 
 const refused = async (): Promise<string> => { throw new Error("the Codex trust step asks nothing"); };
 
-const step = ONBOARD_STEPS.find(({ name }) => name === "codex trust")!;
+const step = present(ONBOARD_STEPS.find(({ name }) => name === "codex trust"), "the onboarding step named codex trust");
 
 function machine(config: ClonesConfigText | null = null) {
   const root = temporaryDirectory("codex-trust-onboard-");

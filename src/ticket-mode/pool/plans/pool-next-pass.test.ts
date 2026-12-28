@@ -90,7 +90,7 @@ async function retriedRemainderStartedAfter(state: "Canceled" | "Done"): Promise
   const made = world();
   made.store.set({ ...made.store.get(), entries: [{ ...run(made), phase: "finished", finishedAt: 100, outcome: { kind: "no-outcome" }, continues: { prs: [EARLIER], remains: "the docs remain" } }] });
   await made.pool.retry("NBF-1");
-  await made.tracker.setState!("NBF-1", state);
+  await made.tracker.setState("NBF-1", state);
   await made.pool.tick();
   return made;
 }
@@ -100,7 +100,7 @@ async function startedAfter(state: "Canceled" | "Done"): Promise<World> {
   const made = world();
   mergedPass(made);
   await made.pool.refreshTracker();
-  await made.tracker.setState!("NBF-1", state);
+  await made.tracker.setState("NBF-1", state);
   await made.pool.tick();
   return made;
 }

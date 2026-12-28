@@ -16,7 +16,7 @@ const NAMING: AfterMergeNaming = "names how that line will be run and by whom";
 const PART_HEADING = "## After merge: how and by whom";
 
 /** What the worker's brief says of the reviewer's rule, and of the short form `pr:open` writes the part from. */
-export const AFTER_MERGE_BRIEF_RULE = `For every line under the ticket's "After merge" part, the pull request body ${NAMING}: under the heading \`${PART_HEADING}\`, quote each line and say both. `
+export const AFTER_MERGE_BRIEF_RULE = `For every After-merge line of the ticket, wherever it stands, the pull request body ${NAMING}: under the heading \`${PART_HEADING}\`, quote each line and say both. `
   + "`pr:open` writes that part for each line the body does not name, from a body line `After-merge-how: <n> — <how>`, where `<n>` is the line's place in the ticket's After-merge list.";
 
 const AFTER_MERGE_SECTION = /^(#{2,6})\s+after[\s-]*merge\b/i;

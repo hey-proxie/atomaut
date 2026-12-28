@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { labelAfterCreate, unstampableRefusal } from "../pulls/pr-open.ts";
@@ -46,8 +47,8 @@ test("A11-464: a ticket run, an undeclared repository and another session's tree
 
 test("A11-464: pr:open takes the interactive owner and labels the pull request with it; an unstamped or unknown owner is still refused", () => {
   assert.equal(unstampableRefusal("create", INTERACTIVE_SESSION), null);
-  assert.match(unstampableRefusal("create", null)!, /REFUSED -- no session could be named as its owner/);
-  assert.match(unstampableRefusal("create", "worker-0")!, /not a live session/);
+  assert.match(present(unstampableRefusal("create", null), "the refusal for a create with no owner"), /REFUSED -- no session could be named as its owner/);
+  assert.match(present(unstampableRefusal("create", "worker-0"), "the refusal for a create by worker-0"), /not a live session/);
   const commandArguments = labelAfterCreate("create", ["--head", "x"], { owner: INTERACTIVE_SESSION, branch: "x" });
   assert.ok(commandArguments.flat().includes(`session:${INTERACTIVE_SESSION}`));
 });

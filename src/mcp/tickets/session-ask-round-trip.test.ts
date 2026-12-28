@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { enqueue, type Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
@@ -23,12 +24,12 @@ function session() {
   const queue = waitingQueue();
   const board = { stateDir: stateDirectory, now: () => NOW, queue: () => queue };
   const client = fakeBoard({
-    "GET /api/session-asks": () => sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() })!,
-    [`POST /api/session-asks/${KEY}/answer`]: (body) => sessionAnswerRoute(board, { method: "POST", path: `/api/session-asks/${KEY}/answer`, body })!,
+    "GET /api/session-asks": () => present(sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() }), "the session asks answer of the board route"),
+    [`POST /api/session-asks/${KEY}/answer`]: (body) => present(sessionAnswerRoute(board, { method: "POST", path: `/api/session-asks/${KEY}/answer`, body }), "the session answer of the board route"),
     "GET /api/queue": queueOf([]), "GET /api/health": healthOf({}), "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
   });
   const tools = [...readTools({ board: client, now: () => NOW }), ...actionTools({ board: client })];
-  const call = async (name: string, arguments_: Record<string, unknown>) => tools.find((tool) => tool.name === name)!.call(arguments_);
+  const call = async (name: string, arguments_: Record<string, unknown>) => present(tools.find((tool) => tool.name === name), "the tool of the given name among the session tools").call(arguments_);
   const items = async () => {
     const listed = await call("needs_attention", { detail: true });
     return (JSON.parse(listed.text) as AttentionItemsReply).items;

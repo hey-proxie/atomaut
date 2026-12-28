@@ -9,7 +9,7 @@ import { boardGuard } from "../missing-tickets/board.ts";
 import { GONE, isGone, postOnTicket } from "../missing-tickets/post.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "../queue/queue-after-merge.ts";
+import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, passOverOldAfterMerge, recordAfterMerge } from "../queue/queue-after-merge.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type ChecksFile, namedOwner, recordsOfListed, runnerPhrase } from "./checks.ts";
 import { seedListedChecks } from "./sweep.ts";
@@ -21,11 +21,23 @@ import { seedListedChecks } from "./sweep.ts";
  */
 export async function noteAfterMerge(context: PoolContext): Promise<void> {
   const { source, store } = context;
+  passOverOldRuns(context);
   for (const { entry, lines } of afterMergeDue(store.get())) {
     update(context, (queue) => recordAfterMerge(queue, entry.ticket.key, lines));
     if (source.comment === undefined) log(`${entry.ticket.key}: its After-merge checks are on the board; this tracker cannot post them as a comment`);
   }
   await postAfterMergeLists(context);
+}
+
+/**
+ * On the board's first pass, pass over the old runs that are due ({@link passOverOldAfterMerge}, HEY-549), and log which.
+ * @param context the pool's context
+ */
+function passOverOldRuns(context: PoolContext): void {
+  if (context.store.get().afterMergeReadFrom !== undefined) return;
+  update(context, (queue) => passOverOldAfterMerge(queue, context.now()));
+  const keys = context.store.get().entries.filter((entry) => entry.afterMergePassedOver === true).map((entry) => entry.ticket.key);
+  if (keys.length > 0) log(`After-merge lines are now read wherever a ticket writes them; finished runs older than a day are not listed by themselves: ${keys.join(", ")}`);
 }
 
 /**

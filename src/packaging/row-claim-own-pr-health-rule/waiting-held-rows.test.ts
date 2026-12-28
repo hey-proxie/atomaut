@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { type FakeRow, fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { inBuildReason, isInBuild, lookupHeldRows } from "../../row-claim/own-pr-health-rule.ts";
@@ -133,7 +134,7 @@ test("#2241: a lookup that carried a Region but NO wait fields leaves the row in
   assert.ok(inBuildReason(uncarried ?? []), "a wait that could not be read is not a wait");
   const carriedWorld = shelvedWorld({ body: region });
   carriedWorld.rows.set(1918, fakeRow(carriedWorld, 1918));
-  carriedWorld.rows.get(1926)!.blockedBy = [1918];
+  present(carriedWorld.rows.get(1926), "the waiting row 1926 in the carried world").blockedBy = [1918];
   const carried = lookupHeldRows("worker-tooling", 2241, dependenciesOf(carriedWorld));
   assert.equal(inBuildReason(carried ?? []), null, "and the same row with the blocker CARRIED is the other direction");
 });

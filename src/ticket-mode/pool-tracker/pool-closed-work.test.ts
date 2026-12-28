@@ -138,7 +138,7 @@ test("A11-249: a pull request the code host cannot read writes nothing, and is a
   let isReadable = false;
   const made = world();
   holding(made, { closedWork: { commits: COMMITS, files: FILES } });
-  const reads = made.codeHost.readClosedWork!;
+  const reads = made.codeHost.readClosedWork;
   made.codeHost.readClosedWork = async (url) => (isReadable ? reads(url) : null);
   await made.pool.refreshTracker();
   assert.deepEqual([made.tracker.comments, existsSync(folderOf(made))], [[], false]);
@@ -150,7 +150,7 @@ test("A11-249: a pull request the code host cannot read writes nothing, and is a
 test("A11-249: a comment that fails to post is posted at the next refresh, with no second record and no second read", async () => {
   let isRefusing = true;
   const made = world();
-  const post = made.tracker.comment!;
+  const post = made.tracker.comment;
   const source: TicketSource = { ...made.tracker, comment: async (key, body) => { if (isRefusing) throw new Error("the tracker refused"); return post(key, body); } };
   const pool = made.restart({ source, codeHost: made.codeHost });
   holding(made, { closedWork: { commits: COMMITS, files: FILES } });
@@ -180,7 +180,7 @@ test("A11-249: a code host that reads no closed work lists nothing, and asks the
   const older = createFakeCodeHost();
   delete (older as Partial<CodeHost>).readClosedWork;
   const asked: string[] = [];
-  const pool = made.restart({ source: { ...made.tracker, pullStates: async (keys) => { asked.push(...keys); return made.tracker.pullStates!(keys); } }, codeHost: older });
+  const pool = made.restart({ source: { ...made.tracker, pullStates: async (keys) => { asked.push(...keys); return made.tracker.pullStates(keys); } }, codeHost: older });
   await pool.refreshTracker();
   assert.deepEqual([made.tracker.comments, existsSync(folderOf(made)), asked.length], [[], false, 1], "the finished run's ordinary state read is the only ask");
 });
@@ -215,7 +215,7 @@ test("A11-249: a record is named by its repository and number, and an address th
 test("A11-249: a finished run's pull request is read from the state the refresh already recorded: the tracker is asked about pull requests once for it, not twice", async () => {
   const made = world();
   const asked: string[][] = [];
-  const reads = made.tracker.pullStates!;
+  const reads = made.tracker.pullStates;
   const pool = made.restart({ source: { ...made.tracker, pullStates: async (keys) => { asked.push([...keys]); return reads(keys); } }, codeHost: made.codeHost });
   holding(made, { closedWork: { commits: COMMITS, files: FILES } });
   await pool.refreshTracker();

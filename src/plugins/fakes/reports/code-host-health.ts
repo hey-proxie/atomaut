@@ -1,5 +1,6 @@
 // @ts-check
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { present } from "../../../lib/present.ts";
 import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { SinceRead } from "../../contracts/code-host-rows/record-shapes.types.ts";
@@ -124,7 +125,7 @@ function refusal(world: FakeRowsWorld, operation: string, repository: string): v
  */
 export function withRepositoryReads<H extends HostWithRowReads>(host: H): H {
   const world = host.rowsWorld;
-  const rows = host.rows!;
+  const rows = present(host.rows, "the row reads of the fake code host");
   const [byLabel, since, merged] = [rows.readRowsByLabel, rows.readRowsSince, rows.readMergedPullRequests];
   const pageSize = rows.sincePageSize;
   const window = (ask: SinceRead) => sinceWindow(world, pageSize, ask);

@@ -74,7 +74,7 @@ test("HEY-312: a queued feedback round follows its ticket's priority, and nothin
   await made.tick();
   made.change("NBF-2", { review: [PULL], feedback: "rename it", briefedAgainst: ticketReadOf({ description: "" }, 0) });
   made.tracker.setPriority("NBF-2", URGENT);
-  await made.tracker.updateTicketText!("NBF-2", { description: "Another text." });
+  await made.tracker.updateTicketText("NBF-2", { description: "Another text." });
   const { queuedAt } = made.entry("NBF-2");
   await made.pool.refreshTracker();
   const round = made.entry("NBF-2");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { liveCheckNames, runLiveCheck } from "./stack-live-check.ts";
 import type { ApiAnswerArguments, FakeGitHubOptions, PrAnswerArguments, Pull } from "./stack-live-check.types.ts";
@@ -36,7 +37,7 @@ function fakeGitHub(options: FakeGitHubOptions = {}) {
     return `${sha0}\n`;
   };
   const commitTo = (arguments_: string[]): string => {
-    const branch = arguments_.at(-1)!.slice("branch=".length);
+    const branch = present(arguments_.at(-1), "the branch argument of the commit lookup").slice("branch=".length);
     if (!refs.has(branch)) throw notFound();
     refs.set(branch, `s${++sha}`);
     return "{}";

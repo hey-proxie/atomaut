@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { testEach } from "../lib/test-each.ts";
 import { groupHeld } from "../ticket-mode/board-filing/held.ts";
 import type { HeldEntry } from "../ticket-mode/board-filing/held.types.ts";
@@ -57,7 +58,7 @@ test("a stuck pull request the board has already put to a person (its mergeNote)
 
 test("an approved pull request out of the merge queue is listed only past 20 minutes, and respond acts on it before the hour", () => {
   const at = (minutes: number): ViewEntry => ({ ...PR_2017_RUN, cancelledRerunStopped: undefined,
-    pullHeads: { [PR_2017]: { ...PR_2017_RUN.pullHeads![PR_2017], unmergedSince: NOW - minutes * MINUTE, notMerging: "auto-merge is on, but it is not in the merge queue" } } });
+    pullHeads: { [PR_2017]: { ...present(PR_2017_RUN.pullHeads, "the pull request heads of the PR 2017 run")[PR_2017], unmergedSince: NOW - minutes * MINUTE, notMerging: "auto-merge is on, but it is not in the merge queue" } } });
   const queue = queueOf([at(STUCK_MINUTES - 1)]);
   assert.deepEqual(attentionItems({ asks: [], queue, health: quiet }, NOW), []);
   const [item] = attentionItems({ asks: [], queue: queueOf([at(STUCK_MINUTES + 5)]), health: quiet }, NOW);
@@ -238,7 +239,7 @@ test("A11-481: a crashed run that holds no queued ticket is listed in its own wo
 });
 
 test("A11-481: #2017, also stamped armed and BLOCKED, is listed once, in the cancelled gate's words", () => {
-  const stamped: ViewEntry = { ...PR_2017_RUN, pullHeads: { [PR_2017]: { ...PR_2017_RUN.pullHeads![PR_2017], armedBlockedSince: NOW - 3 * HOUR } } };
+  const stamped: ViewEntry = { ...PR_2017_RUN, pullHeads: { [PR_2017]: { ...present(PR_2017_RUN.pullHeads, "the pull request heads of the PR 2017 run")[PR_2017], armedBlockedSince: NOW - 3 * HOUR } } };
   const items = attentionItems({ asks: [], queue: queueOf([stamped]), health: quiet }, NOW);
   assert.deepEqual(items.map(({ kind, reason }) => ({ kind, reason })), [{ kind: "not-merging", reason: GATE_NOTE }]);
 });
@@ -307,7 +308,7 @@ test("A11-552: a stalled run is dropped when another item is about the same tick
 
 test("A11-552: a stall ranks below every specific detector of the same weight: after ticketless-pull and before a conflict or a red pull request", () => {
   const ticketless: BoardSignal = { kind: "ticketless-pull", key: null, target: "https://github.com/a11ign/a11ign/pull/1", reason: "a11ign/a11ign #1 (no ticket holds it): red", since: NOW, act: "a" };
-  const red: ViewEntry = { ...PR_2017_RUN, pullHeads: { [PR_2017]: { ...PR_2017_RUN.pullHeads![PR_2017], red: ["suite"] } } };
+  const red: ViewEntry = { ...PR_2017_RUN, pullHeads: { [PR_2017]: { ...present(PR_2017_RUN.pullHeads, "the pull request heads of the PR 2017 run")[PR_2017], red: ["suite"] } } };
   const kinds = attentionItems({ asks: [], queue: queueOf([red]), health: quiet, signals: [stalledSignal(FREE_PULL), ticketless] }, NOW).map(({ kind }) => kind);
   assert.deepEqual(kinds.filter((kind) => ["ticketless-pull", "stalled", "pull-red"].includes(kind)), ["ticketless-pull", "stalled", "pull-red"]);
 });

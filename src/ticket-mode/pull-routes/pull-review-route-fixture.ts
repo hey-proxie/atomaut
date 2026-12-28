@@ -44,7 +44,7 @@ export async function blockedBoard({ head = HEAD, briefed = head, body = "", lat
   await run.reviewer.close({ pr: run.url, head: briefed });
   run.pull.head = head;
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: head, at: 50, body }];
-  await tracker.updateTicketText!("NBF-1", { description: later });
+  await tracker.updateTicketText("NBF-1", { description: later });
   return Object.assign(run, { tracker });
 }
 

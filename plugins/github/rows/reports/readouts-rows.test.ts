@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { recording } from "../recording-run.test.support.ts";
@@ -31,7 +32,7 @@ test("the workflow is read from `actions/workflows/<file>`, its file raw from `c
     "repos/a/b/contents/.github/workflows/ci-health.yml": 'on:\n  schedule:\n    - cron: "43 6 * * 1"\n',
     "repos/a/b/actions/workflows/ci-health.yml/runs?event=schedule&per_page=100": JSON.stringify({ workflow_runs: [{ id: 1, event: "schedule" }] }),
   };
-  const run = (arguments_: string[]): string => { seen.push(arguments_); return answers[arguments_.find((argument) => argument.startsWith("repos/"))!]; };
+  const run = (arguments_: string[]): string => { seen.push(arguments_); return answers[present(arguments_.find((argument) => argument.startsWith("repos/")), "the repos path argument of the gh call")]; };
   assert.deepEqual(workflowDefinitionOf({ repo: "a/b", workflow: "ci-health.yml", run }), { state: "active", path: ".github/workflows/ci-health.yml" });
   assert.equal(rawFileTextOf({ repo: "a/b", path: ".github/workflows/ci-health.yml", run }), 'on:\n  schedule:\n    - cron: "43 6 * * 1"\n');
   assert.deepEqual(scheduledRunsOf({ repo: "a/b", workflow: "ci-health.yml", perPage: 100, run }), [{ id: 1, event: "schedule" }]);

@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { canonicalPath, cloneRootOf, codexTrustSeam, readTrustConfig, trustLevelOf } from "./codex-trust.ts";
 
@@ -40,7 +41,8 @@ test("a linked worktree's clone root is its main clone, not the worktree, and th
   assert.equal(await cloneRootOf(worktree, gitExec), canonicalPath(workstation.clones.alpha));
   const seam = codexTrustSeam({ ...workstation.seams, execAsync: gitExec, log: () => undefined });
   assert.equal(await seam.rootOf(worktree), canonicalPath(workstation.clones.alpha));
-  assert.equal(seam.ensure((await seam.rootOf(worktree))!).kind, "added");
+  const cloneRoot = present(await seam.rootOf(worktree), "the clone root of the worktree");
+  assert.equal(seam.ensure(cloneRoot).kind, "added");
   const config = readTrustConfig(workstation.file);
   assert.ok(!("refusal" in config));
   assert.equal(trustLevelOf(config.projects, canonicalPath(workstation.clones.alpha)), "trusted");

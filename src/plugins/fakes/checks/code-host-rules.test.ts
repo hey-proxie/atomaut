@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import type { FakeRowPull } from "../code-host-rows.ts";
 import { fakeRow } from "../code-host-rows.ts";
@@ -20,7 +21,7 @@ function seeded() {
   const world = host.rowsWorld;
   world.rows.set(7, fakeRow(world, 7, { body: "## Region\n- a.ts", labels: ["in-progress"], blockedBy: [8] }));
   world.rows.set(8, fakeRow(world, 8, { state: "CLOSED" }));
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a held row's shape: body, labels, the blocked-by edge with each blocker's state, and its sub-issues", () => {
@@ -104,7 +105,7 @@ test("the writes land on the world: a label created once, a label put on a row o
   rows.addLabelToRowIn({ repo: world.repo, number: 7, label: "answer:ceo", run: refused });
   rows.addLabelToRowIn({ repo: world.repo, number: 7, label: "answer:ceo", run: refused });
   assert.deepEqual(world.labelsCreated, ["answer:ceo"]);
-  assert.deepEqual(world.rows.get(7)!.labels, ["in-progress", "answer:ceo"]);
+  assert.deepEqual(present(world.rows.get(7), "the row with number 7 in the world").labels, ["in-progress", "answer:ceo"]);
   world.rules.compare.set("abc", { status: "ahead", files: ["src/row-claim.ts"] });
   assert.deepEqual(rows.compareShaWithMain({ repo: "a11ign/agent-org", sha: "abc", run: refused }), { status: "ahead", files: ["src/row-claim.ts"] });
   assert.equal(rows.compareShaWithMain({ repo: "a11ign/agent-org", sha: "unknown", run: refused }), null);

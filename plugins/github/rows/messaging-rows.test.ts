@@ -68,7 +68,7 @@ const helpers = () => rowsReadHelpers() as unknown as RowsHelpers;
 function withRealMessagingRows() {
   const host = createFakeCodeHost();
   const { readRowsSinceAsync } = createRows(helpers);
-  return { ...host, rows: { ...host.rows!, ...messagingRows, readRowsSinceAsync } as NonNullable<typeof host.rows> };
+  return { ...host, rows: { ...host.rows, ...messagingRows, readRowsSinceAsync } as NonNullable<typeof host.rows> };
 }
 
 test("each of the four calls on a row is one `gh api` with the argv a person would type, and the row is changed", async () => {

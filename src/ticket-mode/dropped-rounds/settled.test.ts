@@ -138,7 +138,7 @@ test("HEY-327: a failed read, an unmerged pull request and a host without readPu
   failing.host.readPullRecord = async () => { throw new Error("rate limited"); };
   assert.deepEqual(await failing.listed(), ["NBF-1"], "a read that throws");
   const older = board({ "NBF-1": ASKED });
-  older.host.readPullRecord = undefined;
+  Reflect.deleteProperty(older.host, "readPullRecord");
   assert.deepEqual(await older.listed(), ["NBF-1"], "a host of 4.3");
   const open = board({ "NBF-1": ASKED });
   open.host.readPullRecord = async () => ({ state: "open", head: HEAD, reviews: ASKED.reviews!, inlineComments: [] }) as never;
@@ -163,7 +163,7 @@ test("HEY-327: a pull request of the round that could not be read as the ticket 
 
 test("HEY-327: a dismissal made while the pull requests are read is kept", async () => {
   const slow = board({ "NBF-1": { ...ASKED, reviews: [] } });
-  const read = slow.host.readPullRecord!;
+  const read = slow.host.readPullRecord;
   slow.host.readPullRecord = async (url) => {
     saveMarks(slow.stateDirectory, { ...loadMarks(slow.stateDirectory), dismissed: dismissalOf({ number: 7, cause: "feedback", droppedAt: "19:00:00" }) });
     return read(url);

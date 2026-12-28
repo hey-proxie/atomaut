@@ -1,6 +1,7 @@
 // @ts-check
+import { present } from "../../lib/present.ts";
 import type { BlockedRead, RetireHow, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef } from "../contracts/reviewer.types.ts";
-import type { FakeCheckout, FakeReviewer, FakeStallCalls, RefPredicate, StartRequest } from "./reviewer.types.ts";
+import type { FakeCheckout, FakeReviewer, FakeReviewerPort, FakeStallCalls, RefPredicate, StartRequest } from "./reviewer.types.ts";
 
 const key = ({ pr, head }: ReviewerRef): string => `${pr}@${head}`;
 
@@ -15,11 +16,11 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
     reposted: [], reprompted: [], stalls: fakeProgress((ref) => fake.live.has(key(ref))), panes: fakePanes((ref) => fake.live.has(key(ref))),
     markLoaded: () => { fake.loaded = true; }, setRefusal: (reason) => { fake.refusal = reason; },
   };
-  const reviewer: Reviewer = { ...lifecycleOf(fake), ...readsOf(fake), ...requestsOf(fake) };
+  const reviewer: FakeReviewerPort = { ...lifecycleOf(fake), ...readsOf(fake), ...requestsOf(fake) };
   return Object.assign(reviewer, controlsOf(fake), recordsOf(fake), stallRecordsOf(fake));
 }
 
-function lifecycleOf(fake: FakeReviewer): Pick<Reviewer, "load" | "refusal" | "start" | "live" | "close" | "retire"> {
+function lifecycleOf(fake: FakeReviewer): Required<Pick<Reviewer, "load" | "refusal" | "start" | "live" | "close" | "retire">> {
   return {
     load: async () => { fake.markLoaded(); },
     refusal: () => refusalOf(fake),
@@ -30,7 +31,7 @@ function lifecycleOf(fake: FakeReviewer): Pick<Reviewer, "load" | "refusal" | "s
   };
 }
 
-function readsOf(fake: FakeReviewer): Pick<Reviewer, "listedPulls" | "settled" | "verdictFileOf" | "blockedOf"> {
+function readsOf(fake: FakeReviewer): Required<Pick<Reviewer, "listedPulls" | "settled" | "verdictFileOf" | "blockedOf">> {
   return {
     listedPulls: async () => [...new Set(fake.live.keys().map((held) => held.slice(0, held.lastIndexOf("@"))))],
     settled: async (ref) => fake.live.get(key(ref))?.turn ?? "gone",
@@ -39,7 +40,7 @@ function readsOf(fake: FakeReviewer): Pick<Reviewer, "listedPulls" | "settled" |
   };
 }
 
-function requestsOf(fake: FakeReviewer): Pick<Reviewer, "repostVerdict" | "reprompt" | "unblock" | "progress" | "nudge"> {
+function requestsOf(fake: FakeReviewer): Required<Pick<Reviewer, "repostVerdict" | "reprompt" | "unblock" | "progress" | "nudge">> {
   return {
     repostVerdict: async (ref, file) => repostOf(fake, ref, file),
     reprompt: async (ref, brief) => repromptOf(fake, ref, brief),
@@ -81,7 +82,7 @@ function startOf({ fake, ref, brief, how }: StartRequest): Awaited<ReturnType<Re
   fake.stalls.startedHow.push(how);
   fake.briefs.push(brief);
   fake.live.set(key(ref), { label: `fake-reviewer-${fake.started.length}`, turn: "working" });
-  return { label: fake.live.get(key(ref))!.label };
+  return { label: present(fake.live.get(key(ref)), "the live reviewer entry for the ref").label };
 }
 
 function closeOf(fake: FakeReviewer, ref: ReviewerRef): Awaited<ReturnType<Reviewer["close"]>> {

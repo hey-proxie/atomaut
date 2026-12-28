@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { repairAll } from "../../../src/install/doctor/doctor-repair.ts";
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
@@ -125,7 +126,7 @@ test("an organisation's board is read and created with a token of the scheduler 
   const at = project([entry("", "acme/app", "acme#1"), entry("own", "casey/own", "casey#1")]);
   await repaired(await preflightChecks({ ...SCHEDULER_APP, gh: { workers: "/w" } }, dependenciesOf(world, at)));
   assert.deepEqual(world.created.toSorted((one, other) => Number(one > other) - Number(one < other)), ["acme#1 app", "casey#1 own"]);
-  const mint = world.calls.find(({ said }) => said === "node scheduler")!;
+  const mint = present(world.calls.find(({ said }) => said === "node scheduler"), "the call that mints the scheduler token");
   assert.equal(mint.env.A11Y_APP_INSTALLATION_ID, "7", "the installation on that organisation, not the one the host file names");
   const creations = world.calls.filter(({ said }) => said === "gh mutation").map(({ env }) => env).toSorted((one, other) => Number("GH_TOKEN" in one) - Number("GH_TOKEN" in other));
   assert.deepEqual(creations, [{ A11Y_APP_ROLES: "", GH_CONFIG_DIR: "/w/gh" }, { GH_CONFIG_DIR: "/w/gh", GH_TOKEN: "ghs_scheduler" }],
@@ -137,7 +138,7 @@ test("a permission GitHub refuses is a person's to grant: no board is offered, s
   const at = project([entry("", "acme/app", "acme#1")]);
   const [row] = await preflightChecks({}, dependenciesOf(world, at));
   assert.deepEqual([row.ok, row.repair?.item], [false, "access"]);
-  assert.match(row.fix!, /gh auth refresh -s project/);
+  assert.match(present(row.fix, "the fix text of the access row"), /gh auth refresh -s project/);
 });
 
 test("a scheduler App with no permission, or a read-only one over an absent board, is the grant of Projects read and write; one not installed is the install page", async () => {

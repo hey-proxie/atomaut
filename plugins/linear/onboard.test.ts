@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
 import { CONNECTORS } from "./connectors.ts";
@@ -348,7 +349,7 @@ async function runAll(settings: PluginSettings, dependencies: OnboardStepDepende
   const results: StepResult[] = [];
   for (const step of ONBOARD_STEPS) {
     results.push(await step.run(current, dependencies));
-    current = { ...current, ...results.at(-1)!.settings };
+    current = { ...current, ...present(results.at(-1), "the result of the last onboard step").settings };
   }
   return { results, settings: current };
 }
