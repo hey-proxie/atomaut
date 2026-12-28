@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { memoryRoom } from "./budget.ts";
-import { calledBack, givingBackOf, givingBackWords } from "./called-back.ts";
+import type { Waiter } from "./desk.types.ts";
+import { calledBack, calledBy, givingBackOf, givingBackWords } from "./called-back.ts";
 import type { Caller, LeaseShape } from "./called-back.types.ts";
 import type { Elastic, Lease, ReadLook } from "./index.types.ts";
 
@@ -107,4 +108,11 @@ test("HEY-526: a service's lease, and one of a run that is no ticket's, keep the
   const [given] = givingBackOf([lease("a", 8, { over: { service: "x.service" } })], called, () => 5);
   assert.equal(given!.service, "x.service");
   assert.match(givingBackWords({ name: "replay", unit: "a-board-run", cores: 1, caller: "A", more: 0 }), /^replay \(a-board-run\) gives back/);
+});
+
+test("HEY-526: a parked lease that resumes calls for what it had, not for its --min-jobs", () => {
+  const read = look(lease("a", 8), fixed(6));
+  const waiter = { ask: { pid: 1, name: "suite", jobs: 8, minJobs: 1 }, asker: { unit: null }, service: null, since: 0, resumes: {} } as unknown as Waiter;
+  const called = calledBy(read, { rounds: [], waiters: [waiter], now: 60_000, owedTo: () => ({ jobs: 3, memoryBytes: 0 }), peaks: {} });
+  assert.deepEqual([...called.most], [...calledBack(read, [caller("suite", 3)]).most]);
 });
