@@ -55,7 +55,7 @@ const FINISHES_ON_MERGE = `(?:finishes|completes|closes|is (?:complete|completed
 const PROGRESS_CLAUSE = /^step \d+ of \d+(?: is(?: the last step)? (?:finished|done))?$/;
 /** A pull request's web address in a `Partial:` line: its dots are not clause breaks. */
 const PULL_URL = /https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/gi;
-const WHOLE_PULL_URL = /^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
+const WHOLE_PULL_URL = new RegExp(`^${PULL_URL.source}$`);
 const PULL_REFERENCE = /(?<![\w/.#-])([\w.-]+\/[\w.-]+)#(\d+)\b/g;
 /** A `#<n>` that names no repository: it can be no recorded address, so a line that names one is never read as complete. */
 const BARE_REFERENCE = /(?<![\w.-])#\d+\b/g;
@@ -70,7 +70,7 @@ export function doesSayCompletesOnMerge(words: string): boolean {
 }
 
 /**
- * The clauses of a `Partial:` line as the two readings of a merge take them: lower-cased, emphasis stripped, a web address read whole as `a pull request`, cut at each break. PURE.
+ * The clauses of a `Partial:` line as the two readings of a merge take them: lower-cased, emphasis stripped, cut at each break, and each web address read whole, as `a pull request` for one's and `a link` for any other. PURE.
  * @param words the words of a `Partial:` line, as written
  */
 const clausesNamingPulls = (words: string): string[] => words.toLowerCase().replaceAll(/[*_`]/g, "").replaceAll(/https?:\/\/[^\s,;()]*[^\s,;().]/g, (address) => (WHOLE_PULL_URL.test(address) ? "a pull request" : "a link"))

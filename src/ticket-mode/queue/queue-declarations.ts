@@ -95,7 +95,7 @@ const doesNameLaterStep = (words: string): boolean => {
  * tracker has completed it on that merge, while a sibling's `Partial: step 1 of 2` only says what that sibling delivered, and the merge order is not known. Else `partial`, with the first such body's words, when a body's
  * `Partial:` line names a plan step, or when the run has exactly one pull request and its body has a `Partial:` line; else `partial` when a body is a pass of a repeating step, with the last such body's words; else `none`. A run of several pull requests whose bodies say `Refs` with a `Partial:` line in free words is the brief's own
  * convention for pull requests that finish the ticket together (`worker-files.ts`: each `Partial:` names the run's other pull requests), so that is `none`, not a remainder.
- * A body with a `Part-of:` line (HEY-353) is a part of a step: it is `partial` with that step as `partOf`, however many pull requests the run has, and its words never read as `Closes`. A sibling that names a step and is no part finishes that step, so it wins. Parts that finish their step together do ({@link finishedByParts}, HEY-524). `merged` is what the tracker records merged;
+ * A body with a `Part-of:` line (HEY-353) is a part of a step: it is `partial` with that step as `partOf`, however many pull requests the run has, and its words never read as `Closes`. A sibling that names a step and is no part finishes that step, so it wins. Parts that finish their step together finish it too ({@link finishedByParts}, HEY-524). `merged` is what the tracker records merged;
  * a `Partial:` line that only describes the run's own pull requests, all of which are in it ({@link doesFinishRun}), is read as `Closes`. PURE.
  * @param read the merged pull requests' bodies, as read
  * @param pullCount how many pull requests the run has
@@ -123,11 +123,22 @@ export function declare(read: readonly ReadDeclaration[], pullCount: number, mer
  */
 function finishedByParts(read: readonly ReadDeclaration[], latest: PlanStep, merged: ReadonlySet<string>): PullDeclared | null {
   const { step, of } = latest;
-  const isFinished = read.every(({ declaration, partOf }) => declaration?.kind !== "partial" || (partOf !== undefined && partOf.step < step)
-    || (partOf?.step === step && partOf.of === of && isStepFinishedBy(declaration.remains, latest, merged)));
-  if (!isFinished) return null;
+  if (read.some((body) => isHoldingStepOpen(body, latest, merged))) return null;
   const urls = read.map(({ url }) => url);
   return step === of ? { kind: "closes", urls } : { kind: "partial", remains: `step ${step} of ${of} finished: every pull request its parts name has merged`, urls };
+}
+
+/**
+ * Whether one body keeps the step `latest` from finishing: it has a `Partial:` line and is no part of an earlier step, and it is either no part of this one or its line does not say the step finishes on merges that have happened. PURE.
+ * @param read the body, as read
+ * @param latest the step, and the plan's size
+ * @param merged the addresses the tracker records merged
+ */
+function isHoldingStepOpen(read: ReadDeclaration, latest: PlanStep, merged: ReadonlySet<string>): boolean {
+  const { declaration, partOf } = read;
+  if (declaration?.kind !== "partial") return false;
+  if (partOf !== undefined && partOf.step < latest.step) return false;
+  return partOf?.step !== latest.step || partOf.of !== latest.of || !isStepFinishedBy(declaration.remains, latest, merged);
 }
 
 /**
