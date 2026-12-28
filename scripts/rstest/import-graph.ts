@@ -24,6 +24,8 @@ const TYPE_ONLY_STATEMENT = new RegExp(String.raw`\b(?:import|export)\s+type\s+(
  * (a `new URL` or a `spawn` argument names the path), so a string literal that resolves to a file is read as a reference to it.
  */
 const RELATIVE_PATH_LITERAL = /['"`](\.{1,2}\/[^'"`\s${}]+)['"`]/g;
+/** The path of a file URL (`new URL("x.ts", import.meta.url)`), which needs no `./` before it. An address with a scheme is no path. */
+const FILE_URL = /\bnew URL\(\s*['"`]([^'"`\s${}:]+)['"`]\s*,\s*import\.meta\.url\b/g;
 const EXTENSION_TRIES = ["", ".ts", ".tsx", ".mjs", ".js"] as const;
 
 const toRepositoryPath = (root: string, absolute: string): string => relative(root, absolute).split(sep).join(posix.sep);
@@ -77,7 +79,7 @@ export function readImportsOf(root: string, file: SourceText): string[] {
   const absolute = join(root, file.path);
   const text = file.text.replace(TYPE_ONLY_STATEMENT, "");
   const imported = text.matchAll(SPECIFIER).toArray().flatMap((match) => resolveSpecifier(absolute, match[1]));
-  const named = text.matchAll(RELATIVE_PATH_LITERAL).map((match) => resolve(dirname(absolute), match[1])).toArray().filter(isFile);
+  const named = [...text.matchAll(RELATIVE_PATH_LITERAL), ...text.matchAll(FILE_URL)].map((match) => resolve(dirname(absolute), match[1])).filter(isFile);
   return [...new Set([...imported, ...named].map((target) => toRepositoryPath(root, target)))];
 }
 

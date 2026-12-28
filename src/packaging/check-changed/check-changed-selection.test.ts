@@ -167,6 +167,16 @@ test("a test that runs or reads a file by a relative path literal, without impor
   assert.deepEqual(selectedFiles(select(files, ["src/data/table.json"])), ["src/reads-table.test.ts"]);
 });
 
+test("a file URL whose path has no `./` before it is an edge, and an address is not", () => {
+  const files: Tree = {
+    "src/entry.ts": "export const entry = 1;\n",
+    "src/runs-entry.test.ts": 'const url = new URL("entry.ts", import.meta.url);\nurl;\n',
+    "src/address.test.ts": 'const at = new URL("https://example.invalid/entry.ts", import.meta.url);\nat;\n',
+    "src/word.test.ts": 'const word = "entry.ts";\nword;\n',
+  };
+  assert.deepEqual(selectedFiles(select(files, ["src/entry.ts"])), ["src/runs-entry.test.ts"]);
+});
+
 const TREE_READERS: Tree = {
   "src/lib/tree-wide-guard.ts": "export const walk = () => [];\n",
   "src/guard.test.ts": 'import { walk } from "./lib/tree-wide-guard.ts";\nwalk;\n',
