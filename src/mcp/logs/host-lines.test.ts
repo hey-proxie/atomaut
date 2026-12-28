@@ -1,5 +1,9 @@
 /** HEY-143: `board_status`'s pressure line, after the load line */
 import { test } from "node:test";
+import { flowFigures } from "../../ticket-mode/board-figures/flow-figures.ts";
+import { valuesOf } from "../../ticket-mode/board-figures/flow-figures.test.support.ts";
+import { mergedLimits } from "../../ticket-mode/claude-limits/reading.ts";
+import { statusText } from "../../ticket-mode/claude-limits/reading.test.support.ts";
 import { hostLines } from "./host-lines.ts";
 import type { UpdateStatus } from "../../install/update/update-safety.types.ts";
 import type { CacheStatusOptions, ReadPressure } from "./host-lines.types.ts";
@@ -162,4 +166,30 @@ test("HEY-451: the line leaves out what it does not know, and keeps the board's 
   assert.equal(confinedLine(52.1, { most: null }), "Host: load 52.1 (1 min) of 16 cores, past them, but only 31% of the processors in use, so that holds no start");
   assert.match(confinedLine(52.1, { runnable: null }) ?? "", /; most runnable: A11-1011 \(50\)$/);
   assert.equal(confinedLine(20, {}, ["load"]), "Host: load 20.0 (1 min) of 16 cores, past them, which the board causes itself, so that holds no start");
+});
+
+/** The line of the files `texts` at `now`, and the percentages and resets sent of them. */
+function saidAndSent(texts: Parameters<typeof mergedLimits>[0], now: number) {
+  const claudeLimits = mergedLimits(texts);
+  const sent = flowFigures("h", { own: null, github: null, repositories: [], limits: null, claude: claudeLimits, deploy: null, now });
+  const lines = hostLines(host(claudeLimits === null ? {} : { claudeLimits }), null, { now })[0]!.split("\n").slice(1);
+  return { lines, used: valuesOf(sent, "atomaut_allowance_used_percent"), resets: valuesOf(sent, "atomaut_allowance_resets_at_seconds") };
+}
+
+test("HEY-497: check_in's Claude line and what is sent agree for the same files", () => {
+  const [now, fiveHour, week] = [Date.parse("2026-12-27T12:00:00Z"), Date.parse("2026-12-27T14:00:00Z"), Date.parse("2026-12-30T09:00:00Z")];
+  const idle = { at: now - HOUR, text: statusText({ fiveHour: [30, fiveHour], week: [50, week] }) };
+  const busy = { at: now, text: statusText({ fiveHour: [44, fiveHour] }) };
+  assert.deepEqual(saidAndSent([busy, idle], now), {
+    lines: ["Claude: 44% of the 5-hour limit used (resets 14:00Z), read 0 min ago", "Claude: 50% of the weekly limit used (resets 30 Dec 09:00Z), read 1 h 0 min ago"],
+    used: ["claude five_hour = 44", "claude week = 50"], resets: [`claude five_hour = ${fiveHour / 1000}`, `claude week = ${week / 1000}`],
+  });
+  assert.deepEqual(saidAndSent([busy], now), { lines: ["Claude: 44% of the 5-hour limit used (resets 14:00Z), read 0 min ago"], used: ["claude five_hour = 44"], resets: [`claude five_hour = ${fiveHour / 1000}`] });
+  assert.deepEqual(saidAndSent([], now), { lines: [], used: [], resets: [] });
+});
+
+test("HEY-497: Claude's line stands under Codex's", () => {
+  const reviewLimits = { limits: { kind: "missing" }, pace: { fiveHour: "unknown", week: "unknown" }, fallback: false } as const;
+  const claudeLimits = { week: { usedPercent: 1, resetsAt: HOUR, at: 0 } };
+  assert.deepEqual(hostLines(host({ reviewLimits, claudeLimits }), null, { now: 0 })[0]?.split("\n").slice(1), ["Codex limits: not known: no session has been read yet", "Claude: 1% of the weekly limit used (resets 01:00Z), read 0 min ago"]);
 });

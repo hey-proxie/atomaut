@@ -1,15 +1,16 @@
 // @ts-check
 /**
- * The board's figures for "How work flows" (HEY-497): the retro's stage times and pull requests of the last 7 days, the Codex allowance used and the release's deploy. PURE. Every figure of work is taken from a
+ * The board's figures for "How work flows" (HEY-497): the retro's stage times and pull requests of the last 7 days, the Claude and Codex allowance used and the release's deploy. PURE. Every figure of work is taken from a
  * `RetroAnswer`, and every limit from a reading that counts by `check_in`'s own rule. No ticket key, title or pull request number is sent.
  */
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import { UNKNOWN_REPOSITORY } from "../retro-figures/samples.ts";
 import type { RetroAnswer, Tally } from "../retro-figures/figures.types.ts";
-import { WINDOW_KEYS, windowCounts } from "../review-limits/limit-rules.ts";
+import type { ReadWindows } from "../claude-limits/reading.types.ts";
+import { isCurrentWindow, WINDOW_KEYS } from "../review-limits/limit-rules.ts";
 import type { WindowKey } from "../review-limits/limit-rules.types.ts";
 import type { MakeSample } from "./figures.types.ts";
-import type { Counted, FlowReads } from "./flow-figures.types.ts";
+import type { Counted, FlowReads, WindowsAt } from "./flow-figures.types.ts";
 
 /** A retro answer older than this is not sent: it is worked out at most hourly, so one missed hour is allowed. */
 const ANSWER_OLD_AFTER_MS = 2 * 60 * 60_000;
@@ -82,14 +83,24 @@ function pullSamples(sample: MakeSample, result: string, { counts, answer, repos
   return named.values().map((repository) => sample("atomaut_pulls_7d", counts.get(repository) ?? 0, { repository, result })).toArray();
 }
 
-/** The use and reset of each window of Codex's `limits` that counts `now`, made with `sample`; one that does not is not sent at all. PURE. */
-function allowanceSamples(sample: MakeSample, { limits, now }: FlowReads): Sample[] {
+/** The use and reset of each window of `claude`'s allowance and of Codex's `limits` that counts `now`, made with `sample`; one that does not is not sent at all. PURE. */
+function allowanceSamples(sample: MakeSample, { limits, claude, now }: FlowReads): Sample[] {
+  return [...windowSamples(sample, "codex", { windows: codexWindows(limits), now }), ...windowSamples(sample, "claude", { windows: claude ?? {}, now })];
+}
+
+/** The windows of Codex's `limits`, each read when the reading was; none when there is no reading. PURE. */
+function codexWindows(limits: FlowReads["limits"]): ReadWindows {
   const reading = limits?.limits;
-  if (reading?.kind !== "read") return [];
-  return WINDOW_KEYS.filter((key) => windowCounts(reading, key, now)).flatMap((key) => {
-    const labels = { provider: "codex", window: WINDOW_LABELS[key] };
-    const { usedPercent, resetsAt } = reading[key];
-    return [sample("atomaut_allowance_used_percent", Math.round(usedPercent), labels), sample("atomaut_allowance_resets_at_seconds", resetsAt / 1000, labels)];
+  if (reading?.kind !== "read") return {};
+  return { fiveHour: { ...reading.fiveHour, at: reading.at }, week: { ...reading.week, at: reading.at } };
+}
+
+function windowSamples(sample: MakeSample, provider: string, { windows, now }: WindowsAt): Sample[] {
+  return WINDOW_KEYS.flatMap((key) => {
+    const window = windows[key];
+    if (window === undefined || !isCurrentWindow(window, now)) return [];
+    const labels = { provider, window: WINDOW_LABELS[key] };
+    return [sample("atomaut_allowance_used_percent", Math.round(window.usedPercent), labels), sample("atomaut_allowance_resets_at_seconds", window.resetsAt / 1000, labels)];
   });
 }
 

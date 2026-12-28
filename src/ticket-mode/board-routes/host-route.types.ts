@@ -1,3 +1,4 @@
+import type { ReadWindows } from "../claude-limits/reading.types.ts";
 import type { ReviewLimits } from "../review-limits/limit-words.types.ts";
 import type { CompileCacheRead } from "../../compile-cache/status.types.ts";
 import type { RunResult, ServiceName, ServiceState } from "../../install/service.ts";
@@ -44,11 +45,17 @@ export type PressureFigures = Readonly<{
 /** The host's pressure: its figures and heavy services, or why it cannot be read; with the starts that wait to fit it and the runs frozen for it. */
 export type PressureRead = Readonly<{ held: readonly HeldStart[]; frozen: readonly FrozenHost[] }> & (Readonly<{ unavailable: string }> | PressureFigures);
 
-/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), the limits of the reviewer's Codex plan (none from an older board, or one with no atomic reviewer), and the pressure. A board with no jobserver serves no `pressure`. */
-export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead; reviewLimits?: ReviewLimits }>;
+/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), the limits of the reviewer's Codex plan (none from an older board, or one with no atomic reviewer), Claude's allowance as the live runs last said it (none from an older board, or when no run has said it), and the pressure. A board with no jobserver serves no `pressure`. */
+export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead; reviewLimits?: ReviewLimits; claudeLimits?: ReadWindows }>;
 
 /** What the read reads through. `pressure` is absent on a board with no jobserver. */
-export type HostDependencies = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: PressureReader; reviewLimits?: ReviewLimitsReader }>;
+export type HostDependencies = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: PressureReader; reviewLimits?: ReviewLimitsReader; claudeLimits?: ClaudeLimitsReader }>;
+
+/** A reader of Claude's allowance, null when no run has said it. */
+export type ClaudeLimitsReader = () => Promise<ReadWindows | null>;
+
+/** The readers a board adds to the machine's own. */
+export type DefaultReaders = Pick<HostDependencies, "pressure" | "reviewLimits" | "claudeLimits">;
 
 /** A reader of the limits of the reviewer's Codex plan. */
 export type ReviewLimitsReader = () => Promise<ReviewLimits>;

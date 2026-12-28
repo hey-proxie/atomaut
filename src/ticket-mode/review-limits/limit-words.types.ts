@@ -1,4 +1,4 @@
-import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
+import type { CodexLimits, LimitReading, LimitWindow } from "./codex-limits.types.ts";
 import type { Pace, WindowKey } from "./limit-rules.types.ts";
 
 /** What is reported of the limits: the newest reading, the pace of each window, and whether Claude Code is set to review while Codex is spent. */
@@ -18,3 +18,9 @@ export type SentCase = Readonly<{ name: string; limits: LimitReading; at: number
 
 /** A window of a reading asked about at a time. */
 export type StatedCase = Readonly<{ limits: LimitReading; key: WindowKey; at: number }>;
+
+/** The windows of an allowance that were read: either can be missing. */
+export type Windows = Readonly<Partial<Record<WindowKey, LimitWindow>>>;
+
+/** When a reading was read, and when it is said (epoch ms). */
+export type SaidAt = Readonly<{ at: number; now: number }>;
