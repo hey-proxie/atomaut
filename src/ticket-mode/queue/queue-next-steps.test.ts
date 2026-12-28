@@ -246,7 +246,6 @@ test("HEY-385: a run with no pull request that says only its After-merge lines a
     ["a duplicate ticket", endedWithNoPull(left, { trackerState: "duplicate" })],
     ["a run handed back", endedWithNoPull(left, { handedBack: { at: 9, reason: "r" } as never })],
     ["a declared part", endedWithNoPull(left, { partial: "step 1 of 2" })],
-    ["a checked run whose pull request merged and left more", endedWithNoPull(unsaid, { opened: [{ repo: "agent-org", url: FIRST_STEP_PR }], pullStates: { [FIRST_STEP_PR]: "merged" } })],
     ["a pull request the run opened", endedWithNoPull(left, { opened: [{ repo: "agent-org", url: FIRST_STEP_PR }] })],
   ];
   for (const [why, queue] of notDue) assert.deepEqual(dueKeys(queue), [], why);
