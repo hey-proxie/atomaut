@@ -16,7 +16,7 @@ import type { Held } from "./held-cores.types.ts";
 import { isolationOf, unsafeWithoutSandbox } from "./isolation.ts";
 import type { ReadCopy } from "./copy-use.types.ts";
 import type { Leave } from "./copy-watch.types.ts";
-import type { Copying, Jobs, Look } from "./in-copies.types.ts";
+import type { Copying, Jobs, LookNow } from "./in-copies.types.ts";
 import type { BreakCheckDependencies, Copied, CopyTrial, Fault, Found, Journal, Keeping, OnSettled, Options, Plan, Remaining, Reported, Run, ScopeName, Selection, Team, Tried, TrialResults, Trying } from "./index.types.ts";
 import { openJournal } from "./journal.ts";
 import { scopeProperties } from "./limited-run.ts";
@@ -235,7 +235,7 @@ function watchOf(trial: CopyTrial, held: Held): CopyWatch | undefined {
   return new CopyWatch({ use: new CopyUse({ read, now, everyMs: lookEveryMs }), held, say: complain, bookedBytesPerCore: booked, everyMs: lookEveryMs, every });
 }
 
-function onTimer(ms: number, look: Look): Leave {
+function onTimer(ms: number, look: LookNow): Leave {
   const timer = setInterval(look, ms);
   return () => clearInterval(timer);
 }

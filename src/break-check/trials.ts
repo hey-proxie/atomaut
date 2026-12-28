@@ -1,7 +1,7 @@
 /** Each fault against the tests that reach its file, the change's own first and then nearest first, until one fails or the time of the whole run ends. It runs nothing itself: `Trials.run` does. */
 import { attemptAsync } from "../lib/attempt.ts";
 import type { Attempt, Broken, Crowded, Fault, Outcome, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, Team, Tried, Trials, TrialResults, Turn, Unbroken, Unmade, Ordering, Passing, BatchRun, Verdict, Waiting } from "./index.types.ts";
-import type { Working } from "./trials.types.ts";
+import type { Batch, Working } from "./trials.types.ts";
 import { observedOf, verdictOf } from "./verdict.ts";
 
 /** The most test files of one run: the first in order are tried before the rest are loaded. */
@@ -133,13 +133,13 @@ async function step(shared: SharedTrials, job: number, waiting: Waiting): Promis
   const { unrunnable } = attempt.fault;
   if (unrunnable !== undefined) return settle(shared, at, { attempt, outcome: { kind: "not-run", why: unrunnable } });
   if (files === undefined) return settle(shared, at, { attempt, outcome: exhausted(attempt) });
-  await stepWith(shared, job, waiting);
+  await stepWith(shared, { job, files }, waiting);
 }
 
-/** Run the first batch of `waiting`, which has one, in job `job` of `shared`. */
-async function stepWith(shared: SharedTrials, job: number, waiting: Waiting): Promise<void> {
+/** Run `files`, the first batch of `waiting`, in job `job` of `shared`. */
+async function stepWith(shared: SharedTrials, { job, files }: Batch, waiting: Waiting): Promise<void> {
   const { at, attempt, batches } = waiting;
-  const [files, ...rest] = batches as [string[], ...string[][]];
+  const rest = batches.slice(1);
   const verdict = await tryBatch(shared, { job, fault: attempt.fault }, files);
   if (verdict.kind === "crowded") return retry(shared, waiting);
   const further = onward(shared, attempt, { files, verdict });

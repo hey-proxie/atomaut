@@ -9,4 +9,4 @@ export type Copying = Readonly<{ directory: string; copies: string[]; tree: stri
 export type Jobs = Readonly<{ run: Run; watch?: CopyWatch; helpers?: Helpers; settle?: () => Promise<void> }>;
 
 /** One look at the copies. */
-export type Look = () => void;
+export type LookNow = () => void;

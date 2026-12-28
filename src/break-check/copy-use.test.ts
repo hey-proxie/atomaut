@@ -112,7 +112,7 @@ test("HEY-533: the most a copy was seen to hold stays after it ends, but not whe
   assert.equal(use.mostBytes, 900 * MB);
   use.ended("stopped", { isMemoryStopped: true });
   use.ended("kept", { isMemoryStopped: false });
-  assert.deepEqual([use.mostBytes, use.runningCount], [300 * MB, 0]);
+  assert.equal(use.mostBytes, 300 * MB);
 });
 
 test("HEY-533: a copy that began after break-check was stopped is not counted from a time to come", async () => {

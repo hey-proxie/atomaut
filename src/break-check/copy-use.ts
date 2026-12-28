@@ -60,10 +60,6 @@ export class CopyUse {
     return seen;
   }
 
-  get runningCount(): number {
-    return this.#running.size;
-  }
-
   /** The most memory any copy was seen to hold. */
   get mostBytes(): number {
     return Math.max(this.#mostEnded, ...this.#running.values().map(({ seen }) => seen.mostBytes));

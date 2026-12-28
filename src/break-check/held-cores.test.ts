@@ -5,8 +5,11 @@ import { main } from "../ticket-mode/jobserver/budget-command.ts";
 import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts";
 import { asked } from "../ticket-mode/jobserver/desk.test.support.ts";
 import type { CommandDependencies } from "../ticket-mode/jobserver/index.types.ts";
-import { askerOver, heldBy, heldCoresOf } from "./held-cores.ts";
+import { askerOver, heldBy } from "./held-cores.ts";
 import type { CopyKind, CopyPart, Cover, Held, MadeUpLease, TakePart, WaitingLease } from "./held-cores.types.ts";
+import type { HeldCoresSetup } from "./held-cores.types.ts";
+
+const heldCoresOf = (setup: HeldCoresSetup) => heldBy(setup).take;
 
 /** A lease held at first at `started` cores, of which it can use `most`, shared among `copies`: what the board was asked, what was said, and the answer and clock the test moves. */
 function lease({ started, most = 4, copies = 1 }: MadeUpLease) {

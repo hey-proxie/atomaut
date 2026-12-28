@@ -7,7 +7,7 @@ import { SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { shareVerb } from "../ticket-mode/jobserver/budget-share-verb.ts";
 import type { CommandDependencies, ShareTold } from "../ticket-mode/jobserver/index.types.ts";
-import type { AskShare, CopyKind, CopyPart, Cover, Freed, Held, HeldCoresSetup, TakePart } from "./held-cores.types.ts";
+import type { AskShare, CopyKind, CopyPart, Cover, Freed, Held, HeldCoresSetup } from "./held-cores.types.ts";
 import { copyShare, heldJobs, shareOfQuota } from "./share.ts";
 
 const ASK_EVERY_MS = 5000;
@@ -16,11 +16,6 @@ const SLOW_MS = 5000;
 const AFTER_SLOW_MS = 60_000;
 /** One core, as percent. */
 const CORE = 100;
-
-/** What takes a copy's part of the cores held, as `setup` says. */
-export function heldCoresOf(setup: HeldCoresSetup): TakePart {
-  return heldBy(setup).take;
-}
 
 /** The cores held as `setup` says: what takes a copy's part of them, and what is told how the copies use them. */
 export function heldBy(setup: HeldCoresSetup): Held {
@@ -185,14 +180,14 @@ class HeldCores {
     if (this.#ask === null || !this.#isDue(since)) return;
     this.#isEndUntold = false;
     const told = this.#used();
-    const jobs = await this.#told(this.#ask);
+    const jobs = await this.#askTelling(this.#ask);
     this.#setNextAsk(since, everyMs);
     this.#hold(jobs);
     await this.#askAgainWhenStale(told);
   }
 
   /** Tell the board by `ask` what the copies take and can use, and answer the cores it gives, which are the lease's room when it was told the whole `--jobs`. */
-  async #told(ask: AskShare): Promise<number> {
+  async #askTelling(ask: AskShare): Promise<number> {
     this.#toldJobs = this.#jobsToTell();
     const isWhole = this.#toldJobs === this.#named;
     const jobs = Math.min(await ask(this.#runningToTell(), this.#toldJobs), this.#most);
