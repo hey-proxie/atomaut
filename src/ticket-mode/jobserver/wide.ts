@@ -26,18 +26,19 @@ const ADDED_WORKER_BYTES = BYTES_PER_GB / 4;
 /**
  * What the wide ask of `waiter` is sized at on `look` by the `peaks`: its `workers` and the memory of them all. The workers are its `--jobs`, else the larger of the cores free now and half the host's, both cut to what
  * the free memory holds. Its jobs are its `--jobs` as any ask's are, and without one the cores it would have had were it not wide. A total of memory, named or learnt, is booked whole, as it is for any other ask.
- * It has {@link WIDE_LEAST_WORKERS} workers, or a smaller `--jobs`, wherever the free memory holds those added to what one job is booked. PURE.
+ * It has {@link WIDE_LEAST_WORKERS} workers, or fewer where it would start fewer with all the memory it wants, wherever the free memory holds those added to what one job is booked. PURE.
  */
 export function wideSized(waiter: Waiter, look: Look, peaks: Peaks): Wanted {
   const room = "unavailable" in look.sample ? Infinity : memoryRoom({ ...look, sample: look.sample });
-  return withLeastWorkers(sizedByMemory(waiter, look, peaks), { ask: waiter.ask, room });
+  const uncut = waiter.ask.jobs ?? Math.ceil(look.sample.cores / 2);
+  return withLeastWorkers(sizedByMemory(waiter, look, peaks), { ask: waiter.ask, room, least: Math.min(uncut, WIDE_LEAST_WORKERS) });
 }
 
-/** `wanted`, the size of a wide ask, with up to {@link WIDE_LEAST_WORKERS} workers, or the `jobs` it named when fewer, as far as the `room` holds those `added`. An ask that `named` its memory, which is the whole command's, is left as it is. PURE. */
-function withLeastWorkers(wanted: WideWanted, { ask: { jobs = Infinity, memoryBytes: named }, room }: Sizable): Wanted {
+/** `wanted`, the size of a wide ask, with the `least` workers it is to have where the `room` holds those `added`. An ask that `named` its memory, which is the whole command's, is left as it is. PURE. */
+function withLeastWorkers(wanted: WideWanted, { ask: { memoryBytes: named }, room, least }: Sizable): Wanted {
   if (named !== undefined) return wanted;
   const held = Math.floor((room - wanted.memoryBytes) / ADDED_WORKER_BYTES);
-  const added = Math.min(Math.min(jobs, WIDE_LEAST_WORKERS) - wanted.workers, held);
+  const added = Math.min(least - wanted.workers, held);
   if (added <= 0) return wanted;
   const extra = added * ADDED_WORKER_BYTES;
   const { allowedBytes = wanted.memoryBytes } = wanted;

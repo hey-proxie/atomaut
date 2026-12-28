@@ -12,5 +12,5 @@ export type Cut = Readonly<{ sized: Wanted; jobs: number }>;
 /** What a wide ask whose memory is a total is sized at: `plain`, what it would be given were it not wide, and the `workers` it would start. */
 export type InTotal = Readonly<{ plain: Wanted; workers: number }>;
 
-/** A wide `ask` with the memory `room` that may still be leased. */
-export type Sizable = Readonly<{ ask: Ask; room: number }>;
+/** A wide `ask` with the memory `room` that may still be leased, and the `least` workers it is to have. */
+export type Sizable = Readonly<{ ask: Ask; room: number; least: number }>;
