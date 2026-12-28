@@ -348,3 +348,12 @@ test("HEY-470: both planner briefs name an example of each kind, and the step ca
   for (const brief of [single, batch]) for (const words of ["  - Runner: board\n  - Observe:", "  - Runner: agent\n  - Evidence:", "  - Runner: ticket\n  - Ticket: Record the start page twice on the new release", "a step of this ticket", "Reads: the recordings step 2 attaches"]) assert.ok(brief.includes(words), words);
   for (const words of ["- Ticket: <title of the work, one line, at most 80 characters>", "- Reads: <what the run reads, and why nothing has to change first>", "`Ticket:` and `Reads:` only when they apply"]) assert.ok(AFTER_MERGE_CHECKS_FORMAT.includes(words), words);
 });
+
+test("HEY-549: a labelled line the plan moves needs no runner bullet, and one neither moved nor listed is refused", () => {
+  const line = "After merge: a release lands.";
+  const described = ["## Done-when", "", "### Before merge", "", "* The tests pass.", `* ${line}`, ""].join("\n");
+  assert.equal(afterMergeChecksRefusal([NO_SECTION], described, [{ line, reason: "release", who: "Chairman session" }]), null);
+  assert.match(afterMergeChecksRefusal([NO_SECTION], described, []) ?? "", /"After merge: a release lands\." has no runner in the plan/);
+  assert.ok(AFTER_MERGE_CHECKS_RULE.includes("When the ticket has After-merge lines, under any heading"));
+  assert.ok(AFTER_MERGE_CHECKS_RULE.includes("A line labelled so needs no move"));
+});
