@@ -7,6 +7,7 @@ import { constants } from "node:os";
 import { attempt } from "../../lib/attempt.ts";
 import { clearLeaseWait, recordLeaseWait } from "../../suite-slots/suite-slot-record.ts";
 import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
+import { unleasedHoldersIn } from "../../suite-slots/unleased-holders.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
 import type { ExitCallback, SignalForward, StopForwarding } from "./budget-host.types.ts";
 import { sliceOf } from "./command-cap.ts";
@@ -25,7 +26,7 @@ export function liveDependencies(environment: NodeJS.ProcessEnv = process.env): 
     env: environment, pid: process.pid, now: Date.now,
     out: (line) => void process.stdout.write(`${line}\n`),
     ...liveShareSeams(environment, () => hostSettingsOf(environment).stateDir),
-    canScope, leaseWait: () => namedLeaseWait(environment),
+    canScope, leaseWait: () => namedLeaseWait(environment), unleasedHolders: () => unleasedHoldersIn(slotDirectory(environment), Date.now()),
     cgroup: ownCgroup, sliceMemoryEvents,
     ...liveCheckoutReads,
     systemctl: userManager,

@@ -1,0 +1,28 @@
+# The collector near its memory limit (HEY-542), where the kernel stops it: until it is back no line of that host arrives, and on the receiving host no host's.
+# The highest use of the last 5 minutes is held against the limit, so a peak between two checks counts. A host with no limit sends no limit figure and raises nothing.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: collector-memory
+    folder: Monitoring
+    interval: 1m
+    rules:
+      - uid: collector-memory
+        title: A log collector is near its memory limit
+        condition: B
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { rule: collector-memory, unit: monitoring-vector, kind: collector-memory }
+        annotations: { summary: "The log collector on {{ $labels.host }} uses over 85% of its memory limit: at the limit the kernel stops it, and no lines arrive from it until it is back" }
+        data:
+          - refId: A
+            datasourceUid: victoriametrics
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: max by (host) (max_over_time(host_collector_memory_bytes[5m])) / max by (host) (last_over_time(host_collector_memory_limit_bytes[5m]))
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0.85] } }] }
