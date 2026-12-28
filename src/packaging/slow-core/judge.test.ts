@@ -16,14 +16,14 @@ const texts = (normal: Reading, late: Reading, slow: Reading): string[] => judge
 test("a difference of 2 programs passes and one of 3 is red, up and down, in either slow run", () => {
   assert.deepEqual(texts(ran(10), ran(12), ran(8)), []);
   const [late, slow, ...more] = texts(ran(10), ran(13), ran(7));
-  assert.match(late!, /^red: src\/a\.e2e\.test\.ts: started 10 programs in the normal run and 13 in the run with programs ended late\./);
-  assert.match(slow!, /^red: .*started 10 programs in the normal run and 7 in the run on a slow core\./);
+  assert.match(late, /^red: src\/a\.e2e\.test\.ts: started 10 programs in the normal run and 13 in the run with programs ended late\./);
+  assert.match(slow, /^red: .*started 10 programs in the normal run and 7 in the run on a slow core\./);
   assert.deepEqual(more, []);
 });
 
 test("a file that fails only when slow is red, with both results", () => {
   const [only, ...more] = texts(ran(10), ran(10), ran(10, { passed: false }));
-  assert.match(only!, /^red: .*passed in the normal run and failed in the run on a slow core\./);
+  assert.match(only, /^red: .*passed in the normal run and failed in the run on a slow core\./);
   assert.deepEqual(more, []);
 });
 
@@ -32,8 +32,8 @@ test("a file that fails in the normal run is left to the suite job, whatever the
 });
 
 test("a run that wrote no count or no result makes the file red as not judged", () => {
-  assert.match(texts(ran(10), { passed: true }, ran(10))[0]!, /^red: .*could not judge it, the run with programs ended late/);
-  assert.match(texts({}, ran(10), ran(10))[0]!, /^red: .*could not judge it, the normal run/);
+  assert.match(texts(ran(10), { passed: true }, ran(10))[0], /^red: .*could not judge it, the run with programs ended late/);
+  assert.match(texts({}, ran(10), ran(10))[0], /^red: .*could not judge it, the normal run/);
 });
 
 const FILES = ["a", "b", "c", "d", "e"];

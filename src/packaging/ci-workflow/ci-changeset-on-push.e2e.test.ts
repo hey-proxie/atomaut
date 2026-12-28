@@ -22,7 +22,7 @@ const quoted = (text: string): string => `'${text.replaceAll("'", () => String.r
  * @param requests the runs, each with the name a failure is told by
  */
 function assertAllRejected(requests: NamedGateRequest[]): void {
-  for (const [at, reading] of gates(requests).entries()) assert.equal(reading.ok, false, requests[at]!.name);
+  for (const [at, reading] of gates(requests).entries()) assert.equal(reading.ok, false, requests[at].name);
 }
 
 /**

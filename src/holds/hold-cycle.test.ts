@@ -25,7 +25,7 @@ const held = (closes: string[] = []) => party(HELD, { waits: [], closes: closes 
 test("the 2026-10-13 shape: the held #1365 waits `closed #1325`, and #1325's open pull request #1378 waits `merged #1365`: the cycle is named, held first and last", () => {
   const path = holdCycleOf(held(), party(TARGET), [party(PR, { waits: ["merged #1365"] })]);
   assert.deepEqual(path, [HELD, TARGET, PR, HELD]);
-  assert.equal(holdCycleText(path!), `${HELD}, which waits on ${TARGET}, which waits on ${PR}, which waits on ${HELD}`);
+  assert.equal(holdCycleText(path), `${HELD}, which waits on ${TARGET}, which waits on ${PR}, which waits on ${HELD}`);
 });
 
 test("the target row itself waiting `merged` on the held pull request is a cycle with no pull request in it", () => {

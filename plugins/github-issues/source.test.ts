@@ -52,7 +52,7 @@ test("a state move writes the state label, a move back takes it off, and a name 
   assert.deepEqual(started, { moved: { from: "Backlog", to: "In Progress" }, note: null });
   assert.deepEqual(github.held.get(1)?.labels, ["state: In Progress"]);
   assert.deepEqual(await source.moveToWorkingState!("GH-1", "In Progress"), { moved: null, note: null }, "a started ticket is left where it is");
-  assert.equal(await source.restoreState!("GH-1", started.moved!), null);
+  assert.equal(await source.restoreState!("GH-1", started.moved), null);
   assert.deepEqual(github.held.get(1)?.labels, [], "back in Backlog, which has no label");
   const moved = await source.moveToWorkingState!("GH-1", "Doing");
   assert.match(moved.note ?? "", /no state named "Doing"/);

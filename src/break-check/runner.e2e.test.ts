@@ -34,7 +34,7 @@ async function killedRun({ result, isCrowded = true, job = 0 }: KilledRun) {
     directory, copies, watch, selection: { command: ["sh", "-c", "kill -9 $$"], bailArguments: [], reportName: "", files: {} }, isolations: [[], []], folder: "", memoryBytes: 100,
     takePart: async (kind) => (kinds.push(kind), { quotaPercent: 100, told: {}, release: () => {} }), scopeName: () => "one.scope", control: { systemctl: async (words) => (words[0] === "show" ? ENDED_BY(result) : "") }, signal: new AbortController().signal,
   });
-  copies[job] = copies[0]!;
+  copies[job] = copies[0];
   const end = await run({ job, files: ["a.test.ts"], fault: null, timeLimitMs: null, bail: false });
   return { end, told, kinds };
 }

@@ -120,4 +120,4 @@ export function execStartNodes(unitText: string, home: string): string[] {
     .filter((word) => word.startsWith("/") && basename(word) === NODE_NAME);
 }
 
-const firstLine = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0]!;
+const firstLine = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0];

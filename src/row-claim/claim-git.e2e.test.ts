@@ -23,7 +23,7 @@ function realClone(directory: string): void {
   const origin = `${directory}-origin.git`;
   real(SCRATCH, "init", "--quiet", "--bare", "--initial-branch=main", origin);
   real(SCRATCH, "clone", "--quiet", origin, directory);
-  for (const [key, value] of [["user.name", "t"], ["user.email", "t@t"]]) real(directory, "config", key!, value!);
+  for (const [key, value] of [["user.name", "t"], ["user.email", "t@t"]]) real(directory, "config", key, value);
   writeFileSync(join(directory, "f.txt"), "one\n");
   real(directory, "add", "f.txt");
   real(directory, "commit", "--quiet", "-m", "one");

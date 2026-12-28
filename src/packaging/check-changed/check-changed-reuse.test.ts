@@ -195,7 +195,7 @@ testEach("a change since the last run that makes the whole suite run reuses noth
   assert.equal(plan.tests.kind, "fallback");
   assert.deepEqual(plan.reuse?.reused, []);
   assert.deepEqual(plan.reuse?.run, SUITE);
-  assert.match(describeReuse(plan.reuse!), new RegExp(String.raw`^reused: 0 of ${SUITE.length}: a path that makes the whole suite run changed since the last run \(.*${path.replace(".", String.raw`\.`)}`));
+  assert.match(describeReuse(plan.reuse), new RegExp(String.raw`^reused: 0 of ${SUITE.length}: a path that makes the whole suite run changed since the last run \(.*${path.replace(".", String.raw`\.`)}`));
   assert.deepEqual(execute(repository_.root, plan).calls, [[]]);
 });
 
@@ -264,7 +264,7 @@ test("--fresh runs every selected test and still leaves the record", () => {
   const plan = planAt(repository_, { fresh: true });
   assert.deepEqual(plan.reuse?.reused, []);
   assert.deepEqual(plan.reuse?.run, FIRST_SELECTION);
-  assert.match(describeReuse(plan.reuse!), /^reused: 0 of 4: --fresh; 4 to run$/);
+  assert.match(describeReuse(plan.reuse), /^reused: 0 of 4: --fresh; 4 to run$/);
   execute(repository_.root, plan, { failing: ["src/names.test.ts"] });
   assert.deepEqual(readRecord(repository_.root)?.passed, FIRST_SELECTION.filter((file) => file !== "src/names.test.ts"));
 });

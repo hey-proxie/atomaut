@@ -82,7 +82,7 @@ function offenders(inventory: Inventory, baseline: Baseline): string[] {
 function offenceOf(file: string, entry: Inventory["files"][string], baseline: Baseline): string | undefined {
   if (isExempt(file)) return undefined;
   const have = allowanceOf(entry);
-  const allowed = Object.hasOwn(baseline.files, file) ? baseline.files[file]! : undefined;
+  const allowed = Object.hasOwn(baseline.files, file) ? baseline.files[file] : undefined;
   if (allowed === undefined) return `${file}: a new file that calls the tracker's CLI (spawns ${have.spawns}, calls ${have.calls}) and has no entry in ${BASELINE_PATH}`;
   if (have.spawns <= allowed.spawns && have.calls <= allowed.calls) return undefined;
   return `${file}: spawns ${have.spawns} (baseline ${allowed.spawns}), calls ${have.calls} (baseline ${allowed.calls})`;
@@ -117,7 +117,7 @@ test("the committed baseline admits today's tree: the real inventory yields no o
   const found = offenders(inventory, baseline);
   assert.deepEqual(found, [], `${found.join("\n")}\n${WHERE_NEW_CODE_GOES}`);
   const plugin = Object.keys(inventory.files).filter((file) => file.startsWith(PLUGIN_DIRECTORY));
-  assert.ok(plugin.some((file) => inventory.files[file]!.spawns > 0), `${PLUGIN_DIRECTORY} is not in the inventory with a spawn: the scan does not see the plugin, so its exemption exempts nothing`);
+  assert.ok(plugin.some((file) => inventory.files[file].spawns > 0), `${PLUGIN_DIRECTORY} is not in the inventory with a spawn: the scan does not see the plugin, so its exemption exempts nothing`);
   assert.ok(Object.keys(inventory.files).some((file) => /\.sh$/.test(file)), "no shell script is in the inventory: the scan does not read them");
   assert.ok((inventory.files["plugins/github/wrapper/gh"]?.spawns ?? 0) > 0, "the routing wrapper (a shell script with no extension, the GitHub plugin's since A11-160) is not in the inventory with a spawn: the scan does not read a plugin's shell scripts, so its exemption exempts nothing");
   for (const file of Object.keys(baseline.files)) assert.ok(!isExempt(file), `${file} is in the baseline though its directory is exempt`);
@@ -147,14 +147,14 @@ test("negative control: a new file that spawns the command outside the port is r
   const { found, baseline } = judge(BASE, { ...BASE, "src/extra.ts": spawn("spawnSync", ["pr", "view"]) });
   assert.deepEqual(Object.keys(baseline.files), ["src/a.ts"], "the baseline holds the base tree's one spawner and not the extra file");
   assert.equal(found.length, 1);
-  for (const pattern of [/^src\/extra\.ts: /, /spawns 1/, /calls 1/]) assert.match(found[0]!, pattern);
+  for (const pattern of [/^src\/extra\.ts: /, /spawns 1/, /calls 1/]) assert.match(found[0], pattern);
   assert.deepEqual(judge(BASE, BASE).found, [], "CONTROL: the same tree with no extra file is not reported");
 });
 
 test("negative control: a baselined file that gains a call site is reported with both numbers", () => {
   const { found } = judge(BASE, { ...BASE, "src/a.ts": spawn("execFileSync", ["issue", "list"]) + spawn("execFileSync", ["issue", "view"]) });
   assert.equal(found.length, 1);
-  for (const pattern of [/^src\/a\.ts: /, /spawns 2 \(baseline 1\)/, /calls 2 \(baseline 1\)/]) assert.match(found[0]!, pattern);
+  for (const pattern of [/^src\/a\.ts: /, /spawns 2 \(baseline 1\)/, /calls 2 \(baseline 1\)/]) assert.match(found[0], pattern);
 });
 
 test("negative control: either number rising alone is enough: a shape written beside an existing spawn, and a spawn whose arguments are built elsewhere", () => {
@@ -162,22 +162,22 @@ test("negative control: either number rising alone is enough: a shape written be
   const before = { "src/w.ts": wrapped([["issue", "list"]]) };
   const calls = judge(before, { "src/w.ts": wrapped([["issue", "list"], ["pr", "view"]]) });
   assert.equal(calls.found.length, 1);
-  assert.match(calls.found[0]!, /spawns 1 \(baseline 1\)/);
-  assert.match(calls.found[0]!, /calls 2 \(baseline 1\)/);
+  assert.match(calls.found[0], /spawns 1 \(baseline 1\)/);
+  assert.match(calls.found[0], /calls 2 \(baseline 1\)/);
   const spawns = judge(before, { "src/w.ts": `${wrapped([["issue", "list"]])}execFileSync("${COMMAND}", somewhereElse);\n` });
   assert.equal(spawns.found.length, 1);
-  assert.match(spawns.found[0]!, /spawns 2 \(baseline 1\)/);
-  assert.match(spawns.found[0]!, /calls 1 \(baseline 1\)/);
+  assert.match(spawns.found[0], /spawns 2 \(baseline 1\)/);
+  assert.match(spawns.found[0], /calls 1 \(baseline 1\)/);
 });
 
 test("a new file that spawns the command in plugins/ or scripts/ is reported by its name, unless it is the GitHub plugin's", () => {
   const extra = spawn("spawnSync", ["pr", "view"]);
   const other = judge(BASE, { ...BASE, "plugins/linear/extra.ts": extra });
   assert.equal(other.found.length, 1, "another plugin may not call gh");
-  assert.match(other.found[0]!, /^plugins\/linear\/extra\.ts: /);
+  assert.match(other.found[0], /^plugins\/linear\/extra\.ts: /);
   const script = judge(BASE, { ...BASE, "scripts/extra.ts": extra });
   assert.equal(script.found.length, 1, "a script may not either");
-  assert.match(script.found[0]!, /^scripts\/extra\.ts: /);
+  assert.match(script.found[0], /^scripts\/extra\.ts: /);
   const inPlugin = judge(BASE, { ...BASE, [`${PLUGIN_DIRECTORY}extra.ts`]: extra });
   assert.ok(Object.hasOwn(inPlugin.inventory.files, `${PLUGIN_DIRECTORY}extra.ts`), "the inventory lists the file in the plugin, so an empty report is the exemption and not a file nobody saw");
   assert.deepEqual(inPlugin.found, []);
@@ -191,7 +191,7 @@ test("a shell script that runs the command is reported by its name, and one that
   assert.deepEqual(without.found, []);
   const reported = judge(BASE, { ...BASE, "host/post.sh": runs });
   assert.equal(reported.found.length, 1);
-  assert.match(reported.found[0]!, /^host\/post\.sh: a new file that calls the tracker's CLI \(spawns 2, calls 0\)/, "named, with both runs of the command word counted");
+  assert.match(reported.found[0], /^host\/post\.sh: a new file that calls the tracker's CLI \(spawns 2, calls 0\)/, "named, with both runs of the command word counted");
   const named = judge(BASE, { ...BASE, "host/wrapper": `#!/usr/bin/env bash\n${COMMAND} pr list\n` });
   assert.equal(named.found.length, 1, "a script with no extension is read by its shebang");
   assert.deepEqual(judge(BASE, { ...BASE, "host/notes.txt": `${COMMAND} pr list\n` }).found, [], "CONTROL: a file that is no script is not read");
@@ -205,14 +205,14 @@ test("the same new file placed under src/ticket-port/ IS reported: the port's ex
   assert.equal(outside.found.length, 1, "CONTROL: outside the port the same text is reported");
   assert.ok(Object.hasOwn(inside.inventory.files, `${PORT_DIRECTORY}extra.ts`), "the inventory lists the file in the port");
   assert.equal(inside.found.length, 1, "and the port is no exception");
-  assert.match(inside.found[0]!, /^src\/ticket-port\/extra\.ts: /);
+  assert.match(inside.found[0], /^src\/ticket-port\/extra\.ts: /);
 });
 
 test("the shrink door: a file whose count has fallen, and a baselined file that is gone, are NOT reported", () => {
   const two = { "src/a.ts": spawn("execFileSync", ["issue", "list"]) + spawn("execFileSync", ["issue", "view"]), "src/gone.ts": spawn("execFileSync", ["pr", "list"]) };
   const fallen = judge(two, { "src/a.ts": spawn("execFileSync", ["issue", "list"]), "src/gone.ts": two["src/gone.ts"] });
   assert.deepEqual(fallen.baseline.files["src/a.ts"], { spawns: 2, calls: 2 }, "the baseline holds the larger count");
-  assert.deepEqual(allowanceOf(fallen.inventory.files["src/a.ts"]!), { spawns: 1, calls: 1 }, "the tree holds the smaller one, so the empty report is a fall and not a file nobody read");
+  assert.deepEqual(allowanceOf(fallen.inventory.files["src/a.ts"]), { spawns: 1, calls: 1 }, "the tree holds the smaller one, so the empty report is a fall and not a file nobody read");
   assert.deepEqual(fallen.found, []);
   const gone = judge(two, { "src/a.ts": two["src/a.ts"] });
   assert.ok(Object.hasOwn(gone.baseline.files, "src/gone.ts"), "the baseline still names the file that is gone");

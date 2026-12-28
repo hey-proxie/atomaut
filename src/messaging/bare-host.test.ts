@@ -59,7 +59,7 @@ for (const [name, host] of [["a bare host", BARE], ["a ticket-only host with no 
     const result = await run(listen, host);
     assert.equal(result.status, 0, result.err.join("\n"));
     assert.equal(result.out.length, 1);
-    assert.ok(result.out[0]!.startsWith(`messaging: OFF (no messaging is set in ${result.path}); nothing to listen for.`), result.out[0]);
+    assert.ok(result.out[0].startsWith(`messaging: OFF (no messaging is set in ${result.path}); nothing to listen for.`), result.out[0]);
     assert.deepEqual(result.err, []);
   });
 

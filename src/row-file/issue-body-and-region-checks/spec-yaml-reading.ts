@@ -28,26 +28,26 @@ class SpecReader {
   parse(): SpecValue {
     this.skipBlank();
     if (this.at >= this.lines.length) return {};
-    const value = this.node(this.lines[this.at]!.indent);
+    const value = this.node(this.lines[this.at].indent);
     this.skipBlank();
-    if (this.at < this.lines.length) throw new SpecUnreadable(`line \`${this.lines[this.at]!.text.slice(0, 40)}\` is outside the block's top-level map`);
+    if (this.at < this.lines.length) throw new SpecUnreadable(`line \`${this.lines[this.at].text.slice(0, 40)}\` is outside the block's top-level map`);
     return value;
   }
 
   private node(indent: number): SpecValue {
-    return /^-(\s|$)/.test(this.lines[this.at]!.text) ? this.sequence(indent) : this.mapping(indent);
+    return /^-(\s|$)/.test(this.lines[this.at].text) ? this.sequence(indent) : this.mapping(indent);
   }
 
   private sequence(indent: number): SpecValue[] {
     const items: SpecValue[] = [];
-    for (this.skipBlank(); this.at < this.lines.length && this.lines[this.at]!.indent === indent && /^-(\s|$)/.test(this.lines[this.at]!.text); this.skipBlank()) {
+    for (this.skipBlank(); this.at < this.lines.length && this.lines[this.at].indent === indent && /^-(\s|$)/.test(this.lines[this.at].text); this.skipBlank()) {
       items.push(this.sequenceItem(indent));
     }
     return items;
   }
 
   private sequenceItem(indent: number): SpecValue {
-    const line = this.lines[this.at]!;
+    const line = this.lines[this.at];
     const rest = line.text.slice(1).trim();
     if (SPEC_KEY_LINE.test(rest)) return this.mappingItem(line, rest);
     this.at += 1;
@@ -62,7 +62,7 @@ class SpecReader {
 
   private mapping(indent: number): SpecMap {
     const map: SpecMap = {};
-    for (this.skipBlank(); this.at < this.lines.length && this.lines[this.at]!.indent === indent; this.skipBlank()) {
+    for (this.skipBlank(); this.at < this.lines.length && this.lines[this.at].indent === indent; this.skipBlank()) {
       const [key, value] = this.mappingEntry(map, indent);
       map[key] = value;
     }
@@ -72,10 +72,10 @@ class SpecReader {
   }
 
   private mappingEntry(map: SpecMap, indent: number): [string, SpecValue] {
-    const line = this.lines[this.at]!;
+    const line = this.lines[this.at];
     const found = SPEC_KEY_LINE.exec(line.text);
     if (!found) throw new SpecUnreadable(`line \`${line.text.slice(0, 40)}\` is not a \`key: value\` line`);
-    const key = found[1]!.replace(/^(["'])(.*)\1$/, "$2");
+    const key = found[1].replace(/^(["'])(.*)\1$/, "$2");
     if (Object.hasOwn(map, key)) throw new SpecUnreadable(`the key \`${key}\` appears twice at one level`);
     this.at += 1;
     return [key, this.valueAfter({ parentIndent: indent, rest: found[2]?.trim() ?? "", sameIndentSequence: true })];
@@ -111,7 +111,7 @@ class SpecReader {
 
   private linesUnder(parentIndent: number): SpecLine[] {
     const taken: SpecLine[] = [];
-    for (; this.at < this.lines.length && (this.lines[this.at]!.text === "" || this.lines[this.at]!.indent > parentIndent); this.at += 1) taken.push(this.lines[this.at]!);
+    for (; this.at < this.lines.length && (this.lines[this.at].text === "" || this.lines[this.at].indent > parentIndent); this.at += 1) taken.push(this.lines[this.at]);
     return taken;
   }
 
@@ -120,7 +120,7 @@ class SpecReader {
   }
 
   private atIsBlank(): boolean {
-    return this.at < this.lines.length && (this.lines[this.at]!.text === "" || this.lines[this.at]!.text.startsWith("#"));
+    return this.at < this.lines.length && (this.lines[this.at].text === "" || this.lines[this.at].text.startsWith("#"));
   }
 }
 

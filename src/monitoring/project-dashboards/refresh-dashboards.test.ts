@@ -241,7 +241,7 @@ test("a project's file has the deploy and restart marks for all hosts once insta
   const marksOf = (name: string) => (JSON.parse(read(SHOP, name)!) as Marked).annotations.list;
   assert.deepEqual(marksOf("plain.json"), marksFor(""));
   assert.deepEqual(marksOf("marked.json"), [own, marksFor("")[1]]);
-  assert.match(marksFor("")[0]!.expr, /atomaut_deployed_at_seconds\[1h\]/);
+  assert.match(marksFor("")[0].expr, /atomaut_deployed_at_seconds\[1h\]/);
 });
 
 test("a file that already holds both marks is installed as it is", () => {
@@ -326,7 +326,7 @@ function assertNotInstalled({ run, read }: Pick<Listing, "run" | "read">, { text
   assert.equal(read(), stands);
   assert.match(failure, new RegExp(`${SHOP} ${MONITOR} is refused`));
   assert.deepEqual(problems.map(({ repository, file, installed }) => [repository, file, installed]), [[SHOP, MONITOR, true]]);
-  assert.match(problems[0]!.reason, why);
+  assert.match(problems[0].reason, why);
 }
 
 test("HEY-534: a listed file that cannot be fetched keeps its copy and is recorded since it first failed, until it is read", () => {
@@ -337,17 +337,17 @@ test("HEY-534: a listed file that cannot be fetched keeps its copy and is record
   assert.deepEqual(first.problems, [{ repository: SHOP, file: MONITOR, reason: "it cannot be read: HTTP 404: Not Found", installed: true, since: 10 }]);
   const record = join(place.dir, PROBLEMS_FILE);
   utimesSync(record, 1, 1);
-  assert.equal(run({}, { at: 20 }).problems[0]!.since, 10);
+  assert.equal(run({}, { at: 20 }).problems[0].since, 10);
   assert.equal(statSync(record).mtimeMs, 1000);
   assert.deepEqual(run(at(BOXES), { at: 30 }).problems, []);
 });
 
 test("HEY-534: a listed file never fetched is recorded with no copy, and one with a uid of atomaut's own is refused", () => {
   const { run, read } = listing();
-  assert.equal(run({}).problems[0]!.installed, false);
+  assert.equal(run({}).problems[0].installed, false);
   const { failure, problems } = run(at(dashboard(OWN.uid, "Mine")));
   assert.match(failure, /is used by atomaut's own hosts-and-failures.json/);
-  assert.deepEqual([read(), problems[0]!.installed], [null, false]);
+  assert.deepEqual([read(), problems[0].installed], [null, false]);
 });
 
 test("HEY-534: the branch named is the branch read, and an entry taken out of the setting has its file removed", () => {

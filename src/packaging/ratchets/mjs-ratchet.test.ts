@@ -69,9 +69,9 @@ test("a tree that holds FEWER files than the baseline passes and says the baseli
 
 test("an exception with no `why` FAILS", () => {
   const baseline = FULL_LISTING;
-  const withWhy = judgeScratch({ files: STAND_INS, baseline: { ...baseline, exceptions: [{ path: STAND_INS[0]!, why: "a tool that reads only this name" }] } });
+  const withWhy = judgeScratch({ files: STAND_INS, baseline: { ...baseline, exceptions: [{ path: STAND_INS[0], why: "a tool that reads only this name" }] } });
   assert.doesNotMatch(withWhy.message, /has no `why`/, "an exception with a reason is not refused for lacking one");
-  const withoutWhy = judgeScratch({ files: STAND_INS, baseline: { ...baseline, exceptions: [{ path: STAND_INS[0]!, why: "" }] } });
+  const withoutWhy = judgeScratch({ files: STAND_INS, baseline: { ...baseline, exceptions: [{ path: STAND_INS[0], why: "" }] } });
   assert.equal(withoutWhy.ok, false);
   assert.match(withoutWhy.message, /has no `why`/);
 });

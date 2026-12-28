@@ -32,7 +32,7 @@ const marks = async (answers: Answers) => {
 function fakeGh({ runs = [RECORDED.run], jobs = { [RUN]: RECORDED.jobs }, annotations = RECORDED.annotations }: Answers = {}) {
   const asked: string[] = [];
   const answer = (arguments_: string[]): string => {
-    const path = arguments_[1]!;
+    const path = arguments_[1];
     asked.push(path);
     if (path.includes("event=merge_group")) return JSON.stringify({ workflow_runs: runs });
     const annotated = /check-runs\/(\d+)\/annotations/.exec(path)?.[1];
@@ -78,7 +78,7 @@ test("HEY-545: a failed Set up job, a runner lost during set-up and an unacquire
     ["job 3", { cause: "The job was not acquired by Runner of type hosted even after multiple attempts" }],
   ], "a job a matrix cancelled is not a failed one");
   const [added] = await read({ jobs: listed(unacquired), annotations: { 3: failureLevel("The job was not acquired by Runner of type hosted") } });
-  assert.deepEqual([added!.step, added!.detailsUrl], [null, `https://github.com/hey-proxie/atomaut/actions/runs/${RUN}/job/3`]);
+  assert.deepEqual([added.step, added.detailsUrl], [null, `https://github.com/hey-proxie/atomaut/actions/runs/${RUN}/job/3`]);
 });
 
 test("HEY-545: a job in which a step of its own ran, or whose steps are not listed, is not one", async () => {
@@ -96,9 +96,9 @@ test("HEY-545: annotations that cannot be read, that are no list, or that hold n
 
 test("HEY-545: a long cause is cut at 160 characters", async () => {
   const [found] = await read({ jobs: listed(job(1)), annotations: { 1: failureLevel("x".repeat(400)) } });
-  assert.equal(found!.unstarted!.cause, `${"x".repeat(159)}…`);
+  assert.equal(found.unstarted!.cause, `${"x".repeat(159)}…`);
   const [whole] = await read({ jobs: listed(job(1)), annotations: { 1: failureLevel("y".repeat(160)) } });
-  assert.equal(whole!.unstarted!.cause, "y".repeat(160));
+  assert.equal(whole.unstarted!.cause, "y".repeat(160));
 });
 
 test("HEY-545: when one run's job list is cut short, no job of any run is said to be unstarted", async () => {

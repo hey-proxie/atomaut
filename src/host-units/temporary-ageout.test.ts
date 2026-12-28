@@ -57,6 +57,6 @@ test("HEY-478: the service cleans by atomaut's own rule file and no other", () =
   const [installed, ...others] = installTmpfiles({ write: () => undefined, mkdir: (() => undefined) as never, out: () => undefined });
   assert.deepEqual(others, [], "one shipped rule");
   const commands = release(SERVICE).split("\n").filter((line) => line.startsWith("Exec"));
-  const cleaned = join(USER_TMPFILES_DIR, installed!).replace(process.env.HOME!, () => "%h");
+  const cleaned = join(USER_TMPFILES_DIR, installed).replace(process.env.HOME!, () => "%h");
   assert.deepEqual(commands, [`ExecStart=/usr/bin/systemd-tmpfiles --user --clean ${cleaned}`]);
 });

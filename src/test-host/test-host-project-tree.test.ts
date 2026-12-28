@@ -79,7 +79,7 @@ test("a laid host's project is the clone of the named checkout, and its home nam
   const hostFile = environment.ATOMAUT_HOST ?? "";
   const scratch = dirname(dirname(dirname(hostFile)));
   const { projects } = JSON.parse(readFileSync(hostFile, "utf8")) as Pick<LaidHost, "projects">;
-  assert.equal(projects[0]!.checkout, join(scratch, "project-tree"));
+  assert.equal(projects[0].checkout, join(scratch, "project-tree"));
   assert.equal(environment[PROJECT_TREE_ENV], join(scratch, "project-tree"));
   assert.equal(readFileSync(join(environment.ATOMAUT_HOME ?? "", "host-file"), "utf8"), `${hostFile}\n`);
   remove();

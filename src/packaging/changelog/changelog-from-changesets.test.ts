@@ -19,7 +19,7 @@ test("CONTROL: the reading refuses a section that drops a change, lists one twic
 
   assert.deepEqual(changelogProblems(changelog(entries), summaries), [], "the well-formed section is refused");
   assert.notDeepEqual(changelogProblems(changelog(missingOne), summaries), [], "a section missing one change");
-  assert.notDeepEqual(changelogProblems(changelog([...missingOne, entries[1]!]), summaries), [], "a section listing one change twice and dropping another");
+  assert.notDeepEqual(changelogProblems(changelog([...missingOne, entries[1]]), summaries), [], "a section listing one change twice and dropping another");
   assert.notDeepEqual(changelogProblems(changelog(entries, ""), summaries), [], "a changelog that lost the last tag's section");
 });
 

@@ -110,9 +110,9 @@ function gateProblems(workflow: Workflow): string[] {
 }
 
 /** The suite's matrix strategy, and the gate job, of the workflow `w`: the parts the tests below break in a copy of `CI`. */
-const strategyOf = (w: Workflow) => w.jobs.suite!.strategy!;
+const strategyOf = (w: Workflow) => w.jobs.suite.strategy!;
 
-const gateOf = (w: Workflow) => w.jobs.gate!;
+const gateOf = (w: Workflow) => w.jobs.gate;
 
 const broke = (change: WorkflowChange): Workflow => {
   const copy = clone(CI);
