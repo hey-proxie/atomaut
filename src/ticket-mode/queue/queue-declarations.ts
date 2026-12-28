@@ -221,7 +221,7 @@ const doesAgreeWithClose = (outcome: string, urls: readonly string[]): boolean =
  * @param urls the run's merged pull requests
  */
 function doesSayLastStepFinishes(words: string, urls: readonly string[]): boolean {
-  return stepsWrittenIn(words).slice(0, 1).some(({ of }) => isStepFinishedBy(words, { step: of, of }, lowerCased(urls)));
+  return stepsWrittenIn(words).some(({ of }) => isStepFinishedBy(words, { step: of, of }, lowerCased(urls)));
 }
 
 const lowerCased = (urls: readonly string[]): ReadonlySet<string> => new Set(urls.map((url) => url.toLowerCase()));
