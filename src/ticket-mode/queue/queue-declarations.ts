@@ -6,7 +6,7 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.types.ts";
 import { replace } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { declarationOf, pullsNamedIn, doesSayCompletesOnMerge, doesSayNothingRemain } from "../ticket-source/ticket-references.ts";
+import { declarationOf, pullsNamedIn, doesSayCompletesOnMerge, doesSayNothingRemain, doesSayStepFinishesOnMerge } from "../ticket-source/ticket-references.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ReadDeclaration, Part, PartialDeclaration, BlockerDeclarationRead, RecordedDeclaration } from "./queue-declarations.types.ts";
 import type { Declaration } from "../ticket-source/ticket-references.types.ts";
@@ -95,7 +95,7 @@ const doesNameLaterStep = (words: string): boolean => {
  * tracker has completed it on that merge, while a sibling's `Partial: step 1 of 2` only says what that sibling delivered, and the merge order is not known. Else `partial`, with the first such body's words, when a body's
  * `Partial:` line names a plan step, or when the run has exactly one pull request and its body has a `Partial:` line; else `partial` when a body is a pass of a repeating step, with the last such body's words; else `none`. A run of several pull requests whose bodies say `Refs` with a `Partial:` line in free words is the brief's own
  * convention for pull requests that finish the ticket together (`worker-files.ts`: each `Partial:` names the run's other pull requests), so that is `none`, not a remainder.
- * A body with a `Part-of:` line (HEY-353) is a part of a step: it is `partial` with that step as `partOf`, however many pull requests the run has, and its words never read as `Closes`. A sibling that names a step and is no part finishes that step, so it wins. `merged` is what the tracker records merged;
+ * A body with a `Part-of:` line (HEY-353) is a part of a step: it is `partial` with that step as `partOf`, however many pull requests the run has, and its words never read as `Closes`. A sibling that names a step and is no part finishes that step, so it wins. Parts that finish their step together do ({@link finishedByParts}, HEY-524). `merged` is what the tracker records merged;
  * a `Partial:` line that only describes the run's own pull requests, all of which are in it ({@link doesFinishRun}), is read as `Closes`. PURE.
  * @param read the merged pull requests' bodies, as read
  * @param pullCount how many pull requests the run has
@@ -109,10 +109,46 @@ export function declare(read: readonly ReadDeclaration[], pullCount: number, mer
   const remains = declarations.map((declaration) => remainsOf(declaration, pullCount)).find((words) => words !== null);
   if (remains !== undefined && remains !== null) return { kind: "partial", remains, urls };
   const part = latestPartOf(read);
-  if (part !== null) return { kind: "partial", ...part, urls };
+  if (part !== null) return finishedByParts(read, part.partOf, merged) ?? { kind: "partial", ...part, urls };
   const pass = declarations.map(passOf).findLast((words) => words !== null);
   return pass === undefined ? { kind: "none", urls } : { kind: "partial", remains: pass, urls };
 }
+
+/**
+ * What the parts among `read` declare once they finish the latest step together (HEY-524), or null while anything leaves it open: every `Partial:` line read, less those of parts of an earlier step, must be of a
+ * part of this step and say it finishes on merges that have happened ({@link isStepFinishedBy}). The last step closes the ticket, as a `Closes` line does; an earlier one is finished in the board's own words, with no `partOf`. PURE.
+ * @param read the merged pull requests' bodies, as read
+ * @param latest the step those parts name
+ * @param merged the addresses the tracker records merged
+ */
+function finishedByParts(read: readonly ReadDeclaration[], latest: PlanStep, merged: ReadonlySet<string>): PullDeclared | null {
+  const { step, of } = latest;
+  const isFinished = read.every(({ declaration, partOf }) => declaration?.kind !== "partial" || (partOf !== undefined && partOf.step < step)
+    || (partOf?.step === step && partOf.of === of && isStepFinishedBy(declaration.remains, latest, merged)));
+  if (!isFinished) return null;
+  const urls = read.map(({ url }) => url);
+  return step === of ? { kind: "closes", urls } : { kind: "partial", remains: `step ${step} of ${of} finished: every pull request its parts name has merged`, urls };
+}
+
+/**
+ * Whether a `Partial:` line's words say that the step `planStep` finishes once pull requests have merged ({@link doesSayStepFinishesOnMerge}), every `step N of M` they name is that step or the one before it in the same plan,
+ * and they name at least one pull request, all of them in `merged`. PURE.
+ * @param words the `Partial:` line's words
+ * @param planStep the step, and the plan's size
+ * @param merged the addresses of merged pull requests, lower-cased
+ */
+function isStepFinishedBy(words: string, planStep: PlanStep, merged: ReadonlySet<string>): boolean {
+  const { step, of } = planStep;
+  const isOfThisStep = stepsWrittenIn(words).every((named) => named.of === of && (named.step === step || named.step === step - 1));
+  const named = pullsNamedIn(words);
+  return isOfThisStep && doesSayStepFinishesOnMerge(words, planStep) && named.length > 0 && named.every((url) => merged.has(url));
+}
+
+/**
+ * Every `step N of M` the words write, step 0 included, emphasis ignored. PURE.
+ * @param words the words of a `Partial:` line
+ */
+const stepsWrittenIn = (words: string): PlanStep[] => words.replaceAll(/[*_`]/g, "").matchAll(/\bstep\s+(\d+)\s+of\s+(\d+)\b/gi).map(([, step, of]) => ({ step: Number(step), of: Number(of) })).toArray();
 
 /**
  * Whether a `Partial:` line only describes the run's own pull requests, every one of which has merged: its words say the ticket completes when pull requests have merged ({@link doesSayCompletesOnMerge}), they
@@ -162,10 +198,23 @@ export function recordDeclared(queue: Queue, key: string, { declared, closing }:
 }
 
 /**
- * Whether an outcome's `partial` words agree with a body that closes the ticket: nothing remains, or the ticket completes when the run's pull requests merge and no earlier step is named.
+ * Whether an outcome's `partial` words agree with a body that closes the ticket: nothing remains, the ticket completes when the run's pull requests merge and no earlier step is named, or the last step finishes on the merge of pull requests among them (HEY-524).
  * @param outcome the outcome's `partial` words
+ * @param urls the run's merged pull requests
  */
-const doesAgreeWithClose = (outcome: string): boolean => doesSayNothingRemain(outcome) || (doesSayCompletesOnMerge(outcome) && !doesNameLaterStep(outcome));
+const doesAgreeWithClose = (outcome: string, urls: readonly string[]): boolean => doesSayNothingRemain(outcome) || (doesSayCompletesOnMerge(outcome) && !doesNameLaterStep(outcome)) || doesSayLastStepFinishes(outcome, urls);
+
+/**
+ * Whether the words say that the last step of the plan they name finishes on the merge of pull requests among `urls`: `step 1 of 2; step 2 finishes when <url> has merged`. PURE.
+ * @param words the outcome's `partial` words
+ * @param urls the run's merged pull requests
+ */
+function doesSayLastStepFinishes(words: string, urls: readonly string[]): boolean {
+  const of = stepsWrittenIn(words).at(0)?.of;
+  return of !== undefined && isStepFinishedBy(words, { step: of, of }, lowerCased(urls));
+}
+
+const lowerCased = (urls: readonly string[]): ReadonlySet<string> => new Set(urls.map((url) => url.toLowerCase()));
 
 /**
  * `entry` with its `partial` as the declaration says. A disagreement is a `Closes` against an outcome that has a `partial` naming work to do (not one that says nothing remains), or a `Partial:` against an outcome with none or one that names another step;
@@ -179,12 +228,23 @@ function followed(entry: Entry, declared: PullDeclared, pull: string): Entry {
   const overruled = (words: string | null): PartialOverruled => ({ outcome: words, pull, urls: declared.urls });
   switch (declared.kind) {
     case "none": return entry;
-    case "closes": return outcome === undefined || doesAgreeWithClose(outcome) ? whole : { ...whole, partialOverruled: overruled(outcome) };
+    case "closes": return outcome === undefined || doesAgreeWithClose(outcome, declared.urls) ? whole : { ...whole, partialOverruled: overruled(outcome) };
     case "partial": {
-      const isAgrees = outcome !== undefined && !doesNameOtherStep(outcome, declared.remains);
+      const isAgrees = outcome !== undefined && doesAgreeWithPartial(outcome, declared.remains, declared.urls);
       return { ...whole, partial: declared.remains, ...(isAgrees ? {} : { partialOverruled: overruled(outcome ?? null) }) };
     }
   }
+}
+
+/**
+ * Whether an outcome's `partial` words agree with a `Partial:` declaration: they name the same step, or say that the step it names finishes on the merge of pull requests among `urls` (HEY-524). PURE.
+ * @param outcome the outcome's `partial` words
+ * @param pull the declaration's words
+ * @param urls the run's merged pull requests
+ */
+function doesAgreeWithPartial(outcome: string, pull: string, urls: readonly string[]): boolean {
+  const finished = stepNamed(pull);
+  return !doesNameOtherStep(outcome, pull) || (finished !== null && isStepFinishedBy(outcome, finished, lowerCased(urls)));
 }
 
 /**

@@ -4,6 +4,7 @@
  */
 import { declaredRemains } from "./declared-remains.ts";
 import type { Keywords } from "../../plugins/contracts/tracker.ts";
+import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import type { CloseReport, ClosingMention, Declaration, LineReference } from "./ticket-references.types.ts";
 
 /**
@@ -46,8 +47,15 @@ const cutAt = (text: string, length: number): string => text.length > length ? `
 
 /** A clause that says the ticket completes once pull requests have merged: `the ticket completes when both have merged`. One that waits on a step (`when step 3 has merged`) is not: a step is work, not a pull request. */
 const COMPLETES_ON_MERGE = /^the ticket (?:completes|is complete|is completed|closes|is done|is finished) (?:when|once) (?!.*\bstep\b).*\b(?:have|has|are|is) merged$/;
+/** One thing a merge may be waited for in a clause that finishes a step: a pull request, or a word that stands for the ones named. Anything else named there is work, or a pull request no address is read from. */
+const AWAITED = String.raw`(?:this pull request|a pull request|[\w.-]+\/[\w.-]+#\d+|#\d+|both|all|they|it)`;
+/** What follows the subject of a clause that says a step is finished once pull requests have merged: `finishes when this pull request and a11ign/x#2 have both merged`, and nothing after it. */
+const FINISHES_ON_MERGE = `(?:finishes|completes|closes|is (?:complete|completed|done|finished)) (?:when|once) ${AWAITED}(?:(?: and)? ${AWAITED})* (?:(?:have|has|are|is) (?:(?:both|all) )?merged|merges?)`;
+/** The only other clause such a line may have: how far the plan already is, `step 1 of 2 is the last step finished`. */
+const PROGRESS_CLAUSE = /^step \d+ of \d+(?: is(?: the last step)? (?:finished|done))?$/;
 /** A pull request's web address in a `Partial:` line: its dots are not clause breaks. */
 const PULL_URL = /https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/gi;
+const WHOLE_PULL_URL = /^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 const PULL_REFERENCE = /(?<![\w/.#-])([\w.-]+\/[\w.-]+)#(\d+)\b/g;
 /** A `#<n>` that names no repository: it can be no recorded address, so a line that names one is never read as complete. */
 const BARE_REFERENCE = /(?<![\w.-])#\d+\b/g;
@@ -58,8 +66,30 @@ const BARE_REFERENCE = /(?<![\w.-])#\d+\b/g;
  * @param words the words of a `Partial:` line, as written
  */
 export function doesSayCompletesOnMerge(words: string): boolean {
-  const plain = words.toLowerCase().replaceAll(/[*_`]/g, "").replaceAll(/https?:\/\/[^\s,;()]*[^\s,;().]/g, "a pull request");
-  return plain.split(CLAUSE_END).some((clause) => COMPLETES_ON_MERGE.test(clause.trim()));
+  return clausesNamingPulls(words).some((clause) => COMPLETES_ON_MERGE.test(clause));
+}
+
+/**
+ * The clauses of a `Partial:` line as the two readings of a merge take them: lower-cased, emphasis stripped, a web address read whole as `a pull request`, cut at each break. PURE.
+ * @param words the words of a `Partial:` line, as written
+ */
+const clausesNamingPulls = (words: string): string[] => words.toLowerCase().replaceAll(/[*_`]/g, "").replaceAll(/https?:\/\/[^\s,;()]*[^\s,;().]/g, (address) => (WHOLE_PULL_URL.test(address) ? "a pull request" : "a link"))
+  .split(CLAUSE_END).map((clause) => clause.trim());
+
+/**
+ * Whether a `Partial:` line says that the step `step` finishes once pull requests have merged, and nothing else (HEY-524): `step 1 of 2; step 2 finishes when this pull request and <url> have both merged`. The last step
+ * may be called `the ticket`. Any other clause than how far the plan already is ({@link PROGRESS_CLAUSE}) may name work left, so the answer is no. PURE.
+ * @param words the words of a `Partial:` line, as written
+ * @param planStep the step the clause must be about, and the plan's size
+ * @param planStep.step the step's number
+ * @param planStep.of the plan's size
+ */
+export function doesSayStepFinishesOnMerge(words: string, { step, of }: PlanStep): boolean {
+  const numbered = `step ${step}(?: of ${of})?`;
+  const subject = step === of ? `(?:${numbered}|the ticket)` : numbered;
+  const said = new RegExp(`^${subject} ${FINISHES_ON_MERGE}$`);
+  const clauses = clausesNamingPulls(words).filter((clause) => clause !== "");
+  return clauses.some((clause) => said.test(clause)) && clauses.every((clause) => said.test(clause) || PROGRESS_CLAUSE.test(clause));
 }
 
 /**
