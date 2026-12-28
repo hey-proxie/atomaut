@@ -39,15 +39,21 @@ export function reviewerTokenMintOf(context: Context): TreeMint {
  * Runs `git` work against a clone after the work begun against it before. A synchronous start was one uninterrupted block, so two pull requests of one repository never ran `git fetch` and `git worktree add` or `remove` against its clone at the same
  * time; the steps of two starts now interleave, and git's own locks on the clone would refuse one of them (A11-379). `context` is the port's, `seat` names the clone, and `work` is the git work.
  */
-export function onClone<T>(context: Context, seat: Seat, work: QueuedWork<T>): Promise<T> {
-  const clone = seat.clone ?? "";
-  const run = workAfter(context.checkouts.get(clone), work);
-  context.checkouts.set(clone, run);
-  return run;
+export async function onClone<T>(context: Context, seat: Seat, work: QueuedWork<T>): Promise<T> {
+  const turn = Promise.withResolvers<void>();
+  const earlier = lineUp(context, seat, turn.promise);
+  try {
+    await earlier;
+    return await work();
+  } finally {
+    turn.resolve();
+  }
 }
 
-/** Starts `work` once `earlier` has ended, however it ended. */
-async function workAfter<T>(earlier: Promise<unknown> | undefined, work: QueuedWork<T>): Promise<T> {
-  await Promise.allSettled([earlier]);
-  return work();
+/** Puts `turn` last in the line for the clone of `seat`, which `context` keeps, and gives back the turn before it. A turn only ever ends, so work that failed holds up nobody behind it. */
+function lineUp(context: Context, seat: Seat, turn: Promise<void>): Promise<unknown> | undefined {
+  const clone = seat.clone ?? "";
+  const earlier = context.checkouts.get(clone);
+  context.checkouts.set(clone, turn);
+  return earlier;
 }
