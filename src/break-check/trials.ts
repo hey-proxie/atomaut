@@ -2,7 +2,7 @@
 import type { Attempt, Broken, Fault, Outcome, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, Trials, TrialResults, Turn, Unbroken, Unmade, Ordering, Passing, BatchRun, Verdict, Waiting } from "./index.types.ts";
 import { observedOf, verdictOf } from "./verdict.ts";
 
-/** The most test files of one run: the nearest are tried before the rest are loaded. */
+/** The most test files of one run: the first in order are tried before the rest are loaded. */
 const BATCH = 8;
 /** Tests this near a file, the file's own and those that import it, are tried with the test named after it, before farther ones. */
 const NEAR = 1;
@@ -63,7 +63,7 @@ async function step(shared: SharedTrials, job: number, waiting: Waiting): Promis
   if (files === undefined) return settle(shared, at, { attempt, outcome: exhausted(attempt) });
   const verdict = await tryBatch(shared, { job, fault: attempt.fault }, files);
   const further = onward(shared, attempt, { files, verdict, isLast: rest.length === 0 });
-  if (further === undefined) return settle(shared, at, { attempt, outcome: settledBy(verdict as Outcome | Unmade, attempt) });
+  if ("kind" in further) return settle(shared, at, { attempt, outcome: further });
   if (rest.length === 0) return settle(shared, at, { attempt, outcome: exhausted(further) });
   shared.waiting.push({ at, attempt: further, batches: rest });
 }
@@ -75,12 +75,12 @@ function settle(shared: SharedTrials, at: number, { attempt, outcome }: Settled)
   shared.onSettled?.(settled);
 }
 
-/** `attempt` as it goes on in `shared` after a run, or undefined when its `verdict` settles the fault. A run of the change's own `files` that cannot be used settles nothing unless it `isLast`. */
-function onward(shared: SharedTrials, attempt: Attempt, { files, verdict, isLast }: BatchRun): Attempt | undefined {
+/** `attempt` as it goes on in `shared` after a run, or the outcome when its `verdict` settles the fault. A run of the change's own `files` that cannot be used settles nothing unless it `isLast`. */
+function onward(shared: SharedTrials, attempt: Attempt, { files, verdict, isLast }: BatchRun): Attempt | Outcome {
   const isOfChanged = shared.changed?.has(files[0]!) === true;
   if (verdict.kind === "passed" || verdict.kind === "blind") return afterPassing(attempt, { files, isOfChanged }, verdict);
   const isSetAside = verdict.kind === "unusable" && isOfChanged && !isLast && !isLate(shared);
-  return isSetAside ? { ...attempt, setAside: verdict.why } : undefined;
+  return isSetAside ? { ...attempt, setAside: verdict.why } : settledBy(verdict, attempt);
 }
 
 /** `attempt` once the run of `files` has said nothing against its fault, as `verdict` has it; `isOfChanged` when they are the change's own. */

@@ -46,6 +46,7 @@ export const NO_SANDBOX = { canSandbox: async () => false };
 
 export const OWN = faultsFile([["off", "value.ts", "true;", "false;"]]);
 
+/** Run break-check in `root` with `argv`: its one fault is caught, and `runs` shows that only the changed test ran. */
 export async function assertFirstAndCaught(root: string, runs: Runs, argv: readonly string[]): Promise<void> {
   const { code, report } = await checked(root, argv, NO_SANDBOX);
   assert.equal(code, 0, report);
