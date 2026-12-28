@@ -1,6 +1,9 @@
 /** HEY-528: which `budget run` starts wide, and what its scope and its command are told */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
+import type { CanaryShell } from "../../lib/stand-ins/canary-run-fixture.types.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { heldJobs } from "../../break-check/share.ts";
 import { CORES_ENV, JOBS_ENV, SHARE_ENV } from "./budget-arguments.ts";
@@ -97,4 +100,11 @@ test("HEY-528: --help says --wide and what it is for", async () => {
 test("HEY-528: a clash of --wide says which flags", async () => {
   const { err } = await ranOn(["--wide", "--single"], ["make"]);
   assert.match(err.join("\n"), /--wide goes with neither --elastic nor --single/);
+});
+
+test("HEY-528: a shell takes --wide as a flag of budget's own", () => {
+  const cli = fileURLToPath(new URL("../../commands/ticket-mode/jobserver/budget-cli.ts", import.meta.url));
+  const { status, output } = runNode({ env: process.env } as CanaryShell, process.cwd(), [cli, "run", "--wide"]);
+  assert.equal(status, 2);
+  assert.match(output, /run needs --name/);
 });

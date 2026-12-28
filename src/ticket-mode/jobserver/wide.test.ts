@@ -162,3 +162,15 @@ test("HEY-528: a wide lease grows to its workers on a host whose memory is all b
   const look = lookOf([lease, leaseOf("other", { jobs: 1, memoryBytes: 40 * GB, elastic: undefined })], 12 * GB);
   assert.equal(shareNow({ lease, look, owed: 0, settled: true }).jobs, 8);
 });
+
+test("HEY-528: an elastic lease's next run is still worked out as an elastic ask, a job at a time", () => {
+  const peaks = withPeak({}, commandKey("sw"), { memoryBytes: 4 * GB, cores: 4, at: 0, jobs: 2 });
+  const { nextBytes } = nextAllowed(peaks, elasticOf({ name: "sw", jobs: 4 }), hostSample());
+  assert.ok(Math.abs(nextBytes - 4 * 2.4 * GB) < 10, `${nextBytes}`);
+});
+
+test("HEY-528: a named total starts the workers it holds though few cores are free", () => {
+  const waiter = { ask: { pid: 9, name: "sw", wide: true, memoryBytes: 8 * GB }, asker: { pid: 9, unit: null }, since: 0 };
+  const wanted = wideSized(waiter as never, lookOf([leaseOf("other", { jobs: 12 })]), {});
+  assert.ok(wanted.jobs < 8 && wanted.workers! >= 8, JSON.stringify(wanted));
+});
