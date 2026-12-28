@@ -40,7 +40,7 @@ export const keptCores = (used: number): number => Math.max(1, Math.ceil(Math.ma
 /** The `ledger` after the look at `sample` at the time `now`: each lease's use noted, and the most of those that named no cores brought to what they use, which `log` is told. PURE, but for the log. */
 export function watchedUse({ sample, ledger, now, log }: UseSeen): Lease[] {
   if ("unavailable" in sample) return [...ledger];
-  let idle = idleCores(sample);
+  let idle = standingIdle(sample);
   return ledger.map((lease) => {
     const next = looked(lease, { sample, now, log, idle });
     idle -= Math.max(0, usableOf(lease) - usableOf(next));
@@ -49,7 +49,7 @@ export function watchedUse({ sample, ledger, now, log }: UseSeen): Lease[] {
 }
 
 /** The cores of a host of `cores` that stand idle, by the share `inUse`: none when that is not known. PURE. */
-const idleCores = ({ cores, inUse }: HostSample): number => (inUse === undefined ? 0 : Math.floor(cores * (1 - inUse)));
+const standingIdle = ({ cores, inUse }: HostSample): number => (inUse === undefined ? 0 : Math.floor(cores * (1 - inUse)));
 
 /** The most cores a lease can use: the `jobs` it holds, unless its `elastic` record says less. PURE. */
 const usableOf = ({ jobs, elastic }: Lease): number => Math.min(jobs, elastic?.most ?? jobs);
@@ -105,10 +105,12 @@ function sized({ jobs, coresUsed }: Lease, now: number): CoresUsed {
   return { jobs, resizedAt: now, ...held, ...fixedMarkOf(coresUsed) };
 }
 
+/** Whether the window of `record` is over at `now`. PURE. */
+const isOver = ({ since }: Watched["record"], now: number): boolean => now - since >= IDLE_WINDOW_MS;
+
 /** The `lease` with its `record`, the window closed and a new one begun, at the `cores` used now, when it is over at `now`. PURE. */
 function rolled({ lease, record, cores }: Watched, now: number): Lease {
-  const isOver = now - record.since >= IDLE_WINDOW_MS;
-  return { ...lease, coresUsed: isOver ? { ...record, since: now, most: cores, last: record.most } : record };
+  return { ...lease, coresUsed: isOver(record, now) ? { ...record, since: now, most: cores, last: record.most } : record };
 }
 
 /** The lease of `watched` allowed twice as much, up to all its workers, when it has given cores back, holds all it may and would use more, as is `seen`; else null. */
@@ -132,7 +134,7 @@ function isWanting({ lease: { jobs, scope, elastic }, record, cores }: Watched, 
 function givenBack(watched: Watched, seen: LeaseSeen): Lease {
   const { lease, record } = watched;
   const next = rolled(watched, seen.now);
-  if (next.coresUsed!.since === record.since) return next;
+  if (!isOver(record, seen.now)) return next;
   const released = Math.min(lease.jobs - keptCores(record.most), seen.idle);
   return released > 0 ? narrowed(next, released, seen) : next;
 }
