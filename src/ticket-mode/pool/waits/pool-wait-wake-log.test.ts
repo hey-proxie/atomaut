@@ -11,7 +11,6 @@ import { herdrName } from "../pool.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { batchDirectory } from "../pool-paths.ts";
 import type { TickablePool, WaitRunOptions, WakeEvent } from "./pool-wait-wake-log.types.ts";
-import type { Release } from "../index.types.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
 import { shapeOf } from "../../../monitoring/own-journal/rules.ts";
@@ -157,9 +156,8 @@ test("HEY-43: the `wake` event is still in the ticket's log, with its time, afte
 });
 
 test("HEY-43: a run a person stops while herdr answers the wake prompt keeps its end as the newest event of its log", async () => {
-  let stop: Release | undefined;
-  const run = await waitingRun("A11-229", [{ fleetJob: "job-4471" }], { fleet: job("done"), onPrompt: () => stop?.() });
-  stop = () => run.pool.stop("A11-229");
+  const run = await waitingRun("A11-229", [{ fleetJob: "job-4471" }], { fleet: job("done"), onPrompt: () => stop() });
+  const stop = () => run.pool.stop("A11-229");
   await run.passes(3);
   assert.equal(run.taken.length, 1, "the prompt was on its way");
   assert.equal(run.log().at(-1)?.kind, "finished");

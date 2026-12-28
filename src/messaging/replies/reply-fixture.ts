@@ -6,7 +6,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReply } from "./reply.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import type { CountedReader, HarnessOptions } from "./reply-fixture.types.ts";
+import type { CountedRead, CountedReader, HarnessOptions } from "./reply-fixture.types.ts";
 import type { SendOutcome } from "./reply.types.ts";
 
 
@@ -82,9 +82,9 @@ export function refusalOf(outcome: SendOutcome) {
  */
 export function fixtureReaders(overrides: Partial<import("../placeholders.types.ts").Readers> = {}) {
   const calls: Record<string, number> = {};
-  const counted = (name: string, read: Function) => async (...arguments_: any[]) => {
+  const counted = (name: string, read: CountedRead) => async (...arguments_: any[]) => {
     calls[name] = (calls[name] ?? 0) + 1;
-    return read(...arguments_);
+    return Reflect.apply(read, undefined, arguments_);
   };
   const readers = fixtureReaderTable(counted, overrides);
   return { readers, calls };

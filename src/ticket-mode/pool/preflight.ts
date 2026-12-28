@@ -3,6 +3,7 @@
  * This module knows no tool: the command is the host's, run by `sh -c`, and the first line it prints is the reason shown.
  */
 import { execFile } from "node:child_process";
+import { stripAnsi } from "../../lib/text/strip-ansi.ts";
 import type { Clock } from "./index.types.ts";
 import type { ChildFailure, Held, Preflight, PreflightExec, PreflightFailure, PreflightOutcome, PreflightResult, PreflightRun, SettledPass } from "./preflight.types.ts";
 
@@ -16,7 +17,6 @@ export const FAIL_RETRY_MS = 60_000;
 export const REASON_CHARS = 300;
 
 /** What a command's own words are cleaned of before the board shows them: terminal colour codes. */
-const ANSI = /\u{1B}\[[0-9;]*[A-Za-z]/gu;
 
 /**
  * The gate the pool asks before it starts a run. A pass stands for {@link PASS_FRESH_MS}, and a failure is tried again only after {@link FAIL_RETRY_MS}, so
@@ -119,7 +119,7 @@ export function reasonOf(run: PreflightRun, timeoutSeconds: number): string {
  * @param output what the command printed
  */
 export function firstLine(output: string): string | null {
-  const line = output.replaceAll(ANSI, "").split("\n").map((row) => row.trim()).find((trimmed) => trimmed !== "");
+  const line = stripAnsi(output).split("\n").map((row) => row.trim()).find((trimmed) => trimmed !== "");
   return line === undefined ? null : line.slice(0, REASON_CHARS);
 }
 

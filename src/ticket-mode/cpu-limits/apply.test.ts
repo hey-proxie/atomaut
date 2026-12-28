@@ -104,7 +104,7 @@ test("HEY-484: one scope gone alone gives no line, and a refusal at the next loo
   const { limits, logged } = failingFor(failing, { [OWN]: false, [COMMAND]: true });
   await limits.apply(look());
   assert.deepEqual(logged, []);
-  delete failing[OWN];
+  Reflect.deleteProperty(failing, OWN);
   failing[COMMAND] = "Access denied";
   await limits.apply(look(1, 4));
   assert.deepEqual(logged, [REFUSED]);
@@ -124,7 +124,7 @@ test("HEY-484: a write that was made beside one to a gone scope ends the refusal
   const failing: Failing = { [COMMAND]: "Access denied" };
   const { limits, logged } = failingFor(failing, { [OWN]: false, [COMMAND]: true });
   await limits.apply(look(1, 4));
-  delete failing[COMMAND];
+  Reflect.deleteProperty(failing, COMMAND);
   failing[OWN] = NOT_FOUND;
   await limits.apply(look(undefined, 4));
   failing[COMMAND] = "Access denied";

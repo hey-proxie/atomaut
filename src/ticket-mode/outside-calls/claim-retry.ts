@@ -56,7 +56,7 @@ function listen(pool: object, url: string): Heard {
 }
 
 function newHeard(): Heard {
-  const { promise: waiting, resolve } = Promise.withResolvers<void>();
+  const { promise: waiting, resolve }: PromiseWithResolvers<void> = Promise.withResolvers();
   return { waiting, say: () => resolve(), sweeps: 0 };
 }
 

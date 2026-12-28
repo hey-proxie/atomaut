@@ -112,14 +112,13 @@ function once(url: URL, init: RequestInit | undefined, { timeoutMs, lookup }: Co
 const timeoutFailure = (clock: CallClock, timeoutMs: number): TypeError => failed(timedOut(clock.timedOut(timeoutMs)));
 
 function armCall(call: ClientRequest, { signal, timeoutMs, clock, resolve, reject }: ArmCallInput): void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const onAbort = (): void => stop(signal?.reason);
   const done = (): void => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
   const fail = (error: unknown): void => { done(); reject(error); };
   const stop = (error: unknown): void => { fail(error); call.destroy(); };
   const succeed = (response: IncomingMessage) => (body: Buffer): void => { done(); resolve({ response, body }); };
   signal?.addEventListener("abort", onAbort, { once: true });
-  timer = setTimeout(() => stop(timeoutFailure(clock, timeoutMs)), timeoutMs);
+  const timer = setTimeout(() => stop(timeoutFailure(clock, timeoutMs)), timeoutMs);
   call.on("error", (error) => fail(failed(error)));
   call.on("response", (response) => answerWhole(response, fail, succeed(response)));
 }

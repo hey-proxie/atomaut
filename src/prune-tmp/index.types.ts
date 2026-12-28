@@ -10,7 +10,7 @@ export type Authorities = { openPrs: Set<number> | "unknown", held: Set<string> 
 /** What the janitor decided about one path: remove it or refuse it, with the family it belongs to and the reason. */
 export type Verdict = { path: string, family: Family["family"], verdict: "remove" | "refuse", reason: string };
 /** The call that removes one tree at a path; `false` when the removal did not finish. */
-export type TreeRemover = (path: string) => void | boolean;
+export type TreeRemover = (path: string) => boolean | undefined;
 /** Waits the given number of milliseconds before the next removal. */
 export type Pause = (ms: number) => void;
 /** The options one prune run is given: what to remove, where to look, and the seams a test replaces. */

@@ -189,7 +189,7 @@ test("HEY-278: a check that is not late, not three times its usual, queued, with
   await leftAlone(unasked, 60, runningUi(1, START));
   const without = (operation: string): World => {
     const older = world();
-    delete (older.host as unknown as Record<string, unknown>)[operation];
+    Reflect.deleteProperty(older.host, operation);
     return older;
   };
   for (const operation of ["cancelRuns", "readUsualDurations"]) await leftAlone(without(operation), 60, runningUi(1, START));

@@ -116,7 +116,7 @@ async function cloneForRetry(context: PoolContext, repository: HostRepository, k
   try {
     return await cloneOnDemand(context, repository);
   } catch (error) {
-    throw new Error(`${repository.fullName} is in the organisation but could not be cloned (${messageOf(error).split("\n", 1)[0]}), so ${key} was not retried`);
+    throw new Error(`${repository.fullName} is in the organisation but could not be cloned (${messageOf(error).split("\n", 1)[0]}), so ${key} was not retried`, { cause: error });
   }
 }
 

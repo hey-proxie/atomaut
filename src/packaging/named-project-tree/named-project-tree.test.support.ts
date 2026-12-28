@@ -102,7 +102,7 @@ export function shellNaming(label: string, tree?: string) {
 /** This process's environment with `own` over it and the `named` checkout's declaration, and without what would tell the child it is inside this run. */
 function shellEnvironment(named: ReturnType<typeof plantNamedCheckout>, own: Record<string, string>): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = { ...process.env, RSTEST_NO_AGENT: "1", ...own, HEY76_NAMED_DECLARATION: named.declaration };
-  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "NODE_TEST_CONTEXT"]) delete environment[name];
+  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "NODE_TEST_CONTEXT"]) Reflect.deleteProperty(environment, name);
   return environment;
 }
 

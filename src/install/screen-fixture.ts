@@ -1,20 +1,37 @@
-/** The escape character that starts a terminal control sequence. */
-const ESCAPE_CHARACTER = "\u{1B}";
+import { ESCAPE_CHARACTER } from "../lib/text/strip-ansi.ts";
+
+/** What follows the escape character in the sequences the library draws with: a number, and the letter that says what to do. */
+const SEQUENCE_TAIL = /^\[([0-9;?]*)([A-Za-z])/u;
 /** What a terminal shows after it has drawn `chunks`: the lines, with the cursor moves the library makes (up, down, to the left edge, erase a line, erase below) applied. */
 export class Screen {
   private rows: string[] = [""];
   private row = 0;
   feed(chunk: string): void {
-    for (const part of chunk.split(/(\u{1B}\[[0-9;?]*[A-Za-z]|\n)/u)) this.apply(part);
+    const [text, ...pieces] = chunk.split(ESCAPE_CHARACTER);
+    this.write(text);
+    for (const piece of pieces) this.apply(piece);
   }
-  private apply(part: string): void {
-    const move = /^\u{1B}\[(\d*)([ABJKGD])$/u.exec(part);
-    if (part === "\n") this.goto(this.row + 1);
-    else if (move?.[2] === "A") this.row = Math.max(0, this.row - Number(move[1] || 1));
-    else if (move?.[2] === "B") this.goto(this.row + Number(move[1] || 1));
-    else if (part === `${ESCAPE_CHARACTER}[2K`) this.rows[this.row] = "";
-    else if (part === `${ESCAPE_CHARACTER}[J`) this.rows.length = this.row + 1, this.rows[this.row] = "";
-    else if (!part.startsWith(ESCAPE_CHARACTER)) this.rows[this.row] += part;
+  private apply(piece: string): void {
+    const [sequence, count, letter] = SEQUENCE_TAIL.exec(piece) ?? [""];
+    this.move(letter, count);
+    this.write(piece.slice(sequence.length));
+  }
+  private write(text: string): void {
+    for (const [index, line] of text.split("\n").entries()) {
+      if (index > 0) this.goto(this.row + 1);
+      this.rows[this.row] += line;
+    }
+  }
+  private move(letter: string | undefined, count: string | undefined): void {
+    const lines = Number(count || 1);
+    if (letter === "A") this.row = Math.max(0, this.row - lines);
+    else if (letter === "B") this.goto(this.row + lines);
+    else if (letter === "K" && count === "2") this.rows[this.row] = "";
+    else if (letter === "J" && count === "") this.eraseBelow();
+  }
+  private eraseBelow(): void {
+    this.rows.length = this.row + 1;
+    this.rows[this.row] = "";
   }
   private goto(row: number): void {
     while (this.rows.length <= row) this.rows.push("");

@@ -14,7 +14,7 @@ import type { ErrorBody, LineText } from "./pane-input-route.types.ts";
 const INPUTS = ["text", "keys", "choice"] as const;
 
 /** Any control character: a newline submits a line early, and an escape sequence is a key, not text. */
-const CONTROL = /[\u{0}-\u{1f}\u{7f}]/u;
+const CONTROL = /\p{Cc}/u;
 
 /**
  * The `input` action of a run: type what the body names into its pane.

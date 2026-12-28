@@ -106,7 +106,7 @@ test("at most three writer runs are unfinished at once, and a fourth is refused 
 });
 
 test("a grill run is running while it waits on the person between its questions: it holds its slot, and is not queued again", () => {
-  let queue = runningFrom(queueWriter(emptyQueue(1), { ...request, mode: "grill" }, 1));
+  const queue = runningFrom(queueWriter(emptyQueue(1), { ...request, mode: "grill" }, 1));
   assert.equal(writerOf(queue, "w1")?.phase, "running");
   assert.equal(writerStatus(writerOf(queue, "w1")!), "writing");
   assert.equal(liveRunCount(queue), 1, "a grill run holds its slot while the person answers");

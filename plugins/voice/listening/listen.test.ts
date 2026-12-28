@@ -168,7 +168,7 @@ test("asleep, a stop phrase acts only while there is a reply to stop", async () 
 });
 
 test("a stop does not wait for a forward still in flight", async () => {
-  const forwarded = Promise.withResolvers<void>();
+  const forwarded: PromiseWithResolvers<void> = Promise.withResolvers();
   const heard = await listen(async (room, did) => {
     await room.say("hey claude write the report");
     await room.say("stop");

@@ -29,7 +29,7 @@ function recordedAsks(): Ask[] {
 function withPrOpenUnset(check: HostCheck): void {
   const before = process.env[PR_OPEN_ENV];
   try {
-    delete process.env[PR_OPEN_ENV];
+    Reflect.deleteProperty(process.env, PR_OPEN_ENV);
     check();
   } finally {
     if (before !== undefined) process.env[PR_OPEN_ENV] = before;

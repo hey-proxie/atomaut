@@ -121,7 +121,7 @@ const START_STATES: Readonly<Record<string, WorldMaker>> = {
   "three pull requests, one merged": () => start(3, { states: { [urlOf(1)]: "merged" } }),
   "two pull requests, one closed": () => start(2, { states: { [urlOf(2)]: "closed" } }),
   "one answered and one it opened (A11-358)": () => start(1, { opened: true }),
-  "two pull requests, one unread": () => { const world = start(2); delete world.states[urlOf(1)]; return world; },
+  "two pull requests, one unread": () => { const world = start(2); Reflect.deleteProperty(world.states, urlOf(1)); return world; },
 };
 
 test("A11-437: in any random sequence of red, cancelled, rerun, ejected, push, approval, merge and close events, the run settles as its pull requests say, and every wait names what it waits on", () => {

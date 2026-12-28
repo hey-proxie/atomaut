@@ -476,7 +476,7 @@ function writeEpicSetting(repairs: PluginRepairs, key: string): string {
     const backup = repairs.editHostFile(() => [{ path: ["tickets", "dependencyEpic"], value: key }]);
     return `wrote ${EPIC_SETTING} as ${key}, and the old host file is kept at ${backup ?? "no backup"}`;
   } catch (error) {
-    throw new Error(`the epic is ${key}, but ${EPIC_SETTING} could not be written (${messageOf(error)}): set it to ${key}`);
+    throw new Error(`the epic is ${key}, but ${EPIC_SETTING} could not be written (${messageOf(error)}): set it to ${key}`, { cause: error });
   }
 }
 

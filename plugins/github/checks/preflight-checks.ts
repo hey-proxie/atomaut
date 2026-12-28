@@ -292,7 +292,7 @@ async function writeBoardNumber(repairs: PluginRepairs, board: Board, made: Numb
     const backup = await repairs.editProjectFile((project) => numberEdits(project, board, made.number));
     return writtenWords(board, made, backup);
   } catch (error) {
-    throw new Error(`the board is ${board.owner}#${made.number}, but project.json could not be written (${reasonOf(error)}): set its tracker board.number to ${made.number}`);
+    throw new Error(`the board is ${board.owner}#${made.number}, but project.json could not be written (${reasonOf(error)}): set its tracker board.number to ${made.number}`, { cause: error });
   }
 }
 

@@ -288,7 +288,7 @@ describe("a change that follows another", () => {
   it("waits for the plugins read after the first, so the next action is not sent with the base the first one replaced", async () => {
     const plugins = standWith(WITH_SLACK);
     await pageOn({ plugins });
-    const hold = Promise.withResolvers<void>();
+    const hold: PromiseWithResolvers<void> = Promise.withResolvers();
     plugins.hold = hold.promise;
     opened("Publisher");
     fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));

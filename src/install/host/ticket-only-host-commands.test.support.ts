@@ -33,6 +33,6 @@ export function withEnvironment<T>(variables: Record<string, string | undefined>
 
 export function setEnvironment(variables: Record<string, string | undefined>): void {
   for (const [key, value] of Object.entries(variables)) {
-    if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    if (value === undefined) Reflect.deleteProperty(process.env, key); else process.env[key] = value;
   }
 }

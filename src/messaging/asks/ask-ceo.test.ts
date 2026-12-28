@@ -24,7 +24,7 @@ const CLEARS = `Waiting-for: unlabelled answer:ceo #${ROW}`;
 const QUESTION = `Does the freeze in #3333 apply to the messaging rows?\nThe answer is yes or no.\n${CLEARS}`;
 const WITHOUT_CLEARS = QUESTION.replace(`\n${CLEARS}`, "");
 
-let seen: Invocation[] = [];
+const seen: Invocation[] = [];
 /**
  * The predicate is the gate's own parser, `wait-condition.ts`, which reads the host's declaration (`ATOMAUT_HOST`) at import, so without one the cases that need it are skipped.
  */

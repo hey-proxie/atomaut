@@ -51,7 +51,7 @@ function readHostFile(hostPath: string): unknown {
   try {
     return JSON.parse(readFileSync(hostPath, "utf8"));
   } catch (error) {
-    throw new Error(`the host file ${hostPath}, which ${PRICES_KEY} is read from, could not be read (${(error as Error).message})`);
+    throw new Error(`the host file ${hostPath}, which ${PRICES_KEY} is read from, could not be read (${(error as Error).message})`, { cause: error });
   }
 }
 

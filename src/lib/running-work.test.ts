@@ -15,8 +15,8 @@ test("work leaves the map before anything that awaits it goes on, whether it suc
 
 test("the end of older work does not remove newer work held under the same key", async () => {
   const running = new Map<string, Promise<unknown>>();
-  const older = Promise.withResolvers<void>();
-  const newer = Promise.withResolvers<void>();
+  const older: PromiseWithResolvers<void> = Promise.withResolvers();
+  const newer: PromiseWithResolvers<void> = Promise.withResolvers();
   void holdWhileRunning(running, "a", older.promise);
   void holdWhileRunning(running, "a", newer.promise);
   older.resolve();
@@ -42,7 +42,7 @@ test("work that ends with a step gives its own answer or failure, after the step
 });
 
 test("work that waits its turn starts after the earlier work ended, and a failure before it does not stop it", async () => {
-  const earlier = Promise.withResolvers<void>();
+  const earlier: PromiseWithResolvers<void> = Promise.withResolvers();
   const steps: string[] = [];
   const later = startAfter(earlier.promise, async () => { steps.push("later"); return steps.length; });
   steps.push("asked");

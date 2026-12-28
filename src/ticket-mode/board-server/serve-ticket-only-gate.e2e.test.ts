@@ -36,7 +36,7 @@ async function inATicketRunsShell<T>(run: AsyncWork<T>): Promise<T> {
 }
 
 function restoreTicketKey(before: string | undefined): void {
-  if (before === undefined) delete process.env[TICKET_ENV.key];
+  if (before === undefined) Reflect.deleteProperty(process.env, TICKET_ENV.key);
   else process.env[TICKET_ENV.key] = before;
 }
 

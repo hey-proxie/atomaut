@@ -39,7 +39,7 @@ export async function assertTried(dependency: SandboxProbe): Promise<void> {
 
 /** Make `home` this process's home, and `script` the `pnpm` of the folder `folder` in it, first on `PATH`. */
 export function onPath(home: string, folder: string, script: string): void {
-  for (const name of ["COREPACK_HOME", "XDG_CACHE_HOME", "PNPM_HOME", "XDG_DATA_HOME"]) delete process.env[name];
+  for (const name of ["COREPACK_HOME", "XDG_CACHE_HOME", "PNPM_HOME", "XDG_DATA_HOME"]) Reflect.deleteProperty(process.env, name);
   written(home, { [`${folder}/pnpm`]: script });
   chmodSync(join(home, folder, "pnpm"), 0o755);
   process.env.HOME = home;

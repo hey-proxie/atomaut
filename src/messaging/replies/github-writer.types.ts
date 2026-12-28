@@ -2,7 +2,7 @@
 export type ListenConsumerParts = { ledger: any; say: (text: string) => void; };
 
 /** What takes what is not an answer: given its parts, it returns the function that takes each accepted event. */
-export type ListenConsumer = (parts: ListenConsumerParts) => (accepted: Readonly<Record<string, any>>) => Promise<unknown> | void;
+export type ListenConsumer = (parts: ListenConsumerParts) => (accepted: Readonly<Record<string, any>>) => Promise<unknown> | undefined;
 
 /** What a listen run reports: the events in the order they happened, and the rows it wrote. */
 export type ListenRun = { events: string[]; rows: Map<number, any>; };

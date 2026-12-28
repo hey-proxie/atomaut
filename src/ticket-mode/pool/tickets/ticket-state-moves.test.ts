@@ -231,7 +231,7 @@ test("no tick starts a queued run while Remove puts its ticket back, so the run 
   const parked = await retriedParked(tracker);
   const starts = () => parked.fakeHerdr.calls.filter((arguments_) => arguments_.includes("start")).length;
   const before = starts();
-  const held = Promise.withResolvers<void>();
+  const held: PromiseWithResolvers<void> = Promise.withResolvers();
   control.hold = held.promise;
   const removing = parked.pool.remove("NBF-1");
   await settled();
@@ -254,7 +254,7 @@ test("a retried run that finds its ticket already started keeps the record its f
 test("a restore that comes before the move has resolved waits for it, and puts the ticket back only after it", async () => {
   const calls: string[] = [];
   const states = new Map([["NBF-1", "Todo"]]);
-  const gate = Promise.withResolvers<void>();
+  const gate: PromiseWithResolvers<void> = Promise.withResolvers();
   const tracker: TicketSource = { ...source,
     moveToWorkingState: async (key, state) => {
       await gate.promise;

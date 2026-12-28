@@ -46,7 +46,7 @@ const THREE_PAGES = [page({ hasNextPage: true, endCursor: "c1" }, [5, 4]), page(
 
 test("the sync and the async reader ask the same pages in the same order with the same cursors, and answer the same rows", async () => {
   const asked = { sync: [] as string[][], async: [] as string[][] };
-  let at = { sync: 0, async: 0 };
+  const at = { sync: 0, async: 0 };
   const sync = readRowsSince({ ask: ASK, run: (arguments_) => { asked.sync.push(arguments_); return THREE_PAGES[at.sync++]!; } }, { pool: POOL, WindowCutShort: CutShort });
   const later = await readRowsSinceAsync({ ask: ASK, run: async (arguments_) => { asked.async.push([...arguments_]); return THREE_PAGES[at.async++]!; } }, { WindowCutShort: CutShort });
   assert.deepEqual(asked.async, asked.sync);

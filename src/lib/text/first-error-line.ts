@@ -1,8 +1,8 @@
 // @ts-check
+import { stripAnsi } from "./strip-ansi.ts";
 import type { FirstError } from "./first-error-line.types.ts";
 /** module: the first error line of a failed CI job's log, which the org-health release reading and the board's failed-release item (HEY-303) both quote */
 const LOG_STAMP = /^\u{FEFF}?\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/u;
-const ANSI = /\u{1b}\[[0-9;]*m/gu;
 const STEP_GROUP = "##[group]";
 const STEP_END = "##[endgroup]";
 const STEP_ERROR = "##[error]";
@@ -16,7 +16,7 @@ const ERROR_LINE_CHARS = 240;
  * between are the command echoed, which may say "error" without one). The first line of that output of `log` that reads as an error is quoted, else the marker's own text.
  */
 export function firstErrorLine(log: string): FirstError {
-  const lines = log.split(/\r?\n/).map((line) => line.replace(LOG_STAMP, "").replaceAll(ANSI, ""));
+  const lines = log.split(/\r?\n/).map((line) => stripAnsi(line.replace(LOG_STAMP, "")));
   const marked = lines.findIndex((line) => line.startsWith(STEP_ERROR));
   if (marked === -1) return { unread: "the failed job's log holds no `##[error]` line" };
   const found = stepOutput(lines, marked).find((line) => !line.startsWith("##[") && ERROR_LINE.test(line)) ?? lines[marked].slice(STEP_ERROR.length);

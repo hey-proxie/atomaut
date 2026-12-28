@@ -81,7 +81,7 @@ test("A11-163: GET /api/plugins answers every concern in order with each plugin'
 
 test("A11-163: the Plugins call does not wait on the rest of the page: /api/settings answers while the plugins are still loading, and fails alone", async () => {
   const served = pluginsBoard(FRESH_BLOCKS);
-  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const { promise: gate, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const stuck = board({ port: 4747, ticketSettings: {}, extra: { hostPath: served.hostPath, plugins: { ...served.plugins, load: async () => { await gate; return { loaded: [], unbuilt: [], refusals: [] }; } } } });
   const pending = stuck.api("GET", "/api/plugins", { body: {} });
   const [status] = await stuck.api("GET", "/api/settings", { body: {} }) as [number, unknown];

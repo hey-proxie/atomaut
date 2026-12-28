@@ -15,7 +15,7 @@ test("HEY-512: a start clears the run's folder only once the write of its outcom
   const path = join(directory, "outcome.json");
   mkdirSync(directory, { recursive: true });
   writeFileSync(path, JSON.stringify({ kind: "ready-pr" }));
-  const gate = Promise.withResolvers<void>();
+  const gate: PromiseWithResolvers<void> = Promise.withResolvers();
   const rename: typeof promises.rename = async (from, to) => {
     await gate.promise;
     await promises.rename(from, to);

@@ -86,7 +86,7 @@ const disposable = <T extends Closable>(served: T): T & AsyncDisposable => Objec
  * A promise and the call that settles it.
  */
 function gate(): Readonly<OpenGate> {
-  const { promise: opened, resolve: open } = Promise.withResolvers<void>();
+  const { promise: opened, resolve: open }: PromiseWithResolvers<void> = Promise.withResolvers();
   return { opened, open };
 }
 

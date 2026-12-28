@@ -60,7 +60,7 @@ function heldReads() {
   let gate = Promise.resolve();
   let openGate: Opener | undefined;
   const hold = (): void => {
-    const { promise, resolve } = Promise.withResolvers<void>();
+    const { promise, resolve }: PromiseWithResolvers<void> = Promise.withResolvers();
     gate = promise;
     openGate = resolve;
   };

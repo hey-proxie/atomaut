@@ -344,8 +344,8 @@ function writerOf(declared: Record<string, unknown>): TrackerWriting | string {
  */
 function writerToolsRefusal({ createTool, attachTools, filingTools }: WriterTools): string | null {
   const at = "agentOrg.tooling.writer";
-  if (!isText(createTool) || !createTool.startsWith("mcp__")) return `${at}.createTool must be a tool name starting \"mcp__\"`;
-  if (!isStrings(attachTools) || attachTools.some((tool) => !tool.startsWith("mcp__"))) return `${at}.attachTools must be a list of tool names starting \"mcp__\"`;
+  if (!isText(createTool) || !createTool.startsWith("mcp__")) return `${at}.createTool must be a tool name starting "mcp__"`;
+  if (!isStrings(attachTools) || attachTools.some((tool) => !tool.startsWith("mcp__"))) return `${at}.attachTools must be a list of tool names starting "mcp__"`;
   if (!isAnchoredPattern(filingTools)) return `${at}.filingTools must be a regular expression anchored with ^ and $`;
   const filing = new RegExp(filingTools);
   const ungranted = [createTool, ...attachTools].find((tool) => !filing.test(tool));
