@@ -45,7 +45,7 @@ export function startRequestOf(argv: readonly string[]): StartRequest | string {
 /** `text` (`30m`, `6h`) in milliseconds; NaN when it is no such time. */
 function limitOf(text: string): number {
   const found = /^(\d+)([mh])$/.exec(text);
-  return found === null ? NaN : Number(found[1]) * UNIT_MS[found[2]!]!;
+  return found === null ? NaN : Number(found[1]) * UNIT_MS[found[2]];
 }
 
 /** Why a request for `name`, `limitMs`, `ports`, `health`, `env` and `command` cannot be started, or null. */

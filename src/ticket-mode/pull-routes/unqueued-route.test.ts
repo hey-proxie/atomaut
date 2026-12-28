@@ -20,7 +20,7 @@ test("HEY-396: the route is served, and leaves the roll-up gate out only when an
   const [status, answer] = (await mcpRoutes(dependencies, { method: "GET", path: "/api/pulls/unqueued", body: {} }))!;
   assert.equal(status, 200);
   const { repositories } = answer as UnqueuedReadAnswer;
-  assert.deepEqual(repositories[0]!.pulls.map((each) => each.removal!.failedJobs), [["lint"], ["gate"], null]);
+  assert.deepEqual(repositories[0].pulls.map((each) => each.removal!.failedJobs), [["lint"], ["gate"], null]);
 });
 
 test("HEY-396: the route refuses a code host without the read (400), and says an unread list (503) for no repositories and a host that could not be asked", async () => {

@@ -26,7 +26,7 @@ async function said(holders: readonly UnleasedHolder[], over: Host = {}) {
   await main([], dependencies);
   await main(["--json"], dependencies);
   const [text, json] = made.out;
-  return { lines: text!.split("\n").filter((line) => line.startsWith("suite slot")), json: JSON.parse(json!) };
+  return { lines: text.split("\n").filter((line) => line.startsWith("suite slot")), json: JSON.parse(json) };
 }
 
 for (const served of [true, false]) {

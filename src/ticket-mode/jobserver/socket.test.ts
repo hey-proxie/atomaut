@@ -65,8 +65,8 @@ test("HEY-143: an acquire that waits says why, and is answered when it fits", as
   const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, (reason) => { said.push(reason); });
   await until(() => said.length === 1);
   await new Promise((done) => setTimeout(done, 250));
-  assert.ok(first.answers[0]!.ok);
-  desk.release(first.answers[0]!.lease.id);
+  assert.ok(first.answers[0].ok);
+  desk.release(first.answers[0].lease.id);
   assert.equal(leaseOf(await pending).jobs, 4);
   assert.deepEqual(said, ["4 jobs need 3 of the 12 cores that leases hold; 1 can start now"]);
 });
@@ -80,8 +80,8 @@ test("HEY-143: a connection that closes while it waits is given nothing", async 
   await until(() => isWaiting);
   client.close();
   await assert.rejects(pending, JobserverUnreachable);
-  assert.ok(first.answers[0]!.ok);
-  desk.release(first.answers[0]!.lease.id);
+  assert.ok(first.answers[0].ok);
+  desk.release(first.answers[0].lease.id);
   assert.equal(desk.leases().length, 0);
 });
 
@@ -200,5 +200,5 @@ test("HEY-528: wide goes with an acquire and workers with a hold, so a restarted
   const hold = { pid: 2, name: "other", jobs: 1, memoryBytes: 10, at: 0 };
   assert.deepEqual(await client.hold({ ...hold, elastic }), { ok: false, reason: "elastic is not of its kind" });
   await client.hold({ ...hold, elastic: { ...elastic, workers: 6 } });
-  assert.equal(desk.leases()[1]!.elastic?.workers, 6);
+  assert.equal(desk.leases()[1].elastic?.workers, 6);
 });

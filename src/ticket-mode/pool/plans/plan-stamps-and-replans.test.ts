@@ -150,8 +150,8 @@ test("HEY-406: a re-plan's brief leaves the board's own entry out of the lines t
   await freeTheSlot(made);
   const brief = readFileSync(join(ticketDirectoryFor(made.settings, "NBF-2"), "brief.md"), "utf8");
   const [, differ] = /These lines differ:\n\n```diff\n([\s\S]*?)\n```/.exec(brief)!;
-  assert.match(differ!, /\+ Done-when: it fits, and it replays\./);
-  assert.doesNotMatch(differ!, /Arm it/);
+  assert.match(differ, /\+ Done-when: it fits, and it replays\./);
+  assert.doesNotMatch(differ, /Arm it/);
 });
 
 test("an unstamped plan is never marked stale or re-planned: nothing records the text it was written against", async () => {

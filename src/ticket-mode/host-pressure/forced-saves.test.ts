@@ -17,7 +17,7 @@ const BROWSER = (ticket: number, waiting: number): MadeUpProcess => ({ comm: "ch
 /** A `/proc` of `processes` by pid, whose `wchan` reads fail with `refused` when given; `counted` notes each listing of the root. */
 function madeUp(processes: Readonly<Record<string, MadeUpProcess>>, refused?: string) {
   const counted = { scans: 0, open: 0, mostOpen: 0 };
-  const processAt = (path: string): MadeUpProcess => processes[path.split("/", 3)[2]!]!;
+  const processAt = (path: string): MadeUpProcess => processes[path.split("/", 3)[2]];
   const seams: ForcedSaveSeams = {
     procRoot: "/proc", uid: UID,
     list: async (directory) => {
@@ -38,7 +38,7 @@ function madeUp(processes: Readonly<Record<string, MadeUpProcess>>, refused?: st
       await Promise.resolve();
       counted.open -= 1;
       if (refused !== undefined) throw missing(refused);
-      return processAt(path).threads[thread]!;
+      return processAt(path).threads[thread];
     },
   };
   return { seams, counted };

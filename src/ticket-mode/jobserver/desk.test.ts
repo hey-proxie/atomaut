@@ -40,7 +40,7 @@ test("HEY-246: a learnt peak past what is free cuts the jobs, down to one that t
   const first = granted(asked(desk, { pid: 1, jobs: 2 }));
   assert.deepEqual([first.jobs, first.memoryBytes], [1, Math.round((Math.ceil(26 * GB * 1.2) / 2))]);
   const second = asked(desk, { pid: 2, jobs: 1 });
-  assert.equal(second.answers[0]!.ok, false);
+  assert.equal(second.answers[0].ok, false);
   assert.deepEqual(desk.leases().length, 1);
 });
 
@@ -263,7 +263,7 @@ function threeAtOnce(jobs: JobsOption): SumsAndWaiting {
   Object.assign(world.units, { 3: "agent-org-run-HEY_3" });
   const sums = [1, 2, 3].map((pid) => (asked(desk, { pid, wait: true, ...jobs }), leasedJobs(desk)));
   while (desk.leases().length > 0) {
-    desk.release(desk.leases()[0]!.id);
+    desk.release(desk.leases()[0].id);
     sums.push(leasedJobs(desk));
   }
   return { sums, waiting: desk.waiting().length };
@@ -284,10 +284,10 @@ test("HEY-339: a job a caller that holds nothing may always take stops at the co
   const atThirteen = heldAt(13).desk;
   assert.equal(granted(asked(atThirteen, { pid: 1, jobs: 1 })).jobs, 1);
   const atFourteen = heldAt(14).desk;
-  assert.equal(asked(atFourteen, { pid: 1, jobs: 1, wait: true }).answers[0]!.ok, false);
+  assert.equal(asked(atFourteen, { pid: 1, jobs: 1, wait: true }).answers[0].ok, false);
   assert.equal(granted(asked(atFourteen, { pid: 1, single: true, memoryBytes: GB })).jobs, 1);
   const atSixteen = heldAt(16).desk;
-  assert.equal(asked(atSixteen, { pid: 1, single: true, memoryBytes: GB, wait: true }).answers[0]!.ok, false);
+  assert.equal(asked(atSixteen, { pid: 1, single: true, memoryBytes: GB, wait: true }).answers[0].ok, false);
 });
 
 test("HEY-339: a held share goes on the ledger past the cores, and is said once with when and why", () => {
@@ -296,7 +296,7 @@ test("HEY-339: a held share goes on the ledger past the cores, and is said once 
   assert.equal(leasedJobs(desk), 20);
   assert.equal(desk.budget(null).jobs, 1);
   assert.deepEqual(world.logged.slice(1), [`jobserver: took on replay (${UNIT_A}): 8 jobs, 2.0 GB since 1970-01-01T00:00:00.000Z, started on a local estimate: connect ENOENT`]);
-  assert.match(world.logged[0]!, /, held before the board restarted$/);
+  assert.match(world.logged[0], /, held before the board restarted$/);
 });
 
 test("HEY-339: a hold for a process that is gone is refused, and one after share took the elastic lease back leaves one lease", () => {
@@ -340,10 +340,10 @@ function heldOffByRuns() {
 test("HEY-395: an ask the live runs hold off is told so, waits, and is given once enough of them end", () => {
   const { desk, world, ask } = heldOffByRuns();
   assert.deepEqual(ask.answers, [{ ok: false, waiting: true, reason: CANNOT }]);
-  assert.equal(desk.waiting()[0]!.cannotStart, CANNOT);
+  assert.equal(desk.waiting()[0].cannotStart, CANNOT);
   world.runs = 1;
   world.sample = hostSample();
-  assert.equal(desk.waiting()[0]!.cannotStart, undefined);
+  assert.equal(desk.waiting()[0].cannotStart, undefined);
   desk.sweep();
   assert.equal(granted(ask).jobs, 13);
 });
@@ -355,7 +355,7 @@ test("HEY-395: under pressure the reason it waits for comes first, and that it c
   world.state = PRESSED;
   const { answers } = asked(desk, { pid: 1, jobs: 13, minJobs: 13, wait: true });
   assert.deepEqual(answers, [{ ok: false, waiting: true, reason: "waits while the host is under pressure (memory some 12.0%); this cannot start while the runs use what they use now: ask for 8 or fewer, or use --elastic" }]);
-  assert.equal(desk.waiting()[0]!.cannotStart, CANNOT);
+  assert.equal(desk.waiting()[0].cannotStart, CANNOT);
 });
 
 test("HEY-395: an ask above what the host can ever give a run is refused as before", () => {
@@ -371,7 +371,7 @@ test("HEY-395: an ask that memory cuts to jobs the runs leave room for is not to
   asked(desk, { pid: 2, jobs: 4, memoryBytes: 1 });
   const { answers } = asked(desk, { pid: 1, jobs: 13, wait: true });
   assert.deepEqual(answers, [{ ok: false, waiting: true, reason: "13 jobs (4 fit in memory) need 2 of the 4 cores that leases hold; 2 can start now" }]);
-  assert.equal(desk.waiting()[0]!.cannotStart, undefined);
+  assert.equal(desk.waiting()[0].cannotStart, undefined);
 });
 
 test("HEY-434: a single ask that names no memory is one job, with its command's learnt total, not a share of it", () => {

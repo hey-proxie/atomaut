@@ -123,7 +123,7 @@ function answerReadsWith(host: Host, read: NonNullable<Host["readPullFeedback"]>
  * @param host the code host
  */
 function holdNextRead(host: Host) {
-  const read = host.readPullFeedback!.bind(host);
+  const read = host.readPullFeedback.bind(host);
   const [gate, reached] = [latch(), latch()];
   answerReadsWith(host, async (...asking) => {
     if (asking[1] !== SELF) return read(...asking);

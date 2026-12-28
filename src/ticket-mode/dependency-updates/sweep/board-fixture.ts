@@ -168,7 +168,7 @@ function writersOf(dependencies: Dependencies) {
 }
 
 function finishRun({ store, clock }: Dependencies, { index, keys, failure }: RunEndOptions): void {
-  const id = store.get().writers![index]!.id;
+  const id = store.get().writers![index].id;
   store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })), ...(failure !== undefined && { failure }) }, now: clock.at }));
 }
 

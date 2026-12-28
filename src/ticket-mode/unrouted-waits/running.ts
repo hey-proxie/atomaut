@@ -51,7 +51,7 @@ export async function fixRunning(url: string, merge: FixMerge, { toolRoot = TOOL
   const remote = await git(version.repo, ["config", "--get", "remote.origin.url"]);
   const origin = remote.status === 0 ? REPO_OF_REMOTE.exec(remote.stdout.trim())?.groups : undefined;
   if (origin === undefined) return { unknown: `${version.repo} names no repository it is a copy of` };
-  if (repositoryName(origin.owner!, origin.repo!) !== pull.repo) return "elsewhere";
+  if (repositoryName(origin.owner, origin.repo) !== pull.repo) return "elsewhere";
   return mergeRunning(merge, { toolRoot, git });
 }
 
@@ -123,7 +123,7 @@ const noHistory = ({ name, repo }: Version): UnknownReason => ({ unknown: `git c
  */
 export function pullOf(url: string): PullRequestAddress | null {
   const parts = PULL_URL.exec(url.trim())?.groups;
-  return parts === undefined ? null : { repo: repositoryName(parts.owner!, parts.repo!), number: Number(parts.number) };
+  return parts === undefined ? null : { repo: repositoryName(parts.owner, parts.repo), number: Number(parts.number) };
 }
 
 /**

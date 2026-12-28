@@ -58,7 +58,7 @@ test("HEY-143: budget prints jobs, memory and state, then why", async () => {
 test("HEY-143: budget --json prints the budget as JSON", async () => {
   const { deps, out } = await command();
   await main(["--json"], deps);
-  assert.deepEqual(JSON.parse(out[0]!), { jobs: 12, memoryBytes: 22 * GB, state: "calm", reason: "calm: all that is free but 2 cores and 2.0 GB kept for short work (12 of 16 cores, 22.0 GB)" });
+  assert.deepEqual(JSON.parse(out[0]), { jobs: 12, memoryBytes: 22 * GB, state: "calm", reason: "calm: all that is free but 2 cores and 2.0 GB kept for short work (12 of 16 cores, 22.0 GB)" });
 });
 
 test("HEY-143: with no board, budget prints the local estimate and says so", async () => {
@@ -66,7 +66,7 @@ test("HEY-143: with no board, budget prints the local estimate and says so", asy
   assert.equal(await main([], deps), 0);
   assert.equal(out[0], `jobs=3 memory=3.0GB state=calm\nthis machine\n${NOT_ANSWERING}`);
   await main(["--json"], deps);
-  assert.equal(JSON.parse(out[1]!).note, NOT_ANSWERING);
+  assert.equal(JSON.parse(out[1]).note, NOT_ANSWERING);
 });
 
 test("HEY-143: acquire prints a lease that stays, and release gives it back", async () => {
@@ -84,14 +84,14 @@ test("HEY-143: a refused acquire prints why and exits 1", async () => {
   world.state = { state: "pressure", why: "io full 11.0%", quiet: 0 };
   assert.equal(await main(["acquire", "--name=suite"], deps), 1);
   assert.deepEqual([out, desk.leases().length], [[], 0]);
-  assert.match(err[0]!, /waits while the host is under pressure \(io full 11\.0%\)/);
+  assert.match(err[0], /waits while the host is under pressure \(io full 11\.0%\)/);
 });
 
 test("HEY-143: with no board, acquire grants a local lease and release is nothing", async () => {
   const { deps, out, err } = await command({ served: false });
   assert.equal(await main(["acquire", "--name=suite"], deps), 0);
   assert.deepEqual(out, ["local"]);
-  assert.match(err[0]!, LOCAL);
+  assert.match(err[0], LOCAL);
   assert.equal(await main(["release", "local"], deps), 0);
   assert.equal(await main(["release", "abc"], deps), 0);
 });
@@ -101,7 +101,7 @@ test("HEY-143: a board that takes the connection and does not answer is left, th
   const { path, open } = await silentBoard();
   assert.equal(await main(["acquire", "--name=suite"], { ...deps, connect: () => connectJobserver(path, 50) }), 0);
   assert.deepEqual(out, ["local"]);
-  assert.match(err[0]!, LOCAL);
+  assert.match(err[0], LOCAL);
   await until(() => open.size === 0);
 });
 
@@ -118,14 +118,14 @@ test("HEY-143: run holds a lease around the command, names its scope after the r
 test("HEY-143: outside a run the command is run as it is, in no scope, so herdr never stops a person's command", async () => {
   const { deps, ran } = await command({ env: { [RUN_UNIT_ENV]: "" } });
   await main(["run", "--name=suite", "--", "make"], deps);
-  assert.deepEqual(ran[0]!.argv, ["make"]);
+  assert.deepEqual(ran[0].argv, ["make"]);
 });
 
 test("HEY-143: where systemd-run does not work the command is run as it is, and the lease has no scope", async () => {
   const { deps, ran } = await command({ scopes: false });
   await main(["run", "--name=suite", "--", "make"], deps);
-  assert.deepEqual(ran[0]!.argv, ["make"]);
-  assert.equal(ran[0]!.env[JOBS_ENV], "12");
+  assert.deepEqual(ran[0].argv, ["make"]);
+  assert.equal(ran[0].env[JOBS_ENV], "12");
 });
 
 test("HEY-223: a run inside a run is refused, takes no lease and runs nothing", async () => {
@@ -145,10 +145,10 @@ test("HEY-223: a run inside a run of an earlier release, which set only the jobs
 test("HEY-143: with no board, run still runs the command, with at least one job and a gigabyte", async () => {
   const { deps, ran, err } = await command({ served: false });
   assert.equal(await main(["run", "--name=suite", "--", "make"], deps), 0);
-  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["3", String(3 * GB)]);
-  assert.match(err[0]!, LOCAL);
+  assert.deepEqual([ran[0].env[JOBS_ENV], ran[0].env[MEMORY_ENV]], ["3", String(3 * GB)]);
+  assert.match(err[0], LOCAL);
   await main(["run", "--name=suite", "--", "make"], { ...deps, local: async () => ({ jobs: 0, memoryBytes: 0, state: "pressure", reason: "" }) });
-  assert.deepEqual([ran[1]!.env[JOBS_ENV], ran[1]!.env[MEMORY_ENV]], ["1", String(GB)]);
+  assert.deepEqual([ran[1].env[JOBS_ENV], ran[1].env[MEMORY_ENV]], ["1", String(GB)]);
 });
 
 test("HEY-143: wrong arguments print the usage and exit 2, taking nothing", async () => {
@@ -168,7 +168,7 @@ test("HEY-246: a run that declares 12 jobs at 2 GB each on a host with 10 GB fre
   const { deps, world, ran, err } = await command();
   world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   assert.equal(await main(["run", "--name=replay", "--jobs=12", "--memory=24G", "--", "make"], deps), 0);
-  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(8 * GB)]);
+  assert.deepEqual([ran[0].env[JOBS_ENV], ran[0].env[MEMORY_ENV]], ["4", String(8 * GB)]);
   assert.equal(err[0], "budget: 4 jobs, 8.0 GB for replay (12 asked; memory fits 4 at 2.0 GB each: start at most $ATOMAUT_BUDGET_JOBS)");
 });
 
@@ -176,9 +176,9 @@ test("HEY-246: a board that does not answer cuts the declared jobs to its local 
   const { deps, ran, err } = await command({ served: false });
   const local = { ...deps, local: async () => ({ jobs: 16, memoryBytes: 8 * GB, state: "calm" as const, reason: "this machine" }) };
   assert.equal(await main(["run", "--name=replay", "--jobs=12", "--memory=24G", "--", "make"], local), 0);
-  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(8 * GB)]);
-  assert.match(err[0]!, LOCAL);
-  assert.match(err[1]!, /^budget: 4 jobs, 8\.0 GB for replay \(12 asked; memory fits 4 at 2\.0 GB each/);
+  assert.deepEqual([ran[0].env[JOBS_ENV], ran[0].env[MEMORY_ENV]], ["4", String(8 * GB)]);
+  assert.match(err[0], LOCAL);
+  assert.match(err[1], /^budget: 4 jobs, 8\.0 GB for replay \(12 asked; memory fits 4 at 2\.0 GB each/);
 });
 
 test("HEY-246: atomaut budget reports no more jobs than a gigabyte of its memory each, and at least one", async () => {
@@ -191,7 +191,7 @@ test("HEY-246: atomaut budget reports no more jobs than a gigabyte of its memory
 test("HEY-246: atomaut budget under pressure still says no jobs", async () => {
   const { deps, out } = await command({ served: false });
   await main(["--json"], { ...deps, local: async () => ({ jobs: 0, memoryBytes: 0, state: "pressure", reason: "" }) });
-  assert.equal((JSON.parse(out[0]!) as JobsAnswer).jobs, 0);
+  assert.equal((JSON.parse(out[0]) as JobsAnswer).jobs, 0);
 });
 
 const SHORT = { jobs: 0, memoryBytes: 0, state: "calm", reason: "waits for memory: the host is short", short: true } as const;
@@ -296,8 +296,8 @@ test("HEY-291: with no board, an elastic run starts with what the estimate has f
   const { deps, ran } = await command({ served: false });
   const local = { ...deps, local: async () => ({ jobs: 4, memoryBytes: 30 * GB, state: "calm" as const, reason: "" }) };
   await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], local);
-  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(4 * GB)]);
-  const told = JSON.parse(ran[0]!.env[SHARE_ENV]!);
+  assert.deepEqual([ran[0].env[JOBS_ENV], ran[0].env[MEMORY_ENV]], ["4", String(4 * GB)]);
+  const told = JSON.parse(ran[0].env[SHARE_ENV]!);
   assert.deepEqual([told.startedJobs, told.perJobBytes], [4, GB]);
 });
 
@@ -306,13 +306,13 @@ test("HEY-291: budget names a lease that has long held far less than it could, a
   const { deps, desk, world, out } = made;
   desk.acquire({ pid: 1, name: "replay", elastic: true }, () => {});
   await main([], deps);
-  assert.doesNotMatch(out[0]!, /could hold/);
+  assert.doesNotMatch(out[0], /could hold/);
   calmDown(made);
   world.now += 45 * 60_000;
   await main([], deps);
-  assert.equal(out[1]!.split("\n", 3)[2], `replay (${UNIT_A}) has held 3 jobs for 46 min and could hold 12`);
+  assert.equal(out[1].split("\n", 3)[2], `replay (${UNIT_A}) has held 3 jobs for 46 min and could hold 12`);
   await main(["--json"], deps);
-  assert.deepEqual(JSON.parse(out[2]!).small.map((lease: CouldHoldLease) => lease.couldHold), [12]);
+  assert.deepEqual(JSON.parse(out[2]).small.map((lease: CouldHoldLease) => lease.couldHold), [12]);
 });
 
 const BUS = "DBUS_SESSION_BUS_ADDRESS";
@@ -322,7 +322,7 @@ const OWN_BUS = "unix:path=/run/user/7/bus";
 async function ranOn(over: Host) {
   const made = await command(over);
   await main(["run", "--name=suite", "--", "make"], made.deps);
-  return { argv: made.ran[0]!.argv, env: made.ran[0]!.env, err: made.err };
+  return { argv: made.ran[0].argv, env: made.ran[0].env, err: made.err };
 }
 
 test("HEY-294: in a run the command gets no session bus, and a person's command keeps its own", async () => {
@@ -378,7 +378,7 @@ test("HEY-294: where systemd makes a scope but refuses a cap on it, the command 
   const made = await command();
   const dependencies: CommandDependencies = { ...made.deps, canScope: async (properties) => properties.length === 0 };
   assert.equal(await main(["run", "--name=suite", "--", "make"], dependencies), 0);
-  assert.deepEqual(made.ran[0]!.argv.filter((argument) => argument.startsWith("--unit=") || argument.startsWith("Memory") || argument.startsWith("OOMPolicy")), [`--unit=${UNIT_A}-cmd-771.scope`]);
+  assert.deepEqual(made.ran[0].argv.filter((argument) => argument.startsWith("--unit=") || argument.startsWith("Memory") || argument.startsWith("OOMPolicy")), [`--unit=${UNIT_A}-cmd-771.scope`]);
   assert.ok(made.err.includes("budget: suite gets no memory cap here: systemd-run refuses one"));
 });
 
@@ -392,7 +392,7 @@ async function withFourFree() {
 test("HEY-306: run --min-jobs=4 with 4 cores free starts at once, and the command is told 4 in its environment and on stderr", async () => {
   const { deps, ran, err } = await withFourFree();
   assert.equal(await main(["run", "--name=replay", "--jobs=6", "--min-jobs=4", "--", "make"], deps), 0);
-  assert.equal(ran[0]!.env[JOBS_ENV], "4");
+  assert.equal(ran[0].env[JOBS_ENV], "4");
   assert.equal(err[0], "budget: 4 jobs, 2.0 GB for replay (no --memory named: may use 4.0 GB, stopped past 6.0 GB; what it does not use goes back) (6 asked; 4 cores free: start at most $ATOMAUT_BUDGET_JOBS)");
 });
 
@@ -413,8 +413,8 @@ test("HEY-306: budget lists who waits, in text and JSON: name, run, asked, waite
   world.now += 2 * 60_000;
   await main([], deps);
   await main(["--json"], deps);
-  assert.equal(out[2]!.split("\n").at(-1), `waiting: replay (${UNIT_A}) asked for 6 jobs 2 min ago: 4 free`);
-  assert.deepEqual(JSON.parse(out[3]!).waiting, [{ name: "replay", unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 120_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
+  assert.equal(out[2].split("\n").at(-1), `waiting: replay (${UNIT_A}) asked for 6 jobs 2 min ago: 4 free`);
+  assert.deepEqual(JSON.parse(out[3]).waiting, [{ name: "replay", unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 120_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
 });
 
 test("HEY-395: the first line of a run that queues says what would let it start", async () => {
@@ -446,8 +446,8 @@ test("HEY-446: a run booked at its measured peak is capped at what it named, is 
   };
   assert.equal(await main(["run", ...HEY436, "--", "make"], { ...deps, run }), 0);
   assert.deepEqual(booked, [[6 * GB, 16 * GB]]);
-  assert.ok(ran[0]!.argv.includes(`MemoryMax=${20 * GB}`), ran[0]!.argv.join(" "));
-  assert.equal(ran[0]!.env[MEMORY_ENV], String(16 * GB));
+  assert.ok(ran[0].argv.includes(`MemoryMax=${20 * GB}`), ran[0].argv.join(" "));
+  assert.equal(ran[0].env[MEMORY_ENV], String(16 * GB));
   assert.equal(err[0], "budget: 8 jobs, 6.0 GB for hey436 (16.0 GB named; booked at its measured peak, stopped past 20.0 GB)");
 });
 
@@ -481,14 +481,14 @@ test("HEY-501: budget names each lease its quota holds back, in words and in --j
   world.sample = hostSample({ scopes: [scopeSample({ unit: UNIT_A, scope, bytes: GB, throttledShare: 1, quota: 4 })] });
   await main([], deps);
   await main(["--json"], deps);
-  assert.ok(out[0]!.split("\n").includes(`break-check (${UNIT_A}) is held back by its CPU quota of 4 cores`), out[0]);
-  assert.deepEqual(JSON.parse(out[1]!).heldBack, [{ name: "break-check", unit: UNIT_A, cores: 4 }]);
+  assert.ok(out[0].split("\n").includes(`break-check (${UNIT_A}) is held back by its CPU quota of 4 cores`), out[0]);
+  assert.deepEqual(JSON.parse(out[1]).heldBack, [{ name: "break-check", unit: UNIT_A, cores: 4 }]);
 });
 
 test("HEY-501: a board that says nothing of leases held back, as an older one, prints nothing of them", async () => {
   const { deps, out } = await command();
   await main([], deps);
   await main(["--json"], deps);
-  assert.doesNotMatch(out[0]!, /held back/);
-  assert.equal("heldBack" in JSON.parse(out[1]!), false);
+  assert.doesNotMatch(out[0], /held back/);
+  assert.equal("heldBack" in JSON.parse(out[1]), false);
 });

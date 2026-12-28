@@ -27,7 +27,7 @@ function runOf(runNumber: number, daysAgo: number, repos: readonly string[] = ["
 }
 
 /** A round the reviewer's feedback started, `minutesIn` after run `run` began, with `reason`. */
-const feedback = (run: OutcomeRecord, reason: string): RunEvent => ({ kind: "round", cause: "feedback", reason, at: run.rounds[0]!.startedAt! + 10 * 60_000 });
+const feedback = (run: OutcomeRecord, reason: string): RunEvent => ({ kind: "round", cause: "feedback", reason, at: run.rounds[0].startedAt! + 10 * 60_000 });
 
 /** The headless run's JSON result answering `reply`. */
 const answered = (reply: unknown): ExecResult => ({ status: 0, stdout: JSON.stringify({ type: "result", is_error: false, result: typeof reply === "string" ? reply : JSON.stringify(reply) }), stderr: "" });
@@ -71,18 +71,18 @@ test("A11-432: a week of agent-org runs in which three reviews flagged a missing
     ...others.map((run) => [run.ticket, [feedback(run, `finding ${run.ticket}`)]]),
   ]);
   const changeset = { text: "Add a .changeset/*.md file to every change to a published package.", runs: [...flagged.map((run) => run.run), "A11-404@1"] };
-  const noise = others.map((run, n) => ({ text: `lesson ${n}`, runs: [run.run, others[(n + 1) % others.length]!.run] }));
+  const noise = others.map((run, n) => ({ text: `lesson ${n}`, runs: [run.run, others[(n + 1) % others.length].run] }));
   const harness = boardWith({ records: [...flagged, ...others], runLog, reply: { lessons: [changeset, ...noise] } });
 
   await retroSweep(harness.deps)();
 
   assert.equal(harness.prompts.length, 1, "one model run for the one repository with something to read");
-  for (const run of flagged) assert.match(harness.prompts[0]!, new RegExp(String.raw`\[${run.run}\] \(round:feedback\) Missing changeset`), "the prompt shows each flagged run's finding beside its run");
+  for (const run of flagged) assert.match(harness.prompts[0], new RegExp(String.raw`\[${run.run}\] \(round:feedback\) Missing changeset`), "the prompt shows each flagged run's finding beside its run");
   const lessons = readLessons(harness.dir, "agent-org");
   assert.equal(lessons.length, LESSONS_MAX, "21 proposals, 15 kept");
   const aboutChangesets = lessons.filter((each) => /changeset/i.test(each.text));
   assert.equal(aboutChangesets.length, 1);
-  assert.deepEqual(aboutChangesets[0]!.runs, flagged.map((run) => run.run), "it names the three runs, and not the run the model made up");
+  assert.deepEqual(aboutChangesets[0].runs, flagged.map((run) => run.run), "it names the three runs, and not the run the model made up");
 });
 
 test("A11-432: a lesson nobody has re-confirmed for 30 days is gone after the daily retro, even with nothing to read; one confirmed 29 days ago stays", async () => {
@@ -157,8 +157,8 @@ test("A11-432: an event is the run's of its ticket that started last before it, 
     "A11-1": [
       { kind: "needs-you", reason: "an old cause", at: NOW - 9 * DAY },
       feedback(first, "first run's finding"),
-      { kind: "finished", outcome: "ready-pr", reason: "Opened the pull request", at: second.rounds[0]!.startedAt! + 1 },
-      { kind: "cap", step: "planner", detail: null, at: second.rounds[0]!.startedAt! + 2 },
+      { kind: "finished", outcome: "ready-pr", reason: "Opened the pull request", at: second.rounds[0].startedAt! + 1 },
+      { kind: "cap", step: "planner", detail: null, at: second.rounds[0].startedAt! + 2 },
     ],
     "A11-2": [feedback(gone, "outside the window")],
   };
@@ -187,7 +187,7 @@ test("A11-432: an event after a run's latest recorded round is not given to that
 
 test("A11-432: a hand-back is read once, from its Needs-you event, and a cap is read when it is reached or decided, not while it waits or resumes", () => {
   const run = runOf(1, 1);
-  const at = (minutes: number): number => run.rounds[0]!.startedAt! + minutes * 60_000;
+  const at = (minutes: number): number => run.rounds[0].startedAt! + minutes * 60_000;
   const runLog: Record<string, RunEvent[]> = { "A11-1": [
     { kind: "finished", outcome: "needs-human", reason: "the plan contradicts a decision", at: at(1) }, { kind: "needs-you", reason: "the plan contradicts a decision", at: at(1) },
     { kind: "cap", step: "planner", detail: null, at: at(2) }, { kind: "cap", step: "decided", detail: "one more round", at: at(3) },
@@ -199,7 +199,7 @@ test("A11-432: a hand-back is read once, from its Needs-you event, and a cap is 
 
 test("A11-432: a question the answerer settled is read as a Needs-you cause, since the question was still asked (A11-438 logs only its answer)", () => {
   const run = runOf(1, 1);
-  const at = run.rounds[0]!.startedAt! + 60_000;
+  const at = run.rounds[0].startedAt! + 60_000;
   const runLog: Record<string, RunEvent[]> = { "A11-1": [{ kind: "auto-answered", answer: "add a changeset for every published package", confidence: 0.95, sources: ["AGENTS.md"], at }] };
   assert.deepEqual(retroEvidence({ records: [run], runLog, since: NOW - 7 * DAY }).get("agent-org"), [
     { run: run.run, at, source: "needs-you:answered", text: "a question the answerer settled from what is written down: add a changeset for every published package" },

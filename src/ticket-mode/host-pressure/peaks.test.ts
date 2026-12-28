@@ -69,8 +69,8 @@ const peakWithJobs = (memoryBytes: number, jobs?: number): Peak => ({ memoryByte
 test("HEY-143: the last 20 peaks of a key are kept, and the largest of its last 5, with 20% over, is expected", () => {
   let peaks: Peaks = {};
   for (let n = 1; n <= 25; n++) peaks = withPeak(peaks, "cmd:suite", peak(n === 20 ? 9000 : n * 10, n / 10));
-  assert.equal(peaks["cmd:suite"]!.length, 20);
-  assert.equal(peaks["cmd:suite"]![0]!.memoryBytes, 60);
+  assert.equal(peaks["cmd:suite"].length, 20);
+  assert.equal(peaks["cmd:suite"][0].memoryBytes, 60);
   assert.deepEqual(expectedPeak(peaks, ["cmd:suite"]), { memoryBytes: 300, cores: 2.5 * 1.2, samples: 5 });
 });
 

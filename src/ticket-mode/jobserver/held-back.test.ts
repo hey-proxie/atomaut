@@ -16,7 +16,7 @@ const scope = (name: string, throttledShare: number, quota?: number) => scopeSam
 test("HEY-501: a lease throttled in half of its periods or more is named with its own scope's quota", () => {
   const held = heldBackLeases([lease()], [scope(OWN, 0.5, 2)]);
   assert.deepEqual(held, [{ name: "break-check", unit: UNIT, cores: 2 }]);
-  assert.equal(heldBackWords(held[0]!), `break-check (${UNIT}) is held back by its CPU quota of 2 cores`);
+  assert.equal(heldBackWords(held[0]), `break-check (${UNIT}) is held back by its CPU quota of 2 cores`);
 });
 
 test("HEY-501: a lease whose part is throttled is named with the lease's jobs", () => {
@@ -31,7 +31,7 @@ test("HEY-501: one rarely throttled, one with no figure or no scope, and another
 
 test("HEY-501: a service's lease of one core is named by the service", () => {
   const [held] = heldBackLeases([lease({ unit: null, service: "board.service", jobs: 1 })], [scope(OWN, 1)]);
-  assert.equal(heldBackWords(held!), "break-check (board.service) is held back by its CPU quota of 1 core");
+  assert.equal(heldBackWords(held), "break-check (board.service) is held back by its CPU quota of 1 core");
 });
 
 test("HEY-501: the desk names none on a host that cannot be read", () => {

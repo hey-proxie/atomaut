@@ -268,8 +268,8 @@ test("the mint is given a PATH and the app's identity and nothing else of this p
   cleanups.push(() => { delete process.env.A11Y_SECRET_OF_THE_BOARD; });
   const seen = await Array.fromAsync(["sync", "async"] as const, mintEnvironmentOf);
   assert.deepEqual(seen[1], seen[0]);
-  assert.ok(!seen[1]!.includes("A11Y_SECRET_OF_THE_BOARD"), "the board's own environment does not reach the mint");
-  assert.ok(seen[1]!.includes("A11Y_APP_KEY_PATH"));
+  assert.ok(!seen[1].includes("A11Y_SECRET_OF_THE_BOARD"), "the board's own environment does not reach the mint");
+  assert.ok(seen[1].includes("A11Y_APP_KEY_PATH"));
 });
 
 test("ensureReviewerTokenAsync mints nothing for a reviewer with no app, and nothing for a token that is good", async () => {
@@ -372,7 +372,7 @@ test("runDoorAsync resolves for a door that posts, and runs it with a PATH, a HO
   cleanups.push(() => { delete process.env.A11Y_SECRET_OF_THE_BOARD; });
   await answeringPrograms(answering, () => runDoorAsync(file, ["12", "convinced", "/v.md"], { A11Y_REVIEWER_SESSION: "reviewer-12" }));
   assert.deepEqual(asked.map((start) => start.args), [["12", "convinced", "/v.md"]]);
-  const environment = asked[0]!.env;
+  const environment = asked[0].env;
   assert.equal(environment.A11Y_REVIEWER_SESSION, "reviewer-12");
   assert.deepEqual(Object.keys(environment).toSorted(compareCodeUnits), ["A11Y_REVIEWER_SESSION", "HOME", "PATH"]);
 });

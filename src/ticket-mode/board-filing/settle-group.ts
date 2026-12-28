@@ -152,7 +152,7 @@ async function withoutDeclined(state: PassState, group: TicketGroup): Promise<Ti
   for (const finding of findingsOf(group)) {
     const sentence = await declineOf(readsOf(state), placedOf(finding));
     if (sentence === null) wanted.push(finding);
-    else drop(state, finding, declinedReason(finding.runKey!, sentence));
+    else drop(state, finding, declinedReason(finding.runKey, sentence));
   }
   const [first, ...others] = wanted;
   return first === undefined ? null : { ...group, first, others, released: first.released };

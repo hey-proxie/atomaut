@@ -38,7 +38,7 @@ test("A11-255: the writer queue is asked in turn: the sweep leaves a place for a
 async function assertRetriedAnHourOn(rig: ReturnType<typeof board>, attempt: number): Promise<void> {
   rig.finish(attempt - 1, [], "the run stopped");
   await rig.sweep();
-  assert.equal(rig.state().tickets["o/r:@x/y@2"]!.state, "failed");
+  assert.equal(rig.state().tickets["o/r:@x/y@2"].state, "failed");
   await rig.sweep();
   assert.equal(rig.writers().length, attempt, "not asked again at once");
   rig.advance(RETRY_MS);

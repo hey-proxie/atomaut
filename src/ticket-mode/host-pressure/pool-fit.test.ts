@@ -82,7 +82,7 @@ test("HEY-143: one pass does not give the same free memory to two runs, before t
 test("HEY-431: of two one-core workers asked in one pass, one takes a core of the reserve and the other waits", () => {
   const run = watched(["NBF-0"], 24);
   const queue = run.store.get();
-  run.store.set({ ...queue, entries: [{ ...queue.entries[0]!, phase: "running" } as Entry] });
+  run.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "running" } as Entry] });
   const lease = { ...HELD_LEASE, jobs: 13 };
   run.host.view = { ...hostWith(24), ledger: [lease], peaks: { "run:worker:a/": [{ memoryBytes: GB, cores: 0.5, at: 0 }] } };
   const context = newPoolContext(run.store, { settings: run.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: createFakeCodeHost("worker-bot"), reviewer: createFakeReviewer(), ...programStandIns(),
@@ -152,7 +152,7 @@ async function reviewable(free: number) {
   await reviewer.load();
   const queue = made.store.get();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
-  made.store.set({ ...queue, entries: [{ ...queue.entries[0]!, phase: "finished", finishedAt: 0, outcome, pullStates: { [url]: "open" } }] });
+  made.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 0, outcome, pullStates: { [url]: "open" } }] });
   const host = { view: hostWith(free) };
   const pool = made.restart({ codeHost, reviewer, hostView: () => host.view });
   const memory = () => readReviewerMemory(reviewerMemoryPath(made.settings.stateDir)).memory;

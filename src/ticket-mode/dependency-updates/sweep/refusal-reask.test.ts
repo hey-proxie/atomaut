@@ -18,7 +18,7 @@ const QUEUE_REFUSAL = "the queue refused A11-300: A11-300 is a parent";
 
 async function reaskMade(rig: ReturnType<typeof board>, refusal: string): Promise<void> {
   assert.equal(rig.writers().length, 2, "the writer is asked again");
-  assert.ok(rig.writers()[1]!.request.includes(`> ${refusal}\n`), "with the refusal's words in its request");
+  assert.ok(rig.writers()[1].request.includes(`> ${refusal}\n`), "with the refusal's words in its request");
   assert.ok(rig.logs.every((line) => !/a person (decides|queues it)/.test(line)), "no line leaves it to a person");
   rig.finish(1, ["A11-301"]);
   await rig.sweep();
@@ -50,7 +50,7 @@ test("A11-498: a run that made two tickets is asked again once, with the refusal
   await rig.filed(["A11-300", "A11-301"]);
   assert.equal(rig.queued.length, 0, "neither of the two is queued");
   assert.equal(rig.writers().length, 2, "the writer is asked again");
-  const { request, id } = rig.writers()[1]!;
+  const { request, id } = rig.writers()[1];
   assert.ok(request.includes(`## The last request was refused\n\nThe board asked for this ticket before, and could not queue what came back:\n\n> ${refusal}\n`), "the refusal's words, quoted");
   assert.ok(request.includes("File exactly one ticket this request can be queued with. The tickets named above already exist: relate the new one to them, and do not file them again."));
   assert.ok(request.startsWith("unattended: file one ticket for a Dependabot major update."), "the request itself is kept");
@@ -69,7 +69,7 @@ test("A11-498: a run that made two tickets is asked again once, with the refusal
   await twice.sweep();
   await twice.again()();
   assert.equal(twice.writers().length, 2, "a re-ask that makes two again is asked no third time, after a restart too");
-  assert.equal(twice.state().tickets["o/r:@x/y@2"]!.state, "filed");
+  assert.equal(twice.state().tickets["o/r:@x/y@2"].state, "filed");
   assert.equal(twice.logs.filter((line) => line.includes("o/r:@x/y@2: the writer was asked again with the refusal and the board still cannot queue A11-302: the writer run made 2 tickets (A11-302, A11-303)")).length, 1, "said once");
 });
 
@@ -119,7 +119,7 @@ async function askedAnHourOnWith(rig: ReturnType<typeof board>, runs: number): P
   rig.advance(RETRY_MS);
   await rig.sweep();
   assert.equal(rig.writers().length, runs, "asked again an hour on, as any run that made no ticket");
-  assert.ok(rig.writers()[runs - 1]!.request.includes(`> ${QUEUE_REFUSAL}\n`), "with the same words");
+  assert.ok(rig.writers()[runs - 1].request.includes(`> ${QUEUE_REFUSAL}\n`), "with the same words");
 }
 
 test("A11-498: a re-ask whose run is no longer on the board keeps its refusal: it is asked again with the same words later, and still no third time", async () => {
@@ -127,7 +127,7 @@ test("A11-498: a re-ask whose run is no longer on the board keeps its refusal: i
   await rig.filed(["A11-300"]);
   rig.store.set({ ...rig.store.get(), writers: rig.writers().slice(0, 1) });
   await rig.sweep();
-  assert.equal(rig.state().tickets["o/r:@x/y@2"]!.state, "failed", "not taken back as a fresh request");
+  assert.equal(rig.state().tickets["o/r:@x/y@2"].state, "failed", "not taken back as a fresh request");
   assert.equal(rig.writers().length, 1, "not asked again at once");
   await askedAnHourOnWith(rig, 2);
   await refusedAgainAsksNoMore(rig, 1);

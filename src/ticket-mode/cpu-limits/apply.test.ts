@@ -79,7 +79,7 @@ function failingFor(failing: Failing, loaded: Loaded) {
   const limits = new CpuLimits({
     log: (line) => void logged.push(line),
     busctl: async (commandArguments) => {
-      const why = failing[commandArguments[7]!];
+      const why = failing[commandArguments[7]];
       if (why !== undefined) throw new Error(why);
     },
     isLoaded: async (scope) => {

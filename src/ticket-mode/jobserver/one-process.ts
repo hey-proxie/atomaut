@@ -39,7 +39,7 @@ const TIMING_WRAPPERS = new Set(["timeout", "nice", "ionice", "nohup"]);
 export function pastTimingWrappers(argv: readonly string[]): readonly string[] {
   const [path, ...words] = argv;
   const program = path === undefined ? "" : basename(path);
-  const inner = TIMING_WRAPPERS.has(program) ? WRAPPERS[program]!(words) : null;
+  const inner = TIMING_WRAPPERS.has(program) ? WRAPPERS[program](words) : null;
   return inner === null || inner.length === 0 ? argv : pastTimingWrappers(inner);
 }
 
@@ -47,7 +47,7 @@ export function pastTimingWrappers(argv: readonly string[]): readonly string[] {
 export function pastOptions(words: readonly string[], { flags = [], valued = [], attached }: WrapperOptions): readonly string[] | null {
   let at = 0;
   while (words[at]?.startsWith("-") === true) {
-    const option = words[at]!;
+    const option = words[at];
     if (valued.includes(option)) at += 2;
     else if (flags.includes(option) || attached?.test(option) === true) at += 1;
     else return null;
@@ -63,7 +63,7 @@ const PYTHON_VALUED = new Set(["-W", "-X"]);
 const pythonUnittest: KnownCommand = (program, words) => {
   if (!/^python(?:3(?:\.\d+)?)?$/.test(program)) return null;
   let at = 0;
-  while (PYTHON_FLAGS.has(words[at]!) || PYTHON_VALUED.has(words[at]!)) at += PYTHON_VALUED.has(words[at]!) ? 2 : 1;
+  while (PYTHON_FLAGS.has(words[at]) || PYTHON_VALUED.has(words[at])) at += PYTHON_VALUED.has(words[at]) ? 2 : 1;
   return words[at] === "-m" && words[at + 1] === "unittest" ? `${program} -m unittest` : null;
 };
 
@@ -86,7 +86,7 @@ const nodeTest: KnownCommand = (program, words) => {
 export function nodeOptions(words: readonly string[]): readonly string[] {
   const options: string[] = [];
   for (let at = 0; words[at]?.startsWith("-") === true && words[at] !== "--"; at++) {
-    const option = words[at]!;
+    const option = words[at];
     options.push(NODE_VALUED.has(option) ? `${option}=${words[++at] ?? ""}` : option);
   }
   return options;

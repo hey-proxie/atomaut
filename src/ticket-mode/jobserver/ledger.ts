@@ -78,7 +78,7 @@ export function scopeBytes(scope: string, { scopes }: Pick<HostSample, "scopes">
 /** The reserved memory of the leases of `ledger` with no scope of their own that their holders do not use yet in `sample`, each holder's together. PURE. */
 function unusedByHolders(ledger: Ledger, sample: HostSample): number {
   const holders = groupBy(ledger.filter((lease) => lease.scope === undefined), (lease) => lease.service ?? holderOf(lease));
-  return holders.values().reduce((sum, leases) => sum + unusedOf(leases, grownInto(ledger, sample, leases[0]!)), 0);
+  return holders.values().reduce((sum, leases) => sum + unusedOf(leases, grownInto(ledger, sample, leases[0])), 0);
 }
 
 /** What the holder of a lease of `ledger` uses now, by `sample`: the memory of its `service`, else the scopes of its run `unit`. PURE. */

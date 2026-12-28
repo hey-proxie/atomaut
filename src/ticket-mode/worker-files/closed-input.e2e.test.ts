@@ -16,7 +16,7 @@ const ENDS_WITHIN_MS = 30_000;
 const HANGS_AFTER_MS = 1000;
 
 const SETTINGS = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" } }) as ClosingSettings;
-const SCRIPT = SETTINGS.hooks.SessionStart[0]!.hooks[0]!.args.at(-1)!;
+const SCRIPT = SETTINGS.hooks.SessionStart[0].hooks[0].args.at(-1)!;
 
 /**
  * `command` run by `shell` through `eval`, after `environmentFile` when one is given, with a standard input that is never closed. A command still running at the limit is killed with its whole
@@ -73,7 +73,7 @@ for (const shell of ["bash", "zsh"]) {
 
 test("the SessionStart hook given no `CLAUDE_ENV_FILE` ends well and writes nothing, so the session starts as before", () => {
   const cwd = temporaryDirectory("closed-input-");
-  const { command, args } = SETTINGS.hooks.SessionStart[0]!.hooks[0]!;
+  const { command, args } = SETTINGS.hooks.SessionStart[0].hooks[0];
   const ran = spawnSync(command, args, { cwd, env: withoutKeys(sandboxGitEnvironment(), "CLAUDE_ENV_FILE"), encoding: "utf8" });
   assert.deepEqual([ran.status, ran.stdout, ran.stderr, readdirSync(cwd)], [0, "", "", []]);
 });

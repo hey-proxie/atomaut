@@ -21,7 +21,7 @@ async function supervised(spec: ProcessSpec, lives: readonly CommandStart[], ove
     now: () => now,
     wait: async (ms) => { now += ms; },
     start: () => {
-      const { ms = Infinity, exit = CRASH } = lives[Math.min(starts.length, lives.length - 1)]!;
+      const { ms = Infinity, exit = CRASH } = lives[Math.min(starts.length, lives.length - 1)];
       const over = now + ms;
       starts.push(now - START);
       return {
