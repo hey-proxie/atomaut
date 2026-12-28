@@ -5,7 +5,7 @@
  * NOT FOR A TEST THAT RUNS ITS CASES CONCURRENTLY: `afterEach` would remove a directory a sibling case is still using. A file that must takes its own `t.after`.
  */
 import { after, afterEach } from "node:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DirectoryRemover, PendingWrite } from "./temporary-fixture.types.ts";
@@ -20,7 +20,10 @@ const pendingWrites = new Set<PendingWrite>();
  */
 export const beforeRemoval = (settled: PendingWrite): void => { pendingWrites.add(settled); };
 
-/** `rmSync`'s own retries (it retries EBUSY, ENOTEMPTY and EPERM only): a late writer in the tree, such as a `git` the test spawned, is waited out rather than ending the removal. */
+/**
+ * `rmSync`'s own retries, for an EBUSY, ENOTEMPTY or EPERM it sees. A late writer in the tree, such as a `git` the test spawned, is not always seen:
+ * `rmSync` can return normally, without retrying or throwing, and leave the directory. `assertGone` covers that.
+ */
 const RETRIES = { maxRetries: 5, retryDelay: 100 };
 
 /**
@@ -55,6 +58,30 @@ export function removeAll(made: Set<string>, remove?: DirectoryRemover): void {
 function removeOneFixtureDirectory(directory: string, remove?: DirectoryRemover): void {
   if (remove) remove(directory);
   else rmSync(directory, { recursive: true, force: true, ...RETRIES });
+  assertGone(directory);
+}
+
+/**
+ * Throws when `directory` outlived its removal, so `afterEach` fails the test that made it instead of the leak showing only at the run's end.
+ * @param directory the directory just removed
+ */
+function assertGone(directory: string): void {
+  const left = entriesLeft(directory);
+  if (left) throw new Error(`still there after its removal, ${left.length === 0 ? "empty" : `holding ${left.join(", ")}`}`);
+}
+
+/**
+ * One read, so the directory cannot go between a check that it exists and its listing.
+ * @param directory the directory to list
+ * @returns what it holds, or `undefined` when it is gone
+ */
+function entriesLeft(directory: string): string[] | undefined {
+  try {
+    return readdirSync(directory);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
 }
 
 afterEach(async () => {
