@@ -20,7 +20,7 @@ test("HEY-541: `budget run` of a script names no cores and is not one process, s
     return acquire(ask, reply);
   };
   await main(["run", "--name=runtime-tests", "--", "sh", "all-runtime.sh"], made.deps);
-  assert.deepEqual([asks[0]!.jobs, asks[0]!.single, asks[0]!.elastic, asks[0]!.scope === undefined], [undefined, undefined, undefined, false]);
+  assert.deepEqual([asks[0].jobs, asks[0].single, asks[0].elastic, asks[0].scope === undefined], [undefined, undefined, undefined, false]);
 });
 
 test("HEY-541: `atomaut budget` says which lease gave cores back and which named its cores and is mostly idle, over the socket", async () => {
@@ -28,8 +28,8 @@ test("HEY-541: `atomaut budget` says which lease gave cores back and which named
   assert.equal(await main([], deps), 0);
   assert.doesNotMatch(out.join("\n"), /used at most/);
   world.sample = hostSample({ inUse: 0.1, scopes: scopes.map((scope) => scopeSample({ unit: UNIT_A, scope, bytes: GB, cores: 0.9 })) });
-  desk.hold({ pid: 1, name: "py-tests", jobs: 6, memoryBytes: GB, at: 0, scope: scopes[0]! });
-  desk.hold({ pid: 2, name: "replay", jobs: 6, asked: 6, memoryBytes: GB, at: 0, scope: scopes[1]! });
+  desk.hold({ pid: 1, name: "py-tests", jobs: 6, memoryBytes: GB, at: 0, scope: scopes[0] });
+  desk.hold({ pid: 2, name: "replay", jobs: 6, asked: 6, memoryBytes: GB, at: 0, scope: scopes[1] });
   desk.sweep();
   world.now += 180_000;
   desk.sweep();
@@ -45,8 +45,8 @@ test("HEY-541: `atomaut budget` says which lease gave cores back and which named
 
 test("HEY-541: one idle lease alone is said too", async () => {
   const { desk, deps, out, world } = await command();
-  world.sample = hostSample({ inUse: 0.1, scopes: [scopeSample({ unit: UNIT_A, scope: scopes[0]!, bytes: GB, cores: 0.9 })] });
-  desk.hold({ pid: 1, name: "py-tests", jobs: 6, memoryBytes: GB, at: 0, scope: scopes[0]! });
+  world.sample = hostSample({ inUse: 0.1, scopes: [scopeSample({ unit: UNIT_A, scope: scopes[0], bytes: GB, cores: 0.9 })] });
+  desk.hold({ pid: 1, name: "py-tests", jobs: 6, memoryBytes: GB, at: 0, scope: scopes[0] });
   desk.sweep();
   world.now += 180_000;
   desk.sweep();

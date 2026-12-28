@@ -16,8 +16,8 @@ test("HEY-159: the log of the run whose command was stopped says so, with the ti
   pool.noteCommandStopped(runUnitName("NBF-1"), STOPPED);
   const events = logOf(made.store.get(), "NBF-1").filter((event) => event.kind === "command-stopped");
   assert.equal(events.length, 1);
-  assert.deepEqual({ ...events[0]!, at: 0 }, { ...STOPPED, at: 0 });
-  assert.equal(typeof events[0]!.at, "number");
+  assert.deepEqual({ ...events[0], at: 0 }, { ...STOPPED, at: 0 });
+  assert.equal(typeof events[0].at, "number");
   assert.deepEqual(logOf(made.store.get(), "NBF-2").filter((event) => event.kind === "command-stopped"), []);
 });
 

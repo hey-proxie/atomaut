@@ -19,10 +19,10 @@ test("HEY-159: io full at 86% with a start held for 5 minutes names the run whos
   await host.looks(2, grow, IO_FULL);
   const [signal, ...rest] = host.signals();
   assert.equal(rest.length, 0);
-  assert.equal(signal!.kind, "pressure-cause");
-  assert.equal(signal!.key, "HEY-1");
-  assert.match(signal!.reason, /^HEY-1's command `ugrep -rli foresay \.` \(pid 13\) moved [\d.]+ GB in 5 min while io full held 1 start; the board stops it at 10 min$/);
-  assert.equal(signal!.act, "the board stops the command at 10 min; to end it now, stop the run's command in its pane");
+  assert.equal(signal.kind, "pressure-cause");
+  assert.equal(signal.key, "HEY-1");
+  assert.match(signal.reason, /^HEY-1's command `ugrep -rli foresay \.` \(pid 13\) moved [\d.]+ GB in 5 min while io full held 1 start; the board stops it at 10 min$/);
+  assert.equal(signal.act, "the board stops the command at 10 min; to end it now, stop the run's command in its pane");
   assert.deepEqual(host.sent, [], "nothing is stopped at 5 minutes");
   assert.deepEqual(host.told, [], "and the worker is told nothing");
 });
@@ -35,13 +35,13 @@ test("HEY-159: at 10 minutes the reader alone gets SIGTERM, SIGKILL 10 s later w
   await host.looks(1, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 13"]);
   assert.equal(host.stops.length, 1);
-  assert.equal(host.stops[0]!.unit, FIRST);
-  assert.deepEqual({ ...host.stops[0]!.body, figure: "x", heldMs: 0 }, { kind: "command-stopped", command: "ugrep -rli foresay .", pid: 13, resource: "io", heldMs: 0, figure: "x" });
-  assert.ok(host.stops[0]!.body.heldMs >= 10 * 60_000);
-  assert.match(host.stops[0]!.body.figure, /^\d+\.\d GB$/);
+  assert.equal(host.stops[0].unit, FIRST);
+  assert.deepEqual({ ...host.stops[0].body, figure: "x", heldMs: 0 }, { kind: "command-stopped", command: "ugrep -rli foresay .", pid: 13, resource: "io", heldMs: 0, figure: "x" });
+  assert.ok(host.stops[0].body.heldMs >= 10 * 60_000);
+  assert.match(host.stops[0].body.figure, /^\d+\.\d GB$/);
   assert.equal(host.told.length, 1);
   assert.equal(host.told[0], `${FIRST}: The board stopped your command \`ugrep -rli foresay .\` (pid 13): it held the host's disk for 10 minutes while other runs waited to start. Search inside your own worktree, and run heavy reads through \`atomaut budget run\`.`);
-  assert.match(host.signals()[0]!.reason, /the board stopped it$/);
+  assert.match(host.signals()[0].reason, /the board stopped it$/);
   await host.looks(1, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 13"], "10 s have not passed");
   await host.looks(1, grow, IO_FULL);
@@ -81,9 +81,9 @@ test("HEY-159: when no run has half of the bytes the signal says so, and nothing
   const grow = (): void => { for (const pid of [13, 23, 33]) { const each = host.table.get(pid)!; host.table.set(pid, { ...each, diskBytes: each.diskBytes + 100 * MB }); } };
   await host.looks(11 * MINUTE_LOOKS, grow, IO_FULL);
   const [signal] = host.signals();
-  assert.equal(signal!.kind, "pressure-cause");
-  assert.equal(signal!.key, null);
-  assert.match(signal!.reason, /no single run causes it \(the largest, HEY-\d, has 3\d%\)/);
+  assert.equal(signal.kind, "pressure-cause");
+  assert.equal(signal.key, null);
+  assert.match(signal.reason, /no single run causes it \(the largest, HEY-\d, has 3\d%\)/);
   assert.deepEqual(host.sent, []);
   assert.deepEqual(host.stops, []);
 });
@@ -119,11 +119,11 @@ test("HEY-159: a cpu hold names and stops the run that used the CPU, by CPU tick
   host.put(...pane(FIRST, 10, { command: "node burn.js", cpuTicks: 10 }), ...pane(SECOND, 20));
   const grow = (): void => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, cpuTicks: reader.cpuTicks + 450 }); };
   await host.looks(5 * MINUTE_LOOKS + 1, grow, CPU_SOME);
-  assert.match(host.signals()[0]!.reason, /^HEY-1's command `node burn\.js` \(pid 13\) used [\d.]+ CPU min in 5 min while cpu some held 1 start; the board stops it at 10 min$/);
+  assert.match(host.signals()[0].reason, /^HEY-1's command `node burn\.js` \(pid 13\) used [\d.]+ CPU min in 5 min while cpu some held 1 start; the board stops it at 10 min$/);
   await host.looks(5 * MINUTE_LOOKS, grow, CPU_SOME);
   assert.deepEqual(host.sent, ["SIGTERM 13"]);
-  assert.equal(host.stops[0]!.body.resource, "cpu");
-  assert.match(host.told[0]!, /it held the host's CPU for 10 minutes/);
+  assert.equal(host.stops[0].body.resource, "cpu");
+  assert.match(host.told[0], /it held the host's CPU for 10 minutes/);
 });
 
 test("HEY-159: a heavy command in a budget scope is a command, though its parent is outside the run", async () => {
@@ -140,7 +140,7 @@ test("HEY-159: the pane's shell and the agent are never the command, though they
   const grow = (): void => { for (const pid of [10, 11]) { const each = host.table.get(pid)!; host.table.set(pid, { ...each, diskBytes: each.diskBytes + 500 * MB }); } };
   await host.looks(10 * MINUTE_LOOKS + 3, grow, IO_FULL);
   assert.deepEqual(host.sent, []);
-  assert.match(host.signals()[0]!.reason, /HEY-1 caused it .* no command of it runs that may be stopped/);
+  assert.match(host.signals()[0].reason, /HEY-1 caused it .* no command of it runs that may be stopped/);
 });
 
 test("HEY-159: a frozen run is left out, and after a stop the clocks start again so a second cause is named at 5 minutes and stopped at 10", async () => {
@@ -155,7 +155,7 @@ test("HEY-159: a frozen run is left out, and after a stop the clocks start again
   await host.looks(5 * MINUTE_LOOKS - 1, second, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 13"], "not before the clocks have run again");
   await host.looks(2, second, IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-3");
+  assert.equal(host.signals()[0].key, "HEY-3");
   await host.looks(5 * MINUTE_LOOKS + 1, second, IO_FULL);
   assert.deepEqual(host.sent.filter((each) => each.startsWith("SIGTERM")), ["SIGTERM 13", "SIGTERM 33"]);
 });
@@ -174,7 +174,7 @@ test("HEY-159: a process table that cannot be read is said once and stops nothin
   const watch = new PressureWatch({ stateDir: stateDirectory, processes: async () => { throw new Error("EACCES: no"); }, startOf: async () => null, endedChildren: async () => [], hostDisk: async () => null, held: () => 1, frozen: () => [], signal: () => {}, stopped: () => {}, tell: () => {}, log: (line) => void logged.push(line) });
   for (let at = 5000; at < 60_000; at += 5000) await watch.onSample(hostSample({ at, ...IO_FULL, scopes: [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB })] }));
   assert.equal(logged.length, 1);
-  assert.match(logged[0]!, /^host pressure: the pressure watch could not read the runs' processes: EACCES: no$/);
+  assert.match(logged[0], /^host pressure: the pressure watch could not read the runs' processes: EACCES: no$/);
 });
 
 test("HEY-159: the first look empties a pressure-cause list that an instance which died left behind", async () => {
@@ -214,7 +214,7 @@ test("HEY-326: with no start held, the run that reads most of a pressed disk is 
   const grow = (): void => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, readBytes: reader.readBytes + 100 * MB }); host.state.disk! += 100 * MB; };
   await host.looks(5, grow, IO_FULL);
   assert.equal(host.told.length, 1);
-  assert.match(host.told[0]!, /^agent-org-run-HEY_1: The board sees your command `grep -r foresay \/home` \(pid 13\) stalling the host's disk/);
+  assert.match(host.told[0], /^agent-org-run-HEY_1: The board sees your command `grep -r foresay \/home` \(pid 13\) stalling the host's disk/);
   assert.deepEqual(host.signals(), []);
   assert.deepEqual(host.sent, []);
 });
@@ -226,7 +226,7 @@ test("HEY-351: what an ended command moved before the hold names no run and stop
   await host.look(IO_FULL);
   reap(host);
   await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-2");
+  assert.equal(host.signals()[0].key, "HEY-2");
   await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 23"]);
 });
@@ -237,7 +237,7 @@ test("HEY-351: what an ended command moved within the hold is counted once", asy
   await host.looks(11, () => move(host, 13, GB), IO_FULL);
   reap(host);
   await host.looks(5 * MINUTE_LOOKS + 1 - 11, () => {}, IO_FULL);
-  assert.equal(host.signals()[0]!.reason, "HEY-1 caused it (10.0 GB in 5 min while io full held 1 start), and no command of it runs that may be stopped");
+  assert.equal(host.signals()[0].reason, "HEY-1 caused it (10.0 GB in 5 min while io full held 1 start), and no command of it runs that may be stopped");
 });
 
 test("HEY-351: after the board stops a command, the parent that reaps it is not stopped for the command's bytes", async () => {
@@ -268,11 +268,11 @@ test("HEY-381: a shell whose readers follow one another is named at 5 minutes wi
   bareShell(host);
   const grow = oneAfterAnother(host);
   await host.looks(5 * MINUTE_LOOKS + 1, grow, IO_FULL);
-  assert.equal(host.signals()[0]!.reason, "HEY-1's command `bash -c tool` (pid 12) moved 17.6 GB in 5 min while io full held 1 start; the board stops it at 10 min");
+  assert.equal(host.signals()[0].reason, "HEY-1's command `bash -c tool` (pid 12) moved 17.6 GB in 5 min while io full held 1 start; the board stops it at 10 min");
   await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 12", "SIGTERM 105"]);
   assert.deepEqual(host.stops.map(({ body }) => [body.pid, body.command, body.figure]), [[12, "bash -c tool", "35.2 GB"]]);
-  assert.match(host.told[0]!, /The board stopped your command `bash -c tool` \(pid 12\)/);
+  assert.match(host.told[0], /The board stopped your command `bash -c tool` \(pid 12\)/);
 });
 
 test("HEY-381: of two long readers one after the other, the first is stopped alone and the shell with the second", async () => {
@@ -339,7 +339,7 @@ test("HEY-381: a reader below a wrapper is counted once, as one child of the com
   host.put(proc({ pid: 13, ppid: 12, unit: FIRST, command: "make" }));
   const grow = wrappedOneAfterAnother(host);
   await host.looks(5 * MINUTE_LOOKS + 1, grow, IO_FULL);
-  assert.match(host.signals()[0]!.reason, /^HEY-1's command `make` \(pid 13\) moved 17\.6 GB in 5 min /);
+  assert.match(host.signals()[0].reason, /^HEY-1's command `make` \(pid 13\) moved 17\.6 GB in 5 min /);
 });
 
 test("HEY-381: a wrapper and its reader that ended together are one child, so one heavy wrapped command does not make its parent a loop", async () => {
@@ -378,8 +378,8 @@ test("HEY-381: a stopped tool shell is named by the command it was asked to run,
   const grow = oneAfterAnother(host);
   await host.looks(10 * MINUTE_LOOKS + 1, grow, IO_FULL);
   const asked = 'for f in big*; do sha256sum "$f"; done';
-  assert.equal(host.stops[0]!.body.command, asked);
-  assert.ok(host.signals()[0]!.reason.startsWith(`HEY-1's command \`${asked}\` (pid 12) moved `));
+  assert.equal(host.stops[0].body.command, asked);
+  assert.ok(host.signals()[0].reason.startsWith(`HEY-1's command \`${asked}\` (pid 12) moved `));
 });
 
 test("HEY-381: the agent is never stopped as the loop or as the parent of a stopped command, though its own commands follow one another", async () => {
@@ -408,7 +408,7 @@ test("HEY-464: a thawed run is not blamed for what it moved before the hold", as
   const grow = (): void => move(host, 23, 100 * MB);
   await whileFrozen(host, FIRST, () => host.looks(5, grow, IO_FULL));
   await host.looks(5 * MINUTE_LOOKS - 4, grow, IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-2");
+  assert.equal(host.signals()[0].key, "HEY-2");
   await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 23"]);
 });
@@ -419,7 +419,7 @@ test("HEY-464: a thawed run is not blamed for the CPU time it used before the ho
   const grow = (): void => host.put({ ...host.table.get(23)!, cpuTicks: host.table.get(23)!.cpuTicks + 450 });
   await whileFrozen(host, FIRST, () => host.looks(5, grow, CPU_SOME));
   await host.looks(5 * MINUTE_LOOKS - 4, grow, CPU_SOME);
-  assert.equal(host.signals()[0]!.key, "HEY-2");
+  assert.equal(host.signals()[0].key, "HEY-2");
   await host.looks(5 * MINUTE_LOOKS, grow, CPU_SOME);
   assert.deepEqual(host.sent, ["SIGTERM 23"]);
 });
@@ -437,7 +437,7 @@ async function assertNothingPassesAfterThaw(seenFirst: number): Promise<void> {
   await whileFrozen(host, FIRST, () => host.looks(3, grow, IO_FULL));
   reap(host);
   await host.looks(5 * MINUTE_LOOKS + 1 - seenFirst - 3, grow, IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-2", `seen for ${seenFirst} looks before the freeze`);
+  assert.equal(host.signals()[0].key, "HEY-2", `seen for ${seenFirst} looks before the freeze`);
   await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 23"], `seen for ${seenFirst} looks before the freeze`);
 }
@@ -455,7 +455,7 @@ test("HEY-464: a command killed while its run is frozen passes nothing from befo
   await whileFrozen(host, FIRST, () => { host.table.delete(13); return host.looks(3, grow, IO_FULL); });
   move(host, 12, 500 * GB);
   await host.looks(5 * MINUTE_LOOKS - 3, grow, IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-2");
+  assert.equal(host.signals()[0].key, "HEY-2");
   await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 23"]);
 });
@@ -466,7 +466,7 @@ test("HEY-464: a thawed run counts what it moves after the thaw", async () => {
   await whileFrozen(host, FIRST, () => host.looks(5, () => {}, IO_FULL));
   move(host, 13, 40 * GB);
   await host.looks(5 * MINUTE_LOOKS - 4, () => {}, IO_FULL);
-  assert.match(host.signals()[0]!.reason, /^HEY-1's command `reader` \(pid 13\) moved 40\.0 GB in 5 min /);
+  assert.match(host.signals()[0].reason, /^HEY-1's command `reader` \(pid 13\) moved 40\.0 GB in 5 min /);
 });
 
 test("HEY-464: a process born during the hold counts in full", async () => {
@@ -475,7 +475,7 @@ test("HEY-464: a process born during the hold counts in full", async () => {
   await whileFrozen(host, FIRST, () => host.looks(5, () => {}, IO_FULL));
   host.put(proc({ pid: 100, ppid: 12, unit: FIRST, command: "born", diskBytes: 30 * GB }));
   await host.looks(5 * MINUTE_LOOKS - 4, () => {}, IO_FULL);
-  assert.match(host.signals()[0]!.reason, /^HEY-1's command `born` \(pid 100\) moved 30\.0 GB in 5 min /);
+  assert.match(host.signals()[0].reason, /^HEY-1's command `born` \(pid 100\) moved 30\.0 GB in 5 min /);
 });
 
 test("HEY-464: a frozen run's command is never stopped", async () => {
@@ -483,7 +483,7 @@ test("HEY-464: a frozen run's command is never stopped", async () => {
   host.put(...pane(FIRST, 10), ...pane(SECOND, 20));
   await host.looks(2 * MINUTE_LOOKS, () => move(host, 13, GB), IO_FULL);
   await whileFrozen(host, FIRST, () => host.looks(9 * MINUTE_LOOKS, () => move(host, 23, MB), IO_FULL));
-  assert.equal(host.signals()[0]!.reason, "HEY-1 caused it (23.0 GB in 10 min while io full held 1 start), and no command of it runs that may be stopped");
+  assert.equal(host.signals()[0].reason, "HEY-1 caused it (23.0 GB in 10 min while io full held 1 start), and no command of it runs that may be stopped");
   assert.deepEqual(host.sent, []);
 });
 

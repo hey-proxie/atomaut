@@ -71,7 +71,7 @@ test("HEY-159: a folder that cannot be written is one line in the log for each f
   whileUnwritable(join(directory, "wt"), () => { written.push(...writeSearchIgnores(settings, liveIgnoreSeams((line) => { lines.push(line); }))); });
   assert.equal(written.length, 2, "the clones' parent is still written");
   assert.equal(lines.length, 2, "one line for each file of the folder that failed");
-  assert.match(lines[0]!, /^search ignore: .*\.ignore cannot be written: /);
+  assert.match(lines[0], /^search ignore: .*\.ignore cannot be written: /);
 });
 
 test("HEY-159: withBlock appends to a file with no trailing newline and to an empty one", () => {

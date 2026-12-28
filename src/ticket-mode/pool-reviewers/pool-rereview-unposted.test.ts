@@ -1,5 +1,5 @@
 /**
- * A re-review that ended without posting its verdict is retried (HEY-145): its verdict file posted again, its reviewer prompted, a fresh re-review started, and a retry scheduled
+ * A re-review that ended without posting its verdict is retried (HEY-145): its verdict file posted again, a fresh re-review started, and a retry scheduled
  *
  * Built on `pool-standoff-fixture.ts`, a pool over `pool-fixture.ts` and the in-memory code host and reviewer: the run NBF-1 holds a pull request the reviewer blocked, and the worker's reply has had the head re-reviewed. A verdict
  * file is a real file whose time of writing is set against the fixture's clock, since that time is what tells the re-review's file from the first review's.
@@ -32,11 +32,10 @@ function verdictFile(text: string, at: number = clock.ms): string {
 }
 
 
-/** A re-review that ended with no file, was prompted, and whose fresh re-review also ended with none: the pool has given up on it. */
+/** A re-review that ended with no file, and whose fresh re-review also ended with none: the pool has given up on it. */
 async function givenUp() {
   const run = await rereviewing();
   run.ended();
-  await run.sweep();
   await run.sweep();
   run.ended();
   await run.sweep();
@@ -77,23 +76,19 @@ test("HEY-145: a re-review's unposted verdict file is reposted", async () => {
   await settled();
 });
 
-test("HEY-145: a re-review with no verdict file is prompted, then re-reviewed afresh, counting no round", async () => {
-  const { reviewer, ref, sweep, ended, entry, memory, key } = await rereviewing();
+test("HEY-145: a re-review with no verdict file is re-reviewed afresh at once, counting no round", async () => {
+  const { reviewer, sweep, ended, entry, memory, key } = await rereviewing();
   const summoned = reviewer.briefs[1]?.rereview;
   assert.equal(summoned?.replies[0]?.text, REPLY);
   ended();
   await sweep();
-  assert.deepEqual(reviewer.reprompted, [ref], "prompted once");
-  assert.deepEqual(reviewer.briefs[2]?.rereview, summoned, "with the re-review's brief");
-  assert.deepEqual(reviewer.closed.length, 1, "only the first reviewer has been closed: the prompted one is kept");
-  await sweep();
   assert.equal(reviewer.started.length, 3, "a fresh one");
-  assert.deepEqual(reviewer.briefs[3]?.rereview, summoned, "a re-review again, told what summoned the first");
+  assert.deepEqual(reviewer.reprompted, [], "and no prompt");
+  assert.deepEqual(reviewer.briefs[2]?.rereview, summoned, "a re-review again, told what summoned the first");
   assert.equal(entry().rounds, 1, "the round was counted when the first re-review started");
   assert.equal(memory().reposts.get(key)?.since, memory().looks.get(key)?.at, "the record is the fresh re-review's now");
   await sweep();
   assert.equal(reviewer.started.length, 3, "nothing while it works");
-  assert.equal(reviewer.reprompted.length, 1);
   await settled();
 });
 
@@ -101,16 +96,14 @@ test("HEY-145: a needs-a-decision re-review that ended unposted is retried", asy
   const descriptions = { "NBF-1": "## Decisions\n\n- The limit stands.\n" };
   const run = await standoffRun({ descriptions, first: { state: "COMMENTED", body: QUESTION } });
   await run.decide("## Decisions\n\n- The limit is 400 KB.\n");
-  const { reviewer, pool, ref } = run;
+  const { reviewer, pool } = run;
   assert.equal(reviewer.started.length, 2, "the person's answer had the head re-reviewed");
   const { sweep, ended } = readers(run);
   ended();
   await sweep();
-  assert.deepEqual(reviewer.reprompted, [ref]);
-  await sweep();
   assert.equal(reviewer.started.length, 3);
-  assert.equal(reviewer.briefs[3]?.rereview?.askedDecision, true);
-  assert.deepEqual(reviewer.briefs[3]?.rereview, reviewer.briefs[1]?.rereview);
+  assert.equal(reviewer.briefs[2]?.rereview?.askedDecision, true);
+  assert.deepEqual(reviewer.briefs[2]?.rereview, reviewer.briefs[1]?.rereview);
   await pool.reviewNewHeads();
   await settled();
 });
@@ -119,7 +112,6 @@ test("HEY-145: a given-up re-review is retried at VERDICT_RETRY_MS", async () =>
   const { reviewer, pool, sweep, ended, entry, key, memory } = await rereviewing();
   const watch = async () => { clock.ms += MINUTE; await pool.watchFeedback(); await settled(); };
   ended();
-  await sweep();
   await sweep();
   ended();
   await watch();
@@ -141,11 +133,11 @@ test("HEY-145: a given-up re-review is retried at VERDICT_RETRY_MS", async () =>
 
 test("HEY-145: the first review's verdict file is never reposted for a re-review", async () => {
   const firstReviewAt = 15 * MINUTE;
-  const { reviewer, ref, sweep, ended } = await rereviewing();
+  const { reviewer, sweep, ended } = await rereviewing();
   ended(verdictFile(refusedFile("not convinced"), firstReviewAt));
   await sweep();
   assert.deepEqual(reviewer.reposted, []);
-  assert.deepEqual(reviewer.reprompted, [ref], "it counts as no file");
+  assert.equal(reviewer.started.length, 3, "it counts as no file");
   await settled();
 });
 
@@ -188,7 +180,7 @@ test("HEY-145: a review posted by the re-review clears its repost record", async
   post("APPROVED");
   await sweep();
   assert.equal(memory().reposts.has(key), false);
-  assert.deepEqual([reviewer.started.length, reviewer.reprompted.length, reviewer.closed.length], [2, 1, 2]);
+  assert.deepEqual([reviewer.started.length, reviewer.reprompted.length], [3, 0]);
   await settled();
 });
 
@@ -201,7 +193,7 @@ test("HEY-145: a head that moves leaves the re-review's cycle and gets a first r
   await sweep();
   assert.deepEqual(reviewer.started.at(-1), { pr: url, head: "h2" });
   assert.equal(reviewer.briefs.at(-1)?.rereview, undefined);
-  assert.equal(reviewer.reprompted.length, 1, "nothing more is asked of the old head");
+  assert.deepEqual(reviewer.started.map(({ head }) => head), [HEAD, HEAD, HEAD, "h2"], "nothing more is asked of the old head");
   await settled();
 });
 
@@ -246,8 +238,8 @@ test("HEY-145: something new that answers the review after a give-up starts a re
   assert.equal(entry().rounds, 2, "a new answer is one of the run's rounds");
   ended();
   await sweep();
-  assert.equal(reviewer.reprompted.length, 2, "prompted again, as a new re-review is");
-  assert.deepEqual(memory().reposts.get(key), { attempts: 1, reason: "the reviewer ended without writing a verdict file", since: memory().looks.get(key)?.at });
+  assert.equal(reviewer.started.length, 5, "a fresh one of its own, as a new re-review has");
+  assert.deepEqual(memory().reposts.get(key), { attempts: 1, reason: "the reviewer ended without writing a verdict file", fresh: true, since: memory().looks.get(key)?.at });
   await settled();
 });
 
@@ -255,11 +247,10 @@ test("HEY-145: a fresh re-review waits while the run's worker is working", async
   const { reviewer, fixture, entry, sweep, ended } = await rereviewing();
   const set = (more: Partial<ReturnType<typeof entry>>) => fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), ...more }] });
   ended();
-  await sweep();
   set({ phase: "running" });
   await sweep();
   assert.equal(reviewer.started.length, 2, "the worker may still be editing the description");
-  assert.equal(reviewer.closed.length, 2, "and the prompted reviewer, of which nothing more is asked, is closed");
+  assert.equal(reviewer.closed.length, 2, "and the ended reviewer, of which nothing more is asked, is closed");
   set({ phase: "finished" });
   await sweep();
   assert.equal(reviewer.started.length, 3);
@@ -271,7 +262,7 @@ test("HEY-145: a head the deciding agent has, or has decided since the re-review
   await assertNotRetried("decided", { stage: "worker", decidedAt: 32 * MINUTE });
 });
 
-/** Asserts, saying `why`, that a re-review whose head has the stand-off `standoff` is neither prompted nor started again. */
+/** Asserts, saying `why`, that a re-review whose head has the stand-off `standoff` is not started again. */
 async function assertNotRetried(why: string, standoff: Readonly<StageDecision>): Promise<void> {
   const { reviewer, fixture, url, entry, sweep, ended, memory, key } = await rereviewing();
   ended();
@@ -289,7 +280,7 @@ test("HEY-145: a re-review started after the deciding agent's decision is retrie
   fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), standoff: decided }] });
   ended();
   await sweep();
-  assert.equal(reviewer.reprompted.length, 1);
+  assert.equal(reviewer.started.length, 3);
   await settled();
 });
 
@@ -307,7 +298,6 @@ test("HEY-145: a fresh re-review the host has no room for closes the ended revie
   const pool = fixture.restart({ codeHost: host, reviewer, hostView: () => view });
   const sweep = async () => { clock.ms += MINUTE; await pool.reviewNewHeads(); };
   ended();
-  await sweep();
   view = hostWith(0.5);
   await sweep();
   assert.deepEqual([reviewer.started.length, reviewer.closed.length], [2, 2]);
@@ -321,7 +311,6 @@ test("HEY-145: a reply posted while the unposted verdict is retried is still new
   const { reviewer, sweep, ended, reply, refuseRereview, entry, memory, key } = await rereviewing();
   const first = memory().looks.get(key)!;
   ended();
-  await sweep();
   reply("Measured again: the limit was broken before this diff.", clock.ms / MINUTE);
   await sweep();
   assert.equal(reviewer.started.length, 3, "the fresh re-review, told what summoned the first");

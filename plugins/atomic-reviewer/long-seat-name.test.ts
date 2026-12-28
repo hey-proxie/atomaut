@@ -92,7 +92,7 @@ test("A11-241: a blocked reviewer with a long label has its pane read and its tr
   const codeHost = hostWithPull();
   const helpers = reviewingHelpers({ session: "tickets", run, runAsync: async (arguments_) => run(arguments_), codeHost: () => codeHost, clones: { "announcement-emulator": root }, instance: "work", heads: new Map([[LABEL, "h1"]]) });
   const port = atomicReviewerPort(helpers, { codexTrust: { rootOf: async () => root, ensure: (trusted) => ({ kind: "present", root: trusted, file: "config.toml", level: "trusted" }), log: () => {} } });
-  const answer = await port.unblock!({ pr: PR_URL, head: "h1" });
+  const answer = await port.unblock({ pr: PR_URL, head: "h1" });
   assert.ok(answer !== null && "answered" in answer, JSON.stringify(answer));
   const name = herdrAgentName(LABEL);
   assert.deepEqual(calls.find((arguments_) => arguments_.includes("read")), ["--session", "tickets", "agent", "read", name, "--source", "visible"]);

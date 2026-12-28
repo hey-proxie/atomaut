@@ -70,7 +70,7 @@ test("A11-272: the deadlock reproduced: both tickets move on the first tick afte
   assert.equal(waiter.phase, "queued", "the run let go on the tick: it was in a cycle, so the wait's reading was not needed");
   assert.deepEqual(waiter.stoppedForBlocker?.keys, [BLOCKER]);
   assert.equal(waiter.session, `session-${herdrName(WAITER)}`, "it keeps its own Claude session");
-  const listed = await run.source.blockers!([WAITER]);
+  const listed = await run.source.blockers([WAITER]);
   assert.deepEqual(listed.get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker records NBF-2 as blocking NBF-1");
   assert.ok(["starting", "running"].includes(run.entry(BLOCKER).phase), "NBF-2 starts on the files NBF-1 held");
   assert.equal(run.starts(BLOCKER).length, 1);
@@ -109,7 +109,7 @@ test("A11-272: when the ticket it waited on is done, the released run starts aga
 
 test("A11-272: a wait on a ticket that is in no cycle is still let go only once its first reading finds the ticket not done", async () => {
   const source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]);
-  const stateTypes = source.stateTypes!;
+  const stateTypes = source.stateTypes;
   const reading: PromiseWithResolvers<void> = Promise.withResolvers();
   source.stateTypes = async (keys) => { await reading.promise; return stateTypes(keys); };
   const run = await incident({ paths: [], max: 1, source, settle: (pool) => untilOnly(pool, "the read of its declared wait") });
@@ -138,7 +138,7 @@ test("A11-272: a workspace herdr will not close is retried on the next tick, and
 
 test("A11-272: a comment the tracker refuses is tried again on a later tick, even after the cycle has cleared, and not on every pass", async () => {
   const run = await incident();
-  const post = run.source.comment!;
+  const post = run.source.comment;
   let isRefuse = true;
   let asked = 0;
   run.source.comment = async (key, body) => { asked += 1; if (isRefuse) throw new Error("rate limited"); return post(key, body); };
@@ -159,7 +159,7 @@ test("A11-272: a run let go before its first reading is queued behind every tick
   const run = await incident({ source });
   await run.write(WAITER, { ...WAITS_ON_BLOCKER, waitingOn: [{ ticket: BLOCKER, until: "done" }, { ticket: "NBF-9", until: "done" }] });
   assert.deepEqual(run.entry(WAITER).stoppedForBlocker?.keys, [BLOCKER, "NBF-9"]);
-  const listed = await source.blockers!([WAITER]);
+  const listed = await source.blockers([WAITER]);
   assert.deepEqual(listed.get(WAITER)?.map(({ key }) => key).toSorted((a, b) => (a < b ? -1 : Number(a > b))), [BLOCKER, "NBF-9"]);
 });
 

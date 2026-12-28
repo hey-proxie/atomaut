@@ -121,7 +121,7 @@ function approvedGreenPull() {
   host.seedPull("a11ign/lab", 7, { head: HEAD, record: { merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: false, queued: false, queuePosition: null },
     reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", at: "2026-12-05T10:00:00Z", commit: HEAD, body: "", url: `${URL}#r1` }],
     checks: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", required: true, detailsUrl: null }] } });
-  const ask = host.requestStackMerge!;
+  const ask = host.requestStackMerge;
   host.requestStackMerge = async (request) => {
     await ask(request);
     queueIt(host);

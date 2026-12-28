@@ -25,7 +25,7 @@ function seeded() {
   world.pulls.set(10, pull(10, { merged: true, mergedAt: "2026-10-03T00:00:00Z", closes: [{ number: 2, labels: [] }] }));
   world.pulls.set(11, pull(11, { closes: [{ number: 1, labels: [] }] }));
   world.pulls.set(12, pull(12, { closedAt: "2026-10-04T00:00:00Z", closes: [{ number: 2, labels: [] }, { number: 1, labels: [] }] }));
-  return { host, world, rows: host.rows! };
+  return { host, world, rows: host.rows };
 }
 
 test("an issue listing is the world's rows in a state, cut at the limit, with only the fields asked for and the labels as names", () => {

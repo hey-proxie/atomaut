@@ -28,7 +28,7 @@ export function parseProcessorStat(text: string): ProcessorStat | null {
   if (fields.length < TIME_FIELDS || fields.some((field) => !Number.isFinite(field))) return null;
   const total = fields.slice(0, TIME_FIELDS).reduce((sum, field) => sum + field, 0);
   const runnable = /^procs_running (\d+)$/m.exec(text)?.[1];
-  return { ticks: { busy: total - fields[IDLE_FIELD]! - fields[IOWAIT_FIELD]!, total }, runnable: runnable === undefined ? null : Number(runnable) };
+  return { ticks: { busy: total - fields[IDLE_FIELD] - fields[IOWAIT_FIELD], total }, runnable: runnable === undefined ? null : Number(runnable) };
 }
 
 /** A watch over the processors: given each sample as it is read, it answers the sample with the share `inUse` over {@link PROCESSOR_WINDOW_MS}. A counter that goes down, or a look with none, starts again. */

@@ -1,4 +1,4 @@
-/** HEY-141: after a restart, every reviewer whose pane is gone is started again at once, and only the reviewer of a pull request's current head */
+/** HEY-141: after a restart, every reviewer whose pane is gone is started again at once, and only the reviewer of a pull request's current head. HEY-550: so is one whose restored pane still reads working. */
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,16 +33,24 @@ const INSTANCE: RestartRead = { restart: "instance", herdrStartedAt: HERDR_START
 const lostLine = ({ url, head }: LostPull, restart: string, who = "reviewer") =>
   `${url}: the ${who} for ${head.slice(0, 8)} lost its pane in the ${restart} restart, so a fresh reviewer was started at once`;
 
+const turnLostLine = ({ url, head }: LostPull, restart: string, who = "reviewer") =>
+  `${url}: the ${who} for ${head.slice(0, 8)} was started before the ${restart} restart, which ended its turn (its pane still read working), so a fresh reviewer was started at once`;
+
 const BLOCK: Review = { author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: BEFORE - 1000 };
 
-/** A reviewer started before herdr, whose pane shows no agent, is restarted once by the restart `read`. */
-async function assertRestarted(read: RestartRead): Promise<void> {
+/** A reviewer started before herdr that reads working, `listed` by herdr for its seat in any way, is restarted once by the restart `read`, although a second pass is made. */
+async function assertRestarted(read: RestartRead, listed: string | undefined): Promise<void> {
   const run = await world();
-  const { url, head } = await startedPull(run, { listed: "unknown" });
-  await run.pass(read);
-  assert.deepEqual(run.reviewed, [url]);
-  assert.deepEqual(run.said, [lostLine({ url, head }, read.restart)]);
-  assert.equal(run.listings.length, 1, "herdr is listed once for the pass");
+  const { url, head, key } = await startedPull(run, { listed });
+  const review: RestartSeams["review"] = async (asked, how) => {
+    run.memory.starts.push({ key, at: AFTER, restart: true });
+    return run.seams.review(asked, how);
+  };
+  await restartReviewersAfter(run.ctx, read, { ...run.seams, review });
+  await restartReviewersAfter(run.ctx, read, { ...run.seams, review });
+  assert.deepEqual([run.reviewed, run.how], [[url], [{ turnLost: true }]]);
+  assert.deepEqual(run.said, [turnLostLine({ url, head }, read.restart)]);
+  assert.equal(run.listings.length, 2, "herdr is listed once for each pass");
 }
 
 /** A pool with a reviewer, and what one pass over it asked for and said. */
@@ -63,17 +71,18 @@ function recorded() {
   const reviewed: string[] = [];
   const rereviewed: string[] = [];
   const said: string[] = [];
+  const how: object[] = [];
   const agents: ListedAgent[] = [];
   const listings: true[] = [];
   const seams: RestartSeams = {
     listing: async () => { listings.push(true); return agents; },
-    review: async (url) => { reviewed.push(url); return { said: "restarted: started another" }; },
-    rereview: async (url) => { rereviewed.push(url); return { said: "restarted: re-review of the block: started another" }; },
+    review: async (url, asked) => { reviewed.push(url); how.push(asked); return { said: "restarted: started another" }; },
+    rereview: async (url, asked) => { rereviewed.push(url); how.push(asked); return { said: "restarted: re-review of the block: started another" }; },
     oneAtATime: (_url, look) => look(),
     monotonicUs: () => MONOTONIC_US,
     log: (line) => { said.push(line); },
   };
-  return { reviewed, rereviewed, said, agents, seams, listings };
+  return { reviewed, rereviewed, said, how, agents, seams, listings };
 }
 
 /** Starts in `run` a reviewer for a new pull request, standing as `started` says. */
@@ -106,29 +115,54 @@ async function startAs(run: Awaited<ReturnType<typeof world>>, pull: ReviewerRef
   if (turn === "ended") run.reviewer.wrote(pull, null);
 }
 
-test("HEY-141: on a herdr or boot restart, a reviewer started before herdr whose restored pane shows no agent is restarted at once, once, with its line", async () => {
-  for (const read of [HERDR, BOOT]) await assertRestarted(read);
+test("HEY-550: on a herdr or boot restart, a reviewer started before herdr that reads working is restarted at once, once, whatever its pane shows, with its line", async () => {
+  for (const read of [HERDR, BOOT]) for (const listed of ["working", "idle", "done", "unknown", undefined]) await assertRestarted(read, listed);
 });
 
-test("HEY-141: on a herdr restart, a working reviewer started after herdr is left alone, and so is one started before it with an agent detected, which the log says", async () => {
+test("HEY-141: on a herdr restart, a working reviewer started after herdr is left alone", async () => {
   const run = await world();
   await startedPull(run, { at: AFTER, listed: "unknown" });
   await run.pass(HERDR);
   assert.deepEqual([run.reviewed, run.said], [[], []]);
-  const detected = await startedPull(run, { listed: "working" });
-  await run.pass(HERDR);
-  assert.deepEqual(run.reviewed, []);
-  assert.deepEqual(run.said, [`${detected.url}: the reviewer for ${detected.head.slice(0, 8)} was started before herdr's restart but still reads working, so it is left to the sweep`]);
 });
 
-test("HEY-141: a pane that shows no agent is no proof when herdr's start was never read, or herdr lists no pane for the seat", async () => {
+test("HEY-550: a reviewer's start is the newest one counted for its head, so one started while herdr restarted is left alone", async () => {
   const run = await world();
-  await startedPull(run, { listed: "unknown" });
-  await run.pass({ restart: "herdr", herdrStartedAt: null });
-  const unlisted = await world();
-  await startedPull(unlisted);
-  await unlisted.pass(HERDR);
-  assert.deepEqual([run.reviewed, unlisted.reviewed], [[], []]);
+  const under = await startedPull(run);
+  run.memory.starts.push({ key: under.key, at: BEFORE, restart: false }, { key: under.key, at: AFTER, restart: true });
+  const other = await startedPull(run);
+  run.memory.starts.push({ key: under.key, at: AFTER, restart: false });
+  await run.pass(HERDR);
+  assert.deepEqual(run.reviewed, [other.url], "another head's start says nothing of this one");
+});
+
+test("HEY-550: a look later than every counted start is the reviewer's start, as when the board was replaced before counting it", async () => {
+  const run = await world();
+  const { key } = await startedPull(run, { at: AFTER });
+  run.memory.starts.push({ key, at: BEFORE, restart: false });
+  await run.pass(HERDR);
+  assert.deepEqual(run.reviewed, []);
+});
+
+test("HEY-550: a restored pane that reads working over unseen word that no verdict can be given is left alone, and the word is kept", async () => {
+  const run = await world();
+  const { url, head, key } = await startedPull(run);
+  const blocked = { fault: "environment", command: "pnpm test", reason: "The sandbox is read-only", at: AFTER } as const;
+  run.reviewer.wroteBlock({ pr: url, head }, blocked);
+  await run.pass(HERDR);
+  assert.deepEqual(run.reviewed, []);
+  assert.deepEqual(run.memory.reposts.get(key)?.blocked, blocked);
+});
+
+test("HEY-550: no working reviewer is taken as lost when herdr's start was never read, or nothing says when the reviewer started", async () => {
+  const unread = await world();
+  await startedPull(unread);
+  await unread.pass({ restart: "herdr", herdrStartedAt: null });
+  const unstarted = await world();
+  const { key } = await startedPull(unstarted);
+  unstarted.memory.looks.delete(key);
+  await unstarted.pass(HERDR);
+  assert.deepEqual([unread.reviewed, unstarted.reviewed], [[], []]);
 });
 
 test("HEY-141: on an instance restart, a gone or ended reviewer is restarted and a working one is not, whatever herdr lists", async () => {
@@ -137,7 +171,7 @@ test("HEY-141: on an instance restart, a gone or ended reviewer is restarted and
   const ended = await startedPull(run, { turn: "ended" });
   await startedPull(run, { listed: "unknown" });
   await run.pass(INSTANCE);
-  assert.deepEqual(run.reviewed, [gone.url, ended.url]);
+  assert.deepEqual([run.reviewed, run.how], [[gone.url, ended.url], [{}, {}]]);
 });
 
 test("HEY-141: on a herdr restart, a gone or ended reviewer is restarted whenever it was started", async () => {
@@ -164,6 +198,7 @@ test("HEY-141: a head with a review posted is left alone", async () => {
   const run = await world();
   await startedPull(run, { turn: "gone", reviews: [BLOCK] });
   await startedPull(run, { turn: "gone", reviews: [{ ...BLOCK, state: "APPROVED" }] });
+  await startedPull(run, { reviews: [{ ...BLOCK, state: "APPROVED" }] });
   await run.pass(HERDR);
   assert.deepEqual([run.reviewed, run.rereviewed, run.said], [[], [], []]);
 });
@@ -177,6 +212,15 @@ test("HEY-141: a re-review of a block that herdr's restart cut short is started 
   await run.pass(HERDR);
   assert.deepEqual([run.reviewed, run.rereviewed], [[], [url]]);
   assert.deepEqual(run.said, [lostLine({ url, head }, "herdr", "re-reviewer")]);
+});
+
+test("HEY-550: a re-review whose restored pane reads working is started again as one, retired although it reads working", async () => {
+  const run = await world();
+  const { url, head, key } = await startedPull(run, { reviews: [BLOCK] });
+  run.memory.rereviewed.add(key);
+  await run.pass(HERDR);
+  assert.deepEqual([run.rereviewed, run.how], [[url], [{ turnLost: true }]]);
+  assert.deepEqual(run.said, [turnLostLine({ url, head }, "herdr", "re-reviewer")]);
 });
 
 test("HEY-145: a re-review whose look keeps the first one's time, long before herdr, is judged by when it was started, so one herdr's restart cut short is started again", async () => {
@@ -234,7 +278,7 @@ test("HEY-141: a refusal to start, or a pull request that cannot be read, is one
   const context = { ...run.ctx, codeHost: { ...run.host, readReviewState: async (url: string) => (url === unread.url ? null : read(url)) } } as PoolContext;
   const review = async (url: string) => {
     if (url === closed.url) throw new HandReviewRefusal(409, `${url} is closed, so nothing reviews it`);
-    return run.seams.review(url);
+    return run.seams.review(url, {});
   };
   await restartReviewersAfter(context, INSTANCE, { ...run.seams, review });
   assert.deepEqual(run.reviewed, [fine.url]);

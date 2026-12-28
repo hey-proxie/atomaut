@@ -244,7 +244,7 @@ test("HEY-287: on a board, an attach reads a merge the listener missed, and reco
 test("HEY-287: on a board with no receiver, each repository's source says polling until a listener attaches, then gh listen", async () => {
   const board = await hintedBoard();
   const repository = new URL(board.url).pathname.split("/").slice(1, 3).join("/");
-  const name = repository.split("/", 2)[1]!;
+  const name = repository.split("/", 2)[1];
   const book = sourceBook({ clones: { [name]: `/repos/${name}` }, settings: {}, stateDir: temporaryDirectory("change-hints-book-"), origins: originsOf(repository), log: noop });
   const host = `${temporaryDirectory("change-hints-host-")}/host.json`;
   writeFileSync(host, "{}");

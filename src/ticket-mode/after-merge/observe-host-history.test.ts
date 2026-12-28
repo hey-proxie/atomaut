@@ -24,7 +24,7 @@ function throughTheWeek(entries: readonly HistoryEntry[]): CheckRecord {
   let file = historyCheck();
   for (const day of [1, 2, 3, 4, 5, 6, 7]) file = watchDay(file, entries, BEGAN + day * DAY);
   const after = file;
-  return after.checks["HEY-37#1"]!;
+  return after.checks["HEY-37#1"];
 }
 
 /**

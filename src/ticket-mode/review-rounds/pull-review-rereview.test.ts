@@ -22,7 +22,7 @@ test("HEY-325: once the re-review has ended, the block reads as already reviewed
 
 test("HEY-325: a block being re-reviewed whose Decisions changed since names restart, which would start another", async () => {
   const run = await rereviewingBoard();
-  await run.tracker.updateTicketText!("NBF-1", { description: RULED });
+  await run.tracker.updateTicketText("NBF-1", { description: RULED });
   const [, answer] = await run.ask();
   assert.equal(answer.said, `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started; if it is stuck, restart: true retires it and starts another`);
 });

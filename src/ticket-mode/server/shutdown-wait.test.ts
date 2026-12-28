@@ -14,7 +14,7 @@ function over(counts: number[]) {
   let clock = 0;
   const waits: number[] = [];
   let looked = 0;
-  return { waits, looked: () => looked, run: () => untilNoneStarting({ starting: () => { looked += 1; return counts[Math.min(looked - 1, counts.length - 1)]!; }, wait: async (ms) => { waits.push(ms); clock += ms; }, now: () => clock }) };
+  return { waits, looked: () => looked, run: () => untilNoneStarting({ starting: () => { looked += 1; return counts[Math.min(looked - 1, counts.length - 1)]; }, wait: async (ms) => { waits.push(ms); clock += ms; }, now: () => clock }) };
 }
 
 test("with no run starting it does not wait at all", async () => {

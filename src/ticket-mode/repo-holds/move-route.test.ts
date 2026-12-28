@@ -145,7 +145,7 @@ test("HEY-138: a step that fails after the filing is answered with the new key, 
   const tracker = seed();
   const board = boardOf({ over: { comment: async (key, body) => {
     if (isFailing) throw new Error("comments are down");
-    await tracker.comment!(key, body);
+    await tracker.comment(key, body);
   } } });
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, done: [], failed: "comment: comments are down" }]);
   assert.equal(board.isUntouched(), true);
@@ -183,7 +183,7 @@ test("HEY-138: a call that finishes a move writes no second comment, and no seco
   const board = boardOf();
   await board.move({ confirm: true, state: "Moved away" });
   const between = `${board.tracker.ticketOf("X-1")?.description}\n* **Decision:** keep the old branch\n`;
-  await board.tracker.updateTicketText!("X-1", { description: between });
+  await board.tracker.updateTicketText("X-1", { description: between });
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, state: "Canceled", done: DONE }]);
   assert.equal(board.tracker.comments.length, 1);
   assert.equal(board.tracker.ticketOf("X-1")?.description, between);
@@ -194,7 +194,7 @@ test("HEY-138: after a Remove that failed, the next call only removes, and says 
   const states: string[] = [];
   const tracker = seed();
   const board: ReturnType<typeof boardOf> = boardOf({
-    over: { setState: async (key, state) => { states.push(state); return tracker.setState!(key, state); } },
+    over: { setState: async (key, state) => { states.push(state); return tracker.setState(key, state); } },
     remove: async () => {
       if (isBusy) throw new Error("the pool is busy");
       board.deps.store.set({ ...board.deps.store.get(), entries: [] });
@@ -291,7 +291,7 @@ testEach("HEY-318: a step that fails after the filing is finished by the same ca
   const tracker = seed(NAMED);
   const board = boardOf({ unheld: true, entry, noEntry, over: { ...tracker, setState: async (key, state) => {
     if (isFailing) throw new Error("states are down");
-    return tracker.setState!(key, state);
+    return tracker.setState(key, state);
   } } });
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: OWNED_AS, done: ["comment", "decision"], failed: "state: states are down" }]);
   assert.deepEqual(board.records(), { "X-1": { ...OWNED_AS, progress: { done: ["comment", "decision"] } } });

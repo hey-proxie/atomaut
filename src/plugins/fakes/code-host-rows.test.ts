@@ -19,7 +19,7 @@ function seeded() {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   for (const number of [1, 2, 3]) world.rows.set(number, fakeRow(world, number, { createdAt: `2026-10-0${number}T00:00:00.000Z` }));
-  return { host, world, rows: host.rows! };
+  return { host, world, rows: host.rows };
 }
 
 test("the port over the world: state and flags are the labels the port's vocabulary names, and a change that changes nothing says false", () => {

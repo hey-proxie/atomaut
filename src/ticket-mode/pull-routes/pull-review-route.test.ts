@@ -228,7 +228,10 @@ test("HEY-207: the sweep re-reviews such a block without a person, once", async 
   assert.match(run.reviewer.briefs.at(-1)?.decisions ?? "", /Keep it\./);
   run.reviewer.wrote({ pr: run.url, head: SHA }, null);
   await run.pool.reviewNewHeads();
-  assert.equal(run.reviewer.started.length, 2, "not again for the same Decisions");
+  assert.equal(run.reviewer.started.length, 3, "a fresh one stands in for the reviewer that ended with no file");
+  run.reviewer.wrote({ pr: run.url, head: SHA }, null);
+  await run.pool.reviewNewHeads();
+  assert.equal(run.reviewer.started.length, 3, "not again for the same Decisions");
 });
 
 test("HEY-207: a block the board has no look for allows a person's restart when the ticket states Decisions, and the sweep does not re-review it", async () => {

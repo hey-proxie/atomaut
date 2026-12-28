@@ -65,14 +65,14 @@ const unknown = (arguments_: readonly string[]): Error => new Error(`the stand-i
 
 /** The answer of each call, by the words it begins with. Each takes what follows them. */
 const COMMANDS: StandInCommand[] = [
-  [["fetch", "--quiet", "origin"], (world, [refspec]) => fetch(world, refspec!, { tracking: true })],
-  [["fetch", "--quiet", "--refmap=", "origin"], (world, [refspec]) => fetch(world, refspec!, { tracking: false })],
-  [["rev-parse", "--verify"], ({ clone }, [ref]) => `${clone.resolve(ref!)}\n`],
+  [["fetch", "--quiet", "origin"], (world, [refspec]) => fetch(world, refspec, { tracking: true })],
+  [["fetch", "--quiet", "--refmap=", "origin"], (world, [refspec]) => fetch(world, refspec, { tracking: false })],
+  [["rev-parse", "--verify"], ({ clone }, [ref]) => `${clone.resolve(ref)}\n`],
   [["rev-parse", "HEAD"], ({ trees }, _rest, at) => `${treeAt(trees, at)}\n`],
-  [["merge-base"], ({ clone }, [ref, head]) => `${clone.mergeBase(ref!, head!)}\n`],
-  [["diff", "--name-only", "--no-renames", "-z"], ({ clone }, [one, other]) => changedIn(clone, one!, other!).map((path) => `${path}\0`).join("")],
-  [["worktree", "add", "--quiet", "--force", "--detach"], ({ trees }, [path, head]) => addTree(trees, path!, head!)],
-  [["checkout", "--quiet", "--detach"], ({ trees }, [head], at) => { treeAt(trees, at); trees.set(at, head!); return ""; }],
+  [["merge-base"], ({ clone }, [ref, head]) => `${clone.mergeBase(ref, head)}\n`],
+  [["diff", "--name-only", "--no-renames", "-z"], ({ clone }, [one, other]) => changedIn(clone, one, other).map((path) => `${path}\0`).join("")],
+  [["worktree", "add", "--quiet", "--force", "--detach"], ({ trees }, [path, head]) => addTree(trees, path, head)],
+  [["checkout", "--quiet", "--detach"], ({ trees }, [head], at) => { treeAt(trees, at); trees.set(at, head); return ""; }],
 ];
 
 function answer(world: MemoryWorld, { at, args }: GitCall): string {

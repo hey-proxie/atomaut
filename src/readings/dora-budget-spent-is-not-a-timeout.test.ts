@@ -40,8 +40,8 @@ function frequentRepository(tags: number) {
   dora.issuesEnabled.set(REPOSITORY.repo, false);
   for (let index = 0; index < tags; index += 1) dora.commits.set(`${REPOSITORY.repo}@v${index}`, { sha: SHA, parents: [PARENT] });
   const asked: string[] = [];
-  const read = host.rows!.commitAndParentsTextOf;
-  host.rows!.commitAndParentsTextOf = (request) => { asked.push(request.ref); return read(request); };
+  const read = host.rows.commitAndParentsTextOf;
+  host.rows.commitAndParentsTextOf = (request) => { asked.push(request.ref); return read(request); };
   substituteCodeHost(host);
   return { asked };
 }

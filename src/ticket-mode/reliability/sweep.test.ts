@@ -61,7 +61,7 @@ function world(options: WorldOptions = {}) {
   const path = reliabilityWatchesPath(stateDirectory);
   const finishRun = (key: string) => store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, phase: "finished" as const } : entry)) });
   const replaceStateTypes = (replacement: (original: NonNullable<typeof tracker.stateTypes>) => typeof tracker.stateTypes): void => {
-    (tracker as WithStateTypes).stateTypes = replacement(tracker.stateTypes!);
+    (tracker as WithStateTypes).stateTypes = replacement(tracker.stateTypes);
   };
   return {
     stateDir: stateDirectory, tracker, ctx: context, path, finishRun, store, replaceStateTypes, sweep: () => syncReliabilityWatches(context), queue: () => queue, watch: (key = keys[0]) => loadWatches(path).watches[key],
@@ -96,7 +96,7 @@ test("a ticket whose figure breaches after release is reopened once, with the re
   assert.equal(harness.tracker.ticketOf("A11-900")?.status, "In Progress", "moved out of Done, into the working state");
   assert.deepEqual([harness.watch().state, harness.watch().reopens, harness.watch().commented, harness.watch().queued], ["reopened", 1, true, true]);
   assert.equal(harness.tracker.comments.length, 1);
-  const { text } = harness.tracker.comments[0]!;
+  const { text } = harness.tracker.comments[0];
   assert.match(text, /^atomaut reopened this ticket/);
   assert.match(text, /Figure: synchronous holds under 10 an hour, for 7d\./);
   assert.match(text, /Reading: synchronous holds 23 an hour at 1970-01-01T00:18:40.000Z/);
@@ -261,7 +261,7 @@ test("a merge recorded after the close was taken for the fix is the fix: a relea
 
 test("a ticket put back to work after its close was taken for the fix forgets that release, and is not watched from the next close with no fix (A11-345)", async () => {
   const { harness, tool, watch } = await takenForFix();
-  await harness.tracker.restoreState!("A11-345", { from: "In Progress", to: "Done" });
+  await harness.tracker.restoreState("A11-345", { from: "In Progress", to: "Done" });
   await sweepAfter(harness, 60_000);
   assert.deepEqual([watch().state, watch().releaseAtFix], ["open", undefined], "at work again");
   tool.release("1.0.1");
@@ -311,7 +311,7 @@ test("a ticket the person reopened is not reopened by the board, and is watched 
   const harness = world();
   harness.tracker.completeAs("A11-900", "person");
   await harness.sweep();
-  await harness.tracker.restoreState!("A11-900", { from: "In Progress", to: "Done" });
+  await harness.tracker.restoreState("A11-900", { from: "In Progress", to: "Done" });
   harness.serve(figures(50));
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.watch().reopens, harness.tracker.comments.length], ["open", 0, 0]);
@@ -361,7 +361,7 @@ test("a board that serves no figures reads nothing; a tracker that refuses the r
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.watch().reads], ["watching", 0]);
   harness.serve(figures(40));
-  const restore = harness.tracker.restoreState!;
+  const restore = harness.tracker.restoreState;
   (harness.tracker as WithRestoreState).restoreState = async () => { throw new Error("Linear is down"); };
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.tracker.ticketOf("A11-900")?.status], ["breached", "Done"]);
@@ -410,7 +410,7 @@ test("a held watch is not asked of the tracker, and is dropped 30 days after its
 test("a tracker call that never answers ends the sweep as a failure of its step, and the next sweep goes on", async () => {
   const harness = world();
   harness.tracker.completeAs("A11-900", "person");
-  const original = harness.tracker.stateTypes!;
+  const original = harness.tracker.stateTypes;
   harness.replaceStateTypes(() => neverAnswers);
   await harness.sweep();
   assert.equal(harness.watch().state, "open", "the states could not be read in time, so nothing moved");

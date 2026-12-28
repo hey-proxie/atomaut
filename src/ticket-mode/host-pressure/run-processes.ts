@@ -210,7 +210,7 @@ export function parseStat(text: string): Readonly<StatLine> | null {
   const fields = text.slice(close + 1).trim().split(/\s+/);
   const [ppid, utime, stime, cutime, cstime, started] = [fields[1], fields[11], fields[12], fields[13], fields[14], fields[19]].map(Number);
   if ([ppid, utime, stime, cutime, cstime, started].some((value) => value === undefined || !Number.isSafeInteger(value))) return null;
-  return { comm: text.slice(open + 1, close), ppid: ppid!, cpuTicks: utime! + stime!, reapedTicks: cutime! + cstime!, started: started! };
+  return { comm: text.slice(open + 1, close), ppid: ppid, cpuTicks: utime + stime, reapedTicks: cutime + cstime, started: started };
 }
 
 /**

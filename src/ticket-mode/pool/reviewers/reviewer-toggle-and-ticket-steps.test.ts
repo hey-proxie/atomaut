@@ -57,11 +57,12 @@ test("A11-161: switched back on, the reviewer resumes on the next head: one revi
   writeReviewerMemory(reviewerMemoryPath(made.settings.stateDir), { heads: new Map(), started: new Set([`${SWEPT_STARTED_PR}@h3`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
   const restarted = made.restart();
   await restarted.reviewNewHeads();
-  assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).toSorted(compareCodeUnits), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`], "one for each head, and none for the head the memory says was started");
+  assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).toSorted(compareCodeUnits), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`, `${SWEPT_STARTED_PR}@h3`].toSorted(compareCodeUnits),
+    "one for each head: h3, which the memory says was started, has no reviewer left and no verdict file, so it has its one fresh reviewer (A11-459, HEY-550)");
   await restarted.reviewNewHeads();
   await restarted.reviewNewHeads();
   assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).toSorted(compareCodeUnits), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`, `${SWEPT_STARTED_PR}@h3`].toSorted(compareCodeUnits),
-    "later sweeps start nothing more for h1 and h2; h3's reviewer is gone, ended with no verdict file and was prompted once, so one fresh reviewer starts for it (A11-459)");
+    "later sweeps start nothing more");
   await restarted.reviewNewHeads();
   assert.equal(fake.started.length, 3, "and only one per head");
   pulls[1] = feedbackPull({ head: "h1b" });
@@ -248,7 +249,7 @@ test("A11-168: a partial run whose ticket the tracker finished queues no next st
   await pool.refreshTracker();
   assert.equal(entry("NBF-1").trackerState, "unstarted", "the board last read the ticket open, with its pull request open");
   tracker.linkPull("NBF-1", STEP_1_PR, "merged");
-  await tracker.complete!("NBF-1", "closed by a person");
+  await tracker.complete("NBF-1", "closed by a person");
   await pool.refreshTracker();
   assert.deepEqual([entry("NBF-1").phase, runStatus(entry("NBF-1")), entry("NBF-1").trackerState], ["finished", "completed", "completed"], "the tracker's word on the ticket wins: step 2 is not queued");
 });
@@ -259,7 +260,7 @@ test("A11-168: a merged partial run that is not queued keeps asking the tracker,
   tracker.linkPull("NBF-1", STEP_1_PR, "merged");
   await pool.refreshTracker();
   assert.equal(runStatus(entry("NBF-1")), "needs-you");
-  await tracker.complete!("NBF-1", "finished by hand");
+  await tracker.complete("NBF-1", "finished by hand");
   await pool.refreshTracker();
   assert.equal(runStatus(entry("NBF-1")), "completed");
 });

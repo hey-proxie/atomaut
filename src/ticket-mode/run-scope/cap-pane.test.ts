@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
+import { paneScoper } from "./cap-pane.ts";
 import type { HerdrRun, PendingWork, RestoreStream, ScheduledRun } from "./cap-pane.types.ts";
 import { liftCapsArguments } from "./scope.ts";
 import type { IsLoaded } from "./scope.types.ts";
@@ -40,7 +41,7 @@ test("HEY-141: a run's shell is in its own scope before its agent starts, and ca
   const made = capping();
   await made.capped().tick();
   assert.deepEqual(made.order, ["workspace create", "busctl", "agent start"]);
-  assert.ok(made.host.processes[SHELL]!.cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
+  assert.ok(made.host.processes[SHELL].cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
   assert.ok(created(made).includes("ATOMAUT_RUN_UNIT=agent-org-run-NBF_1"), created(made).join(" "));
 });
 
@@ -49,7 +50,7 @@ test("HEY-141: a host that refuses the scope still starts the run, and the log s
   const said = await logged(() => made.capped().tick());
   assert.equal(made.entry("NBF-1").phase, "running");
   assert.equal(said.filter((line) => line.includes("NBF-1: run scope not made (Failed to connect to bus); the run is not in a scope")).length, 1, said.join(""));
-  assert.equal(made.host.processes[SHELL]!.score, 500);
+  assert.equal(made.host.processes[SHELL].score, 500);
 });
 
 test("HEY-141: a pool given no runScopes asks herdr for no shell and names no unit", async () => {
@@ -64,7 +65,7 @@ test("HEY-141: a run already open when the instance starts is moved into its sco
   made.status.set(NAME, "working");
   assert.deepEqual(made.host.calls, []);
   await made.capped().reconcile();
-  assert.ok(made.host.processes[SHELL]!.cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
+  assert.ok(made.host.processes[SHELL].cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
 });
 
 test("HEY-141: the sweep scopes a run whose pane herdr restored, and raises a pane that is no run's without moving it", async () => {
@@ -72,8 +73,8 @@ test("HEY-141: the sweep scopes a run whose pane herdr restored, and raises a pa
   await made.pool.tick();
   made.status.set(NAME, "working");
   await made.capped().keepRunsCapped();
-  assert.ok(made.host.processes[SHELL]!.cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
-  assert.deepEqual([made.host.processes[REVIEWER_SHELL]!.cgroup, made.host.processes[REVIEWER_SHELL]!.score], [HERDR_CGROUP, 500]);
+  assert.ok(made.host.processes[SHELL].cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
+  assert.deepEqual([made.host.processes[REVIEWER_SHELL].cgroup, made.host.processes[REVIEWER_SHELL].score], [HERDR_CGROUP, 500]);
 });
 
 test("HEY-141: on a host that refuses the scope, the sweep says once for a pane that its run is not in a scope", async () => {
@@ -120,7 +121,7 @@ test("HEY-143: a reviewer's pane is moved into a scope of its own, so that its p
     return made.herdr.run(commandArguments);
   };
   await made.restart({ herdr, runScopes: host.seams, reviewerHeads: new Map([[seat, "h1"]]) }).keepRunsCapped();
-  assert.match(host.processes[shell]!.cgroup, /\/agent-org-run-reviewer_nbl_ui_netbox_7-\d+\.scope$/);
+  assert.match(host.processes[shell].cgroup, /\/agent-org-run-reviewer_nbl_ui_netbox_7-\d+\.scope$/);
 });
 
 test("HEY-143: the sweep lifts the caps of a scope an earlier release made", async () => {
@@ -128,7 +129,7 @@ test("HEY-143: the sweep lifts the caps of a scope an earlier release made", asy
   await made.pool.tick();
   made.status.set(NAME, "working");
   const scope = "agent-org-run-NBF_1-7.scope";
-  made.host.processes[SHELL]!.cgroup = `/user.slice/agent-org-runs.slice/${scope}`;
+  made.host.processes[SHELL].cgroup = `/user.slice/agent-org-runs.slice/${scope}`;
   await made.capped().keepRunsCapped();
   assert.deepEqual(made.host.calls, [liftCapsArguments(scope)]);
 });
@@ -138,7 +139,7 @@ async function saidOfRefusedLift(isLoaded: IsLoaded): Promise<string[]> {
   const made = capping("Access denied", isLoaded);
   await made.pool.tick();
   made.status.set(NAME, "working");
-  made.host.processes[SHELL]!.cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-NBF_1-7.scope";
+  made.host.processes[SHELL].cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-NBF_1-7.scope";
   return logged(() => made.capped().keepRunsCapped());
 }
 
@@ -149,7 +150,7 @@ test("HEY-486: a cap lift that finds the scope gone logs nothing", async () => {
 test("HEY-486: a refused cap lift is one line", async () => {
   const said = await saidOfRefusedLift(async () => true);
   assert.equal(said.length, 1, said.join(""));
-  assert.match(said[0]!, /NBF-1: a memory cap of an earlier release may still be on the run's scope \(Access denied\) level=error\n$/);
+  assert.match(said[0], /NBF-1: a memory cap of an earlier release may still be on the run's scope \(Access denied\) level=error\n$/);
 });
 
 /** What the board says of a run whose pane herdr refuses to describe with `code`. */
@@ -187,8 +188,8 @@ function captureInto(said: string[]): RestoreStream {
 test("HEY-364: a pane that closed before its scope was made is one info line, without herdr's own JSON", async () => {
   const said = await saidWhenHerdrRefuses("pane_not_found");
   assert.equal(said.length, 1, said.join(""));
-  assert.match(said[0]!, /NBF-1: run scope not made \(its pane closed first\); there is nothing to put in a scope level=info\n$/);
-  assert.doesNotMatch(said[0]!, /"error"/);
+  assert.match(said[0], /NBF-1: run scope not made \(its pane closed first\); there is nothing to put in a scope level=info\n$/);
+  assert.doesNotMatch(said[0], /"error"/);
 });
 
 test("HEY-364: a scope that cannot be made for a pane that is there stays an error, on one line", async () => {
@@ -231,7 +232,7 @@ test("HEY-465: a shell that ended first is one info line", async () => {
   made.shell.ended = true;
   const said = await made.sweep();
   assert.equal(said.length, 1, said.join(""));
-  assert.match(said[0]!, /NBF-1: run scope not made \(its process ended first\); there is nothing to put in a scope level=info\n$/);
+  assert.match(said[0], /NBF-1: run scope not made \(its process ended first\); there is nothing to put in a scope level=info\n$/);
 });
 
 test("HEY-465: a live shell refused for want of a process stays an error", async () => {
@@ -251,4 +252,40 @@ test("HEY-465: an ended shell's info line does not silence a later error of the 
 });
 
 /** The level each line of `said` ends with. */
-const levelsOf = (said: readonly string[]): string[] => said.map((line) => / level=(\w+)/.exec(line)![1]!);
+const levelsOf = (said: readonly string[]): string[] => said.map((line) => / level=(\w+)/.exec(line)![1]);
+
+const SEAT = "reviewer-7";
+
+/** A pool with a reviewer at {@link SEAT}, a host its shell is in herdr's cgroup of, which refuses a scope for `refusal`, and the scoping its board is given. */
+function reviewerAtSeat(refusal?: string) {
+  const made = capping();
+  const host = fakeHost({ [REVIEWER_SHELL]: inHerdr() }, { refuse: () => refusal });
+  const busctl = async (commandArguments: readonly string[]) => {
+    await new Promise((later) => setImmediate(later));
+    await host.seams.busctl(commandArguments);
+  };
+  const runScopes = { ...host.seams, busctl };
+  const herdr = (commandArguments: string[]): string => {
+    if (commandArguments.includes("workspace") && commandArguments.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: SEAT, workspace_id: "reviewer", agent_status: "working" }] } });
+    if (commandArguments.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: REVIEWER_SHELL } } });
+    if (commandArguments.includes("pane") && commandArguments.includes("list")) return JSON.stringify({ result: { panes: [] } });
+    return made.herdr.run(commandArguments);
+  };
+  const scopePane = paneScoper({ herdrSession: made.deps({}).settings.herdrSession, herdrCall: async (commandArguments) => herdr(commandArguments), runScopes, now: () => 100 });
+  const pool = made.restart({ herdr, runScopes, reviewerHeads: new Map([[SEAT, "h1"]]) });
+  return { host, scopePane, pool };
+}
+
+test("HEY-553: the board's scopePane moves a reviewer's shell into its own scope, and a sweep during or after it makes no second one", async () => {
+  const { host, scopePane, pool } = reviewerAtSeat();
+  await Promise.all([scopePane(SEAT, "reviewer:p1"), pool.keepRunsCapped()]);
+  await pool.keepRunsCapped();
+  assert.ok(host.processes[REVIEWER_SHELL]!.cgroup.endsWith("/agent-org-run-reviewer_7-100.scope"), host.processes[REVIEWER_SHELL]!.cgroup);
+  assert.equal(host.calls.filter((call) => call.includes("StartTransientUnit")).length, 1);
+});
+
+test("HEY-553: a scope that cannot be made for a reviewer's pane is logged and rejects nothing", async () => {
+  const { scopePane } = reviewerAtSeat("Failed to connect to bus");
+  const said = await logged(() => scopePane(SEAT, "reviewer:p1"));
+  assert.equal(said.filter((line) => line.includes("reviewer-7: run scope not made (Failed to connect to bus); the run is not in a scope")).length, 1, said.join(""));
+});

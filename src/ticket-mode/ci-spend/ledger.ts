@@ -74,7 +74,7 @@ function addToDay(draft: Draft, settled: Settled, before: CountedRun | undefined
   const { run, day } = settled;
   const [fresh] = before === undefined ? [run] : startedAfter([run], before.through);
   draft.runs.set(String(run.id), day);
-  draft.days.set(day, withRun(draft.days.get(day), fresh!));
+  draft.days.set(day, withRun(draft.days.get(day), fresh));
 }
 
 /** Whether `counted`, what a ledger holds of `run`, is of its attempt or a later one. A run that reports no attempt is its first. PURE. */

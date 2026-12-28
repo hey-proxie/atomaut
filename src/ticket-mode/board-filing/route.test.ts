@@ -320,7 +320,7 @@ testEach("HEY-523: a finding seen once, not released, lifts no released one like
 ], ({ why, sentence }) => {
   const held = oneAlike(why);
   const board = heldBoard(held);
-  saveMarks(board.stateDir, { ...NO_MARKS, released: { [held[0]!.id]: NOW - 100 } });
+  saveMarks(board.stateDir, { ...NO_MARKS, released: { [held[0].id]: NOW - 100 } });
   saveUpkeep(board.stateDir, { countedAt: NOW, active: 239, limit: 250, archivedAt: null });
-  assert.equal((board.call("POST", "/api/filings/release", { id: held[1]!.id })[1] as FilingActionView).sentence, sentence);
+  assert.equal((board.call("POST", "/api/filings/release", { id: held[1].id })[1] as FilingActionView).sentence, sentence);
 });

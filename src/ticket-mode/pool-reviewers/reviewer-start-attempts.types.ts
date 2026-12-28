@@ -31,8 +31,8 @@ export type ReviewedHead = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; 
 /** What answered a review, as a re-review's brief carries it: {@link AnsweredBy}, the pull request's replies, and whether the review was a request for a decision. */
 export type Answers = AnsweredBy & Readonly<{ replies: readonly ReviewerReply[]; askedDecision: boolean }>;
 
-/** What a fresh start looks again at: whether the verdict it is for is `posted` among the reviews there, the caller's own last look (`stillOwed`), and whether the reviewer it replaces is `stuck` on a dialog. */
-export type FreshLook = Readonly<{ posted: (reviews: ReviewState["reviews"]) => boolean; stillOwed?: () => Promise<boolean>; stuck?: true }>;
+/** What a fresh start looks again at: whether the verdict it is for is `posted` among the reviews there, the caller's own last look (`stillOwed`), its own word that the reviewer's turn is still over (`isStillEnded`, HEY-550), and whether the reviewer it replaces is `stuck` on a dialog. */
+export type FreshLook = Readonly<{ posted: (reviews: ReviewState["reviews"]) => boolean; stillOwed?: () => Promise<boolean>; isStillEnded?: () => Promise<boolean>; stuck?: true }>;
 
 /** What a start of the head of `state` of `url` is made with: the pool, the reviewer port, and what the start is (`kind`). */
 export type StartWithRequest = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; kind: StartKind }>;
@@ -44,13 +44,13 @@ export type PortStart = Awaited<ReturnType<ReviewerPort["start"]>> | null;
 export type UnclaimedPart = { unclaimed?: string };
 
 /** The reviewer start made again: its pool, its port, the pull request and head, whether it counts, and what keeps or answers it. */
-export type StartAgainRequest = Readonly<{ ctx: PoolContext; port: ReviewerPort; url: string; state: ReviewState; counts: boolean; stillOwed?: () => Promise<boolean>; stuck?: true; answers?: Answers; rereview?: ReviewBrief["rereview"] }>;
+export type StartAgainRequest = Readonly<{ ctx: PoolContext; port: ReviewerPort; url: string; state: ReviewState; counts: boolean; stillOwed?: () => Promise<boolean>; isStillEnded?: () => Promise<boolean>; stuck?: true; answers?: Answers; rereview?: ReviewBrief["rereview"] }>;
 
 /** A start of a reviewer, which is made once the head has been looked at again. */
 export type StartAction = () => Promise<StartAnswer>;
 
 /** The head a fresh start looks again at: its reviewer's ref, whether the verdict is posted, and whether the reviewer is stuck on a dialog. */
-export type NoRestartQuery = Readonly<{ ref: ReviewerRef; posted: FreshLook["posted"]; stuck?: true }>;
+export type NoRestartQuery = Readonly<{ ref: ReviewerRef; posted: FreshLook["posted"]; isStillEnded?: () => Promise<boolean>; stuck?: true }>;
 
 /** What a start for the head of `url` answered, as the start is recorded: the port's answer for it, and what the look before it recorded. */
 export type StartAnswerRequest = Readonly<{ url: string; head: string; kind: StartKind; started: PortStart; recordedBefore: boolean; earlierLook: Look | undefined }>;

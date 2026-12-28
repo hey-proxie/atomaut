@@ -51,7 +51,7 @@ test("the capacity pane: detected at 2 minutes, continued three times 5 minutes 
   let minute = 0;
   const { retire, start, nudge } = run.reviewer;
   Object.assign(run.reviewer, {
-    nudge: async (...arguments_: Parameters<NonNullable<typeof nudge>>) => { order.push(`nudge ${minute}`); return nudge!(...arguments_); },
+    nudge: async (...arguments_: Parameters<NonNullable<typeof nudge>>) => { order.push(`nudge ${minute}`); return nudge(...arguments_); },
     retire: async (...arguments_: Parameters<typeof retire>) => { order.push(`retire ${minute}`); return retire(...arguments_); },
     start: async (...arguments_: Parameters<typeof start>) => { order.push(`start ${minute}`); assert.equal(await run.reviewer.live(run.ref), false, "the retired one is gone"); return start(...arguments_); },
   });

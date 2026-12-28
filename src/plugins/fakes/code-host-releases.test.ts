@@ -11,9 +11,9 @@ test("HEY-469: the fake says which of the commits asked its seeded releases hold
   host.seedPull("owner/repo", 1, {});
   host.repositoriesWorld.byOwner.clear();
   host.releases.releases.set("owner/released", { publishes: true, held: ["a"] });
-  assert.deepEqual(await host.readReleasesHolding!("owner/released", ["a", "b"]), { publishes: true, held: ["a"], unread: [] });
-  assert.deepEqual(await host.readReleasesHolding!("owner/repo", ["a"]), { publishes: false, held: [], unread: [] });
-  assert.equal(await host.readReleasesHolding!("owner/nowhere", ["a"]), null);
+  assert.deepEqual(await host.readReleasesHolding("owner/released", ["a", "b"]), { publishes: true, held: ["a"], unread: [] });
+  assert.deepEqual(await host.readReleasesHolding("owner/repo", ["a"]), { publishes: false, held: [], unread: [] });
+  assert.equal(await host.readReleasesHolding("owner/nowhere", ["a"]), null);
 });
 
 test("HEY-469: a code host that reads releases wrongly fails that check", async () => {

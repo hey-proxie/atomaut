@@ -225,7 +225,7 @@ const mostHeld = (lease: Lease | undefined): number | null => lease?.mostJobs ??
 const tooSmall = (small: SmallLease | undefined): SmallView => (small === undefined ? {} : { heldMinutes: small.heldMinutes, couldHold: small.couldHold });
 
 /** The first line of what `error` says. PURE. */
-const firstLine = (error: unknown): string => messageOf(error).split("\n", 1)[0]!;
+const firstLine = (error: unknown): string => messageOf(error).split("\n", 1)[0];
 
 const readText: ReadFile = (path) => readFileSync(path, "utf8");
 

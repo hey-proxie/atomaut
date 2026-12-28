@@ -10,12 +10,12 @@ import type { ChecksScope } from "./code-host-fake-checks.types.ts";
  * @param state what the test seeded for the checks and claims
  * @param calls where each read and write is recorded
  */
-export function checksAndClaimsOf(state: FakeChecksAndClaims, calls: string[]): Pick<CodeHost, "readCheckLog" | "rerunFailedChecks" | "rerunRuns" | "runsInProgress" | "cancelRuns" | "readUsualDurations" | "readCheckProgress" | "readReviewClaims" | "writeReviewClaim"> {
+export function checksAndClaimsOf(state: FakeChecksAndClaims, calls: string[]): Required<Pick<CodeHost, "readCheckLog" | "rerunFailedChecks" | "rerunRuns" | "runsInProgress" | "cancelRuns" | "readUsualDurations" | "readCheckProgress" | "readReviewClaims" | "writeReviewClaim">> {
   const scope: ChecksScope = { state, calls };
   return { ...checkReadsOf(scope), ...historyReadsOf(scope), ...rerunsOf(scope), ...runsInProgressOf(scope), ...cancelRunsOf(scope), ...claimReadsOf(scope), ...claimWritesOf(scope) };
 }
 
-function checkReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readCheckLog"> {
+function checkReadsOf({ state, calls }: ChecksScope): Required<Pick<CodeHost, "readCheckLog">> {
   return {
     async readCheckLog(detailsUrl) {
       calls.push(`readCheckLog ${detailsUrl}`);
@@ -24,7 +24,7 @@ function checkReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readCheckL
   };
 }
 
-function historyReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readUsualDurations" | "readCheckProgress"> {
+function historyReadsOf({ state, calls }: ChecksScope): Required<Pick<CodeHost, "readUsualDurations" | "readCheckProgress">> {
   return {
     async readUsualDurations(detailsUrl) {
       calls.push(`readUsualDurations ${detailsUrl}`);
@@ -37,7 +37,7 @@ function historyReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readUsua
   };
 }
 
-function rerunsOf(scope: ChecksScope): Pick<CodeHost, "rerunFailedChecks" | "rerunRuns"> {
+function rerunsOf(scope: ChecksScope): Required<Pick<CodeHost, "rerunFailedChecks" | "rerunRuns">> {
   return {
     rerunFailedChecks: rerunning(scope, "rerunFailedChecks", scope.state.reruns),
     rerunRuns: rerunning(scope, "rerunRuns", scope.state.runReruns),
@@ -53,7 +53,7 @@ function rerunning({ state, calls }: ChecksScope, name: string, record: string[]
   };
 }
 
-function runsInProgressOf({ state, calls }: ChecksScope): Pick<CodeHost, "runsInProgress"> {
+function runsInProgressOf({ state, calls }: ChecksScope): Required<Pick<CodeHost, "runsInProgress">> {
   return {
     async runsInProgress(detailsUrls, head) {
       calls.push("runsInProgress");
@@ -63,7 +63,7 @@ function runsInProgressOf({ state, calls }: ChecksScope): Pick<CodeHost, "runsIn
   };
 }
 
-function cancelRunsOf({ state, calls }: ChecksScope): Pick<CodeHost, "cancelRuns"> {
+function cancelRunsOf({ state, calls }: ChecksScope): Required<Pick<CodeHost, "cancelRuns">> {
   return {
     async cancelRuns(detailsUrls) {
       calls.push("cancelRuns");
@@ -74,7 +74,7 @@ function cancelRunsOf({ state, calls }: ChecksScope): Pick<CodeHost, "cancelRuns
   };
 }
 
-function claimReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readReviewClaims"> {
+function claimReadsOf({ state, calls }: ChecksScope): Required<Pick<CodeHost, "readReviewClaims">> {
   return {
     async readReviewClaims(repository, head) {
       calls.push(`readReviewClaims ${repository} ${head}`);
@@ -83,7 +83,7 @@ function claimReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readReview
   };
 }
 
-function claimWritesOf({ state, calls }: ChecksScope): Pick<CodeHost, "writeReviewClaim"> {
+function claimWritesOf({ state, calls }: ChecksScope): Required<Pick<CodeHost, "writeReviewClaim">> {
   return {
     async writeReviewClaim({ repository, head, description, environment }) {
       calls.push(`writeReviewClaim ${repository} ${head}`);

@@ -102,7 +102,7 @@ test("HEY-274: a run that finishes moves table, one taken off is gone, and the o
   const files = open();
   files.save(QUEUE);
   const finished = withFields(QUEUE, "NBF-1", { phase: "finished" });
-  const next: Queue = { ...finished, entries: [finished.entries[1]!, finished.entries[0]!], ciBudget: undefined, runLog: { "NBF-1": QUEUE.runLog!["NBF-1"]! } };
+  const next: Queue = { ...finished, entries: [finished.entries[1], finished.entries[0]], ciBudget: undefined, runLog: { "NBF-1": QUEUE.runLog!["NBF-1"] } };
   files.save(next);
   assert.deepEqual(tablesOf(database), { live_tickets: [], finished_tickets: ["NBF-1", "NBF-2"], run_log: ["NBF-1"], ci_spend: ["NBF-9"] });
   const read = readQueueAt(path, MAX);
@@ -114,7 +114,7 @@ test("HEY-274: a save that fails saves nothing of the change, and the next one s
   const files = open();
   files.save(QUEUE);
   const [first, ...rest] = QUEUE.entries;
-  const refused = Object.defineProperty({ ...first! }, "toJSON", { value: () => { throw new Error("no JSON"); } });
+  const refused = Object.defineProperty({ ...first }, "toJSON", { value: () => { throw new Error("no JSON"); } });
   assert.throws(() => files.save({ ...QUEUE, runLog: {}, entries: [...rest, refused] }), /no JSON/);
   assert.deepEqual(readQueueAt(path, MAX), QUEUE);
   files.save({ ...QUEUE, ciBudget: 1 });
@@ -125,7 +125,7 @@ test("HEY-274: a queue that holds a ticket twice is saved with its newest run, a
   const { open, path } = folder();
   const files = open();
   files.save(QUEUE);
-  const newer: Entry = { ...QUEUE.entries[0]!, phase: "finished", queuedAt: 99 };
+  const newer: Entry = { ...QUEUE.entries[0], phase: "finished", queuedAt: 99 };
   const twice: Queue = { ...QUEUE, entries: [...QUEUE.entries, newer] };
   files.save(twice);
   assert.deepEqual(readQueueAt(path, MAX).entries, [QUEUE.entries[1], QUEUE.entries[2], newer]);
@@ -265,7 +265,7 @@ test("HEY-274: a board that never ran is an empty queue, and opening it writes n
 test("HEY-274: of two runs an old file holds of one ticket the newest is moved, and it is said", () => {
   const { open, path, said } = folder();
   const queue = queueOf("NBF-1", "NBF-2");
-  const newer = { ...queue.entries[0]!, queuedAt: 99 };
+  const newer = { ...queue.entries[0], queuedAt: 99 };
   saveQueue(path, { ...queue, entries: [...queue.entries, newer] });
   assert.deepEqual(open().queue.entries, [queue.entries[1], newer]);
   assert.match(said[0] ?? "", /holds 1 older runs/);

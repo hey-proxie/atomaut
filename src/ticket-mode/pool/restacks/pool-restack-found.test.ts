@@ -234,7 +234,7 @@ test("HEY-44: an empty member is not closed while the run's own other pull reque
 
 test("HEY-89: a run that took a workspace while the restack was reading is not pushed to", async () => {
   const { host, sweep, run, updates } = world();
-  const facts = host.stackMergeFactsOf!.bind(host);
+  const facts = host.stackMergeFactsOf.bind(host);
   host.stackMergeFactsOf = async (url) => {
     Object.assign(run(), { workspace: "w1" });
     return facts(url);

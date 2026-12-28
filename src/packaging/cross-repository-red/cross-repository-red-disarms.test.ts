@@ -27,7 +27,7 @@ afterEach(() => forgetActivation());
  */
 function drive(seat: PullSeat, { disableIgnored = false, dequeueRefused = false, body = BODY, seeded = [], mergesBeforeTheDisarmReads = false }: DriveOptions = {}) {
   const { host, world, pull } = labWorld({ body, comments: seeded, seat: mergesBeforeTheDisarmReads ? { ...seat, merged: false } : seat });
-  const rows = host.rows!;
+  const rows = host.rows;
   const disableWrites: string[] = [];
   const readSeat = rows.readDisarmSeat;
   const disable = rows.disableAutoMergeOf;

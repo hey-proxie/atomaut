@@ -61,7 +61,7 @@ test("A11-534: the GitHub code host serves the read through its own gh, as a con
   const asked: string[][] = [];
   const reply = `HTTP/2.0 200 OK\r\nEtag: "w1"\r\n\r\n${JSON.stringify({ workflow_runs: [STARTUP_FAILURE] })}`;
   const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: reply, stderr: "" }; } }));
-  const listed = await host.recentWorkflowRuns!(REPOSITORY, 100);
+  const listed = await host.recentWorkflowRuns(REPOSITORY, 100);
   assert.deepEqual(listed?.map(({ runId, conclusion }) => [runId, conclusion]), [[47_565_719_930, "startup_failure"]]);
   assert.equal(asked.at(-1)?.at(-1), "repos/a11ign/agent-org/actions/runs?per_page=100");
 });
@@ -71,6 +71,6 @@ test("HEY-342: an event narrows the listing to the runs it started, and the code
   const asked: string[][] = [];
   const reply = `HTTP/2.0 200 OK\r\nEtag: "w2"\r\n\r\n${JSON.stringify({ workflow_runs: [] })}`;
   const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: reply, stderr: "" }; } }));
-  await host.recentWorkflowRuns!(REPOSITORY, 100, "schedule");
+  await host.recentWorkflowRuns(REPOSITORY, 100, "schedule");
   assert.equal(asked.at(-1)?.at(-1), "repos/a11ign/agent-org/actions/runs?per_page=100&event=schedule");
 });

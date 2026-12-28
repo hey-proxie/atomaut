@@ -36,9 +36,9 @@ test("A11-443: a ticket with no acceptance criteria and no repository is scored 
   await readiness.idle();
   assert.deepEqual(post(readiness, [VAGUE]), [200, { on: true, scores: { "A11-1": { state: "scored", score: 20, reasons: ["No acceptance criteria.", "No repository is named."], low: true } } }]);
   assert.equal(prompts.length, 1);
-  assert.match(prompts[0]!, /Acceptance criteria/);
-  assert.match(prompts[0]!, /Repository/);
-  assert.match(prompts[0]!, /Make the board nicer\./);
+  assert.match(prompts[0], /Acceptance criteria/);
+  assert.match(prompts[0], /Repository/);
+  assert.match(prompts[0], /Make the board nicer\./);
 });
 
 test("A11-443: a ticket whose description has not changed since it was scored is answered from the kept score, and the model is not asked again, even by a board started again", async () => {
@@ -145,7 +145,7 @@ async function assertFailsClosed(directory: string, why: RegExp): Promise<void> 
   assert.equal(prompts.length, 0, "the model is not asked");
   assert.deepEqual(readFileSync(readinessPath(directory)), before, "the file is left byte for byte as it was");
   assert.equal(said.length, 1, "the unreadable file is said once, not on every ask");
-  assert.match(said[0]!, why);
+  assert.match(said[0], why);
 }
 
 async function assertAskFailsBothWith(readiness: ReturnType<typeof scorer>["readiness"], empty: Ticket, why: RegExp) {
@@ -253,7 +253,7 @@ test("A11-443: a kept scores file that cannot be read fails closed", async () =>
   assert.equal(post(readiness, [VAGUE])[1].scores["A11-1"]?.state, "failed", "a path that cannot be read as a file (here a directory, EISDIR, whoever runs the test) is failed");
   await readiness.idle();
   assert.equal(prompts.length, 0, "the model is not asked");
-  assert.match(said[0]!, /cannot be read/);
+  assert.match(said[0], /cannot be read/);
 });
 
 test("A11-443: a kept scores file put right is used without a restart", async () => {

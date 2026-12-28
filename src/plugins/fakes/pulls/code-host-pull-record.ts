@@ -15,7 +15,7 @@ const branchOf = (pull: HeldPull): string => pull.closedWork?.branch ?? `branch-
  * @param pulls the pull requests the fake holds, by url
  * @param calls the list each read is recorded in
  */
-export function pullRecordsOf(pulls: ReadonlyMap<string, HeldPull>, calls: string[]): Pick<CodeHost, "readPullRecord" | "readOpenWork"> {
+export function pullRecordsOf(pulls: ReadonlyMap<string, HeldPull>, calls: string[]): Required<Pick<CodeHost, "readPullRecord" | "readOpenWork">> {
   return {
     async readPullRecord(url) {
       return readPullRecordAt(pulls, calls, url);

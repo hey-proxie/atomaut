@@ -94,11 +94,11 @@ test("HEY-75: the name a repository has now is not asked with no token, and is a
     return arguments_[0] === "auth" ? { status: token === "" ? 1 : 0, stdout: token, stderr: "" } : { status: 0, stdout: "acme/web\n", stderr: "" };
   };
   const host = create({}, fakePluginDependencies({ execAsync }));
-  assert.equal(await host.readRepositoryName!("acme/web"), null);
+  assert.equal(await host.readRepositoryName("acme/web"), null);
   assert.deepEqual(asked, ["auth token"]);
   token = "ghs_token";
-  assert.equal(await host.readRepositoryName!("acme/web"), "acme/web");
-  assert.equal(await host.readRepositoryName!("acme/web"), "acme/web");
+  assert.equal(await host.readRepositoryName("acme/web"), "acme/web");
+  assert.equal(await host.readRepositoryName("acme/web"), "acme/web");
   assert.deepEqual(asked.slice(1), ["auth token", "api repos/acme/web", "auth token", "api repos/acme/web"], "each read asks, so an account signed out since the last one is seen");
 });
 
@@ -111,8 +111,8 @@ test("HEY-75: a name read that a rate limit refuses says when to ask again, and 
     return { status: 1, stdout: "", stderr: "gh: API rate limit exceeded (HTTP 403)" };
   };
   const host = create({}, fakePluginDependencies({ execAsync }));
-  assert.deepEqual(await host.readRepositoryName!("acme/web"), { rateLimitedUntil: "2027-01-15T08:00:00Z" });
+  assert.deepEqual(await host.readRepositoryName("acme/web"), { rateLimitedUntil: "2027-01-15T08:00:00Z" });
   asked.length = 0;
-  assert.equal(await host.currentRepositoryName!("acme/web"), null);
+  assert.equal(await host.currentRepositoryName("acme/web"), null);
   assert.deepEqual(asked, ["api repos/acme/web"]);
 });

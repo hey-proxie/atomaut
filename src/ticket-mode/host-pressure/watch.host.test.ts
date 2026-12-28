@@ -92,7 +92,7 @@ async function inScope(unit: string, slice: string, command: readonly string[]):
 /** The cgroup directory of the process `pid`, or "" when it cannot be read. */
 function cgroupOf(pid: number): string {
   try {
-    return join(CGROUP_ROOT, /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]!);
+    return join(CGROUP_ROOT, /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]);
   } catch {
     return "";
   }
@@ -170,17 +170,17 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
 
   let named: ReturnType<typeof loadSignals> = [];
   await until("run A is named", async () => { await look(); await sleep(LOOK_MS); named = loadSignals(stateDirectory); return named.length > 0; }, 15_000);
-  assert.equal(named[0]!.kind, "pressure-cause");
-  assert.equal(named[0]!.key, "HOSTTEST-1");
-  assert.match(named[0]!.reason, new RegExp(`^HOSTTEST-1's command \`python3 .*reader\\.py .*\` \\(pid ${reader}\\) moved [\\d.]+ GB in [0-9] min while io full held 1 start; the board stops it at 0 min$`));
+  assert.equal(named[0].kind, "pressure-cause");
+  assert.equal(named[0].key, "HOSTTEST-1");
+  assert.match(named[0].reason, new RegExp(`^HOSTTEST-1's command \`python3 .*reader\\.py .*\` \\(pid ${reader}\\) moved [\\d.]+ GB in [0-9] min while io full held 1 start; the board stops it at 0 min$`));
   assert.equal(sent.length, 0, "named, and not yet stopped");
 
   await until("the reader is stopped", async () => { await look(); await sleep(LOOK_MS); return stopped.length > 0; }, 15_000);
   assert.deepEqual(sent.slice(0, 1), [`SIGTERM ${reader}`]);
-  assert.equal(stopped[0]!.unit, "agent-org-run-HOSTTEST_1");
-  assert.equal(stopped[0]!.body.pid, reader);
-  assert.equal(stopped[0]!.body.resource, "io");
-  assert.match(told[0]!, /^agent-org-run-HOSTTEST_1: The board stopped your command `python3 /);
+  assert.equal(stopped[0].unit, "agent-org-run-HOSTTEST_1");
+  assert.equal(stopped[0].body.pid, reader);
+  assert.equal(stopped[0].body.resource, "io");
+  assert.match(told[0], /^agent-org-run-HOSTTEST_1: The board stopped your command `python3 /);
   await until("the reader has ended", () => !isProcessRunning(reader), 10_000);
 
   const calm = await look();
@@ -219,11 +219,11 @@ test("HEY-479: a real ended child stands until it is reaped, and then its bytes 
   let ended: Awaited<ReturnType<typeof endedChildrenOf>> = [];
   await until("the child has ended", async () => { ended = await liveProcessReads(async () => null).endedChildren(parent.pid!); return ended.length === 1; }, UNIT_WAIT_MS);
   const [child] = ended;
-  assert.equal(await startTimeOf(proc, child!.pid), child!.started, "it stands");
+  assert.equal(await startTimeOf(proc, child.pid), child.started, "it stands");
   const before = written(parent.pid!);
   assert.ok(before < 8 * 1024 ** 2, `the parent has not its bytes yet: ${before}`);
   parent.stdin.write("\n");
-  await until("the child is gone", async () => (await startTimeOf(proc, child!.pid)) === null, UNIT_WAIT_MS);
+  await until("the child is gone", async () => (await startTimeOf(proc, child.pid)) === null, UNIT_WAIT_MS);
   assert.ok(written(parent.pid!) - before >= 8 * 1024 ** 2, "and now they are its own");
   assert.deepEqual(await endedChildrenOf(proc, parent.pid!), []);
 });

@@ -17,7 +17,7 @@ import type { TreeInstallAsync } from "./review-install.types.ts";
 import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
 import { ensureReviewerTokenAsync, linkKeyedDependenciesAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync, runDoorAsync, spawnReviewerAsync, uncommittedPathsOfAsync } from "./reviewer-start-async.ts";
-import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintRun, MintSettings, Outcome, RecordedAnswer, RecordedLine, SpawnCaseOptions } from "./reviewer-start-async.types.ts";
+import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintRun, MintSettings, Outcome, RecordedAnswer, RecordedLine, ScopePane, SpawnCaseOptions } from "./reviewer-start-async.types.ts";
 import { closeReviewer, didCloseReviewerAsync } from "./reviewer-workspaces.ts";
 import type { HerdrRun } from "./reviewer-workspaces.types.ts";
 
@@ -268,8 +268,8 @@ test("the mint is given a PATH and the app's identity and nothing else of this p
   cleanups.push(() => { delete process.env.A11Y_SECRET_OF_THE_BOARD; });
   const seen = await Array.fromAsync(["sync", "async"] as const, mintEnvironmentOf);
   assert.deepEqual(seen[1], seen[0]);
-  assert.ok(!seen[1]!.includes("A11Y_SECRET_OF_THE_BOARD"), "the board's own environment does not reach the mint");
-  assert.ok(seen[1]!.includes("A11Y_APP_KEY_PATH"));
+  assert.ok(!seen[1].includes("A11Y_SECRET_OF_THE_BOARD"), "the board's own environment does not reach the mint");
+  assert.ok(seen[1].includes("A11Y_APP_KEY_PATH"));
 });
 
 test("ensureReviewerTokenAsync mints nothing for a reviewer with no app, and nothing for a token that is good", async () => {
@@ -372,7 +372,7 @@ test("runDoorAsync resolves for a door that posts, and runs it with a PATH, a HO
   cleanups.push(() => { delete process.env.A11Y_SECRET_OF_THE_BOARD; });
   await answeringPrograms(answering, () => runDoorAsync(file, ["12", "convinced", "/v.md"], { A11Y_REVIEWER_SESSION: "reviewer-12" }));
   assert.deepEqual(asked.map((start) => start.args), [["12", "convinced", "/v.md"]]);
-  const environment = asked[0]!.env;
+  const environment = asked[0].env;
   assert.equal(environment.A11Y_REVIEWER_SESSION, "reviewer-12");
   assert.deepEqual(Object.keys(environment).toSorted(compareCodeUnits), ["A11Y_REVIEWER_SESSION", "HOME", "PATH"]);
 });
@@ -416,4 +416,22 @@ test("HEY-487: a reviewer whose memory folder could not be made is started witho
   writeFileSync(notADirectory, "");
   await spawnReviewerAsync(ORDER, [], { run: herdr.later, cwd: temporaryDirectory("reviewer-memory-tree-"), tmpBase: temporaryDirectory("reviewer-memory-tmp-"), memoryFolders: { base: notADirectory, preload: "/p.cjs" } });
   assert.ok(!herdr.calls.find((arguments_) => arguments_.includes("start"))!.includes("--add-dir"));
+});
+
+/** The herdr calls of an async start whose pane `scopePane` is given to, with each scoping written into them as `scope <label> <pane>`. */
+async function startScoped(scopePane?: ScopePane) {
+  const herdr = herdrRecording(herdrFor("{}"));
+  const scoping = scopePane && (async (label: string, pane: string) => { herdr.calls.push(["scope", label, pane]); await scopePane(label, pane); });
+  const answer = await spawnReviewerAsync(ORDER, [], { run: herdr.later, cwd: temporaryDirectory("reviewer-scope-tree-"), ...(scoping && { scopePane: scoping }) });
+  assert.ok("label" in answer, JSON.stringify(answer));
+  return herdr.calls.map((arguments_) => (arguments_[0] === "scope" ? arguments_.join(" ") : ["create", "start"].find((word) => arguments_.includes(word)) ?? arguments_.join(" ")));
+}
+
+test("HEY-553: a reviewer's pane is scoped under its seat's label after the pane is opened and before its agent starts", async () => {
+  assert.deepEqual(await startScoped(async () => {}), ["create", "scope reviewer-12 w9:p1", "start"]);
+});
+
+test("HEY-553: a start given no scopePane makes the calls it made before, and one whose scoping fails still starts the agent", async () => {
+  assert.deepEqual(await startScoped(), ["create", "start"]);
+  assert.deepEqual(await startScoped(async () => { throw new Error("no bus"); }), ["create", "scope reviewer-12 w9:p1", "start"]);
 });

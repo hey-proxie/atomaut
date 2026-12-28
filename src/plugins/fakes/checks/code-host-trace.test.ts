@@ -14,7 +14,7 @@ function seeded() {
   world.repo = "a11ign/agent-org";
   world.rows.set(928, fakeRow(world, 928, { title: "the standing row", body: "b", labels: ["ready", "lane:any"] }));
   world.foreignRows.set("o/other#5", fakeRow(world, 5, { title: "elsewhere" }));
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a comment by input lands on the row of its repository, at the world's clock, and is recorded; an absent row is a throw and records nothing", () => {

@@ -89,7 +89,7 @@ test("A11-261: a finished run is not stopped and nothing holds it: it is told th
   const started = markStarting({ ...queue, entries: [round] }, "NBF-1", { now: 200 });
   assert.equal(find(started, "NBF-1")!.ciTold, undefined);
   assert.deepEqual(logOf(started, "NBF-1").filter(({ kind }) => kind === "round"), [], "the round is logged by whatever started it, not as a hold");
-  assert.equal(tellFinishedRun(running(), "NBF-1", REASON).entries[0]!.ciTold, undefined, "a live run is stopped, not told");
+  assert.equal(tellFinishedRun(running(), "NBF-1", REASON).entries[0].ciTold, undefined, "a live run is stopped, not told");
 });
 
 test("A11-261: a run that started before the board recorded its first start keeps its latest start as the count's beginning when it is held", () => {

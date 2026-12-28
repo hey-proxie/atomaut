@@ -172,7 +172,7 @@ test("A11-432: a person's edit or delete while the retro waits on its model is k
   const runs = [1, 2].map((n) => outcomeRecordOf({ ticket: `A11-${n}`, model: "sonnet", effort: "high", repos: ["agent-org"], labels: [], prs: [] },
     { since: NOW - n * 60 * 60_000, rounds: [{ startedAt: NOW - n * 60 * 60_000, endedAt: NOW - n * 60 * 60_000 + 1, outcome: "ready-pr", tokens: {} }] }));
   for (const run of runs) appendOutcome(outcomesPath(directory), run);
-  const runLog: Record<string, RunEvent[]> = Object.fromEntries(runs.map((run) => [run.ticket, [{ kind: "round", cause: "feedback", reason: "add a changeset", at: run.rounds[0]!.startedAt! + 1 } as RunEvent]]));
+  const runLog: Record<string, RunEvent[]> = Object.fromEntries(runs.map((run) => [run.ticket, [{ kind: "round", cause: "feedback", reason: "add a changeset", at: run.rounds[0].startedAt! + 1 } as RunEvent]]));
   const ask = async (): Promise<ExecResult> => {
     route({ dir: directory, path: LESSON_EDIT_PATH, body: { repo: "agent-org", id: "L1", text: "The person's wording." } });
     route({ dir: directory, path: LESSON_DELETE_PATH, body: { repo: "agent-org", id: "L2" } });
@@ -183,5 +183,5 @@ test("A11-432: a person's edit or delete while the retro waits on its model is k
   await runRetro(dependencies, NOW);
   const after = readLessons(directory, "agent-org");
   assert.deepEqual(after.map(({ id, text }) => [id, text]), [["L1", "The person's wording."]]);
-  assert.equal(after[0]!.confirmedAt, NOW, "POSITIVE CONTROL: the model's answer was read, and re-confirmed the edited lesson");
+  assert.equal(after[0].confirmedAt, NOW, "POSITIVE CONTROL: the model's answer was read, and re-confirmed the edited lesson");
 });

@@ -12,7 +12,7 @@ function linear(pages: unknown[]) {
     sent.push(JSON.parse(String(init.body)));
     return Response.json(pages.shift() ?? { errors: [{ message: "no page left" }] }, { status: 200 });
   }) as typeof globalThis.fetch;
-  return { sent, filer: linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).runFiling! };
+  return { sent, filer: linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).runFiling };
 }
 
 const TEAM = { id: "team-a11", key: "A11" };

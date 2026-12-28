@@ -21,11 +21,11 @@ export const queueFailureKey = (url: string, groupCommit: string): string => `${
  * @param record.armed the refs whose merge was armed
  * @param record.reviewRequests the review requests made
  */
-export function actionsOf(pulls: Pulls, subscribers: Subscriber[], record: ActionRecord): Pick<CodeHost, "requestReview" | "armMerge" | "subscribe"> {
+export function actionsOf(pulls: Pulls, subscribers: Subscriber[], record: ActionRecord): Required<Pick<CodeHost, "requestReview" | "armMerge" | "subscribe">> {
   return { ...requestReviewOf(pulls, record), ...armMergeOf(pulls, record), ...subscribeOf(subscribers) };
 }
 
-function requestReviewOf(pulls: Pulls, record: ActionRecord): Pick<CodeHost, "requestReview"> {
+function requestReviewOf(pulls: Pulls, record: ActionRecord): Required<Pick<CodeHost, "requestReview">> {
   return {
     requestReview(ref, reviewer) {
       pullOf(pulls, ref);
@@ -40,7 +40,7 @@ function pullOf(pulls: Pulls, ref: ChangeRef): FakePull {
   return pull;
 }
 
-function armMergeOf(pulls: Pulls, record: ActionRecord): Pick<CodeHost, "armMerge"> {
+function armMergeOf(pulls: Pulls, record: ActionRecord): Required<Pick<CodeHost, "armMerge">> {
   return {
     armMerge(ref) {
       pullOf(pulls, ref).merge.armed = true;
@@ -50,7 +50,7 @@ function armMergeOf(pulls: Pulls, record: ActionRecord): Pick<CodeHost, "armMerg
   };
 }
 
-function subscribeOf(subscribers: Subscriber[]): Pick<CodeHost, "subscribe"> {
+function subscribeOf(subscribers: Subscriber[]): Required<Pick<CodeHost, "subscribe">> {
   return {
     subscribe(filter, handler) {
       const entry = { filter, handler };
@@ -71,7 +71,7 @@ function subscribeOf(subscribers: Subscriber[]): Pick<CodeHost, "subscribe"> {
  * @param scope.calls where each read is recorded
  * @param scope.login the account the fake acts as, or null
  */
-export function commentsOf(scope: CommentsScope): Pick<CodeHost, "commentOnPull"> {
+export function commentsOf(scope: CommentsScope): Required<Pick<CodeHost, "commentOnPull">> {
   return {
     async commentOnPull(url, comment) {
       scope.calls.push(`commentOnPull ${url}`);
@@ -90,7 +90,7 @@ export function commentsOf(scope: CommentsScope): Pick<CodeHost, "commentOnPull"
  * @param pulls every pull request the fake holds, by address
  * @param calls where each read is recorded
  */
-export function closesOf(state: FakeCloses, pulls: Pulls, calls: string[]): Pick<CodeHost, "closePull"> {
+export function closesOf(state: FakeCloses, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "closePull">> {
   return {
     async closePull(url, comment) {
       calls.push(`closePull ${url}`);
@@ -115,7 +115,7 @@ function recordClose(state: FakeCloses, pulls: Pulls, close: CloseRecord): void 
  * @param pulls every pull request the fake holds, by address
  * @param calls where each read is recorded
  */
-export function branchUpdatesOf(state: FakeBranchUpdates, pulls: Pulls, calls: string[]): Pick<CodeHost, "updateBranch"> {
+export function branchUpdatesOf(state: FakeBranchUpdates, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "updateBranch">> {
   return {
     async updateBranch(url, expectedHead) {
       calls.push(`updateBranch ${url} ${expectedHead}`);
@@ -132,11 +132,11 @@ export function branchUpdatesOf(state: FakeBranchUpdates, pulls: Pulls, calls: s
  * @param pulls every pull request the fake holds, by address
  * @param calls where each read is recorded
  */
-export function stackMergesOf(state: FakeStackMerges, pulls: Pulls, calls: string[]): Pick<CodeHost, "stackMergeFactsOf" | "requestStackMerge"> {
+export function stackMergesOf(state: FakeStackMerges, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "stackMergeFactsOf" | "requestStackMerge">> {
   return { ...stackFactsOf(state, pulls, calls), ...stackRequestOf(state, calls) };
 }
 
-function stackFactsOf(state: FakeStackMerges, pulls: Pulls, calls: string[]): Pick<CodeHost, "stackMergeFactsOf"> {
+function stackFactsOf(state: FakeStackMerges, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "stackMergeFactsOf">> {
   return {
     async stackMergeFactsOf(url) {
       calls.push(`stackMergeFactsOf ${url}`);
@@ -147,7 +147,7 @@ function stackFactsOf(state: FakeStackMerges, pulls: Pulls, calls: string[]): Pi
   };
 }
 
-function stackRequestOf(state: FakeStackMerges, calls: string[]): Pick<CodeHost, "requestStackMerge"> {
+function stackRequestOf(state: FakeStackMerges, calls: string[]): Required<Pick<CodeHost, "requestStackMerge">> {
   return {
     async requestStackMerge(request) {
       calls.push(`requestStackMerge ${request.repo}#${request.number}`);
@@ -163,11 +163,11 @@ function stackRequestOf(state: FakeStackMerges, calls: string[]): Pick<CodeHost,
  * @param pulls every pull request the fake holds, by address
  * @param calls where each read is recorded
  */
-export function queuesOf(state: FakeQueues, pulls: Pulls, calls: string[]): Pick<CodeHost, "readQueueFailure" | "holdFromQueue"> {
+export function queuesOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "readQueueFailure" | "holdFromQueue">> {
   return { ...queueFailureOf(state, pulls, calls), ...holdOf(state, pulls, calls) };
 }
 
-function queueFailureOf(state: FakeQueues, pulls: Pulls, calls: string[]): Pick<CodeHost, "readQueueFailure"> {
+function queueFailureOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "readQueueFailure">> {
   return {
     async readQueueFailure(url, groupCommit) {
       calls.push(`readQueueFailure ${url} ${groupCommit}`);
@@ -176,7 +176,7 @@ function queueFailureOf(state: FakeQueues, pulls: Pulls, calls: string[]): Pick<
   };
 }
 
-function holdOf(state: FakeQueues, pulls: Pulls, calls: string[]): Pick<CodeHost, "holdFromQueue"> {
+function holdOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "holdFromQueue">> {
   return {
     async holdFromQueue(url, on) {
       calls.push(`holdFromQueue ${url} ${on}`);

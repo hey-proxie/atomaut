@@ -114,7 +114,7 @@ test("A11-428: a check held as red on main with no owner is recorded with its er
   made.box.queue = { ...made.box.queue, entries: [held] };
   const requests = fixRequests(made.box.queue, {});
   assert.deepEqual(requests.map(({ key, repository }) => [key, repository]), [[KEY, REPO]], "one request, for the repository and the check");
-  const text = await requests[0]!.request("A11", "A11-251");
+  const text = await requests[0].request("A11", "A11-251");
   assert.match(text, /^unattended: file one ticket/, "the writer takes the unattended create");
   assert.ok(text.includes("```text\nnot ok 3 - migrate-host collects no tests\nAssertionError: expected 1 to equal 0\n```"), "the check's error lines are quoted as data");
   assert.ok(text.includes("- **Labels:** the `Ticket mode` goal label. Set no Bucket label") && !text.includes("**Bucket:**"), "it carries the Ticket mode goal label, and no Bucket, which this team has no group for");
@@ -128,7 +128,7 @@ test("A11-428: one fix ticket serves every pull request held on the same check: 
   made.box.queue = { ...made.box.queue, entries: [first, second] };
   const requests = fixRequests(made.box.queue, {});
   assert.equal(requests.length, 1, "one request for the repository and the check");
-  const text = await requests[0]!.request("A11", "A11-251");
+  const text = await requests[0].request("A11", "A11-251");
   assert.ok(text.includes(`  - ${FIRST_URL}\n  - ${SECOND_URL}`), "naming both pull requests it holds");
   made.set({ [KEY]: { state: "requested", writerRun: "wdep-1", at: 1, attempts: 0 } });
   const asked = await hold(made, { entry: first, url: FIRST_URL });
@@ -163,13 +163,13 @@ test("A11-428: when the fix ticket's pull request merges, every pull request hel
   const made = world({ records: { [fixKey("a11ign/toolchain", "gate")]: { state: "filed", ticket: "A11-600", queue: true, queued: true } } });
   for (const number of [40, 41]) made.host.seedPull("a11ign/toolchain", number, { head: HEAD });
   const runs = [run("A11-510", toolchain(40)), run("A11-511", toolchain(41))].map((entry) => ({ ...entry, paths: ["toolchain:src/"] }) as unknown as Entry);
-  const held = [await hold(made, { entry: runs[0]!, url: toolchain(40), read: feedback(["gate"]), reds: elsewhere }), await hold(made, { entry: runs[1]!, url: toolchain(41), read: feedback(["gate"]), reds: elsewhere })];
+  const held = [await hold(made, { entry: runs[0], url: toolchain(40), read: feedback(["gate"]), reds: elsewhere }), await hold(made, { entry: runs[1], url: toolchain(41), read: feedback(["gate"]), reds: elsewhere })];
   assert.deepEqual(held.map((entry, at) => entry.checkHeads?.[toolchain(40 + at)]?.fixes), [{ gate: "A11-600" }, { gate: "A11-600" }], "both are held on gate, owned by the board's fix");
   made.box.queue = { ...made.box.queue, entries: [fixRun("open")] };
-  await hold(made, { entry: held[0]!, url: toolchain(40), read: feedback(["gate"]), reds: elsewhere });
+  await hold(made, { entry: held[0], url: toolchain(40), read: feedback(["gate"]), reds: elsewhere });
   assert.deepEqual(made.host.branchUpdates.asked, [], "nothing is updated while the fix is open");
   made.box.queue = { ...made.box.queue, entries: [fixRun("merged")] };
-  const updated = [await hold(made, { entry: held[0]!, url: toolchain(40), read: feedback(["gate"]), reds: elsewhere }), await hold(made, { entry: held[1]!, url: toolchain(41), read: feedback(["gate"]), reds: elsewhere })];
+  const updated = [await hold(made, { entry: held[0], url: toolchain(40), read: feedback(["gate"]), reds: elsewhere }), await hold(made, { entry: held[1], url: toolchain(41), read: feedback(["gate"]), reds: elsewhere })];
   assert.deepEqual(made.host.branchUpdates.asked.map(({ url, expectedHead }) => [url, expectedHead]), [[toolchain(40), HEAD], [toolchain(41), HEAD]], "both are updated from main, at the heads they were read at");
   for (const [at, entry] of updated.entries()) {
     assert.deepEqual(entry.checkHeads?.[toolchain(40 + at)], { head: HEAD, step: "updated", note: "A11-600 merged with the fix for gate: updated from main, so the checks run again", applied: ["A11-600"] });
@@ -225,7 +225,7 @@ test("A11-428: a fix record that cannot be read names no fix, and says why once"
   await hold(made, { entry: held, url: FIRST_URL });
   assert.equal(held.checkHeads?.[FIRST_URL]?.note, `${CHECK} is red on main / not this run's`);
   assert.equal(made.said.length, 1);
-  assert.match(made.said[0]!, /fix tickets for checks red on main cannot be read/);
+  assert.match(made.said[0], /fix tickets for checks red on main cannot be read/);
 });
 
 test("A11-428: a stale record asks for nothing: a held pull request that merged or closed, or a run that left finished, keeps its last record, which names no check to fix", async () => {

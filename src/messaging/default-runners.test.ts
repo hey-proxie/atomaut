@@ -25,7 +25,7 @@ function watched() {
   world.repo = "o/r";
   world.rows.set(7, fakeRow(world, 7, { state: "OPEN", labels: ["ready"] }));
   const asked: RunnerRequest[] = [];
-  const rows = host.rows!;
+  const rows = host.rows;
   rows.asyncRunnerWith = (request = {}) => { asked.push(request); return emptyRunner; };
   const readRow = rows.readRowAsync;
   rows.readRowAsync = async (request) => { await request.run(["issue", "view", "7", "-R", "o/r", "--json", "comments"]); return readRow(request); };

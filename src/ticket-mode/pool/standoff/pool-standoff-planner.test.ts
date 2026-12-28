@@ -20,7 +20,7 @@ const NEW_PLAN = "# Plan\n\n## Key decisions\n\n- The bundle stays under 400 KB,
 async function plannerRound() {
   const tracker = trackerWith("Make the pages draw their last data at once.");
   const attached: AttachedPlan[] = [];
-  const attachPlan = tracker.attachPlan!.bind(tracker);
+  const attachPlan = tracker.attachPlan.bind(tracker);
   tracker.attachPlan = async (key, files, state) => { attached.push({ key, files }); return attachPlan(key, files, state); };
   const run = await standoffRun({ tickets: PLANNER, tracker, plan: OLD_PLAN });
   const directory = ticketDirectory(run.fixture.settings, "NBF-1");

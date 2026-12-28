@@ -167,7 +167,7 @@ export function checkReadsOf({ deps, ghAsync }: HostSeams) {
  * The read of the login `gh` acts as. The account does not change while the board runs, so a login that was read is kept.
  * @param ghAsync the runner the login is asked through
  */
-function ownLoginReadOf(ghAsync: AsyncGh): CodeHost["readOwnLogin"] {
+function ownLoginReadOf(ghAsync: AsyncGh): Required<CodeHost>["readOwnLogin"] {
   let ownLogin: string | null = null;
   return async () => (ownLogin ??= await readOwnLoginAsync(ghAsync));
 }

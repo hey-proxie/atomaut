@@ -69,7 +69,7 @@ function started(given: Given) {
   };
   const dependencies = { restartReads: reads, herdr, publisher: createFakePublisher(), ...given.dependencies };
   let pool = made.restart(dependencies);
-  const run = () => (isPublish ? made.store.get().publish! : made.store.get().writers![0]!);
+  const run = () => (isPublish ? made.store.get().publish! : made.store.get().writers![0]);
   const advance = async (ms = 30_000): Promise<void> => {
     clock.now += ms;
     await pool.tick();
@@ -103,13 +103,13 @@ testEach("HEY-514: a run restored bare and idle with no outcome is started again
     });
     assert.deepEqual([made.creates(), made.closes(), made.run().workspace, made.run().pane, made.run().phase, made.run().startedAt], [1, ["w9"], "w1", "w1:p1", "running", T0]);
     const [environment] = createdWith(made.herdr.calls);
-    assert.equal(environment!.DBUS_SESSION_BUS_ADDRESS, "disabled:");
-    assert.equal(environment!.ATOMAUT_TICKET_HOST, kind === "verify" || kind === "migrate" ? HOST_FILE : undefined);
+    assert.equal(environment.DBUS_SESSION_BUS_ADDRESS, "disabled:");
+    assert.equal(environment.ATOMAUT_TICKET_HOST, kind === "verify" || kind === "migrate" ? HOST_FILE : undefined);
     const [tail] = made.starts();
-    assert.deepEqual(tail!.slice(0, 3), [STARTED_AGAIN_PROMPT, "--resume", `session-${made.name}`]);
-    for (const flag of ["--model", "--effort", "--settings", "--add-dir"]) assert.ok(tail!.includes(flag), flag);
-    assert.equal(tail![tail!.indexOf("--name") + 1], `${NAMED[kind]}-${idOf(kind)}`);
-    assert.deepEqual(tail!.slice(-2), ["--disallowedTools", "AskUserQuestion"]);
+    assert.deepEqual(tail.slice(0, 3), [STARTED_AGAIN_PROMPT, "--resume", `session-${made.name}`]);
+    for (const flag of ["--model", "--effort", "--settings", "--add-dir"]) assert.ok(tail.includes(flag), flag);
+    assert.equal(tail[tail.indexOf("--name") + 1], `${NAMED[kind]}-${idOf(kind)}`);
+    assert.deepEqual(tail.slice(-2), ["--disallowedTools", "AskUserQuestion"]);
     assert.equal(linesWith(lines, `${made.name} was started again in w1, not w9`), 1, lines.join(""));
   });
 
@@ -195,7 +195,7 @@ test("HEY-514: a waiting grill run is started again with no prompt and keeps its
   await made.advance();
   await made.advance(3 * MIN);
   assert.equal(made.creates(), 1);
-  assert.equal(made.starts()[0]![0], "--resume");
+  assert.equal(made.starts()[0][0], "--resume");
   assert.deepEqual((made.run() as WriterRun).waiting, { question: "Which goal?", since: T0 });
 });
 
@@ -207,7 +207,7 @@ test("HEY-514: a grill run that asks its question in a bare pane waits on it, an
   const askedAt = T0 + MIN;
   assert.deepEqual([made.creates(), (made.run() as WriterRun).waiting], [0, { question: "Which goal?", since: askedAt }]);
   await made.advance();
-  assert.deepEqual([made.creates(), made.starts()[0]![0]], [1, "--resume"]);
+  assert.deepEqual([made.creates(), made.starts()[0][0]], [1, "--resume"]);
 });
 
 test("HEY-514: a publish run whose workspace herdr will not close is not ended for it", async () => {
@@ -226,7 +226,7 @@ test("HEY-514: a waiting grill run that read working before its menu showed is s
   await made.see("working");
   made.herdr.screens.set(OLD_PANE, MENU);
   await made.see("blocked");
-  assert.deepEqual([made.creates(), made.starts()[0]![0]], [1, "--resume"]);
+  assert.deepEqual([made.creates(), made.starts()[0][0]], [1, "--resume"]);
 });
 
 testEach("HEY-514: a run that cannot be started again keeps its pane, says why once, and has its resume menu answered", [

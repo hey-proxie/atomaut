@@ -17,7 +17,7 @@ const fixed = (over: Partial<Lease> = {}): Lease => ({ id: "lease-1", unit: UNIT
 const host = ({ over = {}, ...scope }: Hosted = {}): HostSample => hostSample({ inUse: 0.1, scopes: [scopeSample({ unit: UNIT_A, scope: SCOPE, bytes: GB, cores: 1, ...scope })], ...over });
 
 /** `lease` after a look at `sample` at the time `now`. */
-const look = (lease: Lease, sample: HostSample, now: number): Lease => watchedUse({ sample, ledger: [lease], now, log: () => {} })[0]!;
+const look = (lease: Lease, sample: HostSample, now: number): Lease => watchedUse({ sample, ledger: [lease], now, log: () => {} })[0];
 
 /** `lease` after a whole window at `sample`. */
 const windowed = (lease: Lease, sample: HostSample): Lease => look(look(lease, sample, 0), sample, IDLE_WINDOW_MS);
@@ -91,7 +91,7 @@ function replayed(series: readonly number[]): number[] {
 test("HEY-541: replayed over recorded runs, a lease never holds less than its command then uses, and one that uses 1 core ends at 2", () => {
   for (const series of [[5, 7, 5, 0, 0, 6, 6, 3, 3, 2, 5, 3, 0], [7, 6, 3, 3, 5, 8, 7, 2, 2]]) {
     const held = replayed(series);
-    assert.ok(series.every((cores, index) => cores <= held[index]!), `${series} held ${held}`);
+    assert.ok(series.every((cores, index) => cores <= held[index]), `${series} held ${held}`);
   }
   assert.equal(replayed([1, 1, 1, 1, 1, 1, 1, 1]).at(-1), 2);
 });
@@ -196,7 +196,7 @@ test("HEY-541: a lease that keeps its cores uses none of what stands idle", () =
   const second = "agent-org-run-HEY_1-cmd-2.scope";
   const scopes = [scopeSample({ unit: UNIT_A, scope: SCOPE, bytes: GB, cores: 12 }), scopeSample({ unit: UNIT_A, scope: second, bytes: GB, cores: 1 })];
   const ledger = [fixed(), fixed({ id: "lease-2", scope: second })];
-  assert.equal(ledgerWindowed(ledger, hostSample({ inUse: 0.37, scopes }))[1]!.elastic?.most, 2);
+  assert.equal(ledgerWindowed(ledger, hostSample({ inUse: 0.37, scopes }))[1].elastic?.most, 2);
 });
 
 test("HEY-541: once its command made scopes of its own, a lease stays left alone though they are gone, with nothing else of it changed", () => {
@@ -214,7 +214,7 @@ test("HEY-541: a lease never looked at is not listed, and one of a service is na
   assert.deepEqual(idleLeases([fixed()]), []);
   const gave = { ...windowed(fixed({ unit: null, service: "x.service" }), host()), jobs: 2 };
   assert.deepEqual(idleLeases([gave]).map(idleCoresWords), ["py-tests (x.service) gave back 10 of its 12 cores: it used at most 1 in 3 min and named no --jobs"]);
-  assert.equal(idleLeases([gave])[0]!.service, "x.service");
+  assert.equal(idleLeases([gave])[0].service, "x.service");
 });
 
 test("HEY-541: a wide lease that gave nothing back keeps its size once its command made scopes of its own", () => {

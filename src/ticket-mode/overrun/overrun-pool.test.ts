@@ -136,7 +136,7 @@ test("HEY-278: a board restarted between the cancel and the rerun makes one reru
 
 test("HEY-278: a board that stopped after the cancel, before it recorded the host's answer, still reruns the check", async () => {
   const board = world();
-  const cancelRuns = board.host.cancelRuns!.bind(board.host);
+  const cancelRuns = board.host.cancelRuns.bind(board.host);
   let written: CheckHead | undefined;
   board.host.cancelRuns = async (urls) => { written = board.record(); return cancelRuns(urls); };
   await board.watch(14, runningUi(1, START));

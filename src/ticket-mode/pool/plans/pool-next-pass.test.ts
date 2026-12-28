@@ -72,7 +72,7 @@ test("HEY-301: the brief of a crashed pass that a person retries is the pass's b
   const made = world();
   mergedPass(made);
   made.store.set({ ...made.store.get(), entries: [{ ...run(made), outcome: { kind: "no-outcome" } }] });
-  await made.pool.retry!("NBF-1");
+  await made.pool.retry("NBF-1");
   await made.pool.tick();
   const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");
   for (const said of ["pass 2 of step 3", `- ${EARLIER}`, "Do ONE pass only"]) assert.ok(brief.includes(said), `the brief says: ${said}`);
@@ -89,8 +89,8 @@ test("HEY-301: a crashed run for what remains, retried, is dropped for a Cancele
 async function retriedRemainderStartedAfter(state: "Canceled" | "Done"): Promise<World> {
   const made = world();
   made.store.set({ ...made.store.get(), entries: [{ ...run(made), phase: "finished", finishedAt: 100, outcome: { kind: "no-outcome" }, continues: { prs: [EARLIER], remains: "the docs remain" } }] });
-  await made.pool.retry!("NBF-1");
-  await made.tracker.setState!("NBF-1", state);
+  await made.pool.retry("NBF-1");
+  await made.tracker.setState("NBF-1", state);
   await made.pool.tick();
   return made;
 }
@@ -100,7 +100,7 @@ async function startedAfter(state: "Canceled" | "Done"): Promise<World> {
   const made = world();
   mergedPass(made);
   await made.pool.refreshTracker();
-  await made.tracker.setState!("NBF-1", state);
+  await made.tracker.setState("NBF-1", state);
   await made.pool.tick();
   return made;
 }

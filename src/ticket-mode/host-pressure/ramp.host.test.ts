@@ -152,7 +152,7 @@ async function until(what: string, holds: Condition, ms: number): Promise<void> 
 /** The cgroup directory of the process `pid`, or "" when it cannot be read. */
 function cgroupOf(pid: number): string {
   try {
-    return join(CGROUP_ROOT, /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]!);
+    return join(CGROUP_ROOT, /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]);
   } catch {
     return "";
   }
@@ -227,7 +227,7 @@ test("HEY-143: a quiet host's budget covers most of it, and memory ramped across
   const slice = `agent-org-hosttest-${stamp}.slice`;
   const runs = await ramp(slice, sample, stamp);
   const stopWatching = safetyNet(context, slice, runs);
-  const { stateDir, states, told, jobserver } = controller(context, join(runs[0]!.dir, ".."));
+  const { stateDir, states, told, jobserver } = controller(context, join(runs[0].dir, ".."));
   context.after(async () => {
     context.diagnostic(`oom_kill on the host: ${killedBefore} before the ramp, ${hostOomKills()} after it`);
     stopWatching();
@@ -252,7 +252,7 @@ test("HEY-143: a quiet host's budget covers most of it, and memory ramped across
   smallest.child.kill("SIGKILL");
   await until("the frozen run is thawed", () => !isFrozen(largest), THAW_WAIT_MS);
   await until("its worker is told", () => told.length === 1, UNIT_WAIT_MS);
-  assert.match(told[0]!, new RegExp(`^${largest.unit}: Your run was frozen for `));
+  assert.match(told[0], new RegExp(`^${largest.unit}: Your run was frozen for `));
 
   for (const run of runs.slice(0, 2)) assert.equal(oomKills(cgroupFile(run.dir, "memory.events")), 0, run.unit);
   assert.equal(hostOomKills(), killedBefore, "nothing on the host was OOM-killed");
@@ -285,7 +285,7 @@ test("HEY-143: a new run's scope has no memory cap, and one an earlier release c
   for (const pid of [shell.pid!, child]) assert.equal(readFileSync(`/proc/${pid}/oom_score_adj`, "utf8").trim(), "500");
 
   const capped = limitsOf(old.dir);
-  assert.match(capped[0]!, /^\d+$/);
+  assert.match(capped[0], /^\d+$/);
   assert.equal(capped[1], "0");
   assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_8", at: stamp, shellPid: old.child.pid! }), null);
   assert.deepEqual(limitsOf(old.dir), ["max", "max"]);

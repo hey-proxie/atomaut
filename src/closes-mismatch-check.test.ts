@@ -341,8 +341,8 @@ test("#744 comparison on the code host: a branch neither tracker's claim names p
 
 test("#744 comparison on the code host: an unreadable other tracker is skipped with its name, never passed as `no claim`", () => {
   const setup = twoTrackerWorld();
-  const readClaimed = setup.host.rows!.claimedRowsWithComments;
-  setup.host.rows!.claimedRowsWithComments = (request) => {
+  const readClaimed = setup.host.rows.claimedRowsWithComments;
+  setup.host.rows.claimedRowsWithComments = (request) => {
     if (request.repo === FIXTURE.other) throw new Error("HTTP 502");
     return readClaimed(request);
   };

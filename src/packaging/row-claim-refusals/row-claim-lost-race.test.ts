@@ -37,7 +37,7 @@ function raceAgainstRival() {
  * @param posted where each comment written is noted
  */
 function racing(host: ReturnType<typeof createFakeCodeHost>, world: FakeRowsWorld, posted: unknown[]) {
-  const rows = host.rows!;
+  const rows = host.rows;
   const setRowLabels: typeof rows.setRowLabels = (request) => {
     rows.setRowLabels(request);
     landRival(world);

@@ -36,4 +36,4 @@ export class CpuLimits {
 }
 
 /** The first line of what `error` says. PURE. */
-const firstLine = (error: unknown): string => messageOf(error).split("\n", 1)[0]!;
+const firstLine = (error: unknown): string => messageOf(error).split("\n", 1)[0];

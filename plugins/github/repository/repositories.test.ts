@@ -137,7 +137,7 @@ test("HEY-75: listRepositories names the workers' folder it is given, checks it 
     if (arguments_[0] === "auth") return ok("ghs_token\n");
     return arguments_[1] === "rate_limit" ? ok(JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } })) : listed;
   };
-  const list = (listed: ExecResult) => createRepositories({ exec: answering(listed), env: {} }, "/home/agent/workers/gh").listRepositories!(owner);
+  const list = (listed: ExecResult) => createRepositories({ exec: answering(listed), env: {} }, "/home/agent/workers/gh").listRepositories(owner);
   const webRepositoryJson = JSON.stringify([{ name: "web", nameWithOwner: "acme/web" }]);
   assert.deepEqual(list(ok(webRepositoryJson)), [{ name: "web", fullName: "acme/web" }]);
   assert.deepEqual(asked, ["gh auth token", "gh repo list"].map((said) => ({ said, env: { GH_CONFIG_DIR: "/home/agent/workers/gh" } })));
@@ -152,7 +152,7 @@ const folderOf = (environment: Record<string, string>) => {
     seen.push(options?.env?.GH_CONFIG_DIR);
     return ok(arguments_[0] === "auth" ? "ghs_token\n" : "[]");
   };
-  create({ gh: { workers: "/home/agent/workers" } }, fakePluginDependencies({ exec, env: environment })).repositories!.listRepositories!({ login: "acme", kind: "organisation" });
+  create({ gh: { workers: "/home/agent/workers" } }, fakePluginDependencies({ exec, env: environment })).repositories.listRepositories!({ login: "acme", kind: "organisation" });
   return seen;
 };
 

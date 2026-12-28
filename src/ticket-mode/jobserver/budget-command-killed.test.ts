@@ -43,7 +43,7 @@ async function stoppedWithNoPeak(events: readonly (string | null)[], flags: read
   const shownScopes = new Set<string>();
   const made = await command({ exit: 137, systemctl: async ([verb, scope]) => {
     if (verb !== "show") return "";
-    shownScopes.add(scope!);
+    shownScopes.add(scope);
     return NO_PEAK;
   } });
   const stops: unknown[] = [];

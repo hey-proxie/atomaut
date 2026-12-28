@@ -185,7 +185,7 @@ function twoRepos() {
   world.rows.set(481, fakeRow(world, 481, { title: "A row", labels: ["ready"], body: BODY, onBoard: true }));
   world.foreignRows.set(`${KEYED_REPO}#481`, fakeRow(world, 481, { title: "A row", labels: ["ready"], body: BODY, onBoard: true }));
   const moves: ProjectStatusMove[] = [];
-  const base = host.rows!;
+  const base = host.rows;
   const rows = { ...base, setProjectStatus: (request: ProjectStatusMove) => { moves.push(request); } } as unknown as typeof base;
   const watched = watchedRows({ ...host, rows });
   substituteCodeHost(watched.host);

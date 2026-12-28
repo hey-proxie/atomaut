@@ -80,6 +80,6 @@ test("HEY-275: a worker is told to leave install commands out of its acceptance,
   assert.match(ACCEPTANCE_INSTALL_RULE, /Leave install commands out of the `Acceptance:` block/);
   const brief = briefWith();
   const order = ["3. Work, commit and push only inside those worktrees.", "use the install, test, typecheck and lint commands they give", ACCEPTANCE_INSTALL_RULE, "## What to do"].map((part) => brief.indexOf(part));
-  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1]!)), `in order: ${order.join(", ")}`);
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), `in order: ${order.join(", ")}`);
   assert.ok(WORKER_NOTES.includes(ACCEPTANCE_INSTALL_RULE));
 });

@@ -232,7 +232,7 @@ test("HEY-122: old runs read late hold nothing when they arrive with a small new
 /** `rig`'s code host answers that its repository is private, after running `meanwhile`: what happens on the board while the visibility is being asked. */
 function answersAfter(rig: Rig, meanwhile: Meanwhile) {
   rig.fake.seedMergeFlow(REPOSITORY, PRIVATE);
-  const read = rig.fake.readMergeFlow!.bind(rig.fake);
+  const read = rig.fake.readMergeFlow.bind(rig.fake);
   const readMergeFlow: typeof read = async (repository) => {
     meanwhile();
     return read(repository);

@@ -23,7 +23,7 @@ async function queuedRun(now: string, steps: readonly PlanStep[]) {
   source.attach(KEY, PLAN_FILE, stampedPlan("# Fit\n\n## Approach\n\nFit it.\n\n## Paths\n\n- `nbl-ui-netbox:src/a.ts`\n", stamp));
   const made = poolFixture({ keys: [KEY], source, tickets: PLANNER, descriptions: { [KEY]: BODY } });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, plannedAgainst: { ...stamp, named: [] }, ...(steps.length > 0 && { steps, planSteps: 3 }) })) });
-  await source.updateTicketText!(KEY, { description: now });
+  await source.updateTicketText(KEY, { description: now });
   return { ...made, source };
 }
 

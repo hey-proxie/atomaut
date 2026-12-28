@@ -45,7 +45,7 @@ test("a ticket leaving the queue does not lose its days: its runs are in the led
     for (let each = 2; each <= GONE_TICKETS_MAX + 2; each++) hold(recordRuns(queue(), `HEY-${each}`, { read: [run(each)], now: NOW + each }));
     assert.deepEqual(runsOf(queue(), "HEY-1"), [], "the queue no longer holds the first ticket");
     sweep();
-    const day = loadLedger(path)!.days["2026-10-28"]!;
+    const day = loadLedger(path)!.days["2026-10-28"];
     assert.deepEqual([day.heads.includes("sha-1"), day.weighted], [true, GONE_TICKETS_MAX + 1], "the first ticket's minute, and the 50 the queue still holds");
   });
 });
@@ -59,7 +59,7 @@ test("a re-run reaches the saved file", () => {
     sweep();
     hold(recordRuns(queue(), "HEY-1", { read: [rerun()], now: NOW }));
     sweep();
-    assert.equal(loadLedger(path)!.days["2026-10-28"]!.minutes, 2);
+    assert.equal(loadLedger(path)!.days["2026-10-28"].minutes, 2);
   });
 });
 
@@ -71,21 +71,21 @@ test("a re-run of a run whose jobs were moved into its ticket's total is counted
     assert.deepEqual(runsOf(queue(), "HEY-1"), [], "the run's jobs are in the total");
     hold(recordRuns(queue(), "HEY-1", { read: [rerun()], now: NOW }));
     sweep();
-    assert.equal(loadLedger(path)!.days["2026-10-28"]!.minutes, 2);
+    assert.equal(loadLedger(path)!.days["2026-10-28"].minutes, 2);
   });
 });
 
 test("a job still running when its run's jobs were moved into the total is counted once, with its minutes", () => {
   inState(({ path, hold, sweep, queue }) => {
-    const running = { ...rerun().jobs[1]!, completedAt: null };
+    const running = { ...rerun().jobs[1], completedAt: null };
     hold(recordRuns(queue(), "HEY-1", { read: [{ ...run(1), jobs: [...run(1).jobs, running] }], now: NOW }));
     sweep();
     hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
     hold(recordRuns(queue(), "HEY-1", { read: [rerun()], now: NOW }));
     sweep();
     hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
-    const { jobs, weighted } = queue().ciSpend!["HEY-1"]!.total!.ticket;
-    assert.deepEqual([jobs, weighted, loadLedger(path)!.days["2026-10-28"]!.minutes], [2, 2, 2]);
+    const { jobs, weighted } = queue().ciSpend!["HEY-1"].total!.ticket;
+    assert.deepEqual([jobs, weighted, loadLedger(path)!.days["2026-10-28"].minutes], [2, 2, 2]);
   });
 });
 
@@ -112,7 +112,7 @@ test("a ledger that cannot be read is left as it is, said once for each reason, 
     sweep();
     assert.equal(readFileSync(path, "utf8"), "{}");
     assert.equal(said.length, 1);
-    assert.match(said[0]!, /is not a CI ledger/);
+    assert.match(said[0], /is not a CI ledger/);
     writeFileSync(path, good);
     sweep();
     writeFileSync(path, "{}");

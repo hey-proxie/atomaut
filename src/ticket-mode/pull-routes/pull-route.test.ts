@@ -70,7 +70,7 @@ test("A11-477 refusal: a ticket whose Decisions do not decide to close the pull 
 
 test("A11-477 full close: the carry-over is in the ticket's Decisions BEFORE the close, and the pull request is closed with a comment naming the key, the heading, the successor and the branch", async () => {
   const { host, held, close } = board();
-  const original = host.closePull!;
+  const original = host.closePull;
   let atClose = "";
   host.closePull = async (url, comment) => { atClose = await held(); return original(url, comment); };
   const [status, answer] = await close(CLOSE);
@@ -260,7 +260,7 @@ test("HEY-396: queue=1 names the queue run's failed jobs, without the roll-up ga
 
 test("HEY-396: queue=1 with failures=1 adds the first error lines of the queue run's job", async () => {
   const { answer } = await ejected({ queue: "1", failures: "1" });
-  assert.match(answer.queueRun!.failures![0]!.excerpt ?? "", /Missing the separator argument/);
+  assert.match(answer.queueRun!.failures![0].excerpt ?? "", /Missing the separator argument/);
 });
 
 test("HEY-396: a queue run that cannot be read is null, never an empty list", async () => {
@@ -283,7 +283,7 @@ test("HEY-396 (b): queue=1 says which head the queue run built, which is not the
   const queueRemoval = { at: "2026-12-25T06:31:50Z", reason: "failed_checks", by: null, headMoved: false, groupCommit: group };
   const { host, deps } = board({ pull: { head: LATER.headCommit.oid, record: { queueRemoval } } });
   host.queues.failures.set(queueFailureKey(URL, group), { runId: 51_739_234_079, runUrl: RUN_URL, jobs: [jobOf("lint", 1)] });
-  host.queuedHeads.set(`${URL} ${group}`, parents.nodes[1]!.oid);
+  host.queuedHeads.set(`${URL} ${group}`, parents.nodes[1].oid);
   const [, answer] = (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", queue: "1" }) }))!;
   const { head, queueRun } = answer as QueueRecordAnswer;
   assert.deepEqual([queueRun.builtHead.slice(0, 7), head.slice(0, 7)], ["9e91300", "5790189"]);

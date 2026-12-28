@@ -10,7 +10,7 @@ import type { Held, Tickets } from "./tracker-held.types.ts";
  * @param held the tickets the fake holds
  * @param calls the list the call is recorded in
  */
-export function changesReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "changedSince"> {
+export function changesReadOf(held: Tickets, calls: string[]): Required<Pick<TicketSource, "changedSince">> {
   const seen: SeenTickets = new Map();
   return {
     async changedSince(since) {

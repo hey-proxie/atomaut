@@ -36,7 +36,7 @@ export function boardFigures(host: string, reads: FigureReads): Sample[] {
   const sample = (name: string, value: number, labels: Readonly<Record<string, string>> = {}): Sample => ({ labels: { __name__: name, host, ...labels }, value });
   const { queue } = reads;
   const held = queuedHolds(reads);
-  const teams = new Set(queue.entries.map((entry) => entry.ticket.key.split("-", 1)[0]!.toLowerCase()));
+  const teams = new Set(queue.entries.map((entry) => entry.ticket.key.split("-", 1)[0].toLowerCase()));
   return [
     sample("atomaut_slots_used", slotsHeld(queue)), sample("atomaut_slots_total", queue.max), ...runSamples(sample, reads), ...queueSamples(sample, held),
     ...budgetSamples(sample, { ...reads, teams }), ...waitSamples(sample, queue, held), sample("atomaut_bottleneck", bottleneck(held, reads.waits)),

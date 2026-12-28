@@ -22,7 +22,7 @@ test("the limits are a loop p99 over 100 ms and call failures over 1 in 100: exa
 
 test("a loop over the limit in either window is flagged once, naming the windows that are over", () => {
   assert.deepEqual(healthFlags(withLoop(250, 5), null).map(({ text }) => text), ["Event loop lag p99 is 250 ms over the last minute, over 100 ms: background work is holding the board"]);
-  assert.match(healthFlags(withLoop(250, 1500), null)[0]!.text, /250 ms over the last minute and 1\.5 s over the last hour/);
+  assert.match(healthFlags(withLoop(250, 1500), null)[0].text, /250 ms over the last minute and 1\.5 s over the last hour/);
 });
 
 test("each service over 1% is flagged on its own", () => {
@@ -34,7 +34,7 @@ test("any watchdog restart in the last day is flagged, with the last one's reaso
   const last = { at: 1, reason: "no-start" as const, detail: "2 queued runs could start" };
   assert.deepEqual(healthFlags(null, { restartsLastDay: 0, last: null }), []);
   assert.deepEqual(healthFlags(null, { restartsLastDay: 1, last }).map(({ text }) => text), ["The watchdog restarted the board 1 time in the last day; the last was for no-start: 2 queued runs could start"]);
-  assert.match(healthFlags(quiet, { restartsLastDay: 3, last })[0]!.text, /^The watchdog restarted the board 3 times in the last day/);
+  assert.match(healthFlags(quiet, { restartsLastDay: 3, last })[0].text, /^The watchdog restarted the board 3 times in the last day/);
 });
 
 test("an instance that serves no figures flags nothing about them", () => {
@@ -64,6 +64,6 @@ test("A11-519: a figure with no reviewer figures, or with no start, flags nothin
 
 test("A11-519: a reviewer flag names at most three heads, the most restarted first", () => {
   const heads = [5, 4, 3, 2].map((restarts, at) => ({ key: `https://github.com/a11ign/agent-org/pull/${at + 1}@abcdef12${at}`, restarts }));
-  const text = healthFlags({ ...quiet, reviewers: { starts: 20, restarts: 14, heads } }, null)[0]!.text;
+  const text = healthFlags({ ...quiet, reviewers: { starts: 20, restarts: 14, heads } }, null)[0].text;
   assert.match(text, /: #1 at abcdef12 \(5\), #2 at abcdef12 \(4\), #3 at abcdef12 \(3\)$/);
 });

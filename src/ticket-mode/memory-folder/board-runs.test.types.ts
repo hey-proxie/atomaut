@@ -17,3 +17,9 @@ export type Activation = (settings: TicketSettings, seams: ActivationSeams) => P
 
 /** What a reviewer board holds of what the board remembers of its reviewers. */
 export type ReviewersRemembered = { heads?: unknown; seen?: unknown };
+
+/** What puts a reviewer's pane in its scope, as a reviewer's board is given it. */
+export type ReviewerScoping = ((label: string, pane: string) => Promise<void>) | undefined;
+
+/** What a reviewer board holds of the scoping of its panes. */
+export type ReviewersScoped = { scopePane?: ReviewerScoping };

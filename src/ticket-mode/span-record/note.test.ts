@@ -92,7 +92,7 @@ test("HEY-48: a record that cannot be read is moved aside, said once, and a new 
   assert.equal(lines.filter((line) => line.includes("cannot be read")).length, 1);
   const aside = readdirSync(join(stateDirectory, "tickets")).filter((name) => name.startsWith("one.json.unreadable-"));
   assert.equal(aside.length, 1);
-  assert.equal(readFileSync(join(stateDirectory, "tickets", aside[0]!), "utf8"), "not a record");
+  assert.equal(readFileSync(join(stateDirectory, "tickets", aside[0]), "utf8"), "not a record");
   const restored = await loadSpanRecord(path);
   assert.equal(restored?.since, AT);
 });

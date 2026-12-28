@@ -87,7 +87,7 @@ test("a Claude reviewer's settings run the hook before Bash, Grep and Glob, guar
   const { run, started } = herdr();
   await spawnReviewerAsync({ ...ORDER, engine: "claude" }, [], { run, cwd: "/srv/reviews/reviewer-7", claudeReady: async () => null, searchHook: hooked });
   const words = started();
-  const [hook] = JSON.parse(words[words.indexOf("--settings") + 1]!).hooks.PreToolUse;
+  const [hook] = JSON.parse(words[words.indexOf("--settings") + 1]).hooks.PreToolUse;
   assert.equal(hook.matcher, "Bash|Grep|Glob");
   assert.deepEqual([hook.hooks[0].type, hook.hooks[0].command, hook.hooks[0].timeout], ["command", process.execPath, 30]);
   assert.equal(hook.hooks[0].args[1], "ticket:search-hook");
@@ -96,7 +96,7 @@ test("a Claude reviewer's settings run the hook before Bash, Grep and Glob, guar
 
 test("a Claude reviewer with no guarded folders is given no hook", () => {
   const words = claudeReviewerArguments({ model: "opus", environment: {} });
-  assert.equal(JSON.parse(words[words.indexOf("--settings") + 1]!).hooks, undefined);
+  assert.equal(JSON.parse(words[words.indexOf("--settings") + 1]).hooks, undefined);
 });
 
 test("a trust that cannot be read starts the Codex reviewer without the hook and logs an error", async () => {

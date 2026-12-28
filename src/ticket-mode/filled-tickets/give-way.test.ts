@@ -52,8 +52,8 @@ testEach("HEY-523: which tickets are filled, by the newest queueing", [
 
 test("HEY-523: a batch is filled only when all its tickets are", () => {
   const members = [entryOf("F-1", { batch: "b" }), entryOf("P-1", { batch: "b" })];
-  assert.equal(isFilledRun(queueOf(members), members[0]!), false);
-  assert.equal(isFilledRun(queueOf(members, ["F-1", "P-1"]), members[0]!), true);
+  assert.equal(isFilledRun(queueOf(members), members[0]), false);
+  assert.equal(isFilledRun(queueOf(members, ["F-1", "P-1"]), members[0]), true);
 });
 
 testEach("HEY-523: a person's ticket holds a filled one while it is queued, runs, or holds the host's work", [

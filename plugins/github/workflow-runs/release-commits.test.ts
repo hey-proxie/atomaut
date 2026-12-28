@@ -102,7 +102,7 @@ test("HEY-469: the GitHub code host serves the read through its own gh, listing 
     const isList = arguments_.at(-1) === LIST;
     return { status: 0, stdout: isList ? `HTTP/2.0 200 OK\r\n\r\n${JSON.stringify([release("v1", 1)])}` : "ahead\n", stderr: "" };
   } }));
-  assert.deepEqual(await host.readReleasesHolding!(REPOSITORY, ["a"]), { publishes: true, held: ["a"], unread: [] });
+  assert.deepEqual(await host.readReleasesHolding(REPOSITORY, ["a"]), { publishes: true, held: ["a"], unread: [] });
   assert.deepEqual(sent, [`api -i ${LIST}`, `api repos/${REPOSITORY}/compare/a...v1 --jq .status`]);
 });
 

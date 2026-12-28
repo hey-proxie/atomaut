@@ -30,7 +30,7 @@ async function holding() {
   const reads = { fail: false, during: () => {} };
   const source: TicketSource = { ...tracker, texts: async (keys) => {
     reads.during();
-    return reads.fail ? Promise.reject(new Error("Linear timed out")) : tracker.texts!(keys);
+    return reads.fail ? Promise.reject(new Error("Linear timed out")) : tracker.texts(keys);
   } };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms, source, descriptions: { "NBF-1": START } });
   const host = createFakeCodeHost("worker-bot");
@@ -57,7 +57,7 @@ async function holding() {
 
 /** A decision of `line` written into NBF-1 by hand in `tracker`, which no board route told the run of. */
 const editByHand = async (tracker: ReturnType<typeof createFakeTracker>, line: string) =>
-  tracker.updateTicketText!("NBF-1", { description: `${(await tracker.read("NBF-1"))!.description}\n## Decisions (Hand, 2026-12-22)\n\n* **Decision:** ${line}\n` });
+  tracker.updateTicketText("NBF-1", { description: `${(await tracker.read("NBF-1"))!.description}\n## Decisions (Hand, 2026-12-22)\n\n* **Decision:** ${line}\n` });
 
 /** Fails unless `decisions` holds a decision for each of `names`. */
 const holdsAll = (decisions: string | undefined, names: readonly string[]) => { for (const name of names) assert.ok(decisions?.includes(`* **Decision:** ${name}`), `${name} is in ${decisions}`) };
@@ -106,7 +106,7 @@ test("HEY-207: a run's copy of its ticket moves with what it is briefed with whe
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").ticket.description, START, "moved as the round started");
   const changed = `${START}\nAnd it is quick.\n`;
-  await tracker.updateTicketText!("NBF-1", { description: changed });
+  await tracker.updateTicketText("NBF-1", { description: changed });
   made.status.set(herdrName("NBF-1"), "working");
   await made.pool.refreshTracker();
   assert.equal(made.entry("NBF-1").ticketChanges?.length, 1, "the worker was told");
@@ -134,16 +134,17 @@ test("HEY-207: add_decision on a finished run with an open pull request still st
 
 test("HEY-207: a review posted while a fresh reviewer's brief reads the tracker is seen, so no fresh reviewer is started over it", async () => {
   const run = await holding();
-  Object.assign(run.reviewer, { settled: async () => "ended", verdictFileOf: () => null });
+  const looked = { forFile: false };
+  Object.assign(run.reviewer, { settled: async () => "ended", verdictFileOf: () => { looked.forFile = true; return null; } });
   run.finish();
   await run.pool.reviewNewHeads();
   run.reads.during = () => {
-    if (run.reviewer.reprompted.length > 0) run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: "h1", at: run.clock.ms }];
+    if (looked.forFile) run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: "h1", at: run.clock.ms }];
   };
   for (let sweep = 0; sweep < 3; sweep += 1) {
     run.clock.ms += MINUTE;
     await run.pool.reviewNewHeads();
   }
-  assert.equal(run.reviewer.reprompted.length, 1, "the reviewer that ended with no file was prompted");
+  assert.equal(looked.forFile, true, "the reviewer ended with no file");
   assert.equal(run.reviewer.started.length, 1, "and none was started once its review was there");
 });

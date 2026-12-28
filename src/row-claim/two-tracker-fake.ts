@@ -72,7 +72,7 @@ export function fakeGithub(seed: FakeSeed = {}) {
   const world = host.rowsWorld;
   world.repo = FIRST_REPO;
   seedRows(world, seed);
-  const record: WatchedRows = { world, moves: [], seen: [], rows: host.rows! };
+  const record: WatchedRows = { world, moves: [], seen: [], rows: host.rows };
   substituteCodeHost({ ...host, rows: watchedRows(record) as unknown as typeof host.rows });
   return handleFor(record);
 }

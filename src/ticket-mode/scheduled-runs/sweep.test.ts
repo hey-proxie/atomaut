@@ -198,7 +198,7 @@ async function itemsOnceDeclaring(text: string | null): Promise<number> {
 
 test("HEY-342: without a log, or a host that reads no standing, the item says the line could not be read, and a scheduled pass clears it", async () => {
   const board = boardOver();
-  board.host.readWorkflowStanding = undefined;
+  Reflect.deleteProperty(board.host, "readWorkflowStanding");
   await board.sweep(FAILING);
   assert.ok(reasons(board)[0]?.includes(`${UNREAD_LINE} (${address(11)})`));
   await board.sweep([run(TREE, 13, "success")]);

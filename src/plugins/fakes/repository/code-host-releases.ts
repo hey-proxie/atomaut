@@ -5,7 +5,7 @@ import type { CodeHost } from "../../contracts/code-host.types.ts";
 import type { RepositoryHold } from "../checks/code-host-ci.types.ts";
 import type { FakeReleases } from "./code-host-releases.types.ts";
 
-export function releasesOf(state: FakeReleases, holds: RepositoryHold, calls: string[]): Pick<CodeHost, "readReleasesHolding"> {
+export function releasesOf(state: FakeReleases, holds: RepositoryHold, calls: string[]): Required<Pick<CodeHost, "readReleasesHolding">> {
   return {
     async readReleasesHolding(repository, commits) {
       calls.push(`readReleasesHolding ${repository} ${commits.join(" ")}`);

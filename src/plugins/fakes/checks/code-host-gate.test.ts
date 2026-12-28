@@ -21,7 +21,7 @@ function seeded() {
     { event: "unlabeled", label: "needs:chairman", actor: "ceo", at: "2026-10-03T10:00:00Z" },
     { event: "labeled", label: "needs:chairman", actor: null, at: "2026-10-03T11:00:00Z" },
   ]);
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a row's history: the labels applied and taken off, who applied the newest, and the comments with their authors", () => {

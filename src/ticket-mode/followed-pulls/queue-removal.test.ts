@@ -233,7 +233,7 @@ test("a following ended while the look is made asks nothing", async () => {
   const { readQueueFailure } = run.host;
   run.host.readQueueFailure = async (...asked) => {
     await run.follow({ stop: true });
-    return readQueueFailure!(...asked);
+    return readQueueFailure(...asked);
   };
   await run.sweep();
   assert.deepEqual([asks(run), run.followed()], [0, []]);

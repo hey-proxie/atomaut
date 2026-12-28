@@ -113,16 +113,15 @@ test("A11-519 (Wanted 3): a reviewer whose pane shows idle between the steps of 
   assert.equal(readReviewerMemory(reviewerMemoryPath(run.fixture.settings.stateDir)).memory.reposts.size, 0, "nothing is recorded as unposted");
 });
 
-test("A11-519: the port's confirm time is shorter than the pool's retry, so a reviewer that really ended still gets its prompt and its fresh reviewer", () => {
+test("A11-519: the port's confirm time is shorter than the pool's retry, so a reviewer that really ended still gets its fresh reviewer", () => {
   assert.ok(REVIEWER_ENDED_CONFIRM_MS < VERDICT_RETRY_MS);
 });
 
 /**
- * A reviewer the pool reads as ended with no verdict file, until `armed`: once it has been prompted and the pool has looked for its file once more, which is right before a fresh start, `armed` is set and `onArmed` runs at the next `settled`.
- * `settledWhenArmed` is what that `settled` answers. The test sets `state.prompted` once its pool is made.
+ * A reviewer the pool reads as ended with no verdict file, until the pool has looked for its file: the next `settled`, which is the one asked right before a fresh start, runs `onArmed` and answers `settledWhenArmed`.
  */
 function endedReviewer(onArmed: Release, settledWhenArmed: ReviewerSettled) {
-  const state = { armed: false, fired: false, prompted: () => false };
+  const state = { armed: false, fired: false };
   const given = () => ({
     settled: async (): Promise<ReviewerSettled> => {
       if (!state.armed) return "ended";
@@ -133,7 +132,7 @@ function endedReviewer(onArmed: Release, settledWhenArmed: ReviewerSettled) {
       return settledWhenArmed;
     },
     verdictFileOf: () => {
-      if (state.prompted()) state.armed = true;
+      state.armed = true;
       return null;
     },
   });
@@ -143,11 +142,7 @@ function endedReviewer(onArmed: Release, settledWhenArmed: ReviewerSettled) {
 test("A11-519 (Wanted 2): a fresh reviewer is not started when the reviewer is found working again right before the start", async () => {
   const made = endedReviewer(() => {}, "working");
   const run = await slowReview(made.given);
-  made.state.prompted = () => run.reviewer.reprompted.length > 0;
   await run.sweep();
-  run.advance(MINUTE);
-  await run.sweep();
-  assert.equal(run.reviewer.reprompted.length, 1, "the reviewer that ended with no file was prompted");
   run.advance(MINUTE);
   const said = await run.sweep();
   assert.equal(run.reviewer.started.length, 1, "finding the reviewer working again, the pool started no fresh reviewer");
@@ -160,9 +155,6 @@ test("A11-519 (Wanted 2): a review posted at the head after the sweep read it, a
   const run = await slowReview(() => ({ settled: async () => "ended", verdictFileOf: () => null }));
   const made = endedReviewer(() => run.post(), "ended");
   Object.assign(run.reviewer, made.given());
-  made.state.prompted = () => run.reviewer.reprompted.length > 0;
-  await run.sweep();
-  run.advance(MINUTE);
   await run.sweep();
   run.advance(MINUTE);
   const said = await run.sweep();
@@ -187,7 +179,7 @@ function postingAtRetry(run: RetryRun) {
   return { settled, arm: () => { retry.due = true; }, fired: () => retry.fired };
 }
 
-test("A11-519 (Wanted 2): the fifteen-minute retry (A11-485) starts nothing for a head whose review is posted by then, after the first review, its prompt and its fresh reviewer all ended with no file", async () => {
+test("A11-519 (Wanted 2): the fifteen-minute retry (A11-485) starts nothing for a head whose review is posted by then, after the first review and its fresh reviewer both ended with no file", async () => {
   const run = await slowReview(() => ({ settled: async () => "ended", verdictFileOf: () => null }));
   const retry = postingAtRetry(run);
   Object.assign(run.reviewer, { settled: retry.settled });

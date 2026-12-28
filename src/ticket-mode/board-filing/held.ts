@@ -57,7 +57,7 @@ export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
  * @param members the held filings of one group
  */
 export function groupOf(members: readonly HeldEntry[]): HeldGroup {
-  let oldest = members[0]!;
+  let oldest = members[0];
   for (const entry of members.slice(1)) if (isOlderThan(entry, oldest)) oldest = entry;
   const { id, title, why, escalation, since } = oldest;
   const severity = mostSerious(members.map((member) => member.severity));

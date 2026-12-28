@@ -81,7 +81,7 @@ function withoutOldGone(queue: Queue, records: Readonly<Record<string, TicketCi>
   const onQueue = new Set(queue.entries.map((entry) => entry.ticket.key));
   const gone = Object.keys(records).filter((key) => !onQueue.has(key));
   if (gone.length <= GONE_TICKETS_MAX) return records;
-  const dropped = new Set(gone.map((key, order) => ({ key, order })).toSorted((a, b) => worthKeeping(records[a.key]!, records[b.key]!) || b.order - a.order).slice(GONE_TICKETS_MAX).map(({ key }) => key));
+  const dropped = new Set(gone.map((key, order) => ({ key, order })).toSorted((a, b) => worthKeeping(records[a.key], records[b.key]) || b.order - a.order).slice(GONE_TICKETS_MAX).map(({ key }) => key));
   return Object.fromEntries(Object.entries(records).filter(([key]) => !dropped.has(key)));
 }
 

@@ -31,7 +31,7 @@ const older = (key: string, at: number) => runOf(key, { outcome: { kind: "checke
 
 /** The state type of each of `keys` as `tracker` says it. */
 const statesOf = async (tracker: ReturnType<typeof createFakeTracker>, ...keys: string[]) => {
-  const states = await tracker.stateTypes!(keys);
+  const states = await tracker.stateTypes(keys);
   return states.values().toArray();
 };
 
@@ -69,7 +69,7 @@ async function assertStaysOpen(source: TicketSource, run: Entry, { left, setting
   const items = board.items();
   assert.equal(items.length, 1);
   assert.deepEqual([items[0]?.kind, items[0]?.key, items[0]?.target, items[0]?.since], ["needs-you", "A-1", "checked-run:A-1", NOW - 5]);
-  assert.match(items[0]!.reason, left);
+  assert.match(items[0].reason, left);
   return board;
 }
 
@@ -107,7 +107,7 @@ test("HEY-273: the plan file's steps count too, and a run on the last step close
   for (const key of ["A-1", "A-2"]) writeTwoStepPlan(board.ctx, key);
   await board.sweep();
   assert.deepEqual(await statesOf(tracker, "A-1", "A-2"), ["unstarted", "completed"]);
-  assert.match(board.items()[0]!.reason, /the plan steps after step 1 of 2/);
+  assert.match(board.items()[0].reason, /the plan steps after step 1 of 2/);
 });
 
 test("HEY-273: a finished run whose pull request was declared partial does not close its ticket", async () => {
@@ -153,7 +153,7 @@ test("HEY-273: a review run and a planning run close no ticket, and neither does
 test("HEY-273: a run that says its ticket is not finished lists what is left and who acts, and closes nothing", async () => {
   const { source, completed } = trackerOf("A-1");
   const board = await assertStaysOpen(source, runOf("A-1", { outcome: { kind: "checked", reason: "r", finished: false, left: "a reading of the board", who: "the Owner" } }), { left: /Left: a reading of the board\. Who acts: the Owner/ });
-  assert.match(board.items()[0]!.act, /dismiss\(key: "A-1", confirm: true\).*then queue\(keys: \["A-1"\]\).*set_state\(key: "A-1", state: "Done", reason: "<why it is finished>", confirm: true\)/);
+  assert.match(board.items()[0].act, /dismiss\(key: "A-1", confirm: true\).*then queue\(keys: \["A-1"\]\).*set_state\(key: "A-1", state: "Done", reason: "<why it is finished>", confirm: true\)/);
   assert.deepEqual(completed, []);
 });
 
@@ -196,11 +196,11 @@ test("HEY-273: runs that did not say are listed in one item, oldest first, with 
   const items = board.items();
   assert.equal(items.length, 1);
   assert.deepEqual([items[0]?.kind, items[0]?.key, items[0]?.since], ["needs-you", null, 1]);
-  assert.match(items[0]!.reason, /\(3\): A-1: reason of A-1 \| A-2: reason of A-2 \| A-3: reason of A-3$/);
+  assert.match(items[0].reason, /\(3\): A-1: reason of A-1 \| A-2: reason of A-2 \| A-3: reason of A-3$/);
   assert.deepEqual(completed, []);
   tracker.closeAt("A-1", "completed", NOW);
   await board.sweep();
-  assert.match(board.items()[0]!.reason, /\(2\): A-2: .*A-3: /);
+  assert.match(board.items()[0].reason, /\(2\): A-2: .*A-3: /);
   tracker.closeAt("A-2", "completed", NOW);
   tracker.closeAt("A-3", "completed", NOW);
   await board.sweep();
@@ -298,9 +298,9 @@ test("HEY-385: a failed check, or one an agent superseded, keeps the ticket open
   await Promise.all(boards.map((board) => board.sweep()));
   assert.deepEqual(boards.flatMap((board) => board.completed), []);
   const reasons = boards.map((board) => board.items()[0]?.reason ?? "");
-  assert.match(reasons[0]!, /After-merge check A-1#1 is failed: what was seen\. Who acts: the managing session/);
-  assert.match(reasons[1]!, /After-merge check A-1#1 is failed/);
-  assert.match(reasons[2]!, /After-merge check A-1#1 is superseded/);
+  assert.match(reasons[0], /After-merge check A-1#1 is failed: what was seen\. Who acts: the managing session/);
+  assert.match(reasons[1], /After-merge check A-1#1 is failed/);
+  assert.match(reasons[2], /After-merge check A-1#1 is superseded/);
 });
 
 test("HEY-385: a listed line with no check record yet keeps the ticket open quietly", async () => {
@@ -333,7 +333,7 @@ function trackerOf(...keys: string[]) {
   const completed: [string, string][] = [];
   const source: TicketSource = { ...tracker, complete: (key, comment) => {
     completed.push([key, comment]);
-    return tracker.complete!(key, comment);
+    return tracker.complete(key, comment);
   } };
   return { tracker, source, completed };
 }

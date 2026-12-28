@@ -84,7 +84,7 @@ export const seen = (ledger: HandOffLedger, id: string, sighting: Sighting): Han
   ledger[id] === undefined ? { ...ledger, [id]: { case: sighting.kind, firstSeen: sighting.at, key: null, filedAt: null, queued: false, refused: null, retryAt: null } } : ledger;
 
 /** `ledger` with `change` applied to the entry `id`, which must be there. PURE. */
-const changed = (ledger: HandOffLedger, id: string, change: Partial<HandOff>): HandOffLedger => ({ ...ledger, [id]: { ...ledger[id]!, ...change } });
+const changed = (ledger: HandOffLedger, id: string, change: Partial<HandOff>): HandOffLedger => ({ ...ledger, [id]: { ...ledger[id], ...change } });
 
 /** `ledger` with the ticket `filed` for `id`. PURE. */
 export const withKey = (ledger: HandOffLedger, id: string, filed: Filed): HandOffLedger => changed(ledger, id, { key: filed.key, filedAt: filed.at, refused: null, retryAt: null });

@@ -66,13 +66,13 @@ function worldsOf(spec: HoldSpec): EnteredWorld {
 
 /** An operation that names a repository goes to that repository's world, and one that names none to the home world, so each call lands on the world it was aimed at: the one of `hosts` it names, else `home`'s, noted in `asked`. */
 function routedRows({ hosts, home, asked }: RoutedRowsInput): NonNullable<CodeHost["rows"]> {
-  return Object.fromEntries(Object.entries(hosts.get(home)!.rows!).map(([name, member]) => {
+  return Object.fromEntries(Object.entries(hosts.get(home)!.rows).map(([name, member]) => {
     if (typeof member !== "function" || name === "runnerWith") return [name, member];
     return [name, (...commandArguments: unknown[]) => {
       const request = commandArguments[0] as RowRequest;
       asked.push(noted(name, request));
       const target = hosts.get(typeof request?.repo === "string" ? request.repo : home) ?? hosts.get(home)!;
-      return (target.rows![name as keyof typeof target.rows] as RowOperation).apply(target.rows, commandArguments);
+      return (target.rows[name as keyof typeof target.rows] as RowOperation).apply(target.rows, commandArguments);
     }];
   })) as unknown as NonNullable<CodeHost["rows"]>;
 }

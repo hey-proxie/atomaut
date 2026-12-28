@@ -51,7 +51,7 @@ function heldCodeHost(host: ReturnType<typeof createFakeCodeHost>, pr: HeldPull,
     ...host,
     readPullFeedback: async (url, self, options) => { holdPull(host, pr, url); return host.readPullFeedback(url, self, options); },
     readReviewState: async (url) => { holdPull(host, pr, url); return host.readReviewState(url); },
-    peekReviewState: (url) => { holdPull(host, pr, url); return host.peekReviewState!(url); },
+    peekReviewState: (url) => { holdPull(host, pr, url); return host.peekReviewState(url); },
     readPullState: async (url) => { holdPull(host, pr, url); return host.readPullState(url); },
     readReviewClaims: async () => ({ entries: claimEntriesOf(statuses) }),
     writeReviewClaim: reviewClaimWriter(statuses),
@@ -174,6 +174,6 @@ function openedWorkspace(next: number): string {
  * @param options.instance the board's instance name
  * @param options.seams the port's other seams, passed on unchanged
  */
-export function atomicReviewerPort({ session, run, codeHost, heads = new Map<string, string>(), clones = {}, instance, ...seams }: PortOptions): ReviewerPort {
+export function atomicReviewerPort({ session, run, codeHost, heads = new Map<string, string>(), clones = {}, instance, ...seams }: PortOptions): Required<ReviewerPort> {
   return portOver(reviewingHelpers({ session, run, runAsync: async (arguments_) => run(arguments_), codeHost: () => codeHost, clones, instance, heads }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
 }

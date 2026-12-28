@@ -136,7 +136,7 @@ const HEAD = "b".repeat(40);
 function codeHostReading(answer: TestsFirstFacts | undefined | Error) {
   const host = createFakeCodeHost();
   const requests: TestsFirstRequest[] = [];
-  Object.assign(host.rows!, { testsFirstReadsOf: (request: TestsFirstRequest) => { requests.push(request); if (Error.isError(answer)) throw answer; return answer; } });
+  Object.assign(host.rows, { testsFirstReadsOf: (request: TestsFirstRequest) => { requests.push(request); if (Error.isError(answer)) throw answer; return answer; } });
   substituteCodeHost(host);
   return requests;
 }

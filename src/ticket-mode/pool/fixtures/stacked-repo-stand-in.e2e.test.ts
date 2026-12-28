@@ -43,7 +43,7 @@ async function answers(side: StackSide): Promise<string[]> {
 
 async function answer({ git, cwd, moveBlocker }: StackSide, step: Step): Promise<string> {
   const [kind, ...arguments_] = step;
-  if (kind === "blocker") return `moved ${String(moveBlocker(arguments_[0]!, arguments_[1]!))}`;
+  if (kind === "blocker") return `moved ${String(moveBlocker(arguments_[0], arguments_[1]))}`;
   return said(git(cwd, arguments_), kind);
 }
 

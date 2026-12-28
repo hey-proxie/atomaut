@@ -1,10 +1,10 @@
 // @ts-check
 /**
- * The reviewers a restart left without a pane, started again on the pass that reads the restart (HEY-141)
+ * The reviewers a restart left without a pane or a turn, started again on the pass that reads the restart (HEY-141)
  *
  * A RESTART TAKES A REVIEWER'S PROCESS AND LEAVES THE BOARD'S RECORD OF IT. The pool starts a head once, so a head whose reviewer went with herdr or with the host waits for a sweep to notice, and one whose pane herdr restored
- * with no agent in it reads `working` for good. On 2026-12-16 herdr was OOM-killed, and the reviewer of a11ign/announcement-emulator#97 gave no verdict for 80 minutes, until a person asked `review{restart:true}`. So the pass
- * that reads a restart asks of every pull request with a started reviewer whether it is gone, and starts a gone one again by the board's own path behind that request. The question and the restart are one look at the pull
+ * reads `working` although no turn runs in it (HEY-550): what such a pane shows is history. So a reviewer started before herdr is judged by that time, never by its screen. On 2026-12-16 herdr was OOM-killed, and the reviewer of a11ign/announcement-emulator#97 gave no verdict for 80 minutes, until a person asked `review{restart:true}`. So the pass
+ * that reads a restart asks of every pull request with a started reviewer whether it is lost, and starts a lost one again by the board's own path behind that request. The question and the restart are one look at the pull
  * request (`oneLookAtATime`), so no sweep starts a reviewer between them.
  *
  * A LOOK THE BOARD IS REPLACED DURING IS MADE AGAIN (HEY-382). `restarts.json` keeps it owed until it ends, and the next instance makes it as the restart that owes it. It is safe to make twice, because it judges each pull request by
@@ -16,7 +16,7 @@
  * itself looks the same as a lost one later, so an older one is taken to have ended, and an instance's restart, which takes no pane, starts none again.
  *
  * A REVIEWER THAT RAN TO ITS END IS NOT LOST. A head whose verdict the door would not post waits on a person's answer (`asked`, HEY-82), or was refused over an earlier commit's block, recorded (`refusedOver`) or not yet (HEY-250). A verdict written and not yet posted is posted through the door, and a fresh reviewer is
- * started only where the door refuses it. A head the pool gave up on keeps its scheduled retry (A11-485), unless its restored pane reads `working`, which would hold the retry off for good.
+ * started only where the door refuses it. A head the pool gave up on keeps its scheduled retry (A11-485), unless its restored pane reads `working`, which would hold the retry off.
  */
 import { statSync } from "node:fs";
 
@@ -26,6 +26,7 @@ import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
+import type { LostTurnOption } from "../pool-reviewers/pool-review-by-hand.types.ts";
 import { adoptRememberedReviewers, isRefusedOverEarlier, keepUnseenBlock, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import type { ReviewerRef, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { answerableReview, earlierBlock, isReviewPostedAt, splitHeadKey, startOfLook } from "../reviewer-port/reviewer-port.ts";
@@ -39,8 +40,8 @@ const PASSES = new WeakMap<PoolContext, Promise<void>>();
 
 const liveSeams = (context: PoolContext): RestartSeams => ({
   listing: () => readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, LISTING_MS), ...context.session }),
-  review: (url) => restartLostReviewer(context, url),
-  rereview: (url) => restartLostRereview(context, url),
+  review: (url, how) => restartLostReviewer(context, url, how),
+  rereview: (url, how) => restartLostRereview(context, url, how),
   oneAtATime: (url, look) => oneLookAtATime(context, url, look),
   monotonicUs: () => Number(process.hrtime.bigint() / 1000n),
   log,
@@ -75,7 +76,7 @@ async function passSayingFailure(context: PoolContext, read: RestartRead, seams:
 
 /**
  * Goes through every pull request of the pool `ctx` with a started reviewer, over `seams`, for the `restart` with herdr's `herdrStartedAt` and, for a look made again, `resumedAt`. Answers whether the look is complete:
- * without herdr's listing, a restored pane with no agent cannot be told from a working one.
+ * without herdr's listing (HEY-382), a pane herdr has not restored yet reads as gone.
  * @param context the pool
  */
 async function didRestartLose(context: PoolContext, { restart, herdrStartedAt, resumedAt }: RestartRead, seams: RestartSeams): Promise<boolean> {
@@ -85,9 +86,10 @@ async function didRestartLose(context: PoolContext, { restart, herdrStartedAt, r
   const urls = new Set([...context.reviewerStarted].map((key) => splitHeadKey(key).url));
   if (urls.size === 0) return true;
   const herdrStartedMs = herdrStartedAt === null ? null : context.now() - (seams.monotonicUs() - Number(herdrStartedAt)) / 1000;
-  const pass: Pass = { ctx: context, reviewer, seams, restart, herdrStartedMs, resumedAt, agents: await seams.listing() };
+  const isListed = await seams.listing() !== null;
+  const pass: Pass = { ctx: context, reviewer, seams, restart, herdrStartedMs, resumedAt };
   for (const url of urls) await restartPull(pass, url);
-  return pass.agents !== null;
+  return isListed;
 }
 
 /** {@link restartIfLost} of `url` in `pass`, with what it throws (a refusal to start, a code host that did not answer) said, so one pull request never stops the others. */
@@ -107,25 +109,31 @@ async function restartIfLost(pass: Pass, url: string): Promise<void> {
 async function replaceLost(pass: Pass, url: string, lost: Lost): Promise<void> {
   const { seams, restart } = pass;
   if (!lost.posted && await didPostWrittenVerdict(pass, { pr: url, head: lost.head })) return;
-  const { said } = await (lost.rereview ? seams.rereview : seams.review)(url);
-  const who = `${lost.rereview ? "re-reviewer" : "reviewer"} for ${lost.head.slice(0, 8)}`;
-  seams.log(said.startsWith("restarted: ") ? `${url}: the ${who} lost its pane in the ${restart} restart, so a fresh reviewer was started at once` : `${url}: ${said}`);
+  const { said } = await (lost.rereview ? seams.rereview : seams.review)(url, lost.turnLost === true ? { turnLost: true } : {});
+  seams.log(said.startsWith("restarted: ") ? `${url}: ${lostWords(lost, restart)}, so a fresh reviewer was started at once` : `${url}: ${said}`);
 }
 
-/** The reviewer of the current head of `url` that the restart of `pass` left without a pane, or null. THROWS when the pull request cannot be read. */
+/** How the log names what the `restart` did to the reviewer of `head`: a `rereview` is named as one, and `turnLost` says it still read as working. PURE. */
+function lostWords({ head, rereview, turnLost }: Lost, restart: Pass["restart"]): string {
+  const who = `the ${rereview ? "re-reviewer" : "reviewer"} for ${head.slice(0, 8)}`;
+  return turnLost === true ? `${who} was started before the ${restart} restart, which ended its turn (its pane still read working)` : `${who} lost its pane in the ${restart} restart`;
+}
+
+/** The reviewer of the current head of `url` that the restart of `pass` left without a pane or a turn, or null. THROWS when the pull request cannot be read. */
 async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   const state = await pass.ctx.codeHost.readReviewState(url, { fresh: true });
   if (state === null) throw new Error("the pull request could not be read");
   const { head } = state;
   const key = `${url}@${head}`;
-  if (!pass.ctx.reviewerStarted.has(key) || await hasRunToItsEnd(pass, url, state)) return null;
+  if (!pass.ctx.reviewerStarted.has(key) || await hasRunToItsEnd(asItStands(pass, { pr: url, head }), url, state)) return null;
   const posted = isReviewPostedAt(state.reviews, head);
   if (posted && !await isRereviewCutShort(pass, url, state)) return null;
   const rereview = posted || isRereviewOfEarlier(pass.ctx, key, state);
-  return await isPaneGone(pass, { pr: url, head }) ? { head, rereview, posted } : null;
+  const lost = await lostPaneOf(pass, { pr: url, head });
+  return lost === null ? null : { head, rereview, posted, ...lost };
 }
 
-/** Whether the reviewer of the head of `state`, the pull request at `url`, ran to its end with a verdict the door would not post, as the pool `ctx` and its `reviewer` know it: a question a person is to answer (HEY-82), or a refusal over an earlier commit's block (HEY-250); or with word that it can give none (HEY-275), kept here when no sweep has seen it yet. */
+/** Whether the reviewer of the head of `state`, the pull request at `url`, ran to its end with a verdict the door would not post, as the pool `ctx` and its `reviewer` know it: a question a person is to answer (HEY-82), or a refusal over an earlier commit's block (HEY-250); or with word that it can give none (HEY-275), kept here when no sweep has seen it yet. The `reviewer` given says how its turn stands, as {@link asItStands} makes it. */
 async function hasRunToItsEnd({ ctx, reviewer }: Pass, url: string, state: ReviewState): Promise<boolean> {
   const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
   if (await keepUnseenBlock({ ctx, reviewer, url, state })) return true;
@@ -184,27 +192,36 @@ function isWrittenSince(file: string | null, since: number): boolean {
 }
 
 /**
- * Whether the restart of `pass` left the reviewer for `ref` without a pane. herdr's own restart (a boot starts herdr too) ended every process in its panes, so a reviewer started before it that the port still reads as working is gone
- * when herdr detects no agent in its pane. An instance's restart left every pane as it was, and the port is believed.
+ * What the restart of `pass` left of the reviewer for `ref`, or null when it is to be left alone. One the port does not read as working has lost its pane, unless the pool gave up on its head and has a retry scheduled.
+ * herdr's own restart (a boot starts herdr too) ended every process in its panes, so one the port still reads as working has lost its turn when it was started before herdr (HEY-550). An instance's restart left every pane as it was,
+ * and the port is believed.
  */
-async function isPaneGone(pass: Pass, ref: ReviewerRef): Promise<boolean> {
-  if (await pass.reviewer.settled(ref) !== "working") return pass.ctx.reviewerReposts.get(`${ref.pr}@${ref.head}`)?.retryAt === undefined;
-  if (pass.restart === "instance" || !didStartBeforeHerdr(pass, ref)) return false;
-  if (pass.agents !== null && isShowingNoAgent(pass, pass.agents, ref.head)) return true;
-  pass.seams.log(`${ref.pr}: the reviewer for ${ref.head.slice(0, 8)} was started before herdr's restart but still reads working, so it is left to the sweep`);
-  return false;
+async function lostPaneOf(pass: Pass, ref: ReviewerRef): Promise<LostTurnOption | null> {
+  if (await pass.reviewer.settled(ref) !== "working") return pass.ctx.reviewerReposts.get(`${ref.pr}@${ref.head}`)?.retryAt === undefined ? {} : null;
+  return isTurnEndedByRestart(pass, ref) ? { turnLost: true } : null;
 }
 
-/** Whether the reviewer for the head of `ref` in `ctx` was started before herdr, which started at `herdrStartedMs`. */
+/** `pass`, whose reviewer reads the one for `ref` as ended when the restart ended its turn, although its restored pane reads as working. */
+function asItStands(pass: Pass, ref: ReviewerRef): Pass {
+  if (!isTurnEndedByRestart(pass, ref)) return pass;
+  return { ...pass, reviewer: { ...pass.reviewer, settled: async () => "ended" } };
+}
+
+/** Whether the restart of `pass` ended the turn of the reviewer for `ref`: herdr's own did, to one started before it (HEY-550). */
+function isTurnEndedByRestart(pass: Pass, ref: ReviewerRef): boolean {
+  return pass.restart !== "instance" && didStartBeforeHerdr(pass, ref);
+}
+
+/**
+ * Whether the reviewer for the head of `ref` in `ctx` was started before herdr, which started at `herdrStartedMs`. Its start is the later of its look's, written before the start, and the newest one counted for the head, written once the port says
+ * the reviewer started: one started while herdr restarted is not taken as older than its pane, and neither is one whose start was not yet counted when the board was replaced.
+ */
 function didStartBeforeHerdr({ ctx, herdrStartedMs }: Pass, ref: ReviewerRef): boolean {
-  const look = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`);
-  const started = look === undefined ? undefined : startOfLook(look);
-  return started !== undefined && herdrStartedMs !== null && started < herdrStartedMs;
-}
-
-/** Whether herdr's listing `agents` has the seat of the reviewer for `head`, by the seats `ctx` remembers, with no agent detected in any of its panes. A listing that could not be read says nothing. */
-function isShowingNoAgent({ ctx }: Pass, agents: NonNullable<Pass["agents"]>, head: string): boolean {
-  const seats = new Set([...ctx.reviewerMemory.heads].filter(([, at]) => at === head).map(([label]) => label));
-  const holders = agents.filter((agent) => seats.has(agent.label));
-  return holders.length > 0 && holders.every((agent) => agent.status === "unknown");
+  const key = `${ref.pr}@${ref.head}`;
+  const look = ctx.reviewerMemory.looks.get(key);
+  const counted = ctx.reviewerMemory.starts.findLast((start) => start.key === key)?.at;
+  const looked = look === undefined ? undefined : startOfLook(look);
+  const isStartUnknown = counted === undefined && looked === undefined;
+  if (herdrStartedMs === null || isStartUnknown) return false;
+  return Math.max(counted ?? 0, looked ?? 0) < herdrStartedMs;
 }

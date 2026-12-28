@@ -271,7 +271,7 @@ test("HEY-246: the run to freeze is the one holding most in memory and swap toge
   const swapped = [scope(OWN, 12), scope(BIG, 9), scope(SMALL, 2, { swapBytes: 8 * GB })];
   await host.looks(relief, 2, { ...PRESSED, scopes: swapped });
   assert.deepEqual(units(relief), [SMALL]);
-  assert.equal(relief.frozen()[0]!.bytes, 10 * GB);
+  assert.equal(relief.frozen()[0].bytes, 10 * GB);
 });
 
 test("HEY-490: a run-frozen card whose write is lost is written again at the next look", async () => {

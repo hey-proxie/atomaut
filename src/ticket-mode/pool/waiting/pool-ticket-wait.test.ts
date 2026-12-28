@@ -26,7 +26,7 @@ test("HEY-248: unlink clears the wait: the relation removed through the board le
   await run.pass();
   assert.equal(run.statusOf(WAITER), "blocked");
   assert.equal(run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER))).length, 1);
-  await run.source.unlink!(BLOCKER, WAITER, "blocks");
+  await run.source.unlink(BLOCKER, WAITER, "blocks");
   run.store.set(releaseWait(run.store.get(), { key: WAITER, blockers: [BLOCKER], by: "unlink", now: T0 }));
   await run.pass();
   await run.pass();
@@ -41,7 +41,7 @@ test("HEY-248: a relation removed in the tracker itself, after a read listed it,
   await run.pool.refreshTracker();
   await run.pass();
   assert.deepEqual(run.entry(WAITER).stoppedForBlocker?.listed, [BLOCKER], "a read after the stop listed the relation");
-  await run.source.unlink!(BLOCKER, WAITER, "blocks");
+  await run.source.unlink(BLOCKER, WAITER, "blocks");
   run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => (entry.ticket.key === WAITER ? { ...entry, blockersReadAt: 0 } : entry)) });
   await run.pass();
   await run.pass();
@@ -52,12 +52,12 @@ test("HEY-248: a relation removed in the tracker itself, after a read listed it,
 test("HEY-248: a decision added after the wait was declared starts the run although the tracker still lists the relation the board made, and the run resumes its session", async () => {
   const run = await waitingRun();
   run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, plannedAgainst: { hash: "stamped", description: "The description of NBF-1.", files: [], named: [], updatedAt: null } })) });
-  await run.source.updateTicketText!(WAITER, { description: `${run.source.ticketOf(WAITER)!.description}${DECISION}` });
+  await run.source.updateTicketText(WAITER, { description: `${run.source.ticketOf(WAITER)!.description}${DECISION}` });
   await run.pool.refreshTracker();
   assert.equal(run.entry(WAITER).ticketChange, undefined, "a run that resumes its own session is not marked as having a stale plan");
   await run.pass();
   await run.pass();
-  const listed = await run.source.blockers!([WAITER]);
+  const listed = await run.source.blockers([WAITER]);
   assert.deepEqual(listed.get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker still lists the relation");
   const started = run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER)));
   assert.equal(started.length, 2);
@@ -68,7 +68,7 @@ test("HEY-248: a decision added after the wait was declared starts the run altho
 test("HEY-248: a decision the worker had already been given releases nothing", async () => {
   const source = tracker();
   const run = await deadlock(source);
-  await source.updateTicketText!(WAITER, { description: `${source.ticketOf(WAITER)!.description}${DECISION}` });
+  await source.updateTicketText(WAITER, { description: `${source.ticketOf(WAITER)!.description}${DECISION}` });
   await run.pool.refreshTracker();
   await run.pass();
   assert.match(run.entry(WAITER).briefedAgainst?.description ?? "", /the wait is over/, "the live worker was told of the decision as it was added");
@@ -145,7 +145,7 @@ test("A11-272: a run that waits on a ticket not done gives up its slot and its f
   const run = await deadlock(source);
   await run.write(WAITER, WAITS_ON_BLOCKER);
   await run.pass();
-  const listed = await source.blockers!([WAITER]);
+  const listed = await source.blockers([WAITER]);
   assert.deepEqual(listed.get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker records NBF-2 as blocking NBF-1");
   const waiter = run.entry(WAITER);
   assert.equal(waiter.phase, "queued");

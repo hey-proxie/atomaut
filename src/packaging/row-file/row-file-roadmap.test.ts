@@ -74,7 +74,7 @@ function fakeBoard(options: FakeBoardOptions = {}) {
   world.filing.roadmapItems.set(ROW, [{ id: "PVTI_900", number: 1, owner: "a11ign", value: null }]);
   world.filing.roadmapFields.set("a11ign/1", options.fieldMissing ? null : FIELD);
   if (options.editFails) world.failures.set("setBoardItemOption", new Error("GraphQL: Resource not accessible by integration"));
-  if (options.editIgnored) host.rows!.setBoardItemOption = (request) => { world.filing.optionsSet.push({ itemId: request.itemId, projectId: request.projectId, fieldId: request.fieldId, optionId: request.optionId }); };
+  if (options.editIgnored) host.rows.setBoardItemOption = (request) => { world.filing.optionsSet.push({ itemId: request.itemId, projectId: request.projectId, fieldId: request.fieldId, optionId: request.optionId }); };
   substituteCodeHost(host);
   const spawned: string[][] = [];
   const items = world.filing.roadmapItems;

@@ -44,7 +44,7 @@ test("HEY-143: leaving pressure takes three samples in a row under its marks, an
   const states: PressureState[] = [];
   for (const look of looks) states.push(pressureState(look, states.at(-1) ?? null));
   assert.deepEqual(states.map(({ state }) => state), ["pressure", "pressure", "pressure", "pressure", "pressure", "pressure", "calm"]);
-  assert.equal(states[1]!.why, "pressure is easing, 1 of 3 quiet samples");
+  assert.equal(states[1].why, "pressure is easing, 1 of 3 quiet samples");
 });
 
 test("HEY-143: busy is left at once", () => {

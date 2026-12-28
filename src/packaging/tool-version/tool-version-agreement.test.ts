@@ -244,7 +244,7 @@ test("A11-160: the gh this module reads GitHub through is the code host's runner
   const host = createFakeCodeHost();
   const asked: unknown[] = [];
   const answers: string[][] = [];
-  withCodeHost({ ...host, rows: { ...host.rows!, runnerWith: recordingRunnerWith(asked, answers) } }, () => {
+  withCodeHost({ ...host, rows: { ...host.rows, runnerWith: recordingRunnerWith(asked, answers) } }, () => {
     assert.equal(library.ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"]), "out");
     assert.equal(library.defaultGh(["run", "view", "1"]), "out");
     assert.deepEqual(asked, [

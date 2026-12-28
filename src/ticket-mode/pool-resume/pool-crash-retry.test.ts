@@ -134,8 +134,8 @@ async function startWrites(failures: number, failure: unknown) {
   const tracker = createFakeTracker([fakeTicket(KEY)]);
   const tries = { move: 0, claim: 0 };
   const source: TicketSource = { ...tracker,
-    moveToWorkingState: async (key, state) => { tries.move += 1; if (tries.move <= failures) throw failure; return tracker.moveToWorkingState!(key, state); },
-    claim: async (key, claimant) => { tries.claim += 1; if (tries.claim <= failures) throw failure; return tracker.claim!(key, claimant); } };
+    moveToWorkingState: async (key, state) => { tries.move += 1; if (tries.move <= failures) throw failure; return tracker.moveToWorkingState(key, state); },
+    claim: async (key, claimant) => { tries.claim += 1; if (tries.claim <= failures) throw failure; return tracker.claim(key, claimant); } };
   const made = poolFixture({ keys: [KEY], max: 1, source, now: () => START, tickets: { workingState: "In Progress" } });
   await made.pool.tick();
   await poolWorkSettled();
