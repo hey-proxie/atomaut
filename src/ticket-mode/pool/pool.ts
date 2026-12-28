@@ -95,7 +95,7 @@ export function createPool(store: QueueStore, dependencies: PoolDependencies) {
 function newBoard(store: QueueStore, dependencies: PoolDependencies): PoolContext {
   const context = newPoolContext(store, dependencies);
   context.wake.run = () => queueMicrotask(() => wakePass(context));
-  const refresh = serialRefresh(() => refreshTracker(context));
+  const refresh = serialRefresh(() => refreshTracker(context), () => context.now());
   context.trackerRefresh.run = refresh.timed;
   context.mergedEnd.run = (key, urls) => refreshAfterMergedEnd(context, key, { urls, refresh: refresh.owed });
   context.looks.fit({ pass: context.tickState, look: () => quickWatch(context), runPass: () => wakePass(context), log });

@@ -17,5 +17,5 @@ export function mergedEnding(urls: readonly string[], standing: PullStanding): s
 export const mergedPrompt = (urls: readonly string[]): string => {
   const named = urls.map((url) => `${pullLabel(url)} (${url})`).join(" and ");
   const [has, it, of] = urls.length === 1 ? ["has", "that pull request", "it"] : ["have", "those pull requests", "them"];
-  return `${named} ${has} merged, so your wait is over: stop the check you wait for, and write a ready-pr outcome naming ${it}; no change to a description or a file is asked of ${of} now. Declare a new wait only for work the merge leaves this run to do.`;
+  return `${named} ${has} merged, so your wait is over: stop the check you wait for, and write a ready-pr outcome naming ${it}; no change to a description or a file is asked of ${of} now. If this run has work left, such as another pull request to open, do that first. Declare a new wait only for work the merge leaves this run to do.`;
 };

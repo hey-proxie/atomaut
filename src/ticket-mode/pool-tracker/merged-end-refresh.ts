@@ -1,32 +1,58 @@
 /**
- * The next step does not wait for the tracker's timer (HEY-530): a run that ends with its pull request merged has that recorded on it, and one refresh starts at once. The timer's refresh and this one are never two at a time, since two would write a ticket twice.
+ * The next step does not wait for the tracker's timer (HEY-530): a run that ends with its pull request merged has that recorded on it, and one refresh starts at once. The timer's refresh joins this one rather than running beside it, since two would write a ticket twice.
  */
 import { recordPullStates } from "../queue/queue-transitions.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { MergedEnd, Refresh, RefreshState, SerialRefresh } from "./merged-end-refresh.types.ts";
+import type { MergedEnd, Now, Refresh, Running, SerialRefresh } from "./merged-end-refresh.types.ts";
+
+/** How long a refresh under way is joined rather than run beside, in milliseconds: the tracker's timer interval. A refresh older than that may be hung, and must not stop the ones after it (HEY-408). */
+export const JOINED_MS = 120_000;
 
 /**
- * A refresh that runs one at a time: `timed` joins the one under way, and `owed` also has one more follow it, since it may have read before what `owed` is asked for.
+ * A refresh that runs one at a time while it is young ({@link JOINED_MS}): `timed` joins the one under way, and `owed` also has one more follow it, since it may have read before what `owed` is asked for. The loop's last look at what is owed and the end of the run are one synchronous step, so no ask falls between them.
  * @param refresh one refresh of the tracker
+ * @param now the time now, in milliseconds
  */
-export function serialRefresh(refresh: Refresh): SerialRefresh {
-  const state: RefreshState = { isOwed: false };
-  let running: Promise<void> | undefined;
-  const run = async (): Promise<void> => {
-    try { await drain(refresh, state); } finally { running = undefined; }
-  };
-  const timed = (): Promise<void> => (running ??= run());
-  return { timed, owed: () => { state.isOwed = running !== undefined; return timed(); } };
+export function serialRefresh(refresh: Refresh, now: Now): SerialRefresh {
+  const serial = new Serial(refresh, now);
+  return { timed: () => serial.share(), owed: () => serial.follow() };
 }
 
-/** Runs `refresh`, and again for as long as `state` says one more is owed. */
-async function drain(refresh: Refresh, state: RefreshState): Promise<void> {
-  do {
-    // eslint-disable-next-line no-param-reassign -- the flag `owed` raises while this runs is what the loop reads
-    state.isOwed = false;
-    await refresh();
-  } while (state.isOwed);
+class Serial {
+  private readonly refresh: Refresh;
+  private readonly now: Now;
+  private running: Running | undefined;
+  private isOwed = false;
+
+  constructor(refresh: Refresh, now: Now) {
+    this.refresh = refresh;
+    this.now = now;
+  }
+
+  follow(): Promise<void> {
+    this.isOwed = this.running !== undefined;
+    return this.share();
+  }
+
+  share(): Promise<void> {
+    if (this.running !== undefined && this.now() - this.running.since < JOINED_MS) return this.running.done;
+    const since = this.now();
+    const done = this.drain(since);
+    this.running = { since, done };
+    return done;
+  }
+
+  private async drain(since: number): Promise<void> {
+    try {
+      do {
+        this.isOwed = false;
+        await this.refresh();
+      } while (this.isOwed);
+    } finally {
+      if (this.running?.since === since) this.running = undefined;
+    }
+  }
 }
 
 /**
