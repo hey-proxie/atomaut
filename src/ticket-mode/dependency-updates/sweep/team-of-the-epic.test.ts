@@ -18,11 +18,11 @@ test("A11-267: the team is read from the epic each sweep, so a team the epic mov
   const rig = board();
   rig.major({ number: 9 });
   await rig.sweep();
-  assert.equal(rig.writers()[0]!.team, "A11");
+  assert.equal(rig.writers()[0].team, "A11");
   rig.setEpic({ key: DEPENDENCY_EPIC, title: "Dependencies", team: "OPS" } as Ticket);
   rig.major({ number: 10, title: "deps: bump @z/w from 1.0.0 to 2.0.0", body: "", headRefName: "dependabot/npm_and_yarn/z/w-2.0.0" });
   await rig.sweep();
-  assert.equal(rig.writers()[1]!.team, "OPS");
+  assert.equal(rig.writers()[1].team, "OPS");
 });
 
 async function assertEpicAsksNothing(epic: Ticket | null | "throws", why: RegExp): Promise<void> {
@@ -46,7 +46,7 @@ test("A11-267: once the epic can be read again, the sweep asks for what it had l
   rig.setEpic({ key: DEPENDENCY_EPIC, title: "Dependencies", team: "A11" } as Ticket);
   await rig.sweep();
   assert.equal(rig.writers().length, 1);
-  assert.equal(rig.writers()[0]!.team, "A11");
+  assert.equal(rig.writers()[0].team, "A11");
 });
 
 test("A11-267: a repository the code host cannot list is still said while the epic cannot be read, so an outage of the tracker hides nothing else", async () => {

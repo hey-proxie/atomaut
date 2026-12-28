@@ -82,7 +82,7 @@ export type ReviewerPort = Readonly<{
    */
   repostVerdict(ref: ReviewerRef, file: string): Promise<RepostAnswer>;
   /**
-   * Sends the reviewer its verdict prompt again, for a reviewer that ended without writing a verdict file.
+   * Sends the reviewer its verdict prompt again. The board starts a fresh reviewer for one that ended without writing a verdict file (HEY-550), and does not call this.
    * @param ref the pull request and head whose reviewer is prompted
    * @param brief what the pool knows of the ticket behind the pull request, when given
    */

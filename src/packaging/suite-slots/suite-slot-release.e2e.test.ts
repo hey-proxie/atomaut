@@ -63,9 +63,9 @@ test("HEY-505: a run that had to wait for a slot is recorded in the waits log", 
   const held = [await take("first"), await take("second")];
   const third = take("third");
   await until("the third to say it waits", () => readdirSync(directory).some((name) => name.startsWith(WAITING_PREFIX)));
-  await held[0]!();
+  await held[0]();
   const release = await third;
   assert.match(readFileSync(join(directory, WAITS_LOG), "utf8"), /third\n$/);
   await release();
-  await held[1]!();
+  await held[1]();
 });

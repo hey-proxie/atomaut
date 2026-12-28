@@ -36,8 +36,8 @@ test("HEY-339: with no board the ask is tried 10 more times, and the journal get
   await main(["acquire", "--name=suite"], { ...deps, journal: (line) => void journal.push(line), pause: async (ms) => void pauses.push(ms) });
   assert.deepEqual(pauses, Array.from({ length: 10 }, () => 1000));
   assert.equal(journal.length, 1);
-  assert.match(journal[0]!, /^local estimate for suite: 3 jobs, 3\.0 GB; the board did not answer: connect ENOENT .+, after 11 attempts in 0 s$/);
-  assert.ok(err[0]!.includes("after 11 attempts"));
+  assert.match(journal[0], /^local estimate for suite: 3 jobs, 3\.0 GB; the board did not answer: connect ENOENT .+, after 11 attempts in 0 s$/);
+  assert.ok(err[0].includes("after 11 attempts"));
 });
 
 test("HEY-339: a board that comes up during the retries gives an ordinary lease, and no local estimate is said", async () => {
@@ -121,12 +121,12 @@ test("HEY-467: a restarted board is told what command a lease holds", async () =
   const first = await serveJobserver(path, desk);
   const next = madeUpDesk();
   const run: CommandDependencies["run"] = async () => {
-    const before = desk.leases()[0]!.command;
+    const before = desk.leases()[0].command;
     await first.close();
     await serveOn(path, next);
     await until(() => next.desk.leases().length === 1);
     assert.match(before!, /^\/work:\.:[0-9a-f]{16}$/);
-    assert.equal(next.desk.leases()[0]!.command, before);
+    assert.equal(next.desk.leases()[0].command, before);
     return 0;
   };
   assert.equal(await main(["run", "--name=suite", "--", "make"], { ...deps, run, pause: shortPause }), 0);
@@ -140,7 +140,7 @@ test("HEY-525: a restarted board is told that what a command did not name goes b
     await first.close();
     await serveOn(path, next);
     await until(() => next.desk.leases().length === 1);
-    assert.equal(next.desk.leases()[0]!.givesBack, true);
+    assert.equal(next.desk.leases()[0].givesBack, true);
     return 0;
   };
   assert.equal(await main(["run", "--name=suite", "--", "make"], { ...deps, run, pause: shortPause }), 0);
@@ -157,7 +157,7 @@ async function markAfterEstimate(named: readonly string[]): Promise<true | undef
   const run: CommandDependencies["run"] = async () => {
     await serveOn(path, { desk, world });
     await until(() => desk.leases().length === 1);
-    marked = desk.leases()[0]!.givesBack;
+    marked = desk.leases()[0].givesBack;
     return 0;
   };
   assert.equal(await main(["run", "--name=suite", ...named, "--", "make"], { ...deps, run, pause: shortPause }), 0);
@@ -170,7 +170,7 @@ test("HEY-526: a board that was down is told the least of an elastic run, by its
   const run: CommandDependencies["run"] = async () => {
     await serveOn(path, next);
     await until(() => next.desk.leases().length === 1);
-    assert.equal(next.desk.leases()[0]!.elastic?.least, 2);
+    assert.equal(next.desk.leases()[0].elastic?.least, 2);
     return 0;
   };
   assert.equal(await main(["run", "--name=check", "--elastic", "--jobs=8", "--min-jobs=2", "--", "make"], { ...deps, run, pause: shortPause }), 0);

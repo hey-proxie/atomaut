@@ -46,7 +46,7 @@ const ROUTES: Routes = {
   "GET /api/pulls/unqueued": { repositories: [] },
 };
 
-const toolOf = (board: BoardClient) => checkInTools({ board, now: () => NOW })[0]!;
+const toolOf = (board: BoardClient) => checkInTools({ board, now: () => NOW })[0];
 const callWith = (routes: Routes, arguments_: Record<string, unknown>) => toolOf(fakeBoard(routes)).call(arguments_);
 const call = (arguments_: Record<string, unknown> = {}) => callWith(ROUTES, arguments_);
 const textOf = async (routes: Routes, arguments_: Record<string, unknown> = {}) => {

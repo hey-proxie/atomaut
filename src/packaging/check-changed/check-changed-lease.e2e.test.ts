@@ -59,14 +59,14 @@ async function check({ isBoard = true, environment: extra = {} }: Checking = {})
   const run = spawn(process.execPath, [driver, root], { env: given, stdio: ["ignore", "pipe", "pipe"], detached: true });
   started.push(run);
   let said = "";
-  for (const stream of [run.stdout!, run.stderr!]) stream.on("data", (text) => { said += text; });
+  for (const stream of [run.stdout, run.stderr]) stream.on("data", (text) => { said += text; });
   const exit = new Promise<number | null>((done) => run.once("close", done));
   const seenByStub = async () => {
-    await until("rstest to start, or the run to end", () => existsSync(seen!) || run.exitCode !== null);
-    assert.ok(existsSync(seen!), said);
-    return JSON.parse(readFileSync(seen!, "utf8")) as Seen;
+    await until("rstest to start, or the run to end", () => existsSync(seen) || run.exitCode !== null);
+    assert.ok(existsSync(seen), said);
+    return JSON.parse(readFileSync(seen, "utf8")) as Seen;
   };
-  return { desk, run, exit, slots: slots!, seenByStub, goOn: () => writeFileSync(go!, ""), said: () => said };
+  return { desk, run, exit, slots: slots, seenByStub, goOn: () => writeFileSync(go, ""), said: () => said };
 }
 
 /** A checkout with one test file and a stub for `rstest`. */
@@ -104,11 +104,11 @@ test("started without a lease, with cores free, it runs its tests under a lease 
   const stub = await checked.seenByStub();
   const [lease, ...more] = checked.desk.leases();
   assert.deepEqual(more, []);
-  assert.equal(lease!.name, "check:changed");
-  assert.ok(lease!.jobs > 1, `the lease holds ${lease!.jobs}`);
-  assert.equal(stub.jobs, String(lease!.jobs));
+  assert.equal(lease.name, "check:changed");
+  assert.ok(lease.jobs > 1, `the lease holds ${lease.jobs}`);
+  assert.equal(stub.jobs, String(lease.jobs));
   assert.match(stub.run!, /^\d+:check:changed$/);
-  const workers = budgetWorkers(memoryLimit(), stub.jobs!);
+  const workers = budgetWorkers(memoryLimit(), stub.jobs);
   assert.ok(stub.argv.includes(`--pool.maxWorkers=${workers}`), stub.argv.join(" "));
   assert.equal(stub.group, checked.run.pid, "the run under the lease is in the caller's process group");
   if (locksAreListed(checked.slots)) assert.equal(lockedSlots(checked.slots, [0, 1]), 1);

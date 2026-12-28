@@ -14,7 +14,7 @@ import { SLOT_FREED_AFTER_MS, withSlotMark } from "./slot-free-wait.ts";
 const NOW = 100 * SLOT_FREED_AFTER_MS;
 const LONG_IDLE = NOW - SLOT_FREED_AFTER_MS - 1;
 const NOTE: WorkingNote = { reason: "waiting", at: 1, idleSince: LONG_IDLE, waiting: true, waitingOn: "the watcher" };
-const RUN: Entry = { ...enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }).entries[0]!, phase: "running", working: NOTE };
+const RUN: Entry = { ...enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }).entries[0], phase: "running", working: NOTE };
 
 const markOf = (entry: Entry): number | undefined => withSlotMark(entry, NOW).working?.slotFreedAt;
 const withNote = (note: Partial<WorkingNote>): Entry => ({ ...RUN, working: { ...NOTE, ...note } });

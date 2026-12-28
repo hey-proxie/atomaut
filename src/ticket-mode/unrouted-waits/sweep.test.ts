@@ -61,7 +61,7 @@ async function assertNewTicketNotTold(shape: string, pulls: Record<string, PullS
 function nextGenerationNamesOnlyA11_20(harness: ReturnType<typeof board>): void {
   assert.equal(harness.requests().length, 2, "a second ticket, for the kind's next occurrence, once");
   assert.equal(harness.record()["unrouted-wait:verdict-not-posted:2"]?.state, "requested");
-  const text = harness.requests()[1]!.request;
+  const text = harness.requests()[1].request;
   assert.ok(text.includes("A11-20's pull request") && !text.includes("A11-10's pull request"), "it names only the case the closed ticket was never told of");
 }
 
@@ -88,7 +88,7 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
     comment: async (key: string, body: string) => void tracker.comments.push({ key, body }),
     pullStates: async (keys: readonly string[]) => {
       if (tracker.pullsUnreadable) throw new Error("the tracker is down");
-      return new Map(keys.flatMap((key) => (tracker.pulls[key] === undefined ? [] : [[key, tracker.pulls[key]!] as const])));
+      return new Map(keys.flatMap((key) => (tracker.pulls[key] === undefined ? [] : [[key, tracker.pulls[key]] as const])));
     },
   };
   const queued: string[][] = [];
@@ -106,10 +106,10 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const filed = async (): Promise<void> => {
     store.set({ ...store.get(), entries: [unposted("A11-10")] });
     await fire();
-    store.set(writerEnded(store.get(), store.get().writers![0]!.id, { ended: { tickets: [{ key: "A11-700", url: "https://linear.app/x/A11-700", inPick: true }] }, now: clock.at }));
+    store.set(writerEnded(store.get(), store.get().writers![0].id, { ended: { tickets: [{ key: "A11-700", url: "https://linear.app/x/A11-700", inPick: true }] }, now: clock.at }));
     await tick();
   };
-  const finish = (n: number, key: string) => store.set(writerEnded(store.get(), store.get().writers![n]!.id, { ended: { tickets: [{ key, url: `https://linear.app/x/${key}`, inPick: true }] }, now: clock.at }));
+  const finish = (n: number, key: string) => store.set(writerEnded(store.get(), store.get().writers![n].id, { ended: { tickets: [{ key, url: `https://linear.app/x/${key}`, inPick: true }] }, now: clock.at }));
   const fire = async (): Promise<void> => {
     await tick();
     clock.at += FIRES_AFTER_MS;
@@ -184,7 +184,7 @@ test("A11-461: a kind with no open ticket is filed once with the Ticket mode lab
   harness.store.set({ ...harness.store.get(), entries: [unposted("A11-10", "verdict not posted: `rm -rf` is the door's reply")] });
   await harness.fire();
   assert.equal(harness.requests().length, 1, "one request, however many ticks");
-  const text = harness.requests()[0]!.request;
+  const text = harness.requests()[0].request;
   assert.match(text, /^unattended: file one ticket for a kind of wait on a person that nothing routes\./);
   assert.ok(!text.includes("**Project:**") && text.includes("`Ticket mode` goal label"));
   assert.ok(text.includes("A11-10's pull request") && text.includes("waiting since"), "it describes the wait");
@@ -203,8 +203,8 @@ test("A11-461: the same kind again while its ticket is open files no second tick
   await harness.fire();
   assert.equal(harness.requests().length, 1, "no second ticket is filed");
   assert.equal(harness.tracker.comments.length, 1, "and the new case is told once, not at every tick");
-  assert.equal(harness.tracker.comments[0]!.key, "A11-700");
-  assert.ok(harness.tracker.comments[0]!.body.includes("A11-20's pull request") && !harness.tracker.comments[0]!.body.includes("A11-10's pull request"));
+  assert.equal(harness.tracker.comments[0].key, "A11-700");
+  assert.ok(harness.tracker.comments[0].body.includes("A11-20's pull request") && !harness.tracker.comments[0].body.includes("A11-10's pull request"));
 });
 
 test("A11-487: a closed kind's ticket whose only firing case it was already told of asks for no new ticket, and the case stays on the reading", async () => {

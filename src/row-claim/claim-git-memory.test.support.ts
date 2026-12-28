@@ -68,7 +68,7 @@ function gitOver(repositories: Repository[]): ClaimGit["git"] {
  * @param commandArguments the command's arguments
  */
 function afterFolders(cwd: string, commandArguments: string[]): [string, string[]] {
-  return commandArguments[0] === "-C" ? afterFolders(resolve(cwd, commandArguments[1]!), commandArguments.slice(2)) : [cwd, commandArguments];
+  return commandArguments[0] === "-C" ? afterFolders(resolve(cwd, commandArguments[1]), commandArguments.slice(2)) : [cwd, commandArguments];
 }
 
 function repositoryOf(repositories: Repository[], folder: string): Repository {

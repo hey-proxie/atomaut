@@ -148,8 +148,8 @@ test("#4620 DETACHED: a detached tree with a tracked edit has its HEAD and its e
   const pinnedEdit = refs.find(([name]) => /^refs\/salvage\/wt-detached-a-[0-9a-f]{8}-\d+$/.test(name));
   assert.equal(pinnedHead?.[1], head, "HEAD is pinned by name");
   assert.ok(pinnedEdit, "and so is the edit");
-  assert.equal(primary.repo.parentOf(pinnedEdit![1]), head);
-  assert.equal(primary.repo.fileAt(pinnedEdit![1], "app.txt"), "one\nedit on a detached head\n");
+  assert.equal(primary.repo.parentOf(pinnedEdit[1]), head);
+  assert.equal(primary.repo.fileAt(pinnedEdit[1], "app.txt"), "one\nedit on a detached head\n");
   assert.equal(report.removed[0].salvaged?.length, 2);
 });
 

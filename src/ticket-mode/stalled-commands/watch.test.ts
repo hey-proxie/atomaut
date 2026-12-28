@@ -85,9 +85,9 @@ test("HEY-367: a hung test run beside a suite slot watcher and two browsers is t
   const made = rig();
   await made.run(11 * MINUTE);
   assert.equal(made.told.length, 1);
-  assert.ok(made.told[0]!.at - START <= 11 * MINUTE);
-  assert.equal(made.told[0]!.task, TASK);
-  assert.equal(made.told[0]!.text, `Your background command \`node node_modules/.bin/rstest run\` (background task ${TASK}) has stood still since 18:15Z (10 min): almost no CPU used and no new output. Still open: chrome x2 (pid 300 and others). `
+  assert.ok(made.told[0].at - START <= 11 * MINUTE);
+  assert.equal(made.told[0].task, TASK);
+  assert.equal(made.told[0].text, `Your background command \`node node_modules/.bin/rstest run\` (background task ${TASK}) has stood still since 18:15Z (10 min): almost no CPU used and no new output. Still open: chrome x2 (pid 300 and others). `
     + "If it hangs, stop it, find out why and run it again. If it waits on purpose, carry on waiting. The board stopped nothing and will not say this again for this command.");
   await made.run(60 * MINUTE);
   assert.equal(made.told.length, 1);
@@ -227,5 +227,5 @@ test("HEY-367: a command that is only its shell is named by what the shell was a
   const preamble = "source /home/a/.claude/shell-snapshots/snapshot.sh 2>/dev/null || true && eval 'read -r line <'\"'\"'/tmp/a fifo'\"'\"'' < /dev/null && pwd -P >| /tmp/cwd";
   const made = rig(command().map((each) => (each.pid === SHELL ? { ...each, command: `/bin/bash -c ${preamble}`, argv: ["/bin/bash", "-c", preamble] } : each)));
   await made.run(11 * MINUTE);
-  assert.ok(made.told[0]!.text.startsWith("Your background command `read -r line <'/tmp/a fifo'` (background task"), made.told[0]!.text);
+  assert.ok(made.told[0].text.startsWith("Your background command `read -r line <'/tmp/a fifo'` (background task"), made.told[0].text);
 });

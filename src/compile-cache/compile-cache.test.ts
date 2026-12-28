@@ -355,7 +355,7 @@ test("the timer rests 24 hours after a pass that was complete or removed nothing
   folder(at.root, USED, { entries: {} });
   timer(at);
   aged(join(at.root, USED, "old"), 8);
-  assert.match(timer(at)[0]!, /nothing to do yet/);
+  assert.match(timer(at)[0], /nothing to do yet/);
   runCommand(["--allow-clearing"], at.deps);
   timer(at);
   assert.deepEqual(readdirSync(join(at.root, USED)), []);

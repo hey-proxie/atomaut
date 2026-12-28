@@ -216,9 +216,9 @@ function foldersIn(path: string): string[] {
 /** The unit and the time in the `name` of a scope of the runs' slice, or null for a name that is neither a run's nor a command's. PURE. */
 export function nameOf(name: string): ScopeName | null {
   const command = COMMAND_SCOPE.exec(name);
-  if (command !== null) return { unit: command[1]!, time: Number(command[2]), command: true };
+  if (command !== null) return { unit: command[1], time: Number(command[2]), command: true };
   const run = RUN_SCOPE.exec(name);
-  return run === null ? null : { unit: run[1]!, time: Number(run[2]), command: false };
+  return run === null ? null : { unit: run[1], time: Number(run[2]), command: false };
 }
 
 /**

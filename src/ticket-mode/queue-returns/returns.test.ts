@@ -80,7 +80,7 @@ test("HEY-545: run 52299569802 is one GitHub could not start, though gate failed
   assert.equal(unstartedCauseOf({ ...recorded, jobs: [...recorded.jobs, ...REAL.jobs] }), null, "one such job beside an unstarted one");
   assert.equal(unstartedCauseOf({ ...recorded, jobs: recorded.jobs.filter(({ name }) => name === "gate") }), null, "gate alone, with its own step failed");
   assert.equal(unstartedCauseOf({ ...recorded, jobs: [] }), null, "a run that names no failed job");
-  const gateOnly = { ...recorded, jobs: [{ ...recorded.jobs[1]!, unstarted: { cause: null } }] };
+  const gateOnly = { ...recorded, jobs: [{ ...recorded.jobs[1], unstarted: { cause: null } }] };
   assert.deepEqual(unstartedCauseOf(gateOnly), { jobs: ["gate"], cause: null, runUrl: RUN_URL });
   const two = { jobs: ["suite (3)", "ui"], cause: null, runUrl: RUN_URL };
   assert.equal(unstartedWords(two), `GitHub could not start suite (3), ui (${RUN_URL})`);
@@ -218,13 +218,13 @@ test("HEY-545: armed at entry means turned on before it entered the queue and no
   const [enabled, added, removed] = ARMED_EVENTS;
   const disabled = eventOf("AutoMergeDisabledEvent");
   assert.equal(wasArmedAtEntry(ARMED_EVENTS), true);
-  for (const type of ["AutoSquashEnabledEvent", "AutoRebaseEnabledEvent"]) assert.equal(wasArmedAtEntry([eventOf(type), added!]), true, type);
-  assert.equal(wasArmedAtEntry([added!, removed!]), false, "queued by hand");
-  assert.equal(wasArmedAtEntry([enabled!, disabled, added!]), false);
-  assert.equal(wasArmedAtEntry([disabled, enabled!, added!]), true);
-  assert.equal(wasArmedAtEntry([enabled!, added!, removed!, added!]), true);
-  assert.equal(wasArmedAtEntry([added!, removed!, enabled!, disabled]), false, "armed only after it entered");
-  assert.equal(wasArmedAtEntry([enabled!]), false, "it never entered the queue");
+  for (const type of ["AutoSquashEnabledEvent", "AutoRebaseEnabledEvent"]) assert.equal(wasArmedAtEntry([eventOf(type), added]), true, type);
+  assert.equal(wasArmedAtEntry([added, removed]), false, "queued by hand");
+  assert.equal(wasArmedAtEntry([enabled, disabled, added]), false);
+  assert.equal(wasArmedAtEntry([disabled, enabled, added]), true);
+  assert.equal(wasArmedAtEntry([enabled, added, removed, added]), true);
+  assert.equal(wasArmedAtEntry([added, removed, enabled, disabled]), false, "armed only after it entered");
+  assert.equal(wasArmedAtEntry([enabled]), false, "it never entered the queue");
 });
 
 test("HEY-545: the standing rules that stop a put-back", () => {
@@ -332,7 +332,7 @@ test("HEY-545: a record with an entry that is not one is not read", async () => 
 
 test("HEY-545: a timeline that never shows it entering the queue says nothing of arming", () => {
   const [enabled] = ARMED_EVENTS;
-  assert.equal(wasArmedAtEntry([enabled!, enabled!]), false);
+  assert.equal(wasArmedAtEntry([enabled, enabled]), false);
 });
 
 /** Write `text` as the record in `stateDirectory` and assert that it is refused. */

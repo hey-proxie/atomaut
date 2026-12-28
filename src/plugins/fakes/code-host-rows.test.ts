@@ -87,10 +87,10 @@ test("creating a row, commenting, editing a comment, closing a row and boarding 
   rows.commentOnIssue({ repo: SCOPE, issue: number, body: "another", run: refused });
   const [first] = rows.keyedCommentsOf({ repo: SCOPE, row: number, marker: "marker", since: "2000-01-01T00:00:00Z", run: refused });
   assert.equal(first?.body, "marker one");
-  rows.editComment({ repo: SCOPE, id: first!.id, body: "marker two", run: refused });
+  rows.editComment({ repo: SCOPE, id: first.id, body: "marker two", run: refused });
   assert.equal(rows.keyedCommentsOf({ repo: SCOPE, row: number, marker: "marker two", since: "2000-01-01T00:00:00Z", run: refused }).length, 1);
   world.failures.set(`editComment ${SCOPE}`, new Error("HTTP 403"));
-  assert.throws(() => rows.editComment({ repo: SCOPE, id: first!.id, body: "marker three", run: refused }), /HTTP 403/, "an edit refused on one repository alone");
+  assert.throws(() => rows.editComment({ repo: SCOPE, id: first.id, body: "marker three", run: refused }), /HTTP 403/, "an edit refused on one repository alone");
   assert.throws(() => rows.editComment({ repo: "o/other", id: 424_242, body: "x", run: refused }), /holds no comment 424242/, "a comment the world does not hold is not edited");
   world.failures.delete(`editComment ${SCOPE}`);
   assert.equal(rows.commentsSince({ repo: SCOPE, since: 0, run: () => null })?.length, 2, "every comment of the repository since the time");
@@ -109,12 +109,12 @@ test("incidents are the rows labelled `incident`: open and closed ones are told 
   const { world, rows } = seeded();
   rows.createIncident(SCOPE, { title: "Release failed", body: "kind: release" }, refused);
   const [open] = rows.openIncidentsOf(SCOPE, refused)!;
-  assert.deepEqual([open!.title, open!.body], ["Release failed", "kind: release"]);
+  assert.deepEqual([open.title, open.body], ["Release failed", "kind: release"]);
   assert.deepEqual(rows.closedIncidentsOf(SCOPE, refused), []);
-  rows.closeIncident(SCOPE, { number: open!.number, comment: "Fixed." }, refused);
+  rows.closeIncident(SCOPE, { number: open.number, comment: "Fixed." }, refused);
   assert.deepEqual(rows.openIncidentsOf(SCOPE, refused), []);
-  assert.deepEqual(rows.closedIncidentsOf(SCOPE, refused)?.map((row) => row.number), [open!.number]);
-  assert.equal(world.rows.get(open!.number)!.comments.at(-1)?.body, "Fixed.");
+  assert.deepEqual(rows.closedIncidentsOf(SCOPE, refused)?.map((row) => row.number), [open.number]);
+  assert.equal(world.rows.get(open.number)!.comments.at(-1)?.body, "Fixed.");
 });
 
 test("pull requests: the fields asked, the open heads, arming, readiness, the chairman's brief and the merge queue", () => {

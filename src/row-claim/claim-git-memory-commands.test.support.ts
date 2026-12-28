@@ -41,24 +41,24 @@ function answer(state: State, folder: string, commandArguments: string[]): strin
   let settled = state;
   let rest = commandArguments;
   while (rest[0] === "-c") {
-    settled = withSetting(settled, rest[1]!);
+    settled = withSetting(settled, rest[1]);
     rest = rest.slice(2);
   }
-  const command = COMMANDS[rest[0]!];
+  const command = COMMANDS[rest[0]];
   if (command === undefined || !hasKnownOptions(rest)) throw new Error(`the in-memory git does not know \`git ${rest.join(" ")}\``);
   return command(settled, folder, rest.slice(1));
 }
 
 /** Whether every option of `commandArguments` is one the command is known with; what follows `-m` is its message. The first of them is the `name` of the command. */
 function hasKnownOptions([name, ...commandArguments]: string[]): boolean {
-  const known = new Set(OPTIONS[name!]?.split(" "));
-  return commandArguments.every((argument, at) => !argument.startsWith("-") || commandArguments[at - 1] === "-m" || known.has(argument.split("=", 1)[0]!) || known.has(argument));
+  const known = new Set(OPTIONS[name]?.split(" "));
+  return commandArguments.every((argument, at) => !argument.startsWith("-") || commandArguments[at - 1] === "-m" || known.has(argument.split("=", 1)[0]) || known.has(argument));
 }
 
 /** `state` as one command with `-c <setting>` sees it: a copy that shares everything the command changes, with the identity `setting` gives. */
 function withSetting(state: State, setting: string): State {
   const [name, value] = setting.split(/=(.*)/s, 2);
-  return { ...state, identity: { ...state.identity, [name!.replace("user.", "")]: value } };
+  return { ...state, identity: { ...state.identity, [name.replace("user.", "")]: value } };
 }
 
 /** `config --get remote.origin.url`. Takes `state`, `commandArguments`. */
@@ -78,7 +78,7 @@ function remote(state: State, _folder: string, [action, , url]: string[]): strin
 /** `switch`: unlike `checkout`, it does not detach at a name that is no branch unless told to. Takes `state`, `folder`, `commandArguments`. */
 function switchBranch(state: State, folder: string, commandArguments: string[]): string {
   const [name] = flagless(commandArguments);
-  if (!commandArguments.includes("--detach") && !commandArguments.includes("-c") && !state.branches.has(name!)) throw failed(128, `fatal: a branch is expected, got '${name}'`);
+  if (!commandArguments.includes("--detach") && !commandArguments.includes("-c") && !state.branches.has(name)) throw failed(128, `fatal: a branch is expected, got '${name}'`);
   return checkout(state, folder, commandArguments);
 }
 
@@ -86,10 +86,10 @@ function switchBranch(state: State, folder: string, commandArguments: string[]):
 function checkout(state: State, folder: string, commandArguments: string[]): string {
   const [name, start = "HEAD"] = flagless(commandArguments);
   if (commandArguments.includes("--detach")) return detach(state, folder, name);
-  if (commandArguments.includes("-b") || commandArguments.includes("-c")) makeBranch(state, { name: name!, sha: commitAt(state, folder, start), reset: false });
-  if (!state.branches.has(name!)) return detach(state, folder, name);
-  assertNotElsewhere(state, folder, name!);
-  checkOut(state, folder, { branch: name! });
+  if (commandArguments.includes("-b") || commandArguments.includes("-c")) makeBranch(state, { name: name, sha: commitAt(state, folder, start), reset: false });
+  if (!state.branches.has(name)) return detach(state, folder, name);
+  assertNotElsewhere(state, folder, name);
+  checkOut(state, folder, { branch: name });
   return "";
 }
 
@@ -113,17 +113,17 @@ function tag(state: State, folder: string, [name]: string[]): string {
 /** `update-ref <ref> <sha>`, and `update-ref -d <ref>`. Takes `state`, `folder`, `commandArguments`. */
 function updateRef(state: State, folder: string, commandArguments: string[]): string {
   const [ref, sha] = flagless(commandArguments);
-  if (commandArguments.includes("-d")) state.refs.delete(ref!);
-  else state.refs.set(ref!, commitAt(state, folder, sha!));
+  if (commandArguments.includes("-d")) state.refs.delete(ref);
+  else state.refs.set(ref, commitAt(state, folder, sha));
   return "";
 }
 
 function branch(state: State, folder: string, commandArguments: string[]): string {
   const [name, start = "HEAD"] = flagless(commandArguments);
-  if (commandArguments.includes("--list")) return state.branches.has(name!) ? `  ${name}\n` : "";
-  if (commandArguments.includes("-D")) return deleteBranch(state, name!);
-  if (state.branches.has(name!)) throw failed(128, `fatal: a branch named '${name}' already exists`);
-  state.branches.set(name!, commitAt(state, folder, start));
+  if (commandArguments.includes("--list")) return state.branches.has(name) ? `  ${name}\n` : "";
+  if (commandArguments.includes("-D")) return deleteBranch(state, name);
+  if (state.branches.has(name)) throw failed(128, `fatal: a branch named '${name}' already exists`);
+  state.branches.set(name, commitAt(state, folder, start));
   return "";
 }
 
@@ -155,14 +155,14 @@ function listed(state: State, path: string, head: Head): string {
 /** `worktree add [--quiet] [--detach] [-b|-B <name>] <path> [<start>]`: `commandArguments`, asked in `folder` of the repository `state`. */
 function addTree(state: State, folder: string, commandArguments: string[]): string {
   const at = commandArguments.findIndex((argument) => argument === "-b" || argument === "-B");
-  const made = at === -1 ? undefined : commandArguments[at + 1]!;
+  const made = at === -1 ? undefined : commandArguments[at + 1];
   const [path, start] = flagless(commandArguments.filter((_argument, index) => at === -1 || index !== at + 1));
-  const tree = resolve(folder, path!);
-  assertEmpty(state, tree, path!);
+  const tree = resolve(folder, path);
+  assertEmpty(state, tree, path);
   const sha = () => commitAt(state, folder, start ?? "HEAD");
   if (commandArguments.includes("--detach")) return addDetached(state, tree, sha());
   if (made !== undefined) makeBranch(state, { name: made, sha: sha(), reset: commandArguments[at] === "-B" });
-  const on = made ?? start!;
+  const on = made ?? start;
   return addOnBranch(state, tree, on);
 }
 
@@ -194,7 +194,7 @@ function assertFree(state: State, name: string): void {
 
 function removeTree(state: State, folder: string, commandArguments: string[]): string {
   const [path] = flagless(commandArguments);
-  const tree = realLocation(resolve(folder, path!));
+  const tree = realLocation(resolve(folder, path));
   if (!state.trees.has(tree)) throw failed(128, `fatal: '${path}' is not a working tree`);
   const dirty = existsSync(tree) && status(state, tree) !== "";
   if (dirty && !commandArguments.includes("--force")) throw failed(128, `fatal: '${path}' contains modified or untracked files, use --force to delete it`);
@@ -206,7 +206,7 @@ function removeTree(state: State, folder: string, commandArguments: string[]): s
 /** `check-ignore --quiet <path>`: exit 1 when git does not ignore it. Takes `state`, `commandArguments`. */
 function checkIgnore(state: State, _folder: string, commandArguments: string[]): string {
   const [path] = flagless(commandArguments);
-  if (!excluded(state).includes(path!)) throw failed(1, "");
+  if (!excluded(state).includes(path)) throw failed(1, "");
   return "";
 }
 
@@ -231,8 +231,8 @@ function revParse(state: State, folder: string, commandArguments: string[]): str
   if (commandArguments.includes("--git-common-dir")) return `${join(realLocation(state.root), ".git")}\n`;
   const [ref] = flagless(commandArguments);
   if (commandArguments.includes("--abbrev-ref")) return `${branchOf(state, folder) ?? "HEAD"}\n`;
-  if (commandArguments.includes("--quiet") && lookUp(state, folder, ref!) === undefined) throw failed(1, "");
-  return `${commitAt(state, folder, ref!)}\n`;
+  if (commandArguments.includes("--quiet") && lookUp(state, folder, ref) === undefined) throw failed(1, "");
+  return `${commitAt(state, folder, ref)}\n`;
 }
 
 /** `symbolic-ref [--quiet] [--short] HEAD|refs/remotes/origin/HEAD`. Takes `state`, `folder`, `commandArguments`. */
@@ -246,18 +246,18 @@ function symbolicRef(state: State, folder: string, commandArguments: string[]): 
 }
 
 function revList(state: State, folder: string, commandArguments: string[]): string {
-  return `${between(state, folder, flagless(commandArguments)[0]!).length}\n`;
+  return `${between(state, folder, flagless(commandArguments)[0]).length}\n`;
 }
 
 function mergeBase(state: State, folder: string, commandArguments: string[]): string {
   const [older, newer] = flagless(commandArguments);
-  if (!history(state, commitAt(state, folder, newer!)).has(commitAt(state, folder, older!))) throw failed(1, "");
+  if (!history(state, commitAt(state, folder, newer)).has(commitAt(state, folder, older))) throw failed(1, "");
   return "";
 }
 
 /** `cat-file -e <ref>`: exit 128 when the repository has no such commit. Takes `state`, `folder`, `commandArguments`. */
 function catFile(state: State, folder: string, commandArguments: string[]): string {
-  commitAt(state, folder, flagless(commandArguments)[0]!);
+  commitAt(state, folder, flagless(commandArguments)[0]);
   return "";
 }
 
@@ -265,7 +265,7 @@ function catFile(state: State, folder: string, commandArguments: string[]): stri
 function forEachRef(state: State, folder: string, commandArguments: string[]): string {
   const format = commandArguments.find((argument) => argument.startsWith("--format="))?.slice("--format=".length);
   if (format === undefined) return lines([...state.refs].filter(([ref]) => ref === commandArguments[0]).map(([ref, sha]) => `${sha} commit\t${ref}`));
-  const merged = commandArguments.includes("--merged") ? history(state, commitAt(state, folder, commandArguments[commandArguments.indexOf("--merged") + 1]!)) : undefined;
+  const merged = commandArguments.includes("--merged") ? history(state, commitAt(state, folder, commandArguments[commandArguments.indexOf("--merged") + 1])) : undefined;
   const names = state.branches.keys().toArray().toSorted(compareCodeUnits).filter((name) => merged === undefined || merged.has(state.branches.get(name)!));
   return lines(names.map((name) => format.replace("%(refname:short)", () => name).replace("%(refname)", () => `refs/heads/${name}`).replace("%(objectname)", () => state.branches.get(name)!)));
 }

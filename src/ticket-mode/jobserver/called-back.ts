@@ -109,7 +109,7 @@ function takeOne(most: Map<string, number>, givers: readonly ElasticLease[], flo
 export function givingBackOf(ledger: Ledger, called: CalledBack, next: NextShare): GivingBack[] {
   const over = ledger.filter(isGiver).filter((lease) => (called.most.get(lease.id) ?? Infinity) < lease.jobs);
   const given = over.map((lease) => ({ lease, cores: lease.jobs - next(lease) })).filter(({ cores }) => cores > 0);
-  return given.map(({ lease, lease: { name, unit, service }, cores }) => ({ name, unit, ...(service !== undefined && { service }), ...(isWide(lease) && { wide: true as const }), cores, caller: called.waiting[0]!, more: called.waiting.length - 1 }));
+  return given.map(({ lease, lease: { name, unit, service }, cores }) => ({ name, unit, ...(service !== undefined && { service }), ...(isWide(lease) && { wide: true as const }), cores, caller: called.waiting[0], more: called.waiting.length - 1 }));
 }
 
 /** The line `atomaut budget` says of the lease `given`, which gives back. PURE. */

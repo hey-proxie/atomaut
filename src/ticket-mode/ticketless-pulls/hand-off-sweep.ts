@@ -90,13 +90,13 @@ export class HandOffs {
     const id = handOffId(read.url, found.head);
     this.ids.add(id);
     this.ledger = seen(this.ledger, id, { kind: found.kind, at: this.ctx.now() });
-    const since = found.kind === "changes-requested" ? found.reviewedAt : this.ledger[id]!.firstSeen;
+    const since = found.kind === "changes-requested" ? found.reviewedAt : this.ledger[id].firstSeen;
     return isDue(since, this.ctx.now()) ? this.settle({ id, read, found, since }) : "none";
   }
 
   /** Carry on from where the ledger says `act` stands: queue a ticket filed, leave a refused filing alone until its time, or file. */
   private async settle(act: Act): Promise<HandOffAnswer> {
-    const entry = this.ledger[act.id]!;
+    const entry = this.ledger[act.id];
     if (entry.key !== null) return this.resume(act, entry.key, entry);
     const quiet = isQuiet(this.ledger, act.id, this.ctx.now());
     return quiet ? failure(act, `the board could not file a ticket for it: ${entry.refused ?? "refused"}`) : this.fileIt(act);

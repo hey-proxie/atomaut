@@ -180,13 +180,13 @@ test("HEY-326: reads of commands that ended within the stretch are counted once,
   host.table.delete(12);
   host.put({ ...host.table.get(11)!, readBytes: child.readBytes });
   await host.looks(3, { grow: () => host.readOutside(5 * MB) });
-  assert.match(host.told[0]!.text, /^The board sees your run's processes stalling the host's disk: read 0\.1 GB in 20 s, 87% /);
+  assert.match(host.told[0].text, /^The board sees your run's processes stalling the host's disk: read 0\.1 GB in 20 s, 87% /);
 });
 
 test("HEY-326: a command that read little is not named for what the run's other processes read", async () => {
   const host = rig();
   await host.looks(5, { grow: () => { host.readBy(11, 100 * MB); host.readBy(13, 4096); } });
-  assert.match(host.told[0]!.text, /^The board sees your run's processes stalling/);
+  assert.match(host.told[0].text, /^The board sees your run's processes stalling/);
 });
 
 test("HEY-326: a command is named as it reads now, not as it was first seen before it ran another program", async () => {
@@ -194,7 +194,7 @@ test("HEY-326: a command is named as it reads now, not as it was first seen befo
   await host.look();
   host.put({ ...host.table.get(13)!, command: "rg foresay" });
   await host.looks(4, { grow: () => host.readBy(13, 100 * MB) });
-  assert.match(host.told[0]!.text, /your command `rg foresay` /);
+  assert.match(host.told[0].text, /your command `rg foresay` /);
 });
 
 const ESCAPE = "\u{1B}";
@@ -203,8 +203,8 @@ test("HEY-326: a command of several lines is told on one, with no control charac
   const host = rig();
   host.put({ ...host.table.get(13)!, command: `bash -c 'grep -r x\n${ESCAPE} /home'` });
   await host.looks(5, { grow: () => host.readBy(13, 100 * MB) });
-  assert.ok(host.told[0]!.text.includes("`bash -c 'grep -r x /home'`"));
-  assert.doesNotMatch(host.told[0]!.text, /\p{Cc}/u);
+  assert.ok(host.told[0].text.includes("`bash -c 'grep -r x /home'`"));
+  assert.doesNotMatch(host.told[0].text, /\p{Cc}/u);
 });
 
 test("HEY-458: a tool shell that reads most is named by the command it was asked to run, not by its preamble", async () => {
@@ -214,7 +214,7 @@ test("HEY-458: a tool shell that reads most is named by the command it was asked
   host.table.delete(13);
   await host.looks(5, { grow: () => host.readBy(12, 100 * MB) });
   const asked = `\`while read -r f; do cat "$f"; echo 'done'; done\` (pid 12)`;
-  for (const line of [host.told[0]!.text, host.logged[0]!]) {
+  for (const line of [host.told[0].text, host.logged[0]]) {
     assert.ok(line.includes(asked), line);
     assert.doesNotMatch(line, /shell-snapshots/);
   }

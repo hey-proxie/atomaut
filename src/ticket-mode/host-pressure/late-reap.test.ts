@@ -35,7 +35,7 @@ const run = (host: MadeUpHost, count: number, { pid = 12, bytes = 0 }: Moving = 
 /** What the board says of `host` once its hold is past 5 minutes, `grow` naming what run 1 moves meanwhile. */
 async function reasonAfter(host: MadeUpHost, grow: Moving = {}): Promise<string> {
   await run(host, 5 * MINUTE_LOOKS, grow);
-  return host.signals()[0]!.reason;
+  return host.signals()[0].reason;
 }
 
 /** The figure of the run named in `reason`, in GB. */
@@ -92,7 +92,7 @@ test("HEY-479: a parent whose child's bytes never come is counted again, though 
     move(host, 12, GB);
     move(host, 23, OTHER);
   }, IO_FULL);
-  assert.ok(gigabytesIn(host.signals()[0]!.reason) > 25);
+  assert.ok(gigabytesIn(host.signals()[0].reason) > 25);
 });
 
 test("HEY-479: a child that ended before the first look is not charged to the parent that reaps it in the hold", async () => {
@@ -261,7 +261,7 @@ test("HEY-479: a child that ends between the two reads of the first look is not 
   const reads = [[parentOf(0), child], [parentOf(0)], [parentOf(0)], [parentOf(HEAVY)], [parentOf(HEAVY)]];
   let at = 0;
   let isStanding = true;
-  const seams = { processes: async () => reads[at++]!, startOf: async () => (isStanding ? child.started : null), endedChildren: async () => [] };
+  const seams = { processes: async () => reads[at++], startOf: async () => (isStanding ? child.started : null), endedChildren: async () => [] };
   const hold = new Hold(0, "io");
   const look = (): Promise<readonly RunProcess[]> => recordLook(hold, seams, { starts: 1, frozen: () => [] });
   await look();

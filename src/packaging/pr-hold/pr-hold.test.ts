@@ -155,7 +155,7 @@ test("#822's two writes are verified the SAME WAY -- the source proves the marke
 
   assert.match(source, /!markForRearm\(pr\)/,
     "and takeHold must ACT on the answer: an unverified marker is a re-arm that silently will not happen");
-  const bodyOf = (name: string) => source.slice(source.indexOf(`function ${name}(`)).split("\n}", 1)[0]!;
+  const bodyOf = (name: string) => source.slice(source.indexOf(`function ${name}(`)).split("\n}", 1)[0];
   assert.match(bodyOf("takeHold"), /disarmUnderHold\(/, "takeHold must reach the disarm that says it");
   assert.match(bodyOf("disarmUnderHold"), /could not mark it/,
     "the refusal must say what will happen next -- `pr:release` leaving the PR unarmed is the "

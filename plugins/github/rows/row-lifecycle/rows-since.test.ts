@@ -48,8 +48,8 @@ const THREE_PAGES = [page({ hasNextPage: true, endCursor: "c1" }, [5, 4]), page(
 test("the sync and the async reader ask the same pages in the same order with the same cursors, and answer the same rows", async () => {
   const asked = { sync: [] as string[][], async: [] as string[][] };
   const at = { sync: 0, async: 0 };
-  const sync = readRowsSince({ ask: ASK, run: (arguments_) => { asked.sync.push(arguments_); return THREE_PAGES[at.sync++]!; } }, { pool: POOL, WindowCutShort: CutShort });
-  const later = await readRowsSinceAsync({ ask: ASK, run: async (arguments_) => { asked.async.push([...arguments_]); return THREE_PAGES[at.async++]!; } }, { WindowCutShort: CutShort });
+  const sync = readRowsSince({ ask: ASK, run: (arguments_) => { asked.sync.push(arguments_); return THREE_PAGES[at.sync++]; } }, { pool: POOL, WindowCutShort: CutShort });
+  const later = await readRowsSinceAsync({ ask: ASK, run: async (arguments_) => { asked.async.push([...arguments_]); return THREE_PAGES[at.async++]; } }, { WindowCutShort: CutShort });
   assert.deepEqual(asked.async, asked.sync);
   assert.equal(asked.sync.length, 3);
   assert.deepEqual(asked.sync.map((arguments_) => arguments_.filter((argument) => argument.startsWith("after="))), [[], ["after=c1"], ["after=c2"]]);

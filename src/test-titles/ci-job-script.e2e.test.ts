@@ -30,7 +30,7 @@ function runJob(run: ScriptRun): JobOutcome {
   const runner = runnerFor(run);
   const event = run.event ?? "pull_request";
   let out = "";
-  const ok = ci.jobs["test-titles"]!.steps.filter((step) => step.run !== undefined && runsOn(step.if, event)).every((step) => {
+  const ok = ci.jobs["test-titles"].steps.filter((step) => step.run !== undefined && runsOn(step.if, event)).every((step) => {
     const ran = runStep(step, runner);
     out += ran.out;
     return ran.ok;

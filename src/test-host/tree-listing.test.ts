@@ -90,7 +90,7 @@ function putBack(before: Record<string, string | undefined>): void {
 
 test("the three readers ask the record before git: the root files, the directories and the count beneath one", () => {
   const body = "## Region\n\n```\ndocs/\nsrc/deep\n```\n";
-  const plain = { ...LISTED["/project"]!, "ls-files": { out: "README.md\ndocs/a.md\ndocs/b.md\ndocsite/c.md\nsrc/deep/d.ts\n" } };
+  const plain = { ...LISTED["/project"], "ls-files": { out: "README.md\ndocs/a.md\ndocs/b.md\ndocsite/c.md\nsrc/deep/d.ts\n" } };
   answerListingsFrom(answerFrom({ "/named": plain, [HOME_CHECKOUT]: plain, [process.cwd()]: plain }));
   assert.deepEqual(rootFilesOnMain({ repoRoot: "/named" }), { files: new Set(["README.md"]), source: "HEAD" });
   assert.deepEqual(trackedTopLevelDirectories({ checkout: "/named" }), ["docs", "docsite", "src"]);

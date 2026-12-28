@@ -191,7 +191,7 @@ test("a watchdog that cannot be registered is said as an error with the command 
   const refusing = { ...stub.services, run: (): RunResult => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" }) };
   const { said, failed } = watchdogWiring(refusing).watchdog();
   assert.deepEqual(said, []);
-  assert.match(failed[0]!, /^the watchdog service could not be registered: .*Failed to connect to bus\. Run `atomaut start watchdog`$/);
+  assert.match(failed[0], /^the watchdog service could not be registered: .*Failed to connect to bus\. Run `atomaut start watchdog`$/);
 });
 
 /**

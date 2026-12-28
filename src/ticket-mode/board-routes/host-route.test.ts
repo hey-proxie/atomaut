@@ -65,7 +65,7 @@ test("HEY-143: the pressure read gives the state, the figures, what waits to fit
     board: { share, setAside: ["cpu"] },
     state: "busy", psi: sample.psi, availableBytes: 18 * GB, totalBytes: 32 * GB, swapUsedBytes: 3 * GB, swapTotalBytes: 8 * GB, load: 9.1, cores: 16, services: [heavy],
     tokens: { cores: 16, free: 15, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 0, runCores: 0, services: 1, leases: [] },
-    held: [{ run: "HEY-12", reason: held[0]!.wait, brief: "needs 6.0 GB" }], frozen: [{ run: "HEY-7", since: 5, bytes: 6 * GB }],
+    held: [{ run: "HEY-12", reason: held[0].wait, brief: "needs 6.0 GB" }], frozen: [{ run: "HEY-7", since: 5, bytes: 6 * GB }],
   });
 });
 

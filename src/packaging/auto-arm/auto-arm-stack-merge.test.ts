@@ -11,7 +11,7 @@ test("the stack merge is the arm bot's alone: arm-approved mints, and `relay` ne
   const text = readFileSync(WORKFLOW, "utf8");
   const code = text.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
   assert.equal(code.match(/merge-async/g)?.length, 2, "the PUT and the poll are the only places that name the API");
-  const approved = jobs()["arm-approved"]!.steps;
+  const approved = jobs()["arm-approved"].steps;
   assert.ok(approved.some((s) => (s.run ?? "").includes("merge-async")));
-  for (const job of ["relay"]) assert.ok(jobs()[job]!.steps.every((s) => !(s.run ?? "").includes("merge-async")), `${job} must not merge`);
+  for (const job of ["relay"]) assert.ok(jobs()[job].steps.every((s) => !(s.run ?? "").includes("merge-async")), `${job} must not merge`);
 });

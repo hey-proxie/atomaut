@@ -103,7 +103,7 @@ test("HEY-159: the runs weigh 25 against the board's 100, in a drop-in of the sl
   keepRunsSlice(made.services);
   const text = made.files.get(serviceFile(made.home, "agent.slice.d", "50-agent-org-weights.conf"));
   assert.equal(text, RUNS_WEIGHTS_TEXT);
-  assert.match(text!, /^\[Slice\]\nCPUWeight=25\nIOWeight=25\n$/);
+  assert.match(text, /^\[Slice\]\nCPUWeight=25\nIOWeight=25\n$/);
   assert.ok(made.calls.includes(WEIGH));
 });
 
@@ -166,5 +166,5 @@ test("HEY-141: the update writes the slice and says so, and a refused reload is 
 
   const unlifted = installed(["herdr"]);
   const refusing = { ...unlifted.services, run: (file: string, arguments_: string[]) => (arguments_.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : unlifted.services.run(file, arguments_)) };
-  assert.match(runsSliceWiring(refusing).runsSlice().failed[0]!, /set-property --runtime agent-org-runs\.slice .*failed: Access denied$/);
+  assert.match(runsSliceWiring(refusing).runsSlice().failed[0], /set-property --runtime agent-org-runs\.slice .*failed: Access denied$/);
 });

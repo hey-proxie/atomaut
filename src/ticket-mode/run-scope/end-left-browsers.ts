@@ -94,7 +94,7 @@ function mainOf(scope: string, held: readonly ProcInfo[]): ProcInfo {
 
 /** The process of `held` that started first; the first of them when two started together. PURE. */
 function oldestOf(held: readonly ProcInfo[]): ProcInfo {
-  let oldest = held[0]!;
+  let oldest = held[0];
   for (const proc of held) if (proc.started < oldest.started) oldest = proc;
   return oldest;
 }

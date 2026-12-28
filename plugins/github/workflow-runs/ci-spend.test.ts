@@ -32,7 +32,7 @@ const refusing: AsyncGh = async (arguments_) => { throw new GhFailure(arguments_
  * A `gh` whose jobs read of run 2 is refused, and which answers the rest as run 3 and run 2 of the branch.
  * @param arguments_ the `gh` argv
  */
-const partial: AsyncGh = async (arguments_) => { if (arguments_[1]!.includes("/runs/2/jobs")) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "HTTP 502" }); return answering([run(3), run(2)], { 3: [job(["ubuntu-latest"])] })(arguments_); };
+const partial: AsyncGh = async (arguments_) => { if (arguments_[1].includes("/runs/2/jobs")) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "HTTP 502" }); return answering([run(3), run(2)], { 3: [job(["ubuntu-latest"])] })(arguments_); };
 
 /**
  * A `gh` that answers the two reads from tables, page by page, and records each call's path.
@@ -43,12 +43,12 @@ const partial: AsyncGh = async (arguments_) => { if (arguments_[1]!.includes("/r
 function answering(runs: unknown[], jobsByRun: Record<number, unknown[]>, calls: string[] = []): AsyncGh {
   return async (arguments_) => {
     assert.equal(arguments_[0], "api");
-    const path = arguments_[1]!;
+    const path = arguments_[1];
     calls.push(path);
     const [route, query = ""] = path.split("?", 2);
     const page = Number(new URLSearchParams(query).get("page"));
     const per = Number(new URLSearchParams(query).get("per_page"));
-    const jobs = route!.match(/\/actions\/runs\/(\d+)\/jobs$/);
+    const jobs = route.match(/\/actions\/runs\/(\d+)\/jobs$/);
     const all = jobs === null ? runs : jobsByRun[Number(jobs[1])] ?? [];
     const items = all.slice((page - 1) * per, page * per);
     return JSON.stringify(jobs === null ? { total_count: all.length, workflow_runs: items } : { total_count: all.length, jobs: items });
@@ -124,7 +124,7 @@ test("A11-261: more runs than a page are read from the next page, and jobs likew
 test("A11-261: a list that goes on past the page cap is null, never a short list", async () => {
   const cap = MAX_PAGES * 100;
   const calls: string[] = [];
-  const endless: AsyncGh = async (arguments_) => { calls.push(arguments_[1]!); return JSON.stringify({ total_count: cap + 1, workflow_runs: Array.from({ length: 100 }, (_, index) => run(index)) }); };
+  const endless: AsyncGh = async (arguments_) => { calls.push(arguments_[1]); return JSON.stringify({ total_count: cap + 1, workflow_runs: Array.from({ length: 100 }, (_, index) => run(index)) }); };
   assert.equal(await readBranchCi(REPOSITORY, BRANCH, { settled: new Map(), run: endless }), null);
   assert.equal(calls.length, MAX_PAGES, "no more pages are read than the cap");
 });

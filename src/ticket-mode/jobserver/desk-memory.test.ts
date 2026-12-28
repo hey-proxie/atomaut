@@ -33,7 +33,7 @@ function keptBooking(over: Partial<Ask>): boolean {
 function parkedAndResumed(over: Partial<Ask>) {
   const made = madeUpDesk();
   asked(made.desk, run(over));
-  const booked = figures(made)[0]!;
+  const booked = figures(made)[0];
   const by = {};
   made.desk.park(1, by);
   lookMinutes(made, 3);
@@ -42,7 +42,7 @@ function parkedAndResumed(over: Partial<Ask>) {
   look(made, { bytes: 0.4 * GB, minutes: 59 / 60 });
   const isKept = figures(made)[0] === booked;
   look(made, { bytes: 0.4 * GB, minutes: 1 / 60 });
-  return [parked, isKept, figures(made)[0]! < booked];
+  return [parked, isKept, figures(made)[0] < booked];
 }
 
 /** `minutes` looks, a minute apart, at a command of `made` that uses 0.4 GB. */
@@ -78,7 +78,7 @@ function lookAtBoth(made: MadeDesk, { bytes, minutes = 1, availableBytes = 30 * 
 
 const figures = ({ desk }: MadeDesk): number[] => {
   const [lease] = desk.leases();
-  return [lease!.memoryBytes, lease!.allowedBytes ?? lease!.memoryBytes];
+  return [lease.memoryBytes, lease.allowedBytes ?? lease.memoryBytes];
 };
 
 const tenths = (bytes: number): number => Math.round((bytes / GB) * 10) / 10;
@@ -114,10 +114,10 @@ test("HEY-525: an unknown command that stays small gives memory back, and a wait
   const next = asked(desk, { pid: 2, name: "reading", jobs: 1, memoryBytes: 3 * GB, wait: true });
   desk.sweep();
   assert.equal(next.answers.at(-1)!.ok, false);
-  assert.deepEqual(desk.waiting()[0]!.unused, [{ name: "tests", bookedBytes: 4.5 * GB, peakBytes: 0.4 * GB }]);
+  assert.deepEqual(desk.waiting()[0].unused, [{ name: "tests", bookedBytes: 4.5 * GB, peakBytes: 0.4 * GB }]);
   for (let minute = 0; minute < 3; minute++) look(made, { bytes: 0.4 * GB, availableBytes: FLOOR + 6 * GB });
   assert.equal(granted(next).name, "reading");
-  assert.equal(desk.leases()[0]!.memoryBytes < 4.5 * GB, true);
+  assert.equal(desk.leases()[0].memoryBytes < 4.5 * GB, true);
 });
 
 test("HEY-525: a command that grows after giving back is booked up at the next look, and is still allowed what it was", () => {
@@ -134,26 +134,26 @@ test("HEY-525: growth with little memory free is booked only as far as there is,
   asked(made.desk, run({ jobs: 9 }));
   lookMinutes(made, 6);
   look(made, { bytes: 5 * GB, minutes: 0, availableBytes: FLOOR });
-  assert.equal(tenths(figures(made)[0]!), 5);
+  assert.equal(tenths(figures(made)[0]), 5);
   look(made, { bytes: 12 * GB, minutes: 0 });
-  assert.equal(tenths(figures(made)[0]!), 9);
+  assert.equal(tenths(figures(made)[0]), 9);
 });
 
 test("HEY-525: nothing goes back before a minute, then half each minute, and the last half gigabyte at once", () => {
   const made = madeUpDesk();
   asked(made.desk, run({ jobs: 9 }));
   look(made, { bytes: 0.4 * GB, minutes: 59 / 60 });
-  assert.equal(tenths(figures(made)[0]!), 4.5);
+  assert.equal(tenths(figures(made)[0]), 4.5);
   look(made, { bytes: 0.4 * GB, minutes: 1 / 60 });
-  assert.equal(tenths(figures(made)[0]!), 2.7);
+  assert.equal(tenths(figures(made)[0]), 2.7);
   look(made, { bytes: 0.4 * GB, minutes: 0 });
-  assert.equal(tenths(figures(made)[0]!), 2.7);
+  assert.equal(tenths(figures(made)[0]), 2.7);
   look(made, { bytes: 0.4 * GB });
-  assert.equal(tenths(figures(made)[0]!), 1.8);
+  assert.equal(tenths(figures(made)[0]), 1.8);
   look(made, { bytes: 0.4 * GB });
-  assert.equal(tenths(figures(made)[0]!), 1.3);
+  assert.equal(tenths(figures(made)[0]), 1.3);
   look(made, { bytes: 0.4 * GB });
-  assert.equal(tenths(figures(made)[0]!), 0.9);
+  assert.equal(tenths(figures(made)[0]), 0.9);
 });
 
 test("HEY-525: the parts of a command's scope count as its own", () => {
@@ -163,7 +163,7 @@ test("HEY-525: the parts of a command's scope count as its own", () => {
   const samples = scopes.map((scope) => scopeSample({ unit: UNIT_A, scope, bytes: GB }));
   Object.assign(made.world, { sample: hostSample({ scopes: samples }) });
   made.desk.sweep();
-  assert.equal(made.desk.leases()[0]!.peakBytes, 2 * GB);
+  assert.equal(made.desk.leases()[0].peakBytes, 2 * GB);
 });
 
 test("HEY-525: a lease keeps its booking while its scope is not seen", () => {
@@ -183,7 +183,7 @@ test("HEY-525: a single command that names no memory gives back too", () => {
   const made = madeUpDesk();
   asked(made.desk, run({ single: true }));
   for (const bytes of [0.1, 0.1, 0.1]) look(made, { bytes: bytes * GB });
-  assert.equal(tenths(figures(made)[0]!), 0.6);
+  assert.equal(tenths(figures(made)[0]), 0.6);
 });
 
 test("HEY-525: an elastic lease keeps the lower figure through a share, which answers what it is allowed", () => {
@@ -196,9 +196,9 @@ test("HEY-525: an elastic lease keeps the lower figure through a share, which an
   assert.ok(answer.ok);
   const answered = answer.memoryBytes;
   assert.equal(tenths(answered), tenths(answer.jobs * GB));
-  const bookedForAnswer = made.desk.leases()[0]!.memoryBytes;
-  assert.equal(tenths(bookedForAnswer), tenths(answer.jobs * made.desk.leases()[0]!.elastic!.perJobBytes));
-  const perJob = made.desk.leases()[0]!.elastic!.perJobBytes;
+  const bookedForAnswer = made.desk.leases()[0].memoryBytes;
+  assert.equal(tenths(bookedForAnswer), tenths(answer.jobs * made.desk.leases()[0].elastic!.perJobBytes));
+  const perJob = made.desk.leases()[0].elastic!.perJobBytes;
   assert.equal(tenths(perJob * 10), 2.3);
 });
 
@@ -207,7 +207,7 @@ test("HEY-525: a lease taken on by hold gives back when its holder says so, and 
     const made = madeUpDesk();
     made.desk.hold({ pid: 1, name: "tests", scope: SCOPE, jobs: 4, memoryBytes: 4 * GB, at: 0, ...(givesBack !== undefined && { givesBack }) });
     lookMinutes(made, 6);
-    return tenths(figures(made)[0]!);
+    return tenths(figures(made)[0]);
   });
   assert.deepEqual(booked, [0.9, 4]);
 });
@@ -218,7 +218,7 @@ test("HEY-525: an elastic lease taken on by hold still gives back once its holde
   made.desk.hold({ pid: 1, name: "tests", scope: SCOPE, jobs: 4, memoryBytes: 4 * GB, at: 0, givesBack: true, elastic });
   made.desk.share({ pid: 1, name: "tests", scope: SCOPE, at: 0, ...elastic, running: 4 });
   lookMinutes(made, 6);
-  assert.equal(tenths(figures(made)[0]!), 0.9);
+  assert.equal(tenths(figures(made)[0]), 0.9);
 });
 
 test("HEY-525: a parked lease stays at nothing, and its minute starts anew once it resumes", () => {
@@ -236,7 +236,7 @@ test("HEY-525: an elastic lease that grows has a minute for its new jobs before 
   Object.assign(made.world, { state: { state: "calm", why: "nothing is stalling", quiet: 0 } });
   look(made, { bytes: 0.4 * GB, minutes: 0 });
   look(made, { bytes: 0.4 * GB, minutes: 1 });
-  const before = made.desk.leases()[0]!;
+  const before = made.desk.leases()[0];
   passed(made.world, 5 * MINUTE);
   const answer = made.desk.share({ pid: 1, name: "tests", scope: SCOPE, at: lease.at, startedJobs: lease.jobs, perJobBytes: GB, running: lease.jobs });
   assert.ok(answer.ok && answer.jobs > before.jobs, JSON.stringify(answer));
@@ -244,7 +244,7 @@ test("HEY-525: an elastic lease that grows has a minute for its new jobs before 
   look(made, { bytes: 0.4 * GB, minutes: 59 / 60 });
   assert.equal(figures(made)[0], grown);
   look(made, { bytes: 0.4 * GB, minutes: 1 / 60 });
-  assert.equal(figures(made)[0]! < grown!, true);
+  assert.equal(figures(made)[0] < grown, true);
 });
 
 test("HEY-525: the peak is the most ever used, so a command that uses less again keeps its booking for that", () => {
@@ -252,7 +252,7 @@ test("HEY-525: the peak is the most ever used, so a command that uses less again
   asked(made.desk, run({ jobs: 9 }));
   look(made, { bytes: 5 * GB, minutes: 0 });
   lookMinutes(made, 8);
-  assert.deepEqual([made.desk.leases()[0]!.peakBytes, tenths(figures(made)[0]!)], [5 * GB, 6]);
+  assert.deepEqual([made.desk.leases()[0].peakBytes, tenths(figures(made)[0])], [5 * GB, 6]);
 });
 
 test("HEY-525: nothing moves on a host that cannot be read", () => {
@@ -278,10 +278,10 @@ test("HEY-525: an elastic lease that holds fewer jobs than it has held books the
   made.world.state = { state: "busy", why: "load", quiet: 0 };
   asked(made.desk, { pid: 2, name: "other", jobs: 8 });
   made.desk.share({ pid: 1, name: "tests", scope: SCOPE, at: lease.at, startedJobs: 4, perJobBytes: GB, running: 1 });
-  const held = made.desk.leases()[0]!;
+  const held = made.desk.leases()[0];
   lookMinutes(made, 6);
   const share = (0.9 * GB * held.jobs) / held.mostJobs!;
-  assert.equal(tenths(figures(made)[0]!), tenths(share));
+  assert.equal(tenths(figures(made)[0]), tenths(share));
 });
 
 test("HEY-525: the minute of a lease taken on by hold starts at the hold, however old the command is", () => {
@@ -308,7 +308,7 @@ test("HEY-525: only an ask that waits for memory is told who holds unused memory
   look(made, { bytes: 0.4 * GB, minutes: 0 });
   asked(made.desk, { pid: 2, name: "reading", jobs: 12, wait: true, memoryBytes: GB });
   const [waiting] = made.desk.waiting();
-  assert.deepEqual([waiting!.reason.startsWith("waits for memory"), waiting!.unused], [false, undefined]);
+  assert.deepEqual([waiting.reason.startsWith("waits for memory"), waiting.unused], [false, undefined]);
 });
 
 test("HEY-525: a lease whose scope is not seen is held back in full from the free memory", () => {

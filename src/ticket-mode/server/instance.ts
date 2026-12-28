@@ -185,7 +185,7 @@ export function hostReadings({ jobserver, around, choicePath }: PoolInputs) {
   const hostView = (): HostView => jobserver.hostView();
   return {
     hostView, budgetWaits: () => jobserver.waiting(), suiteSlotDirectory: slotDirectory(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(),
-    load: () => heldLoadAfter({ load: loadavg()[0]!, cores: availableParallelism() }, hostView(), Date.now()),
+    load: () => heldLoadAfter({ load: loadavg()[0], cores: availableParallelism() }, hostView(), Date.now()),
     healthFigures: around.served.read, runChoice: (): RunChoice => savedChoice(choicePath),
   };
 }

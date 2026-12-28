@@ -52,7 +52,7 @@ function startRunner({ root, mode, files, core }: RunRequest, report: string): C
   const runner = [join(root, "node_modules", ".bin", "rstest"), "run", "--config", CONFIG, ...files];
   const [program, ...argv] = mode === "slow" ? ["taskset", "-c", String(core), ...runner] : runner;
   const environment = { ...process.env, ATOMAUT_SPAWN_LIMIT: "1", SLOW_CORE_ROOT: root, SLOW_CORE_REPORT: report, SLOW_CORE_LATE_END: mode === "late" ? "1" : "0" };
-  return spawn(program!, argv, { cwd: root, env: environment, stdio: "inherit", detached: true });
+  return spawn(program, argv, { cwd: root, env: environment, stdio: "inherit", detached: true });
 }
 
 async function finishesInTime(runner: ChildProcess, deadline: number): Promise<boolean> {

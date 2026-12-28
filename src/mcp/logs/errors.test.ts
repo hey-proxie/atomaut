@@ -66,7 +66,7 @@ test("--json answers the record, and the tool answers the same list", async () =
   const listed = JSON.parse(await errorsAnswer(["--json"], boardOver(logs.url), NOW)) as ErrorsJson;
   assert.equal(listed.errors[0]?.total, 7);
   const [tool] = errorTools({ board: boardOver(logs.url), now: () => NOW });
-  const answer = await tool!.call({});
+  const answer = await tool.call({});
   assert.match(answer.text, /atomaut-terminal\.service: failed 40/);
 });
 
@@ -104,7 +104,7 @@ test("a board with no store lists its own host's journal, and says so in the fir
   assert.match(text, /agents atomaut-terminal\.service: failed 4, restarted 3/);
   assert.match(text, /7× agents atomaut-instance\.service: HEY-1 crashed/);
   const [tool] = errorTools({ board: boardOver(undefined, own), now: () => NOW });
-  const answer = await tool!.call({});
+  const answer = await tool.call({});
   assert.match(answer.text, /from agents's own journal only[\s\S]*atomaut-terminal\.service: failed 4/);
   assert.equal(asked.length, 2);
 });

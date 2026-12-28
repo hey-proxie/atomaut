@@ -144,7 +144,7 @@ function reconnectingBoard() {
     };
     return { park, close: doNothing, closed } as unknown as JobserverClient;
   };
-  return { connect, end: async (index: number) => { ends[index]!(); await new Promise(setImmediate); } };
+  return { connect, end: async (index: number) => { ends[index](); await new Promise(setImmediate); } };
 }
 
 test("a connection that closes late leaves the lease parked over the one after it, whose own end unparks it", async () => {

@@ -48,7 +48,7 @@ const LET_THROUGH = [
 testEach("HEY-261: a run may not manage a service, and is told what to use", REFUSED, ({ command }) => {
   const { code, say } = toolVerdict("Bash", { command });
   assert.equal(code, 2);
-  assert.match(say[0]!, INSTEAD);
+  assert.match(say[0], INSTEAD);
 });
 
 testEach("HEY-261: a read, a scope and a command that only names one are let through", LET_THROUGH, ({ command }) => {
@@ -59,8 +59,8 @@ test("HEY-261: the machine's own refusal stands, and gains the sentence when the
   const machine = [{ pattern: /systemctl.*stop|\bshutdown\b/, why: "the host is the chairman's" }];
   const nested = toolVerdict("Bash", { command: "sh -c \"systemctl --user stop pages\"" }, { machine });
   assert.equal(nested.code, 2);
-  assert.match(nested.say[0]!, /refused, because the host is the chairman's\. For a long-running process/);
-  assert.match(nested.say[0]!, INSTEAD);
+  assert.match(nested.say[0], /refused, because the host is the chairman's\. For a long-running process/);
+  assert.match(nested.say[0], INSTEAD);
   const other = toolVerdict("Bash", { command: "shutdown now" }, { machine });
-  assert.deepEqual([other.code, INSTEAD.test(other.say[0]!)], [2, false]);
+  assert.deepEqual([other.code, INSTEAD.test(other.say[0])], [2, false]);
 });

@@ -113,7 +113,7 @@ export async function openEntriesOf(root: string, procRoot = "/proc"): Promise<S
   if (pids === null) return null;
   const prefix = `${resolve(root)}${sep}`;
   const held = new Set<string>();
-  const note: OpenEntryNote = (target: string): void => { if (target.startsWith(prefix)) held.add(target.slice(prefix.length).split(sep)[0]!); };
+  const note: OpenEntryNote = (target: string): void => { if (target.startsWith(prefix)) held.add(target.slice(prefix.length).split(sep)[0]); };
   for (const pid of pids) {
     await openNamesOfDirectory(join(procRoot, pid), note);
   }
@@ -184,7 +184,7 @@ async function unixSocketTableOf(procRoot: string): Promise<string | null> {
 function keptFor(root: string, base: string | undefined): KeptName {
   if (base === undefined) return () => false;
   const places = [relative(resolve(root), resolve(base)), relative(realPathOf(root), realPathOf(base))];
-  const holders = new Set(places.map((place) => place.split(sep)[0]!));
+  const holders = new Set(places.map((place) => place.split(sep)[0]));
   const isBase = places.includes("");
   return (name) => holders.has(name) || (isBase && name.startsWith(RUN_TMP_PREFIX));
 }

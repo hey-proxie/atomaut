@@ -69,7 +69,7 @@ async function coresOfCopies(context: TestContext, quotaPercent?: number): Promi
 }
 
 /** The cgroup directory that the file `said` names, as `/proc/self/cgroup` wrote it. */
-const directoryOf = (said: string): string => join("/sys/fs/cgroup", /^0::(.*)$/m.exec(readFileSync(said, "utf8"))![1]!);
+const directoryOf = (said: string): string => join("/sys/fs/cgroup", /^0::(.*)$/m.exec(readFileSync(said, "utf8"))![1]);
 
 /** The cores the scopes at `directories` use together over the next `ms`. */
 async function coresOver(directories: readonly string[], ms: number): Promise<number> {

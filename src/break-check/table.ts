@@ -30,7 +30,7 @@ const WORDS: ResultWords = {
 export function reportOf(results: TrialResults, memoryBytes: number, notes: readonly string[]): string {
   if (results.broken !== undefined) return [...brokenWords(results.broken), ...notes].join("\n");
   const failing = results.alreadyFailing.length === 0 ? [] : [`Left out, failing with no fault: ${results.alreadyFailing.join("; ")}`];
-  const problems = results.problems.map((problem) => `${problem[0]!.toUpperCase()}${problem.slice(1)}${problem.endsWith("\n```") ? "" : "."}`);
+  const problems = results.problems.map((problem) => `${problem[0].toUpperCase()}${problem.slice(1)}${problem.endsWith("\n```") ? "" : "."}`);
   const unknown = results.tried.some(({ outcome }) => outcome.kind === "caught" && outcome.isUnknownRunner) ? [UNKNOWN_RUNNER] : [];
   return [...notes, ...unknown, ...failing, ...problems, ...waitLineOf(results.waits ?? []), ...tableOf(results, memoryBytes), countWords(results.tried)].join("\n");
 }

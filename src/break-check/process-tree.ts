@@ -59,5 +59,5 @@ const listedByPs = (): Promise<HostProcess[]> => new Promise((done) => {
 
 function listedProcess(line: string): HostProcess {
   const [pid, parent, kilobytes] = line.trim().split(/\s+/).map(Number);
-  return { pid: pid!, parent: parent!, bytes: kilobytes! * KILOBYTE };
+  return { pid: pid, parent: parent, bytes: kilobytes * KILOBYTE };
 }

@@ -39,7 +39,7 @@ test("A11-347: a ticket the board takes no action on: it has a run, it is not In
   assert.equal(idleBlockerOf("A11-253", [...board, entry("A11-253", { phase: "finished" })]) === null, true, "a finished run is a run");
   const unstarted = [waiter({ blockers: [blocker({ state: "unstarted", status: "Todo" })] })];
   assert.equal(idleBlockerOf("A11-253", unstarted) === null, true, "a ticket nobody started is not taken up on a dependent's word");
-  assert.equal(idleBlockerOf("A11-253", [{ ...board[0]!, phase: "running" } as ViewEntry]) === null, true, "a run that has started waits on nothing");
+  assert.equal(idleBlockerOf("A11-253", [{ ...board[0], phase: "running" } as ViewEntry]) === null, true, "a run that has started waits on nothing");
   assert.equal(idleBlockerOf("A11-253", [entry("A11-254")]) === null, true);
 });
 

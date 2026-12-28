@@ -56,7 +56,7 @@ function unknownIn(processes: readonly Linked[], byPid: ReadonlyMap<number, Link
 /** The command of `task`, whose `roots` are followed through `children`: the root that started first is what it is named by. */
 function commandOf(task: string, roots: readonly Linked[], children: ReadonlyMap<number, readonly Linked[]>): Omit<Command, "unknown"> {
   const ordered = roots.toSorted((one, other) => one.process.started - other.process.started);
-  return { task, root: ordered[0]!.process, tree: ordered.flatMap((root) => treeOf(root, children)) };
+  return { task, root: ordered[0].process, tree: ordered.flatMap((root) => treeOf(root, children)) };
 }
 
 const isSlotWatcher = (process: RunProcess): boolean => process.argv.some((argument) => argument.includes(WATCH_SCRIPT));
@@ -66,7 +66,7 @@ function treeOf(root: Linked, children: ReadonlyMap<number, readonly Linked[]>):
   const tree = [root];
   let index = 0;
   while (index < tree.length) {
-    tree.push(...(children.get(tree[index]!.process.pid) ?? []));
+    tree.push(...(children.get(tree[index].process.pid) ?? []));
     index += 1;
   }
   return tree;
@@ -76,7 +76,7 @@ function treeOf(root: Linked, children: ReadonlyMap<number, readonly Linked[]>):
 export const ticksOf = ({ tree }: Command): number => tree.reduce((sum, { process }) => sum + process.cpuTicks + process.reapedTicks, 0);
 
 /** The name of the program of `process`. A program that rewrote its command line into one argument is named by its first word. */
-const programOf = (process: RunProcess): string => basename((process.argv[0] ?? process.command).split(" ", 1)[0]!);
+const programOf = (process: RunProcess): string => basename((process.argv[0] ?? process.command).split(" ", 1)[0]);
 
 /**
  * Whether `command` waits on purpose: a process of its tree drives the fleet or is a local review, or every leaf that does more than pass output on is a wait (`sleep`, `flock`, a followed `tail`, a budget lease not yet given, a
@@ -137,7 +137,7 @@ function openChildren(command: Command): string {
   const groups = [...groupBy(leavesOf(command), programOf)];
   const shown = groups.slice(0, GROUPS_SHOWN).map(([program, [first, ...others]]) => {
     const name = oneLine(program);
-    return others.length === 0 ? `${name} (pid ${first!.pid})` : `${name} x${others.length + 1} (pid ${first!.pid} and others)`;
+    return others.length === 0 ? `${name} (pid ${first.pid})` : `${name} x${others.length + 1} (pid ${first.pid} and others)`;
   });
   const more = groups.length - shown.length;
   return `${shown.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;

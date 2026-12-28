@@ -52,14 +52,14 @@ test("HEY-50: a start that leaves another run startable ends the span, so two st
 });
 
 test("HEY-50: a stall's span has the same id at every pass, whichever pass reads it", () => {
-  const ids = [0, 30_000, 5 * MIN].map((later) => stallNow({ at: NINE + later, runs: () => figuresAt(NINE + later, NINE, NINE - MIN) })[0]!.id);
+  const ids = [0, 30_000, 5 * MIN].map((later) => stallNow({ at: NINE + later, runs: () => figuresAt(NINE + later, NINE, NINE - MIN) })[0].id);
   assert.equal(new Set(ids).size, 1);
   assert.equal(ids[0], `stall from ${new Date(NINE).toISOString()}`);
 });
 
 test("HEY-50: the label gives the figures, and says run and slot in the singular", () => {
-  assert.equal(stallNow({ at: NINE, runs: () => runs({ startable: 1, freeSlots: 1, sinceLastStartMs: MIN }) })[0]!.label, "1 queued run could start, 1 slot free");
-  assert.equal(stallNow({ at: NINE, runs: () => runs({ startable: 2, freeSlots: 9, sinceLastStartMs: MIN }) })[0]!.label, "2 queued runs could start, 9 slots free");
+  assert.equal(stallNow({ at: NINE, runs: () => runs({ startable: 1, freeSlots: 1, sinceLastStartMs: MIN }) })[0].label, "1 queued run could start, 1 slot free");
+  assert.equal(stallNow({ at: NINE, runs: () => runs({ startable: 2, freeSlots: 9, sinceLastStartMs: MIN }) })[0].label, "2 queued runs could start, 9 slots free");
 });
 
 test("HEY-50: nothing startable, or no slot free, opens no span", () => {
@@ -107,10 +107,10 @@ test("HEY-50: the board and the watchdog agree: 1 startable run, 9 free slots an
   const verdict = decide(watched);
   assert.equal(verdict.act === "restart" ? verdict.reason : null, "no-start");
   const [span] = stallNow({ at: NINE, runs: () => runsOf });
-  assert.equal(NINE - span!.since!, stall);
+  assert.equal(NINE - span.since!, stall);
   const quiet = decide({ ...watched, probe: { kind: "answered", health: { boardSnapshotAgeMs: 0, figures: { ...health, runs: { ...runsOf, startableForMs: 30_000 } } } } });
   assert.equal(quiet.act, "none");
-  assert.equal(NINE - stallNow({ at: NINE, runs: () => ({ ...runsOf, startableForMs: 30_000 }) })[0]!.since!, 30_000, "a run startable for 30 s is a stall of 30 s on both sides: the watchdog leaves it, and the record does not keep it");
+  assert.equal(NINE - stallNow({ at: NINE, runs: () => ({ ...runsOf, startableForMs: 30_000 }) })[0].since!, 30_000, "a run startable for 30 s is a stall of 30 s on both sides: the watchdog leaves it, and the record does not keep it");
 });
 
 test("HEY-50: the pass reads the figures at its own time: a pool whose clock is ahead of the pass opens the span at the stall's own start", async () => {

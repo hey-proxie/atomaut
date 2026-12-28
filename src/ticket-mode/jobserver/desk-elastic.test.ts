@@ -67,10 +67,10 @@ test("HEY-291: a lease granted on a busy host grows once the host has been calm 
   assert.equal(share(desk, askOf(elastic, 2)), 3);
   world.now += 1000;
   assert.equal(share(desk, askOf(elastic, 2)), 12);
-  assert.deepEqual([jobsOf(desk), desk.leases()[0]!.memoryBytes], [[12], 12 * GB]);
+  assert.deepEqual([jobsOf(desk), desk.leases()[0].memoryBytes], [[12], 12 * GB]);
   world.state = BUSY;
   assert.equal(share(desk, askOf(elastic, 2)), 6);
-  assert.deepEqual([jobsOf(desk), desk.leases()[0]!.memoryBytes], [[6], 6 * GB]);
+  assert.deepEqual([jobsOf(desk), desk.leases()[0].memoryBytes], [[6], 6 * GB]);
 });
 
 test("HEY-291: calm that is broken starts its minute again", () => {
@@ -171,7 +171,7 @@ test("HEY-291: a desk that holds no lease for a live process takes it back on wi
   const ask = { pid: 1, name: "replay", at: 5, startedJobs: 2, perJobBytes: GB, most: 9, running: 5, scope: "s.scope" };
   assert.equal(share(desk, ask), 5);
   const [lease] = desk.leases();
-  assert.deepEqual([lease!.unit, lease!.jobs, lease!.memoryBytes, lease!.at, lease!.scope, lease!.asked], [UNIT_A, 5, 5 * GB, 5, "s.scope", 9]);
+  assert.deepEqual([lease.unit, lease.jobs, lease.memoryBytes, lease.at, lease.scope, lease.asked], [UNIT_A, 5, 5 * GB, 5, "s.scope", 9]);
   world.dead.add(1);
   desk.sweep();
   assert.deepEqual(desk.leases(), []);

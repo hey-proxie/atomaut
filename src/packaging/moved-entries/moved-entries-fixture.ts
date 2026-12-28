@@ -20,7 +20,7 @@ export const entriesOf = (files: readonly string[]): Entries => Object.fromEntri
 export function renamedSince(repository: string, ref: string): Map<string, string> {
   const commandArguments = ["-C", repository, "diff", "--name-status", "--find-renames", "--diff-filter=R", "-z", ref, "--"];
   const words = execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean);
-  return new Map(words.flatMap((word, at) => (at % 3 === 0 ? [[words[at + 2]!, words[at + 1]!] as const] : [])));
+  return new Map(words.flatMap((word, at) => (at % 3 === 0 ? [[words[at + 2], words[at + 1]] as const] : [])));
 }
 
 /**
@@ -30,7 +30,7 @@ export function renamedSince(repository: string, ref: string): Map<string, strin
 export function grownEntries(change: ListChange): string[] {
   const free = new Set(Object.keys(change.earlier).filter((path) => !Object.hasOwn(change.current, path)));
   return Object.keys(change.current).filter((path) => {
-    if (Object.hasOwn(change.earlier, path)) return !(change.current[path]! <= change.earlier[path]!);
+    if (Object.hasOwn(change.earlier, path)) return !(change.current[path] <= change.earlier[path]);
     const origin = originOf(path, free, change);
     if (origin !== undefined) free.delete(origin);
     return origin === undefined;
@@ -46,6 +46,6 @@ export function grownEntries(change: ListChange): string[] {
 function originOf(path: string, free: ReadonlySet<string>, change: ListChange): string | undefined {
   const { earlier, current, repo, renamed } = change;
   const named = renamed?.get(path);
-  if (named !== undefined && free.has(named)) return current[path]! <= earlier[named]! ? named : undefined;
+  if (named !== undefined && free.has(named)) return current[path] <= earlier[named] ? named : undefined;
   return [...free].find((old) => basename(old) === basename(path) && earlier[old] === current[path] && !existsSync(join(repo, old)));
 }

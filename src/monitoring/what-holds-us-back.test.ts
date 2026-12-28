@@ -29,7 +29,7 @@ function boardSends(): string[] {
   const host = { sample: hostSample(), state: null, ledger: [lease({})], peaks: {}, runs: 1, couldHold: { cores: { wide: 0, fixed: 0 }, seconds: { wide: 0, fixed: 0 } } };
   const reads = { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false, host, waits: [ask({ freeJobs: 0 })], earlier: new Map() };
   const flow = flowFigures("h", { own: null, github: null, repositories: [], limits: null, claude: null, deploy: { version: "v1.0.0", at: 0 }, now: 0 });
-  return [...boardFigures("h", reads), ...flow].map((sample) => sample.labels.__name__!);
+  return [...boardFigures("h", reads), ...flow].map((sample) => sample.labels.__name__);
 }
 
 /** The metrics the dashboard queries. */
@@ -46,7 +46,7 @@ test("HEY-496: the panels of the bottleneck figures are there, and each new figu
 
 test("HEY-496: the top line has words for every code, a no-figures text, and sits above the first row", () => {
   const top = panelTitled("What holds us back now")!;
-  const words = top.fieldConfig!.defaults.mappings![0]!.options;
+  const words = top.fieldConfig!.defaults.mappings![0].options;
   assert.deepEqual(Object.keys(words).map(Number), Object.values(BOTTLENECK).toSorted((a, b) => a - b));
   assert.deepEqual(Object.values(words).map(({ text }) => text), ["Nothing: queued work is starting", "No work queued", "Cores", "Slots", "Tickets waiting on tickets", "Something else: see Queued tickets by reason"]);
   assert.equal(top.fieldConfig!.defaults.noValue, "This host's board sends no figures");
@@ -72,7 +72,7 @@ test("HEY-338: every metric the dashboard queries is one that Vector or the boar
 
 test("HEY-338: Vector collects what those metrics come from, and ships the pressure counter", () => {
   assert.deepEqual(config.sources.host.collectors, ["cpu", "disk", "load", "memory", "filesystem", "temperature", "host"]);
-  assert.deepEqual(config.transforms.pressure_metrics!.metrics!.map(({ namespace, name }) => `${namespace}_${name}`), ["host_pressure_seconds_total"]);
+  assert.deepEqual(config.transforms.pressure_metrics.metrics!.map(({ namespace, name }) => `${namespace}_${name}`), ["host_pressure_seconds_total"]);
   assert.deepEqual(config.sinks.metrics.inputs, ["processor_sensor", "root_drive", "pressure_metrics", "collector_memory_metrics", "name_dropped_secrets"]);
 });
 

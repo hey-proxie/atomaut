@@ -151,7 +151,7 @@ async function testOf({ codeHost }: HostAsk, { url, groupCommit }: RawRemoval): 
   if (groupCommit === null || codeHost.readQueueFailure === undefined || codeHost.readCheckLog === undefined) return null;
   const failure = await codeHost.readQueueFailure(url, groupCommit);
   if (failure === null) return null;
-  const logs = await Promise.all(failure.jobs.map((job) => codeHost.readCheckLog!(job.detailsUrl)));
+  const logs = await Promise.all(failure.jobs.map((job) => codeHost.readCheckLog(job.detailsUrl)));
   const test = logs.map(failureIn).find((each) => each?.kind === "test");
   if (test === undefined && logs.includes(null)) return null;
   return { name: test?.text ?? null };

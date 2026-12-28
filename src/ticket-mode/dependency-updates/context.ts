@@ -49,4 +49,4 @@ export function isDue(entry: Entry | undefined, now: number, release: string | n
  * The first line of an error's message, for a log line.
  * @param error the error, or what was thrown
  */
-export const firstLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0]!;
+export const firstLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];

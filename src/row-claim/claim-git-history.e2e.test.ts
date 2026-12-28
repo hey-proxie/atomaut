@@ -65,7 +65,7 @@ function answerOf({ git, directory, named }: Asked, step: Step): string {
 function saidBy({ git, directory, named }: Asked, step: string[]): string {
   try {
     const out = git(directory, ...step).trim();
-    return TALKS.has(step[0]!) ? "" : out.replaceAll(/\b[0-9a-f]{40}\b/g, (sha) => named(sha));
+    return TALKS.has(step[0]) ? "" : out.replaceAll(/\b[0-9a-f]{40}\b/g, (sha) => named(sha));
   } catch (error) {
     return `exit ${(error as GitFailure).status}`;
   }

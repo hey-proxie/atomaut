@@ -57,7 +57,7 @@ test("HEY-528: a caller short of memory takes no core from a wide lease, and one
 test("HEY-528: a booking that follows its command is that of all the workers, whatever the wide lease holds", () => {
   const lease = leaseOf("wide", { jobs: 1, givesBack: true, scope: "s.scope", peakBytes: GB, stepAt: 0 });
   const [followed] = returnedMemory({ look: lookOf([lease]), now: 60_000 });
-  assert.deepEqual([followed!.memoryBytes, followed!.allowedBytes], [4.75 * GB, 8 * GB]);
+  assert.deepEqual([followed.memoryBytes, followed.allowedBytes], [4.75 * GB, 8 * GB]);
 });
 
 test("HEY-528: a wide command stopped for memory is asked for again as its workers, not as an elastic one", () => {
@@ -79,7 +79,7 @@ test("HEY-528: an ask short of memory gets the elastic lease's memory, and takes
   world.sample = hostSample({ availableBytes: 24 * GB });
   asked(desk, { pid: 3, name: "reading", jobs: 1, memoryBytes: 10 * GB, wait: true });
   desk.sweep();
-  assert.equal(desk.leases()[0]!.jobs, 4);
+  assert.equal(desk.leases()[0].jobs, 4);
 });
 
 test("HEY-528: the next run of a wide lease's command is allowed the memory of all its workers, and an elastic one's is worked out over its jobs", () => {
@@ -106,7 +106,7 @@ test("HEY-528: the line of a wide lease that gives back says it does so at the n
   const look = lookOf([leaseOf("wide", { jobs: 16 })]);
   const called = calledBack(look, [{ label: "round", jobs: 4, memoryBytes: 0 }]);
   const [given] = givingBackOf(look.ledger, called, () => 10);
-  assert.match(givingBackWords(given!), /gives back 6 cores at the next look: round waits/);
+  assert.match(givingBackWords(given), /gives back 6 cores at the next look: round waits/);
 });
 
 test("HEY-528: beside an elastic lease, a wide one shares no core while an ask owed cores is short of memory", () => {
@@ -125,8 +125,8 @@ test("HEY-528: a lease could hold no more than it has when no core is free", () 
 test("HEY-528: what a wide ask's memory is returned by leaves its figure for each worker alone", () => {
   const lease = leaseOf("wide", { jobs: 2, memoryBytes: 8 * GB, givesBack: true, peakBytes: GB, scope: "s.scope", stepAt: 0 });
   const [after] = returnedMemory({ look: lookOf([lease]), now: 10 * 60_000 });
-  assert.ok(after!.memoryBytes < 8 * GB, "some went back");
-  assert.deepEqual([after!.jobs, after!.elastic], [2, lease.elastic]);
+  assert.ok(after.memoryBytes < 8 * GB, "some went back");
+  assert.deepEqual([after.jobs, after.elastic], [2, lease.elastic]);
 });
 
 /** The wide ask `ask` sized on an empty host by the `peaks`. */

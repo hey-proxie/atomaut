@@ -29,7 +29,7 @@ test("HEY-272: three refusals, then no fourth call, one record and one log line"
   assert.equal(gone.calls.length, 3);
   assert.deepEqual(loadMissing(path).tickets, { "HEY-1": { refusals: 3, goneAt: "2026-12-22T00:00:00.000Z", said: "Entity not found: Issue" } });
   assert.equal(lines.length, 1);
-  assert.match(lines[0]!, /^HEY-1: .*Entity not found/);
+  assert.match(lines[0], /^HEY-1: .*Entity not found/);
 });
 
 test("HEY-272: two posters of one ticket share the count, and a guard loaded anew, as after a restart, makes no call", async () => {

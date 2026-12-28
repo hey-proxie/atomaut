@@ -179,7 +179,7 @@ export function memberEdits(node: ts.Node): Edit[] {
 function withoutEach(members: ts.NodeArray<ts.Node>, from: string): Edit[] {
   return members.map((member, at) => {
     const next = members[at + 1];
-    const start = next === undefined && at > 0 ? members[at - 1]!.end : member.getStart();
+    const start = next === undefined && at > 0 ? members[at - 1].end : member.getStart();
     return { anchor: member, from: start, to: next?.getStart() ?? member.end, text: "", words: `drop \`${shown(member.getText())}\` from ${from}`, isData: true };
   });
 }

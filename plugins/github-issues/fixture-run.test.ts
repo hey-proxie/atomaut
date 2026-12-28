@@ -53,7 +53,7 @@ async function assertEndsClosed(github: ReturnType<typeof fakeGitHub>, fixture: 
   assert.equal(fixture.settings.providers.blocks.tracker.provider, "github-issues", "the host file read back names GitHub Issues as the tracker");
   const ticket = await fixture.source.read("GH-1");
   assert.equal(ticket?.status, "Todo");
-  fixture.queueTickets([ticket!]);
+  fixture.queueTickets([ticket]);
   await workAndMerge(fixture, "GH-1", () => github.held.get(1)?.state === "closed");
   const issue = github.held.get(1)!;
   assert.equal(fixture.pulls.allMerged(), true, "the pull request merged");

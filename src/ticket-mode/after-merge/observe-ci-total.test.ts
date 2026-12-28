@@ -23,7 +23,7 @@ const spec = (window = "14d"): ObserveSpec => {
   return parsed;
 };
 
-const theCheck = (file: ChecksFile) => file.checks["HEY-26#1"]!;
+const theCheck = (file: ChecksFile) => file.checks["HEY-26#1"];
 
 /** The state and result of the check after its two weeks of `first` and `second` minutes ended. */
 function judged(second: number): unknown[] {
