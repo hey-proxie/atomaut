@@ -40,18 +40,17 @@ const USAGE = [
   "usage: atomaut budget [--json]",
   "       atomaut budget acquire --name=<what> [--jobs=<n> [--min-jobs=<n>]] [--memory=<size>] [--wait]",
   "       atomaut budget release <lease>",
-  "       atomaut budget run --name=<what> [--jobs=<n> [--min-jobs=<n>]] [--memory=<size>] [--single | --elastic | --wide | --suite] -- <command>",
+  "       atomaut budget run --name=<what> [--jobs=<n> [--min-jobs=<n>]] [--memory=<size>] [--single | --elastic | --wide] -- <command>",
   "       atomaut budget share --running=<n> [--jobs=<n>]",
   "       atomaut budget [<verb>] --help",
   "--min-jobs with --elastic, or around a break check, which it makes elastic, is what the lease gives cores back down to while something waits.",
   "--wide is for a test suite that a script or a shell starts: it starts all its workers, and its CPU quota follows the cores it holds. A test run named on the command line does so by itself.",
-  "--suite is for a test suite: it starts on 3 cores or more, never under them, in the order suites asked, and on no host under pressure. It implies --wide.",
   "run gives one core to a command it knows runs one process at a time, when it is given no --jobs, --min-jobs, --single or --elastic.",
 ].join("\n");
 
 const HELP_FLAGS = new Set(["--help", "-h"]);
 
-const FLAGS = ["--json", "--wait", "--single", "--elastic", "--wide", "--suite", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running=", "--help", "-h"];
+const FLAGS = ["--json", "--wait", "--single", "--elastic", "--wide", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running=", "--help", "-h"];
 
 /** What Python 3.13 and later answers `os.cpu_count()` with, since it reads no quota. */
 const PYTHON_CPUS_ENV = "PYTHON_CPU_COUNT";
@@ -126,21 +125,14 @@ function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiti
 async function acquire(dependencies: CommandDependencies, request: BudgetRequest): Promise<number> {
   const { name, wait } = request;
   if (name === undefined || name === "") return usage(dependencies, "acquire needs --name=<what>");
-  const refusal = refusedFlag(request);
-  if (refusal !== null) return usage(dependencies, refusal);
+  if (request.elastic) return usage(dependencies, "acquire takes no --elastic: no process of it stays to ask again");
+  if (request.wide === true) return usage(dependencies, "acquire takes no --wide: it has no scope whose quota could hold it");
   const share = await namedWait(dependencies, () => shareOf(dependencies, { ...askOf(dependencies, request, name), wait, detached: true }));
   if ("refused" in share) return refused(dependencies, share.refused);
   dependencies.err(shareWords(share, askOf(dependencies, request, name)));
   dependencies.out(share.lease);
   share.close();
   return 0;
-}
-
-/** Why `acquire` does not take one of the flags `elastic`, `suite` and `wide`, or null. PURE. */
-function refusedFlag({ elastic, wide, suite }: BudgetRequest): string | null {
-  if (elastic) return "acquire takes no --elastic: no process of it stays to ask again";
-  if (suite === true) return "acquire takes no --suite: it is for a command that budget run runs";
-  return wide === true ? "acquire takes no --wide: it has no scope whose quota could hold it" : null;
 }
 
 /** The request for `name` of the process `pid` of `dependencies`, with the `jobs`, `minJobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249), or `elastic` (HEY-291). PURE. */
@@ -221,11 +213,10 @@ async function run(dependencies: CommandDependencies, request: BudgetRequest): P
   return runShared(dependencies, await sharedOf(dependencies, request, name));
 }
 
-/** Why the flags of `request`, its `elastic`, `single`, `wide` and `suite`, do not go together, or null. PURE. */
-function clashOf({ elastic, single, wide, suite }: BudgetRequest): string | null {
+/** Why the flags of `request`, its `elastic`, `single` and `wide`, do not go together, or null. PURE. */
+function clashOf({ elastic, single, wide }: BudgetRequest): string | null {
   if (elastic && single) return "--elastic and --single do not go together: a single process has no items to ask between";
   const isResized = elastic || single;
-  if (suite === true && isResized) return "--suite goes with neither --elastic nor --single";
   return wide === true && isResized ? "--wide goes with neither --elastic nor --single" : null;
 }
 
@@ -239,13 +230,11 @@ async function sharedOf(dependencies: CommandDependencies, request: BudgetReques
   return { ask, command, inRun: unit !== null, scope, ...(oneProcess !== null && { oneProcess }), ...(elastic && { askedElastic: true as const }) };
 }
 
-/** What is asked for `sized`, over `dependencies`, under `name`: wide when it has a `scope` and may start so (HEY-528), or is a suite's, which lends what it holds above its least with a scope or without (HEY-552); with what its command is. */
+/** What is asked for `sized`, over `dependencies`, under `name`: wide when it has a `scope` and may start so (HEY-528), with what its command is. */
 async function asked(dependencies: CommandDependencies, sized: BudgetRequest, { name, scope }: Asking): Promise<Ask> {
   const key = await commandKeyOf(sized.command, dependencies);
-  const canBeWide = scope !== null || sized.suite === true;
-  const wide = canBeWide && isStartingWide(sized) ? { wide: true as const } : {};
-  const suite = sized.suite === true ? { suite: true as const, askedAt: dependencies.now() } : {};
-  return { ...askOf(dependencies, sized, name), ...wide, ...suite, ...(key !== undefined && { command: key }) };
+  const wide = scope !== null && isStartingWide(sized) ? { wide: true as const } : {};
+  return { ...askOf(dependencies, sized, name), ...wide, ...(key !== undefined && { command: key }) };
 }
 
 /** `request` as its lease is sized: one core for a command read as `oneProcess`; else elastic when it asked for that, or when its `command` is a break check that names `minJobs`, so it can give the other cores back (HEY-526). PURE. */
