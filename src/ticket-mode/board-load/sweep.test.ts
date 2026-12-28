@@ -2,14 +2,15 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { BoardLoadView, LoadMinute } from "./board-load.types.ts";
-import type { LoadCase, LoadState } from "./sweep.types.ts";
 import { BLOCK_LIMIT_MS, overLimits, STALL_LISTED_MS, WRITES_LIMIT } from "./signals.ts";
 import { syncBoardLoad } from "./sweep.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { LoadCase, LoadState } from "./sweep.types.ts";
 
 const minute = (over: Partial<LoadMinute> = {}): LoadMinute => ({ endedAt: 0, writtenBytes: 0, blockMs: 0, ...over });
 
@@ -36,7 +37,7 @@ testEach("which figures are past a limit", [
 });
 
 test("each item says the figure, its limit or its share, and what to read", () => {
-  const load = { minutes: [1, 2, 3, 4, 5].map(() => minute({ writtenBytes: 75_000_000, blockMs: 4_213 })), share: null, ownStalls: [{ at: 0, on: "io" as const, share: 0.62 }] };
+  const load = { minutes: [1, 2, 3, 4, 5].map(() => minute({ writtenBytes: 75_000_000, blockMs: 4213 })), share: null, ownStalls: [{ at: 0, on: "io" as const, share: 0.62 }] };
   assert.deepEqual(overLimits(load, 0).map(({ reason }) => reason), [
     "the board writes 75.0 MB a minute over the last 5, past its limit of 60.0 MB",
     "the board's loop was held for 4.2 s at the longest, and for 2.0 s or more in 5 of the last 5 minutes",
@@ -47,7 +48,7 @@ test("each item says the figure, its limit or its share, and what to read", () =
 
 /** A board in a directory of its own, whose load and clock a test moves. */
 function board() {
-  const state: LoadState = { load: blocked(), now: 1_000 };
+  const state: LoadState = { load: blocked(), now: 1000 };
   const stateDirectory = temporaryDirectory("board-load-");
   const context = { settings: { stateDir: stateDirectory }, now: () => state.now, deps: { boardLoad: () => state.load } } as unknown as PoolContext;
   return { state, stateDirectory, sync: () => { syncBoardLoad(context); return loadSignals(stateDirectory); } };
@@ -55,10 +56,10 @@ function board() {
 
 test("the item stands since it was first found, and goes when the figures are back under their limits", () => {
   const { state, sync } = board();
-  state.load = blocked(3_000, 3_000);
-  assert.deepEqual(sync().map(({ kind, key, since }) => [kind, key, since]), [["board-load", null, 1_000]]);
-  Object.assign(state, { now: 121_000, load: blocked(3_000, 3_000, 5_000) });
-  assert.deepEqual(sync().map(({ since }) => since), [1_000]);
+  state.load = blocked(3000, 3000);
+  assert.deepEqual(sync().map(({ kind, key, since }) => [kind, key, since]), [["board-load", null, 1000]]);
+  Object.assign(state, { now: 121_000, load: blocked(3000, 3000, 5000) });
+  assert.deepEqual(sync().map(({ since }) => since), [1000]);
   state.load = blocked(0, 0);
   assert.deepEqual(sync(), []);
 });

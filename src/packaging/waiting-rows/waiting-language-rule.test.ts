@@ -2,8 +2,10 @@
  * The space form of the blocker flags is the same declaration as the `=` form, since `gh issue create --help` gives its example that way.
  */
 import { declareWalkScope } from "../../lib/walk-scope.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { waitingLanguageWarning } from "../../row-claim/waiting-language-rule.ts";
 
 /**

@@ -4,15 +4,16 @@
  * `node --test` preload, or a project of `ui/`'s runner), and reads what the canary resolved and what the run said of the sentinel. The writer canaries are the control: a check that
  * never fires would pass every other case.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { ChildRun } from "../../lib/stand-ins/canary-run-fixture.types.ts";
-import type { ResolvedPaths, UiProject } from "./tests-never-reach-the-real-host.types.ts";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+
 import { canaryUnderNodeTest, canaryUnderRootRunner, canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../../lib/stand-ins/canary-run-fixture.ts";
+import type { ChildRun } from "../../lib/stand-ins/canary-run-fixture.types.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import type { ResolvedPaths, UiProject } from "./tests-never-reach-the-real-host.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const UI = join(REPO, "ui");

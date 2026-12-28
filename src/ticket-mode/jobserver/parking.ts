@@ -4,11 +4,11 @@
  *
  * A PARKED LEASE STAYS ON THE LEDGER with 0 jobs and 0 bytes booked, and remembers what it had, which is what it is given again: all of it, but for a wide one that named a least number of jobs, which comes back with the cores that are free (HEY-546). Only {@link Parking} keeps anything: who has each lease parked.
  */
-import type { Lease, Ledger, ShareAnswer, Wanted } from "./index.types.ts";
 import type { Reply, Resumption, Waiter } from "./desk.types.ts";
+import type { Lease, Ledger, ShareAnswer, Wanted } from "./index.types.ts";
 import { isWide } from "./ledger.ts";
-import { PASSED_OVER_MS } from "./reservation.ts";
 import type { ParkedWords } from "./parking.types.ts";
+import { PASSED_OVER_MS } from "./reservation.ts";
 
 /** `lease` with nothing booked; one already parked is itself. A wide one that has grown remembers what it started with, so it does not wait for all it had (HEY-528). PURE. */
 export function parkedLease(lease: Lease): Lease {
@@ -33,7 +33,7 @@ export function resumingWaiter(lease: Lease, reply: Reply, now: number): Waiter 
   const { pid, name, unit, at, service = null } = lease;
   const patience = { from: Math.min(at, now - PASSED_OVER_MS), shortMs: 0 };
   const resumes = resumptionOf(lease);
-  const ask = { pid, name, ...(resumes.least === undefined ? {} : { wide: true as const }) };
+  const ask = { pid, name, ...(resumes.least !== undefined && { wide: true as const }) };
   return { ask, asker: { unit, pid }, reply, since: at, service, patience, resumes };
 }
 

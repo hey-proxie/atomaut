@@ -1,26 +1,27 @@
 /**
  * THE CONTRACT of the project checkout's stand-in git: what the alert's reading asks, run against real git and against `memoryCheckoutGit`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { behindOf, isDetached, knownOriginRef } from "./behind.ts";
-import { memoryCheckoutGit } from "./checkout-git-memory.test.support.ts";
 import type { WorldMaker } from "./checkout-git.types.ts";
+import { memoryCheckoutGit } from "./checkout-git-memory.test.support.ts";
 
 const OLDER = 1_700_000_000;
-const NEWER = OLDER + 3_600;
+const NEWER = OLDER + 3600;
 
 /** A detached clone two commits behind its fetched origin, the commits an hour apart. */
 const real = copiedRepository("checkout-git-contract-", (root) => {
   const [work, checkout] = [`${root}/work`, `${root}/project`];
   fixtureGit(root, "init", "--quiet", "-b", "main", work);
-  commitAt(work, OLDER - 3_600);
+  commitAt(work, OLDER - 3600);
   fixtureGit(root, "clone", "--quiet", work, checkout);
   fixtureGit(checkout, "checkout", "--quiet", "--detach", "origin/main");
   for (const at of [OLDER, NEWER]) commitAt(work, at);

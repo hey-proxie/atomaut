@@ -22,11 +22,12 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
 import { moveFolder } from "./folder-move.ts";
 import type { MovableFolder } from "./index.types.ts";
-import type { StateFolderSeams, StateMigrationSeams } from "./state-directory-migration.types.ts";
 import { standingFacts, standingFactsPath } from "./standing-facts.ts";
+import type { StateFolderSeams, StateMigrationSeams } from "./state-directory-migration.types.ts";
 
 /** The entries older versions of the lab's playbook have left under the old cache directory after the move. */
 const WRITTEN_BY_THE_PLAYBOOK: readonly string[] = ["lab-jobs"];

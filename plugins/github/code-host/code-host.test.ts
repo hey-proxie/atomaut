@@ -1,12 +1,13 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
-import { REVIEW_PULL_FIELDS, isSettledGreenOf, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
+import { isSettledGreenOf, REVIEW_PULL_FIELDS, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
+import { VIEW_FIELDS } from "../reviews/reviews.ts";
 import { createCodeHost } from "./code-host.ts";
 import type { GhAnswerer, GhReplying, HeadBotAnswer, MergeFlowOptions, RepositoryFlags, RepositoryMergeFlow } from "./code-host.types.ts";
-import { VIEW_FIELDS } from "../reviews/reviews.ts";
-import assert from "node:assert/strict";
 
 const ok = (stdout: string): GhReplying => () => ({ status: 0, stdout, stderr: "" });
 
@@ -14,7 +15,7 @@ const ok = (stdout: string): GhReplying => () => ({ status: 0, stdout, stderr: "
  * Plugin deps whose scripted `exec` also answers `execAsync`, which the reads the board's sweeps make run through (A11-356).
  * @param over the deps to override, with the scripted `exec`
  */
-const fake = (over: Partial<PluginDependencies> = {}) => fakePluginDependencies({ ...over, ...(over.exec === undefined ? {} : { execAsync: async (file: string, arguments_: readonly string[], options?: Parameters<PluginDependencies["exec"]>[2]) => over.exec!(file, arguments_, options) }) });
+const fake = (over: Partial<PluginDependencies> = {}) => fakePluginDependencies({ ...over, ...(over.exec !== undefined && { execAsync: async (file: string, arguments_: readonly string[], options?: Parameters<PluginDependencies["exec"]>[2]) => over.exec!(file, arguments_, options) }) });
 
 const URL = "https://github.com/netboxlabs/nbl-ui-netbox/pull/806";
 const HEAD = "b".repeat(40);

@@ -1,12 +1,13 @@
 /** HEY-203: a lockfile entry younger than the release-age window is held, and the verdict says which and until when. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkReleaseAge, excludeListOf, exemptingPattern, lockEntriesOf, newEntries, RELEASE_AGE_MINUTES, registryPublishedAt, verdictLines } from "./release-age.ts";
-import { runCli } from "./release-age-cli-program.ts";
-import type { CliRun, FakeRegistry, PublishedAt, WorkspaceAt } from "./release-age.types.ts";
+import { test } from "node:test";
 
-const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+import { checkReleaseAge, excludeListOf, exemptingPattern, lockEntriesOf, newEntries, registryPublishedAt, RELEASE_AGE_MINUTES, verdictLines } from "./release-age.ts";
+import type { CliRun, FakeRegistry, PublishedAt, WorkspaceAt } from "./release-age.types.ts";
+import { runCli } from "./release-age-cli-program.ts";
+
+const fixture = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
 const BASE = fixture("base-lock.yaml");
 const HEAD = fixture("head-lock.yaml");
 const NOW = Date.parse("2026-12-18T06:00:00Z");

@@ -1,14 +1,15 @@
 /**
  * The schema, not the docs, holds the example the writer test reads, because the docs' key table no longer carries example values.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { SCHEMA } from "../config-schema/config-schema.ts";
-import { defaultInstance, parseTicketSettings, hasPlansInBatches, TicketSettingsRefusal } from "./settings.ts";
 import { clones } from "../settings-view/settings-fixture.ts";
+import { defaultInstance, hasPlansInBatches, parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
 
 test("HEY-52: the switch for a reviewer's ask is off by default, is its own, and takes only true or false", () => {
   assert.equal(parseTicketSettings({ clones }).autoAnswer?.reviews, false);
@@ -312,7 +313,7 @@ test("tickets.reviewComments names the comments that say a review was done: none
 });
 
 test("tickets.serve is absent by default, and \"tailscale\" names the exposure that serves the page and the terminal on the tailnet, with the ports it was given", () => {
-  const exposure = (tickets?: Record<string, unknown>) => parseTicketSettings({ clones, ...(tickets === undefined ? {} : { tickets }) }).providers.blocks.exposure;
+  const exposure = (tickets?: Record<string, unknown>) => parseTicketSettings({ clones, ...(tickets !== undefined && { tickets }) }).providers.blocks.exposure;
   assert.deepEqual([exposure().provider, exposure().enabled], ["local", true]);
   assert.deepEqual([exposure({ serve: "tailscale" }).provider, exposure({ serve: "tailscale" }).settings.tailnetPorts.value], ["tailscale", undefined], "the plugin applies its own default ports");
   assert.deepEqual(exposure({ serve: "tailscale", servePorts: { terminal: 8444 } }).settings.tailnetPorts, { value: { terminal: 8444 }, at: "tickets.servePorts" });

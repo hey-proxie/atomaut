@@ -1,12 +1,13 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import type { Runnable } from "../../../src/install/doctor/doctor-repair.types.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
-import type { Runnable } from "../../../src/install/doctor/doctor-repair.types.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.types.ts";
 import { stackChecks } from "./checks.ts";
 import type { AskedCommand, AskedWithEnvironment, Stacks } from "./checks.types.ts";
-import type { ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
-import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
-import assert from "node:assert/strict";
 
 const LISTING = "gh stack  github/gh-stack  v0.2.1\n";
 const GITHUB_ORIGIN = "git@github.com:a11ign/nbl-ui-netbox.git";

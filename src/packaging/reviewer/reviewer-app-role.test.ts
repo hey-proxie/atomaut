@@ -3,13 +3,14 @@
  * `A11Y_APP_ROLES` is not overridden: overriding it would test the override and not the host's rendered wrapper.
  * This file writes no host config of its own: a bare one is refused at import, so the host comes from the run.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tokenPath } from "../../gh/app-token-cache.ts";
+import { test } from "node:test";
+
 import { wrapperRoles } from "../../../plugins/github/wrapper.ts";
-import { APP_ROLE_LANE_OWNER } from "../../ownership/lane-ownership.ts";
+import { tokenPath } from "../../gh/app-token-cache.ts";
 import { GITHUB_ROLES, HostConfigRefusal, roleIdentity } from "../../host/host-config.ts";
-import { REVIEWER_APP, parse, REVIEWER_ROLE, renderedFor } from "./reviewer-app-role.test.support.ts";
+import { APP_ROLE_LANE_OWNER } from "../../ownership/lane-ownership.ts";
+import { parse, renderedFor, REVIEWER_APP, REVIEWER_ROLE } from "./reviewer-app-role.test.support.ts";
 import type { CaughtParseError } from "./reviewer-app-role.types.ts";
 
 /** The error the host reader throws for `extra`, or null when it accepts the host. */

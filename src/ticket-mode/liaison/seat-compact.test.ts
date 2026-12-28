@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LIAISON_EVERY_MS, LIAISON_IDLE_BEFORE_COMPACT_MS, LIAISON_SEAT } from "./seat.ts";
-import { boardSeat, logged, SESSION, useLastTurn, writesOf } from "./seat.test.support.ts";
+
 import type { LastTurn } from "./index.types.ts";
+import { boardSeat, logged, SESSION, useLastTurn, writesOf } from "./seat.test.support.ts";
+import { LIAISON_EVERY_MS, LIAISON_IDLE_BEFORE_COMPACT_MS, LIAISON_SEAT } from "./seat.ts";
 import type { SeatCompaction } from "./seat.types.ts";
 
 /** The writes of a seat started, then in `status` (idle by default) for `idleMs` over sweeps a minute apart, with its last turn `turn`. */

@@ -1,8 +1,9 @@
 /** An order to a seat that cannot take it now, when nothing on the host would deliver it later: it is refused, never queued. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { EXIT, queueOrLose } from "../../sessions/prompt-session-program.ts";
 import type { QuietRun, RunBody, StderrCapture } from "../index.types.ts";

@@ -1,18 +1,19 @@
-import { decisionRoute } from "../decisions/decision-route.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { decisionRoute } from "../decisions/decision-route.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
-import { readSettingsView } from "./settings-read.ts";
-import { settingsKeyRoute } from "./settings-key-route.ts";
-import type { SettingsKeyDependencies } from "./settings-key-route.types.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import type { KeySet, KeysRead, ErrorBody } from "./settings-key-route.types.ts";
-import assert from "node:assert/strict";
+import { settingsKeyRoute } from "./settings-key-route.ts";
+import type { SettingsKeyDependencies } from "./settings-key-route.types.ts";
+import type { ErrorBody, KeySet, KeysRead } from "./settings-key-route.types.ts";
+import { readSettingsView } from "./settings-read.ts";
 
 const NOW = new Date(2026, 11, 5, 12).getTime();
 const HEADING = "## Decisions (the chairman, 2026-12-05)";

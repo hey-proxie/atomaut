@@ -1,10 +1,10 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
-import { expect } from "./suite.ts";
-import { refused, withRunRows, doesThrow } from "./rows-support.ts";
 import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.types.ts";
-import type { Conditional } from "./suite.types.ts";
+import { doesThrow, refused, withRunRows } from "./rows-support.ts";
 import type { DeferredCallTable, Subject } from "./rows-support.types.ts";
+import { expect } from "./suite.ts";
+import type { Conditional } from "./suite.types.ts";
 
 /** The operations of this section, each a function of the rows. */
 export const PULLWORK_OPERATIONS = [

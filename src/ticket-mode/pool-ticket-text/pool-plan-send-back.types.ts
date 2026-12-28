@@ -1,9 +1,9 @@
-import type { planning } from "./pool-plan-send-back-fixture.ts";
 import type { QueueStore } from "../pool/pool.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import type { parseTicketSettings } from "../settings/settings.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { parseTicketSettings } from "../settings/settings.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import type { planning } from "./pool-plan-send-back-fixture.ts";
 
 /** For a refusal of the `## After-merge checks` section: the After-merge lines the planner was briefed with, and the lines its plan moves there. */
 export type AfterMergeRefusal = Readonly<{ lines: readonly string[]; moved: readonly string[] }>;

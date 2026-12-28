@@ -1,11 +1,12 @@
 /**
  * The Linear source's comments, claims, ticket text and pull request keywords, and the lookups that refuse a ticket Linear does not have.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { byText } from "../../../src/lib/text/by-text.ts";
 import { linearSource } from "../linear.ts";
-import { linear, finishable, moved, commented, withoutId, claimed, claimComment, linearComment, commentPage } from "./linear-fixture.ts";
+import { claimComment, claimed, commented, commentPage, finishable, linear, linearComment, moved, withoutId } from "./linear-fixture.ts";
 import type { TicketMissingError } from "./ticket-text-and-comments.types.ts";
 
 test("A11-173: comment() posts the body through commentCreate on the ticket's id, in whatever state the ticket is in, and moves nothing", async () => {

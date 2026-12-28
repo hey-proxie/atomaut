@@ -1,5 +1,5 @@
-import type { LabelledRowRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { LabelledRowRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import type { ConfidenceRow } from "./provider-confidence.types.ts";
 
 /** The thresholds a question is judged by: the fewest decisions asked, and the share held back that it must exceed. */

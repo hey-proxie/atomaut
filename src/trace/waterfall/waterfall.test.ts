@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { testEach } from "../../lib/test-each.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { eventsOfTranscript } from "../store.ts";
 import { BETWEEN, duration, PHASES, renderWaterfall, waterfall } from "./waterfall.ts";
 import type { BuildEvents, PhaseOfInput, RecordedEvents, RecordOptions, ReviewOptions, RunOptions, TurnOptions, WakeOptions } from "./waterfall.types.ts";
-import { testEach } from "../../lib/test-each.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 const REPO_ROW = 9001;
 const PR = 9100;
@@ -334,7 +335,7 @@ test("PRINT: the eight phases are printed in their order, each as an ENDED line"
 });
 
 test("DURATION: seconds, minutes and hours", () => {
-  assert.deepEqual([0, 400, 4000, 65000, 2 * 3600000 + 15 * 60000 + 8000].map(duration), ["0s", "<1s", "4s", "1m05s", "2h15m08s"], "a wait of under a second is not printed as none");
+  assert.deepEqual([0, 400, 4000, 65_000, 2 * 3_600_000 + 15 * 60_000 + 8000].map(duration), ["0s", "<1s", "4s", "1m05s", "2h15m08s"], "a wait of under a second is not printed as none");
 });
 
 /** A pull request with no ready_for_review event, its `opened` carrying `draft` (left off when `undefined`, as a record written before the field), and a queue entry when `queued`. */

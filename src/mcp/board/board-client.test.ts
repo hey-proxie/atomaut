@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { BoardPending } from "./board-pending.ts";
-import { ANSWER_WITHIN_MS, boardClientOf, BoardRefusal, BoardUnreachable, CALL_MS, PAGE_SERVICE } from "./board-client.ts";
+import { test } from "node:test";
+
 import { capText, fitLines } from "../cap.ts";
-import { serveFakeBoard } from "./fake-board.test.support.ts";
-import type { AbortableInit, SlowServer } from "./board-client.types.ts";
 import { answerOrRefusal } from "../protocol.ts";
+import { ANSWER_WITHIN_MS, boardClientOf, BoardRefusal, BoardUnreachable, CALL_MS, PAGE_SERVICE } from "./board-client.ts";
+import type { AbortableInit, SlowServer } from "./board-client.types.ts";
+import { BoardPending } from "./board-pending.ts";
+import { serveFakeBoard } from "./fake-board.test.support.ts";
 
 const KEY = "a".repeat(48);
 

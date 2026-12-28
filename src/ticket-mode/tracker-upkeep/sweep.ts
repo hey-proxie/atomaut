@@ -18,15 +18,15 @@ import { isCheckedRunSignal } from "../checked-runs/detect.ts";
 import { syncCheckedRuns } from "../checked-runs/sweep.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { unsettledKeys } from "../queue/queue-transitions.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { unsettledKeys } from "../queue/queue-transitions.ts";
 import { loadWatches, reliabilityWatchesPath } from "../reliability/store.ts";
 import type { ActiveCount, ClosedTicket, PullState, TicketSource } from "../ticket-source/source.ts";
 import { archiveWaits, oldEnough, PRESSED_SHARE, shortestWait, toArchive } from "./archive-choice.ts";
 import type { ArchiveWaits, MarkPass, Split, TrackerUpkeep } from "./index.types.ts";
 import { limitSignals, warnAt } from "./limit.ts";
 import { changeUpkeep, loadUpkeep } from "./state.ts";
-import type { Say, Count, PassReport, OldEnough, Chosen, SinceCount, ClosedTicketChecks, RecordWrite } from "./sweep.types.ts";
+import type { Chosen, ClosedTicketChecks, Count, OldEnough, PassReport, RecordWrite, Say, SinceCount } from "./sweep.types.ts";
 
 /** How often the tracker's tickets are counted: a count costs one or two calls. */
 export const COUNT_EVERY_MS = 15 * 60 * 1000;
@@ -130,7 +130,7 @@ function countedRecord(record: TrackerUpkeep, read: Count): TrackerUpkeep {
   const isKeep = refused !== undefined && ((limit !== null && active >= limit) || refused.at > at);
   const mark = markAfter({ ...kept, markPass }, { active, limit }, at);
   const pressed = archiveWaits({ active, limit }).pressed;
-  return { ...kept, countedAt: at, active: active + since.filed, limit, queued: since.queued === 0 ? undefined : since.queued, ...(isKeep ? { refused } : {}), ...(mark === undefined ? {} : { markPass: mark }), ...(split === undefined || !pressed ? {} : { split }) };
+  return { ...kept, countedAt: at, active: active + since.filed, limit, queued: since.queued === 0 ? undefined : since.queued, ...(isKeep && { refused }), ...(mark !== undefined && { markPass: mark }), ...(!(split === undefined || !pressed) && { split }) };
 }
 
 /** How many tickets were filed and requests queued between the records `before` and `after`. PURE. */
@@ -167,13 +167,13 @@ async function archivePass(context: PoolContext, say: Say): Promise<void> {
 }
 
 /** `record` once a pass has read the closed tickets at `at`: it ran, has archived nothing yet, and the mark's ask is answered. PURE. */
-const passBegun = (record: TrackerUpkeep, at: number): TrackerUpkeep => ({ ...record, archivedAt: at, lastArchived: 0, ...(record.markPass === "due" ? { markPass: "done" as const } : {}) });
+const passBegun = (record: TrackerUpkeep, at: number): TrackerUpkeep => ({ ...record, archivedAt: at, lastArchived: 0, ...(record.markPass === "due" && { markPass: "done" as const }) });
 
 /** Up to when a pass at `at` asks for closed tickets under `waits`: all of them of a pressed tracker, else those old enough. PURE. */
 const closedBefore = (at: number, waits: ArchiveWaits): number => (waits.pressed ? at : at - shortestWait(waits));
 
 /** `record` once a pass ended: it `archived` that many, and found `split`, which only a pressed tracker has. PURE. */
-const passEnded = ({ split: _earlier, ...record }: TrackerUpkeep, archived: number, split: Split | undefined): TrackerUpkeep => ({ ...record, lastArchived: archived, ...(split === undefined ? {} : { split }) });
+const passEnded = ({ split: _earlier, ...record }: TrackerUpkeep, archived: number, split: Split | undefined): TrackerUpkeep => ({ ...record, lastArchived: archived, ...(split !== undefined && { split }) });
 
 /** Archive through `context`'s tracker the choice of the closed tickets `old` enough, and answer how many. A tracker that cannot tell their pull requests archives none, which is told to `say`. */
 async function archiveOld(context: PoolContext, old: OldEnough, say: Say): Promise<number> {

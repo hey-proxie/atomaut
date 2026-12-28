@@ -8,11 +8,12 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { composeArguments, defaultPlace } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { isStore } from "../project-dashboards/refresh-dashboards.ts";
 import type { ProcessFailure } from "../refresh.types.ts";
-import type { TargetStore, ContainerState, RefreshStoreSettingsOptions, StoreFiles, StoreSettingsSeams } from "./store-settings.types.ts";
+import type { ContainerState, RefreshStoreSettingsOptions, StoreFiles, StoreSettingsSeams, TargetStore } from "./store-settings.types.ts";
 
 /** How long a recreated container is given to stop again before it is believed: `up` succeeds as soon as the process is started. */
 const SETTLE_MS = 10_000;

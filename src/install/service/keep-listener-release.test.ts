@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { listenUntilReplaced, NOTE_FRESH_MS, RESTART_NOTE_FILE, restartsItself } from "../../messaging/watch/release-watch.ts";
 import type { ListenOptions } from "../../messaging/providers/provider-contract.ts";
+import { listenUntilReplaced, NOTE_FRESH_MS, RESTART_NOTE_FILE, restartsItself } from "../../messaging/watch/release-watch.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { versionsInUse } from "../update.ts";
@@ -44,8 +45,8 @@ test("an update while a listener that restarts itself still runs an old release 
 test("a stale note keeps nothing: a listener that stopped writing it is restarted by the updater, so its release can go", async () => {
   const tool = movedTool();
   let removed: string[] = ["not run"];
-  const provider = { capabilities: { restartsWhenQuiet: true }, listen: async () => { removed = prune(tool, 1_000 + NOTE_FRESH_MS); } };
-  await listenUntilReplaced(provider, {} as ListenOptions, { state: tool.state, now: () => 1_000, started: { entry: undefined, loaded: tool.v1 } });
+  const provider = { capabilities: { restartsWhenQuiet: true }, listen: async () => { removed = prune(tool, 1000 + NOTE_FRESH_MS); } };
+  await listenUntilReplaced(provider, {} as ListenOptions, { state: tool.state, now: () => 1000, started: { entry: undefined, loaded: tool.v1 } });
   assert.deepEqual(removed, ["v1"]);
 });
 
@@ -55,8 +56,8 @@ test("an unreadable queue prunes nothing, a listener's note or not", () => {
 
 test("a fresh note that names no release, from a listener started before notes named one, is restarted by the updater, never left running while its release goes", () => {
   const tool = movedTool();
-  writeFileSync(join(tool.state, RESTART_NOTE_FILE), `${JSON.stringify({ pid: 41, at: 1_000 })}\n`);
-  const checking = { now: 1_000, alive: () => true };
+  writeFileSync(join(tool.state, RESTART_NOTE_FILE), `${JSON.stringify({ pid: 41, at: 1000 })}\n`);
+  const checking = { now: 1000, alive: () => true };
   assert.equal(restartsItself(tool.state, checking), false, "the updater restarts it onto the new release");
   assert.deepEqual(versionsInUse(EMPTY_QUEUE, { state: tool.state, ...checking }), []);
 });

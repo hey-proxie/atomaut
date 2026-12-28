@@ -3,8 +3,8 @@
  * `check:changed` selects from. A file outside the graph's roots is left out of the answer.
  */
 import type { ReachingTest } from "../src/break-check/index.types.ts";
-import { readTree } from "./check-plan-program.ts";
 import type { Tree } from "./check-plan.types.ts";
+import { readTree } from "./check-plan-program.ts";
 import { builtUsers, withBuiltImporters } from "./rstest/built-paths.ts";
 import { unitsOfSource } from "./rstest/declaration-graph.ts";
 import { filesReaching } from "./rstest/import-graph.ts";

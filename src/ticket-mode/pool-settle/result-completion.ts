@@ -1,25 +1,25 @@
 // @ts-check
 
 /** The board's completion of a worker's done: the tracker's complete or comment, the retries of a failed result write, and the review round's pull requests that decide it. */
-import { clearMove } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { isPlanning, log, messageOf, runMembers, runPlace, isSameRun, update, updateEach } from "../pool/pool-state.ts";
-import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
-import { noteWorking, recordPullStates } from "../queue/queue-transitions.ts";
-import { doneComment, resultComment } from "./pool-outcome.ts";
-import { escalationReason } from "../decisions/escalation.ts";
-import { isRetryableWrite, WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
-import { logEvent, shortReason } from "../queue/run-log.ts";
-import { clearPartial } from "../queue/queue-next-step.ts";
 import { repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { PullState } from "../ticket-source/source.ts";
-import { settleStep } from "../pr-state-machine/pr-state-machine.ts";
+import { escalationReason } from "../decisions/escalation.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
-import { refuseOnce, end } from "./run-end.ts";
+import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
+import { isRetryableWrite, WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { isPlanning, isSameRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
+import { settleStep } from "../pr-state-machine/pr-state-machine.ts";
+import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { clearMove } from "../queue/queue-entries-and-outcomes.ts";
+import { clearPartial } from "../queue/queue-next-step.ts";
+import { noteWorking, recordPullStates } from "../queue/queue-transitions.ts";
+import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { TrackerWriteStep } from "../queue/run-log.types.ts";
-import type { DoneOutcome, HeldDone, ResultWriteFailure, WriteAttempt } from "./result-completion.types.ts";
+import type { PullState } from "../ticket-source/source.ts";
 import type { EditOutcome } from "./index.types.ts";
+import { doneComment, resultComment } from "./pool-outcome.ts";
+import type { DoneOutcome, HeldDone, ResultWriteFailure, WriteAttempt } from "./result-completion.types.ts";
+import { end, refuseOnce } from "./run-end.ts";
 
 /**
  * The board's completion of a worker's `done` (A11-91): the ticket moves to its team's completed state and the reason and evidence are posted on it,
@@ -155,7 +155,7 @@ export const isWaitingToRetryWrite = (context: PoolContext, name: string): boole
  * The outcome that hands a run to a person because the tracker cannot take its result, with the tracker's own words in `reason`: under the escalation list's `item` when the tracker refused the write (a permission, a secret),
  * and off the list when `item` is undefined, a write that only kept failing on the network (HEY-136). PURE.
  */
-const handedBackForWrite = (reason: string, item: "access" | undefined): Outcome => ({ kind: "needs-human", reason: escalationReason(item, reason), ...(item === undefined ? {} : { escalation: item }) });
+const handedBackForWrite = (reason: string, item: "access" | undefined): Outcome => ({ kind: "needs-human", reason: escalationReason(item, reason), ...(item !== undefined && { escalation: item }) });
 
 /**
  * A write of the result of the run `entry` (the completion of its ticket, the recording of its proposed edit) threw `err`. The run's outcome is the worker's and is not rewritten for a tracker that is down: a failure on the network, a 5xx or a 429
@@ -247,7 +247,7 @@ async function pullStatesOf(context: PoolContext, entry: Entry): Promise<Readonl
  */
 export function handBackOfEdit(outcome: EditOutcome): typeof handedBackForWrite {
   if (outcome.kind !== "needs-human") return handedBackForWrite;
-  return (reason) => ({ kind: "needs-human", reason, ...(outcome.escalation === undefined ? {} : { escalation: outcome.escalation }), ...(outcome.holdsMerge === undefined ? {} : { holdsMerge: outcome.holdsMerge }) });
+  return (reason) => ({ kind: "needs-human", reason, ...(outcome.escalation !== undefined && { escalation: outcome.escalation }), ...(outcome.holdsMerge !== undefined && { holdsMerge: outcome.holdsMerge }) });
 }
 
 /**

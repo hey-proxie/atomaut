@@ -1,17 +1,17 @@
 // @ts-check
 /** HEY-340: a source the project does not have is "not applicable" and no failure; a source that should have answered and did not fails the run */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 
 import { writeCompletion } from "../../lib/state-files/tick-completion.ts";
-import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { createReaders } from "../sources/readers.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
-import { HOST_SOURCES, RELEASES, exitCodeOf, main, runWatch } from "../watch-program.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { createReaders } from "../sources/readers.ts";
+import { exitCodeOf, HOST_SOURCES, main, RELEASES, runWatch } from "../watch-program.ts";
 import type { Answers, WatchOptions } from "./watch-exit.types.ts";
 
 const REPO = "example/project";

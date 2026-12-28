@@ -1,7 +1,7 @@
 // @ts-check
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
-import { EVAL_SWITCHES } from "./worker.ts";
 import type { KeySetting } from "./key.types.ts";
+import { EVAL_SWITCHES } from "./worker.ts";
 
 /**
  * The switches a run may set: the host file's entries marked `switch` that the eval hands its worker. PURE.

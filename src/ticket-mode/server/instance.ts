@@ -1,47 +1,48 @@
 /**
  * What `ticket:serve` makes before it starts anything: the plugins, the pressure guard and the board.
  */
-import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
-import { paperworkViaCommand } from "../paperwork/command-read.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { join } from "node:path";
+
+import { startBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
 import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
+import { startProgramThread } from "../../plugins/program-thread.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { reviewingBeforeActivation } from "../../plugins/reviewing-helpers.ts";
+import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { privateBase } from "../../test-host/private-temporary.ts";
 import { liveAutoUpdateSeams } from "../auto-update-watch/reads.ts";
-import { memoryPlaceOf } from "../memory-folder/place.ts";
-import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
-import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
-import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
-import type { HostView } from "../host-pressure/admission.types.ts";
-import { heldLoadAfter } from "../host-pressure/state.ts";
 import { pressureRead } from "../board-routes/host-route.ts";
 import type { PressureReader } from "../board-routes/host-route.types.ts";
+import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
+import { fleetStatusVia } from "../fleet-boxes/read.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
+import { heldLoadAfter } from "../host-pressure/state.ts";
+import { memoryPlaceOf } from "../memory-folder/place.ts";
+import { paperworkViaCommand } from "../paperwork/command-read.ts";
 import { liveServeCheck } from "../pool/pool-exposure.ts";
 import { defaultHerdr } from "../pool/pool-herdr.ts";
 import { log } from "../pool/pool-state.ts";
 import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import { flushAtExit } from "../queue-store/store.ts";
 import { startBackgroundCheckpoints } from "../queue-store/database.ts";
-import { startBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
-import { startProgramThread } from "../../plugins/program-thread.ts";
+import { flushAtExit } from "../queue-store/store.ts";
 import { readChoice } from "../read-routes.ts";
 import { servedFigures } from "../reliability/served.ts";
+import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
+import { doesStartReviewers } from "../reviewer-port/concern-states.ts";
 import { gateReviewJudge, realOriginRun } from "../reviewer-port/reviewer-port.ts";
-import { fleetStatusVia } from "../fleet-boxes/read.ts";
+import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
+import { isHostFileReadable } from "../run-environment/host-file-check.ts";
+import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
 import { liveProcessSeams, liveScopeSeams } from "../run-scope/live.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { claimantOf } from "../settings/settings.ts";
 import { liveUnitsDownSeams } from "../units-down/live.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
-import { createBoard } from "./create-board.ts";
-import { pressureGuardOf } from "./pressure-guard.ts";
-import { isHostFileReadable } from "../run-environment/host-file-check.ts";
-import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
-import { doesStartReviewers } from "../reviewer-port/concern-states.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
 import type { BoardDependencies, PoolDependenciesRest } from "./board-types.types.ts";
-import type { ActivationSeams, ReviewersSeen, Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs, PressureParts } from "./instance.types.ts";
+import { createBoard } from "./create-board.ts";
+import type { ActivationSeams, Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs, PressureParts, ReviewersSeen } from "./instance.types.ts";
+import { pressureGuardOf } from "./pressure-guard.ts";
 
 type Plugins = Awaited<ReturnType<typeof activateForBoard>>;
 
@@ -161,10 +162,10 @@ export function pressureReaderOf({ jobserver, relief, forcedSaves }: PressurePar
 function poolDependenciesOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugins, inputs: PoolInputs): PoolDependenciesRest {
   return {
     git: defaultGit, originRun: realOriginRun, fleetStatus: fleetStatusVia({ command: inputs.fleetCommand }),
-    ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen,
+    ...(publisher !== undefined && { publisher }), ...(reviewer !== undefined && { reviewer }), reviewerHeads, reviewerSeen,
     paperwork: paperworkViaCommand, ...hostSeams(),
     ...hostReadings(inputs),
-    ...(inputs.memory === undefined ? {} : { memory: inputs.memory }),
+    ...(inputs.memory !== undefined && { memory: inputs.memory }),
   };
 }
 

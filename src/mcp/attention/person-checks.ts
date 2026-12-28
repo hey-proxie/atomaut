@@ -1,7 +1,7 @@
 // @ts-check
 /** module: the `person-check` items of `needs_attention` and `check_in` (HEY-491): one for each open After-merge check the board's queue shows as waiting on a person, with the call that records its result, and a `person-check-parked` one for each the person parked (HEY-493). */
-import type { AttentionItem } from "../needs-attention.types.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 /**
  * One item for each check of `queue` that needs a person, and one, in the watching lane, for each the person parked (HEY-493). A failed one that waits for its follow-up is neither: `record_check` would be refused on it. PURE.

@@ -1,11 +1,12 @@
 /** module: HEY-363 -- a feedback round queued only for requested changes ends with no worker once the head is approved */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { blockedAt50, EDITED, holdSlots, KEY, queuedBoard, rules, watch } from "../pool/standoff/body-change-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { FreshReadOptions, Run, RoundOver } from "./approved-verdict-rounds.types.ts";
+import type { FreshReadOptions, RoundOver, Run } from "./approved-verdict-rounds.types.ts";
 
 const dropsOf = (run: Run) => run.events().filter((event) => event.kind === "round-dropped");
 

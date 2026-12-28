@@ -1,13 +1,14 @@
 /** usePoll against the proxy's real answers: unreachable, reconnecting and the last known data. */
 import { renderHook } from "@testing-library/react";
+
 import { type Connection, type Connections } from "../../../src/ticket-mode/remote-access/connections.ts";
 import { Unreachable } from "../../../src/ticket-mode/remote-access/remote.ts";
 import { proxy } from "../../../src/ticket-mode/remote-access/remote-proxy.ts";
 import type { Forward } from "../../../src/ticket-mode/remote-access/remote-proxy.types.ts";
 import { createClient } from "./client.ts";
-import { usePoll } from "./use-poll.ts";
 import { type ViewConnection } from "./types.ts";
-import { ok, advance, seen, setVisibility, scriptedPoll, polling, scripted, answerWith, restart } from "./use-poll-fixture.ts";
+import { usePoll } from "./use-poll.ts";
+import { advance, answerWith, ok, polling, restart, scripted, scriptedPoll, seen, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();
@@ -61,7 +62,7 @@ describe("usePoll unreachable versus reconnecting versus error, with the proxy's
       await advance(0);
       expect(result.current.state).toBe("ready");
       isGood = false;
-      await advance(5_000);
+      await advance(5000);
       expect(result.current.state).toBe("unreachable");
       expect(result.current.data).toEqual([{ key: "A11-1" }]);
       expect(result.current.refusal).toMatch(/^cannot reach /);
@@ -104,7 +105,7 @@ describe("usePoll unreachable versus reconnecting versus error, with the proxy's
 describe("usePoll with the proxy's last known data (A11-195)", () => {
   it("shows the proxy's last known data at once when the first read already finds the connection unreachable, and the data it holds once it has some", async () => {
     const personal: ViewConnection = { name: "personal", kind: "ssh" };
-    const gone = (kept: unknown) => (async () => Response.json({ error: "cannot reach personal over SSH: timed out", ...(kept === undefined ? {} : { lastKnown: kept }) }, { status: 502 })) as unknown as typeof globalThis.fetch;
+    const gone = (kept: unknown) => (async () => Response.json({ error: "cannot reach personal over SSH: timed out", ...(kept !== undefined && { lastKnown: kept }) }, { status: 502 })) as unknown as typeof globalThis.fetch;
     const fresh = renderHook(() => usePoll(createClient(personal, { fetch: gone({ value: [{ key: "A11-1" }], readAt: "2026-10-24T10:00:00.000Z" }) }).tickets, { connection: personal }));
     await advance(0);
     expect(fresh.result.current).toMatchObject({ state: "unreachable", data: [{ key: "A11-1" }], refusal: "cannot reach personal over SSH: timed out" });
@@ -117,7 +118,7 @@ describe("usePoll with the proxy's last known data (A11-195)", () => {
     const holding = renderHook(() => usePoll((signal) => (isGood ? live.tickets(signal) : down.tickets(signal)), { connection: personal }));
     await advance(0);
     isGood = false;
-    await advance(5_000);
+    await advance(5000);
     expect(holding.result.current).toMatchObject({ state: "unreachable", data: [{ key: "A11-2" }] });
   });
 
@@ -134,19 +135,19 @@ describe("usePoll reconnecting (A11-211)", () => {
   it("is reconnecting for no answer, a proxy's 502 and a 503, keeps the last data, and backs off 2s then 4s", async () => {
     const { result, calls, start } = await scriptedPoll<number[]>([ok([1]), restart(), answerWith(502, "<html>Bad Gateway</html>"), answerWith(503, "starting"), ok([2])]);
     expect(result.current.state).toBe("ready");
-    for (const [wait, refusal] of [[5_000, "Failed to fetch"], [2_000, "<html>Bad Gateway</html>"], [4_000, "starting"]] as const) {
+    for (const [wait, refusal] of [[5000, "Failed to fetch"], [2000, "<html>Bad Gateway</html>"], [4000, "starting"]] as const) {
       await advance(wait);
       expect(result.current).toMatchObject({ state: "reconnecting", data: [1], refusal });
     }
-    expect(seen(calls, start)).toEqual([0, 5_000, 7_000, 11_000]);
-    await advance(8_000);
+    expect(seen(calls, start)).toEqual([0, 5000, 7000, 11_000]);
+    await advance(8000);
     expect(result.current).toMatchObject({ state: "ready", data: [2], refusal: null });
   });
 
   it("is an error, with the server's sentence, for an answer that is not a restart", async () => {
     const { read } = scripted<number[]>([ok([1]), answerWith(500, "Linear refused the key")]);
     const { result } = await polling(read);
-    await advance(5_000);
+    await advance(5000);
     expect(result.current).toMatchObject({ state: "error", data: [1], refusal: "Linear refused the key" });
     for (const status of [400, 403, 404, 504]) {
       const { result: seenStatus } = await polling(scripted<number[]>([answerWith(status, "no")]).read);

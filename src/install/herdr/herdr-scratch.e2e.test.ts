@@ -1,15 +1,16 @@
 /** HEY-19: `atomaut onboard:herdr-check <dir>` puts the pinned herdr on a scratch machine with onboard's own step, reads doctor's herdr rows there, and leaves the host as it was. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { HERDR_MANIFEST_URL, TOOL_HERDR_VERSION } from "./herdr-install.ts";
-import { main } from "./herdr-scratch.ts";
 import { runProgram } from "../programs/plugin-install.ts";
-import { ASSET, PINNED_URL, printing, sha, serving, hostMachine, onHost, snapshot, scratchHerdr, lines } from "./herdr-scratch.test.support.ts";
+import { HERDR_MANIFEST_URL, TOOL_HERDR_VERSION } from "./herdr-install.ts";
+import { ASSET, hostMachine, lines, onHost, PINNED_URL, printing, scratchHerdr, serving, sha, snapshot } from "./herdr-scratch.test.support.ts";
+import { main } from "./herdr-scratch.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 /**

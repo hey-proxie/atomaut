@@ -1,21 +1,22 @@
-import { GB, hostSample, scopeSample, stall } from "./host-pressure/samples.test.support.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { shapeOf } from "../monitoring/own-journal/rules.ts";
+import { GB, hostSample, scopeSample, stall } from "./host-pressure/samples.test.support.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { noStartForMs } from "./instance-health/no-start.ts";
-import { shapeOf } from "../monitoring/own-journal/rules.ts";
-import { ACTIVE_GRACE_MS, decide, main, NO_ANSWER_MS, NO_FILL_MS, NO_START_MS, probeHealth, runWatchdog, STARTING_GRACE_MS } from "./watchdog.ts";
-import type { ActRun, FigureOverrides, HealthAnswer, Observation, Probe, WatchdogDependencies, WatchdogOverOptions, NotedVerdict } from "./watchdog.types.ts";
-import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
 import { readRecord, watchdogPath } from "./instance-health/watchdog-record.ts";
+import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
+import { ACTIVE_GRACE_MS, decide, main, NO_ANSWER_MS, NO_FILL_MS, NO_START_MS, probeHealth, runWatchdog, STARTING_GRACE_MS } from "./watchdog.ts";
+import type { ActRun, FigureOverrides, HealthAnswer, NotedVerdict, Observation, Probe, WatchdogDependencies, WatchdogOverOptions } from "./watchdog.types.ts";
 
 const MINUTE = 60_000;
 const NOON = Date.parse("2026-10-27T12:00:00Z");
 
-const answered = (figs: HealthFigures | null, boardSnapshotAgeMs = 1_000): Probe => ({ kind: "answered", health: { boardSnapshotAgeMs, figures: figs } });
+const answered = (figs: HealthFigures | null, boardSnapshotAgeMs = 1000): Probe => ({ kind: "answered", health: { boardSnapshotAgeMs, figures: figs } });
 const seen = (probe: Probe, over: Partial<Observation> = {}): Observation => ({ probe, probedAt: NOON, now: NOON, unansweredSince: null, activeForMs: 60 * MINUTE, ...over });
 const reasonOf = (verdict: ReturnType<typeof decide>): string | null => (verdict.act === "restart" ? verdict.reason : null);
 const detailOf = (verdict: ReturnType<typeof decide>): string => (verdict.act === "restart" ? verdict.detail : "");
@@ -29,7 +30,7 @@ const actOf = async (run: ActRun): Promise<string> => {
 };
 
 /** The verdict of the figures `figs`, read from a probe whose snapshot is `boardSnapshotAgeMs` old, seen at `NOON`. */
-const judged = (figs: HealthFigures | null, boardSnapshotAgeMs = 1_000): ReturnType<typeof decide> => decide(seen(answered(figs, boardSnapshotAgeMs)));
+const judged = (figs: HealthFigures | null, boardSnapshotAgeMs = 1000): ReturnType<typeof decide> => decide(seen(answered(figs, boardSnapshotAgeMs)));
 
 test("a healthy instance is left alone", () => {
   assert.deepEqual(judged(figures()), { act: "none", unansweredSince: null, note: "healthy" });
@@ -112,12 +113,12 @@ test("trigger 3: /api/health that has not answered for 30 s restarts the instanc
 
 test("an instance that became active less than 2 minutes ago is still starting, and is not restarted for not answering", () => {
   const refused: Probe = { kind: "unanswered", why: "ECONNREFUSED" };
-  assert.equal(decide(seen(refused, { activeForMs: ACTIVE_GRACE_MS - 1_000, unansweredSince: NOON - 5 * MINUTE })).act, "none");
-  assert.equal(decide(seen(refused, { activeForMs: ACTIVE_GRACE_MS + 1_000, unansweredSince: NOON - 5 * MINUTE })).act, "restart");
+  assert.equal(decide(seen(refused, { activeForMs: ACTIVE_GRACE_MS - 1000, unansweredSince: NOON - 5 * MINUTE })).act, "none");
+  assert.equal(decide(seen(refused, { activeForMs: ACTIVE_GRACE_MS + 1000, unansweredSince: NOON - 5 * MINUTE })).act, "restart");
 });
 
 test("the note on an instance that is still starting is no error in the log, whatever its probe says", () => {
-  const { note } = decide(seen({ kind: "unanswered", why: "connection refused" }, { activeForMs: ACTIVE_GRACE_MS - 1_000 })) as NotedVerdict;
+  const { note } = decide(seen({ kind: "unanswered", why: "connection refused" }, { activeForMs: ACTIVE_GRACE_MS - 1000 })) as NotedVerdict;
   assert.equal(shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-watchdog.service" }, `watchdog: no restart: ${note}`).level, "info", note);
 });
 
@@ -135,24 +136,24 @@ test("a restart waits while a run is still starting (its agent is not open yet),
 
 test("the probe reads the figures and the snapshot's age from /api/health, and says why when it gets none", async () => {
   const figs = figures();
-  const ok = await probeHealth(4747, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 2_500, figures: figs }, { status: 200 })) as typeof fetch });
-  assert.deepEqual(ok, { kind: "answered", health: { boardSnapshotAgeMs: 2_500, figures: figs } satisfies HealthAnswer });
-  const older = await probeHealth(4747, 1_000, { fetchImpl: (async () => Response.json({ loop: {} }, { status: 200 })) as typeof fetch });
+  const ok = await probeHealth(4747, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 2500, figures: figs }, { status: 200 })) as typeof fetch });
+  assert.deepEqual(ok, { kind: "answered", health: { boardSnapshotAgeMs: 2500, figures: figs } satisfies HealthAnswer });
+  const older = await probeHealth(4747, 1000, { fetchImpl: (async () => Response.json({ loop: {} }, { status: 200 })) as typeof fetch });
   assert.deepEqual(older, { kind: "answered", health: { boardSnapshotAgeMs: 0, figures: null } }, "an instance from before the figures answers, with none");
-  assert.deepEqual(await probeHealth(4747, 1_000, { fetchImpl: (async () => new Response("", { status: 503 })) as typeof fetch }), { kind: "unanswered", why: "it answered 503" });
+  assert.deepEqual(await probeHealth(4747, 1000, { fetchImpl: (async () => new Response("", { status: 503 })) as typeof fetch }), { kind: "unanswered", why: "it answered 503" });
   for (const status of [401, 403]) {
-    assert.deepEqual(await probeHealth(4747, 1_000, { fetchImpl: (async () => new Response("", { status })) as typeof fetch }), { kind: "refused", why: `it answered ${status}` }, "a refusal is an answer");
+    assert.deepEqual(await probeHealth(4747, 1000, { fetchImpl: (async () => new Response("", { status })) as typeof fetch }), { kind: "refused", why: `it answered ${status}` }, "a refusal is an answer");
   }
   for (const bad of [{}, { ...figs, runs: { ...figs.runs, startable: "2" } }, { ...figs, fill: null }, { ...figs, uptimeMs: NaN }]) {
-    const answer = await probeHealth(4747, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: bad }, { status: 200 })) as typeof fetch });
+    const answer = await probeHealth(4747, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: bad }, { status: 200 })) as typeof fetch });
     assert.deepEqual(answer, { kind: "unanswered", why: "it answered with figures the watchdog cannot read" }, `figures that are not figures are no answer: ${JSON.stringify(bad)}`);
   }
   for (const age of [undefined, "2500", null, -Infinity]) {
-    const answer = await probeHealth(4747, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: age, figures: figs }, { status: 200 })) as typeof fetch });
+    const answer = await probeHealth(4747, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: age, figures: figs }, { status: 200 })) as typeof fetch });
     assert.deepEqual(answer, { kind: "unanswered", why: "it answered figures without a readable snapshot age" }, `figures of no readable age are no answer: ${String(age)}`);
   }
   const refused = (async () => { throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }); }) as typeof fetch;
-  assert.deepEqual(await probeHealth(4747, 1_000, { fetchImpl: refused }), { kind: "unanswered", why: "ECONNREFUSED" });
+  assert.deepEqual(await probeHealth(4747, 1000, { fetchImpl: refused }), { kind: "unanswered", why: "ECONNREFUSED" });
   const slow = ((_url: unknown, init?: RequestInit) => new Promise((_done, reject) => { init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)); })) as typeof fetch;
   assert.deepEqual(await probeHealth(4747, 20, { fetchImpl: slow }), { kind: "unanswered", why: "no answer within 0 s" });
 });
@@ -185,7 +186,7 @@ function figures(over: FigureOverrides = {}): HealthFigures {
     calls: { linear: { calls: 0, failures: 0, failuresPer100: 0 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } },
     outsideCalls: { calls: 0, failures: 0, failuresPer100: 0 },
     runs: runsOf(over),
-    fill: { sinceLastCompletedMs: over.noFill === true ? null : (over.sinceFill ?? 4_000), lastEarlyReturn: over.early === undefined ? null : { reason: over.early, agoMs: 1_000 }, held: [] },
+    fill: { sinceLastCompletedMs: over.noFill === true ? null : (over.sinceFill ?? 4000), lastEarlyReturn: over.early === undefined ? null : { reason: over.early, agoMs: 1000 }, held: [] },
   };
 }
 
@@ -195,7 +196,7 @@ function figures(over: FigureOverrides = {}): HealthFigures {
  */
 function runsOf(over: FigureOverrides): HealthFigures["runs"] {
   return { sinceLastStartMs: over.noStart === true ? null : (over.sinceStart ?? 2 * MINUTE), startable: over.startable ?? 0, freeSlots: over.freeSlots ?? 2, starting: over.starting ?? 0, oldestStartingMs: over.oldestStarting ?? null, holding: over.holding ?? null,
-    ...(over.noStartableFor === true ? { startableForMs: undefined } : {}), ...(over.startableFor === undefined ? {} : { startableForMs: over.startableFor }), ...(over.queued === undefined ? {} : { queued: over.queued }) };
+    ...(over.noStartableFor === true && { startableForMs: undefined }), ...(over.startableFor !== undefined && { startableForMs: over.startableFor }), ...(over.queued !== undefined && { queued: over.queued }) };
 }
 
 /**
@@ -290,7 +291,7 @@ test("the watchdog asks /api/health with the board's key, and a live instance th
     sent = new Headers(init?.headers).get("x-ticket-token");
     return Response.json({ boardSnapshotAgeMs: 0, figures: null }, { status: 200 });
   }) as typeof fetch;
-  await probeHealth(4747, 1_000, { fetchImpl: reading, key: "k3y" });
+  await probeHealth(4747, 1000, { fetchImpl: reading, key: "k3y" });
   assert.equal(sent, "k3y");
   const refused: Probe = { kind: "refused", why: "it answered 401" };
   const verdict = decide(seen(refused, { unansweredSince: NOON - 10 * MINUTE }));
@@ -381,10 +382,10 @@ test("HEY-49: runWatchdog logs why it left a board with a waiting queue alone, a
 test("HEY-49: figures whose startableForMs or queued is not a number are not an answer, so they cannot hold back a restart", async () => {
   const figs = figures({ startable: 1, freeSlots: 1 });
   for (const runs of [{ ...figs.runs, startableForMs: "10" }, { ...figs.runs, queued: "1" }]) {
-    const probe = await probeHealth(1, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs } })) as typeof fetch });
+    const probe = await probeHealth(1, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs } })) as typeof fetch });
     assert.equal(probe.kind, "unanswered", JSON.stringify(runs));
   }
-  const probe = await probeHealth(1, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs: { ...figs.runs, startableForMs: null, queued: 1 } } })) as typeof fetch });
+  const probe = await probeHealth(1, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs: { ...figs.runs, startableForMs: null, queued: 1 } } })) as typeof fetch });
   assert.equal(probe.kind, "answered");
   assert.equal(probe.kind === "answered" && "startableForMs" in (probe.health.figures?.runs ?? {}), false, "a null an earlier release wrote reads as left out");
 });

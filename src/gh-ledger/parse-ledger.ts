@@ -41,9 +41,9 @@ function entryFrom(fields: string[], status: number): LedgerEntry {
   const query = GRAPHQL_QUERY.exec(fields[5])?.[1];
   const counter = countedTail({ fields, shaped: isShaped });
   return { time: fields[0], account: fields[1], resource: fields[2], cost: fields[3] === "" ? null : Number(fields[3]), status,
-    command: fields[5], ...(query === undefined ? {} : { query }), workspace: fields[6], caller: fields[FIELDS - 1], ...(sessionId === NO_SESSION || sessionId === "" ? {} : { sessionId }),
-    ...(cache === undefined ? {} : { cache }),
-    ...(counter === null ? {} : counter) };
+    command: fields[5], ...(query !== undefined && { query }), workspace: fields[6], caller: fields[FIELDS - 1], ...(!(sessionId === NO_SESSION || sessionId === "") && { sessionId }),
+    ...(cache !== undefined && { cache }),
+    ...(counter !== null && counter) };
 }
 
 /**

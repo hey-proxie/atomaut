@@ -1,12 +1,12 @@
 /**
  * The findings for the account a shipped unit acts as: a `.service` that declares no `GH_CONFIG_DIR`, and one that declares the person's own config directory.
  */
-import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { identityDeclarations, leadsDirectory, REPO_ROOT, shippedUnitNames, shippedUnitText, workersDirectory } from "../shipped-unit-texts-and-declarations.ts";
 import { unitsSpendingGh } from "./gh-spawn-reach.ts";
-import type { Finding } from "./index.types.ts";
 import type { UnitsSpendingGhDependencies } from "./gh-spawn-reach.types.ts";
+import type { Finding } from "./index.types.ts";
 import type { HumanAccountInput, IdentityDriftDependencies } from "./unit-identity-findings.types.ts";
 
 /**

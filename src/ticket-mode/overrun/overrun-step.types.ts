@@ -1,6 +1,6 @@
-import { type CheckHead } from "../board-view/view-types-and-filters.ts";
-import type { RerunRecord, Overrun, OverlongCheck } from "../board-view/check-rerun-record.types.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-rerun-record.types.ts";
+import { type CheckHead } from "../board-view/view-types-and-filters.ts";
 
 /** The head of a check the overrun step looks at, with its rerun record. */
 export type OverrunHead = CheckHead & Readonly<{ rerun: RerunRecord & Readonly<{ overrun: Overrun }> }>;

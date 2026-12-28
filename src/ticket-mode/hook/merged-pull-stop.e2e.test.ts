@@ -1,10 +1,11 @@
 /** HEY-530, HEY-543: the real Stop hook, over a stand-in `gh`: a merged or closed pull request is asked for no paperwork, an open one still is, and an unreadable one is said to be unread. The origin's `main` holds an earlier pull request's acceptance file, and pull requests 7 and 8 add none. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 

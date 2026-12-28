@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { callerScript } from "../../gh-ledger/top-callers.ts";
+
 import { parseLine } from "../../gh-ledger/parse-ledger.ts";
+import { callerScript } from "../../gh-ledger/top-callers.ts";
 import { fingerprint, HEAD_BYTES, planRead } from "../ingest/ingest-state.ts";
 import type { FileState } from "../ingest/ingest-state.types.ts";
-import type { GhCallLinesInput, GhCallsInput, GhCallsReport, GhCallsResult, IngestRun, LedgerCalls, LedgerRead, LedgerSink, StateAfterRead, TurnLookup } from "./gh-calls.types.ts";
 import type { TraceEvent } from "../store.ts";
 import { keyableCalls, turnFollowing } from "../store/index-queries.ts";
+import type { GhCallLinesInput, GhCallsInput, GhCallsReport, GhCallsResult, IngestRun, LedgerCalls, LedgerRead, LedgerSink, StateAfterRead, TurnLookup } from "./gh-calls.types.ts";
 
 const MS_PER_SECOND = 1000;
 /** A second's lines are read together or not at all: a line is written when its call finishes, and identical lines of one second are told apart by their order, which a read that ended between them would break. */
@@ -150,7 +151,7 @@ function callOf(entry: NonNullable<ReturnType<typeof parseLine>>, line: string, 
   return {
     id: `gh-call:${fingerprint(Buffer.from(line)).slice(0, ID_HASH_CHARS)}:${nth}`, kind: "gh_call", source: "gh-ledger", at: Date.parse(entry.time), session: "gh-ledger", row: null, pr: null, repo: null,
     cause: null, causeKey: null, wakeId: null, account: entry.account, resource: entry.resource, cost: entry.cost ?? undefined, exit: entry.status, command: entry.command, workspace: entry.workspace,
-    script: callerScript(entry.caller), ...(entry.sessionId ? { sessionId: entry.sessionId } : {}), keyedBy: "none",
+    script: callerScript(entry.caller), ...(entry.sessionId && { sessionId: entry.sessionId }), keyedBy: "none",
   };
 }
 
@@ -173,7 +174,7 @@ function keyedBy(calls: TraceEvent[], following: TurnLookup): TraceEvent[] {
     for (const field of PLACEMENT) Reflect.deleteProperty(bare, field);
     const turn = call.sessionId ? following(call.sessionId, call.at) : undefined;
     if (!turn) return { ...bare, session: "gh-ledger", row: null, pr: null, repo: null, keyedBy: "none", unkeyed: call.sessionId ? "no-turn" : "script" };
-    return { ...bare, session: turn.session, row: turn.row, pr: turn.pr, repo: turn.repo, ...(turn.rows ? { rows: turn.rows } : {}), ...(turn.prs ? { prs: turn.prs } : {}), keyedBy: "session" as const };
+    return { ...bare, session: turn.session, row: turn.row, pr: turn.pr, repo: turn.repo, ...(turn.rows && { rows: turn.rows }), ...(turn.prs && { prs: turn.prs }), keyedBy: "session" as const };
   });
 }
 

@@ -1,16 +1,17 @@
 /** Reads the plan files a ticket holds: the text of each, the stamp of the plan a run was written against, and the plan files the tracker holds for it. */
 import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { planDecisionsOf } from "../plan-claims/plan-decisions.ts";
 import { parseStamp, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
 import { stepSectionText } from "../plan-claims/plan-step-sections.ts";
-import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
+import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 
 /**
  * The plan's text for step `step` of ticket `key`, read from the plan files `planFiles` downloaded for it, or null when this machine names no plan, no plan file is there, or none has a section for

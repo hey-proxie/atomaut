@@ -8,7 +8,7 @@ export type Run = (arguments_: string[]) => string;
 /** One approved pull request as the tick's list reads it (`gh pr list --json`), with `repo` stamped on it. Only the fields named here are read. */
 export type OpenPr = {
   repo: string; number: number; title?: string; isDraft?: boolean; reviewDecision: string | null;
-  labels?: ({ name?: string } | string)[]; reviews?: ReviewRead[];
+  labels?: (string | { name?: string })[]; reviews?: ReviewRead[];
 } & Parameters<typeof isBrokenRed>[0];
 
 /** One review of a pull request, as the list or the REST read carries it. */

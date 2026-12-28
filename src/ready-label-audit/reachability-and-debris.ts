@@ -1,13 +1,13 @@
 /**
  * The checks for rows no cause can reach, and for closed rows that still carry a pickable or claimed label.
  */
+import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { labelsToStrip } from "../close-rows-for-merged-pr.ts";
-import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { fetchAllIssues, fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
-import type { StatedIssue } from "./tracker-walk.types.ts";
 import type { LabelledIssue } from "./index.types.ts";
 import type { ClosedDebrisRow } from "./reachability-and-debris.types.ts";
+import { fetchAllIssues, fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
+import type { StatedIssue } from "./tracker-walk.types.ts";
 
 /**
  * Reports open rows that carry neither `backlog` nor `ready`, which the gate cannot reach at all.

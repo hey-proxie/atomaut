@@ -1,9 +1,10 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { unavailableReason, sessionAllowance } from "../../ticket-mode/seat-prompt/seat-allowance.ts";
-import { limitResetAt, LIMIT_UNREADABLE_HOLD_MS } from "../../accounts/account-limit-message.ts";
+import { afterEach, test } from "node:test";
+
+import { LIMIT_UNREADABLE_HOLD_MS, limitResetAt } from "../../accounts/account-limit-message.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { HOUR, agentGet, homeWith, scratch, say } from "./wake-limited-session.test.support.ts";
+import { sessionAllowance, unavailableReason } from "../../ticket-mode/seat-prompt/seat-allowance.ts";
+import { agentGet, homeWith, HOUR, say, scratch } from "./wake-limited-session.test.support.ts";
 import type { AllowanceOver } from "./wake-limited-session.types.ts";
 const OTHER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 

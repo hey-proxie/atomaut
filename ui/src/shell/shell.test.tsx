@@ -1,13 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import { HERE, OTHER, PERSONAL, queueOf, standFetch, ticket, WORK } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
-import { TicketsPage } from "../tickets/TicketsPage.tsx";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { ListSkeleton } from "../lifecycle/Skeleton.tsx";
+import { TicketsPage } from "../tickets/TicketsPage.tsx";
 import type { Page } from "./routes.types.ts";
 import type { MutableStand } from "./shell.types.ts";
-import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import { ShellFrame } from "./ShellFrame.tsx";
 import { ShellProvider, useShell } from "./ShellProvider.tsx";
 

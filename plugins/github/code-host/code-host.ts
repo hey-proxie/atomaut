@@ -3,27 +3,28 @@
  * The reads answer `null` for "could not ask", never for "there is none".
  */
 import { fileURLToPath } from "node:url";
+
 import type { ChangeRef } from "../../../src/plugins/contracts/code-host.ts";
+import type { CodeHost, VerdictDoor } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { listenToPull } from "../calls/event-listen.ts";
 import type { ListenSpawn } from "../calls/event-listen.types.ts";
 import { ghRunner } from "../gh.ts";
 import { createRepositories } from "../repository/repositories.ts";
 import { repositoryCloneArguments, repositoryViewArguments } from "../repository/repository-arguments.ts";
-import { armedReasonOf, armMergeOf } from "../rows/pulls/arming.ts";
-import type { ArmMergeSeams } from "../rows/pulls/arming.types.ts";
+import { gateRunner, runGhTogether } from "../rows/gate/gate-runner.ts";
 import { createRows } from "../rows/index.ts";
 import type { RowsRunners } from "../rows/index.types.ts";
-import { gateRunner, runGhTogether } from "../rows/gate/gate-runner.ts";
+import { armedReasonOf, armMergeOf } from "../rows/pulls/arming.ts";
+import type { ArmMergeSeams } from "../rows/pulls/arming.types.ts";
 import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "../rows/runners.ts";
 import { createWrapper } from "../wrapper.ts";
-import { checkReadsOf, pullReadsOf, repositoryReadsOf, nameReadsOf, runReadsOf, workReadsOf, mergedReadsOf } from "./code-host-reads.ts";
-import { hostSeamsOf } from "./code-host-seams.ts";
+import type { ArmTarget, CodeHostSettle, PullAddress } from "./code-host.types.ts";
+import { checkReadsOf, mergedReadsOf, nameReadsOf, pullReadsOf, repositoryReadsOf, runReadsOf, workReadsOf } from "./code-host-reads.ts";
 import type { HostSeams } from "./code-host-seams.ts";
+import { hostSeamsOf } from "./code-host-seams.ts";
 import type { Clock } from "./code-host-seams.types.ts";
 import { checkWritesOf, pullWritesOf, reviewClaimsOf } from "./code-host-writes.ts";
-import type { ArmTarget, CodeHostSettle, PullAddress } from "./code-host.types.ts";
-import type { CodeHost, VerdictDoor } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The verdict door and the program that installs it, shipped beside this file. */
 const VERDICT_DOOR: VerdictDoor = {
@@ -120,7 +121,7 @@ function ghRowsRunners(dependencies: PluginDependencies, echo: PluginDependencie
   return {
     own: ghRunner(dependencies, { echo }),
     queue: ghRunner(dependencies, { echo, withoutEnv: () => Object.keys(dependencies.env).filter((name) => name.startsWith("GIT_")) }),
-    within: (timeoutMs, options) => ghRunner(dependencies, { echo, timeoutMs, ...(options?.withoutGitEnv ? { withoutEnv: () => Object.keys(dependencies.env).filter((name) => name.startsWith("GIT_")) } : {}) }),
+    within: (timeoutMs, options) => ghRunner(dependencies, { echo, timeoutMs, ...(options?.withoutGitEnv && { withoutEnv: () => Object.keys(dependencies.env).filter((name) => name.startsWith("GIT_")) }) }),
   };
 }
 

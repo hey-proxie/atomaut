@@ -1,6 +1,6 @@
+import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 
 /** A run whose worker waits on a ticket that is not done, and the cycle it is in, if any: the run is let go of to wait. */
 export type BlockerRelease = Readonly<{ entry: Entry; wait: BlockerWait; cycle: ReadonlySet<string> | undefined }>;

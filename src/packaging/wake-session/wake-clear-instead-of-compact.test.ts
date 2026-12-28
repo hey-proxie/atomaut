@@ -1,12 +1,13 @@
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, chmodSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
-import { stateFileVerdict, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS, STATE_FILE_MAX_BYTES } from "../../ticket-mode/seat-prompt/context-window.ts";
-import { orderClockIn } from "../../ticket-mode/seat-prompt/order-clock.ts";
+import { after, test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
+import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
+import { CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, STATE_FILE_MAX_BYTES, stateFileVerdict } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { orderClockIn } from "../../ticket-mode/seat-prompt/order-clock.ts";
 import type { DecideOptions } from "./wake-clear-instead-of-compact.types.ts";
 
 const MINUTE = 60_000;
@@ -86,7 +87,7 @@ const ROSTER = join(scratch, "sessions.json");
 writeFileSync(ROSTER, JSON.stringify({ live: [{ name: LEAD, role: "ceo" }] }));
 
 const RECENT_OVER_LINE = [
-  { name: "state file present and under its cap: CLEARED, not compacted", stateBytes: 1_000, action: CONTEXT_ACTION.CLEARED, commands: ["/clear"] },
+  { name: "state file present and under its cap: CLEARED, not compacted", stateBytes: 1000, action: CONTEXT_ACTION.CLEARED, commands: ["/clear"] },
   { name: "NO state file: COMPACTED as before (the safe fallback), and silently, since absent is the ordinary state", stateBytes: null, action: CONTEXT_ACTION.COMPACTED, commands: ["/compact"] },
 ];
 
@@ -98,13 +99,13 @@ testEach("recent, over the line: CLEARED with a state file under its cap, COMPAC
 });
 
 test("recent, under the line: still KEPT, with or without a state file", () => {
-  for (const stateBytes of [null, 1_000]) {
+  for (const stateBytes of [null, 1000]) {
     assertKeptUnderLine(stateBytes);
   }
 });
 
 test("an old order: still CLEARED, with or without a state file; the state file changes nothing here", () => {
-  for (const stateBytes of [null, 1_000]) {
+  for (const stateBytes of [null, 1000]) {
     assertClearedOldOrder(stateBytes);
   }
 });
@@ -136,7 +137,7 @@ test("an EMPTY state file is not a state to rehydrate from: compacted, and it sa
 });
 
 test("a clock that names no state directory (a caller with no record) compacts, and its file in another directory is not read", () => {
-  const stray = stateDirectoryWith(1_000);
+  const stray = stateDirectoryWith(1000);
   assert.ok(stray);
   const calls = [];
   const clock = { now: () => NOW, lastOrderAt: () => NOW - 10 * MINUTE, recordOrder: () => {} };
@@ -164,7 +165,7 @@ test("a DIRECTORY at the state file's path is not a state: compacted, and it say
 });
 
 test("a file that cannot be opened is not a state either (skipped when the process can read anything, as root)", { skip: process.getuid?.() === 0 ? "running as root: mode 000 does not stop the read" : false }, () => {
-  const directory = stateDirectoryWith(1_000);
+  const directory = stateDirectoryWith(1000);
   chmodSync(join(directory, `${LEAD}.md`), 0o000);
   const verdict = stateFileVerdict(LEAD, orderClockIn(fresh("clock"), () => NOW, directory));
   assert.equal(verdict.usable, false);

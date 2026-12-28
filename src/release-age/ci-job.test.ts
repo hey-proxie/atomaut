@@ -1,8 +1,10 @@
 /** HEY-203: the `release-age` job runs the check against both lockfiles on every event, judged against the first parent, and `gate` needs it and reads its result. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { parse } from "yaml";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { Job, JobEdit, ReleaseAgeCheck, RunEdit, Step, Workflow } from "./ci-job.types.ts";
 

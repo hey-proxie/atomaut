@@ -3,6 +3,7 @@
  * A second line of an id is a CORRECTION when the index holds the intent to replace the first, and the first is then overwritten with newline bytes, which every reader skips; any other second line is a duplicate.
  */
 import { fstatSync, fsyncSync, readSync, statSync, writeSync } from "node:fs";
+
 import { NO_USAGE_RECORD, type TraceEvent } from "./event-types.ts";
 import type { IndexDatabase, Location, StoreFile } from "./index.types.ts";
 import type { CorrectionIntent, IndexedLocation, IndexedRange, Keys, KeysReader, Line, MetaRow, Target } from "./index-catch-up.types.ts";

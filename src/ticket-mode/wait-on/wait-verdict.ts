@@ -1,9 +1,9 @@
 import { boxLine } from "./box-wait.ts";
 import { ciLine } from "./ci-run-judge.ts";
-import { askCut, failedWord, heldWords, oneLine, subjectOf } from "./wait-types.ts";
 import type { Reading } from "./index.types.ts";
+import { askCut, failedWord, heldWords, oneLine, subjectOf } from "./wait-types.ts";
 import type { Verdict } from "./wait-verdict.types.ts";
-import type { StateRead, ResultRead, HeldRead, PullRead, JobRead } from "./wait-verdict.types.ts";
+import type { HeldRead, JobRead, PullRead, ResultRead, StateRead } from "./wait-verdict.types.ts";
 
 /**
  * Where the wait stands, given the latest reading of every item. An empty list is pending: a wait with no items was never declared. A stuck run is not among the `ended`: it goes on, so declared again it is an ordinary wait and its end is still news. An item the board could not read counts as pending, so a flaky read never wakes a worker with a false alarm. PURE.
@@ -15,7 +15,7 @@ export function judgeWaits(readings: readonly Reading[]): Verdict {
   const stuck = readings.map(stuckOf).filter((key) => key !== null);
   if (failed.length > 0) {
     const lines = [...failed, ...readings.filter((reading) => reading.status !== "failed")].map(lineOf);
-    return { outcome: "failed", reason: lineOf(failed[0]), lines, ended, ...(stuck.length === 0 ? {} : { stuck }) };
+    return { outcome: "failed", reason: lineOf(failed[0]), lines, ended, ...(stuck.length > 0 && { stuck }) };
   }
   if (readings.length > 0 && readings.every((reading) => reading.status === "finished")) return { outcome: "finished", lines: readings.map(lineOf), ended };
   return { outcome: "pending", lines: readings.filter((reading) => reading.status !== "finished").map(lineOf), ended };

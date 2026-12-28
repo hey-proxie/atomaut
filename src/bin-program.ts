@@ -5,14 +5,15 @@ import { spawn } from "node:child_process";
 import { constants, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import type { InvocationPlan, PlanTables, ProgramEnvironmentOptions } from "./bin.types.ts";
 import { COMMANDS, DESCRIPTIONS, FIXED_ARGS, fixedArgumentsBefore, MODES } from "./commands.ts";
-import { guardCopy, isGuarded, type Guarded } from "./install/shell-command/command-guard.ts";
 import { hostFilePath, hostGhConfigDirectory, readOrNull } from "./install/paths.ts";
 import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
+import { guardCopy, type Guarded, isGuarded } from "./install/shell-command/command-guard.ts";
 import { shellContext } from "./install/shell-command/shell-command.ts";
 import { compareWithInstalled } from "./install/tool-copy/tool-copy.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
-import type { InvocationPlan, PlanTables, ProgramEnvironmentOptions } from "./bin.types.ts";
 
 const SIGNAL_EXIT_BASE = 128;
 const SRC = dirname(fileURLToPath(import.meta.url));
@@ -78,7 +79,7 @@ export function programEnvironment(name: string, environment: NodeJS.ProcessEnv,
   if (!isReadsGitHub && name !== "state:path") return inherited;
   const host = (environment.ATOMAUT_HOST ?? "") === "" ? hostFile() : environment.ATOMAUT_HOST as string;
   const gh = isReadsGitHub && (environment.GH_CONFIG_DIR ?? "") === "" ? ghConfigDirectory(host) : null;
-  return { ...inherited, ATOMAUT_HOST: host, ...(gh === null ? {} : { GH_CONFIG_DIR: gh }) };
+  return { ...inherited, ATOMAUT_HOST: host, ...(gh !== null && { GH_CONFIG_DIR: gh }) };
 }
 
 /** This copy, the installed tool's folder and the `atomaut` shim's folder, as the guard compares them; read only for a command the guard covers. */

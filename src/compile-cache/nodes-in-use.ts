@@ -6,10 +6,11 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
+
 import type { Found, InstalledPlace, NodeSearch, NodesInUse, PathLister } from "./nodes-in-use.types.ts";
 
 /** How long one Node may take to say its version. */
-export const VERSION_TIMEOUT_MS = 5_000;
+export const VERSION_TIMEOUT_MS = 5000;
 
 const NODE_NAME = "node";
 

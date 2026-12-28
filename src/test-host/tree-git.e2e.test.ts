@@ -1,16 +1,17 @@
 /**
  * THE CONTRACT of the test host's stand-in git: what `cloneProjectTree` reads and writes, run against real git and against `memoryTreeGit`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { cloneProjectTree, ProjectTreeRefusal } from "./test-host-project-tree.ts";
-import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 import type { World, WorldMaker } from "./tree-git.e2e.types.ts";
+import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 
 const sources = copiedRepository("tree-git-contract-", (root) => {
   const [plain, checkout, unborn] = ["plain", "checkout", "unborn"].map((name) => join(root, name));

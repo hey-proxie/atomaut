@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from "playwright-core";
+
 import { boardSizedStand, HERE, ticketsBoardStand } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
@@ -6,14 +7,14 @@ import type { Serving } from "../instance-routes.types.ts";
 import { writingStand } from "../new-ticket/new-ticket-stand.ts";
 import { withWriter } from "../new-ticket/new-ticket-stand.ts";
 import { a11ign, answerOf, BOARD_HOST, pluginsSettings, routePlugins, standOf as pluginsOf } from "../plugins/plugins-stand.ts";
-import { selectOf, detailOf, detailAddress, TICKABLE } from "../publish/publish-stand.ts";
-import { detailStand, addressOf, TERMINAL } from "../run-detail/run-detail-stand.ts";
+import { detailAddress, detailOf, selectOf, TICKABLE } from "../publish/publish-stand.ts";
+import { addressOf, detailStand, TERMINAL } from "../run-detail/run-detail-stand.ts";
 import { runsStand } from "../runs/runs-stand.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";
 import { launchBrowser, startSite } from "../site.ts";
-import { isFocusIn, tabThrough, unreached } from "./keyboard.ts";
-import type { OpenerCheck, RouteSetup } from "./keyboard.page.types.ts";
 import type { SharedSite } from "../site.types.ts";
+import type { OpenerCheck, RouteSetup } from "./keyboard.page.types.ts";
+import { isFocusIn, tabThrough, unreached } from "./keyboard.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

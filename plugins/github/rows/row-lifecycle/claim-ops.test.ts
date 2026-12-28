@@ -2,10 +2,11 @@
  * A11-160 (step 7): THE ARGUMENTS AND READINGS OF THE CLAIM'S OPERATIONS, which core's tests of `row-claim.ts` used to assert over a stubbed `gh` and which are the plugin's now (core's tests of the claim run on
  * the fake code host's rows). The argument lists are the ones `row-claim.ts` built before they moved.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editRowLabels, ensureLabelArguments, readRestComments, readRestRow, setRowLabels } from "./claim-ops.ts";
+import { test } from "node:test";
+
 import { recording } from "../recording-run.test.support.ts";
+import { editRowLabels, ensureLabelArguments, readRestComments, readRestRow, setRowLabels } from "./claim-ops.ts";
 import type { CommentsReading, RowOptionalStateRead, RowStateRead, Unreadable } from "./claim-ops.types.ts";
 
 const REPO = "a11ign/agent-org";

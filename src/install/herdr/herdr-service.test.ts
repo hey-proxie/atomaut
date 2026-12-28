@@ -1,22 +1,23 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { programStandIns } from "../../ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
 import { createPool } from "../../ticket-mode/pool/pool.ts";
 import { herdrServerCommand, herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
-import { cgroupPath, herdrPlace, isHerdrServer } from "./herdr-place.ts";
-import type { HerdrPlace, PlaceReads } from "./herdr-place.types.ts";
+import { main, runAutoUpdateNow, type RunResult, SERVICE_NAMES, type ServiceDependencies, ServiceRefusal, startService, TOOL_SERVICES, unitFor } from "../service.ts";
 import { startHerdr } from "./herdr-move.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
-import { main, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
-import { programStandIns } from "../../ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
+import { cgroupPath, herdrPlace, isHerdrServer } from "./herdr-place.ts";
+import type { HerdrPlace, PlaceReads } from "./herdr-place.types.ts";
 import type { MoverOptions, ServerProcess } from "./herdr-service.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 

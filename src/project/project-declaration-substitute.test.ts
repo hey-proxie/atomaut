@@ -1,6 +1,7 @@
 /** A test that runs a command in this process gives it its project through `substituteProjectDeclaration`; with none given, the project read from disk is answered. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { homeProjectDeclaration, substituteProjectDeclaration } from "./project-config.ts";
 
 test("a substituted declaration is the one answered, and `null` puts the read one back", () => {

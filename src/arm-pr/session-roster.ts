@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
+
+import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { roleBriefPath } from "../project/project-roles.ts";
 import type { DeclaredKeysReader, FamilyMember, SessionRoster, SpareFamily } from "./session-roster.types.ts";
 

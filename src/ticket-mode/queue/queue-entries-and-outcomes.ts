@@ -1,23 +1,23 @@
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
-import { planReadOf } from "./queue-ticket-text.ts";
-import type { Blocker, StateMove, Ticket } from "../ticket-source/source.ts";
-import { logEvent, logOf } from "./run-log.ts";
-import type { PlanKept, RequeueWhy, EventBody } from "./run-log.types.ts";
-import { heldDecisionsOf } from "./held-decisions.ts";
-import { retryRefusal } from "./queue-retry-refusal.ts";
-import { withDecisionsRound } from "./queue-decisions-place.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { PullRequest, ProposedEdit } from "./queue-entries-and-outcomes/run-outcome.types.ts";
-import type { Phase, Entry, RunChoice } from "./queue-entries-and-outcomes/queue-entry.types.ts";
+import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import type { Blocker, StateMove, Ticket } from "../ticket-source/source.ts";
+import { heldDecisionsOf } from "./held-decisions.ts";
+import { withDecisionsRound } from "./queue-decisions-place.ts";
+import type { ChildOrder, EnqueueOptions, EntryChange, PlanFirst, RetryOptions } from "./queue-entries-and-outcomes.types.ts";
+import type { Entry, Phase, RunChoice } from "./queue-entries-and-outcomes/queue-entry.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes/queue-record.types.ts";
-import type { PlanFirst, ChildOrder, EnqueueOptions, EntryChange, RetryOptions } from "./queue-entries-and-outcomes.types.ts";
+import type { ProposedEdit, PullRequest } from "./queue-entries-and-outcomes/run-outcome.types.ts";
+import { retryRefusal } from "./queue-retry-refusal.ts";
+import { planReadOf } from "./queue-ticket-text.ts";
+import { logEvent, logOf } from "./run-log.ts";
+import type { EventBody, PlanKept, RequeueWhy } from "./run-log.types.ts";
 export { declaredRemains } from "../ticket-source/declared-remains.ts";
-export type { PullRequest, ProposedEdit, Outcome, WorkingOutcome, WrittenOutcome, WorkingNote } from "./queue-entries-and-outcomes/run-outcome.types.ts";
-export type { Phase, Entry, ResumeNote, RunChoice, Continues } from "./queue-entries-and-outcomes/queue-entry.types.ts";
-export type { WriterTicket, WriterMode, WriterForm, WriterPhase, WriterRun, WriterStatus } from "./queue-entries-and-outcomes/writer-run.types.ts";
-export { MAX_WRITER_RUNS, isWriterLive, writerStatus } from "./queue-entries-and-outcomes/writer-run.ts";
+export type { Continues, Entry, Phase, ResumeNote, RunChoice } from "./queue-entries-and-outcomes/queue-entry.types.ts";
 export type { PublishRun, Queue, RepositoryHold } from "./queue-entries-and-outcomes/queue-record.types.ts";
+export type { Outcome, ProposedEdit, PullRequest, WorkingNote, WorkingOutcome, WrittenOutcome } from "./queue-entries-and-outcomes/run-outcome.types.ts";
+export { isWriterLive, MAX_WRITER_RUNS, writerStatus } from "./queue-entries-and-outcomes/writer-run.ts";
+export type { WriterForm, WriterMode, WriterPhase, WriterRun, WriterStatus, WriterTicket } from "./queue-entries-and-outcomes/writer-run.types.ts";
 
 /** Moved to `declared-remains.ts` (HEY-154), so the outcome file and ticket references read it without loading the queue; re-exported here, so the queue's importers are unchanged. */
 
@@ -110,7 +110,7 @@ export function enqueue(queue: Queue, tickets: readonly Ticket[], { choice, now,
   const batches = planBatches(planned, planFirst ?? null, now);
   const plan = (ticket: Ticket) => (planFirst?.keys.has(ticket.key) ? { plan: planFirst.choice } : {});
   const batch = (ticket: Ticket) => (batches.has(ticket.key) ? { batch: batches.get(ticket.key) } : {});
-  const added: Queue = { ...queue, entries: [...queue.entries, ...fresh.map((ticket): Entry => ({ ticket, repos: [], ...choice, ...plan(ticket), ...batch(ticket), ...(planFirst?.keys.has(ticket.key) ? {} : planRemoved(queue, ticket.key)), phase: "queued", queuedAt: now }))] };
+  const added: Queue = { ...queue, entries: [...queue.entries, ...fresh.map((ticket): Entry => ({ ticket, repos: [], ...choice, ...plan(ticket), ...batch(ticket), ...(!planFirst?.keys.has(ticket.key) && planRemoved(queue, ticket.key)), phase: "queued", queuedAt: now }))] };
   let next: Queue = added;
   for (const ticket of fresh) next = logEvent(next, ticket.key, { at: now, body: { kind: "queued", model: choice.model, effort: choice.effort, planFirst: planFirst?.keys.has(ticket.key) === true } });
   return next;
@@ -190,13 +190,13 @@ const takenOff = (entry: Entry): EventBody => (entry.talkFrom === undefined ? { 
 /** What the removed run `entry` keeps of its ticket's plan in the log (HEY-248): its merged steps with `steps`, the open ones left out (their pull requests are not merged), and the plan's size `planSteps`. PURE. */
 function planKept(entry: Entry): PlanKept {
   const merged = (entry.steps ?? []).filter(({ open }) => open !== true);
-  return { ...(merged.length > 0 ? { steps: merged } : {}), ...(entry.planSteps !== undefined && merged.length > 0 ? { planSteps: entry.planSteps } : {}) };
+  return { ...(merged.length > 0 && { steps: merged }), ...(entry.planSteps !== undefined && merged.length > 0 && { planSteps: entry.planSteps }) };
 }
 
 /** What queueing the ticket `key` again on `queue` takes from its log (HEY-248): the merged steps and plan size of the run a person removed, when that removal is the last time the ticket was queued or taken off. Remove then Queue is how a person gets a held run going, and the new run holds nothing else to know its steps by. PURE. */
 function planRemoved(queue: Queue, key: string): Pick<Entry, "steps" | "planSteps"> {
   const last = logOf(queue, key).findLast(({ kind }) => kind === "queued" || kind === "removed");
-  return last?.kind === "removed" && last.steps !== undefined ? { steps: last.steps, ...(last.planSteps === undefined ? {} : { planSteps: last.planSteps }) } : {};
+  return last?.kind === "removed" && last.steps !== undefined ? { steps: last.steps, ...(last.planSteps !== undefined && { planSteps: last.planSteps }) } : {};
 }
 
 /**
@@ -253,7 +253,7 @@ export function dismiss(queue: Queue, key: string, now?: number): Queue {
   const isUnsettledEntry = entry === undefined || entry.phase !== "finished" || isParked(entry) || isBeingPublished(entry, queue.publish);
   if (isUnsettledEntry) return queue;
   const left = heldDecisionsOf(logOf(queue, key)).open === null || SETTLED.has(entry.trackerState ?? "") ? undefined : openPulls(entry)[0]?.url;
-  return logEvent({ ...queue, entries: queue.entries.filter((entry) => entry.ticket.key !== key) }, key, { at: now, body: { kind: "dismissed", ...(left === undefined ? {} : { left }) } });
+  return logEvent({ ...queue, entries: queue.entries.filter((entry) => entry.ticket.key !== key) }, key, { at: now, body: { kind: "dismissed", ...(left !== undefined && { left }) } });
 }
 
 /**
@@ -284,8 +284,8 @@ export function retry(queue: Queue, key: string, { now, why = "retry" }: RetryOp
  */
 function resumedRound(entry: Entry) {
   const { session, published, feedback, asked, decisions, conflict, overlapOverride, rounds, continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, hasNoProjectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, boardRecords, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds, autoAnswer } = entry;
-  return { ...(session ? { session } : {}), ...(published ? { published } : {}), ...(feedback === undefined ? {} : { feedback }), ...(asked ? { asked } : {}), ...(decisions ? { decisions } : {}),
-    ...(conflict === undefined ? {} : { conflict }), ...(overlapOverride ? { overlapOverride } : {}), ...(rounds === undefined ? {} : { rounds }), ...carriedFields({ continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, hasNoProjectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, boardRecords, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds, autoAnswer }) };
+  return { ...(session && { session }), ...(published && { published }), ...(feedback !== undefined && { feedback }), ...(asked && { asked }), ...(decisions && { decisions }),
+    ...(conflict !== undefined && { conflict }), ...(overlapOverride && { overlapOverride }), ...(rounds !== undefined && { rounds }), ...carriedFields({ continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, hasNoProjectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, boardRecords, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds, autoAnswer }) };
 }
 
 /**
@@ -300,8 +300,8 @@ function resumedRound(entry: Entry) {
  */
 function retriedEntry({ entry, round, now, why }: { entry: Entry; round: ReturnType<typeof resumedRound>; now: number; why: RequeueWhy; }): Entry {
   const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, continues, stepBase, brokenBlockers, review, fallbacks, boardRecords } = entry;
-  return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(plannedWith ? { plannedWith } : {}), ...(planned ? { planned } : {}), ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(continues ? { continues } : {}), ...(boardRecords ? { boardRecords } : {}), ...(stepBase ? { stepBase: { ...stepBase, started: true } } : {}),
-    ...(brokenBlockers ? { brokenBlockers } : {}), ...(review ? { review, ...round } : {}), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
+  return { ticket, repos, model, effort, ...(plan && { plan }), ...(plannedWith && { plannedWith }), ...(planned && { planned }), ...(movedFrom && { movedFrom }), ...(steps && { steps }), ...(continues && { continues }), ...(boardRecords && { boardRecords }), ...(stepBase && { stepBase: { ...stepBase, started: true } }),
+    ...(brokenBlockers && { brokenBlockers }), ...(review && { review, ...round }), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
 }
 
 /** The `fallbacks` a requeue for `why` keeps (A11-490): every requeue the board makes keeps them, and a person's Retry starts the ticket with none. PURE. */
@@ -320,14 +320,14 @@ export const isReviewable = (entry: Entry): boolean =>
  */
 export function reviewRound(entry: Entry, prs: readonly PullRequest[], now: number): Entry {
   const { ticket, repos, model, effort, planned, session, published, overlapOverride } = entry;
-  return { ticket, repos, model, effort, ...(planned ? { planned } : {}), ...(session ? { session } : {}), ...(published ? { published } : {}),
-    ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), ...planReadOf(entry), review: prs, phase: "queued", queuedAt: now };
+  return { ticket, repos, model, effort, ...(planned && { planned }), ...(session && { session }), ...(published && { published }),
+    ...(overlapOverride && { overlapOverride }), ...carriedFields(entry), ...planReadOf(entry), review: prs, phase: "queued", queuedAt: now };
 }
 
 /**
  * What a talk session with a planner's round keeps of it, so that the session is still that round: `cycleRound`, the wait cycle's run to give back (A11-497), `capRound`, the round cap's, whose decision is read as the session ends, and `plannerRead`, the text its planner read, which its plan is checked against (HEY-253). PURE.
  */
-const roundOfItsOwn = ({ cycleRound, capRound, plannerRead }: Entry) => ({ ...(cycleRound ? { cycleRound } : {}), ...(capRound ? { capRound } : {}), ...(plannerRead ? { plannerRead } : {}) });
+const roundOfItsOwn = ({ cycleRound, capRound, plannerRead }: Entry) => ({ ...(cycleRound && { cycleRound }), ...(capRound && { capRound }), ...(plannerRead && { plannerRead }) });
 
 /**
  * A talk session for `entry`'s finished run, queued at `now`: the same ticket, session, batch and pull requests, so the run ends as the first one did. The run it
@@ -339,10 +339,10 @@ const roundOfItsOwn = ({ cycleRound, capRound, plannerRead }: Entry) => ({ ...(c
 export function talkRound(entry: Entry, now: number): Entry {
   const before = withoutKeys(entry, "talkFrom");
   const { ticket, repos, model, effort, plan, planned, session, batch, published, overlapOverride, toolRoot, toolVersion, pluginCopy } = entry;
-  const pin = { ...(toolRoot === undefined ? {} : { toolRoot }), ...(toolVersion === undefined ? {} : { toolVersion }), ...(pluginCopy === undefined ? {} : { pluginCopy }) };
+  const pin = { ...(toolRoot !== undefined && { toolRoot }), ...(toolVersion !== undefined && { toolVersion }), ...(pluginCopy !== undefined && { pluginCopy }) };
   const review = entry.review ?? (entry.outcome && "prs" in entry.outcome ? entry.outcome.prs : undefined);
-  return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(planned ? { planned } : {}), ...(session ? { session } : {}), ...(batch ? { batch } : {}),
-    ...(review ? { review } : {}), ...(published ? { published } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), ...planReadOf(entry), ...pin,
+  return { ticket, repos, model, effort, ...(plan && { plan }), ...(planned && { planned }), ...(session && { session }), ...(batch && { batch }),
+    ...(review && { review }), ...(published && { published }), ...(overlapOverride && { overlapOverride }), ...carriedFields(entry), ...planReadOf(entry), ...pin,
     ...roundOfItsOwn(entry),
     talk: true, talkFrom: before, phase: "queued", queuedAt: now };
 }
@@ -360,8 +360,8 @@ const carriedFields = (fields: Pick<Entry, "continues" | "findingRounds" | "fall
 function carriedPlanFields(fields: Pick<Entry, "briefedAgainst" | "boardRecords" | "paths" | "stepPaths" | "plannedRepo" | "projectRepo" | "hasNoProjectRepo" | "pullFiles" | "partial" | "declared" | "partialOverruled" | "steps" | "stepBase" | "planSteps">) {
   const { briefedAgainst, boardRecords, paths, stepPaths, plannedRepo, projectRepo, hasNoProjectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps } = fields;
   return {
-    ...(briefedAgainst ? { briefedAgainst } : {}), ...(boardRecords ? { boardRecords } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo === undefined ? {} : { plannedRepo }), ...(projectRepo === undefined ? {} : { projectRepo }), ...(hasNoProjectRepo ? { hasNoProjectRepo } : {}), ...(pullFiles ? { pullFiles } : {}),
-    ...(partial === undefined ? {} : { partial }), ...(declared ? { declared } : {}), ...(partialOverruled ? { partialOverruled } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase } : {}), ...(planSteps === undefined ? {} : { planSteps }),
+    ...(briefedAgainst && { briefedAgainst }), ...(boardRecords && { boardRecords }), ...(paths && { paths }), ...(stepPaths && { stepPaths }), ...(plannedRepo !== undefined && { plannedRepo }), ...(projectRepo !== undefined && { projectRepo }), ...(hasNoProjectRepo && { hasNoProjectRepo }), ...(pullFiles && { pullFiles }),
+    ...(partial !== undefined && { partial }), ...(declared && { declared }), ...(partialOverruled && { partialOverruled }), ...(steps && { steps }), ...(stepBase && { stepBase }), ...(planSteps !== undefined && { planSteps }),
   };
 }
 
@@ -372,9 +372,9 @@ function carriedPlanFields(fields: Pick<Entry, "briefedAgainst" | "boardRecords"
 function carriedStepFields(fields: Pick<Entry, "afterMerge" | "afterMergePosted" | "stackBase" | "checkHeads" | "queueHeads" | "ciSince" | "ciTold" | "afterRound" | "standoff" | "plannedWith" | "capPlans" | "freeRounds">) {
   const { afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, ciSince, ciTold, afterRound, standoff, plannedWith, capPlans, freeRounds } = fields;
   return {
-    ...(afterMerge ? { afterMerge } : {}), ...(afterMergePosted ? { afterMergePosted } : {}), ...(stackBase ? { stackBase } : {}), ...(checkHeads ? { checkHeads } : {}), ...(queueHeads ? { queueHeads } : {}),
-    ...(ciSince === undefined ? {} : { ciSince }), ...(ciTold ? { ciTold } : {}), ...(afterRound ? { afterRound } : {}), ...(standoff ? { standoff } : {}), ...(plannedWith ? { plannedWith } : {}),
-    ...(capPlans === undefined ? {} : { capPlans }), ...(freeRounds === undefined ? {} : { freeRounds }),
+    ...(afterMerge && { afterMerge }), ...(afterMergePosted && { afterMergePosted }), ...(stackBase && { stackBase }), ...(checkHeads && { checkHeads }), ...(queueHeads && { queueHeads }),
+    ...(ciSince !== undefined && { ciSince }), ...(ciTold && { ciTold }), ...(afterRound && { afterRound }), ...(standoff && { standoff }), ...(plannedWith && { plannedWith }),
+    ...(capPlans !== undefined && { capPlans }), ...(freeRounds !== undefined && { freeRounds }),
   };
 }
 
@@ -385,10 +385,10 @@ function carriedStepFields(fields: Pick<Entry, "afterMerge" | "afterMergePosted"
 function carriedTailFields(fields: Pick<Entry, "continues" | "blockAsked" | "opened" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "fallbacks" | "findingRounds" | "autoAnswer">) {
   const { autoAnswer, continues, blockAsked, opened, outcomeRun, brokenBlockers, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, fallbacks, findingRounds } = fields;
   return {
-    ...(blockAsked ? { blockAsked } : {}), ...(opened ? { opened } : {}),
-    ...(outcomeRun ? { outcomeRun } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(regionPaths ? { regionPaths } : {}), ...(overlapStack ? { overlapStack } : {}), ...(pushed ? { pushed } : {}), ...(conflictRounds ? { conflictRounds } : {}), ...(conflictBase ? { conflictBase } : {}),
-    ...(fallbacks ? { fallbacks } : {}), ...(findingRounds ? { findingRounds } : {}), ...(continues ? { continues } : {}),
-    ...(autoAnswer?.pull ? { autoAnswer } : {}),
+    ...(blockAsked && { blockAsked }), ...(opened && { opened }),
+    ...(outcomeRun && { outcomeRun }), ...(brokenBlockers && { brokenBlockers }), ...(regionPaths && { regionPaths }), ...(overlapStack && { overlapStack }), ...(pushed && { pushed }), ...(conflictRounds && { conflictRounds }), ...(conflictBase && { conflictBase }),
+    ...(fallbacks && { fallbacks }), ...(findingRounds && { findingRounds }), ...(continues && { continues }),
+    ...(autoAnswer?.pull && { autoAnswer }),
   };
 }
 

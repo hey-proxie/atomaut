@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { commandKeyOf, liveCheckoutReads } from "./command-key.ts";

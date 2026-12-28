@@ -3,7 +3,7 @@
 import { inDrainOrder, mostSerious } from "./drain-order.ts";
 import type { Severity } from "./drain-order.types.ts";
 import { groupHeld } from "./held.ts";
-import type { PendingFinding, Pending, PendingGroup, SeverityField } from "./pending.types.ts";
+import type { Pending, PendingFinding, PendingGroup, SeverityField } from "./pending.types.ts";
 
 /**
  * Every filing of `group`, the one that is filed first. PURE.

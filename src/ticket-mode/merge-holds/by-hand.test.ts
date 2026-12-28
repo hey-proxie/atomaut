@@ -1,19 +1,20 @@
 /**
  * HEY-368: A HOLD `disarm` PLACED. No round, commit or review lifts it: only `arm` does, or the pull request merging or closing.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { AT_2328, HEAD, NEW_HEAD, push, review } from "../../holds/person-hold.fixtures.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Hold } from "./decide.types.ts";
 import { askRefusal, holdNoteOf, isPersonHeld, updateRefusal, watchPersonHolds } from "./person.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
 import { sweepMergeHolds } from "./sweep.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Hold } from "./decide.types.ts";
-import assert from "node:assert/strict";
 
 const REPO = "hey-proxie/atomaut";
 const URL = `https://github.com/${REPO}/pull/2603`;
@@ -21,7 +22,7 @@ const PR = { repo: "atomaut", url: URL };
 const HAND: Hold = { key: "HEY-299", since: 1, forPerson: true, byHand: { who: null, at: "2026-12-05T23:28:00.000Z" } };
 
 const entry = (phase: string, kind: string | null = null): Entry =>
-  ({ ticket: { key: "HEY-299" }, phase, review: [PR], ...(kind === null ? {} : { outcome: { kind, prs: [PR], reason: "r" } }) }) as unknown as Entry;
+  ({ ticket: { key: "HEY-299" }, phase, review: [PR], ...(kind !== null && { outcome: { kind, prs: [PR], reason: "r" } }) }) as unknown as Entry;
 
 /** A board whose one run is `first`, with `hold` on record, and a pull request the board itself dequeued; `pass` watches and sweeps, and answers the calls made to the code host's hold. */
 function world(hold: Hold = HAND, first: Entry = entry("finished", "ready-pr")) {

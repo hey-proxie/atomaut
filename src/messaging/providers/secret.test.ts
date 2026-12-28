@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inspect } from "node:util";
 import { after, describe, test } from "node:test";
+import { inspect } from "node:util";
 
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
-import { SecretFileRefusal, createSecret, readSecretFile, redactingFetch, secretFileProblem } from "./secret.ts";
+import { createSecret, readSecretFile, redactingFetch, secretFileProblem, SecretFileRefusal } from "./secret.ts";
 import type { ActionUnderTest } from "./secret.types.ts";
 
 /** The scratch directory's random name may hold digits or letters of the token, so a test takes the path out before it looks for leaks. */

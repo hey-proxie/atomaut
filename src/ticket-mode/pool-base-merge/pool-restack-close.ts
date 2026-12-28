@@ -1,18 +1,18 @@
 // @ts-check
-import { stackBlockersOf } from "../board-view/waits-on.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import { settledByPulls } from "../board-view/pull-settled.ts";
-import { askUpdate } from "../pool-checks/pool-checks.ts";
-import { isBaseOfAnother } from "./pool-found-stack.ts";
-import { log, messageOf, update } from "../pool/pool-state.ts";
-import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
-import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { closeComment, closeNote, isEmptyMember, hasOwnFile, isEmptyMemberNote, isClosedMemberNote, isRestackedNote, isLikelyEmpty, restackFeedback, restackNote } from "../stacked-pulls/stack-restack.ts";
-import type { CloseOutcome, RestackBelow, RestackDone, RestackOutcome } from "../stacked-pulls/stack-restack.types.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
+import { stackBlockersOf } from "../board-view/waits-on.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { CloseInput, MemberRestack, CloseNoteInput, OwnChangesNoteInput, EmptyCloseNoteInput, ConfirmRestackInput, FollowHeadInput, RestackRememberInput, RestackOutcomeInput } from "./pool-restack-close.types.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { askUpdate } from "../pool-checks/pool-checks.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
+import { closeComment, closeNote, hasOwnFile, isClosedMemberNote, isEmptyMember, isEmptyMemberNote, isLikelyEmpty, isRestackedNote, restackFeedback, restackNote } from "../stacked-pulls/stack-restack.ts";
+import type { CloseOutcome, RestackBelow, RestackDone, RestackOutcome } from "../stacked-pulls/stack-restack.types.ts";
+import { isBaseOfAnother } from "./pool-found-stack.ts";
+import type { CloseInput, CloseNoteInput, ConfirmRestackInput, EmptyCloseNoteInput, FollowHeadInput, MemberRestack, OwnChangesNoteInput, RestackOutcomeInput, RestackRememberInput } from "./pool-restack-close.types.ts";
 
 
 /** The feedback is read for its files and its head, which no account's own words change, so it names no account as the board's own. */
@@ -250,9 +250,9 @@ export async function applyRestackOutcome(context: PoolContext, need: RestackOut
   const { key, url, read, below, round, at, result } = need;
   const outcome: RestackOutcome = result.kind === "conflict" ? { kind: "conflict", round } : result;
   const note = restackNote({ url, defaultBranch: read.defaultBranch, below, outcome });
-  if (result.kind !== "refused") context.restacked.set(url, { merged: below.url, head: read.head, ...(result.kind === "up-to-date" ? { upToDate: true as const } : {}) });
+  if (result.kind !== "refused") context.restacked.set(url, { merged: below.url, head: read.head, ...(result.kind === "up-to-date" && { upToDate: true as const }) });
   if (result.kind === "updated") await followHead(context, key, { url, from: read.head });
   log(`${key}: ${note}`);
   const feedback = round === "round" && result.kind === "conflict" ? restackFeedback({ url, defaultBranch: read.defaultBranch, below, key }) : null;
-  return { note, moved: result.kind === "updated" || result.kind === "conflict", feedback, ...(feedback === null ? {} : { conflict: at }) };
+  return { note, moved: result.kind === "updated" || result.kind === "conflict", feedback, ...(feedback !== null && { conflict: at }) };
 }

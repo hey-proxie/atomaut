@@ -6,6 +6,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import type { Fetch } from "../../event-tunnel.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MAX_ASKS_PER_LOOK, REDELIVERY_LOOK_MS, redeliveryLook, startRedelivery } from "./redelivery.ts";

@@ -1,6 +1,7 @@
 import { Fragment } from "react";
-import { footerOf } from "./runs-model.ts";
+
 import { RunRow } from "./RunRow.tsx";
+import { footerOf } from "./runs-model.ts";
 import type { RunsFooterProps, RunsGroupProps, RunsListProps } from "./RunsList.types.ts";
 
 /**

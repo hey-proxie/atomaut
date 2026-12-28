@@ -2,15 +2,16 @@
  * A new-ticket run's filing: the reads it may make, the tools it may create and attach with, the record of its creations, and the mark that grants them.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, toolVerdict, writerGrants } from "../hook.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
-import { bash, FAKE_READS } from "./tool-call-fixture.ts";
 import type { GrantedRun } from "./filing.types.ts";
+import { bash, FAKE_READS } from "./tool-call-fixture.ts";
 
 test("A11-94: a new-ticket run may read the tracker through the allowed connectors, and may create nothing, whatever its connectors allow", () => {
   const writer = (tool: string) => toolVerdict(tool, {}, { writer: true, connectors: [FAKE_READS[0], /^mcp__fake__create_ticket$/] }).code;

@@ -1,16 +1,17 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { CiRun, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { HOLD_AFTER, MAX_REARMS, QUEUE_RERUNS_PER_HEAD, queueStep } from "./pr-state-machine.ts";
-import type { QueueEvent, QueuePull, ReadCheck } from "./pr-state-machine.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { Cause, QueueActionStep } from "./pr-state-machine-queue.types.ts";
 import type { Random, Restore } from "./index.types.ts";
-import assert from "node:assert/strict";
+import type { QueueEvent, QueuePull, ReadCheck } from "./pr-state-machine.ts";
+import { HOLD_AFTER, MAX_REARMS, QUEUE_RERUNS_PER_HEAD, queueStep } from "./pr-state-machine.ts";
+import type { Cause, QueueActionStep } from "./pr-state-machine-queue.types.ts";
 
 const MINUTE = 60_000;
 const URL = "https://github.com/a11ign/agent-org/pull/7";
-const RUN = 40192667644;
+const RUN = 40_192_667_644;
 const JOB = `https://github.com/a11ign/agent-org/actions/runs/${RUN}/job/121166812239`;
 const SEQUENCES = 400;
 const EVENTS_PER_SEQUENCE = 40;
@@ -153,26 +154,23 @@ class QueueWorld {
         this.#label = false;
         return { on: "released", record: step.record, why: null };
       }
-      case "read-runs": return { on: "runs", known: step.known, runs: this.#runsOf(step.known.retry.runs), now: this.#now };
+      case "read-runs": { return { on: "runs", known: step.known, runs: this.#runsOf(step.known.retry.runs), now: this.#now }; }
       case "read-failure": {
         const cause = this.#causes.get(step.removal.groupCommit ?? "");
         const job = { name: "suite", step: "Run tests", detailsUrl: JOB };
-        return { on: "failure", seen: { removal: step.removal, count: step.count, prior: step.prior, failure: { runId: RUN, runUrl: JOB, jobs: [job] }, jobs: [{ job, check: jobCheck(cause) }] } };
-      }
-      case "read-jobs": return { on: "jobs", known: step.known, count: step.count, names: ["suite"] };
+        return { on: "failure", seen: { removal: step.removal, count: step.count, prior: step.prior, failure: { runId: RUN, runUrl: JOB, jobs: [job] }, jobs: [{ job, check: jobCheck(cause) }] } }; }
+      case "read-jobs": { return { on: "jobs", known: step.known, count: step.count, names: ["suite"] }; }
       case "rerun-jobs": {
         if (this.#refuses()) return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: "HTTP 403", now: this.#now };
         count(this.#reruns, this.#head);
         this.#groupRun = "running";
-        return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: null, now: this.#now };
-      }
-      case "record-flakes": return { on: "flakes-written", followUp: step.followUp };
+        return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: null, now: this.#now }; }
+      case "record-flakes": { return { on: "flakes-written", followUp: step.followUp }; }
       case "ask-arm-bot": {
         if (this.#refuses()) return { on: "armed", record: step.record, because: step.because, refused: "HTTP 500", now: this.#now };
         count(this.#asks, this.#head);
         this.#arm();
-        return { on: "armed", record: step.record, because: step.because, refused: null, now: this.#now };
-      }
+        return { on: "armed", record: step.record, because: step.because, refused: null, now: this.#now }; }
       case "hold": {
         if (this.#refuses()) return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: "HTTP 502" };
         this.#label = true;
@@ -247,7 +245,7 @@ function assertEventWithinBounds(world: QueueWorld, random: Random, where: strin
 function generator(seed: number): Random {
   let state = seed >>> 0;
   return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
+    state = (state + 0x6d_2b_79_f5) >>> 0;
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
     mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;

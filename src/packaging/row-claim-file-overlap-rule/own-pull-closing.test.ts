@@ -1,7 +1,8 @@
 /** A row's own pull request is not a competitor for its files: `Closes #<row>` excludes it, a bare mention does not (#2101). */
-import { test } from "node:test";
+import { declaredClosedRows, fakeWorld, fileOverlapReason, lookupOpenPrFiles, oneRepository, openPull, pr, prClosing, REGION_FILE, unreached } from "./row-claim-file-overlap-fixture.ts";
+
 import assert from "node:assert/strict";
-import { declaredClosedRows, fileOverlapReason, lookupOpenPrFiles, unreached, openPull, oneRepository, pr, fakeWorld, REGION_FILE, prClosing } from "./row-claim-file-overlap-fixture.ts";
+import { test } from "node:test";
 
 test("#2101 THE POSITIVE: a PR declaring `Closes #<row>` does NOT block that row's claim", () => {
   const { reason } = fileOverlapReason([REGION_FILE], [prClosing(2077, [REGION_FILE], [2076])],

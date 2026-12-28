@@ -1,28 +1,29 @@
 // @ts-check
 
 /** The attach of a planning run's plan to its ticket, the send-back or fresh planner a refused plan gets, and the hand-back of a plan the tracker refuses. */
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { log, messageOf, runMembers, runPlace, isSameRun, update, updateEach } from "../pool/pool-state.ts";
-import { PLAN_DIR } from "../worker-files/worker-files.ts";
-import { ATTACH_TRIES, ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
+
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
-import { pastSendBacks, sendBack, toSendBack, hasAfterMergeRefusal } from "../pool-ticket-text/pool-plan-send-back.ts";
-import { planReadOf } from "../queue/queue-decisions.ts";
-import { noteWorking } from "../queue/queue-transitions.ts";
 import { escalationReason } from "../decisions/escalation.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
-import { roundEndsAt } from "./round-records.ts";
-import { end } from "./run-end.ts";
-import { attachTaken, attachMoved } from "./plan-writes.ts";
 import { addedNarrowingStop, narrowingStop } from "../narrowed-lines/narrowing-check.ts";
+import { ATTACH_TRIES, ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { isSameRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
+import { hasAfterMergeRefusal, pastSendBacks, sendBack, toSendBack } from "../pool-ticket-text/pool-plan-send-back.ts";
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
+import { planReadOf } from "../queue/queue-decisions.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { noteWorking } from "../queue/queue-transitions.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { didReplanOnce } from "./pool-replan-once.ts";
-import type { Refused } from "./plan-file-checks.types.ts";
+import { PLAN_DIR } from "../worker-files/worker-files.ts";
 import type { AttachFailure, CheckedAttach, FailedAttach, GivenUp, HandBack, HandedBackOutcome, MovedPlanAt, RecordedMovedPlan } from "./plan-attach.types.ts";
 import { ATTACH_FAILED, NO_PLANS } from "./plan-attach-words.ts";
+import { checksFor, planFiles, sentBackRefusal } from "./plan-file-checks.ts";
+import type { Refused } from "./plan-file-checks.types.ts";
+import { attachMoved, attachTaken } from "./plan-writes.ts";
+import { didReplanOnce } from "./pool-replan-once.ts";
+import { roundEndsAt } from "./round-records.ts";
+import { end } from "./run-end.ts";
 
 /**
  * The entry of the ticket `key`, as the queue has it now: the planning run's own, which holds the text it was briefed with.

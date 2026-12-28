@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 
 import { STATUS } from "../ledger/ledger.ts";
-import { instant, observe } from "./stall.ts";
 import type {
-  BaselineOptions, Condition, KeyedMoment, MetCondition, Milestone, MilestoneNote, MilestoneObservation, MilestoneOptions, MilestoneReading, MilestoneReaders,
-  NumberedCondition, ReadMilestonesOptions, RefusalDetails, When,
+  BaselineOptions, Condition, KeyedMoment, MetCondition, Milestone, MilestoneNote, MilestoneObservation, MilestoneOptions, MilestoneReaders, MilestoneReading, NumberedCondition,
+  ReadMilestonesOptions, RefusalDetails, When,
 } from "./milestones.types.ts";
+import { instant, observe } from "./stall.ts";
 
 export const MILESTONE_KIND = "milestone";
 const KEY_PREFIX = "milestone:";

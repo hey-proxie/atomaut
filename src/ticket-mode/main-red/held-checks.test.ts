@@ -1,20 +1,21 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { answerChecks } from "../pool-checks/pool-checks.ts";
-import type { ForeignReds } from "../pool-checks/pool-foreign-checks.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { saveState } from "../dependency-updates/filed.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { answerChecks } from "../pool-checks/pool-checks.ts";
+import type { ForeignReds } from "../pool-checks/pool-foreign-checks.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { fixReadsOf } from "./fix-owners.ts";
+import { currentFix, fixKey } from "./fix-record.ts";
 import { fixRequests } from "./fix-request.ts";
 import type { HoldOptions, QueueBox, WorldOptions } from "./held-checks.types.ts";
-import { currentFix, fixKey } from "./fix-record.ts";
 
 const REPO = "a11ign/agent-org";
 const FIRST_URL = `https://github.com/${REPO}/pull/1800`;
@@ -99,7 +100,7 @@ function world(options: WorldOptions = {}) {
   const said: string[] = [];
   const context = {
     codeHost: host, now: () => Date.parse("2026-11-10T12:00:00Z"), flakes: { record: () => {}, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "a11ign-workers" }, settings: { stateDir: temporaryDirectory("main-red-state-") },
-    ...(options.fixes === false ? {} : { fixes: fixReadsOf(path, () => box.queue, (line) => { said.push(line); }) }),
+    ...(options.fixes !== false && { fixes: fixReadsOf(path, () => box.queue, (line) => { said.push(line); }) }),
   } as unknown as PoolContext;
   return { host, ctx: context, box, path, said, set: (records: Record<string, DependencyEntry>) => saveState(path, { tickets: records, reruns: {} }) };
 }

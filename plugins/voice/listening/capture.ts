@@ -13,13 +13,13 @@
  */
 import { Readable } from "node:stream";
 
-import type { RefusalMark } from "../index.types.ts";
 import type { HelperStatus } from "../helper-link/helper-client.types.ts";
-import { FRAME_SAMPLES, SAMPLE_RATE } from "./levels.ts";
+import type { RefusalMark } from "../index.types.ts";
 import { reasonOf } from "../reason.ts";
 import { exitOf, killOnAbort } from "../seams.ts";
 import type { Child } from "../seams.types.ts";
-import type { Capture, CaptureHelper, EndReporter, Ended, HelperRecordLimits, LastLineReader, Recorder, StallHandler } from "./capture.types.ts";
+import type { Capture, CaptureHelper, Ended, EndReporter, HelperRecordLimits, LastLineReader, Recorder, StallHandler } from "./capture.types.ts";
+import { FRAME_SAMPLES, SAMPLE_RATE } from "./levels.ts";
 
 const BYTES_PER_SAMPLE = 2;
 const FRAME_BYTES = FRAME_SAMPLES * BYTES_PER_SAMPLE;

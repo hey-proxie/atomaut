@@ -1,11 +1,11 @@
 import type { WritersView } from "../api/types.ts";
 import { ErrorState } from "../lifecycle/ErrorState.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { NewTicketDialog } from "./NewTicketDialog.tsx";
 import { manualOptionsOf } from "./new-ticket-model.ts";
+import type { CloseDialog, NewTicketProps } from "./NewTicket.types.ts";
+import { NewTicketDialog } from "./NewTicketDialog.tsx";
 import { RunCard } from "./RunCard.tsx";
 import { useNewTicketRequest } from "./use-new-ticket-request.ts";
-import type { CloseDialog, NewTicketProps } from "./NewTicket.types.ts";
 
 /**
  * The New ticket request strip and its dialog, for an instance that writes tickets. The page mounts it for as long as it is shown, so the request goes on if the dialog is closed, and

@@ -1,6 +1,7 @@
 /** HEY-66: what the board reads of the child that loads the reviewer's gate, and how it starts it. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GATE_LOOK_MS, gateLookOf, lookAtGate } from "./gate-look.ts";
 
 const exited = (stdout: string, status: number | null = 0, stderr = "") => ({ status, stdout, stderr });

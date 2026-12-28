@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { referencesInReason } from "./reason-references.ts";
 
 test("every row a reason names is read in order: a bare `#n` has no repository, `owner/repo#n` carries its own", () => {

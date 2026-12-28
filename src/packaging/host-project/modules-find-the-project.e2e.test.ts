@@ -2,15 +2,16 @@
  * Nothing here reaches the network or a real `gh`: each child reads a scratch directory this file builds and deletes.
  * `product-home` is the toolchain's and takes its root from where it is installed, so `board-document` hands it `HOME_CHECKOUT`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
+
 import { hostConfigPath } from "../../host/host-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import type { ProjectIdentity, ScratchProject } from "./modules-find-the-project.types.ts";
 
 const MARKER = "https://scratch-project.example/marker";

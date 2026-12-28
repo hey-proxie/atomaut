@@ -1,4 +1,4 @@
-import type { RequestOptions, request } from "node:http";
+import type { request, RequestOptions } from "node:http";
 
 /** `request` of `node:http` or of `node:https`. */
 export type Request = typeof request;

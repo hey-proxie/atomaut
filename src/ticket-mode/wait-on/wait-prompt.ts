@@ -1,9 +1,9 @@
 import type { AskAnswer } from "../session-asks/session-answers.types.ts";
-import type { Verdict } from "./wait-verdict.types.ts";
-import type { DeclaredWakeParts, WakeBound } from "./wait-prompt.types.ts";
 import type { Woke } from "./index.types.ts";
-import { lineOf } from "./wait-verdict.ts";
+import type { DeclaredWakeParts, WakeBound } from "./wait-prompt.types.ts";
 import { oneLine, subjectOf } from "./wait-types.ts";
+import { lineOf } from "./wait-verdict.ts";
+import type { Verdict } from "./wait-verdict.types.ts";
 
 /** The sentence for each of `answers`, the ask in full: asks often share their first words. PURE. */
 const alsoAnswered = (answers: readonly AskAnswer[]): string =>

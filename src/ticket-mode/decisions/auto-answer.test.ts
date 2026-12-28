@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { answerPrompt, decide, canAutoAnswer, messageOf, replyOf, resultOf, SOURCE_CHARS, sourcesFor, UnreadableSource } from "./auto-answer.ts";
-import type { Source } from "./auto-answer.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { answerPrompt, canAutoAnswer, decide, messageOf, replyOf, resultOf, SOURCE_CHARS, sourcesFor, UnreadableSource } from "./auto-answer.ts";
+import type { Source } from "./auto-answer.types.ts";
 
 const ON = { on: true, reviews: false, threshold: 0.9, model: "haiku" };
 const ticket = { key: "A11-2", title: "t", description: "Do the thing.", url: "https://linear.app/x/A11-2", branch: "b", status: "s", statusOrder: 0, team: "A11", project: null, priority: 0 } as Entry["ticket"];
 const run = (over: Partial<Entry> = {}): Entry => ({ ticket, repos: [], model: "sonnet", effort: "high", phase: "running", queuedAt: 0, workspace: "w1", ...over }) as Entry;
-const asked = (escalation?: string): Outcome => ({ kind: "needs-human", reason: "Off the escalation list: which repository?", ...(escalation === undefined ? {} : { escalation }) });
+const asked = (escalation?: string): Outcome => ({ kind: "needs-human", reason: "Off the escalation list: which repository?", ...(escalation !== undefined && { escalation }) });
 
 /**
  * A reply as the answerer writes it: the answer, its confidence and the labels of the sources it cites, as one JSON object.

@@ -3,6 +3,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { binDirectory, PLUGIN_HOST_DIR, SHIPPED_DIR, shippedHostScripts, shippedScriptDirectory, textOf } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding } from "./index.types.ts";
 import type { SupersededComparisonInput, SupersededScriptsDependencies, SupersededWhere } from "./superseded-host-scripts.types.ts";

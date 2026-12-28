@@ -1,18 +1,20 @@
 /**
  * Vector's own `vector test` and `vector validate` over the rendered configuration. Run with ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN=<a Vector 0.64.0 binary>: CI runs it where a change reaches it, and each night.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { parse, stringify } from "yaml";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { secretPatterns } from "./journal.ts";
 import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
 import { vectorConfig } from "./render.ts";
-import type { ConsoleLine, GaugeLine, RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
+import type { ConsoleLine, GaugeLine, RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
 
 const binary = process.env.ATOMAUT_VECTOR_BIN;
 const skip = binary !== undefined && process.env.ATOMAUT_HOST_TESTS === "1" ? false : "set ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN";

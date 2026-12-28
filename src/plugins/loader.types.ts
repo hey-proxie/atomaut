@@ -1,5 +1,5 @@
-import type { Concern, ProviderBlock } from "./concerns.ts";
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
+import type { Concern, ProviderBlock } from "./concerns.ts";
 import type { PluginModule } from "./manifest.types.ts";
 import type { PluginDependencies } from "./manifest.types.ts";
 import type { LoadedPlugin } from "./manifest.types.ts";

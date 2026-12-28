@@ -3,8 +3,9 @@
  * what they rely on: the open pull requests are the world's, each read as the table reads it; a queue seat is the merge queue's entry for the pull request; a commit's check runs are seeded or those of the pull request whose
  * head it is; the runs of a workflow answer as seeded and a workflow the world was never told about answers GitHub's 404; a seeded `Error` is a refused read of just that one thing; and a dispatch records itself.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../code-host.ts";
 import type { FakeRowPull } from "../code-host-rows.ts";
 import { notFound, trunkRunsKey } from "./code-host-queue.ts";

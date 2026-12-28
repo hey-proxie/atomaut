@@ -2,16 +2,16 @@
  * The rounds a finished run goes back on the queue for: feedback on a watched run's pull requests, a red check, a conflict with its base, and the hand-back to a person
  * once the board's own rounds are spent. It holds the record of the checks the board answered too, so a head is not answered twice.
  */
+import { doesResumeOnConflict, isWatched } from "../../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
-import { isWatched, doesResumeOnConflict } from "../../board-view/pull-status-and-notes.ts";
 import { capPlannerRound } from "../queue-cap.ts";
-import { MAX_FEEDBACK_ROUNDS } from "../queue-round-cap.ts";
 import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue-conflict-rounds.ts";
-import { countedFindings, spentFindingNote } from "../queue-finding-rounds.ts";
-import { logEvent, markStateOnly, shortReason } from "../run-log.ts";
-import { find, replace, reviewRound } from "../queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
+import { find, replace, reviewRound } from "../queue-entries-and-outcomes.ts";
+import { countedFindings, spentFindingNote } from "../queue-finding-rounds.ts";
 import type { Finding } from "../queue-finding-rounds.types.ts";
+import { MAX_FEEDBACK_ROUNDS } from "../queue-round-cap.ts";
+import { logEvent, markStateOnly, shortReason } from "../run-log.ts";
 import type { CheckHeads, CheckRoundGiven, ConflictOnGiven, ConflictRoundGiven, FeedbackRoundGiven, HandBackGiven, QueuedForGiven, RoundAt, RoundOptionsGiven } from "./feedback-rounds.types.ts";
 
 /**
@@ -88,7 +88,7 @@ function roundOrHandBack(given: RoundAt & RoundOptionsGiven): Queue {
  * @param given.now the time of the hand-back
  */
 function handBack(queue: Queue, entry: Entry, { handedBack, now }: HandBackGiven): Queue {
-  const handed = replace(queue, entry.ticket.key, (handedEntry) => ({ ...handedEntry, handedBack, ...(entry.checkHeads === undefined ? {} : { checkHeads: entry.checkHeads }) }));
+  const handed = replace(queue, entry.ticket.key, (handedEntry) => ({ ...handedEntry, handedBack, ...(entry.checkHeads !== undefined && { checkHeads: entry.checkHeads }) }));
   return entry.handedBack === handedBack ? handed : logEvent(handed, entry.ticket.key, { at: now, body: { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack } });
 }
 

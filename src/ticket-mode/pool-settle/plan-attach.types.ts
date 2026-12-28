@@ -1,8 +1,8 @@
-import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { Narrowing } from "../narrowed-lines/narrowed-lines.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /** A plan attach that failed: the error it threw, how the failure is worded for a person, where the run's files are, and what is done when the board gives the attach up. */
 export type AttachFailure = Readonly<{ err: unknown; failed: string; files: string; giveUp: (given: GivenUp) => void }>;

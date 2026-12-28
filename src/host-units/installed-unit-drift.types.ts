@@ -1,8 +1,9 @@
-import type { codexTrustDrift, humanLoginOnHost, hostIdentityDrift, identityDrift, supersededHostScripts, unitState } from "./host-drift-findings-and-notes.ts";
-import type { pnpmDrift } from "../host/host-pnpm.ts";
-import type { codexClientDaemonDrift } from "../agents/codex-drift.ts";
-import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 import type { readdirSync } from "node:fs";
+
+import type { codexClientDaemonDrift } from "../agents/codex-drift.ts";
+import type { pnpmDrift } from "../host/host-pnpm.ts";
+import type { codexTrustDrift, hostIdentityDrift, humanLoginOnHost, identityDrift, supersededHostScripts, unitState } from "./host-drift-findings-and-notes.ts";
+import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 
 /** The seams of the whole drift list: every check's seams, with the pnpm and codex seams of their own. */
 export type HostUnitDriftOptions = Parameters<typeof unitState>[1] & Parameters<typeof supersededHostScripts>[0] & Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & Parameters<typeof humanLoginOnHost>[0] & Parameters<typeof codexTrustDrift>[0] & { pnpm?: Parameters<typeof pnpmDrift>[0]; codexDrift?: Partial<Parameters<typeof codexClientDaemonDrift>[0]>; };

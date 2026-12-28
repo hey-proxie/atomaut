@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { parseTicketSettings } from "../settings/settings.ts";
 import { contractRows, hostFactsOf, readPluginContract, skillRefs } from "./plugin-contract.ts";
 import type { Contract, ContractOnly, ContractRow, HostFacts, MalformedReason, RowsOptions } from "./plugin-contract.types.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
 
 const INSTALL = "/cache/a11ign/1.0.0";
 /** The contract the a11ign plugin declares, as the record's worked example gives it, with the planner's real skill. */
@@ -26,7 +27,7 @@ const HOST: HostFacts = {
   planner: "Run the a11ign:create-ticket skill with this request: unattended: plan {keys} into {dir}",
   writer: "Run the a11ign:create-ticket skill for this request: {request}. Write each draft under {dir}/drafts.",
 };
-const manifest = (metadata: unknown) => JSON.stringify({ name: "a11ign", version: "0.1.0", ...(metadata === undefined ? {} : { metadata }) });
+const manifest = (metadata: unknown) => JSON.stringify({ name: "a11ign", version: "0.1.0", ...(metadata !== undefined && { metadata }) });
 const reading = (text: string) => ({ read: () => text });
 const missing = { read: () => { throw new Error("ENOENT"); } };
 const readManifest = (metadata: unknown) => readPluginContract(INSTALL, reading(manifest(metadata)));

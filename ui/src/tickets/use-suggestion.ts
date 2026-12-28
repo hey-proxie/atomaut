@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+
 import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import type { Client } from "../api/client.ts";
 import type { Answered, SetAnswered, SuggestionState } from "./use-suggestion.types.ts";

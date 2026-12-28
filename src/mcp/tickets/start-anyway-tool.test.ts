@@ -1,6 +1,7 @@
 /** module: HEY-297 -- `atomaut mcp`'s `start_anyway` */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { startAnywayTools } from "./start-anyway-tool.ts";

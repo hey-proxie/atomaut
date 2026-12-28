@@ -5,16 +5,17 @@
  */
 import { type Stats } from "node:fs";
 import { basename, join } from "node:path";
+
 import { takeByAge } from "./aged-folder.ts";
 import { cacheFolderOf, rootRefusal, statOrNull } from "./cache-root.ts";
 import type { CacheFolder } from "./cache-root.types.ts";
-import { eachEntry, doesGoOn, newPass, nodesNow } from "./pass.ts";
+import type { Act } from "./index.types.ts";
+import { doesGoOn, eachEntry, newPass, nodesNow } from "./pass.ts";
 import type { Entry, Pass, SweepOptions } from "./pass.types.ts";
 import { indexBytesOf, isOverIndexLimit, setAside } from "./set-aside.ts";
+import type { FolderAt, FolderRef } from "./sweep.types.ts";
 import { type Tally } from "./tally.ts";
 import { takeWhole } from "./whole-folder.ts";
-import type { Act } from "./index.types.ts";
-import type { FolderAt, FolderRef } from "./sweep.types.ts";
 
 /** A version folder written to this recently is used by a program the search did not find, such as one that embeds Node. */
 export const FOLDER_BUSY_MS = 24 * 60 * 60 * 1000;

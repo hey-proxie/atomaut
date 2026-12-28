@@ -1,13 +1,14 @@
-import { test } from "node:test";
-import { byName, dependencies, execOf, gateLoads, hostWithProviders, assertRow } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
-import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { writeReviewerMemory, reviewerMemoryPath, noReviewerMemory } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
-import { defaultDoctorDependencies } from "./machine-dependencies.ts";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { setSignals } from "../../ticket-mode/board-signals/store.ts";
+import { noReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
+import { diagnose } from "./diagnose.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
+import { assertRow, byName, dependencies, execOf, gateLoads, hostWithProviders } from "./fake-machine-fixture.ts";
+import { defaultDoctorDependencies } from "./machine-dependencies.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 

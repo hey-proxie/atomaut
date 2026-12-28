@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+
 import { parse } from "yaml";
+
 import { COMMANDS } from "../commands.ts";
-import { OUTSIDE_REPORTS_SWITCH, REPORTS, declaredReport, exitCodeOf, outsideReport } from "./outside-reports.ts";
-import { isOutsideReportsOn as outsideReportsOn, isScriptPathUsable as scriptPathUsable } from "./outside-reports.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { declaredReport, exitCodeOf, OUTSIDE_REPORTS_SWITCH, outsideReport, REPORTS } from "./outside-reports.ts";
+import { isOutsideReportsOn as outsideReportsOn, isScriptPathUsable as scriptPathUsable } from "./outside-reports.ts";
 import type { OutsideReportsDependencies, RanRecord, WorkflowStep } from "./outside-reports.types.ts";
 
 const ON = { [OUTSIDE_REPORTS_SWITCH]: true };

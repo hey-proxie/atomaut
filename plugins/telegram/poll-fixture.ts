@@ -5,8 +5,9 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
-import type { FakeTelegramOptions, Reply, Request } from "./poll-fixture.types.ts";
+
 import type { FakeFetchInit } from "./index.types.ts";
+import type { FakeTelegramOptions, Reply, Request } from "./poll-fixture.types.ts";
 
 export const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 export const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });

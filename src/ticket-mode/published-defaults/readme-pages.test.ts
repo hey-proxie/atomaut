@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { PackageFiles, PathCheck } from "./readme-pages.types.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { PackageFiles, PathCheck } from "./readme-pages.types.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const GUIDE = "docs/guide";

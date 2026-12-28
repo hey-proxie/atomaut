@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { world } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
 
 test("HEY-364: a host without opencode installs no opencode integration and says so at its first update only", () => {

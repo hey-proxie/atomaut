@@ -1,18 +1,19 @@
 /** HEY-126: the idle watch reads a run's background work from its transcript first, as the stall watch and the card do, and a transcript's live work counts only until the run's wait deadline. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { liveRuns, MIN } from "../../claude-account/allowance-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { IDLE_RESUME_MS, transcriptLiveUntil } from "../../pool-resume/pool-resume.ts";
-import { RESUME_PROMPT } from "../../pool-resume/resume-prompt.ts";
-import { BACKGROUND_WAIT_MS } from "../../board-view/wait-deadline.ts";
-import { logOf } from "../../queue/run-log.ts";
-import { replace } from "../../queue/queue-entries-and-outcomes.ts";
+import { test } from "node:test";
+
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE, shellEnded, shellStarted } from "../../background-work/background-transcript-fixture.ts";
+import { BACKGROUND_WAIT_MS } from "../../board-view/wait-deadline.ts";
+import { liveRuns, MIN } from "../../claude-account/allowance-fixture.ts";
+import { IDLE_RESUME_MS, transcriptLiveUntil } from "../../pool-resume/pool-resume.ts";
+import { RESUME_PROMPT } from "../../pool-resume/resume-prompt.ts";
+import { replace } from "../../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../../queue/run-log.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
 import type { IdleOnNoteOptions, LiveRunsMade } from "./pool-idle-transcript.types.ts";
 
 const KEY = "NBF-1";
@@ -139,10 +140,10 @@ test("HEY-126: CONTROL: with no transcript found, a pane that counts a shell kee
 });
 
 test("HEY-126: a transcript's live work counts until the note's `until`, else BACKGROUND_WAIT_MS after the note, else after the idle clock, and is unbounded before there is a clock", () => {
-  const at = 1_000;
+  const at = 1000;
   const note = { reason: "r", at };
-  assert.equal(transcriptLiveUntil({ working: { ...note, until: 5_000 }, idleSince: 9 }), 5_000);
+  assert.equal(transcriptLiveUntil({ working: { ...note, until: 5000 }, idleSince: 9 }), 5000);
   assert.equal(transcriptLiveUntil({ working: note, idleSince: 9 }), at + BACKGROUND_WAIT_MS);
-  assert.equal(transcriptLiveUntil({ idleSince: 2_000 }), 2_000 + BACKGROUND_WAIT_MS);
+  assert.equal(transcriptLiveUntil({ idleSince: 2000 }), 2000 + BACKGROUND_WAIT_MS);
   assert.equal(transcriptLiveUntil({}), Infinity);
 });

@@ -4,6 +4,7 @@
  */
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
+
 import type { Git } from "./test-host-project-tree.types.ts";
 import type { Checkout } from "./tree-git-memory.test.support.types.ts";
 

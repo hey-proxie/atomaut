@@ -2,17 +2,18 @@
 /** A board with one ended run and its open pull request, the webhook source over a queue file, and what a test reads of it (HEY-287). */
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { QueueLine } from "../../event-receiver.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
+import type { HintedBoardOptions, Look, LookingDependencies, WindowEnd } from "./fixture.types.ts";
 import { readRequests } from "./read-requests.ts";
 import { webhookSource } from "./webhook-source.ts";
-import type { HintedBoardOptions, Look, LookingDependencies, WindowEnd } from "./fixture.types.ts";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 export const REPO = "a11ign/nbl-ui-netbox";
 export const HEAD = "h1";

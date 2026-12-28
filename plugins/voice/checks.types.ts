@@ -1,7 +1,7 @@
-import type { HelperClient } from "./helper-link/helper-client.ts";
 import type { FakeHelperOptions } from "./fakes/fake-helper.types.ts";
-import type { MicrophoneState } from "./microphone-state.types.ts";
+import type { HelperClient } from "./helper-link/helper-client.ts";
 import type { ProcessAlive } from "./index.types.ts";
+import type { MicrophoneState } from "./microphone-state.types.ts";
 
 /** Finds a program on the PATH by its name: its path, or null when it is not there. */
 export type ProgramFinder = (name: string) => string | null;

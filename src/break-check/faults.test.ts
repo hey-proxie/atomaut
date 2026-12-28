@@ -1,6 +1,7 @@
 /** HEY-439: each kind of fault, with the source before and after */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { emittedOf, faultsOf, withFault } from "./faults.ts";
 import type { Hunk } from "./index.types.ts";
 

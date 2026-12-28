@@ -13,13 +13,14 @@
  * The host file is set before the import below, so a project that declares no second tracker cannot move this file's verdict.
  * A spawn is refused before its claim unless the engineer brief is at an absolute path, and the fixture is shared with suites that never spawn, so the brief is written here.
  */
-import { test, after, afterEach } from "node:test";
-import type { DeclarationFile } from "../../index.types.ts";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import type { DeclarationFile } from "../../index.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-spawn-worktree-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

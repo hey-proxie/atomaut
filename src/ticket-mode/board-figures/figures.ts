@@ -4,22 +4,22 @@
  * only labels are `host`, `state`, `reason` and `name`: the middle two from the lists here, the last a lease's name cleaned of keys
  * (`budget-figures.ts`, HEY-496).
  */
+import { isStepPaused } from "../board-view/step-stack.ts";
+import { isCiHeld } from "../ci-spend/hold.ts";
 import { hasLoginHold } from "../claude-account/claude-login.ts";
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
-import { isCiHeld } from "../ci-spend/hold.ts";
-import { isStepPaused } from "../board-view/step-stack.ts";
-import { budgetSamples } from "./budget-figures.ts";
-import { bottleneck, countTicketWaits } from "./ticket-waits.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isLive, isWriterLive } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { keptSlots, nextStarts, isAllowanceHolding } from "../queue-store/queue.ts";
+import { isAllowanceHolding, keptSlots, nextStarts } from "../queue-store/queue.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
+import { budgetSamples } from "./budget-figures.ts";
 import type { FigureReads, MakeSample, NextPass, QueuedHold } from "./figures.types.ts";
+import { bottleneck, countTicketWaits } from "./ticket-waits.ts";
 
 export const RUN_STATES = ["working", "waiting", "reviewing"] as const;
 export type RunState = (typeof RUN_STATES)[number];

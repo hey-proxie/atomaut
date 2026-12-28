@@ -1,4 +1,4 @@
-import type { TicketsPageView, QueueView, WritersView } from "./types.ts";
+import type { QueueView, TicketsPageView, WritersView } from "./types.ts";
 
 /**
  * `usePoll`'s `isEmpty` for the answers that are an object holding a list: nothing queued, no new-ticket request, no ticket on the page.

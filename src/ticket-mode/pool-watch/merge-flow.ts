@@ -1,10 +1,10 @@
 /** The repository's merge flow as the code host says it, read again once the last reading is ten minutes old. */
 // @ts-check
 
+import { factOf } from "../../lib/unreadable.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Unreadable } from "../../lib/unreadable.types.ts";
-import { factOf } from "../../lib/unreadable.ts";
 
 /** What a merge flow that could not be read is named by: the host could not say whether auto-merge is allowed and the arm workflow is on the default branch. */
 const FLOW_UNREAD = "the merge flow (whether auto-merge is allowed, and the arm workflow on the default branch)";

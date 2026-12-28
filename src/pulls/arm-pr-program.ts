@@ -1,37 +1,37 @@
 // @ts-check
-import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { armabilityOf } from "./pr-hold-state.ts";
-import { authorshipVerdict, loadLanes } from "../ownership/lane-ownership.ts";
-import { trimmedRunOrOwn } from "../plugins/rows.ts";
+import { armOrJump, defaultSleep } from "../arm-pr/arm-merge.ts";
 import { EXIT } from "../arm-pr/exit-codes.ts";
 import { outsideArmOn } from "../arm-pr/outside-arm.ts";
 import { readPr, settledReason } from "../arm-pr/pr-reads.ts";
+import { refusalGatesBeforeArm } from "../arm-pr/refusal-gates.ts";
 import { refusalScopeFor } from "../arm-pr/refusal-scope.ts";
 import { labelArmedPr, labelsWanted } from "../arm-pr/session-labels.ts";
-import { armOrJump, defaultSleep } from "../arm-pr/arm-merge.ts";
-import { refusalGatesBeforeArm } from "../arm-pr/refusal-gates.ts";
-import type { ArmDecision, ArmSeams, ArmTarget, ArmOutcome, AuthorshipRefusal, FinishArmingInput, LabelAfterArmInput, LabelFailureInput, LineSink } from "./arm-pr.types.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { authorshipVerdict, loadLanes } from "../ownership/lane-ownership.ts";
+import { trimmedRunOrOwn } from "../plugins/rows.ts";
+import type { ArmDecision, ArmOutcome, ArmSeams, ArmTarget, AuthorshipRefusal, FinishArmingInput, LabelAfterArmInput, LabelFailureInput, LineSink } from "./arm-pr.types.ts";
+import { armabilityOf } from "./pr-hold-state.ts";
+export { announceBlocked, deliberateMarker } from "../arm-pr/announce.ts";
+export { armMerge } from "../arm-pr/arm-merge.ts";
+export { blockerVerdict } from "../arm-pr/blocker-verdict.ts";
+export { closedRowNumbers } from "../arm-pr/closed-rows.ts";
+export { disarmRedLeg } from "../arm-pr/disarm.ts";
 export { EXIT } from "../arm-pr/exit-codes.ts";
 export { OUTSIDE_ARM_FLAG, outsideArmOn } from "../arm-pr/outside-arm.ts";
-export { closedRowNumbers } from "../arm-pr/closed-rows.ts";
-export { deliberateMarker, announceBlocked } from "../arm-pr/announce.ts";
-export { LIVE_SESSIONS, SPARE_FAMILIES, familyMember, RETIRED_SESSIONS, isLiveSession } from "../arm-pr/session-roster.ts";
-export type { SpareFamily } from "../arm-pr/session-roster.types.ts";
-export { unknownSessionLabels, labelArmedPr, labelsWanted, sessionLabelsForArm, sessionLabelsOf } from "../arm-pr/session-labels.ts";
 export { settledReason } from "../arm-pr/pr-reads.ts";
-export { TRUNK_FIX_POLICY, redStreak, redStreakReading, extractTrunkFixDeclaration, jumpDecision } from "../arm-pr/trunk-fix-policy.ts";
-export type { JumpResult } from "../arm-pr/trunk-fix-policy.types.ts";
+export { looksPoolRefused, refusalScope } from "../arm-pr/refusal-scope.ts";
+export { labelArmedPr, labelsWanted, sessionLabelsForArm, sessionLabelsOf, unknownSessionLabels } from "../arm-pr/session-labels.ts";
+export { familyMember, isLiveSession, LIVE_SESSIONS, RETIRED_SESSIONS, SPARE_FAMILIES } from "../arm-pr/session-roster.ts";
+export type { SpareFamily } from "../arm-pr/session-roster.types.ts";
 export { enqueueAtFront, isAtFrontOfQueue } from "../arm-pr/trunk-fix-jump.ts";
-export { armMerge } from "../arm-pr/arm-merge.ts";
-export { refusalScope, looksPoolRefused } from "../arm-pr/refusal-scope.ts";
-export { disarmRedLeg } from "../arm-pr/disarm.ts";
-export { blockerVerdict } from "../arm-pr/blocker-verdict.ts";
+export { extractTrunkFixDeclaration, jumpDecision, redStreak, redStreakReading, TRUNK_FIX_POLICY } from "../arm-pr/trunk-fix-policy.ts";
+export type { JumpResult } from "../arm-pr/trunk-fix-policy.types.ts";
 
 /**
  * This is a Node script, not bash: a predicate written in a `run:` step can only be checked by asserting on the text of a shell script, and a guard whose expectations are scraped out of the source it tests is a recorded defect of this repository.
  */
 export function main() {
-  refuseUnknownFlags(["--pr=", "--repo=", "--outside-arm-state="], { entry: new URL("./arm-pr.ts", import.meta.url).href, command: "node packages/agent-org/src/pulls/arm-pr.ts" });
+  refuseUnknownFlags(["--pr=", "--repo=", "--outside-arm-state="], { entry: new URL("arm-pr.ts", import.meta.url).href, command: "node packages/agent-org/src/pulls/arm-pr.ts" });
   const switchesPath = flagValue(process.argv, "outside-arm-state");
   if (switchesPath !== undefined) {
     console.log(String(outsideArmOn(switchesPath)));

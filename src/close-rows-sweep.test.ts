@@ -1,15 +1,16 @@
 /** This file reaches no network: the code host is a fake and every verify effect is a fixture. */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { closeOnePr, sweepExit, EXIT } from "./close-rows-sweep.ts";
+
+import { closeOnePr, EXIT, sweepExit } from "./close-rows-sweep.ts";
+import type { LogRun, WorldRow, WorldRowOverride } from "./close-rows-sweep.types.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { verifyMarker } from "./verify-row.ts";
 import type { VerifyEffects, VerifyPlan } from "./verify-row.types.ts";
-import type { LogRun, WorldRow, WorldRowOverride } from "./close-rows-sweep.types.ts";
 
 const MERGED = "2026-10-10T18:00:00Z";
 const bodyWith = (doneWhen: string) => `## Region\n\nsrc/foo.ts\n\n## Done-when\n\n${doneWhen}\n`;

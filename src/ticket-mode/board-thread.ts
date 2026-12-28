@@ -1,20 +1,20 @@
 // @ts-check
 /** The board thread is the queue's one writer: the request thread forwards each write here whole. */
+import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { endingWith } from "../lib/running-work.ts";
-import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
+import type { AnswerRequest, BoardThreadDependencies, BoardThreadHandle, Clock, FiguresReading, FigureTimes, LineSink, MayRestart, QueueCard, RequestSender, RequestThread, SnapshotOptions, SnapshotRequest, ThreadBoard, ThreadHooks } from "./board-thread.types.ts";
 import { budgetCard } from "./budget-waits/card.ts";
-import { healthFigures } from "./instance-health/health-figures.ts";
 import type { HealthView } from "./health-route.types.ts";
+import { healthFigures } from "./instance-health/health-figures.ts";
+import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { applyCopies, copiesOf, LISTEN_FAILED } from "./thread-messages.ts";
 import type { BoardSnapshot, CallMessage, ToBoard, ToRequests } from "./thread-messages.types.ts";
-import type { AnswerRequest, BoardThreadDependencies, BoardThreadHandle, Clock, FigureTimes, FiguresReading, LineSink, MayRestart, QueueCard, RequestSender, RequestThread, SnapshotOptions, SnapshotRequest, ThreadBoard, ThreadHooks } from "./board-thread.types.ts";
-import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 
 /** How often a snapshot is posted when nothing changed, in ms. The request thread reads a snapshot's age as how long this thread has been held, so a quiet board must not look like a held one. */
-export const SNAPSHOT_MS = 1_000;
+export const SNAPSHOT_MS = 1000;
 /** How many times the request thread is started again within RESTART_WINDOW_MS before the instance gives up. */
 export const RESTARTS = 3;
 export const RESTART_WINDOW_MS = 60_000;

@@ -1,4 +1,4 @@
-import type { Declarations, ImporterMap, Origin, Reach, SelectedTest, SourceAt, SourceText, Place } from "./index.types.ts";
+import type { Declarations, ImporterMap, Origin, Place, Reach, SelectedTest, SourceAt, SourceText } from "./index.types.ts";
 
 export type SelectionInput = { changed: readonly string[]; testFiles: readonly string[]; importers: ImporterMap; sources: readonly SourceText[]; declarations?: Declarations };
 

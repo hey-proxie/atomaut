@@ -3,9 +3,9 @@
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { TicketMissing } from "../../plugins/contracts/tracker.ts";
+import type { Guard, TicketMissingFlag, Write } from "./post.types.ts";
 import { GONE_AFTER, loadMissing, saveMissing } from "./record.ts";
 import type { MissingFile } from "./record.types.ts";
-import type { Guard, TicketMissingFlag, Write } from "./post.types.ts";
 
 /** What a guarded write answers when the ticket counts as gone and nothing was, or could be, written. */
 export const GONE = "gone";

@@ -12,10 +12,10 @@
  * describe and do not order; and `KNOWN`, each remaining site with the reason it stays. A `KNOWN` entry that no longer matches fails too, so the list
  * shrinks as the sites go.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));

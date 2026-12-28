@@ -1,6 +1,7 @@
 /** HEY-413: which refusals of herdr's the journal takes as errors. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { shapeOf } from "../monitoring/own-journal/rules.ts";
 import { boardLogOf } from "../ticket-mode/board-log/board-log-capture.ts";
 import { herdrAnswer } from "./herdr-runner.ts";

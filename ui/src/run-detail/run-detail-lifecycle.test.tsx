@@ -1,10 +1,11 @@
 import { act, cleanup, render } from "@testing-library/react";
+
 import { PERSONAL, queueingConfig, standFetch } from "../../test/fixtures.ts";
 import type { Failure, InstanceAnswers } from "../../test/fixtures.types.ts";
 import { addressOf, detailStand, queueOf, RUNS_OF } from "../../test/run-detail/run-detail-stand.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { pageFor, screen, textOf } from "./run-detail-harness.tsx";
-import type { FailedRead, FakeQueueState, PathAnswer, ClockCheck } from "./run-detail-lifecycle.types.ts";
+import type { ClockCheck, FailedRead, FakeQueueState, PathAnswer } from "./run-detail-lifecycle.types.ts";
 /** Advances the fake clock by `ms`, and lets the page draw what that time brings. */
 const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
 
@@ -34,7 +35,7 @@ describe("a queue read that fails", () => {
       for (let hop = 0; hop < 6; hop += 1) await advance(0);
       expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
       state.fails = { status: 500, error: "the queue file cannot be read" };
-      await advance(5_000);
+      await advance(5000);
       expect(textOf(screen.getByRole("alert"))).toContain("the queue file cannot be read");
       expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
     });
@@ -115,7 +116,7 @@ describe("a run's own read", () => {
       const reads = () => stand.paths.filter((path) => isRun(path)).length;
       const queues = () => stand.paths.filter((path) => path.endsWith("/api/queue")).length;
       const before = [reads(), queues()];
-      await advance(5_000);
+      await advance(5000);
       expect([reads() - before[0], queues() - before[1]]).toEqual([1, 1]);
     });
   });

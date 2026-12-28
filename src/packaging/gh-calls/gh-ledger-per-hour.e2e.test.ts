@@ -7,20 +7,21 @@
  * A rollup row of six fields, written before the counter was kept, is read with no movement claimed.
  * A line whose resource is `graphql?` is counted in the graphql pool, as an inference, since its response named no pool.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
+
 import { parseRollup, perHour, renderPerHour, rollupPathOf } from "../../gh-ledger/hourly-callers.ts";
+import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
 import { settle } from "../../gh-ledger/settle-points.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../gh-ledger-program.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { line, WORKERS } from "./gh-ledger-per-hour.test.support.ts";
 import type { CountedLineFields } from "./gh-ledger-per-hour.e2e.types.ts";
+import { line, WORKERS } from "./gh-ledger-per-hour.test.support.ts";
 
 const COST = 3;
 
@@ -123,8 +124,8 @@ test("#4148: a rollup written as the trim drops lines keeps every hour: the ledg
 
 test("#1482: the rollup a trim writes holds what `settle` makes of the dropped lines: counter-less lines are shared out, not left at the floor", () => {
   const sandbox = host();
-  const R1 = 1791925000;
-  const R2 = 1791928600;
+  const R1 = 1_791_925_000;
+  const R2 = 1_791_928_600;
   const pool: Record<number, number> = { [R1]: 100, [R2]: 500 };
   const counted = ({ time, used, reset, cost }: CountedLineFields) =>
     [time, WORKERS, "graphql", cost, "0", "api graphql", "-", "/usr/bin/node /x/src/work-gate.ts", "-", "-", String(used), String(reset)].join("\t");
@@ -156,7 +157,7 @@ test("#1482: the rollup a trim writes holds what `settle` makes of the dropped l
 
 test("agent-org#1420: the rollup a trim writes keeps the hour's counter movement, so a trimmed hour is not read as its floor", () => {
   const sandbox = host();
-  const RESET = 1791925000;
+  const RESET = 1_791_925_000;
   const fixtureText = `${Array.from({ length: 40 }, (_, i) => [`2026-10-13T20:${String(i).padStart(2, "0")}:00Z`, WORKERS, "graphql", "1", "0", "api graphql", "-",
     "/usr/bin/node /x/src/work-gate.ts", "-", "-", String(100 + i * 10), String(RESET)].join("\t")).join("\n")}\n`;
   writeFileSync(sandbox.ledger, fixtureText);
@@ -214,8 +215,8 @@ const prList = (time: string) => line(time, { resource: "graphql?", command: "pr
 
 test("#1482: the trim's rollup settles the reviewer's ordering too: a `pr list` between two readings of A is shared out when B's baseline comes between them", () => {
   const sandbox = host();
-  const R1 = 1791925000;
-  const R2 = 1791928600;
+  const R1 = 1_791_925_000;
+  const R2 = 1_791_928_600;
   const pool: Record<number, number> = { [R1]: 104, [R2]: 500 };
   const counted = (time: string, used: number, reset: number) =>
     [time, WORKERS, "graphql", "", "0", "api graphql", "-", "/usr/bin/node /x/src/work-gate.ts", "-", "-", String(used), String(reset)].join("\t");

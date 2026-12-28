@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import type { WorktreeFixture } from "./owned-worktree.types.ts";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import type { WorktreeFixture } from "./owned-worktree.types.ts";
 
 /**
  * Runs `git` with a test identity and returns its trimmed output.

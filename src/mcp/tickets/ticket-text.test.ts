@@ -1,19 +1,20 @@
 /**
  * A11-507: `ticket` with `text: true` shows the ticket's Decisions, the rest of its description and its newest comments within 2 KB, and a ticket with no run is read from the tracker
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { RunEvent } from "../../ticket-mode/queue/run-log.types.ts";
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
 import type { TicketTextRead } from "../../ticket-mode/board-routes/tracker-read-route.types.ts";
-import { boardClientOf } from "../board/board-client.ts";
+import type { RunEvent } from "../../ticket-mode/queue/run-log.types.ts";
 import { HOUR, NOW, PR_2017_RUN } from "../board/board-cases.test.support.ts";
-import { CONCISE_BYTES } from "../cap.ts";
+import { boardClientOf } from "../board/board-client.ts";
 import { fakeBoard, serveFakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes, ServedUse } from "../board/fake-board.test.support.types.ts";
+import { CONCISE_BYTES } from "../cap.ts";
 import { readTools } from "../read-tools.ts";
 import { boardTools } from "../server.ts";
 import { DETAIL_LINE, splitDecisions } from "./ticket-text.ts";

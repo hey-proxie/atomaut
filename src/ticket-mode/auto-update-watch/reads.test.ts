@@ -1,9 +1,10 @@
 /** HEY-280: how the board tells an auto-update that runs, was turned off, was cut short in its rename or is missing, and that it starts the one of 2026-12-19 again */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
-import { oldUnitNames, UPDATER_NAMES, UPDATER } from "../../install/service.ts";
 import type { RunResult, ServiceDependencies } from "../../install/service.ts";
+import { oldUnitNames, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
 import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { oldEnvironmentOf, updaterState } from "./reads.ts";

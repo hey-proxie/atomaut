@@ -2,9 +2,9 @@
  * The tables the trace commands print: the duplicate ids, the cost by group, the wake outcome split, and the tick-health footer.
  */
 import { CLIENT_CACHE_READ_RATE, DEFINITIONS, type Duplicates, type OutcomeRow, outcomeSplit } from "../store.ts";
-import type { CostRows, CostReading, CostTable, OutcomeSplitExtra } from "./trace-tables.types.ts";
 import { MAX_DUPLICATES_SHOWN } from "../trace-arguments.ts";
 import { COST_DECIMALS } from "./trace-row-report.ts";
+import type { CostReading, CostRows, CostTable, OutcomeSplitExtra } from "./trace-tables.types.ts";
 
 /**
  * The line the ingest report and `trace duplicates` print: ids on more than one line, then the extra lines they hold.

@@ -1,20 +1,21 @@
-import { test } from "node:test";
-import { utimesSync, writeFileSync, mkdirSync } from "node:fs";
+import assert from "node:assert/strict";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { test } from "node:test";
+
 import { workingNote } from "../../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../../board-view/update-banner.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
-import { sessionAnswerRoute, loadAnswers, sessionAnswersPath } from "../../session-asks/session-answers.ts";
+import { withAsks } from "../../merge-holds/ask.ts";
+import type { Holds } from "../../merge-holds/decide.types.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { loadAnswers, sessionAnswerRoute, sessionAnswersPath } from "../../session-asks/session-answers.ts";
 import type { AnswerReply } from "../../session-asks/session-answers.types.ts";
 import { sessionAsksRoute } from "../../session-asks/session-asks.ts";
 import type { SessionAsksView } from "../../session-asks/session-asks.types.ts";
-import { withAsks } from "../../merge-holds/ask.ts";
-import type { Holds } from "../../merge-holds/decide.types.ts";
-import assert from "node:assert/strict";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

@@ -10,15 +10,16 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { doorRefusedCopy } from "../standoff/pool-standoff-fixture.ts";
+import { test } from "node:test";
+
 import { type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
-import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
-import { TWO_PART_TICKET, sweptClock, rereviewer, BLOCK, replyAt, reviewAt, reviewerWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { setup, sweptPr, captureStderr, approvedPr } from "../fixtures/run-setup-fixture.test.support.ts";
-import { REVIEWING, ghFor, feedbackPull, readyRun, watchRound, finishRound, startedFor, reviewedRun, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPort, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
+import { feedbackPull, finishRound, ghFor, readyRun, reviewedRun, REVIEWING, roundStarted, startedFor, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { approvedPr, captureStderr, setup, sweptPr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { BLOCK, replyAt, rereviewer, reviewAt, reviewerWith, sweptClock, TWO_PART_TICKET } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { doorRefusedCopy } from "../standoff/pool-standoff-fixture.ts";
 import type { ReplyReadingHost } from "./re-review-replies-and-retire.types.ts";
 
 /**

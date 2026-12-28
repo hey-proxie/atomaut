@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import { stackedOn, stackNote, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
-import { nextStarts } from "../queue-store/queue.ts";
-import { recordBlockers, recordHeads } from "../queue/queue-transitions.ts";
-import { recordStepBranches } from "../queue/queue-step-branches.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { stackNote, stackedOn, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { recordStepBranches } from "../queue/queue-step-branches.ts";
+import { recordBlockers, recordHeads } from "../queue/queue-transitions.ts";
+import { nextStarts } from "../queue-store/queue.ts";
 import type { Blocker } from "../ticket-source/source.ts";
 
 const REPO = "agent-org";
@@ -168,7 +169,7 @@ function retargetWorld(base: Record<string, unknown> | undefined) {
   const host = createFakeCodeHost();
   host.seedPull(SLUG, 811, { head: STEP_11_BRANCH, state: "merged" });
   host.seedPull(SLUG, 812, { head: "a11-528-the-chained-ticket", base: STEP_11_BRANCH, files: ["src/chained.ts"] });
-  const run = { ...chained({ phase: "finished" }), outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: CURRENT_STEP_PR }] }, pullStates: { [CURRENT_STEP_PR]: "open" }, blockers: [trackerBlocker({ branch: STEP_12_BRANCH, pulls: { [MERGED_STEP_PR]: "merged" } })], ...(base === undefined ? {} : { stackBase: base }) } as unknown as Entry;
+  const run = { ...chained({ phase: "finished" }), outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: CURRENT_STEP_PR }] }, pullStates: { [CURRENT_STEP_PR]: "open" }, blockers: [trackerBlocker({ branch: STEP_12_BRANCH, pulls: { [MERGED_STEP_PR]: "merged" } })], ...(base !== undefined && { stackBase: base }) } as unknown as Entry;
   let queue = { entries: [run], max: 3, paused: false } as unknown as Queue;
   const context = { settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map() } as unknown as PoolContext;
   return { host, sweep: () => retargetStacked(context) };

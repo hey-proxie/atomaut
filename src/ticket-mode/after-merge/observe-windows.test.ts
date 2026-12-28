@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RunEvent } from "../queue/run-log.types.ts";
+import { test } from "node:test";
+
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { describeObserve, isWindowed, parseObserve, parseWindow, watchedCiHistories, watchedReviewUrls, watchedSources, watchStep, watchWindows, windowEnd, WINDOW_MAX_MS, type DoctorLine, type ObserveFacts, type ObserveSpec, type Release, type Sighting } from "./observe.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { describeObserve, type DoctorLine, isWindowed, type ObserveFacts, type ObserveSpec, parseObserve, parseWindow, type Release, type Sighting, watchedCiHistories, watchedReviewUrls, watchedSources, watchStep, watchWindows, WINDOW_MAX_MS, windowEnd } from "./observe.ts";
 import type { JobsRemoval } from "./observe-windows.types.ts";
 
 const MINUTE = 60_000;
@@ -20,7 +21,7 @@ const BEGAN = 100 * DAY;
  */
 const watching = (spec: ObserveSpec, over: Partial<CheckRecord["observe"] & object> = {}, began: number | null = BEGAN): CheckRecord => ({
   id: "A11-294#1", key: "A11-294", url: null, line: "a line", owner: null, runner: "board", listedAt: BEGAN - DAY, state: "open",
-  observe: { spec, from: BEGAN - DAY, ...(began === null ? {} : { began }), ...over },
+  observe: { spec, from: BEGAN - DAY, ...(began !== null && { began }), ...over },
 });
 /**
  * A review check of the pull request `url`, with its `id` and `state`.

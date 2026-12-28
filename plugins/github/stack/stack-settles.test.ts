@@ -1,13 +1,14 @@
 /**
  * HEY-23: the stacked pull requests a repository settled, read from each pull request's issue timeline, so the board can tell a stacked merge a bot made from one a person made
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createStackSettleReader, MAX_LIST_PAGES, pullsArguments, timelineArguments } from "./stack-settles.ts";
-import type { Event, StackSettleReader, Who } from "./stack-settles.types.ts";
+import { test } from "node:test";
+
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
+import { createStackSettleReader, MAX_LIST_PAGES, pullsArguments, timelineArguments } from "./stack-settles.ts";
+import type { Event, StackSettleReader, Who } from "./stack-settles.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const SINCE = Date.parse("2026-11-02T10:00:00Z");

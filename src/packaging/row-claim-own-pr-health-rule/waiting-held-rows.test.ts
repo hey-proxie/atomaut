@@ -1,10 +1,11 @@
 /**
  * #2241: a held row waiting on a `Not-before:` date, a blocker or an answer does not refuse a claim, and every wait that cannot be read fails closed.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
-import { fakeRow, type FakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { type FakeRow, fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { inBuildReason, isInBuild, lookupHeldRows } from "../../row-claim/own-pr-health-rule.ts";
 import { dependenciesOf, fakeWorld, heldRow, proposedRow } from "./own-pr-health-fixture.ts";
 

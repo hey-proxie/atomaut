@@ -3,10 +3,10 @@
  * A workspace label is chosen by whoever creates the workspace, so `senderName` must refuse any label no session name looks like: the chairman's queued messages use the sender `chairman via Telegram`, which holds only if no session can derive that label.
  * A label returned verbatim would let any session that can run `herdr workspace rename` claim it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 
 const PROJECT = process.env.A11IGN_CHECKOUT ?? "/home/agent/repos/a11y-witness";
 /**

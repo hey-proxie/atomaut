@@ -3,35 +3,35 @@
  * What the board does about a removal from the merge queue is decided by queueStep in pr-state-machine.ts, which reads nothing; this module makes the reads, reruns, arm bot asks and label calls that queueStep names.
  */
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
-import type { RunAsked } from "./pool-merge-queue.types.ts";
-import type { CiRun, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueFailure, QueueFailureJob } from "../../plugins/contracts/code-host.types.ts";
-import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "../board-view/not-merging.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { failedTestOf } from "../pr-state-machine/failure-words.ts";
-import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "../pool-checks/pool-checks.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
-import type { FailedRead, QueueEvent, QueuePull, QueueRound, QueueStep, ReadJob } from "../pr-state-machine/pr-state-machine.ts";
-import { queueStep } from "../pr-state-machine/pr-state-machine.ts";
-import { holdNoteOf } from "../merge-holds/person.ts";
-import { accountNameOf } from "../reviewer-port/reviewer-port.ts";
-import { boardHoldOn } from "../merge-holds/store.ts";
-import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
-import { armBotRefusal, readRemovalFailure } from "../queue-returns/asks.ts";
-import { answerRunRemoval, withoutReturned } from "../queue-returns/run-pulls.ts";
-import type { RunAnswer } from "../queue-returns/queue-returns.types.ts";
-import { conflictLine } from "../worker-files/worker-files.ts";
-import { queueRegenerationWords } from "../generated-files/conflict-words.ts";
-import { generatedOf } from "../generated-files/read.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { isUnreadable } from "../../lib/unreadable.ts";
 import { timeOf } from "../../lib/values/time-of.ts";
+import type { CiRun, QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import type { QueueFailure, QueueFailureJob } from "../../plugins/contracts/code-host.types.ts";
+import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "../board-view/not-merging.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { queueRegenerationWords } from "../generated-files/conflict-words.ts";
 import type { Generated } from "../generated-files/declared.types.ts";
+import { generatedOf } from "../generated-files/read.ts";
+import { holdNoteOf } from "../merge-holds/person.ts";
+import { boardHoldOn } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep, MachineInput, PendingStep, WithRunRead } from "./pool-merge-queue.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "../pool-checks/pool-checks.ts";
+import { failedTestOf } from "../pr-state-machine/failure-words.ts";
+import type { FailedRead, QueueEvent, QueuePull, QueueRound, QueueStep, ReadJob } from "../pr-state-machine/pr-state-machine.ts";
+import { queueStep } from "../pr-state-machine/pr-state-machine.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { armBotRefusal, readRemovalFailure } from "../queue-returns/asks.ts";
+import type { RunAnswer } from "../queue-returns/queue-returns.types.ts";
+import { answerRunRemoval, withoutReturned } from "../queue-returns/run-pulls.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { accountNameOf } from "../reviewer-port/reviewer-port.ts";
+import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
+import { conflictLine } from "../worker-files/worker-files.ts";
+import type { RunAsked } from "./pool-merge-queue.types.ts";
+import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, MachineInput, PendingStep, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep, WithRunRead } from "./pool-merge-queue.types.ts";
 export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/pr-state-machine.ts";
 
 
@@ -117,7 +117,7 @@ const queuePullOf = async (context: PoolContext, entry: Entry, pull: Pull): Prom
   const unarmedSince = unarmedSinceOf(context, entry, pull);
   const { url } = pull;
   const read = await withoutReturned(context, url, withoutOwnDequeues(context, pull.read));
-  return { url, read, now: context.now(), canRearm: canAskArmBot(context), canReadRuns: context.codeHost.readCiRun !== undefined, roundOver: isRoundOver(entry), ...(unarmedSince === undefined ? {} : { unarmedSince }) };
+  return { url, read, now: context.now(), canRearm: canAskArmBot(context), canReadRuns: context.codeHost.readCiRun !== undefined, roundOver: isRoundOver(entry), ...(unarmedSince !== undefined && { unarmedSince }) };
 };
 
 /**
@@ -188,7 +188,7 @@ function addPullAnswer(gathered: Gathered, url: string, answer: PullAnswer): Gat
     feedback: gathered.feedback,
     conflict: gathered.conflict,
     heads: { ...gathered.heads, ...asRecord },
-    withoutRound: { ...gathered.withoutRound, ...(answer.feedback === undefined && answer.conflict === undefined ? asRecord : {}) },
+    withoutRound: { ...gathered.withoutRound, ...(answer.feedback === undefined && answer.conflict === undefined && asRecord) },
   };
 }
 
@@ -252,14 +252,14 @@ const heldRecord = ({ read }: Pull, note: string, before: QueueHead | undefined)
  */
 async function perform(context: PoolContext, entry: Entry, { url, step }: QueueStepInput): Promise<QueueEvent> {
   switch (step.do) {
-    case "release": return { on: "released", record: step.record, why: await releaseUnlessHeld(context, url) };
-    case "read-runs": return { on: "runs", known: step.known, runs: await readRuns(context, url, step.known.retry.runs), now: context.now() };
-    case "read-failure": return { on: "failure", seen: await readFailed(context, url, step) };
-    case "read-jobs": return await readJobsEvent(context, url, step);
-    case "rerun-jobs": return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: await context.codeHost.rerunFailedChecks(step.addresses), now: context.now() };
-    case "record-flakes": return flakesWritten(context, entry, { url, step });
-    case "ask-arm-bot": return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(context, url), now: context.now() };
-    case "hold": return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: await holdRefusal(context, url) };
+    case "release": { return { on: "released", record: step.record, why: await releaseUnlessHeld(context, url) }; }
+    case "read-runs": { return { on: "runs", known: step.known, runs: await readRuns(context, url, step.known.retry.runs), now: context.now() }; }
+    case "read-failure": { return { on: "failure", seen: await readFailed(context, url, step) }; }
+    case "read-jobs": { return await readJobsEvent(context, url, step); }
+    case "rerun-jobs": { return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: await context.codeHost.rerunFailedChecks(step.addresses), now: context.now() }; }
+    case "record-flakes": { return flakesWritten(context, entry, { url, step }); }
+    case "ask-arm-bot": { return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(context, url), now: context.now() }; }
+    case "hold": { return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: await holdRefusal(context, url) }; }
   }
 }
 

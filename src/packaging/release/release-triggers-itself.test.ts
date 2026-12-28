@@ -1,8 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import { withFieldAt, withoutFieldAt } from "../fixtures/document-edits.ts";
 import type { PermissionBlock, PropertyCheck, RunEdit, StepsEdit, Workflow, WorkflowEdit, WorkflowJob } from "./release-triggers-itself.types.ts";
 

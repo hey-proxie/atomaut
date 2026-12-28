@@ -8,14 +8,14 @@
  * THE DECISIONS COME FIRST. They are the ticket's `## Decisions (...)` sections, which sit at the end of a description, so a head-cut would lose them: the concise answer keeps them, newest last, dropping the oldest when
  * they do not fit, and then cuts the rest of the description to what is left. The newest three comments follow. Whatever is cut, the last line says that `detail: true` gives all of it.
  */
+import type { TextComments, TicketTextRead } from "../../ticket-mode/board-routes/tracker-read-route.types.ts";
 import { linesOf, sectionEnd } from "../../ticket-mode/decisions/ticket-decisions.ts";
+import type { Line } from "../../ticket-mode/decisions/ticket-decisions.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { EntryRead } from "../board/board-reads.types.ts";
 import { agoWords, capText, CONCISE_BYTES, detailText, oneLine } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
 import type { Block, CommentsRecord, Concise, DescriptionParts, Part } from "./ticket-text.types.ts";
-import type { TextComments, TicketTextRead } from "../../ticket-mode/board-routes/tracker-read-route.types.ts";
-import type { Line } from "../../ticket-mode/decisions/ticket-decisions.types.ts";
 
 /** How many comments the concise text shows, newest, and the most characters of each. */
 const COMMENTS_SHOWN = 3;
@@ -127,7 +127,7 @@ function ago(at: string, now: number): string {
  */
 export function detailTicketText(run: EntryRead | null, read: TicketTextRead, runLog: TrimmableList): string {
   const { key, title, url, status, description } = read;
-  const record = { run, ticket: { key, title, url, status, description }, ...commentsRecord(read.comments), ...(read.commentsFailure === undefined ? {} : { commentsFailure: read.commentsFailure }) };
+  const record = { run, ticket: { key, title, url, status, description }, ...commentsRecord(read.comments), ...(read.commentsFailure !== undefined && { commentsFailure: read.commentsFailure }) };
   const comments: TrimmableList = { path: ["comments"], drop: "front", get: () => `the tracker's own page of ${key}, ${url}, for the older comments` };
   return detailText(record, [runLog, comments], `ticket with key: "${key}" and text: true`);
 }

@@ -1,6 +1,7 @@
 /** module: HEY-469 -- `check_in`'s postponed After-merge checks */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { checkInTools } from "./check-in-tool.ts";
 

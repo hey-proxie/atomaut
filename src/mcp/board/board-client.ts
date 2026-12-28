@@ -1,9 +1,9 @@
 // @ts-check
 import { boardKeyPath, readBoardKey } from "../../ticket-mode/remote-access/board-key.ts";
 import { readTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import type { AcceptedMark, BoardClient, BoardClients, CallSpec, ClientOptions, ErrorBody, ErrorWithCause, NotYetAnswer, SendOnce, Service, Unanswered } from "./board-client.types.ts";
 import { BoardPending, footnote } from "./board-pending.ts";
 import { BoardUnreachable } from "./board-unreachable.ts";
-import type { AcceptedMark, BoardClient, BoardClients, CallSpec, ClientOptions, ErrorBody, ErrorWithCause, NotYetAnswer, SendOnce, Service, Unanswered } from "./board-client.types.ts";
 
 export { BoardUnreachable } from "./board-unreachable.ts";
 
@@ -21,9 +21,9 @@ export const CALL_MS = 20_000;
 /** How long the board is asked to answer a write within: under {@link CALL_MS}, so it always speaks before the client gives up. */
 export const ANSWER_WITHIN_MS = 12_000;
 /** How long the board has to answer whether it runs at all. */
-const HEALTH_MS = 2_000;
+const HEALTH_MS = 2000;
 const ACCEPTED = 202;
-const MS_PER_SECOND = 1_000;
+const MS_PER_SECOND = 1000;
 
 /** The board's API, `ticket:serve`: every tool's service but `pair_code`'s. */
 export const BOARD_SERVICE: Service = { what: "the board", command: "atomaut ticket:serve" };
@@ -58,8 +58,8 @@ export function boardClientOf(port: number, key: string, { request = fetch, serv
 async function callBoard({ base, key, request, service, method, path, body, options: { timeoutMs = CALL_MS, accepts } }: CallSpec): Promise<unknown> {
   const send = (): Promise<Response> => request(`${base}${path}${accepts === true ? `?answerWithin=${ANSWER_WITHIN_MS}` : ""}`, {
     method, signal: AbortSignal.timeout(timeoutMs),
-    headers: { "x-ticket-token": key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    headers: { "x-ticket-token": key, ...(body !== undefined && { "content-type": "application/json" }) },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
   });
   const running = (): Promise<unknown> => request(`${base}/api/health`, { method: "GET", signal: AbortSignal.timeout(HEALTH_MS), headers: { "x-ticket-token": key } });
   const response = await responseOrUnreachable(send, { service, base, running, method, timeoutMs });

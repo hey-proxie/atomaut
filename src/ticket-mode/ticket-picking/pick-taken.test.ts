@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { defaultTakenStates, takenRefusal, takenState } from "./pick-taken.ts";
 
 const TAKEN_BY_DEFAULT = ["In Progress", "Planned"];

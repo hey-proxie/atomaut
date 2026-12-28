@@ -1,10 +1,11 @@
 // @ts-check
-import { isStepBranch } from "../board-view/plan-steps.ts";
 import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+
 import { realLocation } from "../../lib/git/real-location.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { isStepBranch } from "../board-view/plan-steps.ts";
 import type { Git } from "./index.types.ts";
 import type { AdvanceSpec, ExcludeOptions, Prepared, ReattachSpec, Registered, WorktreeSpec } from "./worktree.types.ts";
 
@@ -79,7 +80,7 @@ async function reattachWorktree({ repo, clone, path, branch, base }: ReattachSpe
   await git(clone, ["worktree", "add", "--quiet", path, branch]);
   const reattached = await countCommits(clone, `origin/${base}..refs/heads/${branch}`, git);
   const behind = await countCommits(clone, `refs/heads/${branch}..origin/${base}`, git);
-  return { repo, path, base, reattached, ...(behind > 0 ? { behind } : {}), ...(pinned === undefined ? {} : { pinned }) };
+  return { repo, path, base, reattached, ...(behind > 0 && { behind }), ...(pinned !== undefined && { pinned }) };
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
-import { baselineOf } from "./settings-model.ts";
 import type { Edit, RowInputProps, SettingControlProps, SettingRowProps, SettingTextProps, SwitchInputProps } from "./SettingRow.types.ts";
+import { baselineOf } from "./settings-model.ts";
 
 /** What a provider's row says of how it is changed: a provider is chosen by `atomaut onboard`, which may need secrets or installs, so it is changed from the Plugins page or the CLI. */
 export const PROVIDER_HINT = "Change the provider with the Plugins section or atomaut plugin.";

@@ -1,11 +1,13 @@
-import { afterEach, test } from "node:test";
+import { buildRecordsFixture, LONG_AFTER, plantRecord, pruneWorktrees, RECORDS, withRemoved } from "./prune-worktrees-fixture.ts";
+
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { unverifiedRecords, formatAppliedReport } from "../../prune-worktrees-program.ts";
+import { afterEach, test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, LONG_AFTER, RECORDS, buildRecordsFixture, plantRecord } from "./prune-worktrees-fixture.ts";
+import { formatAppliedReport, unverifiedRecords } from "../../prune-worktrees-program.ts";
 import type { StatedRefusal } from "./owner-holds.types.ts";
 
 afterEach(() => forgetActivation());

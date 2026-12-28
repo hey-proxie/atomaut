@@ -7,12 +7,13 @@
  *
  * GitHub's tag listing matches by prefix; the exact-ref comparison is tested in `plugins/github/rows/gate-reads.test.ts`.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { WAIT_STATES, parseWaits, conditionHolds, doneWhenCount, namedDoneWhens, umbrellaEdge, waitItemOf, releaseReferencesOf } from "../../holds/wait-condition.ts";
-import { blockedByNumbers, blockedByRefusal } from "../../row-file/issue-body-and-region-checks.ts";
-import { newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "../../queue/ready-label-audit.ts";
+import { afterEach, test } from "node:test";
+
+import { conditionHolds, doneWhenCount, namedDoneWhens, parseWaits, releaseReferencesOf, umbrellaEdge, WAIT_STATES, waitItemOf } from "../../holds/wait-condition.ts";
 import { forgetActivation } from "../../plugins/active.ts";
+import { newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "../../queue/ready-label-audit.ts";
+import { blockedByNumbers, blockedByRefusal } from "../../row-file/issue-body-and-region-checks.ts";
 
 afterEach(() => forgetActivation());
 

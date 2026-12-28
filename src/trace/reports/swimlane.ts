@@ -1,7 +1,7 @@
-import { duration, waterfall } from "../waterfall/waterfall.ts";
-import type { Wait } from "../waterfall/waterfall.ts";
 import type { TraceEvent } from "../store.ts";
-import type { AxisBounds, Arrow, Bar, BarsAndWaits, ItemBounds, LabelCloser, LanePlacement, PackedItem, Repeat, StartsAt, SwimlaneInput, SwimlaneModel, WaitSegment } from "./swimlane.types.ts";
+import type { Wait } from "../waterfall/waterfall.ts";
+import { duration, waterfall } from "../waterfall/waterfall.ts";
+import type { Arrow, AxisBounds, Bar, BarsAndWaits, ItemBounds, LabelCloser, LanePlacement, PackedItem, Repeat, StartsAt, SwimlaneInput, SwimlaneModel, WaitSegment } from "./swimlane.types.ts";
 
 type Page = { title: string; now: number; wf: ReturnType<typeof waterfall>; model: ReturnType<typeof collect>; axis: ReturnType<typeof axisOf>; dearest: number; layout: ReturnType<typeof layoutOf>; };
 
@@ -18,7 +18,7 @@ const SHORT_SHA = 7;
 
 const LAYOUT = { labelWidth: 150, plotWidth: 1250, right: 20, top: 44, rowHeight: 28, rowGap: 4, lanePad: 8, minBarWidth: 4, compactRowHeight: 9, compactAbove: 3, barGap: 1, charWidth: 6.4, textPad: 4, tickTarget: 10 };
 const MS_PER_MINUTE = 60 * 1000;
-const NICE_STEPS_MS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080].map((minutes) => minutes * MS_PER_MINUTE);
+const NICE_STEPS_MS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10_080].map((minutes) => minutes * MS_PER_MINUTE);
 
 export const esc = (text: string) => text.replaceAll('&', "&amp;").replaceAll('<', "&lt;").replaceAll('>', "&gt;").replaceAll('"', "&quot;").replaceAll('\'', "&#39;");
 const short = (sha: string | null) => (sha ?? "?").slice(0, SHORT_SHA);
@@ -314,13 +314,13 @@ function turnBar(turn: TraceEvent): Bar | null {
   const cause = turn.cause ?? "no order recorded";
   const model = turn.model ?? "model unknown";
   return { id: turn.id, lane, kind: "turn", from: turn.at - span, to: turn.at, costUsd: turn.costUsd ?? undefined, cause, model, text: `${cost} ${cause} ${model}`,
-    ...((turn.wallClockMs ?? null) === null ? { note: "no duration recorded: drawn as a tick" } : {}) };
+    ...(((turn.wallClockMs ?? null) === null) && { note: "no duration recorded: drawn as a tick" }) };
 }
 
 function orderBar(wake: TraceEvent, repeats: Repeat[]): Bar {
   const key = wake.causeKey ?? wake.cause ?? "an order";
   const repeat = repeats.find((one) => one.kind === "re-wake with the same cause key" && one.at === wake.at && one.summary === `${wake.session}: ${wake.causeKey}`);
-  return { id: wake.id, lane: GATE, kind: "order", from: wake.at, to: wake.at, cause: key, text: `order ${key} to ${wake.session}`, ...(repeat ? { repeat } : {}) };
+  return { id: wake.id, lane: GATE, kind: "order", from: wake.at, to: wake.at, cause: key, text: `order ${key} to ${wake.session}`, ...(repeat && { repeat }) };
 }
 
 /**
@@ -338,7 +338,7 @@ function ciBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] {
   return runs.values().map((run): Bar => {
     const from = run.startedAt ?? run.at;
     const repeat = repeats.find((one) => one.kind === "CI re-run at the same head" && one.at === from);
-    return { id: run.id, lane: CI_LANE, kind: "ci", from, to: run.completedAt ?? now, text: `${run.name} ${run.state ?? "running"} at ${short(run.headSha ?? null)}`, ...(repeat ? { repeat } : {}) };
+    return { id: run.id, lane: CI_LANE, kind: "ci", from, to: run.completedAt ?? now, text: `${run.name} ${run.state ?? "running"} at ${short(run.headSha ?? null)}`, ...(repeat && { repeat }) };
   }).toArray();
 }
 
@@ -365,7 +365,7 @@ function queueBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] 
     const exit = exits.find((event) => event.at >= add.at && event.pr === add.pr);
     const how = exit === undefined ? "still queued" : (exit.kind === "merged" || exit.outcome === "merged" ? "merged" : "ejected");
     const repeat = repeats.find((one) => one.kind === "re-queue at the same head" && one.at === add.at);
-    return { id: add.id, lane: QUEUE_LANE, kind: "queue", from: add.at, to: exit?.at ?? now, text: `#${add.pr} in the merge queue: ${how}`, ...(repeat ? { repeat } : {}) };
+    return { id: add.id, lane: QUEUE_LANE, kind: "queue", from: add.at, to: exit?.at ?? now, text: `#${add.pr} in the merge queue: ${how}`, ...(repeat && { repeat }) };
   });
 }
 
@@ -377,14 +377,14 @@ function queueBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] 
 function reviewBars(events: TraceEvent[], repeats: Repeat[]): Bar[] {
   return events.filter((event) => event.kind === "reviewed").map((review) => {
     const repeat = repeats.find((one) => one.kind === "second review at the same head" && one.at === review.at);
-    return { id: review.id, lane: `reviewer-${review.pr}`, kind: "review", from: review.at, to: review.at, text: `review ${review.state} by ${review.actor ?? null} at head ${short(review.headSha ?? null)}`, ...(repeat ? { repeat } : {}) };
+    return { id: review.id, lane: `reviewer-${review.pr}`, kind: "review", from: review.at, to: review.at, text: `review ${review.state} by ${review.actor ?? null} at head ${short(review.headSha ?? null)}`, ...(repeat && { repeat }) };
   });
 }
 
 function compactionBars(events: TraceEvent[], repeats: Repeat[]): Bar[] {
   return events.filter((event) => event.kind === "compaction" && laneOf(event.session) !== null).map((event) => {
     const repeat = repeats.find((one) => one.kind === "compaction" && one.at === event.at && one.summary.startsWith(`${event.session} `));
-    return { id: event.id, lane: laneOf(event.session) as string, kind: "compaction", from: event.at, to: event.at, text: `${event.session} compacted its window`, ...(repeat ? { repeat } : {}) };
+    return { id: event.id, lane: laneOf(event.session) as string, kind: "compaction", from: event.at, to: event.at, text: `${event.session} compacted its window`, ...(repeat && { repeat }) };
   });
 }
 

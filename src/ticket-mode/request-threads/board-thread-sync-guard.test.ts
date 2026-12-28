@@ -1,19 +1,20 @@
 /**
  * It holds two things. The spawns and herdr calls of `src/ticket-mode/` and `plugins/` are each listed below. And every module the board loads, wherever it is, is held to a count of its synchronous disk, program and SQLite calls (`blocking-calls.baseline.json`, `fileCalls`), which only goes down (HEY-490). A difference the change took over from its merge base fails nothing (`base-counts.test.support.ts`). A count is of the module's own calls: a new call of another module's synchronous function adds none, and the hold lines of the journal name such a hold (`loop-holds/`).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { defaultCatalog } from "../../plugins/registry.ts";
-import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";
-import { walkImports } from "./import-walk.test.support.ts";
-import { callCounts, judgeCounts } from "./synchronous-calls.test.support.ts";
-import { boardCounts, countsAtBase } from "./base-counts.test.support.ts";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
+import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import { boardCounts, countsAtBase } from "./base-counts.test.support.ts";
 import type { Allowed } from "./board-thread-sync-guard.types.ts";
+import { walkImports } from "./import-walk.test.support.ts";
+import { callCounts, judgeCounts } from "./synchronous-calls.test.support.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SCANNED = ["src/ticket-mode", "plugins"];

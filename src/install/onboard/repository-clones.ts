@@ -2,18 +2,19 @@
  * The clone map onboard writes: the profile's repositories, the `--repo` flags, and the picks and the names a person gives at a terminal.
  */
 import { basename, isAbsolute, resolve } from "node:path";
-import type { Profile, ProfileRepository } from "./onboard-profile.types.ts";
-import type { ClonesInput, CloneOrganisationInput, PromptAction } from "./repository-clones.types.ts";
-import { isOrganisationCloneWanted, pickRepositories } from "./onboard-repos.ts";
-import type { PickedRepository, PickerDependencies } from "./onboard-repos.types.ts";
-import { PromptCancelled } from "../prompts.ts";
+
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { repositoryCloneArguments } from "../../ticket-port/repository-arguments.ts";
+import { PromptCancelled } from "../prompts.ts";
 import { expandHome, inHome } from "./home-paths.ts";
 import { isObject, ticketsOf } from "./host-file.ts";
+import type { Profile, ProfileRepository } from "./onboard-profile.types.ts";
+import { isOrganisationCloneWanted, pickRepositories } from "./onboard-repos.ts";
+import type { PickedRepository, PickerDependencies } from "./onboard-repos.types.ts";
 import { firstLine } from "./program-lines.ts";
+import type { CloneOrganisationInput, ClonesInput, PromptAction } from "./repository-clones.types.ts";
 import { OnboardRefusal } from "./run-inputs.ts";
 import type { Session } from "./run-inputs.types.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 
 /**
  * The clone map: the profile's repositories, then the `--repo` flags, which override them by name. A checkout a profile names that is missing is cloned.

@@ -2,18 +2,19 @@
  * A11-440, step 2 of 2: the epic's bar for the pre-PR review. With tickets.localReview off and on at one sha, the key turns on only when the first-pass verdict is better AND the pre-PR
  * reviews' tokens are no more than the feedback rounds they save; a miss says which and by how much.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { type TicketResult } from "../readings/run-eval.ts";
 import { type OutcomeRecord } from "../ticket-mode/outcomes/outcome-record.ts";
-import { barText, feedbackRoundTokens, preReviewBar } from "./pre-review-bar.ts";
 import type { LocalReviews } from "./local-review.types.ts";
+import { barText, feedbackRoundTokens, preReviewBar } from "./pre-review-bar.ts";
 import type { Verdict } from "./pre-review-bar.types.ts";
 import type { StoredRun } from "./store.types.ts";
 
 const row = (ticket: string, verdict: Verdict, localReviews?: LocalReviews): TicketResult => ({
   entry: { repo: "a11ign/agent-org", ticket, baseSha: "0".repeat(40), mergedPr: 1 }, dir: `/eval/${ticket}`, notes: [],
-  scores: { tests: false, verdict, similarity: 0.1, outside: [], tokens: 5_000_000, wallMs: 60_000, ...(localReviews === undefined ? {} : { localReviews }) },
+  scores: { tests: false, verdict, similarity: 0.1, outside: [], tokens: 5_000_000, wallMs: 60_000, ...(localReviews !== undefined && { localReviews }) },
 });
 const SHA = "a1b2c3d".padEnd(40, "0");
 const runWithKey = (key: StoredRun["key"], results: readonly TicketResult[], over: Partial<StoredRun> = {}): StoredRun =>

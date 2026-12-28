@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import type { FetchProbeReport } from "./loop-load-fetch.types.ts";
 
 /** The preload must refuse node:https as well: freshFetch connects with it, and the suite's offline fetch does not cover it. */
@@ -32,5 +33,5 @@ test("A11-282: the tracker's transport, a request made with options, plain http 
   assert.deepEqual(said.global, said.tracker.map((part, at) => (at === 0 ? Number(part) : part)), "and the global fetch gets the same refusal");
   assert.equal(said.loopback, "loopback", "a loopback server is not refused");
   assert.deepEqual([said.viaOptions, said.plain], [401, 401], "a request given its address as options, and a plain http one, are refused too");
-  assert.ok(said.ms < 2_000, `answered in ${Math.round(said.ms)} ms: a refusal is not a dropped connection, which the tracker would try three times over 3 s`);
+  assert.ok(said.ms < 2000, `answered in ${Math.round(said.ms)} ms: a refusal is not a dropped connection, which the tracker would try three times over 3 s`);
 });

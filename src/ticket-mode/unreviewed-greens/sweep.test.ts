@@ -1,24 +1,25 @@
 /**
  * HEY-329: a finished run's green pull request, or one whose check list cannot be read whole, with no reviewer for 30 minutes is one `needs_attention` item with the reason.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
+import { healthOf, queueOf } from "../../mcp/board/board-cases.test.support.ts";
+import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { attentionItems } from "../../mcp/needs-attention.ts";
-import { healthOf, queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { syncUnreviewedGreens, UNREVIEWED_MS } from "./sweep.ts";
 import type { BoardOver } from "./sweep.types.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "a".repeat(40);

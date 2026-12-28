@@ -4,7 +4,7 @@
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { resultOf } from "../decisions/auto-answer.ts";
 import type { ClaudeBounds, HeadlessAsk } from "../readiness/headless-claude.types.ts";
-import type { JudgeRequest, Judgement, Reply, ReplyEntry } from "./narrowed-lines.types.ts";
+import type { Judgement, JudgeRequest, Reply, ReplyEntry } from "./narrowed-lines.types.ts";
 
 /** What the judge runs on and may cost: rarely called, and a wrong `keeps` loses a ticket's outcome. */
 export const JUDGE_BOUNDS: ClaudeBounds = { model: "sonnet", maxBudgetUsd: 0.25, timeoutMs: 120_000 };

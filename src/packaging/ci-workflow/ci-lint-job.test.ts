@@ -1,12 +1,14 @@
 /**
  * Every check is also run on a copy with the thing it checks broken, since a check that passes on everything would pass the real files too.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { ESLint, type Linter } from "eslint";
 import { parse } from "yaml";
+
 import untypedRun from "../../../eslint.config.ts";
 import typedRun from "../../../eslint.types.config.ts";
 import { LINT_TARGETS } from "../../../scripts/lint-cache.ts";

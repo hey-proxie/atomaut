@@ -1,14 +1,15 @@
 /** What `hostProbes` answers, put to the real git over one config file and to the real door installer: the unit tests that rest on the answers start no program. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../git-environment.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
-import { hostProbes } from "./host-probes.test.support.ts";
 import type { GitEnded, GitSaid } from "./host-probes.e2e.types.ts";
+import { hostProbes } from "./host-probes.test.support.ts";
 
 const HELPER = "credential.https://github.com.helper";
 

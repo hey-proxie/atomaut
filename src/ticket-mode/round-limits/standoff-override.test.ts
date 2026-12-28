@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { checksNotGreen, overrideRefusal, SECURITY_WORDS, securityWordIn } from "./standoff-override.ts";
 
 const GREEN = { head: "abcd1234ef56", settled: true, red: [] } as const;

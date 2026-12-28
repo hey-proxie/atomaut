@@ -1,14 +1,15 @@
 /**
  * Linear is a stand-in here: a fetch answers the viewer query, so no network is touched.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { OnboardStepDependencies, StepResult, PluginSettings } from "../../src/plugins/manifest.types.ts";
-import type { RunOutcome, TerminalOptions } from "./onboard.test.types.ts";
+
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import type { OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
 import { CONNECTORS } from "./connectors.ts";
+import type { RunOutcome, TerminalOptions } from "./onboard.test.types.ts";
 import { ONBOARD_STEPS, withConnectors } from "./onboard.ts";
 import type { LinearAnswer, MachineOptions } from "./onboard.types.ts";
-import assert from "node:assert/strict";
 
 const KEY = "lin_api_SECRETSECRETSECRET";
 const HOME = "/h";

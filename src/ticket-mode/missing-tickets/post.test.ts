@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { attemptAsync } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetMissing, GONE, isGone, postOnTicket, writeOnTicket } from "./post.ts";
 import type { Guard, PostOptions } from "./post.types.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
-import { refusingWrite } from "./refusing-fixture.ts";
 import { loadMissing, missingTicketsPath } from "./record.ts";
+import { refusingWrite } from "./refusing-fixture.ts";
 
 function world() {
   const lines: string[] = [];

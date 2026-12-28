@@ -1,7 +1,7 @@
 /**
  * The shapes every hook check shares: the verdict a hook call returns, the refusal a Bash command is matched against, and the first line of an error.
  */
-import { readCommand, canRun } from "../shell-reading/unread-commands.ts";
+import { canRun, readCommand } from "../shell-reading/unread-commands.ts";
 import type { HookResult, RefusalMatch } from "./refusal.types.ts";
 
 export const ALLOW: HookResult = { code: 0, say: [] };

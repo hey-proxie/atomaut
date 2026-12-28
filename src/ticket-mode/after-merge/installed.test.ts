@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { heldBySweep, hasAcceptanceFile, isInstalled, mergesIn, ownRepositoryOf, OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
+import { hasAcceptanceFile, heldBySweep, isInstalled, mergesIn, OTHER_REPOSITORY_GRACE_MS, ownRepositoryOf } from "./installed.ts";
 import type { MergeAt } from "./installed.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 
@@ -76,7 +77,7 @@ test("A11-302: the merges of a ticket are read out of its run log", () => {
   assert.deepEqual(mergesIn(undefined), []);
 });
 
-const merge = (commit?: string) => ({ url: `https://github.com/${TOOL_REPOSITORY}/pull/2526`, at: 0, ...(commit === undefined ? {} : { commit }) });
+const merge = (commit?: string) => ({ url: `https://github.com/${TOOL_REPOSITORY}/pull/2526`, at: 0, ...(commit !== undefined && { commit }) });
 
 /** Whether `A11-1`, whose run log holds `merges`, is installed in the tool folder `toolRoot`, as one sweep reads it. */
 async function isInstalledIn(toolRoot: string, merges: readonly ReturnType<typeof merge>[]): Promise<boolean> {

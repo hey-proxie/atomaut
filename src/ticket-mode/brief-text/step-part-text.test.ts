@@ -1,8 +1,9 @@
 /**
  * module: what the brief tells the worker of a further part of a plan step (HEY-353)
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { stepPartText } from "./step-part-text.ts";
 
 const PART_URL = "https://github.com/a11ign/a/pull/15";

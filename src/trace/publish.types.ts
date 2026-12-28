@@ -1,7 +1,7 @@
-import type { Held, PutOff } from "./reports/memory-share.types.ts";
 import type { conditionalReader } from "./github-reads/conditional-github-reads.ts";
 import type { Ask } from "./github-reads/conditional-github-reads.types.ts";
 import type { WantedRow } from "./github-reads/recent-closed-rows.types.ts";
+import type { Held, PutOff } from "./reports/memory-share.types.ts";
 
 /** A row page's drawing: the input it was drawn from (its issue's `updated_at`) and when it was drawn. */
 export type DrawnRow = { input: string; at: number };

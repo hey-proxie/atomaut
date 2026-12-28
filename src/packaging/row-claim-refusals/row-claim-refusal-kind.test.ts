@@ -1,10 +1,11 @@
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLAIM_REFUSAL_TEXTS, recordClaimRefusal } from "../../row-claim-program.ts";
+import { after, test } from "node:test";
+
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND } from "../../failures/failure-ledger.ts";
+import { CLAIM_REFUSAL_TEXTS, recordClaimRefusal } from "../../row-claim-program.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-refusal-kind-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

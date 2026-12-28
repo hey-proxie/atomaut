@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { handOverdueToAgent, markOverdue, markShownToPerson, OVERDUE_MS, personItemOf, isWaitingOnPerson } from "./dispatch.ts";
+import { handOverdueToAgent, isWaitingOnPerson, markOverdue, markShownToPerson, OVERDUE_MS, personItemOf } from "./dispatch.ts";
 import { parkCheck } from "./park.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 const check = (id: string, fields: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#", 1)[0], url: null, line: "The next major arrives as a ticket.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...fields,
+  id, key: id.split("#", 1)[0], url: null, line: "The next major arrives as a ticket.", owner: null, runner: "agent", listedAt: 1000, state: "open", ...fields,
 });
 
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
@@ -24,18 +25,18 @@ test("A11-302: only a person check on an item of the escalation list waits under
 
 test("A11-302: a Needs-you check is shown at the first sweep that lists it, and an agent's check is shown to no one", () => {
   const file = fileOf(check("A11-233#1", { runner: "person", escalation: "legal" }), check("A11-178#1"), check("A11-245#1", { runner: "board" }));
-  const shown = markShownToPerson(file, 5_000);
-  assert.deepEqual(Object.values(shown.checks).map(({ id, sentAt }) => [id, sentAt]), [["A11-233#1", 5_000], ["A11-178#1", undefined], ["A11-245#1", undefined]]);
-  assert.equal(markShownToPerson(shown, 9_000), shown, "nothing is shown twice");
+  const shown = markShownToPerson(file, 5000);
+  assert.deepEqual(Object.values(shown.checks).map(({ id, sentAt }) => [id, sentAt]), [["A11-233#1", 5000], ["A11-178#1", undefined], ["A11-245#1", undefined]]);
+  assert.equal(markShownToPerson(shown, 9000), shown, "nothing is shown twice");
 });
 
 test("A11-302: a Needs-you check open 7 days after it was shown stays the person's, marked overdue once, and is never handed to anyone", () => {
-  const shown = markShownToPerson(fileOf(check("A11-233#1", { owner: "The chairman", runner: "person", escalation: "legal", listedAt: 0 })), 5_000);
-  assert.equal(markOverdue(shown, 5_000 + OVERDUE_MS - 1), shown, "a run that merged long ago does not start its 7 days");
-  const held = markOverdue(shown, 5_000 + OVERDUE_MS);
-  assert.deepEqual([held.checks["A11-233#1"].runner, held.checks["A11-233#1"].sentAt, held.checks["A11-233#1"].overdueAt], ["person", 5_000, 5_000 + OVERDUE_MS]);
-  assert.equal(markOverdue(held, 5_000 + 9 * DAY), held, "once, and not again");
-  assert.equal(handOverdueToAgent(held, 5_000 + 30 * DAY), held, "a person's check is never handed to an agent");
+  const shown = markShownToPerson(fileOf(check("A11-233#1", { owner: "The chairman", runner: "person", escalation: "legal", listedAt: 0 })), 5000);
+  assert.equal(markOverdue(shown, 5000 + OVERDUE_MS - 1), shown, "a run that merged long ago does not start its 7 days");
+  const held = markOverdue(shown, 5000 + OVERDUE_MS);
+  assert.deepEqual([held.checks["A11-233#1"].runner, held.checks["A11-233#1"].sentAt, held.checks["A11-233#1"].overdueAt], ["person", 5000, 5000 + OVERDUE_MS]);
+  assert.equal(markOverdue(held, 5000 + 9 * DAY), held, "once, and not again");
+  assert.equal(handOverdueToAgent(held, 5000 + 30 * DAY), held, "a person's check is never handed to an agent");
 });
 
 test("A11-302: an overdue mark is for a Needs-you check only: an org check is never marked overdue, however long it is listed", () => {

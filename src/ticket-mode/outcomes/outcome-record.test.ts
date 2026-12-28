@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendOutcome, latestOutcomes, outcomeRecordOf, outcomesPath, readOutcomes } from "./outcome-record.ts";
 
@@ -10,10 +11,10 @@ const subject = { ticket: "A11-1", model: "opus", effort: "high", repos: ["agent
 test("a run's record adds up its rounds: tokens of the rounds read, the rounds that asked a person, and the time they ran", () => {
   const record = outcomeRecordOf(subject, { since: 100, rounds: [
     { startedAt: 100, endedAt: 400, outcome: "needs-human", tokens: spent(2) },
-    { startedAt: 1_000, endedAt: 1_500, outcome: "ready-pr", unread: "its transcript is missing" },
-    { startedAt: 2_000, endedAt: 2_100, outcome: "reviewed", tokens: spent(3) },
+    { startedAt: 1000, endedAt: 1500, outcome: "ready-pr", unread: "its transcript is missing" },
+    { startedAt: 2000, endedAt: 2100, outcome: "reviewed", tokens: spent(3) },
   ] });
-  assert.deepEqual([record.run, record.at, record.final, record.needsYou, record.wallMs, record.tokens.m?.input], ["A11-1@100", 2_100, "reviewed", 1, 900, 5]);
+  assert.deepEqual([record.run, record.at, record.final, record.needsYou, record.wallMs, record.tokens.m?.input], ["A11-1@100", 2100, "reviewed", 1, 900, 5]);
   assert.throws(() => outcomeRecordOf(subject, { since: 1, rounds: [] }), /has no round to record/);
 });
 

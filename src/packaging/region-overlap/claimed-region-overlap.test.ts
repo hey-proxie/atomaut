@@ -14,17 +14,18 @@
  * `../../row-claim/file-overlap-rule.ts` is imported after the host file is set, so the acceptance command as written, with no `$ATOMAUT_HOST`, runs, and a project changing its declaration cannot move this file's verdict.
  * A read refused for a limit is remembered for the life of the process, so the reset before each test keeps the tests apart.
  */
-import { test, after, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import type { BlockingNumber, ClaimedReader, ConnectionPage, GhForFixture, LabelName, PullFile } from "./claimed-region-overlap.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "claimed-region-overlap-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

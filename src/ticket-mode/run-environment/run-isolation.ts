@@ -3,20 +3,21 @@
 import { renameSync } from "node:fs";
 import { lstat, readdir, unlink, utimes } from "node:fs/promises";
 import { join } from "node:path";
+
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
-import { requirePrivate } from "../../test-host/private-temporary.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { requirePrivate } from "../../test-host/private-temporary.ts";
 import { makeMemoryFolder, makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-temporary.ts";
 import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
-import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { isLive } from "../queue/queue-entries-and-outcomes.ts";
-import { log } from "../pool/pool-state.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import { log } from "../pool/pool-state.ts";
+import { isLive } from "../queue/queue-entries-and-outcomes.ts";
+import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 import { sweepLegacyTemporary } from "./legacy-temporary.ts";
+import type { DirectorySweep, Fate, HeldDirectory, RunDirectoryOptions, RunEndedOptions, UnownedRunsOptions } from "./run-isolation.types.ts";
 import { emptierState, isSetAside, MACHINE_SEAMS, noteRemovalFailure, REMOVING_PREFIX, startEmptier } from "./set-aside-emptier.ts";
 import type { EmptierSeams } from "./set-aside-emptier.types.ts";
-import type { DirectorySweep, HeldDirectory, UnownedRunsOptions, RunDirectoryOptions, RunEndedOptions, Fate } from "./run-isolation.types.ts";
 export { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryDirectory, runTemporaryName } from "../../test-host/session-temporary.ts";
 export { REMOVING_PREFIX } from "./set-aside-emptier.ts";
 

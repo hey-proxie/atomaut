@@ -3,10 +3,10 @@
  * This file imports only leaves, because `arm-pr.ts` reads `.agent-org/roles` at import and the work gate loads this file in a copy that carries none.
  * The decision and the act live only here: `close-rows-for-merged-pr.ts` re-exports them rather than copying them.
  */
-import { READY_LABEL, CLAIM_LABEL, STARTED_LABEL } from "./claim-labels.ts";
-import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { StripLabelsDependencies, StripRow } from "./claim-label-strip.types.ts";
+import { CLAIM_LABEL, READY_LABEL, STARTED_LABEL } from "./claim-labels.ts";
 
 /**
  * #754: strips the row's claim labels, and never throws -- it only reports. A label-removal failure must NEVER prevent or roll back a close (the close is the

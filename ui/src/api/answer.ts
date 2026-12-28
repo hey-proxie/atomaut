@@ -1,6 +1,6 @@
 import { isUnreachable } from "../../../src/ticket-mode/board-view/reconnect.ts";
+import type { Answer, ErrorHolder, JsonBody, KeptValue, LastKnown, LastKnownHolder } from "./answer.types.ts";
 import type { ViewConnection } from "./types.ts";
-import type { Answer, JsonBody, KeptValue, LastKnown, LastKnownHolder, ErrorHolder } from "./answer.types.ts";
 
 export { CANNOT_REACH, isUnreachable } from "../../../src/ticket-mode/board-view/reconnect.ts";
 
@@ -28,7 +28,7 @@ export async function answerOf<T>(connection: ViewConnection | null, response: R
   const refusal = refusalOf(value, response);
   const unreachable = isUnreachable(connection, response.status, refusal);
   const lastKnown = unreachable ? lastKnownOf<T>(value) : undefined;
-  return { ok: false, status: response.status, refusal, unreachable, ...(lastKnown === undefined ? {} : { lastKnown }) };
+  return { ok: false, status: response.status, refusal, unreachable, ...(lastKnown !== undefined && { lastKnown }) };
 }
 
 /** The JSON of `response`, or null when it cannot be read as JSON. */

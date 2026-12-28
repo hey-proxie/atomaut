@@ -14,15 +14,16 @@
  *   - a claim that is refused installs nothing, and an adopted tree (which holds somebody's work) is not installed in;
  *   - the CLI hands the result's `install` to `claimLineFor`, so the word reaches the worker.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { claimLineFor, claimWithWorktree } from "../../row-claim-program.ts";
-import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+
 import type { ClaimTreeDependencies } from "../../row-claim.types.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import { claimLineFor, claimWithWorktree } from "../../row-claim-program.ts";
 import type { ClaimInScenario, Exec, InstallOutcome, RecordedCommand, RecorderOptions, RepositoryOptions } from "./row-claim-installs-worktree.types.ts";
 
 const ROW = 871;

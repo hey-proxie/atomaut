@@ -1,15 +1,16 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { pruneVersions } from "../tool-copy/tool-install.ts";
-import { fixUiBuild } from "../doctor/rows/ui-build-row.ts";
-import { healBuildOf } from "../../ticket-mode/ui-server.ts";
 import { byText } from "../../lib/text/by-text.ts";
-import type { DeferredWork } from "./ui-build-fallback.types.ts";
+import { healBuildOf } from "../../ticket-mode/ui-server.ts";
+import { fixUiBuild } from "../doctor/rows/ui-build-row.ts";
+import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { tool } from "./ui-build-fallback.test.support.ts";
+import type { DeferredWork } from "./ui-build-fallback.types.ts";
 
 test("the prune keeps the newest older release that holds a UI build, which the board serves while current has none", () => {
   const directory = tool(["v0.1.0", "v0.2.0", "v0.3.0"], ["v0.1.0", "v0.2.0"], "v0.3.0");

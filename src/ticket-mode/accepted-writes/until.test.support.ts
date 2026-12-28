@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+
 import type { Condition } from "./until.types.ts";
 
 const POLL_MS = 5;

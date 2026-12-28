@@ -6,13 +6,14 @@
  * The classifier refuses `npm run mutate` by design, because in a Refutation section its exit 0 means the guard bites.
  * A script chained through the project's pnpm passthrough is a delegation, so the resolver must follow it, or a project cannot change `test` without turning its own CI red.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { classifyCommand, acceptanceReport, testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+
+import { acceptanceReport, classifyCommand, testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { closureRequirementMessage, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { deriveClosureRequirements, closureRequirementMessage } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, SKIP_FIXTURE, REAL_FILE } from "./acceptance-commands-fixture.ts";
+import { REAL_FILE, SKIP_FIXTURE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 

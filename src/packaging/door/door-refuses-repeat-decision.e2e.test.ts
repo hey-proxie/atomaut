@@ -12,13 +12,14 @@
  * THE CONTROLS ARE THE POINT. A door that refuses every `needs a decision` passes the refusals, so each has a posting case beside it that differs by one fact:
  * the body, the verdict, the commit.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { RepeatDoorReview, RepeatDoorRun, RepeatDoorScenario, VerdictWord } from "./door-refuses-repeat-decision.e2e.types.ts";
 

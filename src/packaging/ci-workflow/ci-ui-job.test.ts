@@ -1,8 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import { LINT_TARGETS } from "../../../scripts/lint-cache.ts";
 import type { Job, Pins, UiPackage, Workflow, WorkspaceFile, WorkspaceOptions } from "./ci-ui-job.types.ts";
 

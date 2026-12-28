@@ -1,22 +1,23 @@
 /**
  * HEY-318: a worker's finding goes to the board that owns the repository it is about: this board's is filed here, another board's is filed there, and an unknown one is held.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { Connection } from "../remote-access/connections.ts";
 import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { FOUND_FILE, findingHash } from "./found.ts";
+import { findingHash, FOUND_FILE } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";

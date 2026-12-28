@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { ViewEntry } from "../../../ticket-mode/board-view/view-types-and-filters.ts";
 import { healthOf, MINUTE, NOW, queueOf } from "../../board/board-cases.test.support.ts";
 import { attentionItems } from "../../needs-attention.ts";

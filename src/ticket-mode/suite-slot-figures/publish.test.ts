@@ -1,16 +1,17 @@
 /** HEY-506: on the board's minute, each run ended idle is logged once, and the suite-slot figures are sent */
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
 import { writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
-import { IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { LOOK_BACK_MS } from "./publish.ts";
-import type { AddressInfo } from "node:net";
 import type { MetricsStore } from "./publish.test.types.ts";
+import { LOOK_BACK_MS } from "./publish.ts";
 
 const scratch = temporaryDirectoryForFile("slot-publish-");
 

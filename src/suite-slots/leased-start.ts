@@ -4,12 +4,13 @@
  *
  * EVERY SUITE LOADS THIS, so it imports only the light modules of the jobserver.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+
 import { attemptAsync } from "../lib/attempt.ts";
 import { JOBS_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";

@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { claudePluginsOf, FRESH_MS, pluginsApi } from "./plugins-api.ts";
-import type { ApiParts, Script, Clock, ClaudeFacts, Gate, GatedSeam } from "./plugins-api.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
+import { claudePluginsOf, FRESH_MS, pluginsApi } from "./plugins-api.ts";
+import type { ApiParts, ClaudeFacts, Clock, Gate, GatedSeam, Script } from "./plugins-api.types.ts";
 
 const RECORD = "/record.json";
 const CACHE = "/cache/a11ign/1.0.0";
@@ -286,8 +287,8 @@ function apiOver(host: Record<string, unknown>, claude: ClaudeFacts, parts: ApiP
   const hostPath = join(directory, "host.json");
   const write = (over: Record<string, unknown>) => writeFileSync(hostPath, JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...over } }));
   write(host);
-  const files: Record<string, string> = { [RECORD]: JSON.stringify(claude.record ?? { version: 2, plugins: {} }), ...(claude.manifest === undefined ? {} : { [MANIFEST]: claude.manifest }) };
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...(options.dependencyEpic === undefined ? {} : { dependencyEpic: options.dependencyEpic }) } });
+  const files: Record<string, string> = { [RECORD]: JSON.stringify(claude.record ?? { version: 2, plugins: {} }), ...(claude.manifest !== undefined && { [MANIFEST]: claude.manifest }) };
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...(options.dependencyEpic !== undefined && { dependencyEpic: options.dependencyEpic }) } });
   const released: string[] = [];
   const api = pluginsApi({ hostPath, settings, warm: options.warm, seam: {
     outgoing: async (plugin) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }),
@@ -376,7 +377,7 @@ function lateApi(rerunMs?: number) {
   const module = { doctorChecks } as unknown as PluginModule;
   const said: string[] = [];
   const clock = { at: 0 };
-  const { api } = apiOver({}, {}, { seam: { now: () => clock.at, load: async () => ({ loaded: [], unbuilt: script.enabled ? [{ plugin: LINEAR, module }] : [], refusals: [] }), log: (line) => { said.push(line); }, limitMs: 50, ...(rerunMs === undefined ? {} : { rerunMs }) } });
+  const { api } = apiOver({}, {}, { seam: { now: () => clock.at, load: async () => ({ loaded: [], unbuilt: script.enabled ? [{ plugin: LINEAR, module }] : [], refusals: [] }), log: (line) => { said.push(line); }, limitMs: 50, ...(rerunMs !== undefined && { rerunMs }) } });
   const run = async (next: Script["next"]) => {
     script.next = next;
     await api.check();

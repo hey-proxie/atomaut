@@ -3,9 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DEFINITIONS, MIXED, NOT_DERIVABLE, PROMPT, SEVERAL_COMMANDS, START_OF_WINDOW, UNPARSED, commandName, commandOf, messagesOf, parseArguments, readGrowth, renderGrowth, requestsOf, sessionOfTranscript, summarise } from "./growth-program.ts";
-import { T0, stamp, lines, order, results, COMMANDS, message, step, SHELL } from "./growth.test.support.ts";
+
+import { COMMANDS, lines, message, order, results, SHELL, stamp, step, T0 } from "./growth.test.support.ts";
 import type { Marker, Request } from "./growth.types.ts";
+import { commandName, commandOf, DEFINITIONS, messagesOf, MIXED, NOT_DERIVABLE, parseArguments, PROMPT, readGrowth, renderGrowth, requestsOf, sessionOfTranscript, SEVERAL_COMMANDS, START_OF_WINDOW, summarise, UNPARSED } from "./growth-program.ts";
 
 const prompt = (n: number) => ({ type: "user", timestamp: stamp(n), message: { role: "user", content: "carry on" } });
 const compaction = (n: number) => ({ type: "user", timestamp: stamp(n), isCompactSummary: true, message: { role: "user", content: "summary of the work so far" } });

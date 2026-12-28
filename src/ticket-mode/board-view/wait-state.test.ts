@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { main } from "../../../scripts/check-wait-state-program.ts";
+import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { openQueueFiles } from "../queue-store/files.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { openQueueFiles } from "../queue-store/files.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import { waitStateProblems } from "./wait-state.ts";
-import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "../../../scripts/check-wait-state-program.ts";
 
 const FILES = ["lab:middleware/runtime/main.py"];
 const entry = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", ...over }) as unknown as ViewEntry;

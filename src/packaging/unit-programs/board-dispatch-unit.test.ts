@@ -2,18 +2,20 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { after, test } from "node:test";
-import assert from "node:assert/strict";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { readFileSync, readdirSync, realpathSync, existsSync } from "node:fs";
-import { join } from "node:path";
 import { PROJECT_ROOT } from "../host-units-project.ts";
-import { shippedText, SYSTEMD_OK, NO_SYSTEMD } from "../host-units/host-units-fixture.ts";
-import { SHIPPED_DIR, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, entriesFromCommand, opaqueCommands, shellCommandWords, shellSpawnsGh, shippedHostScripts, unitEntryPoints, programCandidates } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { ghSpawnReachedFrom, unitsSpendingGh, supersededHostScripts } from "../../host-units/host-drift-findings-and-notes.ts";
+
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { driftReport, hostUnitDrift, missingUnitPrograms } from "../../host-units.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { ghSpawnReachedFrom, supersededHostScripts, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
+import { entriesFromCommand, opaqueCommands, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, programCandidates, shellCommandWords, shellSpawnsGh, SHIPPED_DIR, shippedHostScripts, unitEntryPoints } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { NO_SYSTEMD, shippedText, SYSTEMD_OK } from "../host-units/host-units-fixture.ts";
 
 after(standInForFile(hostProbes));
 

@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { onboard, OnboardRefusal, type OnboardDependencies } from "../onboard.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { PassThrough, Writable } from "node:stream";
+import { test } from "node:test";
+
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { onboard, type OnboardDependencies, OnboardRefusal } from "../onboard.ts";
 import { clackPrompts, PromptCancelled } from "../prompts.ts";
 import type { Prompts } from "../prompts.types.ts";
 import { Screen } from "../screen-fixture.ts";
-import { trimmed, KEY, options, NO_PROMPTS, hostOf, onboardWorld, laptop, pressEnter } from "./onboard-world-fixture.ts";
+import { hostOf, KEY, laptop, NO_PROMPTS, onboardWorld, options, pressEnter, trimmed } from "./onboard-world-fixture.ts";
 
 test("onboard asks for repositories at a terminal, names a bare path after its directory, and does not start with --no-start", async () => {
   const answers: string[] = [];

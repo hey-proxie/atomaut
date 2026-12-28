@@ -1,7 +1,7 @@
 // @ts-check
 /** The log, the timeline and the card read one wording from this file, as base-merge-words.ts does for its own lines. */
-import { pullLabel } from "./pull-label.ts";
 import type { CancelledRerun } from "./cancelled-rerun-words.types.ts";
+import { pullLabel } from "./pull-label.ts";
 
 /** The characters of a head the line names, as GitHub's own short form does. */
 const HEAD_CHARS = 8;

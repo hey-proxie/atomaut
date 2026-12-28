@@ -3,13 +3,14 @@
  * suppression tree, and its CLI to its option cases and its refusals, so a break in `buildReport`, the ordering, `--json`, `--top` or the usage path fails
  * here instead of passing against the repository's real suppressions file. It reads and writes temporary directories only.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { buildReport, main, parseOptions, type Suppressions } from "../../../scripts/lint-report-program.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import type { CaptureBody, CapturedErrors, CapturedOutput } from "./lint-report.test.types.ts";
 
 /** A synthetic suppression tree: `rule/x` spans two files and `rule/y` and `rule/z` one each -- nineteen instances across three files and three rules. */

@@ -2,16 +2,17 @@
  * Commands that run the whole test suite, and the file population each suite script stands for.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { runsTheWholeSuite, suiteTestFiles, suiteScriptsFor } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { after, test } from "node:test";
+
+import { acceptanceReport, classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { SUITE_SCRIPTS } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { runsTheWholeSuite, suiteScriptsFor, suiteTestFiles } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { ASKS_HISTORY, startFixtureProject, REAL_FILE, HISTORY_FIXTURE, BOARD_STYLE_FIXTURE, FIXTURE_SCRIPTS } from "./acceptance-commands-fixture.ts";
+import { ASKS_HISTORY, BOARD_STYLE_FIXTURE, FIXTURE_SCRIPTS, HISTORY_FIXTURE, REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 
 /** These populations are what the fixture's test scripts resolve to: `test` runs `test:ts`, and `test:org` with `test:ts` is `test:all`. */
 const TS_POPULATION = ["packages/alpha/src/plain.test.ts", "packages/alpha/src/reads-corpus.test.ts", "packages/beta/src/plain.test.ts"];

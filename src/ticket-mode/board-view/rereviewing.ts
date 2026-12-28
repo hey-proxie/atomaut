@@ -9,10 +9,10 @@
  */
 import { pullLabel } from "./pull-label.ts";
 import { isSpeakingOfMerge } from "./pull-readiness.ts";
-import { isCompletedEarly } from "./pull-settled.ts";
 import { isRereviewLine, shortHead } from "./pull-review-state.ts";
-import { isStaleBlockNote } from "./stale-block.ts";
+import { isCompletedEarly } from "./pull-settled.ts";
 import { hasBoardNote, hasEdit, workStatus } from "./pull-status-and-notes.ts";
+import { isStaleBlockNote } from "./stale-block.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 
 /**

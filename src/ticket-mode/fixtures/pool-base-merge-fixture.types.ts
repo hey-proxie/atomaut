@@ -1,6 +1,6 @@
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
-import type { Git } from "../worktree-ready/index.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 
 /** A run the fixture awaits, with nothing given back. */
 export type AsyncRun = () => Promise<void>;

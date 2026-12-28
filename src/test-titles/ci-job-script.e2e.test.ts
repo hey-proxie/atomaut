@@ -1,15 +1,17 @@
 /** HEY-356: the `test-titles` job's scripts, run as the runner runs them, so a broken body read, install or condition turns this red. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { skipUnlessProgram } from "../lib/test-runs/needs-program.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { skipUnlessProgram } from "../lib/test-runs/needs-program.ts";
 import type { JobOutcome, JobRunner, ScriptRun, ScriptStep, ScriptWorkflow, SharedCheckout, StepOutcome } from "./ci-job-script.e2e.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filter with it");

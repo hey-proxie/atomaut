@@ -8,17 +8,18 @@
  *
  * MUTATION, run by hand and recorded on the row: `evaluateCheck` returning `pass` for a non-empty population turns the 06:50Z test red.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { readRulings, main as recordMain, RULINGS_FILE } from "../../decisions/ruling-record.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
+
+import { main as recordMain, readRulings, RULINGS_FILE } from "../../decisions/ruling-record.ts";
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { PR_CHECK } from "./ruling-check.test.support.ts";
 import type { AsyncScratchWork } from "./ruling-check.types.ts";
 

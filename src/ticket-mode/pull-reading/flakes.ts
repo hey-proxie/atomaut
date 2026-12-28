@@ -1,8 +1,9 @@
 // @ts-check
 
-import type { Flake, FlakeRead, FlakesView, FlakyTest } from "./flakes.types.ts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import type { Flake, FlakeRead, FlakesView, FlakyTest } from "./flakes.types.ts";
 
 /** The flake type a held test still imports from here: kept so its import line stands. */
 export type { Flake } from "./flakes.types.ts";

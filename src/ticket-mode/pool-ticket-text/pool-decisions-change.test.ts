@@ -1,30 +1,30 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
 import { ARM, FIRST_FLOW_NOTE, MINUTE as MIN, NO_FLOW } from "../board-view/not-merging.test.support.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { DECISIONS_CHANGED } from "../decisions/decisions-change.ts";
-import { droppedRoundSignals } from "../dropped-rounds/detect.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
-import type { DecisionsMark, FinishedRunOptions, QueueRoute, TicketText, TicketTextStep, TrackerAndAsks } from "./pool-decisions-change.types.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { droppedRoundSignals } from "../dropped-rounds/detect.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { settleDecision } from "../pool/standoff/pool-deciding.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
-
 import { capPlannerRound } from "../queue/queue-cap.ts";
+import { type Entry, type Outcome, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import { standoffRound } from "../queue/queue-standoff.ts";
 import { finish, markRunning, recordPullStates, respond } from "../queue/queue-transitions.ts";
-import { retry, type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
+import type { DecisionsMark, FinishedRunOptions, QueueRoute, TicketText, TicketTextStep, TrackerAndAsks } from "./pool-decisions-change.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

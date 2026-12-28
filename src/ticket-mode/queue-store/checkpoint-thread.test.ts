@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { setTimeout as wait } from "node:timers/promises";
 import { test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import type { Worker } from "node:worker_threads";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { QueueDatabase, startBackgroundCheckpoints } from "./database.ts";
 import { openQueueFiles } from "./files.ts";

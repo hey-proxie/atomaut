@@ -1,10 +1,10 @@
 /**
  * Who has each moment of a row: the phase that began last of those running at it, and the stretches no phase covers.
  */
+import type { Partition } from "./exclusive-time.types.ts";
+import type { Cut, Resolved, Run, Span, WorkingAndWaits } from "./index.types.ts";
 import { BETWEEN, PHASES } from "./phase-names.ts";
 import { classify, normalize } from "./spans.ts";
-import type { Cut, Resolved, Run, Span, WorkingAndWaits } from "./index.types.ts";
-import type { Partition } from "./exclusive-time.types.ts";
 
 export const resolve = (cutRun: Cut, now: number): Resolved => ({ ...cutRun, end: cutRun.to ?? now });
 

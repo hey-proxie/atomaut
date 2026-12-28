@@ -1,6 +1,7 @@
 /** module: HEY-435 -- a job with no failed test is named by the error it ended on, never by a test that passed */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { TEARDOWN_JOB_LOG } from "./fixture.ts";
 import { jobFailureOf } from "./job-failure.ts";
 

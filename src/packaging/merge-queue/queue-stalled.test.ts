@@ -8,14 +8,15 @@
  * The verdict reads through `newestConclusion`, which normalises gh's two spellings of a conclusion, so the predicates here must accept both.
  * The captured merge-tree output is never re-typed by hand, so the fixture cannot drift from what git emits.
  */
-import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { stalledVerdict, mergeTreeConflict, DEFAULT_STALL_THRESHOLD_MS, supersedingGateVerdict, supersededLine, examinePr, neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../../queue/queue-stalled-program.ts";
+import { after, afterEach, test } from "node:test";
+
 import { newestConclusion } from "../../ci/newest-check-run.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import type { GateRunLink } from "./queue-stalled.types.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, DEFAULT_STALL_THRESHOLD_MS, examinePr, headCommittedAt, mergeTreeConflict, neverScheduledLine, neverScheduledVerdict, stalledVerdict, supersededLine, supersedingGateVerdict } from "../../queue/queue-stalled-program.ts";
+import type { GateRunLink } from "./queue-stalled.types.ts";
 
 /** A head no clone holds: by the program (`file`) and its arguments (`args`), what the real `git log` says of these invented shas. */
 const HEAD_NOT_FETCHED: StandIn = ({ file, args }) => (file === "git" && args[0] === "log" ? { status: 128, stderr: "fatal: bad object" } : undefined);

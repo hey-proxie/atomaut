@@ -1,6 +1,6 @@
 // @ts-check
-import { clockOf } from "./update-banner.ts";
 import type { ReadoptView } from "./readopt-note.types.ts";
+import { clockOf } from "./update-banner.ts";
 
 /**
  * The one line for a run a restart touched, or null: a run queued again after it was lost says so while it waits; a run whose live pane the board took back says so, whether it was caught starting by the restart or

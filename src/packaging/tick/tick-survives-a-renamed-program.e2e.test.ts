@@ -1,14 +1,15 @@
 /**
  * ONE LIST OF CASES, RUN AGAINST REAL GIT AND AGAINST THE IN-MEMORY ONE that `tick-survives-a-renamed-program.test.ts` is driven by, so the stand-in cannot drift; and the incident once with real git.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+
+import { type GitSandbox, sandboxGitEnvironment, withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { programsLostByMove, updateTool } from "../../update-tool-program.ts";
-import { sandboxGitEnvironment, withGitSandbox, type GitSandbox } from "../../lib/git/git-sandbox.ts";
 import { memoryToolGit } from "../titles-git-memory/update-tool-git-memory.test.support.ts";
 import type { ToolGit } from "../titles-git-memory/update-tool-git-memory.test.support.types.ts";
 

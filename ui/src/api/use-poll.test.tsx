@@ -1,7 +1,8 @@
 /** usePoll cadence: when each read starts, the backoff and the one-shot read. */
 import { act, renderHook } from "@testing-library/react";
+
 import { usePoll } from "./use-poll.ts";
-import { ok, fail, held, advance, seen, setVisibility, LOCAL, scripted } from "./use-poll-fixture.ts";
+import { advance, fail, held, LOCAL, ok, scripted, seen, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();
@@ -17,9 +18,9 @@ describe("usePoll cadence", () => {
     const { read, calls } = scripted([ok([1])]);
     renderHook(() => usePoll(read, { connection: LOCAL }));
     await advance(0);
-    await advance(5_000);
-    await advance(5_000);
-    expect(seen(calls, start)).toEqual([0, 5_000, 10_000]);
+    await advance(5000);
+    await advance(5000);
+    expect(seen(calls, start)).toEqual([0, 5000, 10_000]);
   });
 
   it("backs off 2s, 4s, 8s, 16s and 32s after five failures, then reads 5s after the success", async () => {
@@ -27,15 +28,15 @@ describe("usePoll cadence", () => {
     const { read, calls } = scripted<number[]>([fail(), fail(), fail(), fail(), fail(), ok([1]), ok([1])]);
     renderHook(() => usePoll(read, { connection: LOCAL }));
     await advance(0);
-    await advance(2_000 + 4_000 + 8_000 + 16_000 + 32_000 + 5_000);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000, 14_000, 30_000, 62_000, 67_000]);
+    await advance(2000 + 4000 + 8000 + 16_000 + 32_000 + 5000);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000, 14_000, 30_000, 62_000, 67_000]);
   });
 
   it("does not read early: one millisecond short of the delay makes no read", async () => {
     const { read, calls } = scripted<number[]>([fail(), ok([1])]);
     renderHook(() => usePoll(read, { connection: LOCAL }));
     await advance(0);
-    await advance(1_999);
+    await advance(1999);
     expect(calls).toHaveLength(1);
     await advance(1);
     expect(calls).toHaveLength(2);
@@ -46,9 +47,9 @@ describe("usePoll cadence", () => {
     const { read, calls } = scripted<number[]>([fail()]);
     renderHook(() => usePoll(read, { connection: LOCAL }));
     await advance(0);
-    await advance(2_000 + 4_000 + 8_000 + 16_000 + 32_000 + 60_000 * 4);
+    await advance(2000 + 4000 + 8000 + 16_000 + 32_000 + 60_000 * 4);
     const gaps = seen(calls, start).map((at, index, all) => at - (all[index - 1] ?? 0)).slice(1);
-    expect(gaps).toEqual([2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000, 60_000, 60_000]);
+    expect(gaps).toEqual([2000, 4000, 8000, 16_000, 32_000, 60_000, 60_000, 60_000, 60_000]);
   });
 
   it("starts the backoff over at 2s after a success", async () => {
@@ -56,8 +57,8 @@ describe("usePoll cadence", () => {
     const { read, calls } = scripted<number[]>([fail(), fail(), ok([1]), fail(), ok([1])]);
     renderHook(() => usePoll(read, { connection: LOCAL }));
     await advance(0);
-    await advance(2_000 + 4_000 + 5_000 + 2_000);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000, 11_000, 13_000]);
+    await advance(2000 + 4000 + 5000 + 2000);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000, 11_000, 13_000]);
   });
 
   it("keeps one read in flight: a slow answer does not start another", async () => {
@@ -66,7 +67,7 @@ describe("usePoll cadence", () => {
     await advance(30_000);
     expect(state.started).toBe(1);
     await act(async () => { state.release(ok([1])); });
-    await advance(4_999);
+    await advance(4999);
     expect(state.started).toBe(1);
     await advance(1);
     expect(state.started).toBe(2);
@@ -77,11 +78,11 @@ describe("usePoll's cap on the wait after failures (A11-217)", () => {
   it("keeps the failures' wait within maxWaitMs when it names less: 2s, 4s, then every 5s (A11-217)", async () => {
     const start = Date.now();
     const { read, calls } = scripted<number[]>([fail()]);
-    renderHook(() => usePoll(read, { connection: LOCAL, maxWaitMs: () => 5_000 }));
+    renderHook(() => usePoll(read, { connection: LOCAL, maxWaitMs: () => 5000 }));
     await advance(0);
-    await advance(2_000 + 4_000 + 5_000 * 4);
+    await advance(2000 + 4000 + 5000 * 4);
     const gaps = seen(calls, start).map((at, index, all) => at - (all[index - 1] ?? 0)).slice(1);
-    expect(gaps).toEqual([2_000, 4_000, 5_000, 5_000, 5_000, 5_000]);
+    expect(gaps).toEqual([2000, 4000, 5000, 5000, 5000, 5000]);
   });
 
   it("asks maxWaitMs each time a read is scheduled, so the cap can come and go with the page's state (A11-217)", async () => {
@@ -90,13 +91,13 @@ describe("usePoll's cap on the wait after failures (A11-217)", () => {
     const cap = { ms: Infinity };
     renderHook(() => usePoll(read, { connection: LOCAL, maxWaitMs: () => cap.ms }));
     await advance(0);
-    await advance(2_000 + 4_000 + 8_000);
-    cap.ms = 5_000;
+    await advance(2000 + 4000 + 8000);
+    cap.ms = 5000;
     await advance(16_000);
-    await advance(5_000 + 5_000);
+    await advance(5000 + 5000);
     const gaps = seen(calls, start).map((at, index, all) => at - (all[index - 1] ?? 0)).slice(1);
-    expect(gaps.slice(0, 4)).toEqual([2_000, 4_000, 8_000, 16_000]);
-    expect(gaps.slice(4, 6)).toEqual([5_000, 5_000]);
+    expect(gaps.slice(0, 4)).toEqual([2000, 4000, 8000, 16_000]);
+    expect(gaps.slice(4, 6)).toEqual([5000, 5000]);
   });
 });
 
@@ -125,9 +126,9 @@ describe("usePoll with repeat: false, a read made once", () => {
     const { read, calls } = scripted<number[]>([fail(), fail(), fail(), ok([1])]);
     renderHook(() => usePoll(read, { connection: LOCAL, repeat: false }));
     await advance(0);
-    await advance(2_000 + 4_000 + 8_000);
+    await advance(2000 + 4000 + 8000);
     await advance(60_000);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000, 14_000]);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000, 14_000]);
   });
 
   it("reads again on refresh, and then waits again", async () => {

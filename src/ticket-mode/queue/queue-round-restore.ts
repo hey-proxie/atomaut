@@ -1,9 +1,9 @@
 // @ts-check
-import { find, replace, SETTLED, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { isRoundBelow } from "./queue-stacked-step.ts";
-import { logEvent } from "./run-log.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { type Entry, find, type Queue, replace, SETTLED } from "./queue-entries-and-outcomes.ts";
+import { isRoundBelow } from "./queue-stacked-step.ts";
+import { logEvent } from "./run-log.ts";
 
 /**
  * Queues again the step a conflict round held back, once that round has pushed: the stashed step replaces the round's entry, keeping the rounds the board started since.
@@ -42,7 +42,7 @@ export function restoreAfterRound(queue: Queue, key: string, now: number): Queue
   if (entry?.afterRound === undefined || !hasPushed(entry)) return queue;
   const stashed = entry.afterRound;
   const rounds = entry.rounds ?? stashed.rounds;
-  const conflicts = { ...(entry.conflictRounds === undefined ? {} : { conflictRounds: entry.conflictRounds }), ...(entry.conflictBase === undefined ? {} : { conflictBase: entry.conflictBase }) };
-  const restored = replace(queue, key, () => ({ ...stashed, ...(rounds === undefined ? {} : { rounds }), ...conflicts, queuedAt: now }));
+  const conflicts = { ...(entry.conflictRounds !== undefined && { conflictRounds: entry.conflictRounds }), ...(entry.conflictBase !== undefined && { conflictBase: entry.conflictBase }) };
+  const restored = replace(queue, key, () => ({ ...stashed, ...(rounds !== undefined && { rounds }), ...conflicts, queuedAt: now }));
   return logEvent(restored, key, { at: now, body: { kind: "requeued", why: isRoundBelow(entry, stashed) ? "step-round" : "conflict-round" } });
 }

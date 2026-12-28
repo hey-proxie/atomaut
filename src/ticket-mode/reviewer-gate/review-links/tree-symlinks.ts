@@ -4,6 +4,7 @@
  */
 
 import { dirname, resolve } from "node:path";
+
 import type { LinkFs } from "../index.types.ts";
 import type { LinkSearch } from "./tree-symlinks.types.ts";
 

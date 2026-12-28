@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+
 import { useShell } from "../shell/ShellProvider.tsx";
 import { SearchIcon } from "./SearchIcon.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";

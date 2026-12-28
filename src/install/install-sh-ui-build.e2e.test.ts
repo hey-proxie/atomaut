@@ -5,15 +5,16 @@
  *
  * The release server is a local HTTP server in a scratch folder (./fixtures/release-server.ts), so no request leaves this machine.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { publishUiAsset, startReleaseServer } from "./fixtures/release-server.ts";
 import type { UiAssetPaths } from "./fixtures/release-server.types.ts";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { ESCAPE, IS_SCRIPT_UTIL_LINUX, TOOLS, currentOf, fixture, install, installOnTerminal, lastLine, launch, programPath, shown, stub, uiRelease } from "./install-sh-fixture.ts";
+import { currentOf, ESCAPE, fixture, install, installOnTerminal, IS_SCRIPT_UTIL_LINUX, lastLine, launch, programPath, shown, stub, TOOLS, uiRelease } from "./install-sh-fixture.ts";
 
 /** The one UI build every case publishes, packed once by the release's own script (`node`, then `tar`). */
 const packedUi = copiedRepository("install-sh-ui-", (root) => {

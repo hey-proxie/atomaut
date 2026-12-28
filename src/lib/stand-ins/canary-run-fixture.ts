@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import type { CanaryShell, ChildRun, RunnerEntries } from "./canary-run-fixture.types.ts";
 
 export type { ChildRun } from "./canary-run-fixture.types.ts";

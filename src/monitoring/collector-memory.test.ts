@@ -1,16 +1,18 @@
 /**
  * The collector's memory in Grafana (HEY-542): what the rule's file and the panel say. What Grafana raises from them is in `collector-memory.host.test.ts`, and what Vector sends in `vector.host.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { parse } from "yaml";
-import { MONITORING_DIR, secretPatterns } from "./journal.ts";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { vectorConfig } from "./render.ts";
-import { dashboardFile, queriedBy } from "./dashboard-queries.test.support.ts";
 import type { MemoryPanel, MetricsSink } from "./collector-memory.types.ts";
+import { dashboardFile, queriedBy } from "./dashboard-queries.test.support.ts";
+import { MONITORING_DIR, secretPatterns } from "./journal.ts";
+import { vectorConfig } from "./render.ts";
 import type { RuleGroupsFile } from "./silence-rule.types.ts";
 import type { RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
 

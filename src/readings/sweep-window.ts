@@ -1,18 +1,18 @@
 // @ts-check
-import { openRestListing, doesDeclareSweep } from "../trunk/blast-radius.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
 import type { RowComment } from "../claims/claim-record.types.ts";
-import { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, recordFailures } from "../failures/failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, SWEEP_WINDOW_RELEASED_KIND } from "../failures/failure-ledger.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
+import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
-import { rows } from "../plugins/rows.ts";
 import { claimedRegionOverlapReason, claimedRegionsOf, declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
-import type { PullOpeningsOf, Clock, ClaimOf, ListedRow, PullRequestDate, RecordOverrunRefusalOptions, ReportLine, ReportOneSweepInput, ReportSweepWindowsOptions, SweepFilingAtFilingOptions, SweepFilingReasonOptions, SweepFreezeAtClaimOptions, SweepFreezeOfOptions, SweepFreezeReasonOptions, SweepReads, SweepRow, SweepWindowState, WriteAction } from "./sweep-window.types.ts";
+import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
+import { doesDeclareSweep, openRestListing } from "../trunk/blast-radius.ts";
+import type { ClaimOf, Clock, ListedRow, PullOpeningsOf, PullRequestDate, RecordOverrunRefusalOptions, ReportLine, ReportOneSweepInput, ReportSweepWindowsOptions, SweepFilingAtFilingOptions, SweepFilingReasonOptions, SweepFreezeAtClaimOptions, SweepFreezeOfOptions, SweepFreezeReasonOptions, SweepReads, SweepRow, SweepWindowState, WriteAction } from "./sweep-window.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 
@@ -199,7 +199,7 @@ function claimOf(row: number, { run, repo }: Required<Pick<SweepReads, "run" | "
 export function sweepFreezeAtClaim({ myFiles, issueNumber, reads = {}, now = Date.now(), io }: SweepFreezeAtClaimOptions): string | null {
   if (myFiles.length === 0) return null;
   const sweeps = readSweepWindows(reads);
-  if (sweeps !== null) reportSweepWindows(sweeps, { now, repo: reads.repo, run: reads.run, ...(io === undefined ? {} : { io }) });
+  if (sweeps !== null) reportSweepWindows(sweeps, { now, repo: reads.repo, run: reads.run, ...(io !== undefined && { io }) });
   return sweepFreezeOf({ myFiles, issueNumber, sweeps, now });
 }
 
@@ -284,7 +284,7 @@ export function sweepMinutesLeft(clock: Clock): number {
 export function sweepFilingAtFiling({ session, body, reads = {}, now = Date.now(), io }: SweepFilingAtFilingOptions): string | null {
   const sweeps = readSweepWindows(reads);
   if (sweeps === null) return `row-file: REFUSING to file -- ${unread("filing")} Nothing was filed.`;
-  reportSweepWindows(sweeps, { now, repo: reads.repo, run: reads.run, ...(io === undefined ? {} : { io }) });
+  reportSweepWindows(sweeps, { now, repo: reads.repo, run: reads.run, ...(io !== undefined && { io }) });
   return sweepFilingReason({ session, body, sweeps, now });
 }
 

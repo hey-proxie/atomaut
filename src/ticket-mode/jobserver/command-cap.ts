@@ -13,10 +13,11 @@
  * A STOPPED COMMAND'S FAILED SCOPE IS FORGOTTEN (HEY-467), after the board is told of the stop, so clearing it never loses why it ended.
  */
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
-import type { NextAllowed, UnitControl } from "./index.types.ts";
 import type { CanScope, Capped, PeakAndCap, ScopeEnd, TellStopped } from "./command-cap.types.ts";
+import type { NextAllowed, UnitControl } from "./index.types.ts";
 
 const LEAST_HEADROOM = 2 * BYTES_PER_GB;
 const MOST_HEADROOM = 4 * BYTES_PER_GB;

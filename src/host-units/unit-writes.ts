@@ -1,17 +1,18 @@
 /**
  * Writing the shipped units and tmpfiles rules into the host: the refusals an install makes before it writes, the classification of the entries the directories hold, and the project's own units directory.
  */
+import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { readUnitsDeclaration, TEMPLATE_SUFFIX } from "../host/host-config.ts";
+import { type Finding } from "./host-drift-findings-and-notes.ts";
+import { keepPrevious, textIfThere } from "./keep-previous.ts";
+import type { KeepDependencies } from "./keep-previous.types.ts";
+import { HOST_DATA_ENTRIES, INSTALLED_DIR, namesIn, PROJECT_UNITS_DIR, SHIPPED_DIR, shippedContext, type ShippedDependencies, shippedUnitNames, shippedUnitText, TOOL_ENTRIES, TOOL_FOLDERS } from "./shipped-unit-texts-and-declarations.ts";
 import { shippedUnitsWithoutHostVariable } from "./unit-host-variable.ts";
 import type { UnitsInstallDependencies } from "./unit-install-types.types.ts";
 import type { UnitWrites } from "./unit-install-types.types.ts";
-import { readdirSync, readFileSync, mkdirSync, writeFileSync, lstatSync } from "node:fs";
-import { join } from "node:path";
-import { TEMPLATE_SUFFIX, readUnitsDeclaration } from "../host/host-config.ts";
-import { HOST_DATA_ENTRIES, INSTALLED_DIR, PROJECT_UNITS_DIR, SHIPPED_DIR, TOOL_ENTRIES, namesIn, shippedContext, shippedUnitNames, shippedUnitText, TOOL_FOLDERS, type ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
-import { keepPrevious, textIfThere } from "./keep-previous.ts";
-import type { KeepDependencies } from "./keep-previous.types.ts";
-import { type Finding } from "./host-drift-findings-and-notes.ts";
-import type { KeepDependencyInput, LineWriter, PlaceUnitDependencies, PlacedUnit, TmpfilesDependencies, UnclassifiedDependencies, UnitWritesDependencies, WriteAllOptions, WriteAllResult } from "./unit-writes.types.ts";
+import type { KeepDependencyInput, LineWriter, PlacedUnit, PlaceUnitDependencies, TmpfilesDependencies, UnclassifiedDependencies, UnitWritesDependencies, WriteAllOptions, WriteAllResult } from "./unit-writes.types.ts";
 
 /** Where `systemd-tmpfiles --user` reads its rules from, and where the `tmp-ageout` pair names the one shipped rule it runs (HEY-478). */
 export const USER_TMPFILES_DIR = `${process.env.HOME ?? ""}/.config/user-tmpfiles.d`;

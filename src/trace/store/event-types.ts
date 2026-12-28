@@ -2,8 +2,8 @@
  * The shape of a store event, and the small types that the readers and writers of the store share.
  */
 import type { GithubKind } from "../github-reads/github-events.types.ts";
-import type { ToolCall, ToolRead, WakeOutcome } from "./index.types.ts";
 import type { Tokens } from "../pricing/tokens.ts";
+import type { ToolCall, ToolRead, WakeOutcome } from "./index.types.ts";
 
 /**
  * `costUsd` was checked only against Claude Code's own `cost_usd` on one Haiku and one Sonnet 5.5 request (exact to 7 places); the Fable 5.1, Opus 5.5, Opus 5 and Sonnet 5 rows are the published rates, not checked.

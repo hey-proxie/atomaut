@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { onboard, OnboardRefusal } from "../onboard.ts";
-import { trimmed, TERMINAL, options, PLUGINS, hostOf, onboardWorld } from "./onboard-world-fixture.ts";
+import { hostOf, onboardWorld, options, PLUGINS, TERMINAL, trimmed } from "./onboard-world-fixture.ts";
 
 test("onboard installs herdr web ui when herdr lists it not, with bun's directory first on PATH, and writes the exposure block's terminal", async () => {
   const { deps: onboardDependencies, home, repo, ran, printed } = onboardWorld({ env: { PATH: "/usr/bin" }, ensureBun: async () => ({ path: "/h/.bun/bin/bun", installed: true }) });

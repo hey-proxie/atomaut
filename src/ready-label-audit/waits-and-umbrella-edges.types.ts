@@ -2,7 +2,7 @@
 export type IssueWithWaits = { number?: number; body?: string; blockedBy?: { totalCount?: number } };
 
 /** An open row with the fields the umbrella-edge check reads: its number, body, labels and the rows that block it. */
-export type RowWithEdges = { number: number, body?: string, labels?: ({ name?: string } | string)[], blockedBy?: { nodes?: { number?: number, state?: string }[] } };
+export type RowWithEdges = { number: number, body?: string, labels?: (string | { name?: string })[], blockedBy?: { nodes?: { number?: number, state?: string }[] } };
 
 /** The rows to check for umbrella edges, and the reader of when each edge was added. */
 export type UmbrellaEdgeInput = { rows: RowWithEdges[]; addedAt: (holder: number, blocker: number) => string; };

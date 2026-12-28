@@ -6,24 +6,25 @@
  * The cases a real process decides (a child holding a file open, the command started as a program) are in the end-to-end file.
  * Path matching is by substring on purpose, because an argv carries a path mid-string and over-refusing is the safer error.
  */
-import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { ACTIVITY_WINDOW_MS, REVIEW_PREFIXES, SCRATCHPAD_ROOT, classifyEntry, familyOf, formatDryRunReport, formatAppliedReport, heldEntries, newestMtimeMs, openPullRequests, processStrings, removePath, selfSessions, sweepablePaths, main } from "../../prune-tmp-program.ts";
-import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { LIVE_SESSION, NOTHING_LIVE, leftover } from "./prune-temporary.test.support.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { ACTIVITY_WINDOW_MS, classifyEntry, familyOf, formatAppliedReport, formatDryRunReport, heldEntries, main, newestMtimeMs, openPullRequests, processStrings, removePath, REVIEW_PREFIXES, SCRATCHPAD_ROOT, selfSessions, sweepablePaths } from "../../prune-tmp-program.ts";
+import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
+import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
+import { leftover, LIVE_SESSION, NOTHING_LIVE } from "./prune-temporary.test.support.ts";
 import type { RefusedUnderCase } from "./prune-temporary.types.ts";
-import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
 

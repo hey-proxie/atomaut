@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 import { homedir } from "node:os";
+
 import { liveSwitchListener } from "../../install/listener-switch.ts";
 import { hostFilePath, readOrNull } from "../../install/paths.ts";
 import { runPlugin } from "../../plugins/cli.ts";

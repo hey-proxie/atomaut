@@ -2,16 +2,17 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { saveQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import { saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import type { BeforeTickets, ServeOptions, Served, TicketState } from "./queue-view-fixture.types.ts";
-import type { RunEvent } from "../queue/run-log.types.ts";
+import type { BeforeTickets, Served, ServeOptions, TicketState } from "./queue-view-fixture.types.ts";
 
 const DESCRIPTION = "Given the agents host under load, when the plugins are read, then it answers within 300 ms and says how old its checks are. ".repeat(18);
 const NOW = Date.UTC(2026, 9, 25, 20, 0, 0);
@@ -42,7 +43,7 @@ const pullOf = (n: number) => `https://github.com/a11ign/agent-org/pull/${1000 +
 const settledOf = (ticketNumber: number): Entry => ({
   ...baseOf(ticketNumber, "finished", DONE), startedAt: NOW - (180 - ticketNumber) * 9 * MINUTE, finishedAt: NOW - (170 - ticketNumber) * 8 * MINUTE, trackerState: "completed",
   outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: pullOf(ticketNumber) }] }, pullStates: { [pullOf(ticketNumber)]: "merged" }, declared: { kind: "closes", urls: [pullOf(ticketNumber)] },
-  ...(ticketNumber % 2 === 0 ? { review: [{ repo: "agent-org", url: pullOf(ticketNumber) }] } : {}),
+  ...(ticketNumber % 2 === 0 && { review: [{ repo: "agent-org", url: pullOf(ticketNumber) }] }),
   afterMerge: [{ line: "On the chairman's Mac after the release, the page draws within 1 s.", owner: "Chairman session", role: null }],
 } as unknown as Entry);
 
@@ -81,7 +82,7 @@ const openOf = (ticketNumber: number): Entry => ({
 const queuedOf = (ticketNumber: number): Entry => ({
   ...baseOf(ticketNumber, "queued", IN_PROGRESS), paths: pathsOf(ticketNumber % 4), stepPaths: { "1": pathsOf(ticketNumber % 4).slice(0, 6) },
   ticketChange: { at: NOW - 5 * MINUTE, from: DESCRIPTION, to: `${DESCRIPTION} And it says so in the pull request.` },
-  ...(ticketNumber % 3 === 0 ? { lostInRestart: { at: NOW - 20 * MINUTE } } : {}),
+  ...(ticketNumber % 3 === 0 && { lostInRestart: { at: NOW - 20 * MINUTE } }),
 } as unknown as Entry);
 
 /**
@@ -90,7 +91,7 @@ const queuedOf = (ticketNumber: number): Entry => ({
  */
 const runningOf = (ticketNumber: number): Entry => ({
   ...baseOf(ticketNumber, "running", IN_PROGRESS), startedAt: NOW - 25 * MINUTE, paths: pathsOf(ticketNumber % 4), stepPaths: { "1": pathsOf(ticketNumber % 4).slice(0, 6) }, workspace: `w${ticketNumber}`, pane: `p${ticketNumber}`, currentStep: 1, worker: { instance: "agents" },
-  ...(ticketNumber % 2 === 0 ? { readopted: { at: NOW - 10 * MINUTE, from: "starting" } } : {}),
+  ...(ticketNumber % 2 === 0 && { readopted: { at: NOW - 10 * MINUTE, from: "starting" } }),
 } as unknown as Entry);
 
 const eventsOf = (ticketNumber: number): RunEvent[] => [

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ciRun, ENDED, gateJob, HEAD, macJob, MINUTE, redFeedback, RUN_ID } from "../unacquired-jobs/fixture.ts";
 import { followBoard } from "./fixture.ts";
 

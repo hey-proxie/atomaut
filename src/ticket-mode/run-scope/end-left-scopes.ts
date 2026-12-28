@@ -25,17 +25,18 @@
  */
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
-import { batchDirectory } from "../pool/pool-paths.ts";
+
 import { isParked } from "../board-view/pull-status-and-notes.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import { batchDirectory } from "../pool/pool-paths.ts";
+import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
-import { shellOf, isPaneGone } from "./cap-pane.ts";
+import { isPaneGone, shellOf } from "./cap-pane.ts";
+import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeName } from "./end-left-scopes.types.ts";
 import { forgetFailedScopes } from "./forget-failed-scopes.ts";
 import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName, stopScope } from "./scope.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
-import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeName } from "./end-left-scopes.types.ts";
 
 /** A run scope's name: its unit and the time (ms) it was made. */
 const RUN_SCOPE = /^(agent-org-run-[^-]+)-(\d+)\.scope$/;

@@ -6,16 +6,17 @@
  * `bootout` and `bootstrap` one whose plist differs), so a check that read the wrong thing would see the wrong answer. Each scenario of the ticket's Acceptance has a case, and the CONTROLS at the end
  * make the fake misbehave in one way each, to show the check goes red for it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { NOT_A_RUNNER } from "../../../.github/scripts/launchd-macos-check.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../../.github/scripts/launchd-macos-check.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import type { ScratchUse } from "./launchd-macos-check.e2e.test.types.ts";
 
 /**

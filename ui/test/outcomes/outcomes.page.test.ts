@@ -1,15 +1,17 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { BrowserContext } from "playwright-core";
+
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { boardSizedStand } from "../fixtures.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import type { SharedSite } from "../site.types.ts";
 import { DAY, NOW, outcomesFiles } from "./outcomes-stand.ts";
 import type { OutcomesFiles } from "./outcomes-stand.types.ts";
-import type { SharedSite } from "../site.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

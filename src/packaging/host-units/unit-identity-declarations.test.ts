@@ -2,16 +2,18 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
+import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
-import { WITHOUT_MESSAGING, staleWithIdentity, directories, NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, hasLine } from "./host-units-fixture.ts";
-import { testEach } from "../../lib/test-each.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { shippedUnits, SHIPPED_DIR, execCommands, entriesFromCommand, opaqueCommands, programCandidates } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { type Finding, unitState, unitDrift, orphanedUnits, ghSpawnReachedFrom, identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
+import { test } from "node:test";
+
 import { driftReport } from "../../host-units.ts";
+import { type Finding, ghSpawnReachedFrom, identityDrift, orphanedUnits, unitDrift, unitsSpendingGh, unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+import { entriesFromCommand, execCommands, opaqueCommands, programCandidates, SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { directories, hasLine, NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, staleWithIdentity, WITHOUT_MESSAGING } from "./host-units-fixture.ts";
 
 test("#1974: every shipped unit that spawns `gh` declares which account -- over the units on disk", () => {
   const spending = unitsSpendingGh({ declaredKeys: WITHOUT_MESSAGING });

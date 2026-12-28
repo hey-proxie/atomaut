@@ -1,10 +1,10 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { RowsPlumbing } from "../contracts/code-host-rows-plumbing.types.ts";
+import { doesThrow, refused, withRows, withRunRows } from "./rows-support.ts";
+import type { DeferredCallTable, Subject } from "./rows-support.types.ts";
 import { expect } from "./suite.ts";
 import type { Conditional } from "./suite.types.ts";
-import { refused, doesThrow, withRows, withRunRows } from "./rows-support.ts";
-import type { DeferredCallTable, Subject } from "./rows-support.types.ts";
 
 /** The operations of this section, each a function of the rows. */
 export const PLUMBING_OPERATIONS = ["releasePublishedAtOf", "gatingCiRunOf", "ciRunLogOf", "restLabelNamesOf", "graphqlPoolProbeArgs", "answeringRunnerWith", "pullForReviewEvalOf", "rowForReviewEvalOf"] as const satisfies readonly (keyof RowsPlumbing & keyof CodeHostRows)[];

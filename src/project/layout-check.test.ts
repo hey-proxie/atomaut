@@ -1,15 +1,17 @@
 /** HEY-208: a root pnpm-workspace.yaml that lists only the root is settings, and a workspace of one non-root package still fails the layout check. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { checkLayoutTree } from "@hey-proxie/toolchain/layout-check";
+
 import { checkLayout, isSettingsOnlyWorkspace, main } from "./layout-check-program.ts";
 
 const manifest = (name: string): string => JSON.stringify({ name, version: "1.0.0" });
 const tree = (workspace: string | null, members: Record<string, string> = {}): Record<string, string> => ({
   "package.json": manifest("agent-org"),
   "README.md": "",
-  ...(workspace === null ? {} : { "pnpm-workspace.yaml": workspace }),
+  ...(workspace !== null && { "pnpm-workspace.yaml": workspace }),
   ...members,
 });
 const SETTINGS = "minimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n";

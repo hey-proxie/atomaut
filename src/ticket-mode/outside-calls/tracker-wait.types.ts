@@ -1,4 +1,5 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
+
 import type { Waits } from "./tracker-wait.ts";
 
 /** The async scope the timed work runs in, made on first use. */

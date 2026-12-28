@@ -1,15 +1,15 @@
 /** A row filed into a second tracker has its pull request land in that repository, and its Acceptance runs in that clone's primary checkout, which carries the change only after the merge. The host read through the environment is in `acceptance-keyed-checkout.e2e.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { primaryCheckoutCdReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { DECLARATION, KEYED, OTHER, PRIMARY, fiveBodies, rowBody } from "./acceptance-keyed-checkout-bodies.test.support.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { builtInCheckoutOf } from "../../project/built-in-checkout.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
 import { standInTrackedListing } from "../../specs/region-paths.ts";
 import type { JudgedOptions } from "./acceptance-keyed-checkout.types.ts";
+import { DECLARATION, fiveBodies, KEYED, OTHER, PRIMARY, rowBody } from "./acceptance-keyed-checkout-bodies.test.support.ts";
 
 const CD_KEYED = `cd ${KEYED} && node --import tsx --test src/x.test.ts`;
 const CHECKOUT = "/home/agent/checkout";
@@ -60,7 +60,7 @@ function judged({ declared = true }: JudgedOptions = {}): Record<string, string 
   const host = parseHostConfig(JSON.stringify({
     schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
     projects: [{ id: "proj", checkout: CHECKOUT }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
-    ...(declared ? { clones: { "agent-org": CLONE } } : {}),
+    ...(declared && { clones: { "agent-org": CLONE } }),
   }));
   const declaration = parseProjectDeclaration(JSON.stringify(DECLARATION));
   const bodies = Object.entries(fiveBodies({ checkout: CHECKOUT, clone: CLONE }));

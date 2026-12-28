@@ -1,10 +1,11 @@
 // @ts-check
 import { readFileSync } from "node:fs";
+
+import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionEnvironment, TMPDIR_ENV } from "../../test-host/session-temporary.ts";
+import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionEnvironment, TMPDIR_ENV } from "../../test-host/session-temporary.ts";
-import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 import type { PaneEnvironment, ProcessEnvironRead, RunEnvironmentOptions } from "./run-environment.types.ts";
 export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
@@ -24,9 +25,9 @@ export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
 export function runEnvironmentOf({ hostFile, runTmpBase, memory, nodeOptions = process.env[NODE_OPTIONS_ENV] }: RunEnvironmentOptions, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
   const runId = entry.batch ?? entry.ticket.key;
   return {
-    ...(entry.batch === undefined ? { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch } : {}),
-    ...(hostFile ? { [TICKET_ENV.host]: hostFile } : {}),
-    ...(runTmpBase === undefined ? {} : sessionEnvironment(runTemporaryDirectory(runTmpBase, runId), runId, memory === undefined ? undefined : { place: memory, nodeOptions })),
+    ...(entry.batch === undefined && { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch }),
+    ...(hostFile && { [TICKET_ENV.host]: hostFile }),
+    ...(runTmpBase !== undefined && sessionEnvironment(runTemporaryDirectory(runTmpBase, runId), runId, memory === undefined ? undefined : { place: memory, nodeOptions })),
   };
 }
 /**

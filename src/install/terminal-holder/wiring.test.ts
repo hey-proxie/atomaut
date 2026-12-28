@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
-import { reloadService, restartService, startService, unitFor, type ServiceDependencies } from "../service.ts";
-import { migrateInstall } from "../tool-copy/tool-migrate.ts";
+import { reloadService, restartService, type ServiceDependencies, startService, unitFor } from "../service.ts";
 import { unitEnvironment } from "../service/unit-environment.ts";
+import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
-import type { Unit } from "./wiring.types.ts";
 import { fakePortHost, LAUNCHER, oldCopy, SERVER, UID } from "./port-host-fixture.ts";
+import type { Unit } from "./wiring.types.ts";
 
 const HOME = "/home/alice";
 const TOOL = join(HOME, ".atomaut", "tool");
@@ -38,7 +39,7 @@ function machine(unit: Unit = {}) {
   };
   const terminal = unitFor("terminal", dependencies);
   files.set(terminal.path, terminal.text);
-  const environment = { ...unitEnvironment(terminal, () => terminal.text), ...(port === undefined ? {} : { PORT: String(port) }) };
+  const environment = { ...unitEnvironment(terminal, () => terminal.text), ...(port !== undefined && { PORT: String(port) }) };
   const copy = oldCopy({ environment: isOurs ? environment : {} });
   const made = fakePortHost({ processes: [[LAUNCHER, copy], [SERVER, { ...copy, ppid: LAUNCHER }]] });
   const withHost: ServiceDependencies = { ...dependencies, portHost: made.host };

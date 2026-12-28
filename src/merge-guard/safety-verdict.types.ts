@@ -1,7 +1,7 @@
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 import type { ApprovalFacts } from "./approval-head-rule.ts";
 import type { GhRunner } from "./index.types.ts";
-import type { Unreadable } from "../lib/unreadable.types.ts";
 
 export type VerdictFacts = {
   pr: VerdictPr; branchTip: string | null;

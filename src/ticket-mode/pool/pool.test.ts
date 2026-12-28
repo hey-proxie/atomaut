@@ -10,21 +10,22 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDirectory, ticketFolder, worktreesIn } from "./pool.ts";
-import { finish, respond } from "../queue/queue-transitions.ts";
+import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
+import { finish, respond } from "../queue/queue-transitions.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { setup, startedRun, source, ticket, turnLine, writeTranscript, approvedPr, PLANNER } from "./fixtures/run-setup-fixture.test.support.ts";
 import { spendSendBack } from "./fixtures/plan-and-ci-fixture.test.support.ts";
 import { approvedRun } from "./fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { approvedPr, PLANNER, setup, source, startedRun, ticket, turnLine, writeTranscript } from "./fixtures/run-setup-fixture.test.support.ts";
 import { planTracker } from "./fixtures/tracker-and-writer-fixture.test.support.ts";
+import { herdrName, ticketDirectory, ticketFolder, worktreesIn } from "./pool.ts";
 
 test("a tick starts as many as `max` allows, each in ticket mode's own herdr session, prompt first and the tool list last", async () => {
   const { pool, fakeHerdr, entry, settings } = setup({ max: 2 });
@@ -160,17 +161,17 @@ test("a run resumed for round 2 in the same session records each round's own tok
   const directory = ticketDirectory(settings, "NBF-1");
   const file = writeTranscript(root, "session-t-nbf-1", [turnLine("m1", 150, { input_tokens: 10, output_tokens: 1 }), turnLine("m1", 160, { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 })]);
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/x/pull/1" }] }));
-  clock.at = 1_000;
+  clock.at = 1000;
   await pool.tick();
   assert.deepEqual(entry("NBF-1").outcomeRun?.rounds.map(({ tokens }) => tokens?.["claude-sonnet-5-5"]), [{ input: 10, output: 7, cacheRead: 5, cacheWrite5m: 0, cacheWrite1h: 0 }]);
-  store.set(respond(store.get(), "NBF-1", { now: 1_100 }));
-  clock.at = 1_200;
+  store.set(respond(store.get(), "NBF-1", { now: 1100 }));
+  clock.at = 1200;
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running", "round 2 resumed the same session");
   fakeHerdr.extra.push({ workspace_id: entry("NBF-1").workspace ?? "", label: "round-2", name: null, session: "session-t-nbf-1", status: "idle" });
-  writeFileSync(file, `${[turnLine("m1", 160, { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 }), turnLine("m2", 1_500, { input_tokens: 2, output_tokens: 3 })].join("\n")}\n`);
+  writeFileSync(file, `${[turnLine("m1", 160, { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 }), turnLine("m2", 1500, { input_tokens: 2, output_tokens: 3 })].join("\n")}\n`);
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
-  clock.at = 2_000;
+  clock.at = 2000;
   await pool.tick();
   const records = readOutcomes(outcomesPath(settings.stateDir));
   assert.equal(records.length, 2, "one line per round's end");

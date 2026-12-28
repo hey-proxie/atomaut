@@ -1,7 +1,8 @@
 import { fireEvent } from "@testing-library/react";
+
 import { detailAddress, detailAwaitingOf, detailOf, MESSAGE, PUBLISHER_REASON, REFUSAL, RUN_KEY } from "../../test/publish/publish-stand.ts";
 import type { Machine } from "../../test/publish/publish-stand.types.ts";
-import { headerButtons, pageFor, posts, screen, textOf, callout, waitFor, within } from "./run-detail-harness.tsx";
+import { callout, headerButtons, pageFor, posts, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
 import type { Board } from "./run-detail-publish.types.ts";
 /** Run detail for the Ready run as `board` draws it, on a machine with a publisher unless `machine` says none. */
 const open = (board: Board, machine: Machine = {}) => pageFor("ready", detailOf(board, machine), detailAddress);

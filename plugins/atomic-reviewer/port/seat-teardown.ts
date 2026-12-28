@@ -1,16 +1,17 @@
 /**
  * Closing a seat's reviewer, and retiring it: closing its workspaces, removing its checkout once nothing reads it, and reporting the uncommitted changes that were discarded with it.
  */
-import { boardOf, existsOf, gateOf, onClone, removeCheckoutOf, uncommittedPathsOf, checkoutPathOf } from "./port-context.ts";
+import { join } from "node:path";
+
+import type { CloseAnswer, RetireAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
+import { forgetReady } from "./checkout-ready.ts";
+import { herdrOf, listedOf } from "./herdr-reads.ts";
+import { boardOf, checkoutPathOf, existsOf, gateOf, onClone, removeCheckoutOf, uncommittedPathsOf } from "./port-context.ts";
 import type { Context, Seat } from "./port-context.types.ts";
 import type { PortRefusal } from "./review-start.types.ts";
-import type { ClosedAnswer, CheckoutRemovalOptions, DiscardReportOptions, RetireOptions, UncommittedRead, WorkspacesFirstOptions, CheckoutChanges } from "./seat-teardown.types.ts";
-import { herdrOf, listedOf } from "./herdr-reads.ts";
+import type { CheckoutChanges, CheckoutRemovalOptions, ClosedAnswer, DiscardReportOptions, RetireOptions, UncommittedRead, WorkspacesFirstOptions } from "./seat-teardown.types.ts";
 import { rootOf } from "./seats.ts";
-import type { CloseAnswer, RetireAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
-import { join } from "node:path";
 import { isVerdictFileFor } from "./verdict-files.ts";
-import { forgetReady } from "./checkout-ready.ts";
 
 /** How many changed paths a discard report names before it says how many more there were. */
 const REPORTED_PATHS = 20;

@@ -2,12 +2,13 @@
  * The claim's issue reads go over REST, because GraphQL reads were refused whenever the GraphQL pool was exhausted, which refused every claim.
  * The argument lists, the JSON and the shape of GitHub's answer are tested in `plugins/github/rows/row-lifecycle/claim-ops.test.ts`; these tests cover the IssueClaim made of a row and the refusal it says when a read failed.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchClaimComments, fetchLabels } from "../../row-claim-program.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { fetchClaimComments, fetchLabels } from "../../row-claim-program.ts";
 
 const REPO = "a11ign/agent-org";
 const ROW = 1302;

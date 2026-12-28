@@ -1,11 +1,12 @@
-import { test } from "node:test";
-import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
-import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { NOT_ON_PATH, ONBOARD_STEPS, release, restore } from "./onboard.ts";
-import { createTailscale, freshState } from "./stub-program.ts";
-import type { TailscaleState } from "./stub.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
+import { NOT_ON_PATH, ONBOARD_STEPS, release, restore } from "./onboard.ts";
+import type { TailscaleState } from "./stub.types.ts";
+import { createTailscale, freshState } from "./stub-program.ts";
 
 const NAME = "agents.tail1234.ts.net";
 const SETTINGS = { uiPort: 4801, terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}" };

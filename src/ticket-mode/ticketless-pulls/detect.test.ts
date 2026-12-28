@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { ticketlessSignal } from "./detect.ts";

@@ -1,11 +1,12 @@
 // @ts-check
 /** Runs the service manager's commands with a time limit, and refuses a result that did not exit 0. */
 import { spawnSync } from "node:child_process";
+
 import { refuseUnderTests } from "../../plugins/real-seams.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
 import { MS_PER_SECOND } from "../time-limit.ts";
-import type { Run, RunResult } from "./index.types.ts";
 import type { Guarded } from "./command-runs.types.ts";
+import type { Run, RunResult } from "./index.types.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
 
 /** The longest one `launchctl`, `systemctl` or `herdr` call may take: the limit `agent-tool-update.ts` gives herdr. A call that passes it is killed and answers a non-zero result that says so. */
 const RUN_TIMEOUT_MS = 120_000;
@@ -38,7 +39,7 @@ export function runGuarded(file: string, arguments_: readonly string[], { timeou
   const result = spawn(file, arguments_, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs, env: environment });
   if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") return { status: null, stdout: "", stderr: `\`${[file, ...arguments_].join(" ")}\` did not finish within ${timeoutMs / MS_PER_SECOND}s` };
   if (result.error) return { status: null, stdout: "", stderr: result.error.message };
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr, ...(result.signal ? { signal: result.signal } : {}) };
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr, ...(result.signal && { signal: result.signal }) };
 }
 
 export function must(result: RunResult, what: string) {

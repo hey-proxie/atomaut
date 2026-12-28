@@ -5,11 +5,12 @@
  * - Codex missing is `frozen` (Codex has a pin); the root `sysctl`, kdump and pstore commands, the github.com credential helper and a person's `gh` login are `access`.
  * - A finding no command can know the fix of (an unreadable gitconfig) carries nothing, and the runner says nothing of it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { codexClientDaemonDrift } from "../agents/codex-drift.ts";
-import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, crashRecordsFindings, hangConfigFindings as hangConfigFindings, kdumpFindings, type HostReads } from "../host-kernel-program.ts";
 import type { HostConfig } from "../host/host-config.types.ts";
+import { crashRecordsFindings, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings as hangConfigFindings, type HostReads, kdumpFindings, PSTORE_ROOT } from "../host-kernel-program.ts";
 import { credentialHelperDrift, humanLoginOnHost } from "./host-drift-findings-and-notes.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";
 

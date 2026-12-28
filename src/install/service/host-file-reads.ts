@@ -1,9 +1,9 @@
 // @ts-check
 /** Reads the host file's JSON, and the herdr session and terminal port it names, refusing, by name, a file it cannot use. */
 import { hostFilePath } from "../paths.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
 import { terminalTarget } from "../terminal.ts";
 import type { ServiceDependencies } from "./index.types.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
 
 /** The herdr session ticket mode runs in, from the host file: `tickets.herdrSession`, `tickets` when it names none. REFUSES a host file that cannot be read.
  * @param dependencies the machine

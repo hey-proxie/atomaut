@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+
 import { homeHostConfig } from "../host/host-config.ts";
 import { unitDrift, unitState } from "../host-units/host-drift-findings-and-notes.ts";
-import { shippedUnitText, shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
+import { shippedUnits, shippedUnitText } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
-import { REBOOT_SERVICE, scratchDirectory } from "./fake-host.test.support.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { REBOOT_SERVICE, scratchDirectory } from "./fake-host.test.support.ts";
 
 
 /** These subtests assert the `a11ign-kernel-reboot` names, which only a11ign's unit prefix ships; the fixture's prefix is `fixture-`, so they are skipped there. */

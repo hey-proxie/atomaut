@@ -1,20 +1,21 @@
 // @ts-check
 import { open, stat } from "node:fs/promises";
-import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentIn, spentOnPane } from "../../accounts/account-limit-message.ts";
+
+import { lastSaidInTail, LIMIT_UNREADABLE_HOLD_MS, spentIn, spentOnPane, TRANSCRIPT_TAIL_BYTES } from "../../accounts/account-limit-message.ts";
 import type { SpentAllowance } from "../../accounts/account-limit-message.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { findTranscript } from "../pool/pool-transcripts.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import { agentTargetAsync, offerToAgentAsync, readScreen } from "../pool-resume/pool-resume.ts";
 import { atRefusalLevel, isWaitingRefusal } from "../../herdr-agents/prompt-refusals.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { log, runMembers, updateEach } from "../pool/pool-state.ts";
-import type { AllowanceHold, AllowanceRead, ResumeDue, RunSeen, SpentHold, TranscriptMemory, TranscriptRead, TranscriptSearch } from "./allowance.types.ts";
+import { findTranscript } from "../pool/pool-transcripts.ts";
+import { agentTargetAsync, offerToAgentAsync, readScreen } from "../pool-resume/pool-resume.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { isStillSpent } from "../queue-store/queue.ts";
+import type { AllowanceHold, AllowanceRead, ResumeDue, RunSeen, SpentHold, TranscriptMemory, TranscriptRead, TranscriptSearch } from "./allowance.types.ts";
 
 /** The two lines of Claude Code's limit menu that say it is the limit menu, not another dialog (captured 2026-10-14, Claude Code 2.1.299). */
 const MENU_LINES = [/stop and wait for limit to reset/i, /switch to usage credits/i];

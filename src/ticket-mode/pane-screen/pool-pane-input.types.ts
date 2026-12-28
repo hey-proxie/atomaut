@@ -1,7 +1,6 @@
-
-import { type PaneKey } from "./pane-input-limits.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
+import { type PaneKey } from "./pane-input-limits.ts";
 
 /** What a person or the board types into a pane. */
 export type PaneInput =

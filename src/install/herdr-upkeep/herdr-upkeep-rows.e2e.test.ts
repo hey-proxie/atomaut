@@ -1,14 +1,15 @@
 /**
  * HEY-29: the command run as the tool runs it, on a scratch machine whose programs and network are spied on.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { tree } from "../../lib/stand-ins/spy-fixture.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { BEFORE, AFTER, RUN, scratchMachine } from "./herdr-upkeep-rows.test.support.ts";
+import { tree } from "../../lib/stand-ins/spy-fixture.ts";
+import { AFTER, BEFORE, RUN, scratchMachine } from "./herdr-upkeep-rows.test.support.ts";
 
 /** Asserts that the program and network spies of the scratch `machine` record a call, so an empty log after a run means no call was made. */
 function assertSpiesRecord(machine: ReturnType<typeof scratchMachine>): void {

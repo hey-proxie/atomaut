@@ -1,5 +1,6 @@
 /** What a run of host tests must not leave behind (HEY-474): a unit, a compose project's container or volume, or an error line in the journal. */
 import { execFileSync } from "node:child_process";
+
 import type { ListedUnit, Listings } from "./leftovers.types.ts";
 
 const OWN_NAME = /heytest|hosttest/i;

@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { test } from "node:test";
+
 import { capabilityOf, capabilityRequest, CHECK_RUNNERS, hostRunners, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked, runnerWith } from "./capability.ts";
+import type { CheckRecord, ChecksFile } from "./checks.ts";
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
   id, key: id.split("#", 1)[0], url: null, line: `The line of ${id}.`, owner: null, runner: "agent", listedAt: Number(id.split("-", 2)[1].split("#", 1)[0]), state: "open", verifier: { run: "c1", tries: 1 }, ...over,

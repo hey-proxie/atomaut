@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { noReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { movedKey, moveQueuePulls, moveReviewerMemory } from "./rewrite.ts";

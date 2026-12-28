@@ -1,10 +1,10 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { PullTries, RerunTries } from "./index.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { HandOffs } from "./hand-off-sweep.ts";
+import type { PullTries, RerunTries } from "./index.types.ts";
 export /** What the fake host says of the runs: `reruns` are the addresses it was asked to rerun, `busy` is what `runsInProgress` answers, `refusal` is what `rerunRuns` answers (null: it took the run), and `rerunnable` whether the host can rerun a run at all. */
 type Runs = { reruns: string[][]; busy: boolean | null; refusal: string | null; rerunnable: boolean; now: number };
 

@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+
 import { allowClearing, readCompileCache, statusPath } from "../../compile-cache/status.ts";
 import { SERVICE_NAMES, type ServiceName } from "../../install/service.ts";
 import { readUpdateStatus } from "../../install/update/update-safety.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { hostRoute, pressureRead, readHost } from "./host-route.ts";
 import type { HostDependencies, LeaseFigures, PressureFigures } from "./host-route.types.ts";
-import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 
 const PRESSURE = { unavailable: "no PSI", held: [], frozen: [] };

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
+
 import { createFakeProvider } from "./providers/fake-provider.ts";
 import { main as reply } from "./replies/reply-cli-program.ts";
 import type { TicketHost } from "./ticket-host-delivery.types.ts";
@@ -19,7 +20,7 @@ export function ticketHost(messaging?: unknown): TicketHost {
   const home = join(directory, "home");
   mkdirSync(home);
   const hostPath = join(directory, "host.json");
-  writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, herdrSession: SESSION, ...(messaging === undefined ? {} : { messaging }) } }));
+  writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, herdrSession: SESSION, ...(messaging !== undefined && { messaging }) } }));
   return { directory, hostPath, home };
 }
 

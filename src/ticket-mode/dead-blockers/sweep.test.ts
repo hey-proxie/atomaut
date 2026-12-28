@@ -1,8 +1,9 @@
 /** HEY-263: a dead blocker is listed after 30 minutes, in the session's lane, and goes once it moves. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attentionItems } from "../../mcp/needs-attention.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { attentionItems } from "../../mcp/needs-attention.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
@@ -10,7 +11,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { READ_EVERY_MS } from "../unblocked/detect.ts";
 import { syncUnblocked } from "../unblocked/sweep.ts";
 import { blocker, finishedAs, LABEL, queueOf, runOf, T0, ticketOf, waiting } from "./fixtures.test.support.ts";
-import { READS_PER_PASS, DEAD_AFTER_MS } from "./sweep.ts";
+import { DEAD_AFTER_MS, READS_PER_PASS } from "./sweep.ts";
 import type { BoardGiven } from "./sweep.types.ts";
 
 type Board = ReturnType<typeof board>;

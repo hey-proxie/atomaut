@@ -1,23 +1,24 @@
 /** HEY-397: the port starts each review on the engine Codex's limit asks for, with a fake launcher. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
+import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import { readCodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
 import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.types.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { holdEngine, readEngines } from "../engine/engine-state.ts";
 import { atomicReviewerPort } from "../port.ts";
-import type { ReviewerSettings } from "./port-context.types.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
-import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
-import { at, ghFor, herdr, PR_URL, refusalOf, verdictTree, verdictLine, H1 } from "./port-fixture.ts";
-import type { Status } from "./port-fixture.types.ts";
 import type { EngineLook, EngineStartPortOptions, HerdrRunAsync, Order, StartBrief } from "./engine-start.types.ts";
+import type { ReviewerSettings } from "./port-context.types.ts";
+import { at, ghFor, H1, herdr, PR_URL, refusalOf, verdictLine, verdictTree } from "./port-fixture.ts";
+import type { Status } from "./port-fixture.types.ts";
 
-const WEEK_RESET = 1798322557000;
+const WEEK_RESET = 1_798_322_557_000;
 const DURING = Date.parse("2026-12-25T02:00:00Z");
 
 /** The reading of the recorded session file `name`. */

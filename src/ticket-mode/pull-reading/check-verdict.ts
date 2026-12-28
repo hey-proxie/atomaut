@@ -6,8 +6,8 @@
  *
  * @module
  */
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { newestPerName, withoutSupersededRuns } from "../../ci/newest-check-run.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { brokenChecks } from "../../pulls/red-pr.ts";
 import type { CheckVerdict, NamedCheck, Unsettled } from "./check-verdict.types.ts";
 

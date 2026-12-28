@@ -1,11 +1,12 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureArguments, captureFrames, NO_SOUND_DEVICE, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
-import type { Capture, CaptureOptions, WatchedOptions, WithLength } from "./capture.types.ts";
-import type { RefusalError } from "../index.types.ts";
+import { test } from "node:test";
+
 import type { Started } from "../fakes/fake-child.ts";
 import { FakeProcesses } from "../fakes/fake-processes.ts";
+import type { RefusalError } from "../index.types.ts";
+import { captureArguments, captureFrames, NO_SOUND_DEVICE, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
+import type { Capture, CaptureOptions, WatchedOptions, WithLength } from "./capture.types.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
 
 const FRAME_BYTES = FRAME_SAMPLES * 2;

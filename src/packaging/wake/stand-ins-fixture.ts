@@ -2,9 +2,10 @@
  * The stand-ins the wake tests share: the delivery wrappers that skip the clear's settle, the agent list, a recording herdr, the handoff and order fixtures, and the fake code host.
  */
 import assert from "node:assert/strict";
+
 import { handoffId } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
-import { startedPanes } from "../started-programs/started-pane.ts";
 import type { RouteRefusal } from "../index.types.ts";
+import { startedPanes } from "../started-programs/started-pane.ts";
 import type { BacklogOptions, QueuedOrder, RefusalCheck } from "./index.types.ts";
 
 /**
@@ -55,7 +56,7 @@ function herdrAnswer(pane: ReturnType<typeof startedPanes>, shouldRefuse: Refusa
  * A handoff's identity is its target and text, since there is no GitHub state to derive a causeKey from, so the same words sent twice share an id. A refused handoff stays queued, because the author is gone and nothing else holds a copy.
  */
 export const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",
-  prompt: "Draft #1963", queuedAt: 1_000 };
+  prompt: "Draft #1963", queuedAt: 1000 };
 
 /** `count` orders for one session, `gap` minutes apart, oldest first.
  * @param session the session every order is addressed to

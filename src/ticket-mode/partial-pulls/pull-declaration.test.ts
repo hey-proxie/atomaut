@@ -1,24 +1,25 @@
 /**
  * A merged pull request's own declaration decides whether its ticket is complete, not the outcome's `partial`. The tests use the in-memory tracker and code host, never a real one.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import type { Entry, Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { finish } from "../queue/queue-transitions.ts";
-import { declare, declarationsDue, recordDeclared } from "../queue/queue-declarations.ts";
-import type { ReadDeclaration } from "../queue/queue-declarations.types.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { declarationOf } from "../ticket-source/ticket-references.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { declarationsDue, declare, recordDeclared } from "../queue/queue-declarations.ts";
+import type { ReadDeclaration } from "../queue/queue-declarations.types.ts";
+import type { Entry, Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { finish } from "../queue/queue-transitions.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { declarationOf } from "../ticket-source/ticket-references.ts";
 import type { AsyncAction, Finished, Restore } from "./pull-declaration.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import assert from "node:assert/strict";
 
 const PR = "https://github.com/a11ign/announcement-emulator/pull/2";
 const LAB_PR = "https://github.com/a11ign/lab/pull/150";
@@ -69,8 +70,8 @@ function seed(codeHost: World["codeHost"], url: string, body: string): void {
  */
 function finishedOn({ store, tracker }: World, { urls = [PR], partial, by }: Finished = {}): void {
   const [entry] = store.get().entries;
-  const outcome = { kind: "ready-pr" as const, prs: urls.map((url) => ({ repo: "announcement-emulator", url })), ...(partial === undefined ? {} : { partial }) };
-  store.set({ ...store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(partial === undefined ? {} : { partial }) }] });
+  const outcome = { kind: "ready-pr" as const, prs: urls.map((url) => ({ repo: "announcement-emulator", url })), ...(partial !== undefined && { partial }) };
+  store.set({ ...store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(partial !== undefined && { partial }) }] });
   for (const url of urls) tracker.linkPull("NBF-1", url, "merged");
   if (by !== undefined) tracker.completeAs("NBF-1", by);
 }

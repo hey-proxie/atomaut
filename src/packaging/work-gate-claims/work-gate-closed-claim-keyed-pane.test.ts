@@ -1,12 +1,13 @@
 /**
  * The tests drive the gate's own functions, never a copy of them. The project is a recorded one: the host file is set FIRST and the tool imported AFTER it, because a keyed name is a member of a spare family only for a key the project declares. `familyNumber` returns `null` for a keyed name by design, since 730 alone would name the first tracker's row 730.
  */
-import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import type { DeclaredProject } from "./work-gate-closed-claim-keyed-pane.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "closed-claim-keyed-"));

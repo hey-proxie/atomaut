@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
-import { AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, rateLimitedUntilIn, parseTokenFile, permissionsMain, tokenPath } from "./app-token-program.ts";
+import { HOUR, textFor } from "./app-token.test.support.ts";
 import type { AnswerRun, AppIdentity, FakeGithubOptions, Fetch, InstallationFakeOptions, RecordedCall } from "./app-token.types.ts";
-import { wrapperRoles } from "./wrapper.ts";
+import { appJwt, appToken, AppTokenFailure, formatTokenFile, installationGrant, mintInstallationToken, parseTokenFile, permissionsMain, rateLimitedUntilIn, REFRESH_MARGIN_SECONDS, tokenPath } from "./app-token-program.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
-import { textFor, HOUR } from "./app-token.test.support.ts";
+import { wrapperRoles } from "./wrapper.ts";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" },
@@ -173,8 +174,8 @@ test("#4900: the shipped wrapper renders with the host's values, and `APP_ROLES`
   assert.equal(none.includes("@@"), false, "every placeholder the wrapper carries has a value");
   const some = textFor({ managers: SCHEDULER_APP, scheduler: SCHEDULER_APP });
   assert.deepEqual(wrapperRoles(some), ["scheduler", "managers"]);
-  assert.match(some, /^  app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/home\/h\/\.cache\/atomaut\/app-tokens\}$/m, "undeclared stateDir: the directory the units have always used");
-  assert.match(some, /^  app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-\/home\/h\/p\/packages\/agent-org\/plugins\/github\/app-token\.ts\}$/m, "the minter is the plugin's, under the primary project's tool");
+  assert.match(some, /^ {2}app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/home\/h\/\.cache\/atomaut\/app-tokens\}$/m, "undeclared stateDir: the directory the units have always used");
+  assert.match(some, /^ {2}app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-\/home\/h\/p\/packages\/agent-org\/plugins\/github\/app-token\.ts\}$/m, "the minter is the plugin's, under the primary project's tool");
   const installed = textFor({}, { binDir: "/home/h/bin", tool: "/home/h/agent-org", checkout: "/home/h/p", stateEntry: (name) => `/home/h/state/${name}` });
   assert.match(installed, /app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/home\/h\/state\/app-tokens\}/);
   assert.match(installed, /app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-\/home\/h\/agent-org\/plugins\/github\/app-token\.ts\}/);

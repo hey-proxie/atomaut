@@ -10,18 +10,19 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
-import { herdrName, parseOutcome, ticketDirectory } from "../pool.ts";
-import { REVIEWER_LOGIN, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, type ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
-import { fakeReviewer, feedbackPull, ghFor, readyRun, REVIEWING, roundStarted, idleTeardown, idleVerdict, finishRound, reviewedRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, captureStderr, at, endedOn, closes, settled, setup, PLANNER } from "../fixtures/run-setup-fixture.test.support.ts";
-import { doneTracker, doneRun } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPort, type ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
+import { finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { fakeReviewer, feedbackPull, finishRound, ghFor, idleTeardown, idleVerdict, readyRun, reviewedRun, REVIEWING, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { approvedPr, at, captureStderr, closes, endedOn, PLANNER, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { doneRun, doneTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { herdrName, parseOutcome, ticketDirectory } from "../pool.ts";
 import type { ReasonedOutcome } from "./reviewer-starts-and-verdicts.types.ts";
 
 test("a restarted pool starts no second reviewer on a head it already reviewed", async () => {

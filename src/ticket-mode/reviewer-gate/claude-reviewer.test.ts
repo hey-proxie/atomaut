@@ -1,8 +1,9 @@
 /** HEY-397: how the gate starts a reviewer on Claude Code. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { CLAUDE_REVIEWER_SHELL, claudeReviewerArguments, claudeReviewerEnvironment, prepareClaudeReviewer } from "./claude-reviewer.ts";
 import { startInvocation } from "./reviewer-invocation.ts";
 import { spawnReviewerAsync } from "./reviewer-start-async.ts";

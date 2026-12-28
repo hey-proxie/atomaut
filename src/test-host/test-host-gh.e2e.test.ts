@@ -2,11 +2,12 @@
  * HEY-133: on the agents host the `gh` first on `PATH` is the identity wrapper, which sends a call with no `GH_CONFIG_DIR` to the workers' App when
  * `HERDR_WORKSPACE_ID` is set. A test run on a laid host leaves it nothing to route by.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { layTestHost } from "./test-host.ts";
 

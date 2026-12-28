@@ -2,15 +2,16 @@
  * HEY-214: a run whose agent turns waiting while its pane gives no dialog logs one line saying whether herdr refused the read or the pane showed no dialog, with the pane's redacted end, once per waiting episode.
  * The needs-you event is raised as before.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { boardLogOf } from "../board-log/board-log-capture.ts";
-import { PRIVATE_ADDRESS, paneFixture } from "../fixtures/pane/pane-fixtures.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { paneFixture, PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
+import { ASK_USER } from "../pane-screen/safety-prompt-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { paneTail } from "./pool-blocked-read.ts";
-import { ASK_USER } from "../pane-screen/safety-prompt-fixture.ts";
 
 const KEY = "NBF-1";
 /**

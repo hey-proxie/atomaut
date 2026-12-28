@@ -6,7 +6,7 @@
 
 import { AFTER_MERGE_BRIEF_RULE } from "../after-merge/body-part.ts";
 import { closingWordsOf } from "../ticket-source/ticket-references.ts";
-import type { PullRequestStepInputs, OpeningStepInput } from "./work-pull-request-steps.types.ts";
+import type { OpeningStepInput, PullRequestStepInputs } from "./work-pull-request-steps.types.ts";
 
 /** That step 6's command is the one way to open the pull request. A machine's notes file is never overwritten, so one written before `pr:open` may still name `gh` (HEY-423). */
 const ONLY_PR_OPEN = "Open it only with that command, never with `gh` directly: this holds over any line under \"On this machine\" that names another way, since an older notes file may still have one.";

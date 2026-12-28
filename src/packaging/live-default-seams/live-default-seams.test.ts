@@ -59,8 +59,9 @@
  * Since step 9 of A11-160 no file outside `plugins/github` spawns `gh` (`gh-call-ratchet.test.ts`), so the real tree holds no live default seam and nothing is examined: an empty population is the end state, not a broken walk. What shows the walk can still find one is the planted fixture, and what keeps a seam from coming back is the ratchet.
  * A machine seam (A11-279) may stay in the tree, as `writePlan`'s does: what must not is a test that reaches it uninjected, which the findings below hold to none.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { toolSources, toolTests } from "../tool-copy/tool-source.ts";
 import { GH, liveSeamFindings } from "./seam-analysis.ts";
 

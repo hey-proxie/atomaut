@@ -9,12 +9,13 @@
  * WHAT THE GATE MUST NOT DO is most of the file: an absence of a reading is never "true", an `answer:*` label's removal IS the answer, and `blocked` has no referent. Every one of
  * those is a case that must NOT lift, beside a positive control that DOES, so the negatives are not all passing because nothing ever lifts.
  */
-import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { after, afterEach, test } from "node:test";
+
 import { WAIT_FIELDS } from "../../holds/wait-condition.ts";
-import { forgetActivation } from "../../plugins/active.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { byText } from "../../lib/text/by-text.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 
 after(standInForFile(({ file }) => (file === "ps" ? { stdout: "" } : undefined)));
 afterEach(() => forgetActivation());

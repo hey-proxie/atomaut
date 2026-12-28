@@ -1,12 +1,13 @@
 /**
  * `Delivers:` declarations: which rows a pull request declares, how a declared delivery clears a row in build, and what the refusal says while none does.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
-import { inBuildReason, isInBuild, deliveredRowsDeclaredBy, lookupDeliveringPr, lookupHeldRows } from "../../row-claim/own-pr-health-rule.ts";
+import { deliveredRowsDeclaredBy, inBuildReason, isInBuild, lookupDeliveringPr, lookupHeldRows } from "../../row-claim/own-pr-health-rule.ts";
 import type { CrossReference, FleetOptions } from "./declared-delivery.types.ts";
-import { dependenciesOf, inBuild, pullOf, fakeWorld, heldRow } from "./own-pr-health-fixture.ts";
+import { dependenciesOf, fakeWorld, heldRow, inBuild, pullOf } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 

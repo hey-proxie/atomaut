@@ -3,10 +3,12 @@
  * adopted stays on, and each name in it must be a rule the lint package turns on, so that a misspelt name is not taken for one that is off.
  * That it only loses rules is judged against the real base, which starts git, in `lint-rules-to-adopt.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import cleanCode from "@hey-proxie/clean-code-lint";
+
 import config from "../../../eslint.config.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { RuleSettings } from "./lint-rules-to-adopt.test.types.ts";

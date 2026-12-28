@@ -21,11 +21,11 @@ import { recordLook } from "./ended-children.ts";
 import type { LookReads } from "./ended-children.types.ts";
 import { Hold, keyOf, nameOf } from "./hold.ts";
 import type { Cause } from "./hold.types.ts";
+import type { Finding, NoticeOptions, NoticeSeams, Stretch } from "./read-notice.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample, Sample } from "./sample.types.ts";
 import { isMemoryPressed } from "./state.ts";
 import type { SetAside } from "./state.types.ts";
-import type { NoticeSeams, NoticeOptions, Stretch, Finding } from "./read-notice.types.ts";
 
 /** How long the disk is pressed before the run that reads most is told. */
 export const NOTICE_AFTER_MS = 20_000;
@@ -146,7 +146,7 @@ export class ReadNotice {
 }
 
 /** Whether a run that read `read` bytes while the disks moved `diskMoved`, in `elapsedMs`, is what stalls the disk. PURE. */
-const doesStall = (read: number, diskMoved: number, elapsedMs: number): boolean => read >= diskMoved * DISK_SHARE && read >= (READ_FLOOR_BYTES_PER_SECOND * elapsedMs) / 1_000;
+const doesStall = (read: number, diskMoved: number, elapsedMs: number): boolean => read >= diskMoved * DISK_SHARE && read >= (READ_FLOOR_BYTES_PER_SECOND * elapsedMs) / 1000;
 
 /**
  * The command that did the reading of `cause`, as `processes` show it now, or null. PURE.
@@ -161,7 +161,7 @@ function theReader(cause: Cause, processes: readonly RunProcess[]): RunProcess |
 }
 
 /** What `found` read, in how long, and its share of the disk's traffic. PURE. */
-const figuresOf = (found: Finding): string => `read ${gigabytes(found.read)} in ${Math.round(found.elapsedMs / 1_000)} s, ${Math.min(100, Math.round((found.read / found.diskMoved) * 100))}% of the disk's traffic`;
+const figuresOf = (found: Finding): string => `read ${gigabytes(found.read)} in ${Math.round(found.elapsedMs / 1000)} s, ${Math.min(100, Math.round((found.read / found.diskMoved) * 100))}% of the disk's traffic`;
 
 /** The one line typed into the pane of the run of `found`. PURE. */
 function messageOf(found: Finding): string {

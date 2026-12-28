@@ -1,8 +1,7 @@
-import type { StuckWorkflow } from "./detect.types.ts";
-
-import { type PoolContext } from "../pool/pool-context.ts";
-import type { StartupsRecord } from "./state.types.ts";
 import { type CodeHost } from "../../plugins/contracts/code-host.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import type { StuckWorkflow } from "./detect.types.ts";
+import type { StartupsRecord } from "./state.types.ts";
 
 /** What the sweep reads beside the code host: the repositories the board serves (`owner/name`), and where a line is said. A test gives its own. */
 export type StartupReads = Readonly<{ repositories: (context: PoolContext) => Promise<readonly string[]>; say: (line: string) => void }>;

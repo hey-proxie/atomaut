@@ -1,8 +1,9 @@
-import { test } from "node:test";
-import type { HealthFigures } from "../instance-health/health-figures.types.ts";
-import { BACKFILLED, DEFAULT_WINDOW_MS, figureOfDescription, MIN_CALLS, parseFigureText, readFigure, saySpec, doesBreach } from "./figures.ts";
-import type { Refusal } from "./figures.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { HealthFigures } from "../instance-health/health-figures.types.ts";
+import { BACKFILLED, DEFAULT_WINDOW_MS, doesBreach, figureOfDescription, MIN_CALLS, parseFigureText, readFigure, saySpec } from "./figures.ts";
+import type { Refusal } from "./figures.types.ts";
 
 const figures = (over: Partial<HealthFigures> = {}): HealthFigures => ({
   at: 0, uptimeMs: 0, loop: { lastMinute: { p50Ms: 1, p99Ms: 9 }, lastHour: { p50Ms: 1, p99Ms: 40 } }, syncHolds: { lastHour: 12, holdMs: 100 },

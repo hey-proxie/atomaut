@@ -24,19 +24,19 @@
  * NOT PROBED, and why: `changed-files`' and `cli-flags`' command-line entry is behind an `import.meta.url` guard against `process.argv[1]`, so
  * importing either side runs nothing. `repoRoot`'s default (`process.cwd()`) is not probed: a worker thread may not `chdir`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import type { Restore } from "../board-snapshot/drift-report.types.ts";
+import type { ExtraEnvironmentOf, ModuleCall, PathOf, PnpmInvocation, ProbeTable, RefusalCase, RefusalCommand, StubbedExit, SuiteStartVerdict, WorktreeResolutionReading } from "./bootstrap-copies-match-toolchain.types.ts";
+import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule } from "./compare-copies.test.support.ts";
 import {
-  INSTALLED, LIB, ROOT, STEMS, GATE_ENTRIES, TOOLCHAIN, VERSION, call, closureOf, copiedStemsIn, declaredRange, fixtures, inProcess, put, satisfies, scratch,
-  type Context,
+  call, closureOf, type Context, copiedStemsIn, declaredRange, fixtures, GATE_ENTRIES, inProcess, INSTALLED, LIB, put, ROOT, satisfies, scratch, STEMS, TOOLCHAIN, VERSION,
 } from "./copy-check-fixture.ts";
 import type { Module } from "./copy-check-fixture.types.ts";
-import type { ExtraEnvironmentOf, ModuleCall, PathOf, PnpmInvocation, ProbeTable, RefusalCase, RefusalCommand, StubbedExit, SuiteStartVerdict, WorktreeResolutionReading } from "./bootstrap-copies-match-toolchain.types.ts";
-import type { Restore } from "../board-snapshot/drift-report.types.ts";
-import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule } from "./compare-copies.test.support.ts";
 
 /** The stems whose probes run git, compared in `bootstrap-copies-match-toolchain.e2e.test.ts`. */
 const RUNS_GIT = new Set(["changed-files"]);

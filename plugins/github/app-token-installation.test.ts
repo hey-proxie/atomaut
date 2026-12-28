@@ -2,16 +2,17 @@
 /**
  * Where an App is installed (HEY-8), asked with its JWT by the minter for doctor's rows. The GitHub API is a recorder, so nothing reaches the network, and the key is one the test makes.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
-import { main } from "./app-token-program.ts";
 import type { Fetch } from "./app-token.types.ts";
-import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
 import type { GithubCall, GithubFailure } from "./app-token-installation.types.ts";
+import { main } from "./app-token-program.ts";
+import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 const NOW = 1_800_000_000;

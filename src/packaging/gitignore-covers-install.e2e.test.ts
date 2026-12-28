@@ -9,13 +9,14 @@
  * ignores `node_modules` on this machine whether or not `.gitignore` does, so a check run here stays green with the rule deleted. The scratch
  * repository has its own (empty) exclude file, and the global excludes file is pointed at `/dev/null`, so only the copied `.gitignore` can answer.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { ScratchProjectCase } from "./gitignore-covers-install.types.ts";
 

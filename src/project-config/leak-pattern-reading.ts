@@ -4,7 +4,7 @@
  * It reads only the field-reads module, and `project-config.ts` imports it.
  */
 
-import { ProjectDeclarationRefusal, describe, isObject, requiredString } from "./declaration-field-reads.ts";
+import { describe, isObject, ProjectDeclarationRefusal, requiredString } from "./declaration-field-reads.ts";
 import type { LeakPattern } from "./leak-pattern-reading.types.ts";
 
 /**

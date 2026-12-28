@@ -1,20 +1,21 @@
 /** HEY-17: a run without the board key says which UI the board serves at `/`, `atomaut ticket:ui-served`, so an After-merge check about the build can be verified. */
-import { test } from "node:test";
-import { createServer } from "node:http";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createServer } from "node:http";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { createConnections } from "./remote-access/connections.ts";
+import type { ConnectionsRead } from "./remote-access/connections.types.ts";
 import { main } from "./ui-served-command.ts";
 import type { ReleaseOptions, ServedCheck, UiServed } from "./ui-served-command.types.ts";
-import type { ListeningPort } from "./ui-server.types.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { createUi } from "./ui-server.ts";
-import type { ConnectionsRead } from "./remote-access/connections.types.ts";
-import assert from "node:assert/strict";
+import type { ListeningPort } from "./ui-server.types.ts";
 
 const ATOMAUT = "<!doctype html><html><head><title>Atomaut: Tickets</title></head><body></body></html>";
 

@@ -1,9 +1,9 @@
 // @ts-check
 
-import { find, isLive, LIVE, isWriterLive, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { logEvent } from "./run-log.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { ToolPin, PluginCopy, HeldRun, RunVersion, Stop, UpdateRequeue, WithToolRoot } from "./queue-pins.types.ts";
+import { type Entry, find, isLive, isWriterLive, LIVE, type Queue } from "./queue-entries-and-outcomes.ts";
+import type { HeldRun, PluginCopy, RunVersion, Stop, ToolPin, UpdateRequeue, WithToolRoot } from "./queue-pins.types.ts";
+import { logEvent } from "./run-log.ts";
 export type { HeldRun } from "./queue-pins.types.ts";
 
 /**
@@ -65,7 +65,7 @@ export function recordToolPin(queue: Queue, keys: readonly string[], pin: ToolPi
   return { ...queue, entries: queue.entries.map((entry) => {
     if (!keys.includes(entry.ticket.key) || entry.phase !== "starting") return entry;
     const rest = withoutKeys(entry, "toolVersion");
-    return { ...rest, toolRoot, ...(toolVersion === undefined ? {} : { toolVersion }) };
+    return { ...rest, toolRoot, ...(toolVersion !== undefined && { toolVersion }) };
   }) };
 }
 
@@ -75,7 +75,7 @@ export function recordToolPin(queue: Queue, keys: readonly string[], pin: ToolPi
  * @param pin the copy of atomaut to record
  */
 export const recordPublishPin = (queue: Queue, pin: ToolPin): Queue =>
-  (queue.publish === undefined ? queue : { ...queue, publish: { ...queue.publish, toolRoot: pin.toolRoot, ...(pin.toolVersion === undefined ? {} : { toolVersion: pin.toolVersion }) } });
+  (queue.publish === undefined ? queue : { ...queue, publish: { ...queue.publish, toolRoot: pin.toolRoot, ...(pin.toolVersion !== undefined && { toolVersion: pin.toolVersion }) } });
 
 /**
  * The plugins' installs a starting run's session got, for each of `keys`. An empty list records nothing.
@@ -120,6 +120,6 @@ export function requeueStopped(queue: Queue, key: string, { now, why, record, dr
   if (entry === undefined || !isLive(entry)) return queue;
   const kept: Record<string, unknown> = { ...entry };
   for (const field of [...runtimeFields, ...drops]) Reflect.deleteProperty(kept, field);
-  const requeued = { ...kept, ...(session === undefined ? {} : { session }), ...record, phase: "queued", queuedAt: now, interruptedAt: now } as Entry;
+  const requeued = { ...kept, ...(session !== undefined && { session }), ...record, phase: "queued", queuedAt: now, interruptedAt: now } as Entry;
   return logEvent({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? requeued : entry)) }, key, { at: now, body: { kind: "requeued", why } });
 }

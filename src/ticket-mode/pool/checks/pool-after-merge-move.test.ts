@@ -1,31 +1,32 @@
-import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { batchDirectory, herdrName } from "../pool.ts";
-import type { QueueStore } from "../pool.ts";
-import { fakeHerdr } from "../pool-fixture.ts";
-import { ATTACH_WAITS_MS } from "../../outside-calls/attach-retry.ts";
-import { MOVED_HEADING } from "../../pool-ticket-text/after-merge-move.ts";
 import { afterMergeLines } from "../../brief-text/done-when.ts";
-import { dateOf } from "../pool-answer.ts";
+import { withBoardRecord } from "../../decisions/board-records.ts";
+import { ATTACH_WAITS_MS } from "../../outside-calls/attach-retry.ts";
 import { parseStamp } from "../../plan-claims/plan-stamp.ts";
-import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
+import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { MOVED_HEADING } from "../../pool-ticket-text/after-merge-move.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
-import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
+import type { QueueStore } from "../pool.ts";
+import { batchDirectory, herdrName } from "../pool.ts";
+import { dateOf } from "../pool-answer.ts";
+import { fakeHerdr } from "../pool-fixture.ts";
 import type { PlannedOptions, TicketTextUpdate, Tracking } from "./pool-after-merge-move.types.ts";
-import { withBoardRecord } from "../../decisions/board-records.ts";
-import assert from "node:assert/strict";
 
 const KEY = "NBF-1";
 const RELEASE_LINE = "A real macOS `atomaut update` installing the UI build is quoted.";
@@ -96,7 +97,7 @@ function trackerOf({ attempt = () => {}, writable = true }: Tracking) {
   const source: TicketSource = { ...(writable ? tracker : readOnly),
     attachPlan: async (key, files, state) => { attached.push([...files]); attempt(attached.length, key); return tracker.attachPlan!(key, files, state); },
     read: async (key) => { if (reads.refused) throw Object.assign(new Error("Linear answered 401: not signed in"), { status: 401 }); return tracker.read(key); },
-    ...(writable ? { updateTicketText: async (key: string, text: TicketTextUpdate) => { writes.push(text.description ?? ""); return tracker.updateTicketText!(key, text); } } : {}) };
+    ...(writable && { updateTicketText: async (key: string, text: TicketTextUpdate) => { writes.push(text.description ?? ""); return tracker.updateTicketText!(key, text); } }) };
   return { tracker, source, writes, attached, reads };
 }
 

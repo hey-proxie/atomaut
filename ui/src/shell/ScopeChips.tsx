@@ -1,10 +1,11 @@
 import { useState } from "react";
+
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
 import { MenuChevron } from "../tickets/icons.tsx";
-import { useShell } from "./ShellProvider.tsx";
-import { projectLabel } from "./shell-model.ts";
 import type { ChoiceButtonProps } from "./index.types.ts";
 import type { ChipProps, ScopeChipRowProps, ScopeCloseProps } from "./ScopeChips.types.ts";
+import { projectLabel } from "./shell-model.ts";
+import { useShell } from "./ShellProvider.tsx";
 
 /**
  * The Project and Goal chips under the Tickets header at 1024px and below, where the sidebar's projects and goals are not drawn. Both open one dialog. Above 1024px they are not drawn

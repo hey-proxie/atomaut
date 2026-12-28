@@ -7,12 +7,12 @@
  * IT GROWS ONLY ON A HOST CALM FOR {@link CALM_BEFORE_GROWTH_MS}, since the load is a 1-minute average and a shorter wait would swing between growing and shrinking. Shrinking has no wait.
  */
 import { memoryRoom, reserveOf } from "./budget.ts";
-import type { ReadLook, Wanted } from "./index.types.ts";
-import { shortReason } from "./floor.ts";
-import { holderOf, lentBy, tokensLeft, isWide } from "./ledger.ts";
-import type { Lease } from "./index.types.ts";
 import type { ElasticLease, HolderNames, IsFilled, Owed, OwedContext, ShareNow, ShareState, SmallSeen } from "./elastic.types.ts";
+import { shortReason } from "./floor.ts";
+import type { ReadLook, Wanted } from "./index.types.ts";
+import type { Lease } from "./index.types.ts";
 import type { SmallLease } from "./index.types.ts";
+import { holderOf, isWide, lentBy, tokensLeft } from "./ledger.ts";
 
 export const CALM_BEFORE_GROWTH_MS = 60_000;
 
@@ -49,7 +49,7 @@ function smallOne(lease: Lease, read: ReadLook, { look, settled, now, owed, kept
   const free = couldHoldOf(lease, read);
   const couldHold = isElastic(lease) ? Math.min(free, shareNow({ lease, look, owed, settled, kept, called, isFilled }).jobs) : free;
   if (couldHold < jobs * SMALL_FACTOR || couldHold < jobs + SMALL_GAP) return [];
-  return [{ id, name, unit, jobs, heldMinutes: Math.floor((now - at) / MS_PER_MINUTE), couldHold, ...(service === undefined ? {} : { service }) }];
+  return [{ id, name, unit, jobs, heldMinutes: Math.floor((now - at) / MS_PER_MINUTE), couldHold, ...(service !== undefined && { service }) }];
 }
 
 /** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. The workers of a wide one have their memory booked already, so only cores bound it. A booking that `givesBack` says what the command used so far, so one more job is taken to need its share of the `allowedBytes`. PURE. */

@@ -6,7 +6,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
-import { bodyRedOf, areNamesOnlyListed, OTHER_RED, soleRunOf } from "./body-rerun.ts";
+import { areNamesOnlyListed, bodyRedOf, OTHER_RED, soleRunOf } from "./body-rerun.ts";
 import type { BodyRed } from "./body-rerun.types.ts";
 import { BODY_CHECKS_PATH, parseBodyChecks } from "./list.ts";
 import type { BodyChecks } from "./list.types.ts";

@@ -9,19 +9,20 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { REPO } from "../project/project-identity.ts";
-import { parseWorktreeList } from "../lib/git/worktree-git.ts";
-import { stampWorktree } from "./worktree-owner-program.ts";
-import { recordRemoval } from "./worktree-removal-log.ts";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { parseWorktreeList } from "../lib/git/worktree-git.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
 import type {
-  CarryArguments, CarryBranchDependencies, CarryFailure, CarryMainDependencies, CarryNoteOptions, CarryNoteResult, CarryResult, CommandRun,
-  CommandRunDependencies, DetachedCarry, PullLookup, PullNote, ScratchRemoval, ScratchRemovalDependencies, ScratchRemovalLine, TextSink,
+  CarryArguments, CarryBranchDependencies, CarryFailure, CarryMainDependencies, CarryNoteOptions, CarryNoteResult, CarryResult, CommandRun, CommandRunDependencies, DetachedCarry,
+  PullLookup, PullNote, ScratchRemoval, ScratchRemovalDependencies, ScratchRemovalLine, TextSink,
 } from "./carry-branch.types.ts";
+import { stampWorktree } from "./worktree-owner-program.ts";
+import { recordRemoval } from "./worktree-removal-log.ts";
 
 /**
  * Runs a program behind the leak guard. The guard sits in the spawn helper, not at each call site, so no call can skip it.

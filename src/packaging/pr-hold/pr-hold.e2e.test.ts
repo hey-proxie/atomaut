@@ -8,14 +8,15 @@
  * The unit tests call only pure functions, so none reaches gh; the tests that run the CLI do so over a gh stub.
  * A steal names the holders it displaces and then reads the labels back, because two label writes can half-succeed and a zero exit only means the request was accepted.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PR_HOLD_CLI, DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
+import test from "node:test";
+
 import type { HoldStubFinalState, HoldStubState } from "./pr-hold.e2e.types.ts";
+import { DISPLACED_NOT_HELD_EXIT, PR, PR_HOLD_CLI } from "./pr-hold.test.support.ts";
 
 const EXECUTABLE = 0o755;
 

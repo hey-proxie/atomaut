@@ -1,10 +1,11 @@
 import type { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
+
+import type { AlertRulesSeams } from "../monitoring/alert-rules/refresh-alert-rules.types.ts";
 import type { Place } from "../monitoring/install.types.ts";
+import type { DashboardSeams } from "../monitoring/project-dashboards/project-dashboards.types.ts";
 import type { RefreshSeams } from "../monitoring/refresh.types.ts";
 import type { StoreSettingsSeams } from "../monitoring/store-settings/store-settings.types.ts";
-import type { AlertRulesSeams } from "../monitoring/alert-rules/refresh-alert-rules.types.ts";
-import type { DashboardSeams } from "../monitoring/project-dashboards/project-dashboards.types.ts";
+import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 /** The units one pass wrote: `fresh` held no copy before, `changed` replaced a different one. */
 export type UnitWrites = { fresh: string[]; changed: string[]; before: Map<string, string | null> };
 

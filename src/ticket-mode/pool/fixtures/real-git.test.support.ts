@@ -2,6 +2,7 @@
  * The real git the pool tests run in their own repositories: the one synchronous spawn these tests make, kept in a module the lint rule reads as a test file.
  */
 import { execFileSync } from "node:child_process";
+
 import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
 
 /**

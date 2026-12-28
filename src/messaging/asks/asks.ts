@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 
-import { ASKS_LIST_KIND, STATUS, describeError } from "../ledger/ledger.ts";
+import { ASKS_LIST_KIND, describeError, STATUS } from "../ledger/ledger.ts";
 import { AUDIENCE } from "../providers/provider-contract.ts";
-import type { Ask, AskFieldsOptions, AskKeyOptions, AsksDependencies, AsksEffects, AsksState, AudienceOf, Decision, Line, ListEdit, ListRewrite, ListSend, Message, OverflowOptions, RenderListOptions, ResolvedCall, TickedTextOptions, TickEdits } from "./asks.types.ts";
+import type { Ask, AskFieldsOptions, AskKeyOptions, AsksDependencies, AsksEffects, AsksState, AudienceOf, Decision, Line, ListEdit, ListRewrite, ListSend, Message, OverflowOptions, RenderListOptions, ResolvedCall, TickEdits, TickedTextOptions } from "./asks.types.ts";
 
 /** The key the pinned list's lines are written under: not a kind of event, so no watcher can ever emit it. */
 export const LIST_KEY = "asks:list";
 /** The mark a resolved ask's message starts with: the check-mark emoji (U+2705) the chat shows, written by its code point. */
-export const TICK = String.fromCodePoint(0x2705);
+export const TICK = String.fromCodePoint(0x27_05);
 
 const ELLIPSIS = "…";
 const OUTCOME_SEPARATOR = " — ";

@@ -1,18 +1,19 @@
 /** HEY-155: a run whose worker wrote `working` and waits on its own pull request to merge gets that pull request reviewed, as a ready-pr's is, once its required checks are green; the reviewer's block wakes the idle worker at once */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { poolWorkSettled, releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
 import type { AsyncAct, PullFeedbackOptions, Refusal, Restore } from "./pool-wait-own-review.types.ts";
-import assert from "node:assert/strict";
-import { poolWorkSettled, releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -56,7 +57,7 @@ async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", o
   const { url } = host.seedPull(REPO, 1, { head: HEAD, settled, trust: "inside", feedback });
   await reviewer.load();
   const made = poolFixture({ now: () => clock, tickets: { reviewer: "atomic", drafts: false } });
-  const pool = made.restart({ codeHost: host, ...(reviewerOn ? { reviewer } : {}) });
+  const pool = made.restart({ codeHost: host, ...(reviewerOn && { reviewer }) });
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();

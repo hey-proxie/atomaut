@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ARM, APPROVED, FIRST_FLOW_NOTE, FULL_FLOW, HEAD, HOUR_NOTE, LINE, MINUTE, NO_FLOW, NOW, PR, PRS, REPO, STUCK, flowOf, never, read, runWith } from "./not-merging.test.support.ts";
+import { test } from "node:test";
+
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { APPROVED, ARM, FIRST_FLOW_NOTE, flowOf, FULL_FLOW, HEAD, HOUR_NOTE, LINE, MINUTE, never, NO_FLOW, NOW, PR, PRS, read, REPO, runWith, STUCK } from "./not-merging.test.support.ts";
 import { firstFlowNote, markedHeads, mergeNote, NOT_MERGING_MINUTES, NOT_MERGING_NEEDS_YOU_MINUTES, notMergingLine, stuckForAnHourNote, whyNotMerging } from "./not-merging.ts";
+import type { MarkWatch } from "./not-merging.types.ts";
 import { isWatched, runActions, runStatus, shownStatus, WAITS_ON_REVIEW, workStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
-import { RUN_STATUSES, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { MarkWatch } from "./not-merging.types.ts";
+import { type PullHead, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 
 test("A11-291: the thresholds are 15 minutes for the card and 60 for Needs you, and the status has the words the ticket gives it", () => {
   assert.deepEqual([NOT_MERGING_MINUTES, NOT_MERGING_NEEDS_YOU_MINUTES], [15, 60]);

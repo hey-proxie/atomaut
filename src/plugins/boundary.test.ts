@@ -1,10 +1,12 @@
-import { test } from "node:test";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import ts from "typescript";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { withoutTestSupport } from "../lib/source-reading/test-support-files.ts";
 import type { Found, PluginManifest, Vocabulary } from "./boundary.types.ts";
 

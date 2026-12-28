@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { OwnerReadDependencies } from "./worktree-owner-file.types.ts";
 
 /** The stamp's filename, inside the worktree it names. */

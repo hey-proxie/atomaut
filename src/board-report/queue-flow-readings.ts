@@ -1,7 +1,7 @@
 /**
  * The queue-flow readings: the open rows, the rows touched in the window and the label events, read from GitHub and turned into the figures the flow section prints. Nothing here prints; `queue-flow-section.ts` does.
  */
-import { REPO, HOURS_MS, gh, countable } from "../board/board-data.ts";
+import { countable, gh, HOURS_MS, REPO } from "../board/board-data.ts";
 import { editionDay } from "../board/board-discussion.ts";
 import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "../claims/claim-provenance.ts";
 import type { LabelEvent } from "../claims/claim-provenance.types.ts";

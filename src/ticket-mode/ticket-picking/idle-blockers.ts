@@ -3,11 +3,11 @@ import { idleBlockerOf, idleBlockers, STARTED } from "../board-view/idle-blocker
 import type { IdleBlocker } from "../board-view/idle-blocker.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { firstLine } from "../dependency-updates/context.ts";
-import { takenState } from "./pick-taken.ts";
-import type { IdleBlockerDependencies, IdleSweep, LeftAloneInput, SayOnce, SweepTask } from "./idle-blockers.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import type { IdleBlockerDependencies, IdleSweep, LeftAloneInput, SayOnce, SweepTask } from "./idle-blockers.types.ts";
+import { takenState } from "./pick-taken.ts";
 
 /**
  * The sweep: call it on the feedback cadence. It never throws for a read that failed; it says why and tries again next tick.

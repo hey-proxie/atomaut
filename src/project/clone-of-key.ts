@@ -7,10 +7,11 @@
  * @module
  */
 import { readFileSync } from "node:fs";
-import { cloneOfDeclared } from "./declared-clone.ts";
+
 import { hostConfigPath, readHostConfig } from "../host/host-config.ts";
-import { declaredCodeOrNone } from "./project-config.ts";
 import type { CloneAnswer, CloneOfKeyOptions, HostDeclarationRead } from "./clone-of-key.types.ts";
+import { cloneOfDeclared } from "./declared-clone.ts";
+import { declaredCodeOrNone } from "./project-config.ts";
 
 /**
  * #2969: WHERE A DECLARED KEY'S CLONE LIVES, from `host.json`'s `clones` (`{ "<key>": "<absolute path>" }`), or why it cannot be said. A clone is a

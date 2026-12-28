@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { checkRegion } from "./pr-open.ts";
 import type { CheckOptions } from "./pr-open-bare-closes.types.ts";
 

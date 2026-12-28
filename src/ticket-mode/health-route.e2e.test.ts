@@ -2,18 +2,19 @@
  * Call `childProcess.spawnSync` through the module object, since the wrappers are put on it and a named import keeps the original.
  * The `startHealth` case runs in a process of its own, because `startHealth` puts its ledger on the process's `node:child_process` once.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 test("A11-365: startHealth serves the code host's count once the instance has a code host to ask, and none before", () => {
   const directory = temporaryDirectory("health-counting-");
   const probe = join(directory, "probe.mjs");
   writeFileSync(probe, [
-    `const { startHealth } = await import(${JSON.stringify(new URL("./health-route.ts", import.meta.url).href)});`,
+    `const { startHealth } = await import(${JSON.stringify(new URL("health-route.ts", import.meta.url).href)});`,
     "const health = startHealth(\"probe\");",
     "const before = health.view().githubCalls;",
     "const { loopHolds } = health.view().measured;",

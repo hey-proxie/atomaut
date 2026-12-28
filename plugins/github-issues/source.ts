@@ -1,14 +1,15 @@
 // @ts-check
-import { basename, join } from "node:path";
 import { writeFileSync } from "node:fs";
-import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, Ticket, TicketComments, TicketText, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
-import { PAGE_SIZE, callGitHub, fetchAllPages } from "./client.ts";
-import { CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepositoryPath, repositoryPath, ticketOf } from "./issues.ts";
+import { basename, join } from "node:path";
+
+import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, SearchOptions, Ticket, TicketComments, TicketText } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
+import { callGitHub, fetchAllPages, PAGE_SIZE } from "./client.ts";
 import type { IssueJson, Repository } from "./index.types.ts";
+import { attachmentBody, attachmentIn, CLAIM_PREFIX, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepositoryPath, repositoryPath, ticketOf } from "./issues.ts";
 import { branchOf, isOpenType, keyOf, numberOf, priorityOf, stateNamed } from "./mapping.ts";
 import { BEFORE_PLANNING, BEFORE_WORK, currentState, fetchIssueOrThrow, moveIssueFrom, restoreIssueState, writeState } from "./moves.ts";
-import type { IssuesSourceOptions, CloseEvent, Scope, Call, Milestone, BlockerLink, PlanTicket, IssueSearchPage, NumberFor, IssueReader, LookupInputs, LoginReader, UserAnswer, TicketReadInputs } from "./source.types.ts";
-import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
+import type { BlockerLink, Call, CloseEvent, IssueReader, IssueSearchPage, IssuesSourceOptions, LoginReader, LookupInputs, Milestone, NumberFor, PlanTicket, Scope, TicketReadInputs, UserAnswer } from "./source.types.ts";
 
 /**
  * The words GitHub reads in a pull request's body. GitHub closes an issue on merge for any of `closingWords` followed by `#<number>` or the issue's address: close, fix and resolve, each with
@@ -56,7 +57,7 @@ function writeOperations(scope: Scope): Pick<TicketSource, "comment" | "updateTi
 function updateTextOperation(scope: Scope): TicketSource["updateTicketText"] {
   return async (key, text) => {
     const issue = await scope.issueOf(key);
-    await scope.call("PATCH", `${scope.base}/issues/${issue.number}`, { ...(text.title === undefined ? {} : { title: text.title }), ...(text.description === undefined ? {} : { body: text.description }) });
+    await scope.call("PATCH", `${scope.base}/issues/${issue.number}`, { ...(text.title !== undefined && { title: text.title }), ...(text.description !== undefined && { body: text.description }) });
   };
 }
 

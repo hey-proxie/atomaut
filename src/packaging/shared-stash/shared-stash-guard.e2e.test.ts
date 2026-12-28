@@ -2,16 +2,16 @@
  * Refuse only the unlabelled stash and the pop onto a live branch: a refusal of every `refs/stash` update would stop `pop`, `drop` and `clear`, since all three move that ref.
  * The repository and its second worktree are built with git once, and each case gets a copy of them. How `stash:whose` reads and prints an entry is `shared-stash-guard.test.ts`.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, chmodSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import test from "node:test";
 
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { testEach } from "../../lib/test-each.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import type { GitResult, RefusalScenario, StashWorktrees } from "./shared-stash-guard.e2e.types.ts";
 

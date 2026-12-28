@@ -2,12 +2,13 @@
  * The trees a child imports the tool from: the standalone layout, where nothing within three levels of `src` declares a project, and the product
  * layout, where the declaration sits above it. The rest of the resolution is `standalone-candidate.test.ts`, which starts no program.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { HOME_CHECKOUT, HOST_ENV } from "../../project/project-config.ts";
 import { linkToolchain } from "../tool-copy/copied-tool-fixture.ts";
 import { a11ignLabels, FIXTURE_LABELS, fixtureProject, removeScratch, scratch, writeHost } from "./standalone-candidate.test.support.ts";

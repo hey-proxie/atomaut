@@ -1,9 +1,11 @@
 /** What `launcher-render.test.ts` and `launcher-render.e2e.test.ts` both use. */
+import "../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import "../packaging/host-units-project.ts";
 
 export const { shippedScriptText } = await import("./shipped-unit-texts-and-declarations.ts");
 

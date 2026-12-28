@@ -2,6 +2,7 @@
  * The host is imported when the CLI needs it, not at the top, because the modules that know the host resolve its checkout on import: a top-level import would make the reading refuse on a machine with no `ATOMAUT_HOST`.
  */
 import { readFileSync } from "node:fs";
+
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { AnswerReading, ConfidenceReading, ConfidenceRow, DecisionLine, DecisionParsed, ErrorWithCode, Parsed, ReadingOptions, Scan, Tally } from "./provider-confidence.types.ts";
 
@@ -40,7 +41,7 @@ const WINDOW_UNITS: Readonly<Record<string, number>> = { m: MS_PER_MINUTE, h: MS
 const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
 
 export async function main(): Promise<void> {
-  refuseUnknownFlags(["--since", "--since=", "--log="], { entry: new URL("./provider-confidence.ts", import.meta.url).href, command: "node src/decisions/provider-confidence.ts" });
+  refuseUnknownFlags(["--since", "--since=", "--log="], { entry: new URL("provider-confidence.ts", import.meta.url).href, command: "node src/decisions/provider-confidence.ts" });
   const windowMs = windowMsFromArgv(process.argv);
   const logPath = flagValue(process.argv, "log") ?? await hostLogPath();
   const reading = confidenceReading(readLog(logPath), { now: Date.now(), windowMs, declaredFloor: await declaredFloorOrNone() });

@@ -1,5 +1,5 @@
-import type { Board } from "./board-types.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import type { Board } from "./board-types.types.ts";
 
 /** A queue route's answer when it refuses: the status and the sentence. */
 export type Refusal = Readonly<{ status: number; error: string }>;

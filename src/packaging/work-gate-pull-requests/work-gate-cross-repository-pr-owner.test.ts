@@ -1,9 +1,10 @@
-import { test, after, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { sendToGitHub, unstampableRefusal, main as prOpen, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
+import { after, afterEach, beforeEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { EXIT_NOTHING_SENT, main as prOpen, sendToGitHub, unstampableRefusal } from "../../pulls/pr-open.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 

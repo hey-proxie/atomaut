@@ -1,6 +1,7 @@
 /** HEY-294: what a command's memory cap is, when it rises, and what a stopped command is told */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { capArguments, capOf, oomCountOf, raiseCap, scopeEnd, sliceOf, stoppedWords } from "./command-cap.ts";
 import type { Capped, TellStopped } from "./command-cap.types.ts";
 import type { NextAllowed, UnitControl } from "./index.types.ts";

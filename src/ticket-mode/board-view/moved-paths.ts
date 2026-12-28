@@ -1,7 +1,7 @@
 // @ts-check
 /** What the overlap search and the card make of the paths a merged pull request moved (HEY-444). Sent to the browser as the rest of `board-view/` is. */
-import type { ViewEntry } from "./view-types-and-filters.ts";
 import type { MovedPath } from "./moved-paths.types.ts";
+import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /**
  * `paths` as the run `entry` claims them now: a renamed path by its new name, and one with no new name left out, each once. PURE.

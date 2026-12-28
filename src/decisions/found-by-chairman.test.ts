@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LABEL, TARGET, foundByChairman, foundByChairmanLine, weeksBefore } from "./found-by-chairman.ts";
+
+import { foundByChairman, foundByChairmanLine, LABEL, TARGET, weeksBefore } from "./found-by-chairman.ts";
 
 const NOW = new Date("2026-10-08T13:00:00Z");
 /** A Monday run, so the previous week lies wholly after the label's first use and has a baseline. */

@@ -2,14 +2,14 @@
  * Turns of a transcript, built from its records in one pass: the cost and the tool calls of each message, the time it ran, and the GitHub and repository writes it made.
  */
 import type { Rec } from "../../ticket-mode/outcomes/jsonl-records.types.ts";
-import { commandHead } from "../shell-commands/command-head.ts";
+import type { Previous } from "../ingest/ingest-state.types.ts";
 import { costOf } from "../pricing/prices.ts";
 import type { Tokens } from "../pricing/tokens.ts";
 import { tokensOf } from "../pricing/tokens.ts";
+import { commandHead } from "../shell-commands/command-head.ts";
 import type { TraceEvent } from "./event-types.ts";
-import type { Previous } from "../ingest/ingest-state.types.ts";
 import type { ToolCall, ToolRead } from "./index.types.ts";
-import type { CallBefore, CallsBeforeInput, CallsBeforeResult, ClosedThreadInput, CommandCall, EffortField, GhWrite, ListedSubjects, MessageGroup, MessagePosition, NamedCall, ReadAndAdvanceInput, RecordRange, ThreadState, Threads, TouchedSubjects, TurnRead, TurnsReadInput, TurnWindow, TypedBlock } from "./turn-reading.types.ts";
+import type { CallBefore, CallsBeforeInput, CallsBeforeResult, ClosedThreadInput, CommandCall, EffortField, GhWrite, ListedSubjects, MessageGroup, MessagePosition, NamedCall, ReadAndAdvanceInput, RecordRange, Threads, ThreadState, TouchedSubjects, TurnRead, TurnsReadInput, TurnWindow, TypedBlock } from "./turn-reading.types.ts";
 
 /**
  * The verbs of `gh issue` / `gh pr` that WRITE to the thing they name. A `view` is not here: a turn that only read a row was not what ruled on it, and a ruling's turn is
@@ -36,7 +36,7 @@ const GH_COMMAND = /(?:^|[;&|(]\s*|\n\s*|\$\(\s*|`)gh\s+[a-z]/g;
  * @param subjects.rows the rows the key named, when it named several
  * @param subjects.prs the pull requests the key named, when it named several
  */
-export const listedBy = ({ rows, prs }: ListedSubjects) => ({ ...(rows ? { rows } : {}), ...(prs ? { prs } : {}) });
+export const listedBy = ({ rows, prs }: ListedSubjects) => ({ ...(rows && { rows }), ...(prs && { prs }) });
 
 /**
  * One turn per `message.id`, from its last record. `priorAt` is the time of the record before this read began, for the wall-clock of a turn that is the first thing in it, and `sinceCall`
@@ -132,7 +132,7 @@ export function touchesOf(blocks: Rec[], rowRepository: string): TouchedSubjects
   const writes = blocks.flatMap(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : [])).flatMap((block: any) => ghWritesOf(block, rowRepository));
   const rows = new Set(writes.filter(({ noun }) => noun === "issue").map(({ number }) => number));
   const prs = new Set(writes.filter(({ noun }) => noun === "pr").map(({ number }) => number));
-  return { ...(rows.size > 0 ? { touchedRows: [...rows].toSorted((a, b) => a - b) } : {}), ...(prs.size > 0 ? { touchedPrs: [...prs].toSorted((a, b) => a - b) } : {}) };
+  return { ...(rows.size > 0 && { touchedRows: [...rows].toSorted((a, b) => a - b) }), ...(prs.size > 0 && { touchedPrs: [...prs].toSorted((a, b) => a - b) }) };
 }
 
 function ghWritesOf(block: any, rowRepository: string): GhWrite[] {

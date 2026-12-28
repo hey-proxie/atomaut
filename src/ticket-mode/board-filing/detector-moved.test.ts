@@ -1,22 +1,23 @@
 /**
  * HEY-217: the board's own detector items (`stalled`, `ticketless-pull`, `workflow-not-starting`) about a repository the board holds because it moved are filed on the board that owns it, or held naming that board, and never filed here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
-import { saveUpkeep } from "../tracker-upkeep/state.ts";
-import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { Connection } from "../remote-access/connections.ts";
 import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import { saveUpkeep } from "../tracker-upkeep/state.ts";
+import type { FiledBody, Options } from "./detector-moved.types.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";
-import type { Options, FiledBody } from "./detector-moved.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const T0 = Date.UTC(2026, 11, 16, 8);
 const HOUR = 60 * 60 * 1000;

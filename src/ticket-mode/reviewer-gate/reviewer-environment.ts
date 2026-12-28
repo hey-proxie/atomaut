@@ -4,13 +4,14 @@
  * @module
  */
 
-import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
-import { HOST_CONFIG_ENV, hostConfigPath, homeHostConfig, roleIdentity } from "../../host/host-config.ts";
 import { fileURLToPath } from "node:url";
+
 import { firstLine } from "../../agents/herdr-agents.ts";
+import { homeHostConfig, HOST_CONFIG_ENV, hostConfigPath, roleIdentity } from "../../host/host-config.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
-import { codeRepositoryOf } from "./repository-scopes.ts";
+import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
 import { ownPackagesEnvironment } from "./own-packages.ts";
+import { codeRepositoryOf } from "./repository-scopes.ts";
 import type { DeclarationOutcome, HostDeclarationRead, ReviewerApp } from "./reviewer-environment.types.ts";
 
 /**
@@ -45,7 +46,7 @@ export function reviewerEnvironment(session: string, override: Record<string, st
   const repository = reviewedRepositoryOf(session);
   return { GH_CONFIG_DIR: REVIEWER_GH_CONFIG_DIR, ATOMAUT_GH_ROLE: "reviewer", A11Y_REVIEWER_SESSION: session,
     npm_config_cache: `${tree}/node_modules/.cache/npm`, A11Y_APP_TOKEN_DIR: reviewerTokenDirectory(tree), ...ownPackagesEnvironment(tree),
-    ...(repository === null ? {} : { GH_REPO: repository, [HOST_CONFIG_ENV]: hostConfigPath() }), ...override };
+    ...(repository !== null && { GH_REPO: repository, [HOST_CONFIG_ENV]: hostConfigPath() }), ...override };
 }
 
 /**

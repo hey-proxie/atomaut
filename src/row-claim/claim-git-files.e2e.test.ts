@@ -1,9 +1,10 @@
 /**
  * THE CONTRACT OF THE IN-MEMORY GIT for a tree's files: status, ignoring, cleaning, `diff --stat`, tags and their checkout. `claim-git-contract.test.support.ts` runs the list against real git and the in-memory one.
  */
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+
 import { assertAsGit, gone } from "./claim-git-contract.test.support.ts";
 import type { Step } from "./claim-git-contract.test.support.types.ts";
 

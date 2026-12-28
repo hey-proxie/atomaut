@@ -6,11 +6,11 @@
  *
  * WHAT IT KEEPS is the most its scopes held together and a margin. Half of what is booked above that goes back each {@link RETURN_EVERY_MS}; a command that grows is booked up at the next look, as far as memory is free.
  */
-import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "./budget.ts";
-import { MARGIN } from "./booking.ts";
-import { scopeBytes, isWide } from "./ledger.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
-import type { Ask, Ledger, Lease, UnusedBooking, WaitingAsk } from "./index.types.ts";
+import { MARGIN } from "./booking.ts";
+import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "./budget.ts";
+import type { Ask, Lease, Ledger, UnusedBooking, WaitingAsk } from "./index.types.ts";
+import { isWide, scopeBytes } from "./ledger.ts";
 import type { Booking, Peaked, ReadSeen, Returning, ReturnSeen } from "./memory-return.types.ts";
 
 /** What marks the lease of an ask that named no `memoryBytes`, so what its command does not use goes back: none for a `detached` one, whose process is gone. PURE. */
@@ -115,4 +115,4 @@ export function restartedWhenGrown(resized: Lease, lease: Lease, now: number): L
 export const capFigure = ({ givesBack, memoryBytes, allowedBytes = memoryBytes }: Lease): number => (givesBack === true ? allowedBytes : memoryBytes);
 
 /** What the running rule knows of a lease, its `givesBack`, `peakBytes` and `stepAt`, for the lease that is made again in its place. PURE. */
-export const returnKept = ({ givesBack, peakBytes, stepAt }: Lease): Pick<Lease, "givesBack" | "peakBytes" | "stepAt"> => ({ ...(givesBack === undefined ? {} : { givesBack }), ...(peakBytes === undefined ? {} : { peakBytes }), ...(stepAt === undefined ? {} : { stepAt }) });
+export const returnKept = ({ givesBack, peakBytes, stepAt }: Lease): Pick<Lease, "givesBack" | "peakBytes" | "stepAt"> => ({ ...(givesBack !== undefined && { givesBack }), ...(peakBytes !== undefined && { peakBytes }), ...(stepAt !== undefined && { stepAt }) });

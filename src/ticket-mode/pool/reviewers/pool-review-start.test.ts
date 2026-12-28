@@ -1,20 +1,21 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
-import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { isWatched, workStatus } from "../../board-view/pull-status-and-notes.ts";
-import { poolFixture } from "../pool-fixture.ts";
 import { REVIEW_START_LIMIT_MS } from "../../pool-reviewers/pool-reviewers.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../../reviewer-port/reviewer-port.ts";
 import { REVIEW_START_MS } from "../../server.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import type { EndedRunGiven } from "./pool-review-start.types.ts";
 import type { Release, StderrAct } from "../index.types.ts";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { EndedRunGiven } from "./pool-review-start.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -118,10 +119,10 @@ test("A11-306: a required check that goes red after the run ended starts a round
   assert.notEqual(woken.phase, "finished", "red again after the rerun: the run is woken");
   assert.equal(woken.rounds, 1);
   assert.match(woken.feedback ?? "", new RegExp(String.raw`^suite \(1\) failed on the head commit of ${run.url.replaceAll(/[./]/g, String.raw`\$&`)}:$`, "m"));
-  assert.match(woken.feedback ?? "", /^  not ok 3 - the push is the end of the round$/m, "the failing test");
-  assert.match(woken.feedback ?? "", /^  AssertionError: expected 1 to equal 2$/m, "and its error line");
+  assert.match(woken.feedback ?? "", /^ {2}not ok 3 - the push is the end of the round$/m, "the failing test");
+  assert.match(woken.feedback ?? "", /^ {2}AssertionError: expected 1 to equal 2$/m, "and its error line");
   const briefText = readFileSync(join(ticketDirectory(run.fixture.settings, "NBF-1"), "brief.md"), "utf8");
-  assert.match(briefText, /^>   AssertionError: expected 1 to equal 2$/m, "the round's brief quotes the log");
+  assert.match(briefText, /^> {3}AssertionError: expected 1 to equal 2$/m, "the round's brief quotes the log");
 });
 
 test("A11-306: a required check that was already red when the run ended starts a round too: the run left, the board did not", async () => {

@@ -1,15 +1,17 @@
 /**
  * With the variable unset, the sweep sleeps the real wait between re-reads: a default that quietly became zero would make every test fast and the production race window silently empty.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { confirmArmed, mergedMeanwhile, waitBetweenReads, SWEEP_WAIT_ENV, CONFIRM_ARMED_READS, CONFIRM_ARMED_WAIT_MS,
-  MERGED_MEANWHILE_READS, MERGED_MEANWHILE_WAIT_MS } from "../pulls/auto-arm-sweep-program.ts";
+
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import {
+  CONFIRM_ARMED_READS, CONFIRM_ARMED_WAIT_MS, confirmArmed, MERGED_MEANWHILE_READS, MERGED_MEANWHILE_WAIT_MS, mergedMeanwhile, SWEEP_WAIT_ENV, waitBetweenReads,
+} from "../pulls/auto-arm-sweep-program.ts";
 import type { OverrideBody } from "./sweep-wait-override.types.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
@@ -46,8 +48,8 @@ function overrideWaitEnvironment(value: string | undefined): string | undefined 
 }
 
 test("the production waits are 2 s, pinned where a fast test cannot move them", () => {
-  assert.equal(CONFIRM_ARMED_WAIT_MS, 2_000);
-  assert.equal(MERGED_MEANWHILE_WAIT_MS, 2_000);
+  assert.equal(CONFIRM_ARMED_WAIT_MS, 2000);
+  assert.equal(MERGED_MEANWHILE_WAIT_MS, 2000);
 });
 
 test("CONTROL: with the zero wait NOT supplied, both re-reads still sleep their real wait between every read", () => {
@@ -62,11 +64,11 @@ test("the zero wait, supplied, reaches both re-reads: same reads, no waiting", (
 
 test("a value that is not a whole number of milliseconds is the real wait, never zero", () => {
   for (const bad of ["", " ", "abc", "-1", "1.5", " 0", "0 ", "0x0", "1e3"]) {
-    assert.equal(waitBetweenReads(2_000, { [SWEEP_WAIT_ENV]: bad }), 2_000, JSON.stringify(bad));
+    assert.equal(waitBetweenReads(2000, { [SWEEP_WAIT_ENV]: bad }), 2000, JSON.stringify(bad));
   }
-  assert.equal(waitBetweenReads(2_000, {}), 2_000);
-  assert.equal(waitBetweenReads(2_000, { [SWEEP_WAIT_ENV]: "0" }), 0);
-  assert.equal(waitBetweenReads(2_000, { [SWEEP_WAIT_ENV]: "50" }), 50);
+  assert.equal(waitBetweenReads(2000, {}), 2000);
+  assert.equal(waitBetweenReads(2000, { [SWEEP_WAIT_ENV]: "0" }), 0);
+  assert.equal(waitBetweenReads(2000, { [SWEEP_WAIT_ENV]: "50" }), 50);
 });
 
 /**

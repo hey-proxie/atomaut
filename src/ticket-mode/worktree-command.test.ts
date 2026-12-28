@@ -2,14 +2,15 @@
  * `ticket:worktree`, over the in-memory git (`claim-git.e2e.test.ts` and `claim-git-history.e2e.test.ts` hold it to real git).
  * `worktree-command.e2e.test.ts` runs the command with real git.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import { TICKET_ENV, main as command, makeWorktree } from "./worktree-command.ts";
+import { main as command, makeWorktree, TICKET_ENV } from "./worktree-command.ts";
 import type { Git } from "./worktree-ready/index.types.ts";
 
 const memory = memoryClaimGit();

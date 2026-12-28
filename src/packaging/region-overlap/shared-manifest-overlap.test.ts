@@ -2,11 +2,11 @@
  * Two pull requests editing different lines of a manifest merge cleanly, and two editing the same line conflict, where the merge queue says so.
  * The host file must be set before `../../row-claim/file-overlap-rule.ts` is imported, so that module is imported dynamically after `ATOMAUT_HOST` is set.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "shared-manifest-overlap-"));

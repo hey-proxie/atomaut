@@ -1,11 +1,12 @@
 /**
  * HEY-188: a repository the board holds was never listed in needs_attention, so HEY-186 sat queued for 3 h 9 min until the stall timeout surfaced it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import { attentionItems } from "../needs-attention.ts";
 import { A11_231, healthOf, NOW, queueOf } from "../board/board-cases.test.support.ts";
+import { attentionItems } from "../needs-attention.ts";
 import { laneOf } from "./lanes.ts";
 import { repositoryHeldItems } from "./repository-held.ts";
 

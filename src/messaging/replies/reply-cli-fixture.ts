@@ -4,12 +4,13 @@
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeProvider } from "../providers/fake-provider.ts";
-import { fakeRow, fakeRowPull, messagingHost, noGh, type FakeRowsWorld } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
+
+import { fakeRow, fakeRowPull, type FakeRowsWorld, messagingHost, noGh } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
-import { assertReadOnlySystemctl, main } from "./reply-cli-program.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 import type { ProjectOptions, RunOptions, WorldSeed } from "./reply-cli-fixture.types.ts";
+import { assertReadOnlySystemctl, main } from "./reply-cli-program.ts";
 
 export const NOW = Date.parse("2026-10-02T14:05:30Z");
 export const STAMP = "as of 14:05Z";
@@ -41,7 +42,7 @@ export function seedWorld(world: FakeRowsWorld): void {
   world.rows.set(3071, fakeRow(world, 3071, { labels: ["lane:any"], comments: [{ id: 5, body: "Ruled: hold.", createdAt: "2026-10-02T09:00:00Z" }] }));
   for (const number of [1, 2]) world.rows.set(number, fakeRow(world, number, { labels: ["ready"] }));
   world.pulls.set(2881, fakeRowPull(2881, { merged: true, mergedAt: "2026-10-02T11:00:00Z", reviewDecision: "APPROVED" }));
-  world.reports.messaging.runs.set(36891064128, { status: "completed", conclusion: "success" });
+  world.reports.messaging.runs.set(36_891_064_128, { status: "completed", conclusion: "success" });
 }
 
 /**
@@ -68,9 +69,9 @@ export async function run(argv: string[], { messaging = true, env: environment =
   const [root, home] = [where.root ?? fixture.root, where.home ?? fixture.home];
   const out: string[] = [], error: string[] = [];
   const code = await main(argv, {
-    root, home, env: environment, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath === undefined ? {} : { wakeLedgerPath: where.wakeLedgerPath }),
+    root, home, env: environment, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath !== undefined && { wakeLedgerPath: where.wakeLedgerPath }),
     ...(fetch === undefined ? { providers: providers ?? { telegram: () => provider } } : { fetch }),
-    out: (line) => { out.push(line); }, err: (line) => { error.push(line); }, ...(spoken === undefined ? {} : { isSpoken: () => spoken }),
+    out: (line) => { out.push(line); }, err: (line) => { error.push(line); }, ...(spoken !== undefined && { isSpoken: () => spoken }),
   });
   return { code, out: out.join("\n"), err: error.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
 }
@@ -106,7 +107,7 @@ function writePrivate(path: string, content: string) {
 export function project({ messaging = true }: ProjectOptions = {}) {
   const base = join(scratch, `case-${caseNumbers.next().value}`);
   const [root, home] = [join(base, "root"), join(base, "home")];
-  const declaration = { tracker: [{ key: "", repo: REPO }], ...(messaging ? { messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" } } : {}) };
+  const declaration = { tracker: [{ key: "", repo: REPO }], ...(messaging && { messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" } }) };
   writePrivate(join(root, ".agent-org", "project.json"), JSON.stringify(declaration));
   writePrivate(join(home, ".config", "agent-org", "token"), `${TOKEN}\n`);
   writePrivate(join(home, ".config", "agent-org", "chairman.json"), JSON.stringify({ userId: 7, chatId: CHAT_ID }));

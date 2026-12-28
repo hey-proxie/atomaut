@@ -1,19 +1,19 @@
 /**
  * What one onboard run is given: its options, its injected dependencies and the session its steps share.
  */
-import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";
-import type { Check } from "../doctor/rows/check-row.types.ts";
-import type { ChromiumReport } from "../programs/chromium.types.ts";
-import type { Account, ProgramRunner } from "../gh-account.types.ts";
-import type { Environment } from "../paths.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDependencies } from "../../plugins/manifest.ts";
 import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
+import type { Account, ProgramRunner } from "../gh-account.types.ts";
+import type { Environment } from "../paths.types.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
+import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";
 import type { Prompts } from "../prompts.types.ts";
-import type { OnboardOutput } from "./onboard-output.types.ts";
 import type { RunResult, ServiceName, UpdateChannel } from "../service.ts";
 import type { ShellDependencies } from "../shell-command/shell-command.types.ts";
+import type { OnboardOutput } from "./onboard-output.types.ts";
 import type { ServiceOutcome } from "./service-starts.types.ts";
 
 /** The options one onboard run is given, from its flags and its profile. */

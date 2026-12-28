@@ -1,16 +1,16 @@
 /**
  * How the audit reads its tracker: the scope its checks run in, the walk that asks GitHub for every page, and the open-row reads that every check starts from.
  */
+import { READY_LABEL } from "../claims/claim-labels.ts";
 import { withoutNulls } from "../lib/received.ts";
-import { REPO } from "../project/project-identity.ts";
-import { rows as hostRows } from "../plugins/rows.ts";
-import type { ListedPage, ListedIssue } from "../plugins/contracts/code-host-rows-audit.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { ListedIssue, ListedPage } from "../plugins/contracts/code-host-rows-audit.types.ts";
+import { rows as hostRows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { asListJson } from "../ticket-port/rows-since.ts";
-import { READY_LABEL } from "../claims/claim-labels.ts";
 import type { ClosedIssue, LabelledIssue, ReadyRowWithBody } from "./index.types.ts";
-import type { ActiveScopeBox, AuditScope, CheckedRowEntry, EndlessWalkFacts, IssueListRequest, IssuePageRequest, LabelledRowsRead, ListWalk, LowerBoundFacts, NamedLabelEntry, OpenIssueRead, OpenIssueSetSummary, PullPageRequest, RefusableRead, ReadAnswer, ScopedRead, StatedIssue, UncheckedRowEntry, WalkStep } from "./tracker-walk.types.ts";
+import type { ActiveScopeBox, AuditScope, CheckedRowEntry, EndlessWalkFacts, IssueListRequest, IssuePageRequest, LabelledRowsRead, ListWalk, LowerBoundFacts, NamedLabelEntry, OpenIssueRead, OpenIssueSetSummary, PullPageRequest, ReadAnswer, RefusableRead, ScopedRead, StatedIssue, UncheckedRowEntry, WalkStep } from "./tracker-walk.types.ts";
 
 /** The code host's runner for every GitHub read of this file, built when a read is made. */
 export const ghRun = (): RowsRun => hostRows().runnerWith({ withoutGitEnv: true });
@@ -52,7 +52,7 @@ const FIRST_ASK = 500;
  * @param given.milestone when named, the rows of that milestone alone
  */
 export const issuePages = ({ state, fields, milestone }: IssuePageRequest) =>
-  (limit: number, what: string) => presentRows(hostRows().issueListingOf({ repo: trackerRepository(), state, limit, fields, what, ...(milestone === undefined ? {} : { milestone }), run: ghRun() }), ["body", "closedAt", "stateReason", "blockedBy"]);
+  (limit: number, what: string) => presentRows(hostRows().issueListingOf({ repo: trackerRepository(), state, limit, fields, what, ...(milestone !== undefined && { milestone }), run: ghRun() }), ["body", "closedAt", "stateReason", "blockedBy"]);
 
 /**
  * One page of the code repository's pull requests, as `listUntilShort` asks for it.

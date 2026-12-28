@@ -1,6 +1,6 @@
 // @ts-check
-import { gitReason, isBranchName, REVIEW_GIT } from "./reviewer-start-steps.ts";
 import type { ExpectedHead, Fetch, ReviewHeadRequest } from "./review-head-fetch.types.ts";
+import { gitReason, isBranchName, REVIEW_GIT } from "./reviewer-start-steps.ts";
 
 /**
  * Fetches the head of pull request `pr` into `ref` through `run`, from `refs/pull/<pr>/head`, or from `expected`'s branch when that fails. Answers null once `ref` holds it, else why the branch could not stand in, for the checkout's

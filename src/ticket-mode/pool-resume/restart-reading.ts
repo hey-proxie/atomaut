@@ -1,17 +1,18 @@
 /**
  * The restart the board reads: this boot's id and herdr's service start, against the record `restarts.json` in the state folder, which also keeps the runs a restart still owes a resume until each is settled, and the reviewer look it owes until that look ends.
  */
-import { readFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+
+import { writeFileAtomic } from "../../crash-recover-program.ts";
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { readBootId } from "../../install/update/reboot-hold.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { attempt, messageOf } from "../../lib/attempt.ts";
-import { writeFileAtomic } from "../../crash-recover-program.ts";
-import { owedAfter, isTriedAgain, without } from "./owed-runs.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import { isTriedAgain, owedAfter, without } from "./owed-runs.ts";
 import type { OwedRun, OwedRuns, Restart, RestartRead } from "./owed-runs.types.ts";
 import type { RestartReads, RestartRecord, RestartRequest, RestartValues } from "./restart-reading.types.ts";
 
@@ -27,7 +28,7 @@ export const RESTARTS_FILE = "restarts.json";
  */
 async function readHerdrStart(): Promise<string | null> {
   if (process.platform !== "linux") return null;
-  const answer = await realExecAsync("systemctl", ["--user", "show", HERDR_UNIT.systemd, "-p", "ExecMainStartTimestampMonotonic", "--value"], { timeoutMs: 5_000 });
+  const answer = await realExecAsync("systemctl", ["--user", "show", HERDR_UNIT.systemd, "-p", "ExecMainStartTimestampMonotonic", "--value"], { timeoutMs: 5000 });
   const started = answer.status === 0 ? answer.stdout.trim() : "";
   return started === "" || started === "0" ? null : started;
 }
@@ -111,8 +112,8 @@ function valuesNow({ bootId, herdrStartedAt }: Readonly<RestartValues>, before: 
 const recordOf = ({ bootId, herdrStartedAt, reviewers }: RestartRecord, owed: OwedRuns): RestartRecord => ({
   bootId,
   herdrStartedAt,
-  ...(Object.keys(owed).length === 0 ? {} : { owed }),
-  ...(reviewers === undefined ? {} : { reviewers }),
+  ...(Object.keys(owed).length > 0 && { owed }),
+  ...(reviewers !== undefined && { reviewers }),
 });
 
 /**

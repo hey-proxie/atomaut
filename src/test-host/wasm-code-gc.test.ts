@@ -2,10 +2,11 @@
  * HEY-531: a test worker can die of SIGTRAP in V8's collection of WebAssembly code (nodejs/node#66366), so the suite's config turns that collection off.
  * V8 flags cannot be read back, and nothing here can make the race happen, so this reads what the live worker was started with.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 
 const CONFIG_PATH = fileURLToPath(new URL("../../scripts/rstest/rstest.config.ts", import.meta.url));

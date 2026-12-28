@@ -1,6 +1,7 @@
 /** HEY-489: a made-up repository with no selector, and a `break-check` of one of the forms that need none */
 import assert from "node:assert/strict";
 import { afterEach } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { listening, written } from "./break-check.e2e.test.support.ts";

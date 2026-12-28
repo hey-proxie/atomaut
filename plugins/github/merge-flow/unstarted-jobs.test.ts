@@ -4,14 +4,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+
 import { readQueueFailure, readQueueFailureAsync } from "./merge-queue.ts";
 import type { Annotations, Answers } from "./unstarted-jobs.test.types.ts";
 
-const RECORDED = JSON.parse(readFileSync(new URL("./recorded-52299569802.json", import.meta.url), "utf8"));
+const RECORDED = JSON.parse(readFileSync(new URL("recorded-52299569802.json", import.meta.url), "utf8"));
 const PULL = "https://github.com/hey-proxie/atomaut/pull/3070";
 const GROUP: string = RECORDED.run.head_sha;
 const RUN = RECORDED.run.id;
-const SUITE = 161742794100;
+const SUITE = 161_742_794_100;
 const CAUSE = "Failed to download archive 'https://codeload.github.com/actions/setup-node/tar.gz/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce' after 3 attempts.";
 
 const step = (name: string, conclusion: string | null, status = "completed") => ({ name, conclusion, status });

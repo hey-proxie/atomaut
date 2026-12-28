@@ -7,13 +7,14 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { emptyQueue, queueAsRead } from "./queue.ts";
-import type { SavedQueue } from "./queue.types.ts";
+
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { newestOfEach, QueueDatabase } from "./database.ts";
-import { DATABASE_FILE, isInDatabase, outsideText } from "./outside-file.ts";
-import { changedFields } from "./settle.ts";
 import type { OutsideQueueFile, QueueFiles, QueueFilesLog, QueueFilesOptions } from "./files.types.ts";
+import { DATABASE_FILE, isInDatabase, outsideText } from "./outside-file.ts";
+import { emptyQueue, queueAsRead } from "./queue.ts";
+import type { SavedQueue } from "./queue.types.ts";
+import { changedFields } from "./settle.ts";
 
 /**
  * Open the board's state for its one writer, moving a `queue.json` that holds it whole into the database first. A board that never ran has neither file, and gets them with its first save. THROWS when the state cannot be read or moved: a board

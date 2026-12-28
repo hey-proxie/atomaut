@@ -2,8 +2,9 @@
  * A11-160 (step 9, part B): THE ARGUMENTS OF THE CONDITIONAL AND NARROWED READS. The fake code host's argument lists
  * are stand-in lines; what `gh` is actually sent is asserted here, literally, so a changed command fails.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";

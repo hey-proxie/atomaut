@@ -1,24 +1,25 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";
+import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
-import type { RunEvent } from "../queue/run-log.types.ts";
+import type { BriefOptions, LessonsRequest, RefusedRequest } from "./lessons.types.ts";
 import { briefLessons, lessonsText } from "./lessons-brief.ts";
-import { LESSON_TEXT_MAX, lessonsPath, readLessons, writeLessons } from "./lessons-store.ts";
-import type { Lesson } from "./lessons-store.types.ts";
 import { LESSON_DELETE_PATH, LESSON_EDIT_PATH, LESSONS_PATH, lessonsRoute } from "./lessons-route.ts";
 import type { LessonsView } from "./lessons-route.types.ts";
+import { LESSON_TEXT_MAX, lessonsPath, readLessons, writeLessons } from "./lessons-store.ts";
+import type { Lesson } from "./lessons-store.types.ts";
 import { runRetro } from "./retro-job.ts";
 import type { RetroDependencies } from "./retro-job.types.ts";
-import type { BriefOptions, LessonsRequest, RefusedRequest } from "./lessons.types.ts";
-import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
 
 const CHANGESET = "A pull request that changes a published package carries a changeset; three reviews asked for one.";
 const lesson = (id: string, text: string): Lesson => ({ id, text, runs: ["A11-1@1", "A11-2@2"], since: 1, confirmedAt: 2 });
@@ -32,7 +33,7 @@ const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the p
  * @param options.write whether the two repositories' lesson files are written
  */
 async function briefOf(tickets: Record<string, unknown>, { plan = false, write = true }: BriefOptions = {}) {
-  const made = poolFixture({ keys: ["NBF-1"], tickets, clones: { "agent-org": "/repos/agent-org", toolchain: "/repos/toolchain" }, ...(plan ? { planFirst: ["NBF-1"] } : {}) });
+  const made = poolFixture({ keys: ["NBF-1"], tickets, clones: { "agent-org": "/repos/agent-org", toolchain: "/repos/toolchain" }, ...(plan && { planFirst: ["NBF-1"] }) });
   const queue = made.store.get();
   made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, plannedRepo: "agent-org" })) });
   if (write) {

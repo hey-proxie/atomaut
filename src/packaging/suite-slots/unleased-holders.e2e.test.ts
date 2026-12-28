@@ -1,9 +1,10 @@
 /** `atomaut budget` reads who holds a slot with no lease from real holders, in a slot folder of this file's own (HEY-546). */
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { holdersIn, lockFileOf, SLOT_COUNT } from "../../suite-slots/suite-slot-record.ts";
 import { unleasedHoldersIn } from "../../suite-slots/unleased-holders.ts";

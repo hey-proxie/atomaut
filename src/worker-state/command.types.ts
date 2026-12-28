@@ -10,7 +10,7 @@ export type ExitCode = { exit: number; };
 export type ResolvedDoneDeclaration = { declaration: Declaration; items: string[]; };
 
 /** A `done` declaration's resolution, as a reading: the resolved declaration, or an exit. */
-export type ResolvedDoneReading = { resolved: ResolvedDoneDeclaration } | ExitCode;
+export type ResolvedDoneReading = ExitCode | { resolved: ResolvedDoneDeclaration };
 
 /** The arguments of closing a row on a reading: the declaration, its resolved reading, the repository and the code host's runner. */
 export type CloseReadingArguments = { declaration: Declaration; resolved: ResolvedDoneDeclaration; repository: string; gh: Gh; };

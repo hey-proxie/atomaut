@@ -1,9 +1,9 @@
-import type { HostSample } from "./sample.types.ts";
-import type { SetAside } from "./state.types.ts";
-import type { DiskBytes } from "./host-disk.types.ts";
-import type { RunProcess } from "./run-processes.types.ts";
 import type { Hold } from "./hold.ts";
 import type { ProcessIdentity } from "./hold.types.ts";
+import type { DiskBytes } from "./host-disk.types.ts";
+import type { RunProcess } from "./run-processes.types.ts";
+import type { HostSample } from "./sample.types.ts";
+import type { SetAside } from "./state.types.ts";
 
 /** What a look shows: `over` in place of a disk that is full of stalls, and what of it is `setAside`. */
 export type Seen = Readonly<{ over?: Partial<HostSample>; setAside?: readonly SetAside[] }>;

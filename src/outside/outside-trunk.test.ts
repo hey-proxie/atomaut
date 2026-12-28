@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
+
 import { closeOnePr } from "../close-rows-sweep.ts";
 import { COMMANDS } from "../commands.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { INTERVAL_MS, MAX_SHAS_PER_RUN, OUTSIDE_TRUNK_SWITCH, STATE_PATH_ENV, commitChecks, exitCodeOf, isOutsideTrunkOn, liveDependencies, outsideTrunk, windowMinutes } from "./outside-trunk.ts";
+import { commitChecks, exitCodeOf, INTERVAL_MS, isOutsideTrunkOn, liveDependencies, MAX_SHAS_PER_RUN, OUTSIDE_TRUNK_SWITCH, outsideTrunk, STATE_PATH_ENV, windowMinutes } from "./outside-trunk.ts";
 import type { Check, Clock, Outcome, OutsideTrunkDependencies, OutsideTrunkState, RestoreEnvironment, RestoreLog, RigOptions } from "./outside-trunk.types.ts";
 
 afterEach(() => forgetActivation());

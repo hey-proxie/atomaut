@@ -1,9 +1,10 @@
 /**
  * HEY-96: a copy of the tool never reads the run's state directory, and is never left to the machine's `HOME`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { copyToolAndProject, installedRuntimeOverrides, toolFile } from "./copied-tool-fixture.ts";

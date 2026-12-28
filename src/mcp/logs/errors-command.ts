@@ -7,10 +7,11 @@
  * @module
  */
 import { parseArgs } from "node:util";
+
 import { errorsText } from "../../ticket-mode/failure-alerts/errors.ts";
-import { timeArgument } from "../tool-arguments.ts";
 import { BoardRefusal, readBoardClients } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
+import { timeArgument } from "../tool-arguments.ts";
 import { askErrors } from "./errors-tool.ts";
 
 const HOUR_MS = 3_600_000;

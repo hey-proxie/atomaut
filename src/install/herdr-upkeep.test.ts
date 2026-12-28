@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { RunResult } from "./service.ts";
 import {
-  describeInstalled, fetchHerdrNewest, reinstallPlugin, isHerdrBehind, herdrOutput, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, integrationStates, isBehind, newestPluginTag, newestReleaseTag, pluginEntries,
-  readHerdrStatus, writeHerdrStatus, type HerdrStatus, type HerdrStatusFile, type PluginFailure,
+  describeInstalled, fetchHerdrNewest, herdrOutput, type HerdrStatus, type HerdrStatusFile, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, integrationStates,
+  isBehind, isHerdrBehind, newestPluginTag, newestReleaseTag, pluginEntries, type PluginFailure, readHerdrStatus, reinstallPlugin, writeHerdrStatus,
 } from "./herdr-upkeep.ts";
 import type { PluginIdentity } from "./herdr-upkeep.types.ts";
-import { REPO, OK, TAGS, OLD_ID, NEW_ID, OLD_ROOT, webUi, pluginsJson, statusText, afterRun, world, installs, NEWER } from "./herdr-upkeep/herdr-upkeep-fixture.ts";
+import { afterRun, installs, NEW_ID, NEWER, OK, OLD_ID, OLD_ROOT, pluginsJson, REPO, statusText, TAGS, webUi, world } from "./herdr-upkeep/herdr-upkeep-fixture.ts";
+import type { RunResult } from "./service.ts";
 
 const states = (text: string) => integrationStates(text).map(({ name, state, detail }) => [name, state, detail]);
 

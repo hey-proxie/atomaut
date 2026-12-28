@@ -1,13 +1,14 @@
 /** HEY-526: an elastic lease that named a --min-jobs gives cores back to a round that waits for CPU and to an ask that has waited a minute */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { admit } from "../host-pressure/admission.ts";
 import type { Admission } from "../host-pressure/admission.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Desk } from "./desk.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { MadeCheck, World } from "./desk.test.support.types.ts";
+import type { Desk } from "./desk.ts";
 import type { Reasoned } from "./desk.types.ts";
 import type { Lease, ShareAsk } from "./index.types.ts";
 import { waitingStarts } from "./waiting-starts.ts";

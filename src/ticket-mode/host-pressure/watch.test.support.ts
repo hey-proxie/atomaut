@@ -6,11 +6,11 @@ import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { PressureWatch } from "./watch.ts";
-import type { StopTold, Grow, MadeUpState, MadeUpDone, Undo, Successive, Act } from "./watch.types.ts";
+import type { Act, Grow, MadeUpDone, MadeUpState, StopTold, Successive, Undo } from "./watch.types.ts";
 
 export const FIRST = "agent-org-run-HEY_1";
 export const SECOND = "agent-org-run-HEY_2";
-export const LOOK_MS = 5_000;
+export const LOOK_MS = 5000;
 export const MB = 1024 ** 2;
 export const MINUTE_LOOKS = 12;
 export const IO_FULL: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(), io: stall(90, 86) } };

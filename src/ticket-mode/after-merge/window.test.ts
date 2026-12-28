@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { plannedChecks, AFTER_MERGE_CHECKS_HEADING } from "./plan-section.ts";
-import { isAwaitingWindow, delayInLine, delayOf, dueWords, reopenClosedTooSoon, scheduleWindows } from "./window.ts";
+import { AFTER_MERGE_CHECKS_HEADING, plannedChecks } from "./plan-section.ts";
+import { delayInLine, delayOf, dueWords, isAwaitingWindow, reopenClosedTooSoon, scheduleWindows } from "./window.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#", 1)[0], url: null, line: "7 days after release, no stale-block note is on a run.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...over,
+  id, key: id.split("#", 1)[0], url: null, line: "7 days after release, no stale-block note is on a run.", owner: null, runner: "agent", listedAt: 1000, state: "open", ...over,
 });
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
 
@@ -40,49 +41,49 @@ test("A11-361: a plan's Window outranks the line, and an agent check may name on
 test("A11-361: a check is scheduled for its delay after it first reads as installed, once, and is held back until then", () => {
   const waiting = check("A11-352#1");
   const none = check("A11-310#1", { line: "The doctor shows one version." });
-  assert.equal(scheduleWindows(fileOf(waiting), () => false, 5_000).checks["A11-352#1"].dueAt, undefined, "not installed: no clock yet");
-  const scheduled = scheduleWindows(fileOf(waiting, none), () => true, 5_000);
-  assert.deepEqual([scheduled.checks["A11-352#1"].dueAt, scheduled.checks["A11-310#1"].dueAt], [5_000 + 7 * DAY, undefined]);
+  assert.equal(scheduleWindows(fileOf(waiting), () => false, 5000).checks["A11-352#1"].dueAt, undefined, "not installed: no clock yet");
+  const scheduled = scheduleWindows(fileOf(waiting, none), () => true, 5000);
+  assert.deepEqual([scheduled.checks["A11-352#1"].dueAt, scheduled.checks["A11-310#1"].dueAt], [5000 + 7 * DAY, undefined]);
   assert.equal(scheduleWindows(scheduled, () => true, 99_000), scheduled, "the due time is set once");
   const due = scheduled.checks["A11-352#1"];
-  assert.deepEqual([isAwaitingWindow(waiting, 5_000), isAwaitingWindow(due, 5_000 + 7 * DAY - 1), isAwaitingWindow(due, 5_000 + 7 * DAY), isAwaitingWindow(none, 0)], [true, true, false, false]);
+  assert.deepEqual([isAwaitingWindow(waiting, 5000), isAwaitingWindow(due, 5000 + 7 * DAY - 1), isAwaitingWindow(due, 5000 + 7 * DAY), isAwaitingWindow(none, 0)], [true, true, false, false]);
   assert.equal(dueWords(due), "due 1970-01-08");
   assert.equal(dueWords(none), null);
 });
 
 test("A11-361: only an open agent check is scheduled", () => {
   const others = fileOf(check("A11-1#1", { runner: "board" }), check("A11-2#1", { state: "passed" }), check("A11-3#1", { runner: "person", escalation: "legal" }));
-  assert.equal(scheduleWindows(others, () => true, 5_000), others);
+  assert.equal(scheduleWindows(others, () => true, 5000), others);
 });
 
 test("A11-361: a check closed failed before its window could end is opened again, due its delay after the close; any other failure stays", () => {
-  const early = check("A11-352#1", { listedAt: 1_000, state: "failed", result: "window has not elapsed", closedBy: "agent", closedAt: 2_000, posted: true, followUp: "f1", verifier: { run: "c1", tries: 1 } });
-  const late = check("A11-353#1", { listedAt: 1_000, state: "failed", result: "a stale-block note", closedBy: "agent", closedAt: 1_000 + 8 * DAY, followUp: "f2" });
-  const person = check("A11-354#1", { listedAt: 1_000, state: "failed", result: "no", closedBy: "person", closedAt: 2_000 });
+  const early = check("A11-352#1", { listedAt: 1000, state: "failed", result: "window has not elapsed", closedBy: "agent", closedAt: 2000, posted: true, followUp: "f1", verifier: { run: "c1", tries: 1 } });
+  const late = check("A11-353#1", { listedAt: 1000, state: "failed", result: "a stale-block note", closedBy: "agent", closedAt: 1000 + 8 * DAY, followUp: "f2" });
+  const person = check("A11-354#1", { listedAt: 1000, state: "failed", result: "no", closedBy: "person", closedAt: 2000 });
   const file = fileOf(early, late, person);
   const reopened = reopenClosedTooSoon(file);
-  assert.deepEqual(reopened.checks["A11-352#1"], { id: "A11-352#1", key: "A11-352", url: null, line: early.line, owner: null, runner: "agent", listedAt: 1_000, state: "open", dueAt: 2_000 + 7 * DAY });
-  const real = check("A11-355#1", { listedAt: 1_000, state: "failed", result: "drift seen on A11-9 on day 1", closedBy: "agent", closedAt: 2_000, followUp: "f3" });
+  assert.deepEqual(reopened.checks["A11-352#1"], { id: "A11-352#1", key: "A11-352", url: null, line: early.line, owner: null, runner: "agent", listedAt: 1000, state: "open", dueAt: 2000 + 7 * DAY });
+  const real = check("A11-355#1", { listedAt: 1000, state: "failed", result: "drift seen on A11-9 on day 1", closedBy: "agent", closedAt: 2000, followUp: "f3" });
   assert.deepEqual([reopened.checks["A11-353#1"], reopened.checks["A11-354#1"]], [late, person]);
   assert.equal(reopenClosedTooSoon(fileOf(real)).checks["A11-355#1"], real, "a failure that says what was seen stays failed, however early");
   assert.equal(reopenClosedTooSoon(reopened), reopened, "once");
 });
 
 test("HEY-220: a check with no delay is held until its dueAt (a verifier's read-again), and a delayed check answers as before", () => {
-  const noDelay = check("HEY-33#1", { line: "the doctor shows one version", dueAt: 5_000 });
-  assert.deepEqual([isAwaitingWindow(noDelay, 4_999), isAwaitingWindow(noDelay, 5_000), isAwaitingWindow(check("HEY-33#2", { line: "the doctor shows one version" }), 0)], [true, false, false]);
+  const noDelay = check("HEY-33#1", { line: "the doctor shows one version", dueAt: 5000 });
+  assert.deepEqual([isAwaitingWindow(noDelay, 4999), isAwaitingWindow(noDelay, 5000), isAwaitingWindow(check("HEY-33#2", { line: "the doctor shows one version" }), 0)], [true, false, false]);
   const delayed = check("A11-352#1");
-  assert.deepEqual([isAwaitingWindow(delayed, 0), isAwaitingWindow({ ...delayed, dueAt: 5_000 }, 4_999), isAwaitingWindow({ ...delayed, dueAt: 5_000 }, 5_000)], [true, true, false]);
+  assert.deepEqual([isAwaitingWindow(delayed, 0), isAwaitingWindow({ ...delayed, dueAt: 5000 }, 4999), isAwaitingWindow({ ...delayed, dueAt: 5000 }, 5000)], [true, true, false]);
 });
 
 test("HEY-220: a check the board closed failed after its reads again is not opened again, even when its evidence says the window had not ended", () => {
-  const spent = check("A11-352#1", { listedAt: 1_000, state: "failed", result: "still not enough to decide after 3 reads again: the 7-day window has not elapsed", closedBy: "board", closedAt: 2_000, readAgain: { times: 3, why: "x" } });
+  const spent = check("A11-352#1", { listedAt: 1000, state: "failed", result: "still not enough to decide after 3 reads again: the 7-day window has not elapsed", closedBy: "board", closedAt: 2000, readAgain: { times: 3, why: "x" } });
   const file = fileOf(spent);
   assert.equal(reopenClosedTooSoon(file), file);
 });
 
 test("HEY-491: a check opened again drops the name its close gave", () => {
-  const early = check("A11-352#2", { line: "Over 7 days after release, nothing fails.", state: "failed", closedBy: "agent", closedWho: "Dana", closedAt: 2_000, listedAt: 1_000, result: "window has not elapsed" });
+  const early = check("A11-352#2", { line: "Over 7 days after release, nothing fails.", state: "failed", closedBy: "agent", closedWho: "Dana", closedAt: 2000, listedAt: 1000, result: "window has not elapsed" });
   const reopened = reopenClosedTooSoon(fileOf(early)).checks["A11-352#2"];
   assert.equal(reopened.state, "open");
   assert.ok(!("closedWho" in reopened));

@@ -8,12 +8,12 @@
  * No test here calls `gh`: both functions tested are pure over a string and `REQUIRED_FIELDS`.
  */
 import { declareWalkScope } from "../../lib/walk-scope.ts";
-import { after, test } from "node:test";
+
 import assert from "node:assert/strict";
-import {
-  REQUIRED_FIELDS, missingTemplateFields, templateFieldsReason,
-} from "../../row-claim/template-fields-rule.ts";
+import { after, test } from "node:test";
+
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { missingTemplateFields, REQUIRED_FIELDS, templateFieldsReason } from "../../row-claim/template-fields-rule.ts";
 
 /** A `git` that lists two tracked files: the real listing is asked in `region-paths-checkout.e2e.test.ts`. */
 const listingGit = standInForFile(({ file }) => (file === "git" ? { stdout: "src/a.ts\npackages/a.ts\n" } : undefined));

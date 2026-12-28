@@ -1,11 +1,12 @@
 /** Test support: what the two `host-drift-and-history-population` test files share. */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
-import { deriveClosureRequirements, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import type { CarriedAnswerLookup, HistoryScanOptions, LiveTreeCarryOptions, LiveTreeScan } from "./host-drift-and-history-population.types.ts";
+
+import { createClosureMemo, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import type { ClosureHit } from "../../acceptance-commands/command-classes-and-declarations.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
+import type { CarriedAnswerLookup, HistoryScanOptions, LiveTreeCarryOptions, LiveTreeScan } from "./host-drift-and-history-population.types.ts";
 
 /**
  * The name a test file is declared under.

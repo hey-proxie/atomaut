@@ -18,10 +18,11 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+
 import { snapshotDirectoryFor } from "../board/board-snapshot-scope.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { readPrList } from "../pulls/pr-list-memory.ts";
-import type { StoredRow, SnapshotRead, PathRepositoryAndTime, CaughtError, KeptReadsFile, PathAndRepository, DirectoryOption, OkReadShape, OpenStoreOptions, ReadStoreOptions, PrintReadOptions, MainOptions, StoredRowFields, NumberAndTitle } from "./gate-snapshot-read.types.ts";
+import type { CaughtError, DirectoryOption, KeptReadsFile, MainOptions, NumberAndTitle, OkReadShape, OpenStoreOptions, PathAndRepository, PathRepositoryAndTime, PrintReadOptions, ReadStoreOptions, SnapshotRead, StoredRow, StoredRowFields } from "./gate-snapshot-read.types.ts";
 
 /** The directory of the state the gate kept its reads in. */
 export const GATE_VALIDATORS_DIR = "gate-conditional";

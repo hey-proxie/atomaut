@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
 import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
 

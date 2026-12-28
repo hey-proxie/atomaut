@@ -1,9 +1,9 @@
 /**
  * Counts the commits an author or a session pushed after the latest refusal, which is how a refusal learns that somebody answered it.
  */
-import { CHANGES_REQUESTED } from "./review-dispute-reading.ts";
 import type { PrCommit } from "./index.types.ts";
 import type { RefusalPullRequest } from "./refusal-answer-reading.types.ts";
+import { CHANGES_REQUESTED } from "./review-dispute-reading.ts";
 
 /** A commit the sweep or a `git pull` writes rather than an author: GitHub's own default merge headlines. */
 const MERGE_HEADLINE = /^Merge (?:branch|pull request|remote-tracking branch)\b/;

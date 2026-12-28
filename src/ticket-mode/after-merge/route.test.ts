@@ -1,18 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { createBoard, type QueueEntryView, type QueueView } from "../server.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { createBoard, type QueueEntryView, type QueueView } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import { seedChecks, emptyChecks } from "./checks.ts";
-import { readFileSync, writeFileSync } from "node:fs";
-import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
+import { emptyChecks, seedChecks } from "./checks.ts";
 import type { ErrorBody, FollowUpAnswer, PostponedView } from "./route.test.types.ts";
+import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 
 const LINE = "Chairman session: the next major arrives as a ticket.";
 const PERSON_LINE = "The chairman chooses the licence.";
@@ -37,7 +38,7 @@ async function assertVerifierClosesCheck(result: "passed" | "superseded") {
   assert.equal(status, 200, result);
   assert.deepEqual(answer, { check: { ...loadChecks(made.path).checks["A11-235#1"] }, followUpText: null });
   assert.deepEqual([loadChecks(made.path).checks["A11-235#1"].state, loadChecks(made.path).checks["A11-235#1"].closedBy], [result, "agent"]);
-  assert.equal(loadChecks(made.path).checks["A11-235#1"].closedAt, 9_000);
+  assert.equal(loadChecks(made.path).checks["A11-235#1"].closedAt, 9000);
   assert.deepEqual(await made.listed(), [["A11-233#1", "open"]], `a ${result} check was never in the person's list`);
 }
 
@@ -46,7 +47,7 @@ async function assertVerifierClosesCheck(result: "passed" | "superseded") {
  * the queue shows its checks on its Run detail.
  * @param now the time the board reads as now, in milliseconds
  */
-function board(now = 9_000) {
+function board(now = 9000) {
   const directory = temporaryDirectory("after-merge-route-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory });
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
@@ -54,8 +55,8 @@ function board(now = 9_000) {
   const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "k".repeat(48), queuePath: join(directory, "tickets", "queue.json"), choicePath: join(directory, "choice.json"),
     pool, now: () => now, next: () => null });
   const path = afterMergeChecksPath(directory);
-  const seeded = seedChecks(emptyChecks(), [{ ticket: { key: "A11-235", url: "https://linear.app/a11ign/issue/A11-235" }, finishedAt: 1_000, afterMerge: [{ line: LINE, owner: null }] },
-    { ticket: { key: "A11-233", url: "https://linear.app/a11ign/issue/A11-233" }, finishedAt: 2_000, afterMerge: [{ line: PERSON_LINE, owner: "The chairman" }] }], { now: 1_000 });
+  const seeded = seedChecks(emptyChecks(), [{ ticket: { key: "A11-235", url: "https://linear.app/a11ign/issue/A11-235" }, finishedAt: 1000, afterMerge: [{ line: LINE, owner: null }] },
+    { ticket: { key: "A11-233", url: "https://linear.app/a11ign/issue/A11-233" }, finishedAt: 2000, afterMerge: [{ line: PERSON_LINE, owner: "The chairman" }] }], { now: 1000 });
   saveChecks(path, { checks: { ...seeded.checks, "A11-233#1": { ...seeded.checks["A11-233#1"], runner: "person", escalation: "legal" } } });
   const listed = async () => ((await getOf(made, "/api/queue")) as QueueView).afterMergeChecks?.map(({ id, state }) => [id, state]);
   return { ...made, path, listed };
@@ -66,16 +67,16 @@ test("A11-302: GET /api/queue lists only the checks that wait on the person, eac
   const [status, view] = await api("GET", "/api/queue", { body: {} });
   assert.equal(status, 200);
   assert.deepEqual((view as QueueView).afterMergeChecks, [{
-    id: "A11-233#1", key: "A11-233", url: "https://linear.app/a11ign/issue/A11-233", line: PERSON_LINE, runner: "person", listedAt: 2_000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false, parkable: true,
+    id: "A11-233#1", key: "A11-233", url: "https://linear.app/a11ign/issue/A11-233", line: PERSON_LINE, runner: "person", listedAt: 2000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false, parkable: true,
   }], "A11-235's agent check is not the person's, though it is open");
 });
 
 test("A11-302: the queue carries a count of the org's open checks older than three days, and the person's checks are not in it", async () => {
-  const young = board(2_000 + 2 * DAY);
+  const young = board(2000 + 2 * DAY);
   assert.deepEqual(((await getOf(young, "/api/queue")) as QueueView).afterMergeOrg, { open: 1, stale: 0 });
-  const old = board(1_000 + 3 * DAY + 1);
+  const old = board(1000 + 3 * DAY + 1);
   assert.deepEqual(((await getOf(old, "/api/queue")) as QueueView).afterMergeOrg, { open: 1, stale: 1 }, "A11-235 listed at 1000 is just over three days old; A11-233 waits on the person and is not counted");
-  const closed = board(1_000 + 9 * DAY);
+  const closed = board(1000 + 9 * DAY);
   await closed.api("POST", "/api/after-merge/A11-235/1", { body: { result: "passed", evidence: "seen", by: "agent" } });
   assert.deepEqual(((await getOf(closed, "/api/queue")) as QueueView).afterMergeOrg, { open: 0, stale: 0 }, "a closed check is not counted");
 });
@@ -131,9 +132,9 @@ test("A11-277: empty, multi-line and too-long evidence is refused, and the check
 });
 
 test("A11-302: GET /api/after-merge/audit says whether any open check is still on the retired runner or is an org check past three days outside its window", async () => {
-  const fresh = board(1_000 + DAY);
+  const fresh = board(1000 + DAY);
   assert.deepEqual(await fresh.api("GET", "/api/after-merge/audit", { body: {} }), [200, { ok: true, unmigrated: [], stale: [] }]);
-  const old = board(1_000 + 4 * DAY);
+  const old = board(1000 + 4 * DAY);
   assert.deepEqual(await old.api("GET", "/api/after-merge/audit", { body: {} }), [200, { ok: false, unmigrated: [], stale: ["A11-235#1"] }], "A11-235's agent check is four days old; A11-233 waits on the person");
   const retired = board();
   saveChecks(retired.path, { checks: { ...loadChecks(retired.path).checks, "A11-235#1": { ...loadChecks(retired.path).checks["A11-235#1"], runner: "session" } } });
@@ -175,7 +176,7 @@ test("HEY-469: check-now makes a postponed check due, and the queue view no long
   const [status] = await made.post({ confirm: true, who: "Dana" });
   assert.equal(status, 200);
   const check = loadChecks(made.path).checks["A11-235#1"];
-  assert.deepEqual([check.dueAt, check.calledNow, check.state], [9_000, { at: 9_000, who: "Dana" }, "open"]);
+  assert.deepEqual([check.dueAt, check.calledNow, check.state], [9000, { at: 9000, who: "Dana" }, "open"]);
   assert.deepEqual(await made.postponed(), []);
 });
 
@@ -200,7 +201,7 @@ test("HEY-469: the queue view lists only open agent checks a read-again still ho
     { ...held, id: "A11-235#3", state: "passed" as const },
     { ...held, id: "A11-235#4", runner: "board" as const },
     { ...held, id: "A11-235#5", readAgain: undefined },
-    { ...held, id: "A11-235#6", dueAt: 9_000 },
+    { ...held, id: "A11-235#6", dueAt: 9000 },
   ];
   saveChecks(made.path, { checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
   const view = (await getOf(made, "/api/queue")) as PostponedView;

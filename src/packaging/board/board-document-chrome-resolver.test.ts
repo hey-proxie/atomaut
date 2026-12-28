@@ -9,10 +9,11 @@
  * with `existsSync`/`which` rather than executed, so a wrong guess reports "not found" instead of a
  * `spawnSync ... ENOENT` stack trace that names neither the missing browser nor what to do about it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { resolveChromeBinary } from "../../board/board-document.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 

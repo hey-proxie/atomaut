@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { FirstPass } from "./first-pass.ts";
 
 test("the first pass is first until one is recorded, and never again after", () => {

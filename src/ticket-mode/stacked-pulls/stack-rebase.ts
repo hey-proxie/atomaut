@@ -2,17 +2,18 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { leftAlone } from "../board-view/pull-status-and-notes.ts";
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
-import { find } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
-import { conflictLine } from "../worker-files/worker-files.ts";
 import { regenerationWords } from "../generated-files/conflict-words.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { find } from "../queue/queue-entries-and-outcomes.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { conflictLine } from "../worker-files/worker-files.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { AfterMergeOptions, Conflict, MergedInInput, MergeBaseInput, MergeResult, PushedResultRequest, PushOrRefusalRequest, RefUpdate, StackBaseFile } from "./stack-rebase.types.ts";
+import type { AfterMergeOptions, Conflict, MergeBaseInput, MergedInInput, MergeResult, PushedResultRequest, PushOrRefusalRequest, RefUpdate, StackBaseFile } from "./stack-rebase.types.ts";
 
 /** The file `ticket:worktree --from` writes beside a ticket's files: the repository, branch and commit its worktree was made from. */
 export const STACK_BASE_FILE = "stack-base.json";
@@ -304,7 +305,7 @@ export function afterMerge(record: StackBaseRecord, head: string, options: After
   const rest = withoutKeys(record, "failed", "rebased");
   if (!result.ok) {
     if (result.conflict === undefined) return { ...rest, seen: head };
-    return { ...rest, seen: head, conflict: { head, files: result.conflict, ...(capped === undefined ? {} : { capped }) } };
+    return { ...rest, seen: head, conflict: { head, files: result.conflict, ...(capped !== undefined && { capped }) } };
   }
   const kept = withoutKeys(rest, "seen", "conflict");
   return result.moved ? { ...kept, sha: result.to, merged: { from: result.from, to: result.to, at: now } } : { ...kept, sha: result.to };

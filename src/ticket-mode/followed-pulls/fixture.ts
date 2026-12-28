@@ -2,12 +2,12 @@
 /** module: the board the tests of `follow_pr` share: a pool over the in-memory code host and reviewer, whose run NBF-1 holds pull request 11, beside pull request 12, which no run opened */
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
-import { loadSignals } from "../board-signals/store.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
+import { loadSignals } from "../board-signals/store.ts";
 import { board } from "../pull-routes/pull-review-route-fixture.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import { loadFollowed } from "./store.ts";
 import type { ClockReader, FollowBoardOptions, Said } from "./fixture.types.ts";
+import { loadFollowed } from "./store.ts";
 
 /** The board, with pull request 12 at head `h1`, `over` laid on it, its checks still running unless `over` says otherwise; `dependencies` replaces parts of the pool's. */
 export async function followBoard({ dependencies = {}, ...over }: FollowBoardOptions = {}) {

@@ -1,9 +1,10 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import type { RecordableHistogram } from "node:perf_hooks";
+import { test } from "node:test";
+
 import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor } from "./loop-delay.ts";
 import type { LoopMonitorDependencies } from "./loop-delay.types.ts";
 import type { DelayHistogram, LoopReading, QuietWindow, StubHistogram, ValuesSource } from "./loop-delay.types.ts";
-import assert from "node:assert/strict";
 
 const MS = 1e6;
 
@@ -17,7 +18,7 @@ const noWindow = (): void => { throw new Error("no window timer was started"); }
  */
 function monitorOver(delaysMs: number[], over: Partial<LoopMonitorDependencies> = {}) {
   const { histogram, asked } = histogramOf(delaysMs);
-  let clock = 1_000;
+  let clock = 1000;
   let endWindow = noWindow;
   let windowMs = 0;
   let isStopped = false;
@@ -58,15 +59,15 @@ function histogramOf(delaysMs: number[]) {
 }
 
 test("before the first window ends, the reading is the window so far, past the sampling timer's own 10 ms", () => {
-  const { monitor, tick, windowMs, asked } = monitorOver([10, 10, 12, 30, 2_010]);
-  tick(5_000);
+  const { monitor, tick, windowMs, asked } = monitorOver([10, 10, 12, 30, 2010]);
+  tick(5000);
   assert.equal(asked.enabled, 1, "the histogram samples from the start");
   assert.equal(windowMs(), LOOP_WINDOW_MS, "a window is a minute");
-  assert.deepEqual(monitor.read(), { p50Ms: 2, p99Ms: 2_000, maxMs: 2_000, windowMs: 5_000, sinceStartMaxMs: 2_000, at: 6_000 });
+  assert.deepEqual(monitor.read(), { p50Ms: 2, p99Ms: 2000, maxMs: 2000, windowMs: 5000, sinceStartMaxMs: 2000, at: 6000 });
 });
 
 test("a loop doing nothing reads 0, and a histogram with no samples yet reads 0 rather than its empty bucket", () => {
-  assert.deepEqual(monitorOver([10, 10, 10]).monitor.read(), { p50Ms: 0, p99Ms: 0, maxMs: 0, windowMs: 0, sinceStartMaxMs: 0, at: 1_000 });
+  assert.deepEqual(monitorOver([10, 10, 10]).monitor.read(), { p50Ms: 0, p99Ms: 0, maxMs: 0, windowMs: 0, sinceStartMaxMs: 0, at: 1000 });
   const empty = monitorOver([]).monitor.read();
   assert.equal(empty.p99Ms, 0);
   assert.equal(empty.maxMs, 0);
@@ -82,22 +83,22 @@ test("at a window's end its reading is kept and the histogram starts again, so t
   const reading = monitor.read();
   assert.equal(reading.maxMs, 500, "the kept minute's, not the window still running");
   assert.equal(reading.windowMs, LOOP_WINDOW_MS);
-  assert.equal(reading.at, 1_000 + LOOP_WINDOW_MS);
+  assert.equal(reading.at, 1000 + LOOP_WINDOW_MS);
 });
 
 test("a stall in the window still running counts towards the worst since start before its window ends, and a quiet minute does not lower it", () => {
   const { monitor, histogram, tick, endWindow } = monitorOver([10, 110]);
   tick(LOOP_WINDOW_MS);
   endWindow();
-  histogram.add(3_010);
+  histogram.add(3010);
   assert.equal(monitor.read().maxMs, 100, "the reading is still the kept minute");
-  assert.equal(monitor.read().sinceStartMaxMs, 3_000, "but the worst since start has the stall");
+  assert.equal(monitor.read().sinceStartMaxMs, 3000, "but the worst since start has the stall");
   tick(LOOP_WINDOW_MS);
   endWindow();
   tick(LOOP_WINDOW_MS);
   endWindow();
   assert.equal(monitor.read().maxMs, 0, "a minute with no samples reads 0");
-  assert.equal(monitor.read().sinceStartMaxMs, 3_000);
+  assert.equal(monitor.read().sinceStartMaxMs, 3000);
 });
 
 test("stop ends the window timer and the sampling", () => {
@@ -147,16 +148,16 @@ test("the last hour's p50 and p99 are the percentiles of every sample in the fin
   tick(LOOP_WINDOW_MS);
   endWindow();
   for (let sample = 0; sample < 100; sample++) histogram.add(10);
-  tick(5_000);
+  tick(5000);
   assert.equal(monitor.read().p99Ms, 500, "the minute that was kept reads its hold at p99");
   const hour = monitor.readHour();
   assert.equal(hour.p99Ms, 0, "the hour's p99 is a quiet sample: two holds in 200 samples");
   assert.ok(Math.abs(hour.maxMs - 500) < 1, `the hour's max keeps the hold, ${hour.maxMs}`);
-  assert.equal(hour.windowMs, LOOP_WINDOW_MS + 5_000, "it covers the finished minute and the part of the next");
+  assert.equal(hour.windowMs, LOOP_WINDOW_MS + 5000, "it covers the finished minute and the part of the next");
 });
 
 test("the hour keeps sixty finished windows, and a stall older than that is out of it", () => {
-  const { monitor, histogram, tick, endWindow } = monitorOver([3_010]);
+  const { monitor, histogram, tick, endWindow } = monitorOver([3010]);
   tick(LOOP_WINDOW_MS);
   endWindow();
   for (let window = 0; window < HOUR_WINDOWS; window++) endQuietWindow({ histogram, tick, endWindow });

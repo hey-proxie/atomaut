@@ -1,16 +1,17 @@
 // @ts-check
-import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { test } from "node:test";
-import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { NO_SOUND_DEVICE } from "./listening/capture.ts";
+import { test } from "node:test";
+
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import type { DoctorWorld, WithHelperOptions } from "./checks.types.ts";
 import { FakeHelper, shortDirectory } from "./fakes/fake-helper.ts";
+import type { FakeHelperOptions } from "./fakes/fake-helper.types.ts";
 import { helperAppAt } from "./helper-link/helper-client.ts";
 import { doctorChecks } from "./index.ts";
+import { NO_SOUND_DEVICE } from "./listening/capture.ts";
 import type { MicrophoneState } from "./microphone-state.types.ts";
-import type { DoctorWorld, WithHelperOptions } from "./checks.types.ts";
-import type { FakeHelperOptions } from "./fakes/fake-helper.types.ts";
-import assert from "node:assert/strict";
 
 /** A recorded byte with sound in it, where a silent recording has only zeros. */
 const SOUND_BYTE = "\u{1}";

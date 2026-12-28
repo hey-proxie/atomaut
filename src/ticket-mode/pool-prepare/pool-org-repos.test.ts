@@ -1,28 +1,29 @@
-import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDirectory, herdrName, ticketDirectory } from "../pool/pool.ts";
-import type { QueueStore } from "../pool/pool.ts";
-import { fakeHerdr, poolFixture } from "../pool/pool-fixture.ts";
+import { SweepGate } from "../operator/sweep-gate.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
-import { cloneMissing, ORGANISATION_SWEEP_MS, REROUTE_LIMIT } from "./pool-org-repos.ts";
+import type { QueueStore } from "../pool/pool.ts";
+import { batchDirectory, herdrName, ticketDirectory } from "../pool/pool.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import { fakeHerdr, poolFixture } from "../pool/pool-fixture.ts";
+import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import type { Git } from "../worktree-ready/index.types.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import { SweepGate } from "../operator/sweep-gate.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
+import { cloneMissing, ORGANISATION_SWEEP_MS, REROUTE_LIMIT } from "./pool-org-repos.ts";
 import type { OwnerLogin, RecordedClones, RequeueReason, RunLogOf, StopTiming } from "./pool-org-repos.types.ts";
-import assert from "node:assert/strict";
 
 /** The `tickets` block under which the board clones by itself. */
 const ON = { cloneOrganisation: true };

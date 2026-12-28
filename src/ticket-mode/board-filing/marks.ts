@@ -9,7 +9,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { FilingMarks, ValueCheck, Dismissal } from "./marks.types.ts";
+
+import type { Dismissal, FilingMarks, ValueCheck } from "./marks.types.ts";
 
 /** The file's name in the board's state directory, the routes' to write: a run that names it is refused by the ticket hook. */
 export const MARKS_FILE = "filing-marks.json";

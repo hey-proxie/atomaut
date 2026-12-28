@@ -3,14 +3,15 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
+
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { endLeftBrowsers } from "./end-left-browsers.ts";
-import type { ProcInfo, ProcessSeams } from "./end-left-processes.types.ts";
-import { endLeftProcesses } from "./end-left-processes.ts";
 import type { BrowserBoardSetup } from "./end-left-browsers.types.ts";
-import { fakeHost } from "./scope-fixture.ts";
+import { endLeftProcesses } from "./end-left-processes.ts";
+import type { ProcessSeams, ProcInfo } from "./end-left-processes.types.ts";
 import type { ScopeSeams } from "./scope.types.ts";
+import { fakeHost } from "./scope-fixture.ts";
 
 const ROOT = "/w";
 const TMP_BASE = "/t/runs";
@@ -20,7 +21,7 @@ const CHROME = "app-com.google.Chrome-300.scope";
 
 /** The process `pid` in the browser scope `group`, working in `cwd`: an orphan unless `over` says otherwise. */
 const proc = (pid: number, cwd: string | null, over: Partial<ProcInfo> = {}): ProcInfo =>
-  ({ pid, ppid: 1, started: pid * 10, startedMs: 1_000, cwd, tty: false, orphan: true, group: SCOPE, ...over });
+  ({ pid, ppid: 1, started: pid * 10, startedMs: 1000, cwd, tty: false, orphan: true, group: SCOPE, ...over });
 
 /** A browser of a run's worktree: its main process, which is an orphan, and a renderer under it. */
 const inTree = (): ProcInfo[] => [proc(200, `${ROOT}/HEY-1/atomaut`), proc(201, "/", { ppid: 200, orphan: false })];

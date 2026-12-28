@@ -1,8 +1,8 @@
-import type { OnboardDependencies } from "../onboard.ts";
-import type { Check } from "../doctor/rows/check-row.types.ts";
+import type { newTeam } from "../../../plugins/linear/stub.ts";
 import type { DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
 import type { RepairSeams } from "../doctor/doctor-repair.types.ts";
-import type { newTeam } from "../../../plugins/linear/stub.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
+import type { OnboardDependencies } from "../onboard.ts";
 
 /** What the doctor reads of the fake machine: the doctor's own parts, and the seams a test replaces. */
 export type MachineReading = Partial<DoctorDependencies & { seams: Partial<RepairSeams> }>;

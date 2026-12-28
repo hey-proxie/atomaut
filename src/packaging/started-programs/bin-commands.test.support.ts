@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { ProgramRun } from "./bin-commands.types.ts";
 
 export const REFUSED = 2;

@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
-import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { liveRunDirectories, mergedLimits, readClaudeLimits } from "./reading.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { queueOf, statusText } from "./reading.test.support.ts";
+import { liveRunDirectories, mergedLimits, readClaudeLimits } from "./reading.ts";
 import { LIMITS_FILE, LIMITS_STAMP } from "./status-line.ts";
 
 const NOW = Date.parse("2026-12-27T12:00:00Z");

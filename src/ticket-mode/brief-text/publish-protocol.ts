@@ -1,13 +1,14 @@
 /**
  * THE PUBLISH PROTOCOL: the brief a publish run is given, and the reading of the outcome it writes. It is a leaf on purpose: these helpers must not reach `worker-files.ts` or `pool-outcome.ts`, and `plugins/publishing-helpers-reach.test.ts` fails if they do.
  */
-import { join } from "node:path";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { PUBLISHED_FILE } from "../../plugins/contracts/publisher.ts";
+import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "./brief-common.ts";
 import { instructionText } from "./instruction-text.ts";
-import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
-import type { PublishRun, PublishResult, PublishedLinksFile } from "./publish-protocol.types.ts";
+import type { PublishedLinksFile, PublishResult, PublishRun } from "./publish-protocol.types.ts";
 
 /**
  * A publish run's brief, as markdown: post the pull requests a person chose with this machine's instruction, and write down the messages it

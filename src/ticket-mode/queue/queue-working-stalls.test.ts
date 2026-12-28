@@ -1,15 +1,16 @@
 /**
  * The working note of a running run: when it counts as stalled, when it waits on background work or on a person, and the first line of its dialog.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { runStatus, workingNote } from "../board-view/pull-status-and-notes.ts";
-import { enqueue, BACKGROUND_GONE, BACKGROUND_GONE_MS, type Queue } from "./queue-entries-and-outcomes.ts";
-import { finish, markRunning, markStarting, observe, noteWorking, watchWorking } from "./queue-transitions.ts";
-import { requeueForUpdate } from "./queue-pins.ts";
-import { declinedPrompt, toldDeclined } from "./queue-declined.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
+import { declinedPrompt, toldDeclined } from "./queue-declined.ts";
+import { BACKGROUND_GONE, BACKGROUND_GONE_MS, enqueue, type Queue } from "./queue-entries-and-outcomes.ts";
 import { choice, ticket } from "./queue-fixture.ts";
+import { requeueForUpdate } from "./queue-pins.ts";
+import { finish, markRunning, markStarting, noteWorking, observe, watchWorking } from "./queue-transitions.ts";
 
 /** Ticket A started on a one-slot queue, running on worker w1 in pane w1:p1. */
 const runningA = (): Queue => {

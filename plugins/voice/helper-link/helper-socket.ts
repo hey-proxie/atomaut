@@ -7,8 +7,8 @@
 import { once } from "node:events";
 import { connect, type Socket } from "node:net";
 
-import type { Action, EndAnswer, PlayEnd, Play, Reject, Request, Resolve, Settle } from "./helper-socket.types.ts";
 import { reasonOf } from "../reason.ts";
+import type { Action, EndAnswer, Play, PlayEnd, Reject, Request, Resolve, Settle } from "./helper-socket.types.ts";
 
 const lineOf = (request: Request): string => `${JSON.stringify(request)}\n`;
 

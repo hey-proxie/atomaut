@@ -5,11 +5,11 @@
  * One judgement for both readers: `away-moves.ts` acts on it, and `moved-signals.ts` says it. No sentence here proposes giving this board more access.
  */
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
+import type { AccessVerdict, Told, Unpushable } from "./access-verdict.types.ts";
 import { heldName, isExemptFromHolds, reposOfEntry } from "./holds.ts";
 import { owningConnection, startedWorkOf } from "./owning-board.ts";
 import { repositoryOwner } from "./repository-owner.ts";
-import type { ConnectionsRead } from "../remote-access/connections.types.ts";
-import type { AccessVerdict, Told, Unpushable } from "./access-verdict.types.ts";
 
 /**
  * The repositories of a queued run the board cannot push to; none for a run no hold stops.

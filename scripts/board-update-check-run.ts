@@ -1,11 +1,12 @@
 /**
  * The throwaway run's folder layout, and the two services it starts and stops, for the update check in `board-update-check.ts`. Every path comes from the run's folder alone, so a child process finds the same files.
  */
-import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { delimiter, join } from "node:path";
+
 import { toolDirectory } from "../src/install/tool-copy/tool-versions.ts";
 import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
 import type { QueueFile, ServicePorts } from "./board-update-check-run.types.ts";

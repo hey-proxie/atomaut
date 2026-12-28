@@ -12,13 +12,14 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+
+import { voiceHelperOf } from "../index.ts";
 import { captureFrames } from "../listening/capture.ts";
-import { ENROL_LINES, ENROL_SECONDS, enrolSourceOf, enrolmentOf, recordingOf, segmentsOf } from "./enrol.ts";
+import { SAMPLE_RATE } from "../listening/levels.ts";
+import { realProcesses, realSleep } from "../seams.ts";
+import { ENROL_LINES, ENROL_SECONDS, enrolmentOf, enrolSourceOf, recordingOf, segmentsOf } from "./enrol.ts";
 import type { Recorders } from "./enrol.types.ts";
 import type { EnrolWhere } from "./enrol-command.types.ts";
-import { voiceHelperOf } from "../index.ts";
-import { realProcesses, realSleep } from "../seams.ts";
-import { SAMPLE_RATE } from "../listening/levels.ts";
 import { isPinnedModel, modelPath, sherpaEmbed, VOICEPRINT_MODEL, voiceprintPath, writeVoiceprint } from "./voiceprint.ts";
 
 const REFUSED = 2;

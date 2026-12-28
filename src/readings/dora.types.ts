@@ -1,5 +1,5 @@
-import type { DeclaredClones, MergedPr, Readers, Release, Repository } from "../dora/index.types.ts";
 import type { cloneReader } from "../dora/clone-ancestry.ts";
+import type { DeclaredClones, MergedPr, Readers, Release, Repository } from "../dora/index.types.ts";
 import type { dora, measureRepository, measureScope, readScope } from "./dora.ts";
 
 /** The blocks of a repository's reading that a metric is read from. */

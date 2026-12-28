@@ -1,22 +1,22 @@
 /** The notes a feedback watch flags on a finished run's card: a stale block, a merge note, a reviewer dialog, and a decision the reviewer asks. */
 // @ts-check
 
-import { update, log, messageOf } from "../pool/pool-state.ts";
+import { askBeforeNote } from "../auto-answers/review-answer.ts";
+import { mergeNote } from "../board-view/not-merging.ts";
+import { isReviewerDialogNote, reviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
+import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { decisionNoteOf, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { isAwaitingAnsweredRereview, judgedReads } from "../pool-reviewers/pool-answered-question.ts";
+import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
-import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
-import { askBeforeNote } from "../auto-answers/review-answer.ts";
-import { isAwaitingAnsweredRereview, judgedReads } from "../pool-reviewers/pool-answered-question.ts";
-import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
-import { isReviewerDialogNote, reviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
-import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
-import { decisionNoteOf, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
-import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { mergeNote } from "../board-view/not-merging.ts";
 import { recordMergeNote } from "../queue/queue-merge-note.ts";
-import type { HandedBackRecord, ReadNote, EndedPull, FlaggedRun } from "./feedback-flags.types.ts";
+import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
+import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
+import type { EndedPull, FlaggedRun, HandedBackRecord, ReadNote } from "./feedback-flags.types.ts";
 import type { UrlRead } from "./index.types.ts";
 
 /** After every run's round was decided: a run that was handed a round has left `finished`, and a note does not change what the watch decided for the run. `ended` is the pull requests this watch read as merged or closed, which the read notes leave out (HEY-118).

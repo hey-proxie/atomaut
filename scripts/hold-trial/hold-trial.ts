@@ -12,20 +12,21 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
 import { BOARD_KEY, CHECKOUT, throwaway } from "../loop-load-stand-ins.ts";
-import { requireSandbox, sandboxArguments } from "./sandbox.ts";
-import { writeState } from "./state.ts";
 import type { Kept, Paths, Report, Trial } from "./hold-trial.types.ts";
 import type { Board, Running } from "./process.types.ts";
+import { requireSandbox, sandboxArguments } from "./sandbox.ts";
+import { writeState } from "./state.ts";
 
 const PORT = 18_471;
 const UI_PORT = 18_472;
 const SECONDS = 60;
 const START_WAIT_MS = 120_000;
 const SITE_MS = 200;
-const OUTPUT_KEPT = 4_000;
+const OUTPUT_KEPT = 4000;
 const SELF = fileURLToPath(import.meta.url);
-const PRELOAD = new URL("./preload.ts", import.meta.url).href;
+const PRELOAD = new URL("preload.ts", import.meta.url).href;
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
 
@@ -78,7 +79,7 @@ function outputOf(board: Board): Kept {
 async function reportAfter({ board, output, paths, seconds }: Running): Promise<Report> {
   await untilAnswered(board, output);
   writeFileSync(paths.arm, "");
-  await sleep(seconds * 1_000);
+  await sleep(seconds * 1000);
   if (board.exitCode !== null) throw new Error(`the board ended: ${output.text.slice(-OUTPUT_KEPT)}`);
   return JSON.parse(readFileSync(paths.report, "utf8")) as Report;
 }
@@ -93,7 +94,7 @@ async function untilAnswered(board: Board, output: Readonly<Kept>): Promise<void
 
 async function answers(): Promise<boolean> {
   try {
-    await fetch(`http://127.0.0.1:${PORT}/api/health`, { headers: { "x-ticket-token": BOARD_KEY }, signal: AbortSignal.timeout(2_000) });
+    await fetch(`http://127.0.0.1:${PORT}/api/health`, { headers: { "x-ticket-token": BOARD_KEY }, signal: AbortSignal.timeout(2000) });
     return true;
   } catch {
     return false;

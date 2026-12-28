@@ -2,17 +2,17 @@
  * The words of `board_status`'s concise answer when the board answers: the slots and runs, what holds them, the last start and hour, the load, the host, and why each queued run waits.
  */
 
-import { idleFillText } from "../../ticket-mode/board-view/idle-fill-text.ts";
 import { minuteText } from "../../ticket-mode/board-load/words.ts";
+import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";
+import { idleFillText } from "../../ticket-mode/board-view/idle-fill-text.ts";
+import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
+import { shortRunLines } from "../attention/short-run-waiting.ts";
 import { eventSourceLines, freeSlotsOf, liveRuns, slotFreeRuns, slotsTaken } from "../board/board-reads.ts";
 import type { HealthRead } from "../board/board-reads.types.ts";
 import { agoWords, CONCISE_BYTES, fitLines, oneLine } from "../cap.ts";
 import { hostLines } from "../logs/host-lines.ts";
 import { queuedReason } from "../tickets/queued-reason.ts";
-import { shortRunLines } from "../attention/short-run-waiting.ts";
 import type { DetailFigures, SlotFigures, StatusReads, SummaryFigures } from "./status-text.types.ts";
-import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";
-import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
 
 const MINUTE_MS = 60_000;
 

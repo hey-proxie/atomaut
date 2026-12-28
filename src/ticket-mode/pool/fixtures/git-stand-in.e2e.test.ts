@@ -2,16 +2,17 @@
  * module: the contract of the pool tests' git stand-in. ONE list of commands, asked of real git in one built repository and of the stand-in holding the same
  * repository as data, so the stand-in cannot drift from git.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { Git } from "../../worktree-ready/index.types.ts";
 import { defaultGit } from "../../worktree-ready/worktree.ts";
+import type { BranchChange, Built, Case, FailedGit } from "./git-stand-in.e2e.types.ts";
 import { gitStandIn } from "./git-stand-in.test.support.ts";
 import { gitIn } from "./real-git.test.support.ts";
-import type { Built, BranchChange, Case, FailedGit } from "./git-stand-in.e2e.types.ts";
-import assert from "node:assert/strict";
 
 const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
 /** A commit id the repository does not have. */

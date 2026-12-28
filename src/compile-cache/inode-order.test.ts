@@ -7,16 +7,17 @@ import assert from "node:assert/strict";
 import { closeSync, existsSync, mkdirSync, opendirSync, openSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { DOOMED_PREFIX } from "./cache-root.ts";
-import { runCommand, TIMER_RUN_MS, writeJournalLine } from "./command-program.ts";
 import type { CommandDependencies } from "./command.types.ts";
+import { runCommand, TIMER_RUN_MS, writeJournalLine } from "./command-program.ts";
 import { aged, folder, host, listed, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";
+import type { Between } from "./inode-order.test.types.ts";
 import { BATCH_ENTRIES } from "./inode-order.ts";
 import type { BatchLister } from "./inode-order.types.ts";
-import type { Between } from "./inode-order.test.types.ts";
-import type { EntryStream } from "./pass.types.ts";
 import { PRESSURE_WAIT_MS, SET_ASIDE_PACE } from "./pace.ts";
+import type { EntryStream } from "./pass.types.ts";
 import { statusPath } from "./status.ts";
 import { PROGRESS_EVERY } from "./whole-folder.ts";
 
@@ -73,7 +74,7 @@ test("the entries are removed in the order of the inode numbers the lister gave,
   const limits: number[] = [];
   const backwards: BatchLister = (path, limit) => {
     limits.push(limit);
-    return listed(path, limit).map((entry) => ({ ...entry, ino: 1_000 - Number(entry.name.slice(1)) }));
+    return listed(path, limit).map((entry) => ({ ...entry, ino: 1000 - Number(entry.name.slice(1)) }));
   };
   const made = setAsideHost(201, {
     listBatch: backwards,
@@ -208,7 +209,7 @@ test("where the folder cannot be listed with inode numbers it is emptied as the 
   const made = setAsideHost(101, { listBatch, pressure: () => pressed(disk) });
   const lines = timer(made.at);
   assert.equal(existsSync(made.directory), false);
-  assert.deepEqual(made.at.pauses, [1_000]);
+  assert.deepEqual(made.at.pauses, [1000]);
   assert.ok(lines.includes(`  ${DOOMED} is emptied in the order its directory gives, not in inode order: spawnSync python3 ENOENT`), lines.join("\n"));
 });
 
@@ -332,7 +333,7 @@ test("a search for Nodes that was once unsure keeps every folder, though a later
 
 test("the count reads the pressure at every 1,000 entries, and a set-aside folder rests only after its removals", () => {
   const events: string[] = [];
-  const made = setAsideHost(2_000, {
+  const made = setAsideHost(2000, {
     pressure: () => {
       events.push("pressure");
       return null;

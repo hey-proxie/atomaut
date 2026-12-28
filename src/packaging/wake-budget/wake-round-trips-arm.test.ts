@@ -4,10 +4,11 @@
  * Each claim has its negative control beside it: a `tripsArmOf` that returned `armOf`'s answer passes every per-arm case and fails only the independence count; a paragraph
  * given to every worker passes the `batched` half; an order typed without going through `deliver` passes a check over `addressed` alone.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { armOf, tripsArmOf, ARM, TRIPS_ARM, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH } from "../../worker-profile.ts";
+import { ARM, armOf, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH, TRIPS_ARM, tripsArmOf } from "../../worker-profile.ts";
 
 const AT = 1_791_000_000_000;
 const FIRST_SENTENCE = "Every tool call is a round trip";

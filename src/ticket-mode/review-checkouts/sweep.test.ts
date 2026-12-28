@@ -1,14 +1,15 @@
 /**
  * HEY-262: a pull request whose head cannot be checked out for its reviewer is one `needs_attention` item once it has been so for 15 minutes.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { contextOf, HEAD, MINUTE, REPO, signalsOf, URL_1 } from "./sweep.test.support.ts";
-import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
+import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
+import { contextOf, HEAD, MINUTE, REPO, signalsOf, URL_1 } from "./sweep.test.support.ts";
 import { CHECKOUT_REFUSED_MS, syncReviewCheckouts } from "./sweep.ts";
 
 const REFUSAL = "no review checkout for PR #1 at /reviews/reviewer-1 (fatal: one)";

@@ -11,6 +11,7 @@
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
 import { agentOrgHome } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";
 import type { PathExists, PluginFiles, PluginRelease } from "./index.types.ts";

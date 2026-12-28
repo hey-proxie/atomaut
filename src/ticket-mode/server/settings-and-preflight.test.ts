@@ -1,10 +1,11 @@
 /**
  * Tests of the preflight notice that says why runs are held, and of the ticket settings the board reads and saves.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { View } from "../settings-view/settings-view.types.ts";
 import { board, epicBoard } from "./board-fixture.ts";

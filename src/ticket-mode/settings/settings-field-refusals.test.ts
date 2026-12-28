@@ -1,10 +1,11 @@
 /**
  * The host file's refusals, each named by the field it is refused at: a value of the wrong kind or shape, and a combination that cannot hold.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { clones, PUBLISH_RUN } from "../settings-view/settings-fixture.ts";
 import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
-import { PUBLISH_RUN, clones } from "../settings-view/settings-fixture.ts";
 
 /** The field a host file's `tickets` block refuses when `key` holds `value`, or null when it is accepted. */
 const refusedAtKey = (key: string, value: unknown): string | null => {
@@ -149,7 +150,7 @@ test("a serve setting that is not valid is refused by name: another value, ports
   refuses({ serve: "tailscale", servePorts: "9443" }, "tickets.servePorts");
   refuses({ serve: "tailscale", servePorts: { ui: 9443, other: 1 } }, "tickets.servePorts");
   refuses({ serve: "tailscale", servePorts: { ui: 0 } }, "tickets.servePorts.ui");
-  refuses({ serve: "tailscale", servePorts: { terminal: 65536 } }, "tickets.servePorts.terminal");
+  refuses({ serve: "tailscale", servePorts: { terminal: 65_536 } }, "tickets.servePorts.terminal");
   refuses({ serve: "tailscale", servePorts: { ui: 9443.5 } }, "tickets.servePorts.ui");
   refuses({ serve: "tailscale", servePorts: { ui: 9443, terminal: 9443 } }, "tickets.servePorts");
   assert.throws(() => parseTicketSettings({ clones, tickets: { serve: "tailscale", servePorts: { ui: 0 } } }), /`tickets\.servePorts\.ui` in the host file must be a port from 1 to 65535, not 0/);

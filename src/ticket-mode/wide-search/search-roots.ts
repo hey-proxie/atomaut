@@ -6,8 +6,9 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { SEARCH_ROOTS_FILE } from "../worker-files/run-file-names.ts";
+
 import type { TicketSettings } from "../settings/index.types.ts";
+import { SEARCH_ROOTS_FILE } from "../worker-files/run-file-names.ts";
 import type { SearchRoots, SearchRootsRead } from "./wide-search.types.ts";
 
 /** The folders under `home` guarded on any host, whatever its file names. */

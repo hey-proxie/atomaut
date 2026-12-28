@@ -2,16 +2,17 @@
  * The checkout's git is the in-memory one, which `tick-survives-a-renamed-program.e2e.test.ts` holds to real git; the `host-units-project.ts` import comes first: it makes a fixture project the tool's, so this runs from a bare clone with no `ATOMAUT_HOST`.
  * Do not import `host-units.ts` here: it reaches `git log --all`, and a test file importing it joins the `history` population that `work-gate.test.ts` ratchets.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../../update-tool-program.ts";
+import { test } from "node:test";
+
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
+import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../../update-tool-program.ts";
 import { memoryToolGit, shaOf } from "../titles-git-memory/update-tool-git-memory.test.support.ts";
-import type { Host, HostCase, Release } from "./tick-survives-a-renamed-program.types.ts";
 import type { ToolRepository } from "../titles-git-memory/update-tool-git-memory.test.support.types.ts";
-import assert from "node:assert/strict";
+import type { Host, HostCase, Release } from "./tick-survives-a-renamed-program.types.ts";
 
 const PREFIX = "a11ign-";
 const UNIT = `${PREFIX}work-tick.service`;

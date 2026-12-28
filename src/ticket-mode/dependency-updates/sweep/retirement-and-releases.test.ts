@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
-import type { TicketRequest } from "../request.types.ts";
+import { test } from "node:test";
+
 import { runningToolVersion } from "../../../install/tool-copy/tool-versions.ts";
+import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import type { Entry } from "../filed.types.ts";
+import type { TicketRequest } from "../request.types.ts";
+import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
 import { board, REPO } from "./board-fixture.ts";
 import type { Overrides } from "./board-fixture.types.ts";
 import type { FailedEntryOptions } from "./retirement-and-releases.types.ts";
-import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 
 /**
  * A request whose runs made no ticket: `attempts` of them, the last `ago` ms before the rig's first sweep, recorded by `release` (none: an entry with no release).
@@ -17,7 +18,7 @@ import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
  * @param given.release the release the runs failed in, when one is recorded
  */
 const failedEntry = ({ attempts = MAX_ATTEMPTS, ago = 0, release }: FailedEntryOptions = {}): Entry =>
-  ({ state: "failed", attempts, at: 1_700_000_000_000 - ago, reason: "No team is known", ...(release === undefined ? {} : { release }) });
+  ({ state: "failed", attempts, at: 1_700_000_000_000 - ago, reason: "No team is known", ...(release !== undefined && { release }) });
 const TEN_MINUTES = 10 * 60 * 1000;
 const retiredLine = (key: string): string => `dependency updates: ${key} retired: its pull request is no longer open`;
 

@@ -5,9 +5,10 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { writeStoreFiles } from "./install-program.ts";
 import type { StderrSoFar } from "./idle-connections-fixture.types.ts";
+import { writeStoreFiles } from "./install-program.ts";
 import { freePort, until } from "./store-fixture.ts";
 
 export const binary = process.env.ATOMAUT_VECTOR_BIN;

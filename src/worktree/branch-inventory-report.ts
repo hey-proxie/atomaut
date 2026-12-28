@@ -5,11 +5,12 @@
  * Deleting is not in scope: a branch is deleted by its owner, so this tool has no closing path at all.
  */
 import { execFileSync } from "node:child_process";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { REPO } from "../project/project-identity.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { rows } from "../plugins/rows.ts";
-import { branchFacts, renderInventory, rowNumberFromBranch, sessionFromLabels, reconcile }
+import { REPO } from "../project/project-identity.ts";
+import { branchFacts, reconcile, renderInventory, rowNumberFromBranch, sessionFromLabels }
   from "./branch-inventory.ts";
 
 /** The stdout buffer for a long listing: a paginated listing is megabytes, and the 1 MB default fails with ENOBUFS. */

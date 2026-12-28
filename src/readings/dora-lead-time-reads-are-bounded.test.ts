@@ -17,14 +17,15 @@
  * TWO MECHANISMS, EACH WITH ITS OWN CASES. The newest release's range lists the whole history from the oldest change oldest first, so ONE `compare` answers every release.
  * When that range cannot be read the search bisects the releases and asks each probed one of its own range, so the fallback is run with the newest release's refused.
  */
-import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { readRepository } from "./dora.ts";
-import type { RangeArguments, UntypedFixture } from "./index.types.ts";
 import type { LimitsFake } from "./dora-lead-time-reads-are-bounded.types.ts";
+import type { RangeArguments, UntypedFixture } from "./index.types.ts";
 const MIN_RELEASES = 150;
 const RELEASES = 160;
-const COMPARE_MS = 1_000;
+const COMPARE_MS = 1000;
 const BUDGET_MS = 100 * COMPARE_MS;
 const MS_PER_MINUTE = 60_000;
 const SHIPS_AFTER_MS = 30_000;

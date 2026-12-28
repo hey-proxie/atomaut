@@ -1,19 +1,20 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL } from "../review/review-eval.ts";
-import { compareMain, evaluateTicket, failureOf, main, report, setFile, WORKER_FAILED_FILE, ticketReviewPrompt, type StoreOptions, type TicketResult } from "./run-eval.ts";
-import type { RunEvalDependencies } from "./run-eval.types.ts";
-import { runPath } from "../run-eval/store.ts";
-import type { StoredRun } from "../run-eval/store.types.ts";
-import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
+import { memoryGit } from "../run-eval/git-memory.ts";
 import { PULL_BODY_FILE } from "../run-eval/sandbox.ts";
 import type { Git } from "../run-eval/sandbox.types.ts";
 import type { EvalEntry } from "../run-eval/set.types.ts";
+import { runPath } from "../run-eval/store.ts";
+import type { StoredRun } from "../run-eval/store.types.ts";
+import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
-import { memoryGit } from "../run-eval/git-memory.ts";
+import { compareMain, evaluateTicket, failureOf, main, report, setFile, type StoreOptions, type TicketResult, ticketReviewPrompt, WORKER_FAILED_FILE } from "./run-eval.ts";
+import type { RunEvalDependencies } from "./run-eval.types.ts";
 import type { WorldCalls, WorldOverrides } from "./run-eval.types.ts";
 
 const TICKET: Ticket = { key: "A11-1", title: "Fix the thing", description: "It works.", url: "https://linear.app/a11ign/issue/A11-1", branch: "admin/a11-1-fix",
@@ -42,7 +43,7 @@ function world(over: WorldOverrides = {}) {
   const root = temporaryDirectory("run-eval-test-");
   const baseSha = String(++worlds.made).padStart(40, "0");
   const git = memoryGit({ [baseSha]: BASE });
-  let clock = 1_000;
+  let clock = 1000;
   const calls: WorldCalls = { work: [], tests: [], reviews: [] };
   const dependencies: RunEvalDependencies = {
     readTicket: async (_key, directory) => {

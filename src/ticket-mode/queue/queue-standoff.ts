@@ -1,12 +1,12 @@
 // @ts-check
 
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { find, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { countStandoffSettled } from "./interventions.ts";
-import { logEvent, REREVIEW_REASONS_MAX, shortReason } from "./run-log.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { PlannerDecisionAt, RereviewRecord, Standoff, StandoffEntry, StandoffRound, Contest } from "./queue-standoff.types.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { countStandoffSettled } from "./interventions.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { find, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
+import type { Contest, PlannerDecisionAt, RereviewRecord, Standoff, StandoffEntry, StandoffRound } from "./queue-standoff.types.ts";
+import { logEvent, REREVIEW_REASONS_MAX, shortReason } from "./run-log.ts";
 
 /**
  * The text cut to `chars` characters, with an ellipsis when it was longer. PURE.
@@ -35,7 +35,7 @@ const isFor = (standoff: Standoff | undefined, url: string, head: string): stand
  */
 export function recordRereview(queue: Queue, key: string, { result, now }: RereviewRecord): Queue {
   const { url, head, blockAt, review, verdict, reasons, reply, decisions } = result;
-  const said = { ...(blockAt === undefined ? {} : { blockAt }), review, reasons, reply, decisions };
+  const said = { ...(blockAt !== undefined && { blockAt }), review, reasons, reply, decisions };
   const logged = logEvent(queue, key, { at: now, body: { kind: "rereview", url, head, verdict, reasons: cut(reasons.trim(), REREVIEW_REASONS_MAX) } });
   if (verdict === "needs-decision") return replace(logged, key, (entry) => (isFor(entry.standoff, url, head) ? withoutKeys(entry, "standoff") : entry));
   if (verdict !== "not-convinced") return logged;
@@ -75,7 +75,7 @@ export function standoffRound(queue: Queue, key: string, { stage, feedback, now 
   const entry = find(queue, key);
   if (!canRoute(entry, stage)) return queue;
   const { standoff } = entry;
-  const round: Entry = { ...reviewRound(entry, openPulls(entry), now), feedback, ...(entry.rounds === undefined ? {} : { rounds: entry.rounds }), standoff: { ...standoff, stage } };
+  const round: Entry = { ...reviewRound(entry, openPulls(entry), now), feedback, ...(entry.rounds !== undefined && { rounds: entry.rounds }), standoff: { ...standoff, stage } };
   const queued = { ...queue, entries: [...queue.entries.filter((each) => each.ticket.key !== key), round] };
   const routed = logEvent(queued, key, { at: now, body: { kind: "round", cause: stage === "planner" ? "standoff-planner" : "standoff-worker", reason: shortReason(feedback) } });
   return logEvent(routed, key, { at: now, body: { kind: "standoff", url: standoff.url, head: standoff.head, step: stage, detail: stage === "worker" && standoff.planner !== undefined ? `the planner ${standoff.planner.decision} the decision` : null } });

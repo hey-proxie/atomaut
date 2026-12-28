@@ -1,11 +1,12 @@
-import type { ListeningPort } from "./loop-load-routes.types.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { portApartFrom, readRounds, ROUTES } from "../../../scripts/loop-load-program.ts";
+import type { ListeningPort } from "./loop-load-routes.types.ts";
 
 const TICKET_MODE = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -30,8 +31,8 @@ test("the load script reads every GET route the instance answers, and no route i
 });
 
 test("a throwaway instance's second port is never its first, though a port just let go may be given out again", async () => {
-  const givenOut = [36991, 36991, 40000];
-  assert.equal(await portApartFrom(36991, async () => givenOut.shift() ?? 0), 40000);
+  const givenOut = [36_991, 36_991, 40_000];
+  assert.equal(await portApartFrom(36_991, async () => givenOut.shift() ?? 0), 40_000);
 });
 
 async function listenOnLoopback(server: Server): Promise<number> {
@@ -44,7 +45,7 @@ async function assertRoundsEndInTime(port: number): Promise<void> {
   const started = Date.now();
   const { rounds, routes } = await readRounds(port, { rounds: 20, forMs: 500 });
   assert.ok(rounds >= 1 && rounds <= 2, `${rounds} rounds`);
-  assert.ok(Date.now() - started < 3_000, "the run ended soon after its time was up");
+  assert.ok(Date.now() - started < 3000, "the run ended soon after its time was up");
   assert.equal(routes.length, ROUTES.length);
   assert.ok(routes.every((route) => route.p50Ms >= 250), "each read was timed as the stand-in held it");
 }

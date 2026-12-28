@@ -1,11 +1,12 @@
-import { test } from "node:test";
-import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import assert from "node:assert/strict";
-import { SCHEMA } from "../../src/ticket-mode/config-schema/config-schema.ts";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { importEnabled, loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { defaultSchema } from "../../src/plugins/schema.ts";
+import { SCHEMA } from "../../src/ticket-mode/config-schema/config-schema.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { create, doctorChecks, keep, onboardSteps } from "./index.ts";
 import type { PullFeedbackHolder } from "./index.types.ts";

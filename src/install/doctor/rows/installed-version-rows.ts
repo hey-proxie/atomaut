@@ -1,14 +1,14 @@
 // @ts-check
+import { compareReleaseTags, isReleaseTag } from "../../../lib/versions/release-tag.ts";
+import type { PluginCopy, RunVersion } from "../../../ticket-mode/queue/queue-pins.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
+import { checkedWords, HOUR_MS, isOldCheck, lastCheckOf } from "../../update/update-safety.ts";
+import type { UpdateStatus } from "../../update/update-safety.types.ts";
+import { updateRepair } from "../atomaut-repairs.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { ok, failed, withRepair } from "./check-row.ts";
+import { failed, ok, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { ReleaseLag, RewrittenCopy } from "./installed-version-rows.types.ts";
-import { updateRepair } from "../atomaut-repairs.ts";
-import { isOldCheck, lastCheckOf, HOUR_MS, checkedWords } from "../../update/update-safety.ts";
-import { isReleaseTag, compareReleaseTags } from "../../../lib/versions/release-tag.ts";
-import type { UpdateStatus } from "../../update/update-safety.types.ts";
-import type { RunVersion, PluginCopy } from "../../../ticket-mode/queue/queue-pins.types.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
  * The versions of atomaut the live and parked runs started on, beside the instance's (A11-169): one row each, or one line when they all agree. Nothing when no run holds a workspace.

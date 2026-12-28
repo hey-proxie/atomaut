@@ -1,13 +1,14 @@
 /**
  * HEY-201: once every pull request of a finished run has merged, the sweep reads the ticket's CI once more (the closing read), and then only while a workflow run is not completed, for a day. The board is `watch.test.support.ts`'s.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
-import { CLOSING_READS_MS, FINISHED_READ_MS, FIRST_READS_PER_SWEEP } from "./watch.ts";
-import { ciViewOf } from "./view.ts";
 import { runsOf } from "./store.ts";
+import { ciViewOf } from "./view.ts";
 import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run } from "./watch.test.support.ts";
+import { CLOSING_READS_MS, FINISHED_READ_MS, FIRST_READS_PER_SWEEP } from "./watch.ts";
 
 test("HEY-201: a workflow run still going when the pull request merges is read once it completes, and the ticket is then left", async () => {
   const rig = await board({ budget: 0, finished: true, runs: [run(1, [job(["ubuntu-latest"], 1)], { status: "in_progress" })] });

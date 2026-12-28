@@ -1,4 +1,4 @@
-import type { Ticket, Keywords } from "../ticket-source/source.ts";
+import type { Keywords, Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /** What the steps that open a pull request of a ticket are given. */

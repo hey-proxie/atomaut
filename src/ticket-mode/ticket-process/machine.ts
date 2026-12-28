@@ -3,17 +3,18 @@
 import { execFile } from "node:child_process";
 import { connect, createServer } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
+
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { acquireLock, ListenerLockHeld } from "../../messaging/listener-lock.ts";
 import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
 import { unitOfProcess } from "../jobserver/service.ts";
+import type { Lock, LockHeld, ProcessMachine, UnitCleaner, UnitSeams } from "./machine.types.ts";
 import { TICKET_UNIT } from "./record.ts";
-import type { UnitSeams, UnitCleaner, Lock, LockHeld, ProcessMachine } from "./machine.types.ts";
 
 /** The longest a call of systemd's is waited for: a stop takes up to its unit's `TimeoutStopSec`, 20 seconds. */
 const SYSTEMD_MS = 30_000;
-const CONNECT_MS = 2_000;
-const HEALTH_MS = 5_000;
+const CONNECT_MS = 2000;
+const HEALTH_MS = 5000;
 const HTTP_OK = 200;
 const HTTP_BAD = 400;
 

@@ -5,10 +5,11 @@
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
-import { TELEGRAM_API } from "./send.ts";
-import type { LinePrinter } from "./index.types.ts";
-import type { Attempting, AttemptRun, ChairmanIds, ClockSource, MessageParts, PairedResult, PairingOptions, PairingResult, PairingSession, Polled, SessionOptions, SessionVerdict, TelegramErrorBody, TemporaryFile, UnpairedResult, GetUpdatesInput, UpdatesFromOptions, UpdatesPoll } from "./pair.types.ts";
+
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
+import type { LinePrinter } from "./index.types.ts";
+import type { Attempting, AttemptRun, ChairmanIds, ClockSource, GetUpdatesInput, MessageParts, PairedResult, PairingOptions, PairingResult, PairingSession, Polled, SessionOptions, SessionVerdict, TelegramErrorBody, TemporaryFile, UnpairedResult, UpdatesFromOptions, UpdatesPoll } from "./pair.types.ts";
+import { TELEGRAM_API } from "./send.ts";
 
 
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
@@ -215,7 +216,7 @@ function updatesFrom({ token, fetch: fetchImpl, apiBase, signal, redactingFetch 
  * @param given.timeoutSeconds how long Telegram holds the poll open
  */
 async function fetchUpdates({ guarded, token, apiBase, signal, offset, timeoutSeconds }: GetUpdatesInput): Promise<any[]> {
-  const body = { timeout: timeoutSeconds, allowed_updates: ["message"], ...(offset === undefined ? {} : { offset }) };
+  const body = { timeout: timeoutSeconds, allowed_updates: ["message"], ...(offset !== undefined && { offset }) };
   const response = await guarded(`${apiBase}/bot${token.reveal()}/getUpdates`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
   });

@@ -3,21 +3,17 @@
  * `A11Y_APP_ROLES` is not overridden: overriding it would test the override and not the host's rendered wrapper.
  * This file writes no host config of its own: a bare one is refused at import, so the host comes from the run.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { parseLine } from "../../gh-ledger/parse-ledger.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { REVIEWER_APP, parse, REVIEWER_ROLE, renderedFor, BOT } from "./reviewer-app-role.test.support.ts";
-import { mkdirSync, readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-
-
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-
-
-
+import { BOT, parse, renderedFor, REVIEWER_APP, REVIEWER_ROLE } from "./reviewer-app-role.test.support.ts";
 import { LEDGER_NOW } from "./reviewer-app-role.test.support.ts";
 
 /**

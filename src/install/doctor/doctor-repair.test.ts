@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { Repair } from "../../plugins/manifest.ts";
 import { agentOrgRepair, editHostFile, realRepairSeams, repairAll } from "./doctor-repair.ts";
 import type { RecordingOptions, RepairableRow, RepairSeams } from "./doctor-repair.types.ts";
@@ -18,7 +19,7 @@ import type { RecordingOptions, RepairableRow, RepairSeams } from "./doctor-repa
 const recording = (ran: string[], name: string, { over = {}, answer = { ok: true, line: `${name} done` } }: RecordingOptions = {}): Repair =>
   ({ says: `fix ${name}`, run: () => { ran.push(name); return Promise.resolve(answer); }, ...over });
 
-const failing = (name: string, repair: Repair | undefined): RepairableRow => ({ name, ok: false, ...(repair === undefined ? {} : { repair }) });
+const failing = (name: string, repair: Repair | undefined): RepairableRow => ({ name, ok: false, ...(repair !== undefined && { repair }) });
 const DOCTOR = { context: "doctor", dryRun: false, runsLive: () => false } as const;
 
 test("A11-500: doctor --fix runs the repair of each failing row and diagnoses again", async () => {

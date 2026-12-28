@@ -1,12 +1,13 @@
 /** HEY-374: setting messaging up with `atomaut plugin` starts the listener, and taking it away stops it. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { runPlugin } from "./cli.ts";
-import { defaultCatalog } from "./registry.ts";
 import type { HostWithMessaging, ListenerAnswer, ProviderNamed } from "./cli-listener.types.ts";
+import { defaultCatalog } from "./registry.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "cli-listener-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

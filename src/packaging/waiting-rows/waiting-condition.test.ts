@@ -5,9 +5,10 @@
  * A `Not-before:` hour is compared as a parsed time, not as text, because a text comparison would keep a row shelved for the whole day, and `Date` silently rolls an impossible date over.
  * Every field in this repository's rows is written as a `## <Field>` heading, so a match on bare lines alone would read those rows as having nothing stopping them.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { waitingOn, notBeforeDate, todayIso, proseBlockers, answerOwedBy, answersOwedBy } from "../../holds/waiting-condition.ts";
+import { test } from "node:test";
+
+import { answerOwedBy, answersOwedBy, notBeforeDate, proseBlockers, todayIso, waitingOn } from "../../holds/waiting-condition.ts";
 
 test("an OPEN blocker is a wait; a CLOSED one is a wait that has cleared", () => {
   const blocked = { blockedBy: { nodes: [{ number: 1772, state: "OPEN" }] } };

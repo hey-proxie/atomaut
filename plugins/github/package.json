@@ -1,12 +1,12 @@
 {
   "name": "@agent-org/plugin-github",
+  "version": "0.0.0",
   "private": true,
+  "description": "GitHub as the code host: pull requests, reviews and checks are read and moved through the gh CLI, as the identity the host file names.",
+  "type": "module",
   "engines": {
     "node": ">=24"
   },
-  "version": "0.0.0",
-  "description": "GitHub as the code host: pull requests, reviews and checks are read and moved through the gh CLI, as the identity the host file names.",
-  "type": "module",
   "agentOrg": {
     "concern": "codeHost",
     "contract": "5.14",

@@ -4,8 +4,8 @@
  *
  * The home is passed in, never read from the machine, so this test says the same thing on every host.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { missingUnitPrograms } from "../../host-units.ts";
 import { programCandidates } from "../../host-units/shipped-unit-texts-and-declarations.ts";

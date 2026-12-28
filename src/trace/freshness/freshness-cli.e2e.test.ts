@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
 import { afterEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { PROJECT, HOST_FILE, GH_BIN, wakeRecord, blockRecord } from "./freshness-cli.test.support.ts";
+import { blockRecord, GH_BIN, HOST_FILE, PROJECT, wakeRecord } from "./freshness-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
 

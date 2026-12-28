@@ -2,12 +2,13 @@
  * A draft has no issue and so no state: defaulting it to OPEN would make every draft an open row.
  * The logged snapshot path is absolute, the primary checkout's `runs/board-snapshots`, whatever tree ran the mutation.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { fetchBoardItems, PROJECT_NUMBER, PROJECT_OWNER, SNAPSHOT_DIR, snapshotStamp, withBoardSnapshot, writeBoardSnapshot } from "../../board/board-snapshot.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { board, boardOfPages, failedProcess, onBoard } from "./board-snapshot-fixture.ts";
 import type { SeamPageOptions, WrittenFile } from "./board-snapshot.types.ts";
+import { board, boardOfPages, failedProcess, onBoard } from "./board-snapshot-fixture.ts";
 
 afterEach(() => forgetActivation());
 

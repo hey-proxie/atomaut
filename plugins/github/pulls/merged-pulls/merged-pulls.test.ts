@@ -1,6 +1,7 @@
 /** HEY-440: `readMergedPulls`, the merged pull requests of a stretch with their reviews and merge queue removals. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../../../src/lib/test-each.ts";
 import { mergedSearch, readMergedPulls } from "./merged-pulls.ts";
 import type { UnreadCase } from "./merged-pulls.types.ts";

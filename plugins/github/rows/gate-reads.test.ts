@@ -2,13 +2,14 @@
  * A11-160 (step 6): WHAT THE WORK GATE ASKS OF GITHUB, and how it reads the answer. The gate's decisions are core's and their tests run on the fake code host; each operation here builds the SAME argument list the gate
  * built before the move (the tick's memo keys and the ledger's lines depend on it), so every case asserts the argument list as the gate spelled it, and the reading of the answer the gate did.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
-import { forgetRefusedReads } from "./row-lifecycle/rows-by-label.ts";
 import { recording } from "./recording-run.test.support.ts";
+import { forgetRefusedReads } from "./row-lifecycle/rows-by-label.ts";
 
 /**
  * A `gh` runner that is refused with the message given.

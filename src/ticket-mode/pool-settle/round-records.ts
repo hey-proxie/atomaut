@@ -1,16 +1,16 @@
 // @ts-check
 
 /** The record of a run's round end: its outcome log entries, the tokens it spent, and the report of a transcript that could not be read. */
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { log, update } from "../pool/pool-state.ts";
-import { logEvent, shortReason } from "../queue/run-log.ts";
-import { findTranscript } from "../pool/pool-transcripts.ts";
-import { readTurns } from "../outcomes/round-tokens.ts";
+import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import { roundEndsOf } from "../outcomes/round-end.ts";
 import type { RoundEnd } from "../outcomes/round-end.types.ts";
-import { appendOutcomeSaying } from "../outcomes/append-record.ts";
+import { readTurns } from "../outcomes/round-tokens.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, update } from "../pool/pool-state.ts";
+import { findTranscript } from "../pool/pool-transcripts.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { RecordedRound, RoundEndsOptions, UnreadReport } from "./round-records.types.ts";
 
 /**
@@ -42,7 +42,7 @@ export function roundEndsAt(context: PoolContext, entry: Entry, options: RoundEn
   if (entry.workspace === undefined) return new Map();
   const id = context.claudeSessions.get(entry.workspace);
   const read = id === undefined ? { unreadable: `herdr reported no Claude session for its workspace ${entry.workspace}` } : readTurns(findTranscript(context.transcripts, id));
-  return roundEndsOf({ members, watched: entry, read, outcomeOf, pulls, ...(id === undefined ? {} : { session: id }), now: context.now() });
+  return roundEndsOf({ members, watched: entry, read, outcomeOf, pulls, ...(id !== undefined && { session: id }), now: context.now() });
 }
 
 /**
@@ -52,7 +52,7 @@ export function roundEndsAt(context: PoolContext, entry: Entry, options: RoundEn
  */
 export const recordedRound = (ends: ReadonlyMap<string, RoundEnd>, key: string): RecordedRound => {
   const roundEnd = ends.get(key);
-  return roundEnd === undefined ? {} : { outcomeRun: roundEnd.outcomeRun, ...(roundEnd.tokens === undefined ? {} : { tokens: roundEnd.tokens }) };
+  return roundEnd === undefined ? {} : { outcomeRun: roundEnd.outcomeRun, ...(roundEnd.tokens !== undefined && { tokens: roundEnd.tokens }) };
 };
 
 /**

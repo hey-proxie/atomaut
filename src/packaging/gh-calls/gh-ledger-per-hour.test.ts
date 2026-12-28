@@ -7,13 +7,14 @@
  * A rollup row of six fields, written before the counter was kept, is read with no movement claimed.
  * A line whose resource is `graphql?` is counted in the graphql pool, as an inference, since its response named no pool.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
+
 import { parseRollup, perHour, renderPerHour } from "../../gh-ledger/hourly-callers.ts";
+import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
 import { line, WORKERS } from "./gh-ledger-per-hour.test.support.ts";
 
 const LEADS = "a11ign-ai-leads";

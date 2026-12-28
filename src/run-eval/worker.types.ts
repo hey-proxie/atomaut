@@ -1,7 +1,7 @@
-import type { ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
-import type { Ticket } from "../ticket-mode/ticket-source/source.ts";
 import type { RepositoryLessons } from "../ticket-mode/retro/lessons-brief.types.ts";
+import type { Ticket } from "../ticket-mode/ticket-source/source.ts";
 import type { Keywords } from "../ticket-mode/ticket-source/source.ts";
+import type { ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
 
 /**
  * What the host says about how its workers behave, read from its host file. `localReview` is `tickets.localReview`: the brief asks for a review of the local diff before the pull

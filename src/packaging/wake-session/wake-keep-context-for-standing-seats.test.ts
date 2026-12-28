@@ -1,18 +1,19 @@
 /**
  * A standing lead's context is kept when its previous order was at most 30 minutes ago (KEEP_WITHIN_MS) and its window is at most the fill threshold (KEEP_FILL_TOKENS, 50% of 200k); it is compacted when the order was recent and the window is over the threshold; otherwise, and whenever either fact cannot be read, it is cleared.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { OutputCall, RestoreOutput, Scenario } from "./wake-keep-context-for-standing-seats.types.ts";
-import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
-import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
-import { orderClockIn } from "../../ticket-mode/seat-prompt/order-clock.ts";
-import { keepsContext, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS } from "../../ticket-mode/seat-prompt/context-window.ts";
-import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
-import { clearThenPrompt, promptWithContext, promptOrQueue, queueOrLose } from "../../sessions/prompt-session-program.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { clearThenPrompt, promptOrQueue, promptWithContext, queueOrLose } from "../../sessions/prompt-session-program.ts";
+import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
+import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
+import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
+import { CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, keepsContext } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { orderClockIn } from "../../ticket-mode/seat-prompt/order-clock.ts";
+import type { OutputCall, RestoreOutput, Scenario } from "./wake-keep-context-for-standing-seats.types.ts";
 
 const noSettle = () => {};
 const MINUTE = 60_000;

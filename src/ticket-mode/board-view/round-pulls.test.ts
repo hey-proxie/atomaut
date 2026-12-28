@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
-import { enqueue, find, replace, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, find, type Queue, replace, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import { runStatus, waitNote, waitsOn } from "./pull-status-and-notes.ts";

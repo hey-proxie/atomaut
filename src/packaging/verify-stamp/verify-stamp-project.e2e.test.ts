@@ -1,8 +1,9 @@
 /**
  * One list of cases, run against a real project and the in-memory one (`verify-stamp-project.test.support.ts`), so the stand-in the unit tests use cannot drift.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { BODY, memoryProject, realProject } from "./verify-stamp-project.test.support.ts";
 import type { StampProject } from "./verify-stamp-project.test.support.types.ts";
 

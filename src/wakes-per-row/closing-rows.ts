@@ -1,9 +1,9 @@
 /**
  * Which rows a pull request body closes: its `Closes` lines read as `#n` and `owner/repo#n` references, and each one named as the row of the declared tracker it is in.
  */
-import { rowName } from "./reading-report.ts";
-import type { RowRef, TrackerRef } from "./index.types.ts";
 import type { ClosingReference, KeyedRow, TrackerRow } from "./closing-rows.types.ts";
+import type { RowRef, TrackerRef } from "./index.types.ts";
+import { rowName } from "./reading-report.ts";
 
 /**
  * The rows a pull request body closes. `Closes: none -- ...` closes nothing, and a reference to another repository's issue is not a row.

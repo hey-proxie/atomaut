@@ -2,12 +2,13 @@
  * HEY-45: the board keeps its own count of `/tmp`'s entries over time, so a check over 7 days is read from a file and a day nobody read shows as a gap.
  * @module
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { readingLine, TemporaryHistory, hasStayedUnder, TMP_READINGS_FILE, TMP_READINGS_KEEP_MS, temporaryHistoryByDay } from "./temporary-entry-readings.ts";
+import { hasStayedUnder, readingLine, TemporaryHistory, temporaryHistoryByDay, TMP_READINGS_FILE, TMP_READINGS_KEEP_MS } from "./temporary-entry-readings.ts";
 import type { ErrorLine, SilencedRun } from "./temporary-entry-readings.types.ts";
 
 const NOW = Date.UTC(2026, 10, 4, 10, 0, 0);
@@ -135,22 +136,22 @@ test("HEY-45: a reader can say from 7 days of lines that /tmp stayed under 1,000
   const days = temporaryHistoryByDay(week(612), WEEK_FROM, 7);
   assert.deepEqual(days.map(({ day }) => day), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"]);
   assert.deepEqual(days[3], { day: "2026-11-04", readings: 2, highest: 612, failed: 0 });
-  assert.equal(hasStayedUnder(days, 1_000), true);
+  assert.equal(hasStayedUnder(days, 1000), true);
   const under = temporaryHistoryByDay(week(999), WEEK_FROM, 7);
-  const atLimit = temporaryHistoryByDay(week(1_000), WEEK_FROM, 7);
-  assert.equal(hasStayedUnder(under, 1_000), true);
-  assert.equal(hasStayedUnder(atLimit, 1_000), false, "a count of 1,000 is not under it");
+  const atLimit = temporaryHistoryByDay(week(1000), WEEK_FROM, 7);
+  assert.equal(hasStayedUnder(under, 1000), true);
+  assert.equal(hasStayedUnder(atLimit, 1000), false, "a count of 1,000 is not under it");
 });
 
 test("HEY-45: a day with no line is a gap and not a count, and a day of failed reads alone is not under the limit", () => {
   const without = week(612).filter((line) => !line.includes("2026-11-05"));
   const gap = temporaryHistoryByDay(without, WEEK_FROM, 7);
   assert.deepEqual(gap[4], { day: "2026-11-05", readings: 0, highest: null, failed: 0 });
-  assert.equal(hasStayedUnder(gap, 1_000), false);
+  assert.equal(hasStayedUnder(gap, 1000), false);
   const failed = temporaryHistoryByDay([...without, readingLine(WEEK_FROM + 4 * DAY_MS, { error: "no" })], WEEK_FROM, 7);
   assert.deepEqual(failed[4], { day: "2026-11-05", readings: 0, highest: null, failed: 1 });
-  assert.equal(hasStayedUnder(failed, 1_000), false);
-  assert.equal(hasStayedUnder([], 1_000), false, "no days read is no answer");
+  assert.equal(hasStayedUnder(failed, 1000), false);
+  assert.equal(hasStayedUnder([], 1000), false, "no days read is no answer");
 });
 
 test("HEY-45: a failed read beside counts is reported as failed and never as a count; a line that is no reading is ignored", () => {

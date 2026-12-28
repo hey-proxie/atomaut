@@ -1,18 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
-import { createBoard, type BoardDependencies } from "../../ticket-mode/server.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { PluginsAnswer } from "../../ticket-mode/plugin-settings/plugins-api.ts";
 import { programStandIns } from "../../ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
+import { type BoardDependencies, createBoard } from "../../ticket-mode/server.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { SavedPaths } from "./onboard-demo.types.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));

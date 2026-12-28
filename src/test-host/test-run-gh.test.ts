@@ -2,12 +2,13 @@
  * HEY-178: the test run's `gh` guard (`test-run-gh.ts`). A `gh` call the shim does not pass on is refused and recorded; four local calls reach the NEXT `gh` on `PATH`
  * with an empty `GH_CONFIG_DIR`; a test's own stub still comes first; no token reaches a child; the teardown names each test file that called `gh`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { test } from "node:test";
+
+import { recordingGh, SYSTEM_PATH, withGuard } from "./test-run-gh.test.support.ts";
 import { GH_CREDENTIAL_ENV, hasRunGh, preloadRunGh, readLedger, summaryLines, TEST_GH_GUARD_ENV } from "./test-run-gh.ts";
-import { withGuard, recordingGh, SYSTEM_PATH } from "./test-run-gh.test.support.ts";
 
 test("the four token variables are absent from an environment that had them, and the guard names its directory", () => {
   const tokens = Object.fromEntries(GH_CREDENTIAL_ENV.map((name) => [name, "secret"]));

@@ -1,6 +1,7 @@
 // @ts-check
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import { hostFilePath } from "../paths.ts";
 import { runProgram } from "../programs/plugin-install.ts";
 import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";

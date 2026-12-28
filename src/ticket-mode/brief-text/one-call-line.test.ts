@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { briefWith } from "../worker-files/brief-fixture.ts";
 import { ONE_CALL_LINE } from "./one-call-line.ts";
 

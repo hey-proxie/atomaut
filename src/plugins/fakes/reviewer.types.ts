@@ -1,4 +1,4 @@
-import type { BlockedRead, ReviewBrief, ReviewerDialog, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../contracts/reviewer.types.ts";
+import type { BlockedRead, RetireHow, ReviewBrief, ReviewerDialog, ReviewerProgress, ReviewerRef, ReviewerSettled, StartHow } from "../contracts/reviewer.types.ts";
 
 /** Whether a reviewer, by its ref, is live. */
 export type RefPredicate = (ref: ReviewerRef) => boolean;

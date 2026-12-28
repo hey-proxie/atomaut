@@ -10,10 +10,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { DEEP_QUEUE, EXIT, STANCE, directRecordPath, promptOrQueue } from "./prompt-session-program.ts";
-import { limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
+
 import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
 import type { Case, ChunkSink, ExitCodeBody, QuietRun, Unmute } from "./prompt-session-allowance.types.ts";
+import { DEEP_QUEUE, directRecordPath, EXIT, promptOrQueue, STANCE } from "./prompt-session-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-allowance-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

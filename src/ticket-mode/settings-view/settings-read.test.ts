@@ -1,14 +1,15 @@
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { readSettingsView } from "./settings-read.ts";
 import type { SettingsReadOptions } from "./settings-read.types.ts";
 import type { View } from "./settings-view.types.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 
 const NO_RELEASE_TAGS: StandIn = ({ file, args }) => (file === "git" && args[0] === "tag" ? { stdout: "" } : undefined);
 after(standInForFile(NO_RELEASE_TAGS));

@@ -7,6 +7,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { NONE_SEEN } from "./detect.ts";
 import type { Seen } from "./detect.types.ts";
 

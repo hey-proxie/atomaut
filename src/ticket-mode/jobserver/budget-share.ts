@@ -10,14 +10,15 @@
  * ON A HOST UNDER ITS MEMORY FLOOR IT WAITS (HEY-249), since that is when the board falls silent: an ask that waits asks the board again until it is granted or the host is no longer short, and any other is refused.
  */
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { BYTES_PER_GB, gigabytes, singleBytes } from "./budget.ts";
+import type { Asked, BoardTurn, ClientAct, Estimate, JobsAndMemory, OnWaiting, Outage, Reached, Refused, ShareReach } from "./budget-share.types.ts";
 import type { Ask, HoldAsk } from "./index.types.ts";
 import type { Lease } from "./index.types.ts";
+import type { Share, ShareSeams } from "./index.types.ts";
 import { keptHeld } from "./share-hold.ts";
 import { REASON_LIMIT } from "./socket.ts";
-import type { Share, ShareSeams } from "./index.types.ts";
-import type { Asked, BoardTurn, ClientAct, Estimate, JobsAndMemory, OnWaiting, Outage, Reached, Refused, ShareReach } from "./budget-share.types.ts";
 
 export const NOT_ANSWERING = "board not answering: local estimate";
 
@@ -25,10 +26,10 @@ export const NOT_ANSWERING = "board not answering: local estimate";
 export const LOCAL_LEASE = "local";
 
 /** How long a short host's silent board is left before it is asked again. */
-export const SILENT_RETRY_MS = 5_000;
+export const SILENT_RETRY_MS = 5000;
 
 /** Before a local estimate the board is asked again this often, at most {@link RETRIES} times, and none later than {@link RETRY_WINDOW_MS} after the first attempt but the first retry. */
-export const RETRY_MS = 1_000;
+export const RETRY_MS = 1000;
 export const RETRIES = 10;
 export const RETRY_WINDOW_MS = 10_000;
 
@@ -93,16 +94,16 @@ function boardShare(seams: ShareSeams, ask: Ask, { client, answer }: Asked): Sha
 /** The figures of the lease the board gave (`id`, `coreCut`, `jobs`, `elastic`): its memory is what the command is held to (`allowedBytes`, else `memoryBytes`), with what is booked beside it when that is less (HEY-446). PURE. */
 function shareGiven({ id, coreCut, jobs, memoryBytes, allowedBytes, elastic }: Lease): Omit<Share, "close"> {
   const held = allowedBytes === undefined ? { memoryBytes } : { memoryBytes: allowedBytes, bookedBytes: memoryBytes };
-  const perJob = elastic === undefined ? {} : { perJobBytes: elastic.perJobBytes, ...(elastic.allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes: elastic.allowedPerJobBytes }) };
+  const perJob = elastic === undefined ? {} : { perJobBytes: elastic.perJobBytes, ...(elastic.allowedPerJobBytes !== undefined && { allowedPerJobBytes: elastic.allowedPerJobBytes }) };
   const workers = elastic?.workers === undefined ? {} : { workers: elastic.workers };
-  return { lease: id, ...(coreCut === undefined ? {} : { coreCut }), jobs, ...workers, ...held, ...perJob };
+  return { lease: id, ...(coreCut !== undefined && { coreCut }), jobs, ...workers, ...held, ...perJob };
 }
 
 /** What the holder of the `lease` the board gave `ask` tells a board that no longer has it. PURE. */
 function heldAsBoardGave(ask: Ask, lease: Lease): HoldAsk {
   const { pid, command, scope } = ask;
   const { name, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes, givesBack } = lease;
-  return { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), jobs, memoryBytes, ...(allowedBytes === undefined ? {} : { allowedBytes }), at, ...(asked === undefined ? {} : { asked }), ...(single === undefined ? {} : { single }), ...(elastic === undefined ? {} : { elastic }), baselineBytes, ...(givesBack === undefined ? {} : { givesBack }) };
+  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }), at, ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...(elastic !== undefined && { elastic }), baselineBytes, ...(givesBack !== undefined && { givesBack }) };
 }
 
 /** The board's answer to `ask` through `seams`, on the connection that holds it, telling `onWaiting` when it says the ask waits. REJECTS when the board does not answer, its connection closed: left open it would keep this process alive, and hold a late grant. */
@@ -142,8 +143,8 @@ function estimatedFigures(ask: Ask, budget: Estimate["budget"]): JobsAndMemory {
 function heldAsEstimated(ask: Ask, share: Share, why: string): HoldAsk {
   const { pid, name, command, scope, jobs: asked, single, elastic, memoryBytes: named } = ask;
   const { jobs, memoryBytes } = share;
-  const kept = elastic === true ? { elastic: { startedJobs: jobs, perJobBytes: memoryBytes / jobs, ...(asked === undefined ? {} : { most: asked }), ...(ask.minJobs === undefined ? {} : { least: ask.minJobs }) } } : {};
-  return { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), jobs, memoryBytes, at: Date.now(), ...(asked === undefined ? {} : { asked }), ...(single === undefined ? {} : { single }), ...kept, ...(named === undefined ? { givesBack: true } : {}), estimated: why.slice(0, REASON_LIMIT) };
+  const kept = elastic === true ? { elastic: { startedJobs: jobs, perJobBytes: memoryBytes / jobs, ...(asked !== undefined && { most: asked }), ...(ask.minJobs !== undefined && { least: ask.minJobs }) } } : {};
+  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, at: Date.now(), ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...kept, ...(named === undefined && { givesBack: true }), estimated: why.slice(0, REASON_LIMIT) };
 }
 
 /** Do `act` with a connection to the jobserver of `seams`, and close it. REJECTS when the jobserver does not answer. */

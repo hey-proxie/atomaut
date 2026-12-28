@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { presentFields } from "./present-fields.ts";
 
 test("a field given as null is left out, the others are kept, and only the first level is read", () => {

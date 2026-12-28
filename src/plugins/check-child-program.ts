@@ -4,17 +4,18 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
 import { realPluginDependencies } from "./active.ts";
+import type { CheckAnswer, CheckRequest, CheckScope, ChildDone, ChildResult, Found, Printed } from "./check-child.types.ts";
 import { blockOf } from "./concerns.ts";
 import { loadEnabled, settingsOfBlock } from "./loader.ts";
-import type { PluginDependencies, PluginCheck } from "./manifest.types.ts";
+import type { PluginCheck, PluginDependencies } from "./manifest.types.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "./messaging-state.ts";
 import { defaultCatalog } from "./registry.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
-import type { ChildDone, CheckScope, CheckRequest, Found, CheckAnswer, ChildResult, Printed } from "./check-child.types.ts";
 
-const CHECK_PROGRAM = fileURLToPath(new URL("./check-child.ts", import.meta.url));
+const CHECK_PROGRAM = fileURLToPath(new URL("check-child.ts", import.meta.url));
 
 /**
  * The seams the page's checks run on: this machine's, with no log and nothing placed. The page runs no machine probes of the code host's wrapper (a token mint per App on every load):

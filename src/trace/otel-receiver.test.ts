@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createReceiver, eventsOfOtlpLogs, LOOPBACK, parseArguments, UNATTRIBUTED } from "./otel-receiver-program.ts";
-import type { FixturePair, FixturePayload, PairChange, PostOptions, ReceiverBody } from "./otel-receiver.types.ts";
+
 import type { Server } from "http";
-import { REQUEST, temporaryDirectory, lines } from "./otel-receiver.test.support.ts";
+
+import { lines, REQUEST, temporaryDirectory } from "./otel-receiver.test.support.ts";
+import type { FixturePair, FixturePayload, PairChange, PostOptions, ReceiverBody } from "./otel-receiver.types.ts";
+import { createReceiver, eventsOfOtlpLogs, LOOPBACK, parseArguments, UNATTRIBUTED } from "./otel-receiver-program.ts";
 
 const OTHER = {"resourceLogs":[{"resource":{"attributes":[{"key":"org.role","value":{"stringValue":"worker-probe"}},{"key":"org.pane","value":{"stringValue":"probe-pane"}},{"key":"host.arch","value":{"stringValue":"amd64"}},{"key":"os.type","value":{"stringValue":"linux"}},{"key":"os.version","value":{"stringValue":"7.0.0-38-generic"}},{"key":"service.name","value":{"stringValue":"claude-code"}},{"key":"service.version","value":{"stringValue":"2.1.294"}}],"droppedAttributesCount":0},"scopeLogs":[{"scope":{"name":"com.anthropic.claude_code.events","version":"2.1.294"},"logRecords":[{"timeUnixNano":"1791447316602000000","observedTimeUnixNano":"1791447316602000000","body":{"stringValue":"claude_code.hook_registered"},"attributes":[{"key":"org.role","value":{"stringValue":"worker-probe"}},{"key":"org.pane","value":{"stringValue":"probe-pane"}},{"key":"user.id","value":{"stringValue":"REDACTED"}},{"key":"session.id","value":{"stringValue":"eec3945a-5a85-4c3c-9aa2-39e4b8445cef"}},{"key":"organization.id","value":{"stringValue":"REDACTED"}},{"key":"user.email","value":{"stringValue":"REDACTED"}},{"key":"user.account_uuid","value":{"stringValue":"REDACTED"}},{"key":"user.account_id","value":{"stringValue":"REDACTED"}},{"key":"terminal.type","value":{"stringValue":"xterm-256color"}},{"key":"event.name","value":{"stringValue":"hook_registered"}},{"key":"event.timestamp","value":{"stringValue":"2026-10-08T08:15:16.602Z"}},{"key":"event.sequence","value":{"intValue":2}},{"key":"hook_event","value":{"stringValue":"SessionStart"}},{"key":"hook_type","value":{"stringValue":"command"}},{"key":"hook_source","value":{"stringValue":"userSettings"}},{"key":"safe_mode","value":{"stringValue":"false"}}],"droppedAttributesCount":0},{"timeUnixNano":"1791447317355000000","observedTimeUnixNano":"1791447317355000000","body":{"stringValue":"claude_code.user_prompt"},"attributes":[{"key":"org.role","value":{"stringValue":"worker-probe"}},{"key":"org.pane","value":{"stringValue":"probe-pane"}},{"key":"user.id","value":{"stringValue":"REDACTED"}},{"key":"session.id","value":{"stringValue":"eec3945a-5a85-4c3c-9aa2-39e4b8445cef"}},{"key":"organization.id","value":{"stringValue":"REDACTED"}},{"key":"user.email","value":{"stringValue":"REDACTED"}},{"key":"user.account_uuid","value":{"stringValue":"REDACTED"}},{"key":"user.account_id","value":{"stringValue":"REDACTED"}},{"key":"terminal.type","value":{"stringValue":"xterm-256color"}},{"key":"event.name","value":{"stringValue":"user_prompt"}},{"key":"event.timestamp","value":{"stringValue":"2026-10-08T08:15:17.355Z"}},{"key":"event.sequence","value":{"intValue":14}},{"key":"prompt.id","value":{"stringValue":"a50257c3-696f-46fc-9f50-5483556d2fac"}},{"key":"prompt_length","value":{"stringValue":"30"}},{"key":"prompt","value":{"stringValue":"<REDACTED>"}},{"key":"prompt_text","value":{"stringValue":"<REDACTED>"}},{"key":"message.uuid","value":{"stringValue":"a37624e1-d3d8-4ea7-b607-7b7ad0aa49ae"}}],"droppedAttributesCount":0}]}]}]};
 const REQUEST_ID = "req_011CfpSK96NthX9vPNsW9X2b";
@@ -77,7 +79,7 @@ async function withReceiver(body: ReceiverBody, { storePath = join(temporaryDire
   const server = await createReceiver({ storePath, log: (line) => { logged.push(line); }, ...options });
   const url = await listeningUrl(server);
   const post = (payload: BodyInit, { path = "/v1/logs", headers = { "content-type": "application/json" }, method = "POST" }: PostOptions = {}) =>
-    fetch(`${url}${path}`, { method, headers, ...(method === "POST" ? { body: typeof payload === "string" ? payload : JSON.stringify(payload) } : {}) });
+    fetch(`${url}${path}`, { method, headers, ...(method === "POST" && { body: typeof payload === "string" ? payload : JSON.stringify(payload) }) });
   try {
     await body({ post, storePath, logged, server });
   } finally {
@@ -107,7 +109,7 @@ test("A REAL api_request becomes ONE source:otel record with org.role, prompt.id
       id: `otel:${REQUEST_ID}`, kind: "api_request", source: "otel", at: Date.parse("2026-10-08T08:15:18.137Z"), session: "worker-probe", role: "worker-probe", pane: "probe-pane",
       row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, requestId: REQUEST_ID,
       promptId: "a50257c3-696f-46fc-9f50-5483556d2fac", sessionId: "eec3945a-5a85-4c3c-9aa2-39e4b8445cef", model: "claude-haiku-5-5",
-      usage: { input: 2, output: 4, cacheRead: 9179, cacheCreation: 13356 }, clientCostUsd: 0.0027651900000000003, durationMs: 742,
+      usage: { input: 2, output: 4, cacheRead: 9179, cacheCreation: 13_356 }, clientCostUsd: 0.0027651900000000003, durationMs: 742,
       effort: "medium",
       querySource: "sdk",
     });

@@ -1,5 +1,5 @@
-import type { ViewConnection } from "./types.ts";
 import type { Kept, ReadAtHolder } from "./session-cache.types.ts";
+import type { ViewConnection } from "./types.ts";
 
 const PREFIX = "ticket-mode.read.";
 

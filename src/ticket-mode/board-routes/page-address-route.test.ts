@@ -1,11 +1,12 @@
 /** The tailscale plugin answers for port 443 (`tailnetHosts`) with the name with the port, then the bare name a browser sends. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 import { pageAddressOf, pageAddressRoute, UNNAMED_PAGE } from "./page-address-route.ts";
-import type { PageAddress, OriginsAsk } from "./page-address-route.types.ts";
+import type { OriginsAsk, PageAddress } from "./page-address-route.types.ts";
 
 const NAME = "agents.tail1234.ts.net";
 const UI_PORT = 4748;

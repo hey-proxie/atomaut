@@ -1,10 +1,10 @@
-import type { ExtensionListing } from "./checks.types.ts";
+import type { PluginCheck, PluginDependencies, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
 import { rateLimitedUntilIn } from "../app-token-program.ts";
 import { asyncAccountRunner } from "../gh.ts";
 import { ensured } from "../onboard.ts";
-import { githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, isStackRequired, stacksOf, workerAccount } from "../stack/stack-extension.ts";
+import { githubRepositoryOf, installCommand, isStackRequired, STACK_EXTENSION, stackExtensionIn, stacksOf, workerAccount } from "../stack/stack-extension.ts";
 import type { Account } from "../stack/stack-extension.types.ts";
-import type { Repair, PluginSettings, PluginRepairs, PluginDependencies, PluginCheck } from "../../../src/plugins/manifest.types.ts";
+import type { ExtensionListing } from "./checks.types.ts";
 
 const STACK_DOCS = "https://github.github.com/gh-stack/";
 const STACK_CHECK = "gh stack";

@@ -1,12 +1,12 @@
 /**
  * The wait reads of the org-health tick (the states of the items a wait names, and the stale waits) and the lifts the gate makes on a hold whose wait is now true.
  */
-import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
-import { REPO } from "../../project/project-identity.ts";
 import { rows } from "../../plugins/rows.ts";
+import { REPO } from "../../project/project-identity.ts";
+import type { GhRun } from "../index.types.ts";
+import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
 import { epochOrNull } from "./tick-read-scope.ts";
 import type { WaitRefLocation } from "./wait-reads-and-hold-lifts.types.ts";
-import type { GhRun } from "../index.types.ts";
 
 /**
  * ONE REFERENCED ITEM'S STATE, or `null` when it could not be read: NEVER "closed" -- a refused read says nothing about the item.

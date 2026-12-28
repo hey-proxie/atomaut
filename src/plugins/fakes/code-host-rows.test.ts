@@ -2,11 +2,12 @@
  * A11-160 (step 4): THE FAKE CODE HOST'S `rows`. It passes the contract suite (`plugins/github/code-host/code-host.test.ts`), and these cases hold what core's tests of row mode rely on: rows with labels, comments, the board and
  * blockers; incidents; windows; pull requests and the arming seat; the merge queue; and an operation whose answer is GitHub's own throwing by name.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { AnyOperation } from "./code-host-rows.types.ts";
 
 const SCOPE = "fake/tracker";
@@ -90,7 +91,7 @@ test("creating a row, commenting, editing a comment, closing a row and boarding 
   assert.equal(rows.keyedCommentsOf({ repo: SCOPE, row: number, marker: "marker two", since: "2000-01-01T00:00:00Z", run: refused }).length, 1);
   world.failures.set(`editComment ${SCOPE}`, new Error("HTTP 403"));
   assert.throws(() => rows.editComment({ repo: SCOPE, id: first!.id, body: "marker three", run: refused }), /HTTP 403/, "an edit refused on one repository alone");
-  assert.throws(() => rows.editComment({ repo: "o/other", id: 424242, body: "x", run: refused }), /holds no comment 424242/, "a comment the world does not hold is not edited");
+  assert.throws(() => rows.editComment({ repo: "o/other", id: 424_242, body: "x", run: refused }), /holds no comment 424242/, "a comment the world does not hold is not edited");
   world.failures.delete(`editComment ${SCOPE}`);
   assert.equal(rows.commentsSince({ repo: SCOPE, since: 0, run: () => null })?.length, 2, "every comment of the repository since the time");
   assert.equal(rows.isIssueOnBoard(number, { read: refused }), false);

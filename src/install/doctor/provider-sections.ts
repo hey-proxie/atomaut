@@ -1,29 +1,29 @@
 // @ts-check
-import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
-import { providersOfText, PROVIDER_BLOCKS } from "../../ticket-mode/providers/providers.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { failed, ok } from "./rows/check-row.ts";
-import type { Check } from "./rows/check-row.types.ts";
-import { agentOrgRepair, guardedRepair } from "./doctor-repair.ts";
-import type { RepairSeams } from "./doctor-repair.types.ts";
-import type { PluginDependencies } from "../../plugins/manifest.ts";
-import { sectionPlugins, sectionHeader } from "../../plugins/health.ts";
-import type { Concern } from "../../plugins/concerns.ts";
-import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import type { BlockSummariser, ConcernSummary, PlaceAsk, PluginSectionsInput, ProviderRowInput, RowsSummary, SectionsAsk } from "./provider-sections.types.ts";
-import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
-import { enableReviewerCommand } from "../../ticket-mode/reviewer-port/concern-states.ts";
-import { sourceWords, messagingPlaceWords, PROJECT_MESSAGING } from "../../plugins/view.ts";
 import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
+import { coreRowsHelpers } from "../../plugins/active.ts";
+import type { Concern } from "../../plugins/concerns.ts";
+import { sectionHeader, sectionPlugins } from "../../plugins/health.ts";
+import type { ConcernEntry, PluginEntry, PluginHealth } from "../../plugins/health.types.ts";
+import { readPluginHealth, toolVersionOf } from "../../plugins/health-read.ts";
+import type { PluginDependencies } from "../../plugins/manifest.ts";
+import type { HostPlaceReading, PluginRepairs } from "../../plugins/manifest.types.ts";
 import { corePolicy, reviewClaimIdentities } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
-import { coreRowsHelpers } from "../../plugins/active.ts";
-import { readPluginHealth, toolVersionOf } from "../../plugins/health-read.ts";
-import { hostText } from "./rows/host-file-rows.ts";
-import type { PluginRepairs, HostPlaceReading } from "../../plugins/manifest.types.ts";
-import type { ConcernEntry, PluginEntry, PluginHealth } from "../../plugins/health.types.ts";
+import { messagingPlaceWords, PROJECT_MESSAGING, sourceWords } from "../../plugins/view.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
+import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
+import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
+import { PROVIDER_BLOCKS, providersOfText } from "../../ticket-mode/providers/providers.ts";
+import { enableReviewerCommand } from "../../ticket-mode/reviewer-port/concern-states.ts";
 import type { TicketSettings } from "../../ticket-mode/settings/index.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
+import { agentOrgRepair, guardedRepair } from "./doctor-repair.ts";
+import type { RepairSeams } from "./doctor-repair.types.ts";
+import type { BlockSummariser, ConcernSummary, PlaceAsk, PluginSectionsInput, ProviderRowInput, RowsSummary, SectionsAsk } from "./provider-sections.types.ts";
+import { failed, ok } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
+import { hostText } from "./rows/host-file-rows.ts";
 
 const PROVIDER_LABEL: Readonly<Record<ProviderBlock, string>> = {
   tracker: "tracker",
@@ -266,7 +266,7 @@ export async function pluginHealthOf(settings: TicketSettings | null, dependenci
   const { catalog, load, messaging, messagingChecks } = dependencies.agentOrgPlugins;
   const pluginDependencies: PluginDependencies = { env: dependencies.env, stateDir: settings?.stateDir ?? "", log: () => undefined, fetch: dependencies.fetch, exec: dependencies.exec, execAsync: dependencies.execAsync ?? ((file, arguments_, options) => Promise.resolve(dependencies.exec(file, arguments_, options))), readFile: dependencies.readFile, mode: dependencies.mode, probe: dependencies.probe, messaging: messagingHelpers(),
     pick: settings?.pick ?? "assigned", dependencyEpic: settings?.dependencyEpic, clones: settings?.clones ?? {}, policy: corePolicy(undefined, settings === null ? [] : reviewClaimIdentities(settings)), publishing: publishingHelpers(), reviewing: dependencies.reviewing, rows: coreRowsHelpers, place: () => Promise.resolve(place),
-    ...(dependencies.repairs === undefined ? {} : { repairs: pluginRepairsOf(dependencies.repairs) }), ...declarationFor(settings, place, dependencies) };
+    ...(dependencies.repairs !== undefined && { repairs: pluginRepairsOf(dependencies.repairs) }), ...declarationFor(settings, place, dependencies) };
   return readPluginHealth({ catalog: catalog(), providers: settings?.providers ?? providersOfText(hostText(dependencies)), blocks: settings === null ? ["codeHost"] : PROVIDER_BLOCKS, deps: pluginDependencies, load,
     version: versionOf(dependencies), messaging: { state: messaging, checks: messagingChecks } });
 }

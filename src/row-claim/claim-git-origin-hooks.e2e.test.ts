@@ -1,9 +1,10 @@
 /**
  * THE CONTRACT OF THE IN-MEMORY GIT for `origin`'s hook and its default branch. `claim-git-contract.test.support.ts` runs the list against real git and the in-memory one.
  */
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { writeFileSync } from "node:fs";
+
 import { assertAsGit, machineGit } from "./claim-git-contract.test.support.ts";
 import type { Side, Step } from "./claim-git-contract.test.support.types.ts";
 

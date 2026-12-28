@@ -25,19 +25,20 @@
  * inert to that unrelated sweep without adding a single (file, value) EXEMPT entry to a file this row's
  * own Region deliberately leaves untouched.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { GENERIC_LEAK_PATTERNS, allLeaksIn, leakPatterns, leakRefusalReason } from "../../lib/leak-patterns.ts";
-import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { checkBody } from "../../pulls/pr-open.ts";
-import { editRefusal, editComment, digest } from "../../tracker-comment-program.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import { afterEach, test } from "node:test";
+
+import { allLeaksIn, GENERIC_LEAK_PATTERNS, leakPatterns, leakRefusalReason } from "../../lib/leak-patterns.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { checkBody } from "../../pulls/pr-open.ts";
+import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import { digest, editComment, editRefusal } from "../../tracker-comment-program.ts";
 import type { Ipv4Octets, NeuteredCheck, PatternEntry, RestorePatterns } from "./tracker-leak-refusal.types.ts";
 
 /** #1604: these subtests read a11ign's own leak pattern, the live `pct exec` bridge, declared in a11ign's `.agent-org/project.json` `leakPatterns` (docs/project-tree-dependency.md, row 1604). The fixture declares none, so the leak is not named there, and the subtests skip. */

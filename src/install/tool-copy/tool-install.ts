@@ -3,14 +3,15 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { pinnedPnpm } from "../programs/pnpm.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
+import { pinnedPnpm } from "../programs/pnpm.ts";
 import { doesDeclareUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached } from "../update/ui-asset.ts";
 import type { UiAttached, UiSource } from "../update/ui-asset.types.ts";
 import { pathAfterHomeMove } from "./tool-home-migration.ts";
-import { currentLink, mirrorPath, versionFolder, versionNameOf, versionsDirectory } from "./tool-versions.ts";
 import type { Build, BuildRequest, CompleteUiBuildRequest, ErrorWithStderr, Exec, FolderBuild, Git, LockTake, ManifestDependencies, ProcessCheck, PruneRequest, ReleaseUiCheck, TextRead, UiBuildOutcome, Work } from "./tool-install.types.ts";
+import { currentLink, mirrorPath, versionFolder, versionNameOf, versionsDirectory } from "./tool-versions.ts";
 
  
 /** The dependency install every release folder is given: production dependencies only, from no lockfile, running no script. The flags `update-tool.ts` has always used. */
@@ -114,7 +115,7 @@ export function fetchMissingUiBuild(root: string, ui?: UiSource): UiBuildOutcome
 function fetchUnderUpdateLock(root: string, name: string, ui: UiSource | undefined): UiBuildOutcome {
   const tool = dirname(dirname(root));
   try {
-    const done = withUpdateLock(tool, () => completeUiBuild({ tool, name, ...(ui === undefined ? {} : { ui }) }));
+    const done = withUpdateLock(tool, () => completeUiBuild({ tool, name, ...(ui !== undefined && { ui }) }));
     return done.state === "failed" ? { line: `the UI build of ${name} could not be fetched: ${done.reason}`, failed: true } : { line: done.said ?? `the UI build of ${name} is in place`, failed: false };
   } catch (error) {
     return { line: `the UI build of ${name} was not fetched now: ${String((error as Error).message).split("\n", 1)[0]}`, failed: true };
@@ -133,7 +134,7 @@ function fetchUnderUpdateLock(root: string, name: string, ui: UiSource | undefin
 export function completeUiBuild({ tool, name, ui = mirrorUiSource(tool) }: CompleteUiBuildRequest): Build {
   const folder = versionFolder(tool, name);
   const step = ensureUiBuild({ folder, name, source: ui });
-  return step.state === "failed" ? { state: "failed", folder, reason: step.reason } : { state: "present", folder, ...(step.said === undefined ? {} : { said: step.said }) };
+  return step.state === "failed" ? { state: "failed", folder, reason: step.reason } : { state: "present", folder, ...(step.said !== undefined && { said: step.said }) };
 }
 
 /**
@@ -174,7 +175,7 @@ function buildAndRename(build: FolderBuild): Build {
   if (fetched.state === "failed") throw new Error(fetched.reason);
   if (dependenciesIn(build.partial).length > 0) installDependencies(build);
   renameSync(build.partial, build.folder);
-  return { state: "built", folder: build.folder, ...(fetched.said === undefined ? {} : { said: fetched.said }) };
+  return { state: "built", folder: build.folder, ...(fetched.said !== undefined && { said: fetched.said }) };
 }
 
 function unpackRelease({ tool, ref, unpacker, folder, partial, archive }: FolderBuild): void {

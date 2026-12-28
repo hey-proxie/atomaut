@@ -15,12 +15,13 @@
  *
  * IN BUILD MEANS A CLAIMED ROW WHOSE OWN DELIVERABLE IS A COMMIT THAT DOES NOT EXIST YET.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { inBuildReason, isInBuild, lookupOtherHeldIssues, lookupClosingPrHealth, lookupRowShape } from "../../row-claim/own-pr-health-rule.ts";
-import { dependenciesOf, inBuild, fakeWorld, heldRow } from "../row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
+import { inBuildReason, isInBuild, lookupClosingPrHealth, lookupOtherHeldIssues, lookupRowShape } from "../../row-claim/own-pr-health-rule.ts";
+import { dependenciesOf, fakeWorld, heldRow, inBuild } from "../row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 

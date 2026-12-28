@@ -3,12 +3,12 @@
  * module: a ticket's state and text are read again only when the tracker says it changed (HEY-288). Each refresh asks `changedSince` for the tickets updated since the last good one and answers the others from what was read before;
  * every {@link DEFAULT_RECONCILE_MINUTES} minutes, and at the board's start, everything asked for is read again. A tracker without `changedSince` is read as before.
  */
-import { DEFAULT_RECONCILE_MINUTES } from "../../lib/values/reconcile-minutes.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { DEFAULT_RECONCILE_MINUTES } from "../../lib/values/reconcile-minutes.ts";
 import type { ChangedTicket, TicketSource } from "../../plugins/contracts/tracker.types.ts";
-import { log } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Held, TrackerPass, Reading, TicketMemoryState, PassStart, KeepInput } from "./changed-tickets.types.ts";
+import { log } from "../pool/pool-state.ts";
+import type { Held, KeepInput, PassStart, Reading, TicketMemoryState, TrackerPass } from "./changed-tickets.types.ts";
 
 /** How far before the last good refresh's start the changes are asked from: it covers a host clock that differs from the tracker's, and one missed refresh. */
 const CHANGE_OVERLAP_MS = 5 * 60_000;

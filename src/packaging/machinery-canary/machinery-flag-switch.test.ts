@@ -7,34 +7,35 @@
  *   (2) a name no module reads, and a signal the tick does not record, are REFUSED with nothing written; so is a state file that does not parse, left as it was;
  *   (3) `off` clears a `reverted` verdict, and `list` says who set each flag and when.
  */
-import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { ACCOUNT_LIMIT_FLAG } from "../../accounts/account-limit.ts";
+import { FLAG_REGISTRY, main } from "../../flags/machinery-flag.ts";
+import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../gh/gh-author-fallback.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { SwitchRecordedCanaryState } from "./machinery-flag-switch.types.ts";
-import { main, FLAG_REGISTRY } from "../../flags/machinery-flag.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../../messaging/core.ts";
+import { withMachineryFlag } from "../../org-health.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../../org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState, machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
-import { withMachineryFlag } from "../../org-health.ts";
-import { readReenqueueState, REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG } from "../../work-gate/causes/pr-ejected.ts";
+import { type CanaryState, emptyCanaryState, machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
+import { OPEN_PR_HOLD_FLAG } from "../../prune-worktrees-program.ts";
+import { AUTO_UNPARK_FLAG } from "../../queue/unpark-satisfied.ts";
 import { CHAIN_WAIT_FLAG } from "../../work-gate/causes/org-health-chain-wait.ts";
+import { readReenqueueState, REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG } from "../../work-gate/causes/pr-ejected.ts";
+import { QUEUE_ENTRY_NO_RUN_FLAG } from "../../work-gate/causes/queue-entry-no-run.ts";
 import { CLOSED_UNDER_HALF_FLAG } from "../../work-gate/causes/rows-closed-under-half.ts";
 import { CHAIRMAN_REFUSAL_FLAG } from "../../work-gate/causes/rows-offer.ts";
-import { OWNERLESS_ASK_FLAG } from "../../work-gate/ownerless-asks.ts";
 import { SESSION_PR_OUTSIDE_FLAG } from "../../work-gate/outside-session-pr.ts";
+import { OWNERLESS_ASK_FLAG } from "../../work-gate/ownerless-asks.ts";
 import { PACING_FLAG } from "../../work-gate/pacing.ts";
-import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../gh/gh-author-fallback.ts";
 import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG } from "../../work-gate/pr-orders/pr-gate-readings.ts";
-import { QUEUE_ENTRY_NO_RUN_FLAG } from "../../work-gate/causes/queue-entry-no-run.ts";
-import { RECHECK_FLAG } from "../../work-gate/shared-file-orders.ts";
-import { AUTO_UNPARK_FLAG } from "../../queue/unpark-satisfied.ts";
-import { OPEN_PR_HOLD_FLAG } from "../../prune-worktrees-program.ts";
-import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../../messaging/core.ts";
-import { ACCOUNT_LIMIT_FLAG } from "../../accounts/account-limit.ts";
 import { SAME_HEAD_REFAIL_FLAG } from "../../work-gate/pr-orders/pr-gate-readings.ts";
+import { RECHECK_FLAG } from "../../work-gate/shared-file-orders.ts";
+import type { SwitchRecordedCanaryState } from "./machinery-flag-switch.types.ts";
 
 const SESSION = "worker-agent-org-1061";
 const T0 = Date.parse("2026-10-12T09:00:00Z");

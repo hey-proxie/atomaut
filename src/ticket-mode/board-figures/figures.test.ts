@@ -1,7 +1,8 @@
 // @ts-check
 /** HEY-338: each of the board's figures, and the one reason each queued ticket is counted under */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { writeRequest } from "../failure-alerts/remote-write.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";

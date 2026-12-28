@@ -1,6 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { test } from "node:test";
 
 test("A11-292: the doctor and onboard import on a machine where no project resolves, so the doctor can still say so", () => {
   const imports = ["doctor.ts", "onboard.ts"].map((file) => `await import(${JSON.stringify(new URL(`../${file}`, import.meta.url).href)});`);

@@ -3,17 +3,18 @@
  * The board's figures, sent once a minute to `tickets.monitoring.metrics` (HEY-338). They are read from what the board already holds: no tracker, code host or herdr is asked. With them go those of "How work flows" (HEY-497). With no `metrics` nothing is done.
  */
 import { availableParallelism, hostname, loadavg } from "node:os";
+
 import { sendSamples } from "../failure-alerts/remote-write.ts";
 import { reviewersUnderWay } from "../host-pressure/pool-fit.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { isDraining, isRebootHeld } from "../pool-start/pool-drain.ts";
 import { PREFLIGHT_FAILING } from "../pool-start/pool-start.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
 import { sentNames } from "./budget-figures.ts";
 import { boardFigures } from "./figures.ts";
+import type { FigureReads, SentNames } from "./figures.types.ts";
 import { flowFigures } from "./flow-figures.ts";
 import { flowReadsOf } from "./flow-reads.ts";
-import type { FigureReads, SentNames } from "./figures.types.ts";
 
 /** The boards whose last send failed, so a failure is logged once until one gets through. */
 const unsent = new WeakSet<PoolContext>();

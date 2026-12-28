@@ -3,6 +3,7 @@
  */
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
+
 import { UUID } from "./family-names.ts";
 
 /** The NUL byte that separates the arguments and variables a `/proc` file holds. */

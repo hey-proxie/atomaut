@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { COMPARE_FILE_CAP, readClosedWork, readClosedWorkAsync, readOpenWorkAsync } from "./closed-work.ts";
 import type { Gh } from "./index.types.ts";
 

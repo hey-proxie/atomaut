@@ -1,9 +1,10 @@
 /** The directory the ready-row order launches in, and the reads that feed the gate's pull-request list: its fields, its pages and its refusals. */
-import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+
+import { primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
 
 afterEach(() => forgetActivation());
 

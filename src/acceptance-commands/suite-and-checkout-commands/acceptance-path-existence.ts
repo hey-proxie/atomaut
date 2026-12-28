@@ -4,14 +4,15 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { declaredRegionFiles, regionCovers } from "../../specs/region-paths.ts";
+import type { AbsentPath, PathDependencies, PathExists, PathsReasonDependencies, RegionPathDependencies, TrackedFilesMemo, UnresolvedPath } from "./acceptance-path-existence.types.ts";
 import { acceptancePathTokens } from "./acceptance-path-tokens.ts";
+import type { PathTokenOptions } from "./acceptance-path-tokens.types.ts";
 import { primaryCheckoutCdReason, tsxAcceptanceReason } from "./checkout-tsx-and-token-refusals.ts";
 import { extractAcceptanceSection } from "./pr-body-section-reading.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { AbsentPath, PathDependencies, PathExists, PathsReasonDependencies, RegionPathDependencies, TrackedFilesMemo, UnresolvedPath } from "./acceptance-path-existence.types.ts";
-import type { PathTokenOptions } from "./acceptance-path-tokens.types.ts";
 
 const trackedFilesMemo: TrackedFilesMemo = {};
 

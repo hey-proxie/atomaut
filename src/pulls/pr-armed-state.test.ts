@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { boardAccounts } from "../board/board-accounts.ts";
 import type { HostConfig } from "../host/host-config.types.ts";
 

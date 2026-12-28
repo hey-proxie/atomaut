@@ -10,21 +10,22 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isParked, terminalLink, waitNote } from "../../board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDirectory } from "../pool.ts";
-import { pauseQueue } from "../../queue/queue-transitions.ts";
-import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
-import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { followed, PLAN_BODY, PLAN_NAME, batchWithQuestions, batchTracker, answerNbf3, talkLeftover, batchToTalkTo } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { blocks, setup, PLANNER, captureStderr, settled, endedOn, BATCH_PLANNER, closes, BATCH, plannedBatch, ORDERED, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
-import type { World } from "../fixtures/run-setup-fixture.types.ts";
-import { endWith, draftOfNbf1 } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { isParked, terminalLink, waitNote } from "../../board-view/pull-status-and-notes.ts";
 import { hasUnread } from "../../board-view/pull-status-and-notes/blocker-facts.ts";
-import assert from "node:assert/strict";
+import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
+import { pauseQueue } from "../../queue/queue-transitions.ts";
+import { answerNbf3, batchToTalkTo, batchTracker, batchWithQuestions, followed, PLAN_BODY, PLAN_NAME, talkLeftover } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { BATCH, BATCH_PLANNER, blocks, captureStderr, closes, endedOn, ORDERED, plannedBatch, PLANNER, settled, setup, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
+import type { World } from "../fixtures/run-setup-fixture.types.ts";
+import { draftOfNbf1, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { herdrName, ticketDirectory } from "../pool.ts";
 
 /** The address of pull request `number` of announcement-emulator, which A11-206's blockers merged. */
 const EMULATOR_PULL = (number: number): string => `https://github.com/a11ign/announcement-emulator/pull/${number}`;

@@ -3,14 +3,15 @@
  * with an empty `GH_CONFIG_DIR`; a test's own stub still comes first; no token reaches a child; the teardown names each test file that called `gh`.
  * One call for each arm of the shim that refuses: no arm at all, `extension` without `list`, and `version` with a second word.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { recordingGh, withGuard } from "./test-run-gh.test.support.ts";
 import { summaryOf } from "./test-run-gh.ts";
-import { withGuard, recordingGh } from "./test-run-gh.test.support.ts";
 
 function sh(command: string, environment: NodeJS.ProcessEnv) {
   return spawnSync("/bin/sh", ["-c", command], { env: environment, encoding: "utf8" });

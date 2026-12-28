@@ -1,22 +1,23 @@
 /** HEY-382: the reviewer look a boot or a herdr restart owes survives an instance restart */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewerRestartsOf } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { resumeAfterRestart } from "./pool-resume.ts";
-import type { RestartReads } from "./restart-reading.types.ts";
+import type { OnPullUrl, Release, RestartsFileContent, StopPoint } from "./pool-resume-owed-reviewers.types.ts";
 import { restartsPath, settleOwed } from "./restart-reading.ts";
-import type { RestartsFileContent, StopPoint, Release, OnPullUrl } from "./pool-resume-owed-reviewers.types.ts";
+import type { RestartReads } from "./restart-reading.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

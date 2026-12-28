@@ -1,16 +1,17 @@
-import { test } from "node:test";
-import { join, dirname } from "node:path";
-import { COMMANDS } from "../commands.ts";
-import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
-import { unitFor } from "./service.ts";
-import type { RunResult, ServiceDependencies } from "./service.ts";
-import { currentLink } from "./tool-copy/tool-versions.ts";
-import { main, migrateThroughCurrent } from "./update-units-program.ts";
-import type { RanProgram, ThroughCase } from "./update-units.types.ts";
-import { readFileSync, writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { installedHome } from "./tool-copy/host-tool.test.support.ts";
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+
+import { COMMANDS } from "../commands.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
+import type { RunResult, ServiceDependencies } from "./service.ts";
+import { unitFor } from "./service.ts";
+import { installedHome } from "./tool-copy/host-tool.test.support.ts";
+import { currentLink } from "./tool-copy/tool-versions.ts";
+import type { RanProgram, ThroughCase } from "./update-units.types.ts";
+import { main, migrateThroughCurrent } from "./update-units-program.ts";
 
 const TOOL = "/home/alice/.agent-org/tool";
 const OLD_ROOT = join(TOOL, "versions", "v1.0.0");

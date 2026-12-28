@@ -2,6 +2,7 @@
  * Reads the Claude transcripts of a window: which user records are wakes, and which transcript cannot be read at all, so no count is taken from part of it.
  */
 import { readFileSync } from "node:fs";
+
 import { sessionOf as sessionOfOrder } from "../accounts/token-audit.ts";
 import type { Transcript } from "./index.types.ts";
 import type { FoundTranscriptLines } from "./transcript-reading.types.ts";

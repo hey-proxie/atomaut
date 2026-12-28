@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
-import { isWholeRstestRun, leaseWholeRun, startLeased, STARTED_ENV } from "./leased-start.ts";
 import type { HostChanges } from "./leased-start.test.types.ts";
+import { isWholeRstestRun, leaseWholeRun, STARTED_ENV, startLeased } from "./leased-start.ts";
 import type { LeasedStart } from "./leased-start.types.ts";
 
 const COMMAND = ["node", "check.ts"];

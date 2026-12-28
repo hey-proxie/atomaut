@@ -3,10 +3,11 @@
  */
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { namesIn } from "./shipped-unit-texts-and-declarations.ts";
-import { remedy, type Finding } from "./host-drift-findings-and-notes.ts";
 import type { CheckoutReading, ReadDirectoryOption } from "./host-check-report.types.ts";
+import { type Finding, remedy } from "./host-drift-findings-and-notes.ts";
+import { namesIn } from "./shipped-unit-texts-and-declarations.ts";
 
 export function driftReport(drift: Finding[], notes: Finding[] = []) {
   const noted = notes.length === 0 ? "" : "notes (not failures):\n"

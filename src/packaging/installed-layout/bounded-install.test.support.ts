@@ -2,6 +2,7 @@
  * One program run under a time limit, so that a `pnpm add` the limit stopped says so, and is told apart from one that failed (HEY-362).
  */
 import { spawnSync } from "node:child_process";
+
 import type { BoundedRun, BoundedRunResult } from "./bounded-install.test.support.types.ts";
 
 /**

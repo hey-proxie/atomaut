@@ -6,23 +6,23 @@
  * long since anything happened? It keys on the time since the last event and on nothing else, so a stall of a shape no detector knows is listed too. Specific detectors keep priority: what another item already explains is left out
  * (`isExplainedBy`), so one stall is listed once. A queued run held by a ticket or by files is waiting its turn, not stalled (HEY-113): what holds it is a target of its own, so the stall is reported once, at the root.
  */
-import { pullLabel } from "../board-view/pull-label.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { roundKeptFor } from "../board-view/open-pull-rounds.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
-import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
-import { deadlineOf } from "../board-view/wait-deadline.ts";
+import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { deadlineOf } from "../board-view/wait-deadline.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueToContinue } from "../queue/queue-next-step.ts";
 import { respondRefusal } from "../queue/queue-respond-refusal.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { blockersFailureNote } from "../queue/start-reads.ts";
-import { logOf } from "../queue/run-log.ts";
-import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
+import { logOf } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import { blockersFailureNote } from "../queue/start-reads.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { LastEvent, Limit, Named, PullTarget, RunReading, StallReads } from "./detect.types.ts";
 
 const MINUTE_MS = 60_000;

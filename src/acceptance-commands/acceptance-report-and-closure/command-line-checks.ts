@@ -1,14 +1,15 @@
 /**
  * The verdict a command line gets before it runs: whether it is this job's to run, whether the test files a `tsx --test` line names exist, and which closure requirements it cannot meet.
  */
-import { stripLeadingCd, isExecutableOnPath, FULL_CAPABILITIES, MUTATE_PATTERN, FLEET_LAB_PATTERNS, CORPUS_PATTERNS, tokenRefusal, firstRealToken, unmetClosureRequirements, unmetScriptRequirements, isFile, UNVERIFIABLE_BUILTINS, SHELL_BLOCK_KEYWORDS } from "../command-classes-and-declarations.ts";
-import type { JobCapabilities, Classification } from "../command-classes-and-declarations.ts";
-import { leadingCdTarget, commandTable, testFilesRunBy, operationalScriptEntries, runsTheWholeSuite, tsxTestFileArguments } from "../suite-and-checkout-commands.ts";
-import { globSync, existsSync } from "node:fs";
+import { existsSync, globSync } from "node:fs";
+import { resolve } from "node:path";
+
+import type { Classification, JobCapabilities } from "../command-classes-and-declarations.ts";
+import { CORPUS_PATTERNS, firstRealToken, FLEET_LAB_PATTERNS, FULL_CAPABILITIES, isExecutableOnPath, isFile, MUTATE_PATTERN, SHELL_BLOCK_KEYWORDS, stripLeadingCd, tokenRefusal, unmetClosureRequirements, unmetScriptRequirements, UNVERIFIABLE_BUILTINS } from "../command-classes-and-declarations.ts";
 import type { UnmetClosureRequirement } from "../command-classes-and-declarations.types.ts";
+import { commandTable, leadingCdTarget, operationalScriptEntries, runsTheWholeSuite, testFilesRunBy, tsxTestFileArguments } from "../suite-and-checkout-commands.ts";
 import type { CommandTable } from "../suite-and-checkout-commands/script-entries-and-command-table.types.ts";
 import type { ClassifyOptions, ExecutableCheck, FileArgumentCheck } from "./command-line-checks.types.ts";
-import { resolve } from "node:path";
 
 /**
  * Whether a `tsx --test` command's file and glob arguments match anything. A `tsx --test` command can exit 0 when its pattern matches nothing, so the exit code is no proof the tests ran, and the check runs before the command, never from the exit code.

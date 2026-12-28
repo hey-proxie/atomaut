@@ -1,25 +1,14 @@
 /**
  * A release performed end to end over a recording host: the workspace, the decline, the comment, and the spawn of a respawn into a kept tree.
  */
+import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-
-import assert from "node:assert/strict";
-
-
-import { drainInForce, isReleaseLine } from "../../wake/release-line-and-seats/drain-and-cycle-count.ts";
-
-
-import { spawnedPrompt } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-
-
-import { declineRow } from "../../row-claim-program.ts";
-
-
 import { forgetActivation } from "../../plugins/active.ts";
-
-
-import { BRANCH, NOOP_RECORD_GONE, NO_STATUS, RECORD, WT, releaseBoard } from "./claim-stalled-fixture.ts";
+import { declineRow } from "../../row-claim-program.ts";
+import { spawnedPrompt } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { drainInForce, isReleaseLine } from "../../wake/release-line-and-seats/drain-and-cycle-count.ts";
+import { BRANCH, NO_STATUS, NOOP_RECORD_GONE, RECORD, releaseBoard, WT } from "./claim-stalled-fixture.ts";
 
 
 afterEach(() => forgetActivation());

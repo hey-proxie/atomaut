@@ -4,8 +4,9 @@
  * only the offline-testable parsing is driven here; each rule's own test covers what the LOOKUP feeds it.
  * The required contexts are read from `branches/main`, never the admin-only `branches/main/protection*`, which 404s for every agent credential.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { lookup, lookupRequiredContexts } from "../../merge-guard/lookups.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

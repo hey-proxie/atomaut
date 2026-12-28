@@ -6,11 +6,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, normalize } from "node:path";
+
 import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { HOME_PROJECT, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import type { HomeProject } from "../project/project-config.types.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
-import type { Declared, DeclarationRefusal, OutsideReportsDependencies, OutsideReportsResult, ReportOutcome, ReportRule, SayLine } from "./outside-reports.types.ts";
+import type { DeclarationRefusal, Declared, OutsideReportsDependencies, OutsideReportsResult, ReportOutcome, ReportRule, SayLine } from "./outside-reports.types.ts";
 
 /** The key in `.agent-org/decisions.json`. Absent is off, and the project's own jobs run either way, so setting the key to `false` reverts only this path. */
 export const OUTSIDE_REPORTS_SWITCH = "outside.reports";

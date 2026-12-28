@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { GhFailure } from "../gh.ts";
 import type { Gh } from "../index.types.ts";
+import { refusalOf, requestStackMerge, STACK_API_VERSION, stackMergeFactsOf } from "./stack-merge.ts";
 import type { StackMergeWorld } from "./stack-merge.types.ts";
-import { refusalOf, requestStackMerge, stackMergeFactsOf, STACK_API_VERSION } from "./stack-merge.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1872";
 const HEAD = "a".repeat(40);

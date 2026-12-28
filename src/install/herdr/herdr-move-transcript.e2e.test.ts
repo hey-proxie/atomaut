@@ -1,17 +1,18 @@
 /** HEY-20: `herdr-move:transcript` writes what the macOS `start herdr --move` prints, from any host, without changing it (A11-225's After-merge check). */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { tree, writeSpy } from "../../lib/stand-ins/spy-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { main, writeHerdrMoveTranscripts } from "./herdr-move-transcript.ts";
 import type { MainRun } from "./herdr-move-transcript.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const SUCCESS = "herdr-move-macos.txt";

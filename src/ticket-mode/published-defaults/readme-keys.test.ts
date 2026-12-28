@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { defaultSchema } from "../../plugins/schema.ts";
 import type { Row } from "./readme-keys.types.ts";
 

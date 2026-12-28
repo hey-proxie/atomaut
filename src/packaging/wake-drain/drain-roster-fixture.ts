@@ -9,10 +9,11 @@
  * Every reader resolves its project from `$ATOMAUT_HOST` at import, and without it the layout answers a11ign's live checkout, so the host file is set FIRST and the tool is imported AFTER it, dynamically.
  * An engineer that finishes a row and claims the next one itself keeps the history the design exists to drop, so `claimRow` refuses a drained role.
  */
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, cpSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import type { DrainFlaggedSessions } from "./drain-roster-fixture.types.ts";
 export const FIXTURE_DIR = mkdtempSync(join(tmpdir(), "wake-drain-roster-"));
 /**

@@ -15,10 +15,10 @@ import { dirname, join } from "node:path";
 
 import { changedDeclarations } from "./changed-declarations.ts";
 import type { ChangedDeclarations } from "./changed-declarations.types.ts";
-import { MAIN_GUARD, readUnits } from "./declaration-units.ts";
-import type { Binding, FileUnits, Reexport, Unit, SourceText, Origin, Declarations } from "./index.types.ts";
-import { resolveSpecifier, sourcesNaming } from "./import-graph.ts";
 import type { Export, Graph, LiteralReach, NameOrigin, UnitUse, WalkStep } from "./declaration-graph.types.ts";
+import { MAIN_GUARD, readUnits } from "./declaration-units.ts";
+import { resolveSpecifier, sourcesNaming } from "./import-graph.ts";
+import type { Binding, Declarations, FileUnits, Origin, Reexport, SourceText, Unit } from "./index.types.ts";
 
 const parsed = new WeakMap<SourceText, FileUnits>();
 

@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { reasonKind } from "./reason-kind.ts";
-import type { ReconcileInput, Reconciliation, ReconciliationRecord, Unreconciled, LoggedVerdict } from "./reconciliation.types.ts";
 import type { GuardVerdict } from "./index.types.ts";
+import { reasonKind } from "./reason-kind.ts";
+import type { LoggedVerdict, ReconcileInput, Reconciliation, ReconciliationRecord, Unreconciled } from "./reconciliation.types.ts";
 
 const EXIT = { READY: 0, CANNOT_ASK: 2 };
 

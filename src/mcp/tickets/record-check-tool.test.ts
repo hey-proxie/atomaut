@@ -1,22 +1,23 @@
 /** module: HEY-491 -- `record_check`, over the board's real After-merge route */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { EVIDENCE_CHARS, type CheckRecord } from "../../ticket-mode/after-merge/checks.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { type CheckRecord, EVIDENCE_CHARS } from "../../ticket-mode/after-merge/checks.ts";
+import { MAX_PARK_DAYS } from "../../ticket-mode/after-merge/park.ts";
 import { afterMergeQueueView, afterMergeRoute } from "../../ticket-mode/after-merge/route.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../ticket-mode/after-merge/store.ts";
 import { WHO_CHARS } from "../../ticket-mode/decisions/answer-decision.ts";
-import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { CHANGES } from "../action-tools.ts";
+import { fakeBoard } from "../board/fake-board.test.support.ts";
+import { attentionItems } from "../needs-attention.ts";
 import { CONFIRM_SCHEMA } from "../tool-arguments.ts";
 import { checkNowTools } from "./check-now-tool.ts";
-import { recordCheckTools } from "./record-check-tool.ts";
-import { attentionItems } from "../needs-attention.ts";
-import { MAX_PARK_DAYS } from "../../ticket-mode/after-merge/park.ts";
 import type { Act, Clock, InputSchemaWithId, Restore } from "./record-check-tool.test.types.ts";
+import { recordCheckTools } from "./record-check-tool.ts";
 
-const NOW = 9_000;
+const NOW = 9000;
 const ID = "HEY-467#1";
 const PATH = ["", "api", "after-merge", "HEY-467", "1"].join("/");
 const PERSON: Partial<CheckRecord> = { runner: "person", escalation: "legal" };
@@ -29,7 +30,7 @@ const PARKED: Partial<CheckRecord> = { runner: "agent", needs: { capability: "ag
 function board(over: Partial<CheckRecord> = PERSON, clock: Clock = fixedClock()) {
   const stateDirectory = temporaryDirectory("record-check-");
   const file = afterMergeChecksPath(stateDirectory);
-  saveChecks(file, { checks: { [ID]: { id: ID, key: "HEY-467", url: null, line: "The owner picks the licence.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...over } } });
+  saveChecks(file, { checks: { [ID]: { id: ID, key: "HEY-467", url: null, line: "The owner picks the licence.", owner: null, runner: "agent", listedAt: 1000, state: "open", ...over } } });
   const route = { stateDir: stateDirectory, now: () => clock.now };
   const client = fakeBoard({ [`POST ${PATH}`]: (body) => afterMergeRoute(route, { method: "POST", path: PATH, body })! });
   const call = (arguments_: Record<string, unknown>) => recordCheckTools({ board: client })[0].call(arguments_);

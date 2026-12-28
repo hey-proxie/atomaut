@@ -1,5 +1,5 @@
-import type { cutFigures, rowFigures } from "./row-figures.ts";
 import type { MergedRow, Move } from "./index.types.ts";
+import type { cutFigures, rowFigures } from "./row-figures.ts";
 
 /** What `moveOfWeek` reads for one move and one week. */
 export type MoveOfWeekInput = { move: Move; start: number; rows: ReturnType<typeof rowFigures>[]; merged: MergedRow[]; rowRepo: string; pullPaths: Map<string, string[]>; held: Parameters<typeof cutFigures>[1]; };

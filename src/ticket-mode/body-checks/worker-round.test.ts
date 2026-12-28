@@ -1,9 +1,10 @@
 /** module: HEY-369 -- the board's red-check pass over a worker's pull request red on its description alone */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { repositoryPathKey } from "../../plugins/fakes/repository/code-host-repository-path.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { repositoryPathKey } from "../../plugins/fakes/repository/code-host-repository-path.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerChecks } from "../pool-checks/pool-checks.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

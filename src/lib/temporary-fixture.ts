@@ -4,10 +4,11 @@
  *
  * NOT FOR A TEST THAT RUNS ITS CASES CONCURRENTLY: `afterEach` would remove a directory a sibling case is still using. A file that must takes its own `t.after`.
  */
-import { after, afterEach } from "node:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach } from "node:test";
+
 import type { DirectoryRemover, PendingWrite } from "./temporary-fixture.types.ts";
 
 const perTest = new Set<string>();

@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { folder, host, noPile, timer, UNUSED } from "./compile-cache.test.support.ts";
 import type { Act } from "./index.types.ts";
+import type { Variable } from "./inode-order.test.types.ts";
 import { listBatch } from "./inode-order.ts";
 import type { ListedEntry } from "./inode-order.types.ts";
-import type { Variable } from "./inode-order.test.types.ts";
 
 const NAMES = ["-rf", "two\nlines", " spaced ", ".hidden", "plain"];
 const byName = (left: ListedEntry, right: ListedEntry) => Number(left.name > right.name) - Number(left.name < right.name);
@@ -44,8 +45,8 @@ test("where python3 is not found the listing throws", () => {
 
 test("a listing of more than a megabyte is read whole", () => {
   const directory = temporaryDirectory("inode-order-");
-  for (let i = 0; i < 6_000; i += 1) writeFileSync(join(directory, `${String(i).padStart(5, "0")}-${"x".repeat(200)}`), "");
-  assert.equal(listBatch(directory, 10_000).length, 6_000);
+  for (let i = 0; i < 6000; i += 1) writeFileSync(join(directory, `${String(i).padStart(5, "0")}-${"x".repeat(200)}`), "");
+  assert.equal(listBatch(directory, 10_000).length, 6000);
 });
 
 test("what PYTHONPATH names is not run by the lister", () => {

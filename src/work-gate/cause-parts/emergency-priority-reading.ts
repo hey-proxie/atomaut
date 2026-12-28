@@ -3,13 +3,14 @@
  * expiry of a label whose incident closed. `rows-offer.ts` composes it with the chairman's reading and the orders.
  */
 import { readFileSync } from "node:fs";
-import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
+
 import { hostConfigPath } from "../../host/host-config.ts";
+import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";
 import type { GhRun } from "../index.types.ts";
+import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
+import { CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";
 import type { EmergencyBlockReading, EmergencyPriorityOption, EmergencyReading, EmergencyVerdict, IncidentItem, VerdictOfBodyInput } from "./emergency-priority-reading.types.ts";
 
 /**

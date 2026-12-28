@@ -31,16 +31,17 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { browsersPath, namedFolder } from "../lib/test-runs/playwright-browsers-path.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/state-files/settings-root.ts";
+import { browsersPath, namedFolder } from "../lib/test-runs/playwright-browsers-path.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run-state.ts";
 import { SLOT_DIR_ENV } from "../suite-slots/suite-slot-record.ts";
 import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { markRunRefused } from "./run-refusal.ts";
+import type { AmendLaidHost, BrowsersEnvironment, ChangedFiles, LaidHost, LayStep, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { Git } from "./test-host-project-tree.types.ts";
-import type { AmendLaidHost, BrowsersEnvironment, ChangedFiles, LayStep, LaidHost, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
 
 /** The host file the run laid. A process whose `ATOMAUT_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
 export const TEST_HOST_LAID_ENV = "ATOMAUT_TEST_HOST_LAID";

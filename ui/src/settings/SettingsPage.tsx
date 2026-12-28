@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+
 import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { EditFile, SettingsView } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
@@ -7,18 +8,18 @@ import { Notes, OutcomeBanner, ReadRefusals } from "./Banners.tsx";
 import { ConventionsNotes } from "./ConventionsNotes.tsx";
 import { EventSources } from "./EventSources.tsx";
 import { HostFileSection } from "./HostFileSection.tsx";
+import type { Editing } from "./HostFileSection.types.ts";
 import { Models, Workers } from "./PageControls.tsx";
 import { ReadFailure } from "./ReadFailure.tsx";
 import { RestoreBackups } from "./RestoreBackups.tsx";
 import { ReviewDialog } from "./ReviewDialog.tsx";
 import { editableRows, filesStaged, idOf, PAGE_WORDS, remoteNote, stagedIn } from "./settings-model.ts";
+import type { EditableRows, EditingOfInputs, SettingsBannersProps, SettingsBodyProps, SettingsContentOfProps, SettingsPageProps, SettingsSectionsProps } from "./SettingsPage.types.ts";
 import { SettingsSkeleton } from "./SettingsSkeleton.tsx";
 import { UnsavedBars } from "./UnsavedBar.tsx";
 import { useDrafts } from "./use-drafts.ts";
-import { useHostFile } from "./use-host-file.ts";
-import type { Editing } from "./HostFileSection.types.ts";
 import type { DraftState } from "./use-drafts.types.ts";
-import type { SettingsBannersProps, SettingsBodyProps, SettingsContentOfProps, SettingsPageProps, SettingsSectionsProps, EditableRows, EditingOfInputs } from "./SettingsPage.types.ts";
+import { useHostFile } from "./use-host-file.ts";
 
 /**
  * The Settings page of one section of the split.

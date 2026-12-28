@@ -1,10 +1,12 @@
-import { afterEach, test } from "node:test";
+import { buildHeldFixture, logLines, LONG_AFTER, pruneWorktrees, repositoryAt, scratchDirectory, seededRows, withRemoved } from "./prune-worktrees-fixture.ts";
+
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { claimRefusal, DETACHED_TREE, nestedWorktrees, recordRemoval, removalLogPath, REMOVAL_LOG_ENV, rowCandidates, rowsClosed, worktreeBranch } from "../../worktree/worktree-removal.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, LONG_AFTER, buildHeldFixture, seededRows, logLines, scratchDirectory, repositoryAt } from "./prune-worktrees-fixture.ts";
+import { claimRefusal, DETACHED_TREE, nestedWorktrees, recordRemoval, REMOVAL_LOG_ENV, removalLogPath, rowCandidates, rowsClosed, worktreeBranch } from "../../worktree/worktree-removal.ts";
 import type { StatedRefusal } from "./owner-holds.types.ts";
 
 afterEach(() => forgetActivation());

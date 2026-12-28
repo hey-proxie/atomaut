@@ -1,14 +1,15 @@
-import { test } from "node:test";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { main, putReading } from "./put-command.ts";
+import type { MemoryFiles } from "./put-command.types.ts";
 import { GOOD } from "./reading.test.support.ts";
 import { parseReadingText } from "./reading.ts";
-import { putReading, main } from "./put-command.ts";
-import type { MemoryFiles } from "./put-command.types.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import assert from "node:assert/strict";
 
 const STATE = "/state";
 

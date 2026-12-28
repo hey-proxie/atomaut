@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { advance, newWatch, doesOweReopen, reopened, reopenStepDone } from "./watch.ts";
+import { test } from "node:test";
+
+import { advance, doesOweReopen, newWatch, reopened, reopenStepDone } from "./watch.ts";
 import type { Facts, FactsOverrides, Watch } from "./watch.types.ts";
 
 const SPEC = { figure: "sync-holds", threshold: 10, windowMs: 1000 } as const;

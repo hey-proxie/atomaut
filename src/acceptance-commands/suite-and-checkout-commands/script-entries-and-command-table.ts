@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { ENV_ASSIGNMENT, SUITE_SCRIPTS } from "../command-classes-and-declarations.ts";
 import type { CommandTable, ErrorWithCode } from "./script-entries-and-command-table.types.ts";

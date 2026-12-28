@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { effortOfTurns, firstHaikuStart, measuresOf, MIN_RATE_ROWS, reportLines, type RowMeasures, stopRule } from "../../trace/reports/haiku-tier-report-program.ts";
 import { eventsOfTranscript, repriceEvents, type TraceEvent } from "../../trace/store.ts";
 import { HAIKU_MODEL_ID } from "../../worker-profile.ts";
-import { effortOfTurns, firstHaikuStart, measuresOf, MIN_RATE_ROWS, reportLines, stopRule, type RowMeasures } from "../../trace/reports/haiku-tier-report-program.ts";
 import type { EffortRecording, Fixture, FixtureGroup, FixtureTweak } from "./haiku-tier-report.types.ts";
 
 const HOUR = 3_600_000;
@@ -37,7 +38,7 @@ function eventsOf(row: Fixture, { withEffort = true } = {}): Record<string, unkn
   const model = row.haiku ? HAIKU_MODEL_ID : "claude-sonnet-5-5";
   const efforts = row.efforts ?? ["high", "high"];
   const turns = efforts.map((effort, i) => ({ id: `t${row.number}-${i}`, kind: "turn", source: "transcript", at: T0 + row.number + i, session: `worker-${row.number}`, row: row.number, pr: null, repo: null,
-    model, tokens: { input: 1000, output: 100, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }, ...(withEffort && effort !== undefined ? { effort } : {}) }));
+    model, tokens: { input: 1000, output: 100, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }, ...(withEffort && effort !== undefined && { effort }) }));
   const github = (kind: string, key: string, extra = {}) => ({ id: `gh:${REPO}#${row.number}:${kind}:${key}`, kind, source: "github", at: T0, session: "github", row: null, pr: row.number, repo: null, ...extra });
   const reviews = Array.from({ length: row.rejections ?? 0 }, (_, i) => github("reviewed", String(i), { state: "CHANGES_REQUESTED" }));
   return [...turns, ...reviews, github("merged", "m")];

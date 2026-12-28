@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+
 import { readSwitches } from "../decisions/decision-provider.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import type { OutsideArmReaders } from "./outside-arm.types.ts";

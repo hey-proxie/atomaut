@@ -2,13 +2,14 @@
  * No file outside `plugins/github/` may call `gh`: a file that gains a call is refused by name. A failing check stops a call before it merges, where a filed row would let it land and ask someone to undo it.
  * The tree is read through the inventory's own scanner, so the two cannot disagree about what a call is.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildInventory, judgedRoot } from "./gh-call-inventory-program.ts";
+import { test } from "node:test";
+
 import type { Inventory, TemporaryTree } from "./gh-call-inventory.types.ts";
+import { buildInventory, judgedRoot } from "./gh-call-inventory-program.ts";
 import type { Allowance, Baseline, JudgedRun } from "./gh-call-ratchet.types.ts";
 
 /** The command the fixtures name, never written as a literal call in this file: the acceptance gate reads a spawn of the quoted name as a test that needs a token. */

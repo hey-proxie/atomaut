@@ -1,18 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { GhFailure } from "../gh.ts";
-import { HOLD_DESCRIPTION, HOLD_LABEL, LABEL_DESCRIPTION_MAX, isPullRequestHeld, readQueueFailure, isPullRequestReleased } from "./merge-queue.ts";
 import { readPullFeedback } from "../pulls/pull-feedback.ts";
-import type { GhAnswers, HoldStubOptions } from "./merge-queue.types.ts";
 import { snapshotsHolding } from "../pulls/pull-snapshot-fixture.ts";
+import { HOLD_DESCRIPTION, HOLD_LABEL, isPullRequestHeld, isPullRequestReleased, LABEL_DESCRIPTION_MAX, readQueueFailure } from "./merge-queue.ts";
+import type { GhAnswers, HoldStubOptions } from "./merge-queue.types.ts";
 
 const REPO = "a11ign/announcement-emulator";
 const URL = `https://github.com/${REPO}/pull/18`;
 const HEAD = "c3f2b457e09fb02e0e46763028d538694c498674";
 /** The merge groups the queue removed the pull request from, as the timeline's `beforeCommit` names them: each is the `head_sha` of one `merge_group` run. */
 const GROUPS = ["3a79176dacf2b6c34571d8c490daf1cb946dee88", "a2aa4d8cc7e64b33c6946186251f6c881f8bced8", "79fda13836b308534d7d3672e7cc859d75bad1f3"];
-const LAST_RUN = 40192667644;
+const LAST_RUN = 40_192_667_644;
 
 /**
  * A timeline event of a removal from the merge queue.
@@ -41,7 +42,7 @@ async function queueOf(nodes: unknown, entry?: unknown) {
  */
 async function read(nodes: unknown, entry: unknown = null) {
   const pr = { state: "OPEN", headRefOid: HEAD, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", baseRefName: "main", mergeQueueEntry: entry,
-    ...(nodes === undefined ? {} : { timelineItems: { nodes } }), files: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }, reviews: { nodes: [] }, comments: { nodes: [] },
+    ...(nodes !== undefined && { timelineItems: { nodes } }), files: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }, reviews: { nodes: [] }, comments: { nodes: [] },
     reviewThreads: { nodes: [] }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [] } } } }] } };
   const snapshots = snapshotsHolding({ number: 18, ...pr }, {}, REPO);
   const feedback = await readPullFeedback(URL, "worker-bot", { snapshots, policy: corePolicy() });
@@ -83,10 +84,10 @@ test("A11-264: a removal keeps the host's own reason, a person's name as its act
 
 const RUNS = { workflow_runs: [{ id: LAST_RUN, html_url: `https://github.com/${REPO}/actions/runs/${LAST_RUN}`, conclusion: "failure", event: "merge_group", head_sha: GROUPS[2], name: "ci" }] };
 const JOBS = { jobs: [
-  { id: 121166812239, name: "middleware", conclusion: "failure", steps: [{ name: "Set up job", number: 1, conclusion: "success" }, { name: "Run pnpm install --frozen-lockfile", number: 5, conclusion: "success" },
+  { id: 121_166_812_239, name: "middleware", conclusion: "failure", steps: [{ name: "Set up job", number: 1, conclusion: "success" }, { name: "Run pnpm install --frozen-lockfile", number: 5, conclusion: "success" },
     { name: "The Dependabot config is what the toolchain generates", number: 6, conclusion: "failure" }, { name: "Run pnpm run build", number: 7, conclusion: "skipped" }] },
-  { id: 121166812419, name: "python", conclusion: "success", steps: [{ name: "Set up job", number: 1, conclusion: "success" }] },
-  { id: 121166918201, name: "gate", conclusion: "failure", steps: [{ name: "Set up job", number: 1, conclusion: "success" }, { name: "Every job ran, and ran clean", number: 2, conclusion: "failure" }] },
+  { id: 121_166_812_419, name: "python", conclusion: "success", steps: [{ name: "Set up job", number: 1, conclusion: "success" }] },
+  { id: 121_166_918_201, name: "gate", conclusion: "failure", steps: [{ name: "Set up job", number: 1, conclusion: "success" }, { name: "Every job ran, and ran clean", number: 2, conclusion: "failure" }] },
 ] };
 
 /**

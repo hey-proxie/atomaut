@@ -2,7 +2,7 @@
 import { lastHeading, WHO_CHARS } from "../decisions/answer-decision.ts";
 import { linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
 import type { Line } from "../decisions/ticket-decisions.types.ts";
-import type { Bullet, BulletRead, BulletText, MoveAddition, Move, Part, PartPair, PlannedMoves, Span } from "./after-merge-move.types.ts";
+import type { Bullet, BulletRead, BulletText, Move, MoveAddition, Part, PartPair, PlannedMoves, Span } from "./after-merge-move.types.ts";
 
 /** The plan section the planner names its moves in. */
 export const MOVED_HEADING = "## Moved to After merge";

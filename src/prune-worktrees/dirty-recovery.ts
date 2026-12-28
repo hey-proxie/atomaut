@@ -2,11 +2,11 @@
  * Whether a dirty tree's work already lives in a ref, and whether the tree is otherwise free to go (#4620). The prune asks it of every dirty tree.
  */
 import type { StatusEntry, WorktreeEntry } from "../lib/git/worktree-git.types.ts";
+import type { BranchRecoveryRequest, CommitReader, IgnoredIntoRequest, IgnoredUntrackedRequest, RecoveryContext, TrackedStatusOptions, TrackedStatusReading } from "./dirty-recovery.types.ts";
 import { recentGitActivity } from "./git-activity.ts";
+import type { Recovery, RecoveryVerdict, ReportedWorktree } from "./index.types.ts";
 import { SALVAGE_REF_PREFIX } from "./salvage-pins.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
-import type { RecoveryContext, BranchRecoveryRequest, CommitReader, TrackedStatusOptions, TrackedStatusReading, IgnoredUntrackedRequest, IgnoredIntoRequest } from "./dirty-recovery.types.ts";
-import type { ReportedWorktree, Recovery, RecoveryVerdict } from "./index.types.ts";
 
 /**
  * #4620: DOES A DIRTY TREE'S WORK LIVE IN A REF, AND IS THE TREE OTHERWISE FREE TO GO? Called only for a `classify` verdict of

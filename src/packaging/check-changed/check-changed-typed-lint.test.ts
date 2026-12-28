@@ -2,11 +2,12 @@
  * THE `lint:types` STAGE OF `check:changed` (HEY-449): which files it lints, with what, and that it starts no program when there is none. That it fails a run on a typed report is in
  * `check-changed-typed-lint.e2e.test.ts`, and that it lints with CI's config is in `ci-workflow/ci-lint-commands.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { eslintEntryOf } from "../../../scripts/lint-cache.ts";
 import { describeTypedLint, typedLintCommand, typedLintFiles, typedLintStage } from "../../../scripts/typed-lint.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

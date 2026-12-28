@@ -5,12 +5,13 @@
  * inherit the tick's stderr, so each such answer was written to the journal once per probe per tick. These tests run the REAL runner in a child
  * process, so the child's stderr stands for the tick's, and the stub `herdr` stands for the real one.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { Probe, Probes } from "./wake-herdr-stderr.types.ts";
 

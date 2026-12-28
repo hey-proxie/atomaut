@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
-import type { EmptyStateInput, IngestState, LoadStateInput, LoadedState, PlanReadInput, ReadPlan } from "./ingest-state.types.ts";
+import type { EmptyStateInput, IngestState, LoadedState, LoadStateInput, PlanReadInput, ReadPlan } from "./ingest-state.types.ts";
 
 /**
  * Raise this when a fix to what a turn carries must reach turns already stored: another version's state is a cold start, which reads every transcript from byte 0, and

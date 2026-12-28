@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import * as audit from "./ready-label-audit.ts";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 import { holdRepository } from "../plugins/fakes/reports/code-host-health.ts";
+import * as audit from "./ready-label-audit.ts";
 import type { CapturedBody, FixtureRepository, FixtureRow } from "./ready-label-audit.types.ts";
 
 const HOME = "a11ign/a11ign";
@@ -76,24 +77,24 @@ test("the control: the CHEAP population is two checks, so a test that selects it
 test("a row that exists ONLY in the second tracker is reported, named in the key form", () => {
   const fixture = { [HOME]: { open: [row(1, ["ready"])] }, [ORG]: { open: [row(9, [], "only in agent-org")] } };
   const { result, out } = withFakeHost(fixture, () => audit.auditTrackers(audit.trackersOf(TWO), { checks: CHEAP }));
-  assert.match(out, /NO LABELS  agent-org#9 "only in agent-org"/);
+  assert.match(out, /NO LABELS {2}agent-org#9 "only in agent-org"/);
   assert.equal(result.findings, 1);
   const own = withFakeHost({ [HOME]: { open: [row(9, [], "only in agent-org")] } }, () => audit.auditTrackers(audit.trackersOf(ONE), { checks: CHEAP }));
-  assert.match(own.out, /NO LABELS  #9 "only in agent-org"/);
+  assert.match(own.out, /NO LABELS {2}#9 "only in agent-org"/);
 });
 
 test("the same number in both trackers stays TWO findings, `#7` and `agent-org#7`", () => {
   const fixture = { [HOME]: { open: [row(7, [], "home seven")] }, [ORG]: { open: [row(7, [], "org seven")] } };
   const { result, out } = withFakeHost(fixture, () => audit.auditTrackers(audit.trackersOf(TWO), { checks: CHEAP }));
-  assert.match(out, /NO LABELS  #7 "home seven"/);
-  assert.match(out, /NO LABELS  agent-org#7 "org seven"/);
+  assert.match(out, /NO LABELS {2}#7 "home seven"/);
+  assert.match(out, /NO LABELS {2}agent-org#7 "org seven"/);
   assert.equal(result.findings, 2);
 });
 
 test("a read that fails on the second tracker names that tracker, and the first tracker's findings are still counted", () => {
   const fixture = { [HOME]: { open: [row(7, [], "home seven")] }, [ORG]: { open: [], fail: true } };
   const { result, out, err } = withFakeHost(fixture, () => audit.auditTrackers(audit.trackersOf(TWO), { checks: CHEAP }));
-  assert.match(out, /NO LABELS  #7 "home seven"/);
+  assert.match(out, /NO LABELS {2}#7 "home seven"/);
   assert.equal(result.findings, 1);
   assert.match(err, /COULD NOT AUDIT open issues \(agent-org\)/);
   assert.match(err, /COULD NOT AUDIT labelless rows \(agent-org\)/);
@@ -107,7 +108,7 @@ test("a check only the primary project can answer is SAID to be skipped for the 
   assert.equal(board.length, 1, "positive control: the check exists");
   const fixture = { [HOME]: { open: [] }, [ORG]: { open: [] } };
   const { result, out } = withFakeHost(fixture, () => audit.auditTrackers(audit.trackersOf(TWO).slice(1), { checks: board }));
-  assert.match(out, /NOT RUN  board membership \(agent-org\)/);
+  assert.match(out, /NOT RUN {2}board membership \(agent-org\)/);
   assert.deepEqual(result.skipped, ["board membership (agent-org)"]);
   assert.equal(result.findings, 0);
 });

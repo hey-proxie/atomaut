@@ -7,9 +7,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { isSeverity, mostSerious } from "./drain-order.ts";
+import type { HeldEntry, HeldGroup, HeldWhy, Likeness } from "./held.types.ts";
 import { WRITER_REQUEST_PREFIX } from "./ledger.ts";
-import type { HeldWhy, HeldEntry, HeldGroup, Likeness } from "./held.types.ts";
 
 /** The file's name in the board's state directory, the pass's to write: a run that names it is refused by the ticket hook. */
 export const HELD_FILE = "held-filings.json";
@@ -60,7 +61,7 @@ export function groupOf(members: readonly HeldEntry[]): HeldGroup {
   for (const entry of members.slice(1)) if (isOlderThan(entry, oldest)) oldest = entry;
   const { id, title, why, escalation, since } = oldest;
   const severity = mostSerious(members.map((member) => member.severity));
-  return { id, title, why, escalation, since, ...(severity === undefined ? {} : { severity }), members: [oldest, ...members.filter((member) => member !== oldest)].map((member) => ({ id: member.id, runKey: member.runKey, title: member.title })) };
+  return { id, title, why, escalation, since, ...(severity !== undefined && { severity }), members: [oldest, ...members.filter((member) => member !== oldest)].map((member) => ({ id: member.id, runKey: member.runKey, title: member.title })) };
 }
 
 /**

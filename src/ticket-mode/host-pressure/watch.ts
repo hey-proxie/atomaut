@@ -25,8 +25,8 @@
  * THE WATCH KEEPS NO FILE: a restarted instance starts the clocks again, so at worst it waits 10 min more. A stopped command leaves nothing to undo, unlike a freeze.
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import { forgetIfLost } from "../../lib/state-files/kept-writes.ts";
+import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
@@ -39,7 +39,7 @@ import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample, Sample } from "./sample.types.ts";
 import { CPU_SOME_MARK, cpuStall, IO_FULL_MARK, isMemoryPressed } from "./state.ts";
 import type { SetAside } from "./state.types.ts";
-import type { CommandStopped, WatchSeams, WatchOptions } from "./watch.types.ts";
+import type { CommandStopped, WatchOptions, WatchSeams } from "./watch.types.ts";
 import type { KillTarget, Part } from "./watch.types.ts";
 
 /** The looks without pressure in a row that end a hold (15 s at one look in 5 s): the rule `state.ts` leaves `pressure` by. */

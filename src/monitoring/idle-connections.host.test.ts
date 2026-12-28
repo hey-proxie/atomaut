@@ -3,16 +3,18 @@
  * stores of the installed compose file and the two receivers of `receive.yaml` are each left idle for 95 s, all at once. Meanwhile Vector writes every 2 s to stand-ins: one that closes as Vector writes on it again gives the retry
  * the panels showed, and one that closes after 30 idle seconds gives none. Run with ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN=<a Vector 0.64.0 binary> on a host with Docker: CI runs it where a change reaches it, and each night. It takes under 2 minutes.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { connect, createServer, type Server } from "node:net";
+import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { stringify } from "yaml";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { binary, startStores, stopAll, vector } from "./idle-connections-fixture.ts";
-import { receiveConfig } from "./render.ts";
-import type { StderrSoFar } from "./idle-connections-fixture.types.ts";
 import type { ListeningPort, Serving } from "./idle-connections.host.types.ts";
+import { binary, startStores, stopAll, vector } from "./idle-connections-fixture.ts";
+import type { StderrSoFar } from "./idle-connections-fixture.types.ts";
+import { receiveConfig } from "./render.ts";
 import { freePort, until, WAIT_MS } from "./store-fixture.ts";
 
 const skip = binary !== undefined && process.env.ATOMAUT_HOST_TESTS === "1" ? false : "set ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN";

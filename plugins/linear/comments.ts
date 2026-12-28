@@ -2,10 +2,11 @@
  * A ticket's comments and claims: the comments the board reads of a ticket's thread, its claim comments, and the comments it posts to a ticket.
  */
 import { randomUUID } from "node:crypto";
+
 import type { TicketComment, TicketComments } from "../../src/plugins/contracts/tracker.ts";
-import type { Client } from "./index.types.ts";
 import type { Archivable, Claims, CommentCreateAnswer, CommentCreation, CommentLookup, CommentPage, CommentsCursor, IssueCommentsAnswer, IssueUnarchiveAnswer, IssueWithComments, TicketRef } from "./comments.types.ts";
 import { createOnce, eachIssue, issue, markedIfMissing, noSuchTicket, PAGE, query } from "./graphql-requests.ts";
+import type { Client } from "./index.types.ts";
 
 /** The words a claim comment starts with: `atomaut: claimed by <claimant>`. The tracker is asked only for comments that start with them. */
 const CLAIM_PREFIX = "atomaut: claimed by ";

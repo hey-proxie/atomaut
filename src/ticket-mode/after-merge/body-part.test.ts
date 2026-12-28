@@ -1,23 +1,24 @@
-import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptanceFileForBranch } from "../../specs/acceptance-file.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
+import { POST_MERGE_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { main, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
-import type { OpenSeams } from "./body-part.types.ts";
-import { POST_MERGE_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
+import { acceptanceFileForBranch } from "../../specs/acceptance-file.ts";
 import { readTicketContext } from "../pull-opening/pr-open-ticket.ts";
 import type { TicketContext } from "../pull-opening/pr-open-ticket.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { briefText } from "../worker-files/worker-files.ts";
 import { AFTER_MERGE_BRIEF_RULE } from "./body-part.ts";
+import type { OpenSeams } from "./body-part.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());

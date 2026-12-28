@@ -1,9 +1,10 @@
 // @ts-check
 import { existsSync } from "node:fs";
-import { crc32, inflateRawSync } from "node:zlib";
 import { delimiter, join } from "node:path";
-import type { BunDependencies, BunInstall, DirectoryRecord, PathCheck } from "./bun.types.ts";
+import { crc32, inflateRawSync } from "node:zlib";
+
 import { writeAtomic } from "../write-atomic.ts";
+import type { BunDependencies, BunInstall, DirectoryRecord, PathCheck } from "./bun.types.ts";
 
 export class BunRefusal extends Error {}
 
@@ -15,13 +16,13 @@ export const bunReleaseUrl = (asset: string) => `https://github.com/oven-sh/bun/
  */
 export const bunHomePath = (home: string) => join(home, ".bun", "bin", "bun");
 
-const EOCD = 0x06054b50;
-const CENTRAL = 0x02014b50;
-const LOCAL = 0x04034b50;
+const EOCD = 0x06_05_4b_50;
+const CENTRAL = 0x02_01_4b_50;
+const LOCAL = 0x04_03_4b_50;
 const STORED = 0;
 const DEFLATED = 8;
 /** The end record is 22 bytes and may be followed by a comment of up to 65535. */
-const EOCD_SEARCH = 22 + 0xffff;
+const EOCD_SEARCH = 22 + 0xff_ff;
 
 /** The real seams for the `machine` (its home, env, platform and CPU): bun's release zip fetched over HTTPS, and the binary written with mode 755. Onboard and `doctor --fix`'s reinstall of a herdr plugin (A11-500) install bun with them. */
 export function realBunDependencies(machine: Pick<BunDependencies, "home" | "env" | "platform" | "arch">): BunDependencies {

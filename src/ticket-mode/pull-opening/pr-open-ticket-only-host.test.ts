@@ -4,13 +4,14 @@
  * These tests pin that a ticket run on such a host loads and reaches the ticket's own checks, that any other run still refuses by name,
  * that the diff base follows the repository's default branch, and that no acceptance report is demanded where no project's CI reads one.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { diffBaseOf } from "../../pulls/pr-open.ts";
-import { isTicketOnlyHost } from "../../project/project-config.ts";
+import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { isTicketOnlyHost } from "../../project/project-config.ts";
+import { diffBaseOf } from "../../pulls/pr-open.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { ticketBodyReports } from "./pr-open-ticket.ts";
 

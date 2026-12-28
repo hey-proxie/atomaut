@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { isNotice } from "./board-notices.ts";
 
 test("HEY-327: the board's record, a Not armed comment and a comment labelled non-blocking are notices", () => {

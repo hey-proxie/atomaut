@@ -1,17 +1,17 @@
 /** Nothing here throws. */
+import { attemptAsync } from "../../lib/attempt.ts";
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { withKept } from "./box-wait.ts";
 import type { KeptBox } from "./box-wait.types.ts";
+import type { Reading } from "./index.types.ts";
 import { MAX_WAKE_TRIES } from "./wait-note.ts";
 import { readWaits } from "./wait-read.ts";
-import { judgeWaits } from "./wait-verdict.ts";
-import type { Judged } from "./wait-verdict.types.ts";
 import { waitText } from "./wait-text.ts";
 import { waitKey } from "./wait-types.ts";
-import type { Reading } from "./index.types.ts";
-import type { WaitPoll, SaidUnreadable, WaitPolls, StartedPoll, ReadAndJudge } from "./wait-watch.types.ts";
-import type { WatchAction, DuePollOptions, PollOptions } from "./wait-watch.types.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
+import { judgeWaits } from "./wait-verdict.ts";
+import type { Judged } from "./wait-verdict.types.ts";
+import type { ReadAndJudge, SaidUnreadable, StartedPoll, WaitPoll, WaitPolls } from "./wait-watch.types.ts";
+import type { DuePollOptions, PollOptions, WatchAction } from "./wait-watch.types.ts";
 
 /** The least time between two reads of the same run's unfinished items: one minute. */
 export const POLL_EVERY_MS = 60_000;

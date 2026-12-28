@@ -3,12 +3,13 @@
  * A probe of an ended seat is quiet (stderr of {@link GONE_CODES} is not echoed), and every other refusal is written out.
  */
 import { execFileSync } from "node:child_process";
+
+import { levelLine } from "../lib/text/level-line.ts";
 import type { ExecResult } from "../plugins/manifest.types.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
-import type { FailedProbe, HerdrAnswerOptions, ProgramFailureFields } from "./herdr-runner.types.ts";
 import type { ProgramExit } from "../ticket-mode/outside-calls/outside-client.types.ts";
-import { levelLine } from "../lib/text/level-line.ts";
+import type { FailedProbe, HerdrAnswerOptions, ProgramFailureFields } from "./herdr-runner.types.ts";
 import { isWaitingRefusal } from "./prompt-refusals.ts";
 
 /** The answers an ENDED seat gives a probe: the seat or its pane is gone, which every caller reads as `unknown` / `false` / gone. */

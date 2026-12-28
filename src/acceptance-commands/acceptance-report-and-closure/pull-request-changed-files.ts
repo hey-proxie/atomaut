@@ -2,8 +2,9 @@
  * Reads the files this pull request adds or changes from the merge commit the checkout builds, so the reports read the PR's own diff and not what its base did since.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+
 import { changedFiles } from "../../lib/changed-files.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { DiffReading } from "./mutation-measured-and-first-flow-records.types.ts";
 import type { PullRequestGit } from "./pull-request-changed-files.types.ts";
 /** Re-exported for the held packaging tests, which still import the type from this module (see held.txt). */

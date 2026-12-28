@@ -2,13 +2,14 @@
 /** HEY-496: the figures of who holds the cores and what waits for them, from a made-up ledger, sample and list of asks */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
 import type { ServiceSample } from "../host-pressure/sample.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import type { HostView } from "../host-pressure/admission.types.ts";
 import { keptWords } from "../jobserver/waiting.ts";
-import { budgetSamples, cleanedName, MAX_NAMES, sentNames } from "./budget-figures.ts";
 import { ask, lease } from "./budget-figures.test.support.ts";
+import { budgetSamples, cleanedName, MAX_NAMES, sentNames } from "./budget-figures.ts";
 import type { BudgetReads, MakeSample } from "./figures.types.ts";
 
 const make: MakeSample = (name, value, labels = {}) => ({ labels: { __name__: name, host: "h", ...labels }, value });

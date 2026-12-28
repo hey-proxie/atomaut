@@ -1,8 +1,8 @@
 /**
  * The one file of the DORA reading that runs git: every question `CloneGit` asks of a clone, under the repository's read limits (`runGit`).
  */
-import { runGit } from "./read-budget.ts";
 import type { CloneGit } from "./clone-git.types.ts";
+import { runGit } from "./read-budget.ts";
 
 const TAG_REF_PREFIX = "refs/tags/";
 

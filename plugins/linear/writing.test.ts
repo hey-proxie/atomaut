@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { defaultCatalog, pluginNamed, trackerWritingOf } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
-import { workerSettings, writerBriefText, writerTools } from "../../src/ticket-mode/worker-files/worker-files.ts";
 import { createdKeyOf } from "../../src/ticket-mode/run-filing/writer.ts";
+import { workerSettings, writerBriefText, writerTools } from "../../src/ticket-mode/worker-files/worker-files.ts";
 import type { HookSettings } from "./writing.types.ts";
 
 /** The writer's brief names Linear's create and attachment tools, the PostToolUse hook is matched on the create tool, and a creation's key is read back from the answers Linear's own MCP gives. */

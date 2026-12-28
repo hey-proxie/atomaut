@@ -1,12 +1,13 @@
 /** HEY-374: a service that restarted more than 10 times in an hour is named with its last error line, by the update and by `doctor`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { errorLineOf } from "./error-line.ts";
 import { restartingServices, sayRestarting } from "./finding.ts";
 import { readServices } from "./reading.ts";
+import { machine, MINUTE } from "./restart-watch-fixture.ts";
 import { restartChecks } from "./row.ts";
 import { countingSamples } from "./samples.ts";
-import { machine, MINUTE } from "./restart-watch-fixture.ts";
 
 test("11 restarts in an hour are said with the last error line, and 10 are not", () => {
   const made = machine({ listener: 0, ui: 0 });

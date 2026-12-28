@@ -1,11 +1,11 @@
 /**
  * The command words, flags and argument readers of `trace`: each command reads its own arguments, and an unknown one is refused with the usage of that command.
  */
-import { COST_BY } from "./store.ts";
-import type { CostBy } from "./store.types.ts";
-import { defaultStore } from "./otel-receiver-program.ts";
 import { weekStart } from "./aggregate.ts";
 import { DEFAULT_GITHUB_CALLS } from "./github-reads/github-budget.ts";
+import { defaultStore } from "./otel-receiver-program.ts";
+import { COST_BY } from "./store.ts";
+import type { CostBy } from "./store.types.ts";
 import { MS_PER_DAY, WEEK_DAYS } from "./trace-time.ts";
 
 const DEFAULT_SINCE_DAYS = 3;

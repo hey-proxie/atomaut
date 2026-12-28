@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "./copied-repository-fixture.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../git/git-fixture.ts";
+import { copiedRepository } from "./copied-repository-fixture.ts";
 
 const builds = { made: 0 };
 

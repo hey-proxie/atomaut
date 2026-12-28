@@ -1,15 +1,16 @@
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { NOW, assertRow, byName, dependencies, HOST } from "../fake-machine-fixture.ts";
-import { test } from "node:test";
-import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import { report } from "../report.ts";
-import { flakesPath, type Flake, recordFlakes } from "../../../ticket-mode/pull-reading/flakes.ts";
-import { temporaryDirectoryForFile } from "../../../lib/temporary-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defaultDoctorDependencies } from "../machine-dependencies.ts";
+import { test } from "node:test";
+
+import { temporaryDirectoryForFile } from "../../../lib/temporary-fixture.ts";
 import type { HealthFigures } from "../../../ticket-mode/instance-health/health-figures.ts";
+import { type Flake, flakesPath, recordFlakes } from "../../../ticket-mode/pull-reading/flakes.ts";
+import { diagnose } from "../diagnose.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { assertRow, byName, dependencies, HOST, NOW } from "../fake-machine-fixture.ts";
+import { defaultDoctorDependencies } from "../machine-dependencies.ts";
+import { report } from "../report.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 
@@ -46,9 +47,9 @@ test("A11-300: the flakes doctor reads are the ones the pool wrote to flakes.jso
 
 const FIGURES: HealthFigures = {
   at: 0, uptimeMs: 3_600_000, loop: { lastMinute: { p50Ms: 1, p99Ms: 18 }, lastHour: { p50Ms: 2, p99Ms: 40 } }, syncHolds: { lastHour: 2, holdMs: 100 },
-  calls: { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github: { calls: 1_000, failures: 0, failuresPer100: 0 }, herdr: { calls: 600, failures: 0, failuresPer100: 0 } },
-  outsideCalls: { calls: 2_000, failures: 2, failuresPer100: 0.1 },
-  runs: { sinceLastStartMs: 60_000, startable: 0, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null }, fill: { sinceLastCompletedMs: 3_000, lastEarlyReturn: null, held: [] },
+  calls: { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github: { calls: 1000, failures: 0, failuresPer100: 0 }, herdr: { calls: 600, failures: 0, failuresPer100: 0 } },
+  outsideCalls: { calls: 2000, failures: 2, failuresPer100: 0.1 },
+  runs: { sinceLastStartMs: 60_000, startable: 0, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null }, fill: { sinceLastCompletedMs: 3000, lastEarlyReturn: null, held: [] },
 };
 const boardRows = async (over: Partial<DoctorDependencies>) => Object.entries(await checksOf(over)).filter(([name]) => name.startsWith("board "));
 
@@ -89,7 +90,7 @@ test("A11-363: doctor says one ok row when the board's figures are under their l
 });
 
 test("A11-363: doctor warns for a loop p99 over 100 ms, call failures over 1%, and any watchdog restart in the last day, one row each, with the numbers", async () => {
-  const sick: HealthFigures = { ...FIGURES, loop: { lastMinute: { p50Ms: 1, p99Ms: 1_200 }, lastHour: { p50Ms: 2, p99Ms: 40 } }, calls: { ...FIGURES.calls, linear: { calls: 100, failures: 4, failuresPer100: 4 } } };
+  const sick: HealthFigures = { ...FIGURES, loop: { lastMinute: { p50Ms: 1, p99Ms: 1200 }, lastHour: { p50Ms: 2, p99Ms: 40 } }, calls: { ...FIGURES.calls, linear: { calls: 100, failures: 4, failuresPer100: 4 } } };
   const watchdog = { restartsLastHour: 1, restartsLastDay: 2, restartsTotal: 5, last: { at: 1, reason: "no-answer" as const, detail: "/api/health has not answered for 31 s (ECONNREFUSED)" } };
   const rows = await boardRows({ boardFigures: async () => sick, watchdog: () => watchdog });
   assert.deepEqual(rows.map(([name, check]) => [name, check.ok, check.warning]), [["board loop", true, true], ["board calls", true, true], ["board watchdog", true, true]], "warnings: the exit code is the same");

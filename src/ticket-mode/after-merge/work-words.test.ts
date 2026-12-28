@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { workWordIn } from "./work-words.ts";
 
 const WORDS = ["capture", "captures", "trial", "deploy", "switch", "switched", "switching", "make", "create", "provision", "set up", "turn on", "turn off", "enable", "disable"];

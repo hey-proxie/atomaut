@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
-import { unitFor, type ServiceDependencies, type ServiceName } from "../service.ts";
+import { type ServiceDependencies, type ServiceName, unitFor } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
-import { currentLink } from "./tool-versions.ts";
 import type { MachineEnvironments } from "./tool-migrate-environment.types.ts";
+import { currentLink } from "./tool-versions.ts";
 
 const HOME = "/home/alice";
 const TOOL = join(HOME, ".atomaut", "tool");

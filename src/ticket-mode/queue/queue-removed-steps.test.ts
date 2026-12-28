@@ -1,9 +1,10 @@
 /** module: HEY-248 -- Remove then Queue keeps a run's merged plan steps, which the `removed` run-log event carries */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue, find, remove, replace, type Queue } from "./queue-entries-and-outcomes.ts";
+import { enqueue, find, type Queue, remove, replace } from "./queue-entries-and-outcomes.ts";
 import { logOf } from "./run-log.ts";
 
 const CHOICE = { model: "sonnet", effort: "high" } as const;

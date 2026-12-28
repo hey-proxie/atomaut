@@ -1,12 +1,13 @@
 /**
  * A hold that waits for a row nobody is working never ends, so the take refuses it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdTargetIdleReason } from "../../pulls/pr-hold-state.ts";
-import type { HoldTarget, PullRequestRef } from "../../pulls/pr-hold-state.ts";
+import { test } from "node:test";
+
 import { parseWaits, WAIT_MARKER } from "../../holds/wait-condition.ts";
 import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
+import type { HoldTarget, PullRequestRef } from "../../pulls/pr-hold-state.ts";
+import { holdTargetIdleReason } from "../../pulls/pr-hold-state.ts";
 import type { TargetRow } from "./pr-hold-idle-target.types.ts";
 
 const FIRST = "a11ign/a11ign";

@@ -4,10 +4,8 @@
  */
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
-import { pullsOf } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import { keysArgument, optionalFlag, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
+import { pullsOf } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { failureText } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { runOrNone } from "../board/board-reads.ts";
@@ -15,8 +13,10 @@ import type { EntryRead } from "../board/board-reads.types.ts";
 import { detailText, oneLine } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
 import type { ToolAnswer } from "../protocol.types.ts";
-import { readTicketText } from "./ticket-text.ts";
+import { isDetailWanted, keysArgument, optionalFlag } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
 import type { KeyRead } from "./ticket-keys.types.ts";
+import { readTicketText } from "./ticket-text.ts";
 
 /** The most keys one call takes. */
 export const KEYS_MAX = 20;

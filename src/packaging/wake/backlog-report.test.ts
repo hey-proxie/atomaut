@@ -1,7 +1,8 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { handoffBacklog, waitedFor } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { handoffBacklog, waitedFor } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { backlogOf } from "./stand-ins-fixture.ts";
 
 afterEach(() => forgetActivation());

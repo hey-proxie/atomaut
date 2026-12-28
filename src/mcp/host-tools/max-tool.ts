@@ -7,9 +7,9 @@ import { actionTool, CHANGES } from "../action-tools.ts";
 import type { ActionDependencies } from "../action-tools.types.ts";
 import { readQueue } from "../board/board-reads.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
+import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
-import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import type { MaxBody } from "./max-tool.types.ts";
 
 const MAX_SCHEMA = { type: "integer", minimum: 1, description: "how many runs the board works at once, a whole number of 1 or more" } as const;

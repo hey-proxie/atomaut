@@ -1,5 +1,5 @@
-import type { ShellCommand } from "./shell-script.types.ts";
 import type { ScopedMap } from "./scoped-map.ts";
+import type { ShellCommand } from "./shell-script.types.ts";
 
 /** One `git`, `gh` or `pr:open` call: its subcommand, the words after it, and the directory changes it runs under, each `cd` before it and then its own `-C`s. A `remote` one runs on another machine. */
 export type Call = Readonly<{ program: "git" | "gh" | "pr:open"; subcommand: string; args: readonly string[]; options?: readonly string[]; moves: readonly string[]; remote: boolean; fed?: boolean }>;

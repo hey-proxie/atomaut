@@ -1,8 +1,8 @@
 // @ts-check
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { RowsPullwork } from "../../contracts/code-host-rows-pullwork.types.ts";
-import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import type { WorldRead } from "../checks/code-host-gate.types.ts";
+import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import type { FakePullwork, PullworkBuilders } from "./code-host-pullwork.types.ts";
 
 export const emptyPullwork = (): FakePullwork => ({ login: null, loginFailures: ["`gh api user`: the fake was given no login"], repoLabels: null, branches: new Map(), unreadablePages: new Map(), onWrite: null });

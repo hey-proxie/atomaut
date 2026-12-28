@@ -1,14 +1,15 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stopVerdict } from "../hook.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "../plan-claims/path-claims.ts";
-import type { PlanningRunOptions, RetriedClaims } from "./hook-claims.types.ts";
-import { FINDINGS_GIVEN_FILE, ORDER_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import { isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
-import assert from "node:assert/strict";
+import { FINDINGS_GIVEN_FILE, ORDER_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
+import type { PlanningRunOptions, RetriedClaims } from "./hook-claims.types.ts";
 
 const PLANNED = { kind: "planned" };
 const SHELL_RUN: HeldClaim = { key: "A11-196", state: "running", paths: ["atomaut:ui/src/shell/App.tsx", "atomaut:ui/test/fixtures.ts"] };

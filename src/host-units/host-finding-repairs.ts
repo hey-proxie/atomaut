@@ -9,7 +9,7 @@ import type { DryRunOption, RepairableFinding } from "./host-finding-repairs.typ
  */
 export async function repairHostFindings(findings: readonly RepairableFinding[], { dryRun }: Readonly<DryRunOption>): Promise<string[]> {
   const { repairAll } = await import("../install/doctor/doctor-repair.ts");
-  const rows = findings.map(({ unit, problem, repair }) => ({ name: `${unit}: ${problem}`, ok: false, ...(repair === undefined ? {} : { repair }) }));
+  const rows = findings.map(({ unit, problem, repair }) => ({ name: `${unit}: ${problem}`, ok: false, ...(repair !== undefined && { repair }) }));
   return repairAll(rows, { context: "doctor", dryRun, runsLive: () => false });
 }
 

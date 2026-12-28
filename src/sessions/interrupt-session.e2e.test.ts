@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+
 import type { HostCommandRun } from "./interrupt-session.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "interrupt-session-"));
@@ -19,8 +20,8 @@ function commandOnHost(host: unknown | null): HostCommandRun {
   chmodSync(join(directory, "herdr"), 0o755);
   const hostFile = join(directory, "host.json");
   if (host !== null) writeFileSync(hostFile, JSON.stringify(host));
-  const environment: Record<string, string> = { PATH: `${directory}:${process.env.PATH ?? ""}`, HOME: directory, ...(host === null ? {} : { ATOMAUT_HOST: hostFile }) };
-  const ran = spawnSync(process.execPath, [new URL("./interrupt-session.ts", import.meta.url).pathname, "liaison"], { env: environment, encoding: "utf8" });
+  const environment: Record<string, string> = { PATH: `${directory}:${process.env.PATH ?? ""}`, HOME: directory, ...(host !== null && { ATOMAUT_HOST: hostFile }) };
+  const ran = spawnSync(process.execPath, [new URL("interrupt-session.ts", import.meta.url).pathname, "liaison"], { env: environment, encoding: "utf8" });
   const calls = linesOf(log);
   return { code: ran.status, calls, stderr: ran.stderr };
 }

@@ -5,6 +5,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+
 import type { HungCommand } from "./tree-fixture.types.ts";
 
 const HANG = "setInterval(() => {}, 1_000_000);";

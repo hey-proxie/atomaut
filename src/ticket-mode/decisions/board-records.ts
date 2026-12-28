@@ -5,7 +5,7 @@
  */
 import { withoutAutomaticAnswers } from "../auto-answers/entry.ts";
 import type { QueueStore } from "../pool/pool-context.types.ts";
-import { replace, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { type Queue, replace, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { bulletOf, wordsOf } from "./answer-decision.ts";
 import { decisionsChange } from "./decisions-change.ts";

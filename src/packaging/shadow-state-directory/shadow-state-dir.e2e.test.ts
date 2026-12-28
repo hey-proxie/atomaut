@@ -2,16 +2,17 @@
  * Nothing here reaches the network or a real `gh`: each reading is a child `node` importing the tool's modules with `HOME` pointed at a path that is not the real one, against directories this file makes in a temp directory and deletes.
  * A variable that leaked into the live tick would otherwise move its reviewer state and wake ledger without a word, so a set but unusable variable is refused, never a fallback.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../../host/host-config.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import type { CopyRun, RefusalExpectation, ReadStatePaths, RootBody } from "./shadow-state-dir.e2e.types.ts";
+import type { CopyRun, ReadStatePaths, RefusalExpectation, RootBody } from "./shadow-state-dir.e2e.types.ts";
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";
@@ -87,7 +88,7 @@ function runWithCopy(script: string, { root, shadowDirectory, hostStateDirectory
   const environment: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: undefined, [SHADOW_STATE_DIR_ENV]: shadowDirectory };
   const file = join(root, "host.json");
   writeFileSync(file, JSON.stringify({
-    schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets", ...(hostStateDirectory === undefined ? {} : { stateDir: hostStateDirectory }),
+    schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets", ...(hostStateDirectory !== undefined && { stateDir: hostStateDirectory }),
     projects: [{ id: "widgets", checkout: PRIMARY_CHECKOUT }],
     gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
   }));

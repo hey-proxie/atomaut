@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { pickEmptyText, pickLabel } from "./pick-scope.ts";
 
 test("A11-69: the Pick view's count says whose tickets it lists", () => {

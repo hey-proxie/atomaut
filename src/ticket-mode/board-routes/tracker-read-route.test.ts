@@ -1,8 +1,9 @@
 /**
  * A11-507: the board's read of a ticket's own text answers through the tracker's source, and a comment read that fails does not fail it
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { trackerReadRoute } from "./tracker-read-route.ts";

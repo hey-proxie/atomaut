@@ -1,5 +1,5 @@
-import type { CloneGit } from "./clone-git.types.ts";
 import type { CloneTags } from "./clone-ancestry.ts";
+import type { CloneGit } from "./clone-git.types.ts";
 import type { DeclaredClones, Repository } from "./index.types.ts";
 
 /** How each range of one repository was answered: by the clone, by GitHub, and why the clone did not answer. */

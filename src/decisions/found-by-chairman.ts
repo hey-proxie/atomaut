@@ -1,6 +1,6 @@
 // @ts-check
-import { verdictFor } from "./trend-verdict.ts";
 import type { FoundByChairmanReport, Row, Week, WeekPair } from "./found-by-chairman.types.ts";
+import { verdictFor } from "./trend-verdict.ts";
 
 /** `ceo` and `product-manager` apply the label by hand, so a row they do not label is not counted. */
 export const LABEL = "found-by-chairman";

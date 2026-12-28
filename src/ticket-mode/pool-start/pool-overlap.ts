@@ -2,25 +2,26 @@
 /**
  * The overlap hold decides from the queue alone, since a live read never gates a start, so everything it reads is recorded beside each pass.
  */
-import { repositoryOf } from "../board-view/waits-on.ts";
+import { join } from "node:path";
+
+import { withinTime } from "../../install/time-limit.ts";
+import { statusPaths } from "../../lib/git/status-paths.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { overlapHits } from "../board-view/overlap-hold.ts";
 import { blockingHits } from "../board-view/overlap-stack.ts";
-import { READ_RETRY_MS } from "../queue/start-reads.ts";
-import { dropSettledOverlapStacks, recordOverlapStack, recordCommittedFiles, recordPushedHeads, recordRegionPaths, isSameList } from "../queue/queue-overlap-stack.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
-import { worktreesIn } from "../pool/pool-paths.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import type { Git } from "../worktree-ready/index.types.ts";
-import { regionClaimsOf } from "../plan-claims/region-claims.ts";
-import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
-import { DEFAULT_BRANCH_REFS, declaredPaths } from "../generated-files/read.ts";
-import { withinTime } from "../../install/time-limit.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { join } from "node:path";
+import { repositoryOf } from "../board-view/waits-on.ts";
+import { declaredPaths, DEFAULT_BRANCH_REFS } from "../generated-files/read.ts";
 import { stampMoved } from "../moved-paths/read.ts";
-import { statusPaths } from "../../lib/git/status-paths.ts";
+import { regionClaimsOf } from "../plan-claims/region-claims.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { worktreesIn } from "../pool/pool-paths.ts";
+import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { dropSettledOverlapStacks, isSameList, recordCommittedFiles, recordOverlapStack, recordPushedHeads, recordRegionPaths } from "../queue/queue-overlap-stack.ts";
+import { READ_RETRY_MS } from "../queue/start-reads.ts";
+import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 
 /**
  * Whether a run is queued, or at work. PURE.

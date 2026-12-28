@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { mergedRuns, GONE_TICKETS_MAX, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { join } from "node:path";
+import { GONE_TICKETS_MAX, mergedRuns, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const job = { labels: ["ubuntu-latest"], startedAt: "2026-10-25T10:00:00Z", completedAt: "2026-10-25T10:01:00Z" };

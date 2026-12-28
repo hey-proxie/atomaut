@@ -7,37 +7,38 @@
  * The entry guard compares real paths: a bare `file://` comparison misreads a path with a space in it and a symlinked checkout, and reports the module as imported when it was run.
  */
 import { execFileSync } from "node:child_process";
-import { settleClosedStatus } from "./settle-closed-status.ts";
-import { moveProjectStatus } from "./row-claim-program.ts";
-import { scopedStatus } from "./board/board-snapshot.ts";
 import { fileURLToPath } from "node:url";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+
+import { scopedStatus } from "./board/board-snapshot.ts";
 import { stripClaimLabelsVia } from "./claims/claim-label-strip.ts";
-import { REPO } from "./project/project-identity.ts";
-import { rows } from "./plugins/rows.ts";
-import { readRowsSince } from "./ticket-port/rows-since.ts";
+import type { BodyPlanFacts, CloseAndSayInput, CloseOneOptions, CloseOpenRowsInput, ClosesNoneFacts, ClosesNoneReading, ClosureContext, ClosureEffects, ClosureExitInput, ClosurePlanRows, ClosureResult, ClosureStep, DeclaredRowReading, ExecFailure, PlanInput, PlannedPr, RepositoryAndNumber, StripClaimLabelsOptions, UndeclaredPrFacts, VerifyRowsTail } from "./close-rows-for-merged-pr.types.ts";
+import { closeRowsExit, EXIT } from "./close-rows-for-merged-pr/close-rows-exit.ts";
+import { closingComment } from "./close-rows-for-merged-pr/closing-comment.ts";
+import { planClosesNone, planForMergedPr } from "./close-rows-for-merged-pr/closure-plan.ts";
+import { gh } from "./close-rows-for-merged-pr/code-host-call.ts";
+import { declarationLine, liveOrphanEffects, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
+import { logRateLimit } from "./close-rows-for-merged-pr/rate-limit-reading.ts";
+import { prName } from "./close-rows-for-merged-pr/row-names.ts";
+import { fileVerifyRowsFor, liveReadBuildRow } from "./close-rows-for-merged-pr/verify-row-filing.ts";
 import { ANSWER_PREFIX } from "./holds/waiting-condition.ts";
+import type { LabelledRow, OwedAnswer } from "./index.types.ts";
+import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import type { MergedPullClosing } from "./plugins/contracts/code-host-rows-closing.types.ts";
+import { rows } from "./plugins/rows.ts";
+import { REPO } from "./project/project-identity.ts";
+import { moveProjectStatus } from "./row-claim-program.ts";
+import { settleClosedStatus } from "./settle-closed-status.ts";
+import { readRowsSince } from "./ticket-port/rows-since.ts";
 import { verifyMarker } from "./verify-row.ts";
 import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
-import { gh } from "./close-rows-for-merged-pr/code-host-call.ts";
-import { prName } from "./close-rows-for-merged-pr/row-names.ts";
-import { EXIT, closeRowsExit } from "./close-rows-for-merged-pr/close-rows-exit.ts";
-import { logRateLimit } from "./close-rows-for-merged-pr/rate-limit-reading.ts";
-import { fileVerifyRowsFor, liveReadBuildRow } from "./close-rows-for-merged-pr/verify-row-filing.ts";
-import { planClosesNone, planForMergedPr } from "./close-rows-for-merged-pr/closure-plan.ts";
-import { declarationLine, liveOrphanEffects, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
-import { closingComment } from "./close-rows-for-merged-pr/closing-comment.ts";
-import type { ClosureContext, ClosureEffects, ClosureExitInput, ClosureResult, ClosureStep, ClosesNoneFacts, ClosesNoneReading, ClosurePlanRows, CloseAndSayInput, CloseOneOptions, CloseOpenRowsInput, BodyPlanFacts, DeclaredRowReading, ExecFailure, PlanInput, PlannedPr, RepositoryAndNumber, StripClaimLabelsOptions, UndeclaredPrFacts, VerifyRowsTail } from "./close-rows-for-merged-pr.types.ts";
-import type { LabelledRow, OwedAnswer } from "./index.types.ts";
-import type { MergedPullClosing } from "./plugins/contracts/code-host-rows-closing.types.ts";
 export { labelsToStrip } from "./claims/claim-label-strip.ts";
-export { EXIT, closeRowsExit } from "./close-rows-for-merged-pr/close-rows-exit.ts";
+export { closeRowsExit, EXIT } from "./close-rows-for-merged-pr/close-rows-exit.ts";
+export { closingComment, owedNote } from "./close-rows-for-merged-pr/closing-comment.ts";
+export { closesNoneOwnRow, closurePlan, declaredRowsFromBody, planClosesNone, planForMergedPr, rowNumberFromBranch } from "./close-rows-for-merged-pr/closure-plan.ts";
+export type { ClosesNonePlan, ClosureBasis } from "./close-rows-for-merged-pr/closure-plan.types.ts";
+export { liveOrphanEffects, orphanedRowReport, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
 export { logRateLimit, rateLimitHeaders, rateLimitLine } from "./close-rows-for-merged-pr/rate-limit-reading.ts";
 export { fileVerifyRowsFor, liveReadBuildRow, verifyOutcomeLine } from "./close-rows-for-merged-pr/verify-row-filing.ts";
-export { closesNoneOwnRow, closurePlan, declaredRowsFromBody, planClosesNone, planForMergedPr, rowNumberFromBranch } from "./close-rows-for-merged-pr/closure-plan.ts";
-export { liveOrphanEffects, orphanedRowReport, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
-export { closingComment, owedNote } from "./close-rows-for-merged-pr/closing-comment.ts";
-export type { ClosureBasis, ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.types.ts";
 
 /** The effects `applyClosurePlan` performs, each of which reaches GitHub when live. */
 const CLOSURE_EFFECTS = (["closeOne", "strip", "settle"] as const);
@@ -72,7 +73,7 @@ export function main() {
 
 function refuseUnknownJobFlags(): void {
   refuseUnknownFlags([], {
-    entry: new URL("./commands/close-rows-for-merged-pr-cli.ts", import.meta.url).href,
+    entry: new URL("commands/close-rows-for-merged-pr-cli.ts", import.meta.url).href,
     command: "node packages/agent-org/src/commands/close-rows-for-merged-pr-cli.ts <pr-number>",
   });
 }
@@ -122,7 +123,7 @@ function closeAndExit({ planned, prRef, sha, prMergedAt }: ClosureExitInput): vo
  * @returns the exit the run takes
  */
 function verifyRowsExit(tail: VerifyRowsTail): number {
-  const lost = tail.mergedAt === null ? [] : fileVerifyRowsFor(tail.closed, { prNumber: tail.prRef, mergedAt: tail.mergedAt, ...(tail.leftover ? { leftover: tail.leftover } : {}) },
+  const lost = tail.mergedAt === null ? [] : fileVerifyRowsFor(tail.closed, { prNumber: tail.prRef, mergedAt: tail.mergedAt, ...(tail.leftover && { leftover: tail.leftover }) },
     { read: (n) => liveReadBuildRow(n, REPO), effects: liveVerifyEffects(REPO), say: (line) => console.log(`CLOSE-ROWS: ${line}`) });
   if (lost.length > 0) console.error(`CLOSE-ROWS: no verify row for ${lost.length} closed build row(s): ${lost.map((n) => `#${n}`).join(" ")} -- the job is idempotent, so a re-run files it.`);
   return tail.code === EXIT.DONE && lost.length > 0 ? EXIT.COULD_NOT_CLOSE : tail.code;
@@ -458,7 +459,7 @@ function addSubIssueOf(repository: string, child: number, parent: number): void 
 
 function boardOrSay(child: number): string | null {
   try {
-    execFileSync(process.execPath, [fileURLToPath(new URL("./commands/row-file-cli.ts", import.meta.url)), `--board=${child}`], { encoding: "utf8", stdio: "pipe" });
+    execFileSync(process.execPath, [fileURLToPath(new URL("commands/row-file-cli.ts", import.meta.url)), `--board=${child}`], { encoding: "utf8", stdio: "pipe" });
     return null;
   } catch (error) {
     const said = (error as ExecFailure);

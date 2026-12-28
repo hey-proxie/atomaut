@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { updatePrimary } from "../../update-primary-program.ts";
-import { buildablePrimary } from "./update-primary-fixture.ts";
 import type { DistributionOptions, PrimaryBody } from "./update-primary-build-skip.types.ts";
+import { buildablePrimary } from "./update-primary-fixture.ts";
 
 /**
  * #3566 -- THE BUILD RAN ON EVERY TICK, WHETHER OR NOT THE PRIMARY MOVED.

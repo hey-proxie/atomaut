@@ -2,8 +2,8 @@
  * The usage text of the claim command: the words an operator reads when the arguments are wrong.
  */
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { READY_LABEL } from "../queue/ready-label-audit.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
+import { READY_LABEL } from "../queue/ready-label-audit.ts";
 
 export function usage() {
   return "Usage:\n" + statusUsage() + claimUsage() + declineUsage()

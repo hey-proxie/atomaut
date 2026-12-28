@@ -1,22 +1,23 @@
 /**
  * The sweep rig the dependency-updates tests share: a fake code host, an in-memory queue, a stub tracker and a state file in a temporary directory, with the settings each test replaces.
  */
-import { createCallLedger } from "../../outside-calls/call-outcomes.ts";
-import { RepeatedReads } from "../../repeated-reads/repeated-reads.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { emptyQueue, writerEnded } from "../../queue-store/queue.ts";
+import { createCallLedger } from "../../outside-calls/call-outcomes.ts";
 import { type Queue, type RunChoice } from "../../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue, writerEnded } from "../../queue-store/queue.ts";
+import { RepeatedReads } from "../../repeated-reads/repeated-reads.ts";
 import { type Ticket } from "../../ticket-source/source.ts";
-import { dependencyUpdateSweep } from "../sweep.ts";
 import type { DependencySweepDependencies } from "../context.types.ts";
-import type { DependencySweep } from "../sweep.types.ts";
-import type { Dependencies, FiledOptions, Host, Overrides, MajorPull, QueueAddOptions, ReadTicket, RedPullOptions, RunEndOptions } from "./board-fixture.types.ts";
-import type { TicketRequest } from "../request.types.ts";
 import type { DependencyState, Entry } from "../filed.types.ts";
+import type { TicketRequest } from "../request.types.ts";
+import { dependencyUpdateSweep } from "../sweep.ts";
+import type { DependencySweep } from "../sweep.types.ts";
+import type { Dependencies, FiledOptions, Host, MajorPull, Overrides, QueueAddOptions, ReadTicket, RedPullOptions, RunEndOptions } from "./board-fixture.types.ts";
 
 export const REPO = "o/r";
 const BOT = { author: DEPENDENCY_PULL_AUTHOR } as const;
@@ -168,7 +169,7 @@ function writersOf(dependencies: Dependencies) {
 
 function finishRun({ store, clock }: Dependencies, { index, keys, failure }: RunEndOptions): void {
   const id = store.get().writers![index]!.id;
-  store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })), ...(failure === undefined ? {} : { failure }) }, now: clock.at }));
+  store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })), ...(failure !== undefined && { failure }) }, now: clock.at }));
 }
 
 function pullsOf(host: Host) {

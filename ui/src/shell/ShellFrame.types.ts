@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import type { Page } from "./routes.types.ts";
 
 /** The padding and spacing of a page's main column: a list page, the run's, or Settings', as the boards have them. */

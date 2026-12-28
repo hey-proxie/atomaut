@@ -1,8 +1,9 @@
 /** usePoll when it is not enabled, and the states it reports. */
 import { act, renderHook } from "@testing-library/react";
+
 import { writeCached } from "./session-cache.ts";
 import { usePoll } from "./use-poll.ts";
-import { ok, fail, advance, seen, setVisibility, LOCAL, scriptedPoll, scripted } from "./use-poll-fixture.ts";
+import { advance, fail, LOCAL, ok, scripted, scriptedPoll, seen, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();
@@ -46,7 +47,7 @@ describe("usePoll states", () => {
     expect(result.current).toMatchObject({ state: "loading", data: null, refusal: null });
     await advance(0);
     expect(result.current).toMatchObject({ state: "empty", data: [], refusal: null });
-    await advance(5_000);
+    await advance(5000);
     expect(result.current).toMatchObject({ state: "ready", data: [1] });
   });
 
@@ -61,33 +62,33 @@ describe("usePoll states", () => {
     const { read } = scripted<number[]>([ok([1]), fail("the tracker is down"), ok([2])]);
     const { result } = renderHook(() => usePoll(read, { connection: LOCAL }));
     await advance(0);
-    await advance(5_000);
+    await advance(5000);
     expect(result.current).toMatchObject({ state: "error", data: [1], refusal: "the tracker is down" });
-    await advance(2_000);
+    await advance(2000);
     expect(result.current).toMatchObject({ state: "ready", data: [2], refusal: null });
   });
 
   it("refresh reads at once and starts the backoff over: a failure it meets waits 2s, not the 16s the failures in a row would", async () => {
     const { result, calls, start } = await scriptedPoll<number[]>([fail(), fail(), fail(), fail(), fail()]);
-    for (const ms of [2_000, 4_000, 1_000]) await advance(ms);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000]);
+    for (const ms of [2000, 4000, 1000]) await advance(ms);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000]);
     await act(async () => { result.current.refresh(); });
     await advance(0);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000, 7_000]);
-    await advance(1_999);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000, 7000]);
+    await advance(1999);
     expect(calls).toHaveLength(4);
     await advance(1);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000, 7_000, 9_000]);
-    await advance(4_000);
-    expect(seen(calls, start)).toEqual([0, 2_000, 6_000, 7_000, 9_000, 13_000]);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000, 7000, 9000]);
+    await advance(4000);
+    expect(seen(calls, start)).toEqual([0, 2000, 6000, 7000, 9000, 13_000]);
   });
 
   it("refresh after a success leaves the 5s cadence as it was", async () => {
     const { result, calls, start } = await scriptedPoll<number[]>([ok([1])]);
-    await advance(1_000);
+    await advance(1000);
     await act(async () => { result.current.refresh(); });
     await advance(0);
-    await advance(5_000);
-    expect(seen(calls, start)).toEqual([0, 1_000, 6_000]);
+    await advance(5000);
+    expect(seen(calls, start)).toEqual([0, 1000, 6000]);
   });
 });

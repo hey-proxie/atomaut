@@ -10,20 +10,21 @@
  */
 
 import { existsSync } from "node:fs";
+
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import type { Review } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewJudge } from "../../plugins/manifest.types.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
 import { repositoryOfClone } from "../../project/declared-clone.ts";
 import { reviewVerdict as verdictOfBody } from "../../review/review-verdict.ts";
 import type { Verdict } from "../../review/review-verdict.types.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
-import type { Review } from "../../plugins/contracts/code-host.types.ts";
-import type { ReviewJudge } from "../../plugins/manifest.types.ts";
 import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { SearchHookFor } from "../reviewer-gate/search-hook.types.ts";
 import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.types.ts";
+import type { SearchHookFor } from "../reviewer-gate/search-hook.types.ts";
 import type { Clock, ClonedRepository, Clones, GateHolder, GateState, HeadWord, KeptOrigin, LaunchedReviewer, OriginAnswer, OriginReader, OriginReads, OriginRun, ReviewerAccount, ReviewerGate, ReviewKeep, ReviewWordEntry, WorkersAccount } from "./reviewer-port.types.ts";
-export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";
 export type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-export type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../../plugins/contracts/reviewer.types.ts";
+export type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewerPort, ReviewerRef, ReviewerSettled } from "../../plugins/contracts/reviewer.types.ts";
+export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";
 
 /**
  * THE PORT IS THE REVIEWER CONTRACT'S (`src/plugins/contracts/reviewer.types.ts`, A11-158); its types are re-exported here, so no caller changes.

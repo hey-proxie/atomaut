@@ -1,20 +1,21 @@
 /**
  * HEY-138: each queued run held because its repository moved is one needs-you item, and no more.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { statSync, utimesSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Connection } from "../remote-access/connections.types.ts";
 import { syncStalls } from "../stalls/sweep.ts";
 import { dropMoveRecord, saveMoveRecord } from "./move-record.ts";
 import { movedSignals, syncRepositoryMoves } from "./moved-signals.ts";
-import type { Connection } from "../remote-access/connections.types.ts";
 import type { HeldQueue } from "./moved-signals.types.ts";
-import assert from "node:assert/strict";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 16, 8);

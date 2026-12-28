@@ -3,6 +3,7 @@
  * module only reads versions and never runs `herdr update`.
  */
 import { spawnSync } from "node:child_process";
+
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import type { RunResult } from "../service/index.types.ts";
 import type { HerdrNewest, HerdrRun, JsonGetter, PluginActionRun } from "./herdr-program.types.ts";
@@ -60,7 +61,7 @@ async function fetchJson(url: string): Promise<unknown> {
  * @param environment what is added to this process's environment
  */
 export const runHerdr: HerdrRun = (arguments_, environment) => {
-  const result = spawnSync("herdr", arguments_, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, ...(environment === undefined ? {} : { env: { ...process.env, ...environment } }) });
+  const result = spawnSync("herdr", arguments_, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, ...(environment !== undefined && { env: { ...process.env, ...environment } }) });
   if (result.error) return { status: null, stdout: "", stderr: result.error.message };
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };

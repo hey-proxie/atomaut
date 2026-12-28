@@ -5,20 +5,21 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+
+import type { Delivery } from "../decision-confidence-post.types.ts";
+import { TRACKER_EPIC } from "../decision-confidence-post-program.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "../failures/failure-ledger.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { createFakeProvider } from "../messaging/providers/fake-provider.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";
-import { TRACKER_EPIC } from "../decision-confidence-post-program.ts";
-import type { Delivery } from "../decision-confidence-post.types.ts";
+import { createFakeProvider } from "../messaging/providers/fake-provider.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import {
-  ROUTE_FIRST_PASS_GAP, ROUTE_FIRST_PASS_GAP_POINTS, firstPassByRoute, formatRouteGuard, guardEvents, guardVerdicts, postRouteGuard, providerRoutedRows,
-  renderRouteGuardPost, routeShares, routeStartsIn, type Route,
-} from "./route-guard-program.ts";
 import type { EpicComment, OutcomeOptions, RowResult, TierRowsOptions, TrackerDelivery } from "./route-guard.types.ts";
+import {
+  firstPassByRoute, formatRouteGuard, guardEvents, guardVerdicts, postRouteGuard, providerRoutedRows, renderRouteGuardPost, type Route, ROUTE_FIRST_PASS_GAP,
+  ROUTE_FIRST_PASS_GAP_POINTS, routeShares, routeStartsIn,
+} from "./route-guard-program.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

@@ -2,17 +2,18 @@
  * module: HEY-277 -- a feedback round answered by a reply and no push goes to a re-review that is given the reply, then to the deciding agent, and never to a person. The shape of HEY-265 (hey-proxie/atomaut#2568): the board acts as one account,
  * and the workers' App posts `Disputes a decision:` seconds before its run ends.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attentionItems } from "../../../mcp/needs-attention.ts";
+import { test } from "node:test";
+
 import type { QueueRead } from "../../../mcp/board/board-reads.types.ts";
+import { attentionItems } from "../../../mcp/needs-attention.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { reasonOf as cardOf } from "../../board-view/run-reason.ts";
-import { FINDING, feedbackRun, hasNeedsYou, reasonOf, workerReplies, workerStops } from "../standoff/pool-feedback-round-fixture.ts";
-import type { Run } from "../standoff/index.types.ts";
-import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled } from "../standoff/pool-standoff-fixture.ts";
 import { queueEntryView, queueView } from "../../queue-view/queue-view.ts";
 import { loadReviewerGate, takeWorkersLogin } from "../../reviewer-port/reviewer-port.ts";
+import type { Run } from "../standoff/index.types.ts";
+import { feedbackRun, FINDING, hasNeedsYou, reasonOf, workerReplies, workerStops } from "../standoff/pool-feedback-round-fixture.ts";
+import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled } from "../standoff/pool-standoff-fixture.ts";
 
 const DISPUTE = "Disputes a decision: the plan keeps the 200 KB limit, and the finding asks for less.";
 const SECONDS_BEFORE_THE_END = 41 - 5 / 60;

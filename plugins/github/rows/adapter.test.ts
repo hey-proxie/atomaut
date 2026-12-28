@@ -2,10 +2,11 @@
  * agent-org#484 (Phase 0 of a11ign/a11ign#4505, ADR 0046): THE TICKET PORT'S GITHUB ADAPTER, moved into the GitHub plugin by A11-160. The adapter makes the `gh` calls the gate made before (a read, a comment,
  * a label edit and a board Status), against a stub `run`. What core owns that it reads (the project's labels and board) is `RowsHelpers`, which core builds and these tests take as core builds it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ItemRef, PortEvent } from "../../../src/ticket-port/port.types.ts";
+import { test } from "node:test";
+
 import { rowsHelpers } from "../../../src/plugins/rows-helpers.ts";
+import type { ItemRef, PortEvent } from "../../../src/ticket-port/port.types.ts";
 import { type GithubAdapterOptions, githubTicketAdapter as adapterOver, labelOfFlag as flagLabel, OPEN_ITEMS_QUERY } from "./adapter.ts";
 import type { Calls, NamedRefusal, StubAnswer } from "./adapter.types.ts";
 

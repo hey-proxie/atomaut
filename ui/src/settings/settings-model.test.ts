@@ -1,6 +1,6 @@
 import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
-import { baselineOf, pageOf, filesStaged, idOf, inForceOfSaved, nameOf, refusedHeading, restoredWords, sentenceOf, stagedIn, stagingOf, unsavedWords, visibleGroups, searchWords, isSameAsFile } from "./settings-model.ts";
 import type { SettingsRestored, SettingsSaved } from "../api/types.ts";
+import { baselineOf, filesStaged, idOf, inForceOfSaved, isSameAsFile, nameOf, pageOf, refusedHeading, restoredWords, searchWords, sentenceOf, stagedIn, stagingOf, unsavedWords, visibleGroups } from "./settings-model.ts";
 import type { ChangeFlag } from "./settings-model.types.ts";
 
 const row = (fields: Partial<Row> & Pick<Row, "key">): Row => ({

@@ -5,10 +5,11 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { doesOverrule } from "./person-decision.ts";
 import type { QueueStore } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { doesOverrule } from "./person-decision.ts";
 import type { AnswerRecord, AnswersSince, Keeping, KeptAnswer, Overruling, QueueMove, Window } from "./record.types.ts";
 
 /** How long an answer is kept. */

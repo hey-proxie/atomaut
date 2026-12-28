@@ -1,6 +1,6 @@
 // @ts-check
 
-export const MS_PER_SECOND = 1_000;
+export const MS_PER_SECOND = 1000;
 
 /** How many times the board asks the tracker to attach a plan before a transient failure goes to a person: the first try and three retries. */
 export const ATTACH_TRIES = 4;

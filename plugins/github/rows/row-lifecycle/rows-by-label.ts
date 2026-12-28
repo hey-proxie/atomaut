@@ -1,8 +1,8 @@
 import type { ClaimedRow, LabelledRead as Ask, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import type { LabelName, RefusedRunOutput } from "../index.types.ts";
-import type { ClaimPoolArguments, CollectPageArguments, NextPageCursor, NoteRefusalArguments, Pool, ReadClaimedRowsArguments, RefusableRead, RefusalMemory, RunFailureDetails } from "./rows-by-label.types.ts";
+import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import type { CollectedRows, RowNumberRead } from "./index.types.ts";
+import type { ClaimPoolArguments, CollectPageArguments, NextPageCursor, NoteRefusalArguments, Pool, ReadClaimedRowsArguments, RefusableRead, RefusalMemory, RunFailureDetails } from "./rows-by-label.types.ts";
 
 /** A GraphQL connection page is 100 at most; this many pages is the most one read walks before it says it is cut short. */
 const PAGE_SIZE = 100;
@@ -53,7 +53,7 @@ const CLAIMED_SELECT = "number body labels(first:50){nodes{name}} blockedBy(firs
  */
 export function readClaimedRows({ run, repo, log }: ReadClaimedRowsArguments, { pool, claimLabel }: ClaimPoolArguments): ClaimedRow[] {
   const nodes = readRowsByLabel({ label: claimLabel, state: "OPEN", select: CLAIMED_SELECT, run,
-    ...(repo === undefined ? {} : { repo }), ...(log === undefined ? {} : { log }) }, pool);
+    ...(repo !== undefined && { repo }), ...(log !== undefined && { log }) }, pool);
   return nodes.map((node) => ({
     number: Number(node.number), body: String(node.body ?? ""),
     labels: (node.labels?.nodes ?? []).map((label: LabelName) => ({ name: String(label.name) })),
@@ -71,7 +71,7 @@ export function readClaimedRows({ run, repo, log }: ReadClaimedRowsArguments, { 
  */
 export function readRowsByLabel(ask: Ask, pool: Pool): any[] {
   const { run, log } = ask;
-  return readUnlessRefused({ what: `${ask.state} rows labelled ${ask.label}`, run, pool, ...(log === undefined ? {} : { log }), read: () => readPages(ask, run) });
+  return readUnlessRefused({ what: `${ask.state} rows labelled ${ask.label}`, run, pool, ...(log !== undefined && { log }), read: () => readPages(ask, run) });
 }
 
 /**

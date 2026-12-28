@@ -2,12 +2,12 @@
 /**
  * The reads and the ask that every answer to a removal from the merge queue is made with: the run behind it, a hold, and the arm bot.
  */
+import { personHoldWords } from "../../holds/person-hold.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
-import { personHoldWords } from "../../holds/person-hold.ts";
-import { readPersonHold } from "../merge-holds/person-read.ts";
 import { handHoldWords, reviewNoteOf } from "../merge-holds/person.ts";
+import { readPersonHold } from "../merge-holds/person-read.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";

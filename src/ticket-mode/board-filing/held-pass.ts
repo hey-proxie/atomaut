@@ -3,11 +3,11 @@
  * What the filing pass (`sweep.ts`) reads of a person's marks (HEY-160) and writes of the filings it holds: the marks and the last pass's held filings it starts from, and the held signals and filings it ends with.
  */
 import { setSignals } from "../board-signals/store.ts";
-import { FOUND_PREFIX } from "./ledger.ts";
 import { loadHeld, saveHeld } from "./held.ts";
 import type { HeldEntry } from "./held.types.ts";
+import type { FoundFiling, Held, Marked } from "./held-pass.types.ts";
+import { FOUND_PREFIX } from "./ledger.ts";
 import { isMarked, loadMarks, mergedInto, releasedIds } from "./marks.ts";
-import type { Marked, Held, FoundFiling } from "./held-pass.types.ts";
 
 /**
  * The marks of `stateDirectory` and the held filings of the last pass. THROWS when the marks cannot be read, since a pass must not file what a person dismissed. The held filings are the pass's own, written again from this pass's holds,

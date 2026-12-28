@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import type { ListenOptions } from "../providers/provider-contract.types.ts";
 import type { AskEvery, BooleanQuestion, ErrorWithCode, NoteCheck, RestartNote, RestartNoteFields, StartedRelease, Watched, Watching } from "./release-watch.types.ts";
 
@@ -15,7 +16,7 @@ export const NOTE_FRESH_MS = 3 * NOTE_EVERY_MS;
 /** The link an install in version folders runs through. */
 const CURRENT = "current";
 /** How often, at most, a quiet listener asks whether its release was replaced: each ask reads the `current` link. */
-export const CHECK_EVERY_MS = 5_000;
+export const CHECK_EVERY_MS = 5000;
 
 /**
  * Runs `provider`'s inbound loop with `options`, and for a provider that restarts itself, `watching` the release: the loop is asked at each quiet moment whether

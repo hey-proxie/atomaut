@@ -3,16 +3,16 @@
 import { attempt } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
-import { HandReviewRefusal, requireReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { HandReviewRefusal, requireReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
+import type { HandReview } from "../pool-reviewers/pool-review-by-hand.types.ts";
+import { isHandedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
+import type { Following } from "./following.types.ts";
 import { lookAtFollowed, writeFollowedSignals } from "./look.ts";
 import { addFollowed, dropFollowed, isFollowedPull, loadFollowed } from "./store.ts";
 import { followedWords } from "./words.ts";
-import type { Following } from "./following.types.ts";
 import type { FollowedLine } from "./words.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { HandReview } from "../pool-reviewers/pool-review-by-hand.types.ts";
-import { isHandedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
 
 const UNREAD = "not read yet: the next sweep looks at it";
 

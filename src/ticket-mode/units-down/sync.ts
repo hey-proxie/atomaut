@@ -7,11 +7,11 @@ import { loadSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import { downItem, downTarget, lastLineOf } from "./items.ts";
+import type { DownUnit, LastLine } from "./items.types.ts";
 import { unitsDownLine, unitsDownOf } from "./line.ts";
 import { failedUnits, holderOf } from "./own-host.ts";
-import { hostLines, storedLine } from "./store.ts";
-import type { DownUnit, LastLine } from "./items.types.ts";
 import type { OwnUnit } from "./own-host.types.ts";
+import { hostLines, storedLine } from "./store.ts";
 import type { HostLine } from "./store.types.ts";
 import type { Board, HeardLine, Memory, ReadLine, Sweep } from "./sync.types.ts";
 
@@ -75,7 +75,7 @@ function downOf(own: OwnUnit, { ctx, seams, memory }: Sweep): DownUnit {
   const last = memory.holders.get(id);
   const kept = last !== undefined && ctx.now() - last.at < AGAIN_MS ? last : { held: holderOf(own, seams), at: ctx.now() };
   memory.holders.set(id, kept);
-  return { unit, since, ...(timer === undefined ? {} : { timer }), ...kept.held };
+  return { unit, since, ...(timer !== undefined && { timer }), ...kept.held };
 }
 
 /** Say `units` through `seams` in the board's log at the first refresh, at each change from what `memory` holds and every {@link AGAIN_MS} of `ctx`'s clock. */
@@ -140,5 +140,5 @@ async function remoteItem(down: DownUnit, sweep: Sweep, heard: HeardLine): Promi
   const { host, at, logs } = heard;
   const { unit, since } = down;
   const last = await rememberedLine(sweep.memory, `${host} ${unit} ${since}`, () => storedLine(logs, { host, unit, since: since ?? at }));
-  return downItem({ host, down, last, ...(sweep.ctx.now() - at > SILENT_MS ? { saidAt: at } : {}) });
+  return downItem({ host, down, last, ...(sweep.ctx.now() - at > SILENT_MS && { saidAt: at }) });
 }

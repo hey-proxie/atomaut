@@ -1,6 +1,6 @@
 // @ts-check
+import type { Attempt, CallFigure, CallFigures, CallLedger, CallService, Clock, CountCall, LastCalls, LastTimes, RecordCall, ServiceCounts } from "./call-outcomes.types.ts";
 import { rollingCount } from "./rolling-count.ts";
-import type { CallFigure, CallFigures, CallLedger, CallService, Clock, CountCall, LastCalls, LastTimes, RecordCall, ServiceCounts, Attempt } from "./call-outcomes.types.ts";
 
 export const CALL_SERVICES: readonly CallService[] = ["linear", "github", "herdr"];
 /** How far back the figure looks, in ms. */

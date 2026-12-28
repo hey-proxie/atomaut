@@ -4,8 +4,8 @@ import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { checkVerdict } from "../pull-reading/check-verdict.ts";
 import { decisionVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { reviewBody, verdictAtHead } from "../ticketless-pulls/detect.ts";
-import type { FollowedProblem } from "./store.types.ts";
 import type { DescriptionRed, FollowedRead, StateFound } from "./problem.types.ts";
+import type { FollowedProblem } from "./store.types.ts";
 
 /** The most characters of a review's sentence an item quotes. */
 const QUOTED_CHARS = 240;

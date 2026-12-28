@@ -1,6 +1,9 @@
 /** HEY-528: a wide lease's memory never follows its cores, beside an elastic lease whose memory does */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { commandKey, withPeak } from "../host-pressure/peaks.ts";
+import type { Peaks } from "../host-pressure/peaks.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { nextAllowed } from "./booking.ts";
 import { calledBack, calledBy, givingBackOf, givingBackWords } from "./called-back.ts";
@@ -8,12 +11,10 @@ import { asked, madeUpDesk, UNIT_B } from "./desk.test.support.ts";
 import { couldHoldOf, resizedTo, shareNow } from "./elastic.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import type { Ask, Lease, ReadLook } from "./index.types.ts";
-import type { Peaks } from "../host-pressure/peaks.types.ts";
-import { wideElastic, wideResized, wideSized } from "./wide.ts";
-import { commandKey, withPeak } from "../host-pressure/peaks.ts";
 import { lentBy, loansReturned } from "./ledger.ts";
 import { returnedMemory } from "./memory-return.ts";
 import { parkedLease } from "./parking.ts";
+import { wideElastic, wideResized, wideSized } from "./wide.ts";
 
 /** A lease of 4 cores, grown from 1, named by its `id`, whose 8 workers or 4 items take its memory, with `over` in place of what it names: a wide one. */
 const leaseOf = (id: string, over: Partial<Lease> = {}): ElasticLease => ({

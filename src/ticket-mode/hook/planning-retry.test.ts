@@ -2,17 +2,18 @@
  * The planner's one automatic retry when its plan misses a blocker pull request: what is checked, when it is not, and what a worker may not write.
  */
 
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stopVerdict, toolVerdict } from "../hook.ts";
-import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
-import { bash } from "./tool-call-fixture.ts";
-import type { GivenRow, RetriedMark, MissingMark } from "./planning-retry.types.ts";
 import { isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
-import assert from "node:assert/strict";
+import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
+import type { GivenRow, MissingMark, RetriedMark } from "./planning-retry.types.ts";
+import { bash } from "./tool-call-fixture.ts";
 
 const PULL_A = "https://github.com/a11ign/agent-org/pull/1841";
 const PULL_B = "https://github.com/a11ign/agent-org/pull/1843";

@@ -1,18 +1,20 @@
 /** The targets are measured one after the other, since each measurement moves the focus, and the focus is moved with Tab, as a keyboard moves it, because that is what draws the ring. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { Page } from "playwright-core";
+
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
+import type { PageInContext } from "../index.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import type { Asked } from "../instance-routes.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import type { SharedSite } from "../site.types.ts";
+import type { Board, Opened } from "./new-ticket.page.types.ts";
+import type { OpenOptions } from "./new-ticket.page.types.ts";
 import { REQUEST, RUNS, writingStand } from "./new-ticket-stand.ts";
 import type { Run, Writing } from "./new-ticket-stand.types.ts";
-import type { SharedSite } from "../site.types.ts";
-import type { Opened, Board } from "./new-ticket.page.types.ts";
-import type { PageInContext } from "../index.types.ts";
-import type { OpenOptions } from "./new-ticket.page.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

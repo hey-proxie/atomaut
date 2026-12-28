@@ -3,12 +3,13 @@
  * tests of the tool read them. The shared fixtures live in packaging/prune-tmp/janitor-fixture.ts; the aged family, the timer and the rules are split
  * out beside it.
  */
-import { test } from "node:test";
+import { CLI, fixture, fresh, HOST } from "../prune-tmp/janitor-fixture.ts";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { HOST, CLI, fresh, fixture } from "../prune-tmp/janitor-fixture.ts";
+import { test } from "node:test";
 
 test("#3868: the CLI prints the count on its first line", () => {
   const root = fresh("cli-count");

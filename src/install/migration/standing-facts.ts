@@ -5,6 +5,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
 import type { StandingFacts } from "./standing-facts.types.ts";

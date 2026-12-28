@@ -1,8 +1,8 @@
 // @ts-check
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
-import type { FakeMessaging, MessagingOperations } from "./code-host-messaging.types.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
+import type { FakeMessaging, MessagingOperations } from "./code-host-messaging.types.ts";
 
 export const emptyMessaging = (): FakeMessaging => ({ rest: new Map(), runs: new Map(), latestReleases: new Map(), reviewDecisions: new Map(), commenterAssociation: "MEMBER" });
 
@@ -56,7 +56,7 @@ function rowOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readRowAsync" 
 function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullChecksAsync" | "restGetAsync" | "pullReviewDecisionAsync"> {
   return {
     openPullChecksAsync: async ({ limit }) => world.pulls.values().filter((pull) => !pull.merged && !isClosedUnmerged(pull)).toArray().slice(0, limit)
-      .map((pull) => ({ number: pull.number, labels: pull.labels.map((name) => ({ name })), ...(pull.rollup === undefined ? {} : { statusCheckRollup: pull.rollup }) })),
+      .map((pull) => ({ number: pull.number, labels: pull.labels.map((name) => ({ name })), ...(pull.rollup !== undefined && { statusCheckRollup: pull.rollup }) })),
     restGetAsync: async ({ path }) => structuredClone(restDocumentOf(world, path)),
     pullReviewDecisionAsync: async ({ number }) => reviewDecisionOf(world, number),
   };
@@ -295,7 +295,7 @@ function issuesListing(world: FakeRowsWorld, parameters: URLSearchParams): unkno
     ...world.rows.values().map((row) => ({ number: row.number, title: row.title, state: row.state.toLowerCase(), labels: row.labels, created_at: row.createdAt, updated_at: row.updatedAt ?? row.createdAt, pull: false })),
     ...world.pulls.values().map((pull) => ({ number: pull.number, title: pull.title ?? `Pull ${pull.number}`, state: stateOfPull(pull), labels: pull.labels, created_at: pull.createdAt, updated_at: pull.mergedAt ?? pull.closedAt ?? pull.createdAt, pull: true })),
   ].filter((item) => (state === "all" || item.state === state) && wanted.every((name) => item.labels.includes(name))).toSorted((a, b) => b.number - a.number);
-  return pageOf(listed, parameters).map(({ labels, pull, ...item }) => ({ ...item, labels: labels.map((name) => ({ name })), ...(pull ? { pull_request: {} } : {}) }));
+  return pageOf(listed, parameters).map(({ labels, pull, ...item }) => ({ ...item, labels: labels.map((name) => ({ name })), ...(pull && { pull_request: {} }) }));
 }
 
 /**

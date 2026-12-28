@@ -1,18 +1,19 @@
 /**
  * The reviewer's brief carries the closing word because a reviewer cannot see a run's sibling pull requests.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import type { PoolContext } from "../pool-context.types.ts";
+import { briefOf } from "../../pool-reviewers/pool-reviewers.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
-import { briefOf } from "../../pool-reviewers/pool-reviewers.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
-import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const REPOS = ["a11ign/one", "a11ign/two", "a11ign/three"];
 const URLS = REPOS.map((repository) => `https://github.com/${repository}/pull/1`);
@@ -28,7 +29,7 @@ const LAST_PULL = "Closes A11-253\n";
 function holdingThree(states: Partial<Record<string, "open" | "merged" | "closed">> = {}, pullStates?: Entry["pullStates"]) {
   const host = createFakeCodeHost("worker-bot");
   for (const [at, repository] of REPOS.entries()) host.seedPull(repository, 1, { state: states[URLS[at]] ?? "open" });
-  const entry = { ticket: { key: "A11-253", description: "" }, review: REPOS.map((repository, at) => ({ repo: repository, url: URLS[at] })), ...(pullStates === undefined ? {} : { pullStates }) } as unknown as Entry;
+  const entry = { ticket: { key: "A11-253", description: "" }, review: REPOS.map((repository, at) => ({ repo: repository, url: URLS[at] })), ...(pullStates !== undefined && { pullStates }) } as unknown as Entry;
   const context = { codeHost: host, settings: { plan: null, stateDir: temporaryDirectory("brief-closing-") }, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
   return { ctx: context, host };
 }

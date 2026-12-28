@@ -22,11 +22,11 @@
  * merge named as the target, is filed past the daily cap (not past the tracker's room), and counted. A merged one is filed as the other, or as the ticket it names, with a line for it in the description and the run's ticket related.
  * What a pass knows and writes is `pass-state.ts`.
  */
-import { boardKeyPath } from "../remote-access/board-key.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { owningBoardDependencies } from "../repo-holds/owning-board.ts";
+import { boardKeyPath } from "../remote-access/board-key.ts";
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import { owningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { retired } from "./descent/chains.ts";
 import { gatherPending } from "./gather.ts";
 import { runOf } from "./held-pass.ts";
@@ -137,7 +137,7 @@ async function retireParked(state: PassState): Promise<void> {
   const { entries, runLog = {} } = state.ctx.store.get();
   const { source } = state.ctx;
   const onBoard = new Set([...entries.map(({ ticket }) => ticket.key), ...Object.keys(runLog)]);
-  const next = await retired({ ledger: state.ledger, onBoard, now: state.at, ...(source.stateTypes === undefined ? {} : { stateTypes: (keys) => source.stateTypes!(keys) }) });
+  const next = await retired({ ledger: state.ledger, onBoard, now: state.at, ...(source.stateTypes !== undefined && { stateTypes: (keys) => source.stateTypes!(keys) }) });
   state.record(() => next);
 }
 

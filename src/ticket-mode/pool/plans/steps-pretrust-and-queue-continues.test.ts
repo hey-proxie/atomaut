@@ -10,29 +10,30 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { loadUpkeep, saveUpkeep } from "../../tracker-upkeep/state.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
+import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { promptNote } from "../../board-view/run-reason.ts";
 import { ADD_DIR, ADD_DIR_TRUST } from "../../pane-screen/safety-prompt-fixture.ts";
-import { publishFolder, ticketDirectory, ticketFolder } from "../pool.ts";
-import { replace, type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
+import { type Outcome, replace } from "../../queue/queue-entries-and-outcomes.ts";
 import { queueOnChoice } from "../../queue/queue-rechoose.ts";
-import { writerFolder } from "../../ticket-source/ticket-paths.ts";
-import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
 import { loadReviewerGate, type ReviewerPort } from "../../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
-import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { rereviewer, BLOCK, replyAt, sweptClock, TWO_PART_TICKET, writing, WRITER, filingTracker, leaveOutcome, writerSettled } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { feedbackPull, REVIEWING, ghFor, idleTeardown, publishing } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { setup, sweptPr, source, ticket, SWEPT_REPO, startedRun, blockedOn, keysSent, promptsSent, agentIs } from "../fixtures/run-setup-fixture.test.support.ts";
-import type { World } from "../fixtures/run-setup-fixture.types.ts";
-import { STEP_1_PR, finishedOn, stepsTracker, STEP_2_PR } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { writerFolder } from "../../ticket-source/ticket-paths.ts";
+import { loadUpkeep, saveUpkeep } from "../../tracker-upkeep/state.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
+import { finishedOn, STEP_1_PR, STEP_2_PR, stepsTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { feedbackPull, ghFor, idleTeardown, publishing, REVIEWING } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { agentIs, blockedOn, keysSent, promptsSent, setup, source, startedRun, SWEPT_REPO, sweptPr, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
+import type { World } from "../fixtures/run-setup-fixture.types.ts";
 import type { AsyncAct } from "../fixtures/run-setup-fixture.types.ts";
+import { BLOCK, filingTracker, leaveOutcome, replyAt, rereviewer, sweptClock, TWO_PART_TICKET, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { publishFolder, ticketDirectory, ticketFolder } from "../pool.ts";
 import type { ChecksState, Restore, SaidRun, TrustedRun } from "./steps-pretrust-and-queue-continues.types.ts";
 
 /** A re-review of the same partial pull request carries the step too: `step` is what the first review was briefed with. */
@@ -154,7 +155,7 @@ test("A11-175: a queued run's plan is read with the paths of each step section, 
  */
 function checksWorld({ settled, unrequiredRed }: ChecksState) {
   const host = createFakeCodeHost("worker-bot");
-  host.seedPull(SWEPT_REPO, 1, { head: "h1", settled, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
+  host.seedPull(SWEPT_REPO, 1, { head: "h1", settled, ...(unrequiredRed !== undefined && { unrequiredRed }) });
   const codeHost: CodeHost = { ...host, openPullUrlsOf: async (repository) => (repository === SWEPT_REPO ? [sweptPr] : []) };
   return { world: { codeHost, host } as World };
 }

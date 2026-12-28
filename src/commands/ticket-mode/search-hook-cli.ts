@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 import { readFileSync } from "node:fs";
+
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { searchHookAnswer } from "../../ticket-mode/reviewer-gate/search-hook.ts";
 

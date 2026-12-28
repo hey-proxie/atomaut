@@ -5,17 +5,18 @@
  */
 import { writeSync } from "node:fs";
 import { homedir } from "node:os";
+
 import { cacheRootOf } from "./cache-root.ts";
-import { readMountInfo, resolved, doesRecordReads } from "./mounts.ts";
+import type { CommandDependencies, Run } from "./command.types.ts";
+import { doesRecordReads, readMountInfo, resolved } from "./mounts.ts";
 import { nodesInUse } from "./nodes-in-use.ts";
 import { Pace } from "./pace.ts";
+import type { SetAsideFolder, SweepOptions } from "./pass.types.ts";
 import { reportLines } from "./report.ts";
 import { allowClearing, holdClearing, isClearingAllowed, readStatus, statusPath, writeStatus } from "./status.ts";
+import type { CompileCacheStatus, TimerPass } from "./status.types.ts";
 import { sweep } from "./sweep.ts";
 import type { Tally } from "./tally.ts";
-import type { SetAsideFolder, SweepOptions } from "./pass.types.ts";
-import type { CompileCacheStatus, TimerPass } from "./status.types.ts";
-import type { CommandDependencies, Run } from "./command.types.ts";
 
 /** How long a run of the timer may take, waiting included: long, so that a calm disk is used, and bounded, so that a run on a host that is never calm ends and reports (HEY-509). */
 export const TIMER_RUN_MS = (5 * 60 + 50) * 60 * 1000;

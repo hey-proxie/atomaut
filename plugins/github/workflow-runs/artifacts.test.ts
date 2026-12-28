@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { artifactDownloadArguments, artifactListArguments, ARTIFACTS_READ, createArtifactFilesReader, defaultBranchArguments, MAX_FILE_BYTES, readArtifactFile, realArtifactFiles } from "./artifacts.ts";
 import type { ArtifactAsk, ArtifactFiles, MemoryArtifactFiles, RecordedGh } from "./artifacts.types.ts";
-import type { AsyncGh } from "../index.types.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 
 const REPOSITORY = "a11ign/a11ign";
 const ASK: ArtifactAsk = { repository: REPOSITORY, artifactName: "board-reading", fileName: "reading.json" };

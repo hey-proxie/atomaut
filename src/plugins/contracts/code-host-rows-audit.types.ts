@@ -27,7 +27,7 @@ export type ListedPull = { number?: number; body?: string; headRefName?: string;
  * One page of a listing: its rows, or the reason the answer is not a list. A listing here is ONE page: the audit asks for more until a page is short, and a page whose answer is not a list is `{ unreadable }`
  * with the words the caller refuses in (it is neither a refusal, which throws, nor a list).
  */
-export type ListedPage<Row> = { rows: Row[] } | AuditUnreadable;
+export type ListedPage<Row> = AuditUnreadable | { rows: Row[] };
 
 /** A pull request that GitHub resolves as closing a row, as the audit reads it. */
 export type ClosingReference = { number: number; state: string; mergedAt: string | null };
@@ -50,7 +50,7 @@ export interface RowsAudit {
    * @param request.repo the repository whose open issues are listed
    * @param request.run the runner that asks the code host
    */
-  reportedOpenIssueNumbersOf(request: { repo: string; run: RowsRun }): { numbers: number[] } | AuditUnreadable;
+  reportedOpenIssueNumbersOf(request: { repo: string; run: RowsRun }): AuditUnreadable | { numbers: number[] };
 
   /**
    * One page of the issues of `repo` in `state`, the newest `limit`, with `fields` of each (`milestone` keeps the rows of that milestone). THROWS when the read is refused; `{ unreadable }` (worded with `what`, the
@@ -86,7 +86,7 @@ export interface RowsAudit {
    * @param request.numbers the numbers of the issues
    * @param request.run the runner that asks the code host
    */
-  closingReferencesOf(request: { repo: string; numbers: number[]; run: RowsRun }): { references: Map<number, ClosingReference[]> } | AuditUnreadable;
+  closingReferencesOf(request: { repo: string; numbers: number[]; run: RowsRun }): AuditUnreadable | { references: Map<number, ClosingReference[]> };
 
   /**
    * For each of `numbers` (issues of `repo`), when it was last reopened (ISO), or `null` when it never was, in one round trip; no number makes no call. Throws and answers `{ unreadable }` as {@link RowsAudit.closingReferencesOf}. From `ready-label-audit.ts`.
@@ -95,7 +95,7 @@ export interface RowsAudit {
    * @param request.numbers the numbers of the issues
    * @param request.run the runner that asks the code host
    */
-  latestReopenedAtOf(request: { repo: string; numbers: number[]; run: RowsRun }): { reopenedAt: Map<number, string | null> } | AuditUnreadable;
+  latestReopenedAtOf(request: { repo: string; numbers: number[]; run: RowsRun }): AuditUnreadable | { reopenedAt: Map<number, string | null> };
 
   /**
    * For each of `numbers` (pull requests of `repo`), the issues it declares it closes (the pull request's own `closingIssuesReferences`), in one round trip; no number makes no call. Throws and answers `{ unreadable }` as {@link RowsAudit.closingReferencesOf}. From `ready-label-audit.ts`.
@@ -104,7 +104,7 @@ export interface RowsAudit {
    * @param request.numbers the numbers of the pull requests
    * @param request.run the runner that asks the code host
    */
-  closingIssueReferencesOf(request: { repo: string; numbers: number[]; run: RowsRun }): { references: Map<number, number[]> } | AuditUnreadable;
+  closingIssueReferencesOf(request: { repo: string; numbers: number[]; run: RowsRun }): AuditUnreadable | { references: Map<number, number[]> };
 
   /**
    * When `label` was last put on row `number` of `repo` (ISO), or `null` when the timeline holds no such event. THROWS when the read is refused. From `ready-label-audit.ts` (the dead-claim check's clock).

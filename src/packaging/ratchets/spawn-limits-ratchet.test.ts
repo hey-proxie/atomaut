@@ -2,18 +2,19 @@
  * `spawn-limits.baseline.json`, the test files that may start more programs than their kind allows (`files` over `TEST_SPAWN_LIMIT`, `light` unit test files up to it), only shrinks. Whether a file is within its number is judged where it is counted, in the run
  * (`test-spawn-limit.ts`); what is held here is the list itself. The real list against its real base starts git and is in `spawn-limits-ratchet.e2e.test.ts`.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { isEndToEnd, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin } from "../../test-host/test-spawn-limit.ts";
 import type { SpawnList } from "../../test-host/test-spawn-limit.ts";
+import { isEndToEnd, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin } from "../../test-host/test-spawn-limit.ts";
 import { branchOffMemoryList } from "./branch-off-memory-list.test.support.ts";
 import { ROOT } from "./shrinking-list-fixture.ts";
-import { FIRST, growth, grownSince, listedIn } from "./spawn-limits-ratchet.test.support.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { FIRST, grownSince, growth, listedIn } from "./spawn-limits-ratchet.test.support.ts";
 import type { FileCheck, Limits, WaitingList } from "./spawn-limits-ratchet.types.ts";
-import assert from "node:assert/strict";
 
 /** The same for both keys together, as they were when `light` came in: a heavy file that gets lighter moves its entry from `files` to `light`, so only their sum is held. */
 const FIRST_BOTH = { files: 709, programs: 24_621 };

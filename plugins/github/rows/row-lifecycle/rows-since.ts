@@ -1,7 +1,7 @@
 /** The `run` is handed in and nothing here spawns `gh`. */
 import type { Page, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import { readUnlessRefused } from "./rows-by-label.ts";
 import type { CollectedRows } from "./index.types.ts";
+import { readUnlessRefused } from "./rows-by-label.ts";
 import type { CutShort, FoldPageArguments, FoldPageResult, NewestMergedOfArguments, NodesCarrying, PageCall, PageWalkResult, ReadMergedPullRequestsArguments, ReadRowsSinceArguments, ReadRowsSinceAsyncArguments, RowsSinceDependencies, WalkedRows, WindowCutShortCarrying } from "./rows-since.types.ts";
 
 /** A GraphQL connection page is 100 at most. */
@@ -183,7 +183,7 @@ export function readMergedPullRequests({ repo, select, run, window, base }: Read
   const fields = `${select} mergedAt${base === undefined ? "" : " baseRefName"}`;
   const states = ["MERGED"] as const;
   if ("newest" in window) return newestMergedOf({ ask: { kind: "pullRequests", states, orderBy: "CREATED_AT", repo, select: fields, newest: window.newest }, run, base }, dependencies);
-  const ask: SinceRead = { kind: "pullRequests", states, orderBy: "UPDATED_AT", repo, select: fields, since: window.since, ...(window.maxPages === undefined ? {} : { maxPages: window.maxPages }) };
+  const ask: SinceRead = { kind: "pullRequests", states, orderBy: "UPDATED_AT", repo, select: fields, since: window.since, ...(window.maxPages !== undefined && { maxPages: window.maxPages }) };
   const from = Date.parse(window.since);
   return readRowsSince({ ask, run }, dependencies).filter((row) => Date.parse(row.mergedAt) >= from && (base === undefined || row.baseRefName === base)).map(asListJson);
 }
@@ -206,7 +206,7 @@ export function readRowsSince({ ask, run, log }: ReadRowsSinceArguments, { pool,
   if (ask.since === undefined && ask.newest === undefined) throw new Error("readRowsSince needs `since` or `newest`: an unbounded read of a connection is a read of every row there is");
   if (ask.since !== undefined && !Number.isFinite(Date.parse(ask.since))) throw new Error(`readRowsSince: \`since\` is not a time: ${ask.since}`);
   const what = `the ${ask.kind} of ${ask.repo} (${ask.states.join("/")}), ${ask.since === undefined ? `${ask.newest} newest` : `since ${ask.since}`}`;
-  return readUnlessRefused({ what, run, pool, ...(log === undefined ? {} : { log }), read: () => {
+  return readUnlessRefused({ what, run, pool, ...(log !== undefined && { log }), read: () => {
     const walk = pageWalk(ask, WindowCutShort);
     let step: CollectedRows | PageCall = { args: walk.first };
     while ("args" in step) step = walk.fold(run(step.args));

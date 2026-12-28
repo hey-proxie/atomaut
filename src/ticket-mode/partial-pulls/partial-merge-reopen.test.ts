@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import type { Finished, RefusalMessage } from "./partial-merge-reopen.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import type { Finished, RefusalMessage } from "./partial-merge-reopen.types.ts";
 
 const STEP_1_PR = "https://github.com/a11ign/agent-org/pull/1827";
 const STEP_2_PR = "https://github.com/a11ign/lab/pull/150";
@@ -54,8 +55,8 @@ type World = ReturnType<typeof world>;
 function finishedOn({ store, tracker, codeHost }: World, { url = STEP_1_PR, partial = PARTIAL, complete = false, state = "merged", by, fields = {} }: Finished = {}): void {
   const [entry] = store.get().entries;
   seedBody(codeHost, url, complete ? `Closes NBF-1` : `Refs NBF-1\n\nPartial: ${partial}`);
-  const outcome = { kind: "ready-pr" as const, prs: [{ repo: "agent-org", url }], ...(complete ? {} : { partial }) };
-  store.set({ ...store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(complete ? {} : { partial }), ...fields }] });
+  const outcome = { kind: "ready-pr" as const, prs: [{ repo: "agent-org", url }], ...(!complete && { partial }) };
+  store.set({ ...store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(!complete && { partial }), ...fields }] });
   tracker.linkPull("NBF-1", url, state);
   if (by !== undefined) tracker.completeAs("NBF-1", by);
 }

@@ -1,11 +1,11 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { RowsQueue } from "../contracts/code-host-rows-queue.types.ts";
+import type { Repository } from "./rows-queue.types.ts";
+import { doesThrow, refused, withRunRows } from "./rows-support.ts";
+import type { DeferredCallTable, Subject } from "./rows-support.types.ts";
 import { expect } from "./suite.ts";
 import type { Conditional } from "./suite.types.ts";
-import { refused, doesThrow, withRunRows } from "./rows-support.ts";
-import type { DeferredCallTable, Subject } from "./rows-support.types.ts";
-import type { Repository } from "./rows-queue.types.ts";
 
 /** The operations of this section, each a function of the rows. */
 export const QUEUE_OPERATIONS = ["mainShaOf", "checkRunTotalOf", "dispatchWorkflow", "checkoutWorkflowRunsOf", "openMainPullRollupsOf", "workflowRunsOnMain", "trunkRunsOf", "annotationsOfCheckRun", "originPullOfCommit",

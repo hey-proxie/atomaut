@@ -2,10 +2,11 @@
 /**
  * A tracker of contract 1.17 or before answers `null` for no project summary and for nobody assigned. It keeps working: core reads both as absent.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Ticket } from "./contracts/tracker-records.types.ts";
+import { test } from "node:test";
+
 import type { TicketSource } from "./contracts/tracker.types.ts";
+import type { Ticket } from "./contracts/tracker-records.types.ts";
 import { trackerAnswersRead } from "./tracker-answers.ts";
 
 const OLDER = { key: "A-1", title: "t", assignee: null, projectSummary: null, parent: null, project: null } as unknown as Ticket;

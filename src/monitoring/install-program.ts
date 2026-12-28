@@ -11,18 +11,19 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
+
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
+import { clearAlertRulesRecord } from "./alert-rules/refresh-alert-rules.ts";
+import type { Downloader, GivenKeys, Options, Place, Prepared, PutFilesInput, Seams, Spawner, VectorArchive } from "./install.types.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { PROJECT } from "./place.ts";
-import { INGEST_PORTS, collectorUnit, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
 import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
+import { collectorUnit, expectedRuns, INGEST_PORTS, missedRunRules, receiveConfig, removedRules, serviceText, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan-program.ts";
-import { clearAlertRulesRecord } from "./alert-rules/refresh-alert-rules.ts";
 import { clearStoreSettingsRecord } from "./store-settings/store-settings.ts";
 import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperLines, writeStoreTunnel } from "./tunnel.ts";
 import type { ReadyTunnel } from "./tunnel.types.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
-import type { Downloader, GivenKeys, Options, Place, PutFilesInput, Prepared, Seams, Spawner, VectorArchive } from "./install.types.ts";
 
 export { defaultPlace, PROJECT } from "./place.ts";
 
@@ -184,7 +185,7 @@ async function installVector(options: Options, place: Place, seams: Seams): Prom
 
 /** Writes each configuration `options` calls for as `<name>.new.yaml` in `place`, and returns the names. */
 function writeConfigs(options: Options, place: Place): string[] {
-  const texts = { vector: vectorConfig(join(place.dir, "vector-data"), secretPatterns()), ...(options.tunnelTo === null ? {} : { receive: receiveConfig() }) };
+  const texts = { vector: vectorConfig(join(place.dir, "vector-data"), secretPatterns()), ...(options.tunnelTo !== null && { receive: receiveConfig() }) };
   for (const [name, text] of Object.entries(texts)) writeFileSync(join(place.dir, `${name}.new.yaml`), text);
   return Object.keys(texts);
 }

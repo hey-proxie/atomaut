@@ -1,6 +1,7 @@
 /** THE CONTRACT of `other-board.test.ts`'s stand-in for `origin`: what `realOriginRun` answers for a clone with one, and for a repository with none. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { realOriginRun } from "../reviewer-port/reviewer-port.ts";

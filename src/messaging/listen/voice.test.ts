@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+
+import { CHAIRMAN, createInbound, createLedger, createVoiceProvider, defaultLedgerPath, environment, EXIT, github, main, messageUpdate, mint, nextDirectory, queueWillNotLoad, realProcesses, RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE, ROOM_CHAIRMAN, roomChairman, scratch, tellingWhenUndelivered, voiceSettings } from "./listen-fixture.test.support.ts";
 import type { RefusalError, RestorePath, RunListener } from "./voice.types.ts";
-import { CHAIRMAN, createInbound, createLedger, createVoiceProvider, defaultLedgerPath, environment, github, mint, messageUpdate, realProcesses, RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE, scratch, voiceSettings, EXIT, main, ROOM_CHAIRMAN, roomChairman, tellingWhenUndelivered, nextDirectory, queueWillNotLoad } from "./listen-fixture.test.support.ts";
 
 /**
  * A project whose messaging is the voice, and a PATH whose `ffmpeg` hands over one recorded utterance and then keeps the microphone open. The listener is the real one

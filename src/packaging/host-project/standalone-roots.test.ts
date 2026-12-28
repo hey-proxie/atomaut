@@ -4,13 +4,14 @@
  * This file spells the three-up path only by building it, so the tree-wide grep does not flag the file itself.
  * The fixture-project half is `standalone-roots-fixture-project.test.ts` and the copied `tool/src` layout is `standalone-roots.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
+
 import { snapshotDirectoryFor } from "../../board/board-snapshot-scope.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
 import { MODULES, rootListing } from "./standalone-roots.test.support.ts";
 

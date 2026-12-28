@@ -1,6 +1,6 @@
 /** Each fault against the tests that reach its file, the change's own first and then nearest first, until one fails or the time of the whole run ends. It runs nothing itself: `Trials.run` does. */
 import { attemptAsync } from "../lib/attempt.ts";
-import type { Attempt, Broken, Crowded, Fault, Outcome, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, Team, Tried, Trials, TrialResults, Turn, Unbroken, Unmade, Ordering, Passing, BatchRun, Verdict, Waiting } from "./index.types.ts";
+import type { Attempt, BatchRun, Broken, Crowded, Fault, Ordering, Outcome, Passing, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, Team, TrialResults, Trials, Tried, Turn, Unbroken, Unmade, Verdict, Waiting } from "./index.types.ts";
 import type { Batch, Working } from "./trials.types.ts";
 import { observedOf, verdictOf } from "./verdict.ts";
 
@@ -222,7 +222,7 @@ async function tryBatch(shared: SharedTrials, { job, fault }: Turn, files: reado
 /** `verdict`, with the code `exit` of the run on a catch that the exit code made, and `isUnknownRunner` where the runner is not known. */
 function byExit(verdict: Verdict, { exit, isUnknownRunner }: RunEnd): Verdict | Outcome {
   if (exit === undefined || verdict.kind !== "caught") return verdict;
-  return { kind: "caught", exit, ...(isUnknownRunner ? { isUnknownRunner } : {}) };
+  return { kind: "caught", exit, ...(isUnknownRunner && { isUnknownRunner }) };
 }
 
 const isLate = ({ now, deadline }: SharedTrials): boolean => now() >= deadline;

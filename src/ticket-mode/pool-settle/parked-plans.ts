@@ -1,32 +1,32 @@
 // @ts-check
 
 /** Plans parked for a person, checked again on a new release: the parked card's check, its attach, and a fresh planning run for it. */
-import { type Entry, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
-import { join } from "node:path";
-import { forgetRun, isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
-import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { closedWorkOf } from "../brief-text/closed-work-account.ts";
+import { join } from "node:path";
 
-import { hasSendBacksLeft } from "../pool-ticket-text/pool-plan-send-back.ts";
-import { unpark } from "../queue/queue-transitions.ts";
-import { parseOutcome } from "./pool-outcome.ts";
-import { toolPinOf } from "../pool-prepare/pool-pin.ts";
-import { escalationItem } from "../decisions/escalation.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { copyRefusedPlan } from "./pool-replan-once.ts";
-import { movedRecordsOf } from "../queue/queue-ticket-text.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
-import { whileHolding, settleFailed } from "./run-end.ts";
-import { attachTaken } from "./plan-writes.ts";
+import { closedWorkOf } from "../brief-text/closed-work-account.ts";
+import { escalationItem } from "../decisions/escalation.ts";
 import { narrowingStop } from "../narrowed-lines/narrowing-check.ts";
-import { entryOf } from "./plan-attach.ts";
-import { ATTACH_FAILED, NO_PLANS } from "./plan-attach-words.ts";
-import type { HandedBackOutcome, MovedFiles } from "./plan-attach.types.ts";
+import { closeWorkspaceLater } from "../pool/pool-close.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { forgetRun, isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
+import { toolPinOf } from "../pool-prepare/pool-pin.ts";
+import { hasSendBacksLeft } from "../pool-ticket-text/pool-plan-send-back.ts";
+import { type Entry, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
+import { movedRecordsOf } from "../queue/queue-ticket-text.ts";
+import { unpark } from "../queue/queue-transitions.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import type { RefusedOnRelease } from "./parked-plans.types.ts";
+import { entryOf } from "./plan-attach.ts";
+import type { HandedBackOutcome, MovedFiles } from "./plan-attach.types.ts";
+import { ATTACH_FAILED, NO_PLANS } from "./plan-attach-words.ts";
+import { checksFor, planFiles, sentBackRefusal } from "./plan-file-checks.ts";
+import { attachTaken } from "./plan-writes.ts";
+import { parseOutcome } from "./pool-outcome.ts";
+import { copyRefusedPlan } from "./pool-replan-once.ts";
+import { settleFailed, whileHolding } from "./run-end.ts";
 
 /**
  * A PLAN REFUSAL PARKED BEFORE THE BOARD COULD ROUTE IT IS SETTLED AGAIN (A11-487). {@link settleRefusedPlan} decides once, as the plan is settled, so a card it parked on older code (A11-473's, before A11-484 sent a fixable

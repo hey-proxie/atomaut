@@ -1,8 +1,9 @@
 /** HEY-275: what a reviewer that can give no verdict wrote is read only when every part of it is there, and only for the commit under review */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { BLOCKED_FILE, blockedFileIn } from "./blocked-file.ts";
 import type { UnusableBlockedRead } from "./blocked-file.types.ts";
@@ -21,8 +22,8 @@ function checkoutWith(text: string): string {
 
 test("a good file is read with when it was written, for either fault", () => {
   const tree = checkoutWith(JSON.stringify(GOOD));
-  utimesSync(join(tree, BLOCKED_FILE), new Date(5_000), new Date(5_000));
-  assert.deepEqual(blockedFileIn(tree, HEAD), { fault: "environment", command: "pnpm test", reason: "The sandbox is read-only.", at: 5_000 });
+  utimesSync(join(tree, BLOCKED_FILE), new Date(5000), new Date(5000));
+  assert.deepEqual(blockedFileIn(tree, HEAD), { fault: "environment", command: "pnpm test", reason: "The sandbox is read-only.", at: 5000 });
   const other = readOf({ fault: "acceptance" });
   assert.ok(other !== null && "fault" in other && other.fault === "acceptance");
 });

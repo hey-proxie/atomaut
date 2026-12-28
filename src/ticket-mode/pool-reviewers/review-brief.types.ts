@@ -1,6 +1,6 @@
 import type { ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 
 /** The parts of a review brief that come from the ticket: its Done-when, its decisions and the plan's, its closed work, and the step judged. */

@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { type TicketResult } from "../readings/run-eval.ts";
 import { compareTable } from "./compare.ts";
 import type { StoredRun } from "./store.types.ts";
-import { type TicketResult } from "../readings/run-eval.ts";
 
 const row = (ticket: string, scores: Partial<TicketResult["scores"]> = {}): TicketResult => ({
   entry: { repo: "a11ign/agent-org", ticket, baseSha: "0".repeat(40), mergedPr: 1 }, dir: `/eval/${ticket}`, notes: [],

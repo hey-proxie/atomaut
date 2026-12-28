@@ -1,13 +1,13 @@
 /** Prints the aggregate report as the text the trace command shows: the definitions, each week's figures, the week-over-week comparison, each move, and the open and outside rows. */
-import { DEFINITIONS } from "./definitions.ts";
-import { COMPACTION_SUMMARY_ESTIMATE_USD } from "./repeats/repeat-classes.ts";
-import { compareWeeks, type aggregate, type unmerged } from "./report.ts";
-import type { dearestPhase } from "./phases.ts";
-import type { WakeDifference } from "./wake-counts.types.ts";
-import type { RepeatClass, Share, Split, Tally } from "./index.types.ts";
-import type { CauseLineFigures, CutFigures, DollarsOptions, RenderFooter } from "./render.types.ts";
 import { DEAREST, DIFFERENCES_LISTED, DOLLAR_DECIMALS, GITHUB_CLASSES, NOT_HELD, PERCENT, SHARE_DECIMALS, WEEK_MS } from "./constants.ts";
+import { DEFINITIONS } from "./definitions.ts";
+import type { RepeatClass, Share, Split, Tally } from "./index.types.ts";
+import type { dearestPhase } from "./phases.ts";
+import type { CauseLineFigures, CutFigures, DollarsOptions, RenderFooter } from "./render.types.ts";
+import { COMPACTION_SUMMARY_ESTIMATE_USD } from "./repeats/repeat-classes.ts";
+import { type aggregate, compareWeeks, type unmerged } from "./report.ts";
 import { weekStart } from "./tallies.ts";
+import type { WakeDifference } from "./wake-counts.types.ts";
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DD".length);
 const hours = (ms: number) => `${(ms / (60 * 60 * 1000)).toFixed(1)}h`;

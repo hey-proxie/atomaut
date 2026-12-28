@@ -5,6 +5,7 @@
  */
 import { lstat, readlink } from "node:fs/promises";
 import { basename, dirname } from "node:path";
+
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { currentLink } from "../../install/tool-copy/tool-versions.ts";
 import { versionNameOf } from "../../lib/versions/version-folder-name.ts";

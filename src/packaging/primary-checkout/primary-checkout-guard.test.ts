@@ -4,13 +4,14 @@
  * The shared local `main` must move with `origin/main`, or `rev-list main..<branch>` answers from a stale branch in every worktree.
  * The expected calls are owned by `update-primary-argv.ts`, not written here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { updatePrimary } from "../../update-primary-program.ts";
 import { UPDATE_PRIMARY_ARGV } from "../update-primary/update-primary-argv.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 test("updatePrimary in the primary calls fetch, then checkout --detach origin/main, then moves the "
   + "shared local `main` -- and nothing else", () => {

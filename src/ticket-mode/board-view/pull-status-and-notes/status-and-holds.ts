@@ -10,8 +10,8 @@ import { isNotMerging, isReadyToMerge } from "../pull-readiness.ts";
 import { isCompletedEarly, settledByPulls } from "../pull-settled.ts";
 import { HANDED_BACK, type ViewBlocker, type ViewEntry } from "../view-types-and-filters.ts";
 import type { RunStatus } from "../view-types-and-filters.types.ts";
-import { isStoppedFor, doesNeverFinish, sequencedBlockers, stackBlockersOf, hasTicketWaitEnded, doesWaitEndIn } from "../waits-on.ts";
-import { hasUnread, isBroken, liveWord, partialMergeOf, partialWord, arePullsMerged } from "./blocker-facts.ts";
+import { doesNeverFinish, doesWaitEndIn, hasTicketWaitEnded, isStoppedFor, sequencedBlockers, stackBlockersOf } from "../waits-on.ts";
+import { arePullsMerged, hasUnread, isBroken, liveWord, partialMergeOf, partialWord } from "./blocker-facts.ts";
 import { isStackedOn, stackBaseOf } from "./blocker-stacking.ts";
 import type { StackBase } from "./blocker-stacking.types.ts";
 

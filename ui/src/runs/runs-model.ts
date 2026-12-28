@@ -1,15 +1,15 @@
 /**
  * Every word about a run comes from board-view (`src/ticket-mode/queue-view/board-view.ts` and `board-view/*.ts`), as `ui.html` draws them: the status names, the order, the counts, the runs a filter shows, each line of a row's note and the verbs. This file only arranges what they return.
  */
-import { isSlotFree } from "../../../src/ticket-mode/queue/slot-free-wait.ts";
-import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { cardNoteLines, NOTE_JOIN } from "../../../src/ticket-mode/board-view/card-note.ts";
 import { ciNote } from "../../../src/ticket-mode/board-view/ci-note.ts";
 import { runsShown, shownStatus, statusCounts } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
+import { isSlotFree } from "../../../src/ticket-mode/queue/slot-free-wait.ts";
+import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { QueueView } from "../api/types.ts";
-import type { AutoAnswerLine, CiLine, NoteContext, Paged, PhaseOf, PoolOf, Rail, RailSection, RunEntry, RunGroup, Slot, TimingLines, WorkerWords, Workers } from "./index.types.ts";
+import type { AutoAnswerLine, CiLine, NoteContext, Paged, PhaseOf, PoolOf, Rail, RailSection, RunEntry, RunGroup, Slot, TimingLines, Workers, WorkerWords } from "./index.types.ts";
 export { NOTE_JOIN } from "../../../src/ticket-mode/board-view/card-note.ts";
 
 /** How many runs the page draws, and how many more each Load more draws. */

@@ -1,7 +1,8 @@
 /** HEY-280: an update started from its own unit renames that unit and lives, and one that was killed on the way is finished by the next. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { oldNamedHost, type OldHost } from "./update-cut-short-fixture.ts";
+import { test } from "node:test";
+
+import { type OldHost, oldNamedHost } from "./update-cut-short-fixture.ts";
 import { assertFinished, leftOn, migrateHere, ON_SYSTEMD, RENAMED } from "./update-cut-short-in-process.test.support.ts";
 import type { Finishing } from "./update-from-own-unit.e2e.test.types.ts";
 

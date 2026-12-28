@@ -3,6 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { TokenRefreshRequest } from "./app-token-cache.types.ts";
 
 /** A token with less than this left is replaced: the minter's own margin (`REFRESH_MARGIN_SECONDS` there). */

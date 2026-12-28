@@ -2,9 +2,10 @@
  * #2885: A `published <pkg>@<dist-tag> >= x.y.z` WAIT HAS A FLOOR. Kept from `src/packaging/chairman-ask-on-clear.test.ts` when A11-499 removed the
  * chairman ask that file tested: the floor belongs to `wait-condition.ts`, which every `Waiting-for:` reader still uses.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseWaits, conditionHolds, versionAtLeast } from "./wait-condition.ts";
+import { test } from "node:test";
+
+import { conditionHolds, parseWaits, versionAtLeast } from "./wait-condition.ts";
 
 const WORKER = "@a11ign/screenreader-worker";
 const facts = (latest: string) => ({ items: {}, releases: { [`npm:${WORKER}`]: { latest } } });

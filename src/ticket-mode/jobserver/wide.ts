@@ -5,15 +5,15 @@
  * A WIDE LEASE is that of a command that may start with more workers than it has cores: its `elastic` record names its `workers`. Its scope's CPU quota holds it to its cores, the board resizes it at each look, and
  * its memory, booked for all the workers from the start, never follows them.
  */
+import type { Peaks } from "../host-pressure/peaks.types.ts";
 import { allowedPerJob, cutTo, isTakingLearntTotal, totalFor } from "./booking.ts";
 import { budgetFor, memoryRoom } from "./budget.ts";
+import type { Waiter } from "./desk.types.ts";
 import { sizedByAsk } from "./desk-whole.ts";
 import { owedJobs, resizedTo } from "./elastic.ts";
 import type { ElasticLease } from "./elastic.types.ts";
-import { isWide } from "./ledger.ts";
-import type { Peaks } from "../host-pressure/peaks.types.ts";
-import type { Waiter } from "./desk.types.ts";
 import type { Ask, Elastic, Lease, Ledger, Look, ReadLook, Wanted } from "./index.types.ts";
+import { isWide } from "./ledger.ts";
 import type { Cut, InTotal, NextJobs, WideWanted } from "./wide.types.ts";
 
 /** How long the quota a wide run starts with, of a core a worker, is left alone, so that its runner sizes its pool from it. */
@@ -49,7 +49,7 @@ export function wideElastic(peaks: Peaks, ask: Ask, wanted: WideWanted): Elastic
   const perJobBytes = memoryBytes / workers;
   const allowed = allowedBytes === memoryBytes ? allowedPerJob(peaks, ask, workers) : allowedBytes / workers;
   const least = ask.minJobs === undefined ? {} : { least: ask.minJobs };
-  return { startedJobs: jobs, perJobBytes, ...(allowed > perJobBytes ? { allowedPerJobBytes: allowed } : {}), most: workers, ...least, workers };
+  return { startedJobs: jobs, perJobBytes, ...(allowed > perJobBytes && { allowedPerJobBytes: allowed }), most: workers, ...least, workers };
 }
 
 /** What `ask` is given of the `sized` it asks for, cut to fewer `jobs` cores by the `peaks`: a wide ask keeps the memory of all its workers. PURE. */

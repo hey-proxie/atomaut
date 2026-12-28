@@ -1,5 +1,5 @@
-import type { Call } from "../board/fake-board.test.support.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
+import type { Call } from "../board/fake-board.test.support.types.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 
 /** What the tracker tools need: the board. */

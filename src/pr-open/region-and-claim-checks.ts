@@ -1,22 +1,22 @@
 /**
  * The Region check (#2417) and the claimed-row check (agent-org#744) that `pr-open` runs before a body is sent, reading each row's Region through the parser the claim rules use.
  */
+import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";
+import type { ClaimedBranchReport } from "../closes-mismatch-check.types.ts";
+import { claimedBranchReport } from "../closes-mismatch-check-program.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import type { CodeRepository } from "../project/project-config.types.ts";
+import { REPO } from "../project/project-identity.ts";
+import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../pulls/pr-open-region.ts";
+import { readTreeRoot } from "../region-paths/tree-root.ts";
+import { statedRepository } from "../row-file/issue-body-and-region-checks.ts";
+import { declaredRegionFiles, splitRegionEntry } from "../specs/region-paths.ts";
 import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
 import { defaultGit } from "./git-and-row-reads.ts";
-import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { readTreeRoot } from "../region-paths/tree-root.ts";
-import { declaredRegionFiles, splitRegionEntry } from "../specs/region-paths.ts";
-import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../pulls/pr-open-region.ts";
-import { homeProjectDeclaration } from "../project/project-config.ts";
-import { statedRepository } from "../row-file/issue-body-and-region-checks.ts";
-import { REPO } from "../project/project-identity.ts";
-import { referencesInReason } from "./reason-references.ts";
-import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { claimedBranchReport } from "../closes-mismatch-check-program.ts";
-import type { ClaimedBranchReport } from "../closes-mismatch-check.types.ts";
-import { messageOf, flagAfter } from "./invocation-arguments.ts";
-import type { CodeRepository } from "../project/project-config.types.ts";
 import type { CommandRead } from "./index.types.ts";
+import { flagAfter, messageOf } from "./invocation-arguments.ts";
+import { referencesInReason } from "./reason-references.ts";
 import type { BareClosesDependencies, BareClosesRefusal, ChangedFiles, ClaimedRowStepDependencies, ClosedRowsDependencies, DiffRegionDependencies, FlagHintReads, OpenPull, OtherHalfReads, OtherHalfRow, OtherRepositoryRead, OutsideFacts, RegionAccumulator, RegionDependencies, RegionFailure, RegionPathReads, RegionRead, RegionReads, RegionRow, RegionStepDependencies, RegionVerdict, ReportLines, RepositoryReads, RowBodyReader, RowRead, RowReads, RowText } from "./region-and-claim-checks.types.ts";
 
 /**

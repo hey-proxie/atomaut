@@ -1,8 +1,8 @@
 import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
-import type { PoolDependencies } from "./pool-seams.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import type { DrainStore } from "../pool-start/pool-drain.types.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
+import type { DrainStore } from "../pool-start/pool-drain.types.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 export type FixtureOptions = Readonly<{
   keys?: readonly string[];
   max?: number;

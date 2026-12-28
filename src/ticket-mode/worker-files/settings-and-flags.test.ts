@@ -1,9 +1,10 @@
 /** A worker's settings and command-line flags: its permissions, hooks, plugins and host file, and the git and gh commands a planning run is refused. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { firstPrompt, workerFlags, workerSettings } from "./worker-files.ts";
+import { test } from "node:test";
+
 import { clones } from "./brief-fixture.ts";
 import type { StatusLineSettings } from "./settings-and-flags.types.ts";
+import { firstPrompt, workerFlags, workerSettings } from "./worker-files.ts";
 
 test("a machine's plugins are enabled in the worker's own settings, and none are named when it has none", () => {
   const base = { model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "/n", bin: "/b" } };

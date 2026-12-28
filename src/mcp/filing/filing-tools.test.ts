@@ -3,12 +3,13 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
+import type { SchemaWithRequired } from "../tool-arguments.types.ts";
 import { filingTools } from "./filing-tools.ts";
 import type { FilingsDetail } from "./filing-tools.types.ts";
-import type { SchemaWithRequired } from "../tool-arguments.types.ts";
 
 const NOW = Date.UTC(2026, 11, 17, 9);
 const ID = `found:HEY-28:${"a".repeat(64)}`;

@@ -2,19 +2,21 @@
  * The identity checks run for real: `host:check` and `host:install` as programs on a temp HOME, and git itself beside the stand-in the unit tests read a config with. Nothing here spawns `gh` or reaches the network.
  */
 
-import { test } from "node:test";
+import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
-import { helperFile, PERMISSION_BITS, RWX_R_X_R_X, inTemporaryDirectory } from "../host-units/host-units-fixture.ts";
-import { gitConfigStandIn } from "../host-units/git-config.test.support.ts";
+import { test } from "node:test";
+
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
 import { defaultGitConfig } from "../../host-units/host-drift-findings-and-notes/git-identity-notes.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { gitConfigStandIn } from "../host-units/git-config.test.support.ts";
+import { helperFile, inTemporaryDirectory, PERMISSION_BITS, RWX_R_X_R_X } from "../host-units/host-units-fixture.ts";
 import type { ProblemEntry, UnitEntry, UnitProblemEntry } from "../host-units/index.types.ts";
 
 /**

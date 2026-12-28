@@ -2,8 +2,8 @@
 /**
  * Like the rest of `board-view/`, it is sent to the browser as one script with its relative imports dropped.
  */
-import { cycleSentence, waitCycles } from "./wait-cycles.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
+import { cycleSentence, waitCycles } from "./wait-cycles.ts";
 import { doesWaitEndIn } from "./waits-on.ts";
 
 /**

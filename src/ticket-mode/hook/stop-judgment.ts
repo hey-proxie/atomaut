@@ -2,21 +2,22 @@
  * The judgment of one stop: what the outcome file found says, and the checks that answer it (the working outcome's wake, a new-ticket run's contract, a decision round).
  */
 import { dirname, join } from "node:path";
+
+import { lastAssistantText, liveBackgroundWork, liveCount } from "../background-work/background-work.ts";
 import { decisionsStop } from "../decisions/decisions-stop.ts";
-import { liveBackgroundWork, lastAssistantText, liveCount } from "../background-work/background-work.ts";
-import { checkOutcome, isStale } from "../ticket-source/outcome.ts";
-import { attachmentProblem } from "../run-filing/tickets.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
+import { attachmentProblem } from "../run-filing/tickets.ts";
 import { parseWriterOutcome } from "../run-filing/writer.ts";
+import { checkOutcome, isStale } from "../ticket-source/outcome.ts";
 import { STALE_OUTCOME_FILE, WORKING_STOP_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
-import { ALLOW } from "./refusal.ts";
-import type { HookResult } from "./refusal.types.ts";
 import { cycleStop, standoffStop } from "./decision-stops.ts";
 import { offListStop } from "./escalation-stops.ts";
 import { paperworkStop } from "./paperwork-stop.ts";
 import { claimsRetry, findingsRetry } from "./plan-retry-stops.ts";
+import { ALLOW } from "./refusal.ts";
+import type { HookResult } from "./refusal.types.ts";
+import type { AllowedStop, LiveWork, ModeMark, PathReader, RoundStopCall, WorkingCall } from "./stop-judgment.types.ts";
 import type { Judgment, OutcomeRead, StopAsk, StopIo, StopSubject } from "./stop-types.types.ts";
-import type { WorkingCall, AllowedStop, LiveWork, PathReader, ModeMark, RoundStopCall } from "./stop-judgment.types.ts";
 
 /** The writer modes a `mode` mark may name, and so the modes a new-ticket run may be in. */
 const MARKED_MODES: ReadonlySet<unknown> = new Set(["grill", "verify", "migrate"]);

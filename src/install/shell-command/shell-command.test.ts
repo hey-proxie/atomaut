@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { shimTextFor } from "./launcher.ts";
-import type { CopyComparison } from "../tool-copy/index.types.ts";
 import { checkCommand, outcomeLines } from "../shell-command-cli-program.ts";
-import { fixShellCommand } from "./shell-command-fix.ts";
-import type { FixDependencies } from "./shell-command-fix.types.ts";
+import type { CopyComparison } from "../tool-copy/index.types.ts";
+import { shimTextFor } from "./launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "./shell-command.ts";
 import type { CheckOptions, CommandCheck, Confirm, FixCase, ShellContext, ShellDependencies, ShellOptions, WordingCase } from "./shell-command.types.ts";
+import { fixShellCommand } from "./shell-command-fix.ts";
+import type { FixDependencies } from "./shell-command-fix.types.ts";
 
 const OLD: CopyComparison = { kind: "older", copy: "v0.276.0", installed: "v0.304.1" };
 const NEWER: CopyComparison = { kind: "newer-or-same", copy: "main@1a2b3c4", installed: "v0.304.1" };

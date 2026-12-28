@@ -1,8 +1,9 @@
 import type { Page } from "playwright-core";
+
 import type { ViewConnection } from "../../src/api/types.ts";
 import type { SettingsStand } from "../settings/settings-stand.types.ts";
-import type { PluginsStand } from "./plugins-stand.types.ts";
 import type { pluginsSettings } from "./plugins-stand.ts";
+import type { PluginsStand } from "./plugins-stand.types.ts";
 
 export type Board = Readonly<{
   name: string;

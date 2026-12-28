@@ -7,10 +7,12 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+
 import ts from "typescript";
+
 import config from "../astro.config.ts";
-import { UI_ROOT } from "./site.ts";
 import type { NamedIntegration, PackageManifest } from "./package.types.ts";
+import { UI_ROOT } from "./site.ts";
 
 const readPackage = (path: string): PackageManifest =>
   JSON.parse(readFileSync(path, "utf8"));

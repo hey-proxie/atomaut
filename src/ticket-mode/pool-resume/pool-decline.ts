@@ -1,16 +1,16 @@
 // @ts-check
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { declinedPrompt, lostDecline, toldDeclined } from "../queue/queue-declined.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { herdrReason } from "../../agents/herdr-agents.ts";
-import { log, runMembers, updateEach } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import { agentTargetAsync } from "./pool-resume.ts";
 import { isWaitingRefusal } from "../../herdr-agents/prompt-refusals.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { declineMessage, readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import { log, runMembers, updateEach } from "../pool/pool-state.ts";
+import { declinedPrompt, lostDecline, toldDeclined } from "../queue/queue-declined.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { DeclineMessageGiven, DeclineSafetyGiven, PaneRead, RetellGiven, SafetyPrompt } from "./pool-decline.types.ts";
+import { agentTargetAsync } from "./pool-resume.ts";
 
 /** The safety prompts the pool answers No to on one run. The next is left for a person, who sees its first line. */
 export const MAX_SAFETY_DECLINES = 3;
@@ -97,7 +97,7 @@ function recordDecline(context: PoolContext, entry: Entry, prompt: SafetyPrompt)
   const { command, warning, agent } = prompt;
   const previous = latestOf(context, entry).declined;
   if (previous !== undefined && previous.command !== command) sayLostDecline(context, entry);
-  updateEach(context, runMembers(context, entry), (queue, key) => declinedPrompt(queue, key, { prompt: { command, warning, ...(agent === undefined ? {} : { agent }) }, now: now() }));
+  updateEach(context, runMembers(context, entry), (queue, key) => declinedPrompt(queue, key, { prompt: { command, warning, ...(agent !== undefined && { agent }) }, now: now() }));
   log(`${entry.batch ?? entry.ticket.key}: declined a Claude Code safety prompt${agent === undefined ? "" : ` from the ${agent} subagent`} on \`${command}\`${warning === "" ? "" : ` ("${warning}")`}`);
 }
 

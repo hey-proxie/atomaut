@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { expectedPeak, expectedPerJob, isUnknownKind, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak, COMMANDS_KEPT, learntKey } from "./peaks.ts";
-import type { Peak, Peaks } from "./peaks.types.ts";
 import { bookedBytes } from "../jobserver/booking.ts";
-import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
+import { COMMANDS_KEPT, expectedPeak, expectedPerJob, isUnknownKind, learntKey, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
+import type { Peak, Peaks } from "./peaks.types.ts";
 import type { KeysOfUnit } from "./peaks.types.ts";
+import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
 
 const UNIT = "agent-org-run-HEY_1";
 const RUN = `${UNIT}-100.scope`;
@@ -64,7 +65,7 @@ test("HEY-143: a run the queue cannot name yet is asked again, and one never nam
 
 const peak = (memoryBytes: number, cores: number = 1): Peak => ({ memoryBytes, cores, at: 0 });
 
-const peakWithJobs = (memoryBytes: number, jobs?: number): Peak => ({ memoryBytes, cores: 1, at: 0, ...(jobs === undefined ? {} : { jobs }) });
+const peakWithJobs = (memoryBytes: number, jobs?: number): Peak => ({ memoryBytes, cores: 1, at: 0, ...(jobs !== undefined && { jobs }) });
 
 test("HEY-143: the last 20 peaks of a key are kept, and the largest of its last 5, with 20% over, is expected", () => {
   let peaks: Peaks = {};

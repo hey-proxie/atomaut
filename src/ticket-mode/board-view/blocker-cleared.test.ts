@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { blockerClearedLine, isMergedBlocker, isReleasable, namedBlockers, namedPulls } from "./blocker-cleared.ts";
 import { stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";

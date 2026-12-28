@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import {
-  blockedByAddedAtOf, closedAtOf, closingIssueReferencesOf, closingReferencesOf, issueListingOf, latestReopenedAtOf, mergedClosersOf, milestoneDescriptionOf, newestCommentAtOf, newestLabeledAtOf, pullListingOf,
-  reportedOpenIssueNumbersOf, rowLabelsAndStateOf, stockTimelineEventsOf, writeHeartbeatVariable,
+  blockedByAddedAtOf, closedAtOf, closingIssueReferencesOf, closingReferencesOf, issueListingOf, latestReopenedAtOf, mergedClosersOf, milestoneDescriptionOf, newestCommentAtOf,
+  newestLabeledAtOf, pullListingOf, reportedOpenIssueNumbersOf, rowLabelsAndStateOf, stockTimelineEventsOf, writeHeartbeatVariable,
 } from "./audit-reads.ts";
 
 const unreadable = (answer: string) => issueListingOf({ repo: "r/r", state: "open", limit: 5, fields: ["number", "labels"], what: "open issues", run: () => answer });

@@ -1,16 +1,17 @@
 /**
  * THE PLUGIN AS CORE USES IT (A11-161): the registry finds it from its manifest under the name `atomic`, its doctor rows are the gate's check, Codex's and Codex's trust of the host file's repositories, and its onboard steps say what is left of Codex (asking nothing) and trust the host file's repositories (A11-221).
  */
-import { test } from "node:test";
-import { readFileSync } from "node:fs";
-import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { ExecScript } from "./index.types.ts";
-import type { OnboardStepDependencies, ReviewerHelpers, PluginDependencies, ExecResult } from "../../src/plugins/manifest.types.ts";
-import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
-import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import { doctorChecks, onboardSteps } from "./index.ts";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import type { ExecResult, OnboardStepDependencies, PluginDependencies, ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
+import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
+import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
 import * as plugin from "./index.ts";
+import { doctorChecks, onboardSteps } from "./index.ts";
+import type { ExecScript } from "./index.types.ts";
 
 /** The gate as doctor sees it: it loads, or refuses with `refusal`, and no module is read; nor is any session of Codex's. */
 const gate = (refusal: string | null = null): ReviewerHelpers => ({ ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => refusal, codex: { ...gateHelpers().codex, said: async () => ({ line: "Codex: read", state: "read" }) } });
@@ -93,7 +94,7 @@ test("onboard: Codex missing, or installed and logged out, answers ok false and 
 });
 
 test("a bundled plugin declares no dependencies", () => {
-  assert.equal(readFileSync(new URL("./package.json", import.meta.url), "utf8").includes('"dependencies"'), false);
+  assert.equal(readFileSync(new URL("package.json", import.meta.url), "utf8").includes('"dependencies"'), false);
 });
 
 const stopped = (file: string): ExecResult => (file === "which" ? { status: null, stdout: "", stderr: "", signal: "SIGTERM" } : { status: 0, stdout: "", stderr: "" });

@@ -3,18 +3,19 @@
  * the labelled set, the verdict reader, the scoring rule (agreement AND every `not convinced` agreeing), a read that fails counting against the agreement, the skill being put in the
  * reviewed tree, and the prompt carrying no label. The mutation each test is for is named in its title where it is not obvious.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { testEach } from "../lib/test-each.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import {
-  SETS, RECORDED_DIR, REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, closedRowOf, evaluateOne, idOf, installSkill, main, parseRequire, score, verdictOf,
+  closedRowOf, evaluateOne, idOf, installSkill, main, parseRequire, RECORDED_DIR, REVIEWER_EFFORT, REVIEWER_MODEL, score, SETS, SKILL_SOURCE, verdictOf,
 } from "./review-eval.ts";
-import type { EvalDependencies, EvalPr, Label, RecordingDependencies, Result, ReviewerFunction, ReviewRequest, ReviewerWordsRequest, SeenReview } from "./review-eval.types.ts";
+import type { EvalDependencies, EvalPr, Label, RecordingDependencies, Result, ReviewerFunction, ReviewerWordsRequest, ReviewRequest, SeenReview } from "./review-eval.types.ts";
 
 const SET = SETS["blind-2026-10-12"];
 const workDirectory = () => temporaryDirectory("review-eval-test-");

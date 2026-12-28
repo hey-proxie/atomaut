@@ -1,7 +1,7 @@
 // @ts-check
-import { CONCLUDED, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
-import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
+import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { CONCLUDED, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
 import { queueToContinue } from "./queue-next-step.ts";
 
 /**

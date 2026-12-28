@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { FREE_PLAN_ISSUE_LIMIT, MOST_PAGES } from "./archive.ts";
 import type { ClosedTimes, KeptIssue } from "./archive.types.ts";
 import type { SentOperation } from "./index.types.ts";

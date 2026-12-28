@@ -6,19 +6,21 @@
  * The episode ref names the role and its last app line, and a failed mint neither adds to it nor moves it.
  */
 import "../packaging/host-units-project.ts";
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { APP_ROLE_SILENT, APP_ROLE_SILENT_MS, appRoleSilent, appRoleSilentEvents } from "./app-role-silent.ts";
-import type { FiledTick, LedgerFiles, LedgerSource, TemplateReader } from "./app-role-silent.types.ts";
+
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { createWrapper, wrapperIdentity } from "../../plugins/github/wrapper.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import * as core from "../host-units/gh-wrapper-and-notes.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
-import { createWrapper, wrapperIdentity } from "../../plugins/github/wrapper.ts";
+import { APP_ROLE_SILENT, APP_ROLE_SILENT_MS, appRoleSilent, appRoleSilentEvents } from "./app-role-silent.ts";
+import type { FiledTick, LedgerFiles, LedgerSource, TemplateReader } from "./app-role-silent.types.ts";
 
 /**
  * The GitHub plugin's wrapper, its template read by `read` (the shipped one unless a test says another), so what the tick re-renders is what the plugin renders.
@@ -145,7 +147,7 @@ test("#790: THE LEDGER REF NAMES THE EPISODE: stable while the role stays silent
 
 const baseHost = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
 const APPS = (roles: string[]) => ({ identity: Object.fromEntries(roles.map((role) => [role, {
-  mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...(role === "workers" ? { installationId: "777" } : {}),
+  mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...(role === "workers" && { installationId: "777" }),
 }])) });
 /**
  * A scratch `host.json` (never the live one) with the declared app roles, its account directories under `root`.
@@ -155,7 +157,7 @@ const APPS = (roles: string[]) => ({ identity: Object.fromEntries(roles.map((rol
 const hostOf = (root: string, roles: string[]) => parseHostConfig(JSON.stringify({
   ...baseHost(), binDir: join(root, "bin"),
   gh: { ...(baseHost().gh as object), workers: join(root, "workers"), leads: join(root, "leads") },
-  ...(roles.length === 0 ? {} : { github: APPS(roles) }),
+  ...(roles.length > 0 && { github: APPS(roles) }),
 }), "scratch host.json");
 
 const ledgerFiles = (root: string, files: LedgerFiles) => {

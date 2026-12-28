@@ -1,15 +1,16 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { runCodeHostConformance } from "../conformance/code-host.ts";
 import { ContractError } from "../conformance/suite.ts";
-import { DEPENDENCY_PULL_AUTHOR } from "../contracts/code-host.ts";
 import type { WrapperInputs } from "../contracts/code-host.ts";
+import { DEPENDENCY_PULL_AUTHOR } from "../contracts/code-host.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
 import { branchCiKey } from "./checks/code-host-ci.ts";
 import { createFakeCodeHost, fakePullUrl, queueFailureKey } from "./code-host.ts";
-import { repositoryPathKey } from "./repository/code-host-repository-path.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { CodeHost } from "../contracts/code-host.types.ts";
 import type { ItemMap } from "./code-host.types.ts";
-import assert from "node:assert/strict";
+import { repositoryPathKey } from "./repository/code-host-repository-path.ts";
 
 /** The inputs a wrapper is asked about: a place outside any temporary directory, and the workers' role an App. */
 const INPUTS: WrapperInputs = {
@@ -228,12 +229,12 @@ test("a code host that answers neither the entries nor a reason fails by name", 
 test("the fake keeps the claims it is told to write, in order, for the head they were written on, and refuses as it is told to", async () => {
   const { host } = seeded();
   const state = host.checksAndClaims;
-  state.now = () => 1_000;
+  state.now = () => 1000;
   const write = (head: string, description: string) => host.writeReviewClaim({ repository: "owner/repo", head, description, environment: { GH_CONFIG_DIR: "/r" } });
   assert.equal(await write("h1", "claimed by a"), null);
   assert.equal(await write("h1", "released by a"), null);
   assert.equal(await write("h2", "claimed by b"), null);
-  assert.deepEqual(await host.readReviewClaims("owner/repo", "h1"), { entries: [{ id: 1, description: "claimed by a", created: 1_000 }, { id: 2, description: "released by a", created: 1_000 }] });
+  assert.deepEqual(await host.readReviewClaims("owner/repo", "h1"), { entries: [{ id: 1, description: "claimed by a", created: 1000 }, { id: 2, description: "released by a", created: 1000 }] });
   assert.deepEqual(await host.readReviewClaims("owner/repo", "h3"), { entries: [] }, "a head nobody claimed has no entries, which is not a failure to read");
   state.claimWriteRefusal = "HTTP 403";
   assert.equal(await write("h2", "claimed by c"), "HTTP 403");

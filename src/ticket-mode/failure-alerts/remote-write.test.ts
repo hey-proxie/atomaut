@@ -1,13 +1,14 @@
 /** HEY-507: a send never starts on a connection the store may have closed, so a store that closes its idle ones loses nothing */
 import assert from "node:assert/strict";
-import { createServer } from "node:net";
 import type { AddressInfo, Server, Socket } from "node:net";
+import { createServer } from "node:net";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { syncFailureAlerts } from "./sweep.ts";
 
 /** Long enough for `fetch` to hand a connection back, so that the next send is the one that meets an idle connection; a send made at once opens another. */

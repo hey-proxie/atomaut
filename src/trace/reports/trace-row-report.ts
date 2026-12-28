@@ -1,12 +1,12 @@
 /**
  * The text of the row report: one line per event, the GitHub and turn details, the totals per actor, and the footer that says what was read and from when.
  */
-import { DEFINITIONS, type Tokens, type TraceEvent, eventsForRow, repriceEvents } from "../store.ts";
-import { DEFINITIONS as WATERFALL_DEFINITIONS, renderWaterfall, waterfall } from "../waterfall/waterfall.ts";
-import { ghCallLines, ghIngestLines } from "../shell-commands/gh-calls.ts";
 import type { DeferralsReport, IngestReport } from "../ingest/store-ingest.types.ts";
-import type { ActorTotal, FooterInput, GithubDetailOf, NumberSubjects, NumberedRows, RowReportInput, WaterfallSubjects } from "./trace-row-report.types.ts";
+import { ghCallLines, ghIngestLines } from "../shell-commands/gh-calls.ts";
+import { DEFINITIONS, eventsForRow, repriceEvents, type Tokens, type TraceEvent } from "../store.ts";
 import { clock, isoSeconds } from "../trace-time.ts";
+import { DEFINITIONS as WATERFALL_DEFINITIONS, renderWaterfall, waterfall } from "../waterfall/waterfall.ts";
+import type { ActorTotal, FooterInput, GithubDetailOf, NumberedRows, NumberSubjects, RowReportInput, WaterfallSubjects } from "./trace-row-report.types.ts";
 
 export const COST_DECIMALS = 4;
 

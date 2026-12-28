@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stackedOnItNote, stackWaitNote } from "../board-view/stack-wait.ts";
-import type { PullHead, ViewEntry } from "../board-view/view-types-and-filters.ts";
-import type { BaseOptions, RunFields } from "./stack-wait.types.ts";
-import { nextStarts } from "../queue-store/queue.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { test } from "node:test";
+
 import { noteOf } from "../../../ui/src/runs/runs-model.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { stackedOnItNote, stackWaitNote } from "../board-view/stack-wait.ts";
+import type { PullHead, ViewEntry } from "../board-view/view-types-and-filters.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { nextStarts } from "../queue-store/queue.ts";
+import type { BaseOptions, RunFields } from "./stack-wait.types.ts";
 
 const REPO = "agent-org";
 const BASE_URL = "https://github.com/a11ign/agent-org/pull/1982";

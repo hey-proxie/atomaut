@@ -9,11 +9,12 @@
  * because this leaf must not import `row-claim.ts` (a tick cannot); `row-claim.test.ts` pins that `claimRecordComment` writes exactly this shape and `claimRecordFrom` reads it back.
  */
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 import type { RecordFixture } from "./scope-added-orders.types.ts";
 

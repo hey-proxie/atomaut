@@ -1,15 +1,18 @@
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, accountLimitFlag, accountLimitLogPath, nextLimit, pauseRefusal, pausedNow, readAccountLimits, tickAccountLimit,
-  writeAccountLimits, ACCOUNT_LIMIT_FILE } from "./account-limit.ts";
-import type { AccountLimit } from "./account-limit-record.types.ts";
-import type { StateDirectoryBody } from "./account-limit.types.ts";
-import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState, type CanaryState } from "../org-health/fleet-build-readings.ts";
+import { after, test } from "node:test";
+
 import { withMachineryFlag } from "../org-health.ts";
+import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
+import { type CanaryState, emptyCanaryState } from "../org-health/fleet-build-readings.ts";
+import {
+  ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, accountLimitFlag, accountLimitLogPath, nextLimit, pausedNow, pauseRefusal, readAccountLimits, tickAccountLimit, UNREADABLE_RECORD,
+  writeAccountLimits,
+} from "./account-limit.ts";
+import type { StateDirectoryBody } from "./account-limit.types.ts";
+import type { AccountLimit } from "./account-limit-record.types.ts";
 
 /** The account the seats share in these tests; the production key is the home directory, which a test does not depend on. */
 const ACCOUNT = "account-a";

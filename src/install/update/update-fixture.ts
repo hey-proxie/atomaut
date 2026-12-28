@@ -1,21 +1,22 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { clearDrain, drainPath, readDrain, writeDrain } from "./update-drain.ts";
+import type { RunResult, ServiceDependencies, ServiceName, ServiceState } from "../service.ts";
+import { buildVersion, completeUiBuild, currentVersionName, didSeedMirror, fetchMirror, mainVersionName, mirrorGit, pruneVersions, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
+import type { Exec } from "../tool-copy/tool-install.types.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import type { RunResult, ServiceName, ServiceState, ServiceDependencies } from "../service.ts";
 import { toolVersionAt, versionNameOf } from "../tool-copy/tool-versions.ts";
-import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mainVersionName, mirrorGit, pruneVersions, swapCurrent, uiBuildReleased, didSeedMirror } from "../tool-copy/tool-install.ts";
 import type { UpdateDependencies } from "../update.ts";
+import type { RunDirectory } from "./index.types.ts";
+import type { ReleaseWorld } from "./release-world.types.ts";
 import { memoryWorld } from "./release-world-memory.ts";
 import type { UiSource } from "./ui-asset.types.ts";
-import type { ReleaseWorld } from "./release-world.types.ts";
-import type { Exec } from "../tool-copy/tool-install.types.ts";
-import type { UpdateStatus } from "./update-safety.types.ts";
+import { clearDrain, drainPath, readDrain, writeDrain } from "./update-drain.ts";
 import type { Drain } from "./update-drain.types.ts";
-import type { RunDirectory } from "./index.types.ts";
 import type { ChangelogEntry, FixtureState, FixtureUi, ReleaseOptions, ReleaseWriting, UpdateFixtureOptions } from "./update-fixture.types.ts";
+import type { UpdateStatus } from "./update-safety.types.ts";
 
 /** Where UI builds are fetched from unless a test says: nowhere. A release that declares a build fails on it, and one that does not never asks. */
 const OFFLINE: UiSource = { releases: () => null, exec: () => { throw new Error("the update tests reach no network"); } };
@@ -214,7 +215,7 @@ function writeRelease({ work, version, files, shipsUiBuild }: ReleaseWriting) {
   mkdirSync(join(work, "src"), { recursive: true });
   writeFiles(work, files);
   writeFileSync(join(work, "src", "bin.ts"), `// atomaut ${version}\n`);
-  writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", version, dependencies: { "left-pad": "1.0.0" }, ...(shipsUiBuild ? { atomaut: { shipsUiBuild: true } } : {}) })}\n`);
+  writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", version, dependencies: { "left-pad": "1.0.0" }, ...(shipsUiBuild && { atomaut: { shipsUiBuild: true } }) })}\n`);
 }
 
 function writeFiles(work: string, files: Readonly<Record<string, string>>) {

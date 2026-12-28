@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
+
 import { isParked, terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import type { Client } from "../api/client.ts";
 import type { RunAction } from "../api/types.ts";
 import { openTerminalWhenReady } from "../tickets/terminal.ts";

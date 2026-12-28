@@ -2,11 +2,11 @@
 
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { outcomeRecordOf } from "./outcome-record.ts";
 import type { OutcomeReview, OutcomeRun } from "./index.types.ts";
+import { outcomeRecordOf } from "./outcome-record.ts";
+import type { ReviewEnd, ReviewRecording, SeenReview } from "./review-end.types.ts";
 import { outcomeSubjectOf } from "./round-end.ts";
 import { roundTokens } from "./round-tokens.ts";
-import type { ReviewEnd, ReviewRecording, SeenReview } from "./review-end.types.ts";
 
 /**
  * Whether `run` already holds the review `seen` names: the same pull request and posting time. The head is not compared: GitHub can move a posted review's commit (HEY-407). PURE.

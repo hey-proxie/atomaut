@@ -1,11 +1,12 @@
 /** HEY-324: a ticket's decision that no more of a kind is wanted is read before its findings are filed. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { loadLedger, saveLedger, withDropped } from "../ledger.ts";
 import { filingsRoute } from "../route.ts";
 import type { FilingsView } from "../route.types.ts";
-import { chainBoard, NO_MORE_DECISION, LAST_TWO } from "./chain.test.support.ts";
+import { chainBoard, LAST_TWO, NO_MORE_DECISION } from "./chain.test.support.ts";
 import { decliningSentence } from "./declined.ts";
-import { loadLedger, saveLedger, withDropped } from "../ledger.ts";
 
 const SENTENCE = "No further ticket is wanted for contrived inputs of blankComments that no real source file holds: the two inputs named under 'Found on the path' are accepted as they are.";
 const OTHER = { title: "the doctor misses a full disk", description: "`src/doctor/disk.ts` says nothing." };

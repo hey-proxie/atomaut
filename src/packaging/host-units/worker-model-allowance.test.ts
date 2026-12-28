@@ -2,14 +2,16 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
-import assert from "node:assert/strict";
 import "../host-units-project.ts";
-import { sessionsDirectory, answered, rosterSeats, keys, tierRows, settings, NO_SYSTEMD, inTemporaryDirectory } from "./host-units-fixture.ts";
-import { testEach } from "../../lib/test-each.ts";
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { hostUnitDrift, permissionModeDrift, sessionModelDrift } from "../../host-units.ts";
-import { sessionModelNotes, liveClaudeSessions } from "../../host-units/gh-wrapper-and-notes.ts";
+import { liveClaudeSessions, sessionModelNotes } from "../../host-units/gh-wrapper-and-notes.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
+import { answered, inTemporaryDirectory, keys, NO_SYSTEMD, rosterSeats, sessionsDirectory, settings, tierRows } from "./host-units-fixture.ts";
 
 testEach("agent-org#795: a worker on a model NEITHER the org nor the router names is still the finding, and it says the router's Haiku is allowed", [
   { name: "names what it found", check: (detail: string) => assert.match(detail, /`claude-sonnet-5`/, "it names what it found") },

@@ -1,6 +1,7 @@
 /** HEY-413: the journal takes each line break as a new entry, so the board logs one message as one line. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { secretPatterns } from "../../monitoring/journal.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { compiledPatterns } from "../../monitoring/scan-program.ts";

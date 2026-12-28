@@ -1,9 +1,10 @@
 /**
  * The gate's own seams are injected (`verdictOf`, `outsideSwitches`, `log`, `stateDir`), so no test reaches `gh`, a checkout or a runner.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OUTSIDE_ACCEPTANCE_FLAG, isOutsideAcceptanceOn, orgSideAcceptanceEligibility, shadowAcceptanceVerdict } from "../specs/acceptance-commands.ts";
+import { test } from "node:test";
+
+import { isOutsideAcceptanceOn, orgSideAcceptanceEligibility, OUTSIDE_ACCEPTANCE_FLAG, shadowAcceptanceVerdict } from "../specs/acceptance-commands.ts";
 import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
 
 const HEAD = "1111111111111111111111111111111111111111";

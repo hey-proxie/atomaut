@@ -2,8 +2,9 @@
  * The spare drain and the count of clean spawn-and-teardown cycles, both read from the cycle ledger: whether the drain holds the standing engineers back, and the run that counts toward #1950.
  */
 import { readFileSync } from "node:fs";
-import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
+
 import { sessionsFile } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
 import { readSpareCycles } from "../session-endings.ts";
 import type { DrainPaths, RosterDrain } from "./drain-and-cycle-count.types.ts";
 /**

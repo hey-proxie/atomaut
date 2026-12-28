@@ -7,8 +7,8 @@
 import { quoted } from "../brief-text/brief-common.ts";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { DISPUTED_REVIEW, REVIEWED_DISPUTED } from "./review-brief-rules.ts";
-import type { Round, ReviewRoundBound } from "./review-rounds.types.ts";
-import type { RoundFeedback, RoundChecks, RoundReason } from "./review-rounds.types.ts";
+import type { ReviewRoundBound, Round } from "./review-rounds.types.ts";
+import type { RoundChecks, RoundFeedback, RoundReason } from "./review-rounds.types.ts";
 
 /**
  * The feedback line for a pull request that conflicts with its base, as `pool.ts` writes it into a round's feedback. `CONFLICT_LINE` finds it there,

@@ -1,10 +1,11 @@
 /** HEY-301: a plan step that repeats stopped after every merged pass. Every test runs the real pool over the contract's in-memory tracker and code host, through `refreshTracker`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { CLOSED_PULLS_DIR } from "../../brief-text/closed-work.ts";
-import { logged, run, seedMerged, seedPullAt, world, type World } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { logged, run, seedMerged, seedPullAt, type World, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 

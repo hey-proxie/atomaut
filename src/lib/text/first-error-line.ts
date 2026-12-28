@@ -1,6 +1,6 @@
 // @ts-check
-import { stripAnsi } from "./strip-ansi.ts";
 import type { FirstError } from "./first-error-line.types.ts";
+import { stripAnsi } from "./strip-ansi.ts";
 /** module: the first error line of a failed CI job's log, which the org-health release reading and the board's failed-release item (HEY-303) both quote */
 const LOG_STAMP = /^\u{FEFF}?\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/u;
 const STEP_GROUP = "##[group]";

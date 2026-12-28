@@ -20,7 +20,7 @@ export function judgedStepOf(body: string, record: readonly MergedStep[], url: s
   if (declared === null) return null;
   const merged = deliveredBy(record, url);
   const step = unmergedFrom(declared, merged);
-  return { step, of: declared.of, ...(step === finished?.step ? {} : { part: true as const }), ...(merged.length === 0 ? {} : { merged }) };
+  return { step, of: declared.of, ...(step !== finished?.step && { part: true as const }), ...(merged.length > 0 && { merged }) };
 }
 
 /** `step` of `of` while it is not among the `delivered`, else the step after the last delivered one; `step` again when the plan has no such step. */

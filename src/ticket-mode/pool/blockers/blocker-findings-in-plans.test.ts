@@ -10,25 +10,26 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { learnsLine } from "../../board-view/ticket-change.ts";
 import { stopVerdict } from "../../hook.ts";
-import { batchDirectory, herdrName, ticketDirectory } from "../pool.ts";
-import type { GivenUrls } from "./blocker-findings-in-plans.types.ts";
-import { pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
+import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
 import { retry } from "../../queue/queue-entries-and-outcomes.ts";
+import { pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
-import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
-import { learnsLine } from "../../board-view/ticket-change.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE } from "../../worker-files/worker-files.ts";
-import { blockedByMerged, ANNOUNCEMENT_PULL, plannedWithFindings, PLAN_BODY, NAMES_PULL, PLAN_NAME, followed, FINDINGS, FIT, T09, queuedBehind, freeTheSlot, attachStamped, FIT_AND_REPLAY, editedBehind } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { blocks, setup, PLANNER, BATCH_PLANNER, BATCH, put, settled, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { ANNOUNCEMENT_PULL, attachStamped, blockedByMerged, editedBehind, FINDINGS, FIT, FIT_AND_REPLAY, followed, freeTheSlot, NAMES_PULL, PLAN_BODY, PLAN_NAME, plannedWithFindings, queuedBehind, T09 } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { BATCH, BATCH_PLANNER, blocks, captureStderr, PLANNER, put, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
-import { sentBackWords, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import assert from "node:assert/strict";
+import { endWith, sentBackWords } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { batchDirectory, herdrName, ticketDirectory } from "../pool.ts";
+import type { GivenUrls } from "./blocker-findings-in-plans.types.ts";
 
 /**
  * The addresses a brief's fenced line form holds: the ones the plan must name.

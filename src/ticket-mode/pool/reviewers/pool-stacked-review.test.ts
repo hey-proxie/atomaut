@@ -2,14 +2,15 @@
  * The board moves the base of a stacked pull request to main when the one below merges, and the head does not change.
  * A retarget is an `edited` event that starts no ci run, and `gate` is a check on the head, so the head's checks stay settled.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
-import { poolFixture } from "../pool-fixture.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
-import type { StackedRunOptions } from "./pool-stacked-review.types.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { StackedRunOptions } from "./pool-stacked-review.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

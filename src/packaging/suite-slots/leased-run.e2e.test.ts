@@ -3,11 +3,12 @@
  * again, with its flags, its output, its exit status, and the signals sent to the process that was started.
  */
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";

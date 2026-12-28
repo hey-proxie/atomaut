@@ -1,16 +1,17 @@
 /**
  * The reviewer port's reads that need a real clone or a process of their own.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { loadReviewerGate, cloneKeyForRepository, warmOrigins, realOriginRun } from "./reviewer-port.ts";
+import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { Clock } from "./reviewer-port.types.ts";
-import assert from "node:assert/strict";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { APP } from "./reviewer-port.test.support.ts";
+import { cloneKeyForRepository, loadReviewerGate, realOriginRun, warmOrigins } from "./reviewer-port.ts";
+import type { Clock } from "./reviewer-port.types.ts";
 
 test("A11-360: cloneKeyForRepository names the key a repository's clone is listed under, and the reader warmOrigins answers keeps a read origin for a while and says nothing for a path that is no clone", async () => {
   await loadReviewerGate();
@@ -21,7 +22,7 @@ test("A11-360: cloneKeyForRepository names the key a repository's clone is liste
   const git = (...arguments_: string[]) => execFileSync("git", ["-C", clone, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment() });
   git("init", "-q");
   git("remote", "add", "origin", "git@github.com:a11ign/.github.git");
-  let clock = 1_000;
+  let clock = 1000;
   let origin = await warmOrigins({ github: clone }, realOriginRun, () => clock);
   assert.equal(origin(clone), "git@github.com:a11ign/.github.git", "a warmed clone's origin is read");
   assert.equal(origin(join(clone, "never-warmed")), undefined, "a clone no warming asked about has no origin: the reader spawns nothing (A11-433)");
@@ -49,7 +50,7 @@ test("HEY-303: a git that is cut off reading a clone's origin leaves the origin 
   const clone = temporaryDirectory("origin-cut-off-");
   execFileSync("git", ["-C", clone, "init", "-q"], { env: sandboxGitEnvironment() });
   execFileSync("git", ["-C", clone, "remote", "add", "origin", "git@github.com:a11ign/lab.git"], { env: sandboxGitEnvironment() });
-  let clock = 1_000;
+  let clock = 1000;
   await warmOrigins({ lab: clone }, realOriginRun, () => clock);
   const shim = temporaryDirectory("git-cut-off-");
   writeFileSync(join(shim, "git"), "#!/bin/sh\nkill -9 $$\n", { mode: 0o755 });
@@ -64,7 +65,7 @@ test("HEY-100: loading the gate takes the reviewer's login from the App the host
   const host = JSON.parse(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8")) as Record<string, unknown>;
   const path = join(temporaryDirectory("reviewer-app-host-"), "host.json");
   writeFileSync(path, JSON.stringify({ ...host, github: { identity: { reviewer: { mode: "github-apps", ...APP } } } }));
-  const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(port.reviewerLogin());`;
+  const script = `const port = await import(${JSON.stringify(new URL("reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(port.reviewerLogin());`;
   const printed = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" });
   assert.equal(printed, APP.slug);
 });
@@ -76,7 +77,7 @@ test("HEY-245: loading the gate takes the workers' login from the App the host d
   const host = JSON.parse(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8")) as Record<string, unknown>;
   const path = join(temporaryDirectory("workers-app-host-"), "host.json");
   writeFileSync(path, JSON.stringify({ ...host, github: { identity: { scheduler: declaredApp("x-scheduler"), workers: declaredApp("x-workers"), reviewer: declaredApp("x-reviewer") } } }));
-  const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(JSON.stringify(port.replyAuthorsOf("x-scheduler[bot]")));`;
+  const script = `const port = await import(${JSON.stringify(new URL("reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(JSON.stringify(port.replyAuthorsOf("x-scheduler[bot]")));`;
   const printed = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" })) as string[];
   assert.equal(printed.includes("x-workers[bot]"), true, printed.join(","));
   assert.equal(printed.includes("x-reviewer[bot]"), false);

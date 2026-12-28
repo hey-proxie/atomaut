@@ -5,8 +5,9 @@
  */
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { writeAtomic } from "../write-atomic.ts";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { writeAtomic } from "../write-atomic.ts";
 import type { HoldOptions, HoldRecord, HoldStore, RebootHold, RebootHoldRead } from "./reboot-hold.types.ts";
 
 export const rebootHoldPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "reboot-hold.json");

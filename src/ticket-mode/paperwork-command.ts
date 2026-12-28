@@ -7,18 +7,19 @@ import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
-import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
+import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { readSides } from "../test-titles/test-titles-cli-program.ts";
 import { readPaperwork } from "./paperwork/read.ts";
 import type { ReadSeams } from "./paperwork/read.types.ts";
+import type { PaperworkAsk } from "./paperwork-command.types.ts";
+import { ticketPaperworkOf } from "./pull-opening/pr-open-ticket.ts";
 import { gateReviewJudge, loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { ticketPaperworkOf } from "./pull-opening/pr-open-ticket.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
-import type { PaperworkAsk } from "./paperwork-command.types.ts";
 
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 const GIT_MS = 60_000;

@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import * as boardView from "../queue-view/board-view.ts";
 import { apiBase, chosenConnection, connectionLabel, safeHref, terminalOpenHref } from "../queue-view/board-view.ts";
-import { CONCLUDED, HANDED_BACK, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
-import { hasEdit, isParked, runActions, runStatus, runsShown, statusCounts, isWatched, workingNote, type ViewPublish } from "./pull-status-and-notes.ts";
-import { clockOf } from "./update-banner.ts";
-import { BACKGROUND_WAIT_MS } from "./wait-deadline.ts";
+import { hasEdit, isParked, isWatched, runActions, runsShown, runStatus, statusCounts, type ViewPublish, workingNote } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
+import { clockOf } from "./update-banner.ts";
 import { run, shipped } from "./view-entries-fixture.ts";
+import { CONCLUDED, HANDED_BACK, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
+import { BACKGROUND_WAIT_MS } from "./wait-deadline.ts";
 
 const workingRun = (working: NonNullable<ViewEntry["working"]>): ViewEntry => ({ ticket: { key: "NBF-1" }, phase: "running", workspace: "w1", working });
 

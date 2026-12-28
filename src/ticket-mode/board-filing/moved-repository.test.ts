@@ -1,25 +1,26 @@
 /**
  * HEY-138: a worker's finding in a repository that moved is filed on the board that owns it, or held, and never filed here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { Connection } from "../remote-access/connections.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { FOUND_FILE, findingHash } from "./found.ts";
+import { findingHash, FOUND_FILE } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
-import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
-import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 import type { Options } from "./moved-repository.types.ts";
+import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 
 const T0 = Date.UTC(2026, 11, 16, 8);
 /** When the run wrote its findings, which is how long they have waited. */

@@ -1,7 +1,8 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { inProcess } from "../../src/lib/stand-ins/in-process-command.test.support.ts";
 import { runCommand } from "./stack-live-check-command.ts";
-import assert from "node:assert/strict";
 
 /**
  * Runs the command with `arguments_` and a PATH with no gh on it, so a call that got past the checks would fail by name.

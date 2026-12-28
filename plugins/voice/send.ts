@@ -5,14 +5,14 @@
  * Core hands a spoken provider its spoken form already (`src/messaging/answers/spoken.ts`); this refuses a text that still holds a URL or a trailing stamp, as the
  * contract asks, and then takes out what only reads well on a screen. The two patterns are copies of core's, since a plugin imports core's types only.
  */
-import type { FrontAnswer } from "./front.types.ts";
 import { ACKNOWLEDGEMENT, AUDIENCE_OF_NONE, AUDIENCES } from "./contract-constants.ts";
+import type { FrontAnswer } from "./front.types.ts";
+import { inTurn, inTurnNow } from "./listening/turn.ts";
+import type { Outcome, Play } from "./listening/turn.types.ts";
 import { discardReplyFile } from "./queue/reply-file.ts";
 import type { Sent, SpeakerPorts, SpokenMessage } from "./send.types.ts";
 import { finished, playFileInHelper, speakAloud } from "./speech/tts.ts";
 import type { Synthesis } from "./speech/tts.types.ts";
-import { inTurn, inTurnNow } from "./listening/turn.ts";
-import type { Outcome, Play } from "./listening/turn.types.ts";
 
 export const MAX_TEXT = 600;
 const STOP_POLL_MS = 20;

@@ -3,26 +3,28 @@
  * Every figure in the board report is read from GitHub or git, never copied from a message, because a report assembled from messages is a report of claims. REPO stays exported from this path because five other modules import it here. claim-labels.ts is a leaf module with no imports of its own, which keeps this file out of an import cycle. The gate predicates live in board-gates.ts, a module with no process in it, so a test of the selection runs without this file.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { changedFiles } from "../lib/changed-files.ts";
 import { fileURLToPath } from "node:url";
+
+import { changedFiles } from "../lib/changed-files.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import type { GhRun, IssuesDependencies, ListingDependencies, MergedPull } from "./board-data.types.ts";
 export {OUT_OF_RELEASE_LABEL} from "../project/project-vocabulary.ts";
 import path from "node:path";
+
 import { REPO } from "../project/project-identity.ts";
 export {REPO} from "../project/project-identity.ts";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { issueRow, walkedTotalOf } from "../board-data/issue-listing.ts";
+import { HOURS_MS, reported } from "../board-data/recorded-entries.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
-import { asListJson, readRowsSince, sincePageSize } from "../ticket-port/rows-since.ts";
+import { foundByChairman } from "../decisions/found-by-chairman.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { rows } from "../plugins/rows.ts";
-import { foundByChairman } from "../decisions/found-by-chairman.ts";
-import { HOURS_MS, reported } from "../board-data/recorded-entries.ts";
-import { issueRow, walkedTotalOf } from "../board-data/issue-listing.ts";
-export { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "./board-gates.ts";
-export { achievementsWhoseWorldMoved, HOURS_MS, REPORTED_KINDS, reported } from "../board-data/recorded-entries.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { asListJson, readRowsSince, sincePageSize } from "../ticket-port/rows-since.ts";
 export { realPageCaptureAge } from "../board-data/capture-age-reading.ts";
+export { achievementsWhoseWorldMoved, HOURS_MS, reported, REPORTED_KINDS } from "../board-data/recorded-entries.ts";
+export { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "./board-gates.ts";
 
 
 export const MILESTONE = "v0.1.0 — first publish";

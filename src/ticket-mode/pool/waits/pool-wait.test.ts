@@ -1,19 +1,20 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { CiRun } from "../../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import type { CiRun } from "../../../plugins/contracts/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../../board-view/update-banner.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
-import type { WaitingRunRead, WaitOptions } from "./pool-wait.types.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { TicketSource } from "../../ticket-source/source.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { WaitingRunRead, WaitOptions } from "./pool-wait.types.ts";
 
 const NAME = herdrName("NBF-1");
 /** The pane NBF-1's agent is in, which every prompt reaches it by: herdr 0.9.3 lists Claude agents with no name (A11-279). */
@@ -97,7 +98,7 @@ async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), co
     await pool.tick();
     await flush();
   };
-  await write({ kind: "working", reason: "waiting for the capture", waitingOn, ...(until === undefined ? {} : { until }) });
+  await write({ kind: "working", reason: "waiting for the capture", waitingOn, ...(until !== undefined && { until }) });
   const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await flush(); };
   const passes = async (count: number, ms = MIN) => { for (let i = 0; i < count; i += 1) await pass(ms); };

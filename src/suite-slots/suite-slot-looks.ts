@@ -3,10 +3,11 @@
  * shows held is left alone. A sandbox with a pid namespace of its own, as a reviewer has, is shown none of those locks: there, a slot found held gets one `flock` that waits on
  * its lock and starts nothing, and the slot is tried again once that has ended.
  */
-import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { hasLockFile, isSlotLocked, lockFileOf } from "./suite-slot-record.ts";
+import { spawn } from "node:child_process";
+
 import type { LooksOptions, Take } from "./suite-slot-looks.types.ts";
+import { hasLockFile, isSlotLocked, lockFileOf } from "./suite-slot-record.ts";
 
 /** The shell becomes the `flock`, `$0`, which waits for the lock of `$1` and runs nothing of its own after it. */
 const WAIT_SCRIPT = 'exec "$0" --no-fork "$1" true';

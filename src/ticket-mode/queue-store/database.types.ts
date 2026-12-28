@@ -1,5 +1,5 @@
-import type { SavedQueue } from "./queue.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { SavedQueue } from "./queue.types.ts";
 
 /** The tables, each of a key and its JSON. `board` holds the queue's other fields by name, and the tickets' order. */
 export type Table = "live_tickets" | "finished_tickets" | "run_log" | "ci_spend" | "board";

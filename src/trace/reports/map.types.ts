@@ -1,7 +1,7 @@
-import type { MergedRowState } from "../../readings/wakes-per-row.types.ts";
-import type { processMap } from "./map.ts";
-import type { TraceEvent } from "../store.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
+import type { MergedRowState } from "../../readings/wakes-per-row.types.ts";
+import type { TraceEvent } from "../store.ts";
+import type { processMap } from "./map.ts";
 
 /** One phase of the chairman's ten, with the label the page prints. */
 export type Phase = { id: string; label: string };

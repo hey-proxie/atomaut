@@ -13,15 +13,16 @@
  * made over a NON-EMPTY population: the recorded fixture, the ledger sample, the two-scope order lists and the second tracker's ready rows each
  * carry an explicit `length > 0` before anything is compared to them, so a gate that emitted nothing cannot equal an empty fixture.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { scopesOf } from "../../work-gate/vocabulary.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { parityOwner, reviewerInstance, reviewerInstanceNumber, reviewerSeat, seatName, subjectMention, subjectRef }
+  from "../../review/review-attribution.ts";
+import { codeRepositoryOf } from "../../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { isReviewerOrder } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { isPerRowInstance } from "../../ticket-mode/seat-prompt/context-window.ts";
-import { codeRepositoryOf } from "../../ticket-mode/reviewer-gate/repository-scopes.ts";
-import { parityOwner, reviewerSeat, reviewerInstance, reviewerInstanceNumber, seatName, subjectRef, subjectMention }
-  from "../../review/review-attribution.ts";
+import { scopesOf } from "../../work-gate/vocabulary.ts";
 
 /** The primary project (empty key) and a second one (key `other`), each with a code repository and a tracker. */
 const PRIMARY_DECLARATION = { tracker: [{ key: "", repo: "acme/main" }], code: [{ key: "", repo: "acme/main" }] };

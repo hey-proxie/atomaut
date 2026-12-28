@@ -1,6 +1,6 @@
 // @ts-check
-import { WINDOW_MAX_MS } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { WINDOW_MAX_MS } from "./observe.ts";
 import type { CheckInstalled } from "./observe/event-checks.types.ts";
 
 const MINUTE_MS = 60_000;

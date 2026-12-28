@@ -1,6 +1,6 @@
+import type { CodeHostWrapper, RoleIdentity, WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
 import type { ExecResult, PluginDependencies } from "../../../src/plugins/manifest.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
-import type { CodeHostWrapper, RoleIdentity, WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
 
 /** One identity the code host policy names for a claim, which the wrapper checks read. */
 export type ClaimIdentity = CodeHostPolicy["claimIdentities"][number];

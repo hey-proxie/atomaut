@@ -13,9 +13,11 @@
  * argument (a variable holding it), and a `cwd` that is named but wrong. "Names a checkout" is a statement about the call's text, not about
  * which checkout; `process.cwd()` is refused as a name, because it is exactly the unnamed case spelled out.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
+
 import { toolSources } from "../tool-copy/tool-source.ts";
 import type { ToolFile } from "../tool-copy/tool-source.types.ts";
 import type { BalanceRequest, BalanceScan, BalanceStep, CallSite, StringScan, UnnamedCallReason } from "./git-reads-name-their-checkout.types.ts";

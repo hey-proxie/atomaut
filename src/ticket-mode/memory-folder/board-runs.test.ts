@@ -1,11 +1,9 @@
 /** HEY-487: the board the instance makes gives its runs their memory folder and holds those folders to their limits. The host's shared memory is a directory, and its sizes are stated. */
-import { activateForReview } from "../review-command.ts";
-import { activeWithReviewing } from "../server/instance.ts";
-import type { ActivationSeams } from "../server/instance.types.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { closedAfter, socketStateDirectory, until } from "../jobserver/desk.test.support.ts";
@@ -13,7 +11,10 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { startAgent } from "../pool-start/agent-pane-start.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
+import { activateForReview } from "../review-command.ts";
+import { activeWithReviewing } from "../server/instance.ts";
 import { boardDependenciesOf } from "../server/instance.ts";
+import type { ActivationSeams } from "../server/instance.types.ts";
 import type { Activation, ActivationStandIn, InstanceParts, ReviewersPlace, ReviewersRemembered } from "./board-runs.test.types.ts";
 
 const TMPFS = 0x01_02_19_94;

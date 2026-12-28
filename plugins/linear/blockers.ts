@@ -2,9 +2,9 @@
  * A ticket's blockers and the pull requests it links: the relations Linear stores, and the state of each pull request.
  */
 import type { Blocker, PullState } from "../../src/plugins/contracts/tracker.ts";
-import type { Client } from "./index.types.ts";
-import { eachIssue, issue, noSuchTicket, query } from "./graphql-requests.ts";
 import type { Attached, BlockedTarget, BlockedTicket, BlockerLookup, BlockerRelations, IssueRelationCreateAnswer, TicketId } from "./blockers.types.ts";
+import { eachIssue, issue, noSuchTicket, query } from "./graphql-requests.ts";
+import type { Client } from "./index.types.ts";
 
 const ATTACHED_PULLS = "attachments { nodes { url sourceType title metadata } }";
 
@@ -18,7 +18,7 @@ export async function blockersOf(client: Client, keys: readonly string[]): Promi
   return new Map([...found].map(([key, node]) => [key, node.inverseRelations.nodes.filter(({ type }) => type === "blocks")
     .map(({ issue }): Blocker => {
       const titles = linkedTitles(issue);
-      return { key: issue.identifier, state: issue.state.type, status: issue.state.name, branch: issue.branchName, pulls: linkedPulls(issue), ...(Object.keys(titles).length === 0 ? {} : { titles }) };
+      return { key: issue.identifier, state: issue.state.type, status: issue.state.name, branch: issue.branchName, pulls: linkedPulls(issue), ...(Object.keys(titles).length > 0 && { titles }) };
     })]));
 }
 

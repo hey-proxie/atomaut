@@ -7,8 +7,9 @@
  * disagreement stopped on a dialog. `host:check` read none of it. The fixtures below are that host's text, so the finding is asked of the
  * very bytes that went unread.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../lib/test-each.ts";
 import { CLIENT_DAEMON_DISAGREE, codexClientDaemonDrift, codexDeclaredFeatures, codexFeatureDefaults } from "./codex-drift.ts";
 import type { ReadAnswers, RemedyCheck } from "./codex-drift.types.ts";

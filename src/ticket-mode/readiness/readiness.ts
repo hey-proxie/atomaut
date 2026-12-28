@@ -1,16 +1,17 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
-import { objectIn, replyOf } from "../retro/retro-prompt.ts";
-import { askHeadless } from "./headless-claude.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
+import { objectIn, replyOf } from "../retro/retro-prompt.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
+import { askHeadless } from "./headless-claude.ts";
 import type { ClaudeBounds } from "./headless-claude.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { KeptFile, KeptRecords, ReadinessAnswer, ReadinessBoard, ReadinessDependencies, ReadinessRecord, ReadinessRequest, ReadinessView, RawScoreReply, ScoreFailure, ScoreJob, ScoreReply, ScoreResult } from "./readiness.types.ts";
+import type { KeptFile, KeptRecords, RawScoreReply, ReadinessAnswer, ReadinessBoard, ReadinessDependencies, ReadinessRecord, ReadinessRequest, ReadinessView, ScoreFailure, ScoreJob, ScoreReply, ScoreResult } from "./readiness.types.ts";
 
 /** The longest one score may take before its run is cut. */
 const READINESS_TIMEOUT_MS = 120_000;

@@ -3,12 +3,13 @@
  */
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+
 import { answered, send } from "./call-send.ts";
-import type { Client } from "./index.types.ts";
 import { issue, noSuchTicket, query } from "./graphql-requests.ts";
+import type { Client } from "./index.types.ts";
+import type { AttachmentCreateAnswer, AttachmentDeleteAnswer, AttachUpload, FileUploadAnswer, PlannedFile, Planning, PlanRequest, PutUpload, TicketAttachments, UploadRequest, UploadTarget } from "./plan-attachments.types.ts";
 import { ATTACHMENTS, UPLOAD_ORIGIN, uploadsIn } from "./ticket-fields.ts";
 import { BEFORE_PLANNING, moveTo, STATEFUL } from "./ticket-states.ts";
-import type { AttachmentCreateAnswer, AttachmentDeleteAnswer, AttachUpload, FileUploadAnswer, Planning, PlanRequest, PlannedFile, PutUpload, TicketAttachments, UploadRequest, UploadTarget } from "./plan-attachments.types.ts";
 
 export async function attachPlanTo(client: Client, { identifier, files, state }: PlanRequest): Promise<string | null> {
   const found = await issue<Planning>(client, identifier, `${STATEFUL} ${ATTACHMENTS}`);

@@ -2,11 +2,12 @@
  * A test never writes the real home's bin directory.
  * `writeGhWrapper` refuses a `gh` in the real bin directory while `ATOMAUT_UNDER_TEST` is set, the tripwire the rstest config sets.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");

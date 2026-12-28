@@ -3,8 +3,8 @@
  */
 
 import type { Connections } from "./connections.ts";
-import { localTerminal, Unreachable } from "./remote.ts";
 import type { Connection, SshConnection, Target } from "./connections.types.ts";
+import { localTerminal, Unreachable } from "./remote.ts";
 import type { Forward } from "./remote-proxy.types.ts";
 
 export const KEY = "b".repeat(48);

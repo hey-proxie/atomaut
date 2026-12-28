@@ -2,6 +2,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
+
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
 import type { BashOutput, OpenedPull, OpenedRecord, RecordText } from "./opened-record.types.ts";
 

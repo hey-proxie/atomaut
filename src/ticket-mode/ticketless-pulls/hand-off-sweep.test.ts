@@ -1,19 +1,20 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { loadSignals } from "../board-signals/store.ts";
-import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
+import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { handOffLine } from "./hand-off.ts";
 import { HAND_OFF_FILE, loadHandOffs } from "./hand-off-ledger.ts";
+import type { OwnLoginHost, SignalCard, TestBoard, TrackerSearchHit, World } from "./hand-off-sweep.types.ts";
 import { syncTicketlessPulls } from "./sweep.ts";
-import type { World, TestBoard, TrackerSearchHit, SignalCard, OwnLoginHost } from "./hand-off-sweep.types.ts";
-import assert from "node:assert/strict";
 
 const MIN = 60_000;
 const NOW = 1_764_950_000_000;
@@ -72,15 +73,15 @@ async function assertOneTicket(over: Partial<World>): Promise<void> {
 /** A board over `scene`; `stateDirectory` is its own. A second board over the same `stateDirectory` is a restart. */
 function boardOf(scene: World, stateDirectory = temporaryDirectory("hand-off-sweep-")): TestBoard {
   const source = {
-    ...(scene.hasCreate ? {
+    ...(scene.hasCreate && {
       createTicket: async (ticket: TrackerSearchHit) => {
         if (scene.create !== null) throw new Error(scene.create);
         scene.filed.push(ticket);
         const key = `HEY-${900 + scene.filed.length}`;
         return { key, url: `https://tracker/${key}`, team: "HEY", label: "agent" };
       },
-    } : {}),
-    ...(scene.search === "none" ? {} : {
+    }),
+    ...(scene.search !== "none" && {
       search: async (text: string) => {
         scene.searched.push(text);
         if (scene.search === "fails") throw new Error("HTTP 502");
@@ -105,7 +106,7 @@ function boardOf(scene: World, stateDirectory = temporaryDirectory("hand-off-swe
     readPullFeedback: async (url: string) => scene.feedback[url] ?? null,
   };
   const context = {
-    settings: { stateDir: stateDirectory, filing: { dailyCap: scene.dailyCap } }, source, deps: { ...dependencies, ...(scene.hasQueue ? {} : { queueWritten: undefined }) }, codeHost,
+    settings: { stateDir: stateDirectory, filing: { dailyCap: scene.dailyCap } }, source, deps: { ...dependencies, ...(!scene.hasQueue && { queueWritten: undefined }) }, codeHost,
     get reviewer() { return {}; }, store: { get: () => ({ entries: scene.entries, repoHolds: scene.holds }) }, now: () => scene.now,
   } as unknown as PoolContext;
   return { ctx: context, stateDir: stateDirectory };

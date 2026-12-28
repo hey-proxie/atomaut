@@ -1,6 +1,7 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { statusPaths } from "./status-paths.ts";
 
 const nul = (...fields: string[]) => fields.map((field) => `${field}\0`).join("");

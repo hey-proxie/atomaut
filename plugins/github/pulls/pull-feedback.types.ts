@@ -1,9 +1,9 @@
-import type { failingChecks } from "./pull-check-reading.ts";
-import type { Check } from "./pull-check-reading.types.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { PullFeedback, PullQueue, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
 import type { ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { Authored } from "../account-match.types.ts";
+import type { failingChecks } from "./pull-check-reading.ts";
+import type { Check } from "./pull-check-reading.types.ts";
 import type { PullSnapshots, RepositoryFlow } from "./pull-snapshot.types.ts";
 
 /** The author of a review or comment as GitHub gives it, or null for a deleted account. */

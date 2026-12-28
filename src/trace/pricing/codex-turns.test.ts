@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { eventsOfCodexSession } from "./codex-turns.ts";
-import { eventsForRow, readStore } from "../store.ts";
-import type { CodexRecord, RequestCounts } from "./codex-turns.types.ts";
-import { ingestTranscripts } from "../trace.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { eventsForRow, readStore } from "../store.ts";
+import { ingestTranscripts } from "../trace.ts";
+import { eventsOfCodexSession } from "./codex-turns.ts";
+import type { CodexRecord, RequestCounts } from "./codex-turns.types.ts";
 
 /** Fixtures only, in the record shapes Codex writes, with made-up ids: nothing here reads the home directory. */
 const ROW_REPO = "a11ign/a11ign";
@@ -48,11 +49,11 @@ const REVIEWER = [
   order("2026-10-04T20:09:10.339Z", "developer"),
   order("2026-10-04T20:09:10.400Z"),
   reasoning("2026-10-04T20:09:12.900Z"),
-  request("2026-10-04T20:09:13.069Z", "resp_a", { input: 13027, cached: 9984, output: 213, reasoningTokens: 39 }),
-  running("2026-10-04T20:09:13.450Z", 13027, 213),
+  request("2026-10-04T20:09:13.069Z", "resp_a", { input: 13_027, cached: 9984, output: 213, reasoningTokens: 39 }),
+  running("2026-10-04T20:09:13.450Z", 13_027, 213),
   toolOutput("2026-10-04T20:09:16.000Z"),
-  request("2026-10-04T20:09:17.000Z", "resp_b", { input: 18194, cached: 12032, output: 185, reasoningTokens: 99 }),
-  running("2026-10-04T20:09:17.473Z", 31221, 398),
+  request("2026-10-04T20:09:17.000Z", "resp_b", { input: 18_194, cached: 12_032, output: 185, reasoningTokens: 99 }),
+  running("2026-10-04T20:09:17.473Z", 31_221, 398),
 ];
 
 const read = (lines: any[], { file = "rollout-a.jsonl" } = {}) => eventsOfCodexSession({ text: `${lines.join("\n")}\n`, file, rowRepo: ROW_REPO });
@@ -69,12 +70,12 @@ test("TURNS: one per model request (not per running total), keyed to the pull re
   assert.equal(events.length, 2, "two requests are two turns; the two `token_count` totals are not read");
   const [first, second] = events;
   assert.deepEqual([first.id, first.kind, first.source, first.harness, first.pr, first.repo, first.row], ["codex-turn:resp_a", "turn", "transcript", "codex", 9100, null, null]);
-  assert.deepEqual(first.tokens, { input: 13027 - 9984, output: 213, cacheRead: 9984, cacheWrite5m: 0, cacheWrite1h: 0 }, "input is the UNCACHED part: Codex counts cached tokens inside it");
+  assert.deepEqual(first.tokens, { input: 13_027 - 9984, output: 213, cacheRead: 9984, cacheWrite5m: 0, cacheWrite1h: 0 }, "input is the UNCACHED part: Codex counts cached tokens inside it");
   assert.equal(first.model, "gpt-5.6-luna");
   assert.equal(first.costUsd, Math.round((3043 * 0.2 + 213 * 1.2 + 9984 * 0.02) * 100) / 1e8, "priced from the sourced `gpt-5.6-luna` row (#4076): uncached input, output and cached input at OpenAI's three rates");
   assert.equal(first.at, Date.parse("2026-10-04T20:09:13.069Z"));
-  assert.equal(first.wallClockMs, 13069 - 10400, "from the last record sent TO the model (the order) to the usage record");
-  assert.equal(second.wallClockMs, 17000 - 16000, "after a tool's output, from that output");
+  assert.equal(first.wallClockMs, 13_069 - 10_400, "from the last record sent TO the model (the order) to the usage record");
+  assert.equal(second.wallClockMs, 17_000 - 16_000, "after a tool's output, from that output");
   assert.equal(first.wakeId, null);
 });
 

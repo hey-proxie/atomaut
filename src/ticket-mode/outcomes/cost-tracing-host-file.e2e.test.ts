@@ -9,12 +9,13 @@
  *   2. the host file `$ATOMAUT_HOST` names is the one read, and a host file naming a code host that cannot run is refused by that code host's name;
  *   3. with `$ATOMAUT_HOST` unset the host file is the defaults, and the code host is the bundled GitHub one: an entry point that needed the fallback would fail here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ChildRun } from "./cost-tracing-host-file.types.ts";
 

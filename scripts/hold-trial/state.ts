@@ -5,6 +5,7 @@
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+
 import type { Entry } from "../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { SizedQueue } from "./hold-trial.types.ts";
 
@@ -46,7 +47,7 @@ async function sizedQueue(tree: string): Promise<SizedQueue> {
   const job = { labels: [text(100)], startedAt: "2026-12-22T10:00:00Z", completedAt: "2026-12-22T10:01:00Z" };
   const runs = { 1: { id: 1, headSha: "a", createdAt: "2026-12-22T10:00:00Z", status: "completed" as const, jobs: Array.from({ length: 45 }, () => job) } };
   const keys = entries.map(({ ticket }) => ticket.key);
-  const runLog = Object.fromEntries(keys.map((key) => [key, [{ at: 1, kind: "needs-you" as const, reason: text(1_800) }]]));
+  const runLog = Object.fromEntries(keys.map((key) => [key, [{ at: 1, kind: "needs-you" as const, reason: text(1800) }]]));
   return { queue: { ...queue, entries, runLog, ciSpend: Object.fromEntries(keys.slice(0, CI_TICKETS).map((key) => [key, { runs, readAt: 1 }])) }, save: saveQueue };
 }
 

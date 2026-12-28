@@ -1,19 +1,20 @@
-import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import { approvalCoverageSignal, MAX_RERUN_REFUSALS, refusalReasonsOf, rerunCoveredRefusal, syncApprovalCoverage, isOnlyApprovalRed } from "./pool-approval-coverage.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { World, Board, AsyncStep, Restore, RerunHost, LogHost, TestBoard } from "./pool-approval-coverage.types.ts";
-import assert from "node:assert/strict";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import { approvalCoverageSignal, isOnlyApprovalRed, MAX_RERUN_REFUSALS, refusalReasonsOf, rerunCoveredRefusal, syncApprovalCoverage } from "./pool-approval-coverage.ts";
+import type { AsyncStep, Board, LogHost, RerunHost, Restore, TestBoard, World } from "./pool-approval-coverage.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const FIRST = "a1a1a1a1a1a1";
@@ -64,7 +65,7 @@ async function world({ rollup = APPROVAL_RED, log = refusalLog(APPROVAL_REASON),
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
   const host = createFakeCodeHost("worker-bot");
   if (log !== "unreadable") host.checksAndClaims.logs.set(REFUSAL_JOB, log);
-  const { url } = host.seedPull(REPO, 1, { head: SECOND, settled: false, trust: "inside", reviews: [approved(FIRST)], view: { statusCheckRollup: rollup, ...(checksCut === undefined ? {} : { checksCut }) }, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
+  const { url } = host.seedPull(REPO, 1, { head: SECOND, settled: false, trust: "inside", reviews: [approved(FIRST)], view: { statusCheckRollup: rollup, ...(checksCut !== undefined && { checksCut }) }, ...(unrequiredRed !== undefined && { unrequiredRed }) });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const pool = fixture.restart({ codeHost: host, reviewer });
@@ -285,7 +286,7 @@ function boardOf(data: Board): TestBoard {
   const stateDirectory = temporaryDirectory("approval-coverage-");
   const codeHost = { openPullUrlsOf: async (repository: string) => (repository === REPOSITORY ? data.urls : []), readReviewState: async (url: string) => data.states[url] ?? null };
   const context = {
-    settings: { stateDir: stateDirectory }, get reviewer() { return data.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: data.entries, ...(data.moves === undefined ? {} : { repoMoves: data.moves }) }) }, now: () => NOW,
+    settings: { stateDir: stateDirectory }, get reviewer() { return data.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: data.entries, ...(data.moves !== undefined && { repoMoves: data.moves }) }) }, now: () => NOW,
     reviewerStarted: new Set(data.started), reviewerMemory: { carried: new Set(data.carried) },
   } as unknown as PoolContext;
   return { ctx: context, stateDir: stateDirectory };

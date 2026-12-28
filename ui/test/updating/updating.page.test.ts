@@ -4,17 +4,19 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { Page } from "playwright-core";
+
 import type { QueueView } from "../../src/api/types.ts";
 import { ticketsBoardStand } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
+import type { PageInContext } from "../index.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { withWriter } from "../new-ticket/new-ticket-stand.ts";
 import { runsStand } from "../runs/runs-stand.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
-import type { PageInContext } from "../index.types.ts";
 import type { Drained, Opened, Stage, UpdateLink } from "./updating.page.types.ts";
 
 const shared = {} as SharedSite;

@@ -1,13 +1,13 @@
 /** The conformance checks of the optional operations a code host may leave out (contracts 1.4 to 5.11), each run only when the host has its operation. */
 
 import { DEPENDENCY_PULL_AUTHOR } from "../../contracts/code-host.ts";
-import type { RepositoryPathEntry } from "../../contracts/code-host-repository-path.types.ts";
-import { expect, hasFunctions, isObject, isString } from "../suite.ts";
-import { withChange, withCheck, withClaim, withRepositories, withWrapper } from "./probe-guards.ts";
 import type { CodeHost } from "../../contracts/code-host.types.ts";
+import type { RepositoryPathEntry } from "../../contracts/code-host-repository-path.types.ts";
 import type { Subject } from "../rows-support.types.ts";
+import { expect, hasFunctions, isObject, isString } from "../suite.ts";
 import type { Conditional } from "../suite.types.ts";
 import type { PromiseCall, RepositoryPathAddress } from "./optional-operation-checks.types.ts";
+import { withChange, withCheck, withClaim, withRepositories, withWrapper } from "./probe-guards.ts";
 
 /** The statuses a workflow run may be in (contract 1.17), and a run id no host holds. */
 const CI_STATUSES: ReadonlySet<unknown> = new Set(["queued", "in_progress", "completed"]);

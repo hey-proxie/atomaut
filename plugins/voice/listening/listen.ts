@@ -10,18 +10,18 @@
  * threshold, and what begins over a playing sound can only stop it. BARGE-IN (HEY-72; the voice helper's `capture` only): `BARGE_IN_MS` of voiced speech over a playing sound cuts the speech at once, without waiting for
  * the utterance to end, and the utterance is then handled as any other would be. It cuts the speech and not the liaison: no `stop` intent is sent unless the person said a stop phrase.
  */
-import { TurnAsk, isSameReading } from "./turn-ask.ts";
+import type { InboundEvent, Intent, ListenOptions } from "../../../src/messaging/providers/provider-contract.types.ts";
+import type { LogSink } from "../index.types.ts";
 import { createIntentMatcher, isFinishedSentence } from "../intent.ts";
 import type { IntentMatcher, Match } from "../intent.types.ts";
 import { Lane } from "../queue/lane.ts";
 import type { Earcon } from "../send.ts";
 import { Sounds } from "../speech/sounds.ts";
+import type { AcceptContext, HeardAsleepOptions, HearOptions, Lanes, ListenerPorts, PausedFor, Said, SofarUtterance, WakeOptions } from "./listen.types.ts";
+import { isSameReading, TurnAsk } from "./turn-ask.ts";
 import type { Segment } from "./utterance.types.ts";
 import { Vad } from "./vad.ts";
-import type { LogSink } from "../index.types.ts";
-import type { AcceptContext, HearOptions, ListenerPorts, HeardAsleepOptions, Lanes, PausedFor, Said, SofarUtterance, WakeOptions } from "./listen.types.ts";
 import type { HeardUtterance } from "./vad.types.ts";
-import type { InboundEvent, Intent, ListenOptions } from "../../../src/messaging/providers/provider-contract.types.ts";
 
 /** Who the provider vouches is speaking: whoever is in the room. */
 export const IDENTITY = Object.freeze({ from: "voice:room" });
@@ -199,7 +199,7 @@ class Listener {
   /** Ends the utterance of the reading `mark`, if nothing was said into it since, and hears it, with its `text` when it was transcribed already. */
   #finishHeard(mark: object, text?: string): void {
     const segment = this.#vad.finishIf(mark);
-    if (segment !== null) this.#lanes.hearing.add("hearing an utterance", () => this.#handle(segment, { hasCut: false, ...(text === undefined ? {} : { text }) }));
+    if (segment !== null) this.#lanes.hearing.add("hearing an utterance", () => this.#handle(segment, { hasCut: false, ...(text !== undefined && { text }) }));
   }
 
   /** Clears what the utterance last heard over a sound left: its cut, and when its voiceprint is next checked. */
@@ -263,7 +263,7 @@ class Listener {
   /** Queues `segment`, which `hasCut` the speech when the person talked over it (`cutReply` when a reply was still playing to cut), with `text`, its transcript when the quick end made one. What began over a playing sound waits behind nothing else, since all it can do is stop it, unless it cut it: then it is an utterance like any other. */
   #take(segment: Segment, { hasCut, cutReply = false, text }: HearOptions): void {
     if (!hasCut && segment.overPlayback) this.#lanes.stops.add("hearing a stop", () => this.#handleOverPlayback(segment));
-    else this.#lanes.hearing.add("hearing an utterance", () => this.#handle(segment, { hasCut, cutReply, ...(text === undefined ? {} : { text }) }));
+    else this.#lanes.hearing.add("hearing an utterance", () => this.#handle(segment, { hasCut, cutReply, ...(text !== undefined && { text }) }));
   }
 
   /** Hears `segment`, which `hasCut` the speech when talked over it (`cutReply` when a reply was still playing to cut); `given` is its transcript when the quick end already made one. */

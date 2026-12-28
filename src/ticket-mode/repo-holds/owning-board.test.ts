@@ -1,15 +1,16 @@
 /**
  * HEY-138: which connection owns a moved repository, what a filing there comes to, and which runs count as a moved repository's.
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import { Unreachable } from "../remote-access/remote.ts";
-import { fileOnOwningBoard, movedRunOf, owningConnection, movedRepositoryNamed, movedRepositoryOfRepository } from "./owning-board.ts";
 import type { Connection, ConnectionsRead } from "../remote-access/connections.types.ts";
+import { Unreachable } from "../remote-access/remote.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
+import { fileOnOwningBoard, movedRepositoryNamed, movedRepositoryOfRepository, movedRunOf, owningConnection } from "./owning-board.ts";
 import type { OwningBoardBehaviour, OwningBoardDependencies } from "./owning-board.types.ts";
-import assert from "node:assert/strict";
 
 const MOVED_TO = "hey-proxie/atomaut";
 const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: ["Hey-Proxie/Atomaut"] };
@@ -69,7 +70,7 @@ testEach("a filing that does not come back as a ticket is refused with why", [
   { name: "the answer is not JSON", reach: async () => {}, forward: async () => ({ status: 502, body: "<html>" }), said: "atomaut did not file it: it answered 502 with no ticket" },
 ], async ({ reach, forward, said }) => {
   const { deps, closed } = dependenciesOf({ reach, forward: forward as Forward });
-  const sent = { ...(said.startsWith("no answer") ? { unanswered: true } : {}), ...(said.includes("502") ? { failed: true } : {}) };
+  const sent = { ...(said.startsWith("no answer") && { unanswered: true }), ...(said.includes("502") && { failed: true }) };
   assert.deepEqual(await fileOnOwningBoard(deps, MOVED_TO, FILING), { refused: said, unowned: false, ...sent });
   assert.deepEqual(closed, [true]);
 });

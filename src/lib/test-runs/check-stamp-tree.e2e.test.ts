@@ -1,11 +1,12 @@
 /** The tree of the working copy as it would be committed, which `check:changed` stamps (HEY-137): git's own behaviour is the subject. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../temporary-fixture.ts";
 import { gitOutput, treeOfWorkingCopy } from "./check-stamp.ts";
 import { copiedRepository } from "./copied-repository-fixture.ts";
-import { temporaryDirectory } from "../temporary-fixture.ts";
 
 const commit = (root: string): void => {
   gitOutput(root, ["add", "-A"]);

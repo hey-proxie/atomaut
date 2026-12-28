@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
+import { test } from "node:test";
+
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { CheckRecord } from "../../after-merge/checks.ts";
 import { OTHER_REPOSITORY_GRACE_MS } from "../../after-merge/installed.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import type { RunEvent } from "../../queue/run-log.types.ts";
+import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import type { RunEvent } from "../../queue/run-log.types.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const HOUR = 60 * 60_000;
 const MINUTE = 60_000;
@@ -15,7 +16,7 @@ const REPOSITORY = "a11ign/screenreader-worker";
 const merged: Record<string, readonly RunEvent[]> = { "HEY-33": [{ kind: "merged", url: `https://github.com/${REPOSITORY}/pull/232`, commit: "abc", at: MERGED_AT }] };
 
 const check = (more: Partial<CheckRecord> = {}): CheckRecord => ({
-  id: "HEY-33#1", key: "HEY-33", url: null, line: "On the agents host after the release, the doctor shows one version.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...more,
+  id: "HEY-33#1", key: "HEY-33", url: null, line: "On the agents host after the release, the doctor shows one version.", owner: null, runner: "agent", listedAt: 1000, state: "open", ...more,
 });
 
 const settledAll = async (): Promise<void> => poolWorkSettled();
@@ -72,7 +73,7 @@ test("HEY-469: a check that has a dueAt is never sent back to wait for a release
 });
 
 test("HEY-469: a board watch that has not begun waits for the release, and begins when one holds the merge", async () => {
-  const board = world(check({ runner: "board", observe: { spec: { kind: "merge-queue", repository: REPOSITORY, pass: "absent", windowMs: 24 * HOUR }, from: 1_000 } }));
+  const board = world(check({ runner: "board", observe: { spec: { kind: "merge-queue", repository: REPOSITORY, pass: "absent", windowMs: 24 * HOUR }, from: 1000 } }));
   await board.sweep();
   assert.equal(board.checkNow().observe?.began, undefined);
   board.releases.held.push("abc");

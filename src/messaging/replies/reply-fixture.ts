@@ -2,12 +2,13 @@
  * The fixtures of the reply's tests: the readers that count their calls, the harness that sends a reply through them, the ledgers it writes, and the constants the cases share.
  */
 import { join } from "node:path";
-import { createFakeProvider } from "../providers/fake-provider.ts";
-import { createLedger } from "../ledger/ledger.ts";
-import { createReply } from "./reply.ts";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import type { CountedRead, CountedReader, HarnessOptions } from "./reply-fixture.types.ts";
+import { createLedger } from "../ledger/ledger.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { createReply } from "./reply.ts";
 import type { SendOutcome } from "./reply.types.ts";
+import type { CountedRead, CountedReader, HarnessOptions } from "./reply-fixture.types.ts";
 
 
 export const NOW = Date.parse("2026-10-02T14:05:30Z");

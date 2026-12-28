@@ -1,19 +1,20 @@
 /**
  * HEY-285: every new-ticket request failed for hours because the run filed with tool names the tracker's server had renamed. The board now files what the run writes.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { RunFiling } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { readCreatedKeys } from "./writer.ts";
 import { fileRunTickets } from "./file.ts";
+import type { FiledTicket, FileRunOptions, TrackerOptions } from "./file.types.ts";
 import { writtenTicketsOf } from "./tickets.ts";
 import type { WrittenTicket } from "./tickets.types.ts";
-import type { TrackerOptions, FiledTicket, FileRunOptions } from "./file.types.ts";
+import { readCreatedKeys } from "./writer.ts";
 
 /**
  * Checks that a second ticket given `over` files nothing, not even the first, and says why.

@@ -10,16 +10,17 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { recordVerdictNotPosted } from "../../queue/queue-transitions.ts";
-import { firingWaits, unroutedWaits } from "../../unrouted-waits/detect.ts";
-import { REVIEWER_LOGIN, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
-import type { Repost } from "../../reviewer-port/reviewer-memory-file.types.ts";
+import { test } from "node:test";
+
 import { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
-import { unpostedReviewer, reviewOn, watched } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { readyRun, ghFor, feedbackPull, REVIEWING, roundStarted, reviewedRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { recordVerdictNotPosted } from "../../queue/queue-transitions.ts";
+import type { Repost } from "../../reviewer-port/reviewer-memory-file.types.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
+import { firingWaits, unroutedWaits } from "../../unrouted-waits/detect.ts";
+import { feedbackPull, ghFor, readyRun, reviewedRun, REVIEWING, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { reviewOn, unpostedReviewer, watched } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import type { AtTime } from "./verdict-repost-and-retries.types.ts";
 
 /** The pool's view of the verdict NBF-1's pull request is missing, which is what each test below starts from: no review by the reviewer at `h1`. */

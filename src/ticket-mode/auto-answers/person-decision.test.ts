@@ -1,11 +1,12 @@
 /** module: HEY-52 -- what a person's decision, and an automatic answer still owed a re-review, do to a run's records */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
-import { automaticAnswerSince, personsDecisionLanded } from "./person-decision.ts";
+import { test } from "node:test";
+
 import { decisionVerdictNote } from "../decisions/decision-verdict.ts";
+import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import { interventionsView } from "../queue/interventions.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { automaticAnswerSince, personsDecisionLanded } from "./person-decision.ts";
 
 const RECORD = { question: "q", answer: "take 5.10", confidence: 0.97, sources: [], at: 100, pull: { url: "u", head: "h" } };
 const HELD = { ticket: { key: "A", title: "t", url: "", description: "Fix it." }, phase: "finished", autoAnswer: RECORD } as unknown as Entry;

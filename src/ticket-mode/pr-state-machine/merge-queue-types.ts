@@ -1,4 +1,3 @@
-
 // @ts-check
 /**
  * The shapes of a pull request's removals from the merge queue, as the queue rules read and answer them, with the limits they count against. PURE: it reads no file, network or clock.

@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readRepository } from "../../readings/dora.ts";
-import { parseProjectDeclaration } from "../../project/project-config.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { parseProjectDeclaration } from "../../project/project-config.ts";
+import { readRepository } from "../../readings/dora.ts";
 
 const FIRST = "a11ign/first";
 const HUNG = "a11ign/hung";
@@ -32,7 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => forgetActivation());
 
-const TIGHT = { timeoutMs: 400, repositoryMs: 2_000 };
+const TIGHT = { timeoutMs: 400, repositoryMs: 2000 };
 
 test("a repository that reads fine is read, not unknown (the fake world is healthy outside the refused repository)", () => {
   const reading = readRepository({ repository: REPOSITORIES[0], now: NOW, limits: TIGHT });

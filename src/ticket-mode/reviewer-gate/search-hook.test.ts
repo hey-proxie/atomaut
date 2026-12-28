@@ -1,15 +1,16 @@
 /** HEY-482: the wide-search refusal of a pull request reviewer, and how each engine is given it. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { loadReviewerGate, reviewerGate } from "../reviewer-port/reviewer-port.ts";
+import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import { claudeReviewerArguments } from "./claude-reviewer.ts";
 import { spawnReviewerAsync } from "./reviewer-start-async.ts";
 import { codexHookCommand, reviewerRoots, searchHookAnswer } from "./search-hook.ts";
-import { codexHookArguments, guardedCodexReview, hostSearchHook } from "./search-hook-start.ts";
 import type { Run, SearchHookFor } from "./search-hook.types.ts";
-import type { SearchRoots } from "../wide-search/wide-search.types.ts";
+import { codexHookArguments, guardedCodexReview, hostSearchHook } from "./search-hook-start.ts";
 
 const ROOTS: SearchRoots = { home: "/srv/u", guarded: ["/srv/u", "/srv/trees"], siblings: ["/srv/trees"], clones: ["/srv/repos/a"] };
 const KEY = "/<session-flags>/config.toml:pre_tool_use:0:0";

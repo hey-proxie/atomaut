@@ -1,6 +1,6 @@
 /** HEY-497: a known board state for the figures of "How work flows", and reading the samples sent */
-import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { MergedPull } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
+import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import { retroAnswer } from "../retro-figures/figures.ts";
 import type { RetroAnswer, Sources } from "../retro-figures/figures.types.ts";
 

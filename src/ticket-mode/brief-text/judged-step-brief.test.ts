@@ -2,13 +2,14 @@
  * @file The reviewer is told the step a pull request is judged against (HEY-323): A11-903's two parts of step 4 were judged as step 3 and blocked for step 3's merged work.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { reviewWords } from "../../../plugins/atomic-reviewer/prompt.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { briefOf } from "../pool-reviewers/pool-reviewers.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";

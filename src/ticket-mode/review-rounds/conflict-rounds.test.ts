@@ -1,9 +1,10 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { MAX_FEEDBACK_ROUNDS, conflictRound, feedbackRound, hasRoundsLeft } from "../queue/queue-transitions.ts";
+import { conflictRound, feedbackRound, hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
 import type { ReasonedEntry } from "./conflict-rounds.types.ts";
-import assert from "node:assert/strict";
 
 const URL_A = "https://github.com/a11ign/agent-org/pull/21";
 const URL_B = "https://github.com/a11ign/agent-org/pull/22";

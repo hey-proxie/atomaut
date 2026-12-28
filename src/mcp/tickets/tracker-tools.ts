@@ -1,11 +1,11 @@
 // @ts-check
-import { LINK_KINDS, PRIORITIES } from "../../ticket-mode/ticket-source/source.ts";
 import { LINK_WORDS } from "../../ticket-mode/board-routes/tracker-write-route.ts";
+import { LINK_KINDS, PRIORITIES } from "../../ticket-mode/ticket-source/source.ts";
 import { actionTool } from "../action-tools.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
 import type { ChoiceSpec, Filed, FiledOnOwner, Linked, Moved, TrackerToolDependencies, Unlinked } from "./tracker-tools.types.ts";
 
 /** How long a filing that names a repository may take: the board may send it on to another board, which the usual limit would give up on while it files. */
@@ -173,7 +173,7 @@ async function fileTicket(dependencies: TrackerToolDependencies, arguments_: Arg
   const parent = arguments_.parent === undefined ? undefined : keyArgument(arguments_, "parent");
   const repository = optionalText(arguments_, "repo");
   const unconfirmed = confirmRefusal(arguments_, `filing "${oneLine(title, 80)}"`);
-  return unconfirmed ?? sendTicket(dependencies, withWho(arguments_, { title, description, priority, ...(parent === undefined ? {} : { parent }), ...(repository === undefined ? {} : { repo: repository }), confirm: true }));
+  return unconfirmed ?? sendTicket(dependencies, withWho(arguments_, { title, description, priority, ...(parent !== undefined && { parent }), ...(repository !== undefined && { repo: repository }), confirm: true }));
 }
 
 /**
@@ -184,7 +184,7 @@ async function fileTicket(dependencies: TrackerToolDependencies, arguments_: Arg
  */
 async function sendTicket(dependencies: TrackerToolDependencies, body: Readonly<Record<string, unknown>>): Promise<ToolAnswer> {
   const { repo } = body;
-  const filed = (await dependencies.board.send("/api/tracker/tickets", body, { accepts: true, ...(repo === undefined ? {} : { timeoutMs: ELSEWHERE_MS }) })) as Filed | FiledOnOwner;
+  const filed = (await dependencies.board.send("/api/tracker/tickets", body, { accepts: true, ...(repo !== undefined && { timeoutMs: ELSEWHERE_MS }) })) as Filed | FiledOnOwner;
   if ("movedTo" in filed) return { text: `filed ${filed.key} on ${filed.board} (${String(repo)} moved to ${filed.movedTo}): ${filed.url}` };
   return { text: `filed ${filed.key} "${oneLine(filed.title, 90)}" in ${filed.team}${filed.label === "" ? "" : ` with label ${filed.label}`}: ${filed.url}` };
 }

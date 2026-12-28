@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { freshState, JEV_MODEL, JEV_URL } from "../../routes/triage-provider.ts";
-import { scoreSheet, MAX_IN_FLIGHT, parseArguments, parseThreshold, renderRun, thresholdFor } from "./triage-jev-program.ts";
-import type { JevHostTriage, Reading } from "./triage-jev.types.ts";
-import type { AnswerFunction, Call, FakeFetchOptions, FixtureRow, Reply, RigOptions, Say } from "./triage-jev.test.types.ts";
-import { loadLabels, scoreTriage, LABELS } from "./triage-sample-program.ts";
+
 import { parseHostConfig } from "../../host/host-config.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { freshState, JEV_MODEL, JEV_URL } from "../../routes/triage-provider.ts";
+import type { AnswerFunction, Call, FakeFetchOptions, FixtureRow, Reply, RigOptions, Say } from "./triage-jev.test.types.ts";
+import type { JevHostTriage, Reading } from "./triage-jev.types.ts";
+import { MAX_IN_FLIGHT, parseArguments, parseThreshold, renderRun, scoreSheet, thresholdFor } from "./triage-jev-program.ts";
 import { main } from "./triage-jev-program.ts";
+import { LABELS, loadLabels, scoreTriage } from "./triage-sample-program.ts";
 import { main as scoreMain } from "./triage-sample-program.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
@@ -68,7 +69,7 @@ function responseOf(reply: Reply) {
   if ("throws" in reply) throw new Error(`connection refused ${KEY_PATH}`);
   if ("status" in reply) return { ok: false, status: reply.status, json: async () => ({}) };
   const answers = { label: { type: "choice", choice: reply.choice, probabilities: {}, confidence: reply.confidence } };
-  return { ok: true, status: 200, json: async () => ({ model: "jev-1.13.0", answers, ...(reply.usage === false ? {} : { usage: { input_tokens: 500, output_tokens: 40 } }) }) };
+  return { ok: true, status: 200, json: async () => ({ model: "jev-1.13.0", answers, ...(reply.usage !== false && { usage: { input_tokens: 500, output_tokens: 40 } }) }) };
 }
 const by = (readings: Reading[], position: number) => readings.find((r) => r.position === position) as Reading;
 const say = (choice: string, confidence: number): Say => ({ choice, confidence });
@@ -186,7 +187,7 @@ test("the threshold is a number from 0 to 1, defaulting to the host's declared m
   assert.throws(() => parseArguments(["--out", "p.json", "--seed", "1"]), /unexpected argument --seed/);
 });
 
-const judge = (...arguments_: string[]) => inProcess(asProgram(new URL("./triage-jev.ts", import.meta.url), arguments_, () => main()));
+const judge = (...arguments_: string[]) => inProcess(asProgram(new URL("triage-jev.ts", import.meta.url), arguments_, () => main()));
 
 const made: string[] = [];
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });

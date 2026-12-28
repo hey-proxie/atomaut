@@ -3,11 +3,12 @@
  * instance makes it now, and prints on its last line, for each, what it answered, the holds of its own loop and what the stand-ins noted in the log named by its first argument.
  */
 import { readFileSync, rmSync } from "node:fs";
+
 import { defaultServiceDependencies, reapplyServes, runWithin } from "../../../install/service.ts";
 import { createBlockingLedger } from "../../instance-health/blocking-ledger.ts";
 import { liveServeCheck } from "../pool-exposure.ts";
-import { SERVE_CALL_MS } from "./serve-check-child.ts";
 import type { Measured, MeasuredCheck } from "./serve-check-child.e2e.types.ts";
+import { SERVE_CALL_MS } from "./serve-check-child.ts";
 
 const log = process.argv[2];
 const holds: string[] = [];

@@ -2,10 +2,10 @@
  * The look at the reviewers a restart took, as a pass starts it, and made again when the instance before was replaced before its own ended (HEY-382).
  */
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { underWayStillReported } from "../pool/work-under-way.ts";
 import { restartReviewersAfter } from "../reviewer-after-restart/restart-reviewers.ts";
 import type { OwedRun, Restart } from "./owed-runs.types.ts";
 import { readRestartRecord, restartsPath, settleReviewerLook } from "./restart-reading.ts";
-import { underWayStillReported } from "../pool/work-under-way.ts";
 
 /**
  * Starts the look at the reviewers of the pool `context` after `restart`, not waited for, which settles the look `owed` when it ends. An instance's own start that finds one owed makes it as the boot or herdr

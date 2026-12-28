@@ -1,12 +1,12 @@
-import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
-import { crossRepositoryRedVerdict } from "../pulls/cross-repository-red.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
-import type { BlockerGateInput, CrossRedGateInput, DeliberateGateInput, DisarmAndAnnounceInput, GateTarget, RefusalGatesInput } from "./refusal-gates.types.ts";
-import { EXIT } from "./exit-codes.ts";
-import { blockerVerdict } from "./blocker-verdict.ts";
+import { crossRepositoryRedVerdict } from "../pulls/cross-repository-red.ts";
+import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
 import { announceBlocked } from "./announce.ts";
+import { blockerVerdict } from "./blocker-verdict.ts";
 import { disarmRedLeg } from "./disarm.ts";
+import { EXIT } from "./exit-codes.ts";
+import type { BlockerGateInput, CrossRedGateInput, DeliberateGateInput, DisarmAndAnnounceInput, GateTarget, RefusalGatesInput } from "./refusal-gates.types.ts";
 
 /**
  * The refusals after authorship and before any write: a PR that the ejection, blocker, cross-repo-red or deliberate-refusal gate holds is not armed.

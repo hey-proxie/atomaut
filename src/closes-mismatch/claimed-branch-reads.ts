@@ -6,9 +6,9 @@
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
+import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { rows } from "../plugins/rows.ts";
 import type { ClaimedRow, ClaimedRowReader, ClaimedRows, GhRunner, PrHead } from "./claimed-branch-reads.types.ts";
 
 /** Comments read per row: the newest, because a re-claim after a release is the record `claimRecordOf` takes. */

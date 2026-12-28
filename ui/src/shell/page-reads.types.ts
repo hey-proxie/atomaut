@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+
 import type { Fetch } from "../api/request.types.ts";
 
 /** A page opened for a test: its address, what answers its reads, and how it is drawn. */

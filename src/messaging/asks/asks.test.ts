@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { TICK, firstLineOf, foldAsks, listFingerprint, openAsks, renderList, rowOf, tickedText } from "./asks.ts";
-import type { EditCall, KindDeclaration, WorldOptions } from "./asks.types.ts";
-import { DEFAULT_CONFIG, createMessenger } from "../core.ts";
-import { createFakeProvider } from "../providers/fake-provider.ts";
+import { createMessenger, DEFAULT_CONFIG } from "../core.ts";
 import { ASKS_LIST_KIND, createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 import { parseRequestKey, requestEvent, requestKey } from "../sources/requests.ts";
+import { firstLineOf, foldAsks, listFingerprint, openAsks, renderList, rowOf, TICK, tickedText } from "./asks.ts";
+import type { EditCall, KindDeclaration, WorldOptions } from "./asks.types.ts";
 
 const REPO = "a11ign/a11ign";
 const MINUTE = 60_000;
@@ -144,7 +144,7 @@ describe("an ask keeps a record, written when it is first sent, keyed by its row
   });
 
   test("rowOf agrees with the key the request source writes, for every shape it parses (the leaf may not import it)", () => {
-    for (const [repository, number] of [["a11ign/a11ign", 4745], ["a11ign/agent-org", 1], ["x/y-z.w", 99999]] as [string, number][]) {
+    for (const [repository, number] of [["a11ign/a11ign", 4745], ["a11ign/agent-org", 1], ["x/y-z.w", 99_999]] as [string, number][]) {
       assert.equal(rowOf(requestKey(repository, number)), `${repository}#${number}`);
       assert.deepEqual(parseRequestKey(requestKey(repository, number)), { repo: repository, number });
     }
@@ -175,7 +175,7 @@ describe("an ask keeps a record, written when it is first sent, keyed by its row
 });
 
 test("the tick is the one check-mark character (U+2705) the chat already shows on resolved asks", () => {
-  assert.deepEqual([...TICK].map((character) => character.codePointAt(0)), [0x2705]);
+  assert.deepEqual([...TICK].map((character) => character.codePointAt(0)), [0x27_05]);
 });
 
 describe("the message is ticked in place when the row's state changes, and nothing is sent", () => {

@@ -2,15 +2,16 @@
  * Puts herdr in place for onboard, then the agent integrations herdr knows and the web terminal plugin: herdr runs every worker's terminal, so nothing that needs it is set up without it.
  */
 import { delimiter, dirname, join } from "node:path";
-import { handInstallCommand, HerdrInstallRefusal, herdrInstallDirectory, TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
-import { type HerdrIntegration, integrationInstallCommand } from "../herdr-upkeep.ts";
+
+import { handInstallCommand, herdrInstallDirectory, HerdrInstallRefusal, TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
-import { onboardOutput } from "./onboard-output.ts";
+import { type HerdrIntegration, integrationInstallCommand } from "../herdr-upkeep.ts";
 import { pluginRoot, TERMINAL_PLUGIN } from "../terminal.ts";
+import type { InstalledHerdr, IntegrationOutcome, StepStyle } from "./herdr-setup.types.ts";
+import { onboardOutput } from "./onboard-output.ts";
 import { firstLine } from "./program-lines.ts";
 import { OnboardRefusal } from "./run-inputs.ts";
 import type { HerdrStepDependencies, OnboardDependencies, Session } from "./run-inputs.types.ts";
-import type { IntegrationOutcome, InstalledHerdr, StepStyle } from "./herdr-setup.types.ts";
 
 /**
  * The words of the PATH line install.sh prints for its own directory, for herdr's.

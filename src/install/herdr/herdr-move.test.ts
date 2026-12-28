@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { main } from "../service.ts";
 import { startHerdr } from "./herdr-move.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
 import { IN_UNIT, macStandIn } from "./herdr-move-mac.ts";
 import type { MacStandIn } from "./herdr-move-mac.types.ts";
-import { main } from "../service.ts";
 
 /**
  * The stand-in of `herdr-move-mac.ts`, with a temporary HOME of this test's own.

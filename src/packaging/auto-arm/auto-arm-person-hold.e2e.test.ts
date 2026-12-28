@@ -3,16 +3,17 @@
  * label is on it. The job checks out no code, so the rule of `src/holds/person-hold.ts` is written in its `jq`: this file runs the step's own `run:` text, with `gh` replaced by a stub, against the same table of cases.
  * `jq` takes all the timelines at once, so the step's own program answers the whole table in one start; a holder it names nothing for reads `nobody`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { AT_2328, HEAD, HOLD_CASES } from "../../holds/person-hold.fixtures.ts";
-import { armStep } from "./auto-arm-person-hold.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { Held, Ran } from "./auto-arm-person-hold.e2e.test.types.ts";
+import { armStep } from "./auto-arm-person-hold.test.support.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "auto-arm.yml's arming step runs it");
 

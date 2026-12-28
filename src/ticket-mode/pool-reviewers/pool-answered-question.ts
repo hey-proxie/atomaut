@@ -1,18 +1,18 @@
 /**
  * module: the standing `needs a decision` of a head, judged from what the pool knows now (HEY-466): `standingOfQuestion` with its facts read from the pool, and the head's look keeping when a person's answer was first seen.
  */
-import { isStartedAfter, standingOfQuestion } from "../decisions/answered-question.ts";
-import { heldBy, wasRefusedSince } from "../pool/standoff/pool-standoff.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { decisionsChangeSince, rememberReviewers } from "./reviewer-start-attempts.ts";
-import { sessionAnswersSince } from "./rereview-starts.ts";
-import { isRepeatSince } from "./pool-rereview-unposted.ts";
-import { startOfLook } from "../reviewer-port/reviewer-memory-file.ts";
-import { openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import { openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { isStartedAfter, standingOfQuestion } from "../decisions/answered-question.ts";
 import type { Question, QuestionStanding } from "../decisions/answered-question.types.ts";
-import type { AnsweredQuestionAt, LookedQuestion, JudgedLook } from "./pool-answered-question.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { heldBy, wasRefusedSince } from "../pool/standoff/pool-standoff.ts";
+import { startOfLook } from "../reviewer-port/reviewer-memory-file.ts";
+import type { AnsweredQuestionAt, JudgedLook, LookedQuestion } from "./pool-answered-question.types.ts";
+import { isRepeatSince } from "./pool-rereview-unposted.ts";
+import { sessionAnswersSince } from "./rereview-starts.ts";
+import { decisionsChangeSince, rememberReviewers } from "./reviewer-start-attempts.ts";
 
 /**
  * The pool's reads with what a person owes on each open pull request of `entry` judged now: a read made before the answer still carries the question. `context` is the pool.

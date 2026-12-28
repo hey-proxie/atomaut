@@ -1,8 +1,9 @@
 /** A11-495: at the round cap a watched run goes to the cap round's deciding agent on every machine, with or without a configured planner; only a run the board does not watch is handed to a person. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
-import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import { rereviewAtCap } from "./queue-rereview.ts";
 import { checkRound, feedbackRound, MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";
 import { logOf } from "./run-log.ts";
@@ -10,8 +11,8 @@ import { logOf } from "./run-log.ts";
 const KEY = "A11-495";
 const URL = "https://github.com/a11ign/agent-org/pull/1";
 const PRS = [{ repo: "a11ign/agent-org", url: URL }];
-const ENDED = 1_000;
-const NOW = 2_000;
+const ENDED = 1000;
+const NOW = 2000;
 
 const READY_PR_OUTCOME: Parameters<typeof finishedWith>[1] = { kind: "ready-pr", prs: PRS };
 

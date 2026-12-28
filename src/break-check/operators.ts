@@ -1,5 +1,6 @@
 /** The operators: what each makes of one syntax node. PURE. */
 import ts from "typescript";
+
 import type { Edit, NamedDefault } from "./index.types.ts";
 
 const FLIPPED: Partial<Record<ts.SyntaxKind, string>> = {

@@ -2,14 +2,15 @@
  * The end-to-end half of `bootstrap-copies-match-toolchain.test.ts`: `changed-files`, whose probes run git in a throwaway repository.
  * Each side is asked each question once, and its answer remembered: the comparison and its controls ask the same ones over the same repository.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TOOLCHAIN, VERSION, call, fixtures } from "./copy-check-fixture.ts";
-import type { Module } from "./copy-check-fixture.types.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Answer } from "./bootstrap-copies-match-toolchain.e2e.types.ts";
-import type { TextEdit } from "./compare-copies.test.support.types.ts";
 import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule } from "./compare-copies.test.support.ts";
+import type { TextEdit } from "./compare-copies.test.support.types.ts";
+import { call, fixtures, TOOLCHAIN, VERSION } from "./copy-check-fixture.ts";
+import type { Module } from "./copy-check-fixture.types.ts";
 
 const remembered = new WeakMap<Module, Module>();
 

@@ -1,10 +1,11 @@
 /**
  * The count of programs a test file starts, as a run under the real setup files makes it: real starts are what it counts. The judgement over the counts is in `test-spawn-limit.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../lib/stand-ins/canary-run-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { BASE_ENV } from "./private-temporary.ts";

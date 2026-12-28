@@ -1,6 +1,7 @@
 /** HEY-489: what the exit code and output of a command say, where it writes no report */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { CommandEnd } from "./index.types.ts";
 import { hasRanLine, reportOfExit } from "./output-verdict.ts";
 

@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { runPlugin } from "../../plugins/cli.ts";
 import { type LoadResult } from "../../plugins/loader.ts";
 import { type OnboardStep } from "../../plugins/manifest.ts";
 import { buildCatalog, defaultCatalog, type PackageFiles, pluginNamed } from "../../plugins/registry.ts";
 import { onboard } from "../onboard.ts";
-import { KEY, PEM, options, pluginWorld, hostOf, onboardWorld, seedProfile, seedExposure, profileOf } from "./onboard-world-fixture.ts";
+import { hostOf, KEY, onboardWorld, options, PEM, pluginWorld, profileOf, seedExposure, seedProfile } from "./onboard-world-fixture.ts";
 
 const STEPPED_ROOT = "/checkout";
 const STEPPED_MANIFESTS: Readonly<Record<string, string>> = {

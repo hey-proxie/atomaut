@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { CI_COST_RULE } from "./ci-rule.ts";
 import { rereviewWords, reviewWords } from "./prompt.ts";
 

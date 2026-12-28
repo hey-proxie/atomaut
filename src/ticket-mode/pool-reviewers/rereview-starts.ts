@@ -1,31 +1,31 @@
 /**
  * The re-review of a head that already has a review: what a re-review is asked and what answered the review, when one is owed, and the per-pull-request look guard the sweeps share.
  */
+import { attempt } from "../../lib/attempt.ts";
 import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
-import { automaticAnswerSince } from "../auto-answers/person-decision.ts";
-import { answerableReview, decisionVerdict, earlierBlock, replyAuthorsOf, reviewerLogin, reviewVerdict, standingBlock, canBeAnswered } from "../reviewer-port/reviewer-port.ts";
-import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { log, messageOf, update } from "../pool/pool-state.ts";
-import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
-import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { bodyAnswersBlock, countRereview, logRereview, rereviewAtCap, canRereview, canRereviewDecision } from "../queue/queue-rereview.ts";
-import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { SESSION_AUTHOR } from "../decisions/answered-question.ts";
-import { isRereviewComment } from "../round-limits/standoff-words.ts";
-import { bodyDigest } from "./body-digest.ts";
 import type { Reply, Review } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewerReply } from "../../plugins/contracts/reviewer.types.ts";
-import { attempt } from "../../lib/attempt.ts";
-import { decisionsChangeSince, briefOf, rereviewBrief, startWith, rereviewKey, bodyOf, rememberReviewers, changedLines, isStillBlockedAt } from "./reviewer-start-attempts.ts";
+import { automaticAnswerSince } from "../auto-answers/person-decision.ts";
+import { SESSION_AUTHOR } from "../decisions/answered-question.ts";
+import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { bodyAnswersBlock, canRereview, canRereviewDecision, countRereview, logRereview, rereviewAtCap } from "../queue/queue-rereview.ts";
 import { hasRoundsLeft } from "../queue/queue-transitions.ts";
-import type { AnsweredBy, ReviewedHead, StartAnswer, Answers } from "./reviewer-start-attempts.types.ts";
-import type { Allowance, AnswerWords, ReviewerAtHead, RoundAnswer, ReviewAnswerState, AnsweredStart, RepliesAndAnswers, ReviewsToAnswer, RereviewRecord, AnswerAgainst, EditAgainst, RepliesAfterQuery, ReplyQuery, RereviewQuery, LookMaker } from "./rereview-starts.types.ts";
-import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
+import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, canBeAnswered, decisionVerdict, earlierBlock, replyAuthorsOf, reviewerLogin, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
+import { isRereviewComment } from "../round-limits/standoff-words.ts";
+import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
+import { bodyDigest } from "./body-digest.ts";
+import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
+import type { Allowance, AnswerAgainst, AnsweredStart, AnswerWords, EditAgainst, LookMaker, RepliesAfterQuery, RepliesAndAnswers, ReplyQuery, RereviewQuery, RereviewRecord, ReviewAnswerState, ReviewerAtHead, ReviewsToAnswer, RoundAnswer } from "./rereview-starts.types.ts";
+import { bodyOf, briefOf, changedLines, decisionsChangeSince, isStillBlockedAt, rememberReviewers, rereviewBrief, rereviewKey, startWith } from "./reviewer-start-attempts.ts";
+import type { AnsweredBy, Answers, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
 
 /** The most of a session ask a re-review quotes, so a long one does not push its answer past {@link MAX_RESULT_CHARS}. */
 const MAX_ASK_QUOTED = 1000;
@@ -305,7 +305,7 @@ export async function startRereview(on: ReviewedHead, answers: Answers): Promise
 /** Start a re-review of the head of `on`, its `context`, `reviewer`, `url` and `state`, with `brief`. */
 export async function startBriefedRereview(on: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
   const { ctx: context, reviewer, url, state, fresh, standsIn } = on;
-  const marks = { ...(fresh === undefined ? {} : { restarts: true as const }), ...(standsIn === undefined ? {} : { standsIn }) };
+  const marks = { ...(fresh !== undefined && { restarts: true as const }), ...(standsIn !== undefined && { standsIn }) };
   const started = await startWith({ ctx: context, reviewer, url, state, kind: { recorded: context.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: fresh?.counts ?? true, ...marks } });
   keepOwed(on, brief, started);
   if (standsIn !== undefined && fresh === undefined && started.label !== undefined) forgetAttempts(context, `${url}@${state.head}`);

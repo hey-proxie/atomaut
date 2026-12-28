@@ -1,11 +1,11 @@
-import type { Run } from "./code-host-reads.types.ts";
 import type { RowReference } from "./closed-rows.types.ts";
+import type { Run } from "./code-host-reads.types.ts";
 
 /** The verdict of the blocker check when a closed row has open blockers: the blocker numbers and the sentence that says so. */
 export type OpenBlockerVerdict = { kind: "open-blocker"; why: string; blockers: number[]; };
 
 /** The verdict of the blocker check: clear, an open blocker, or a row that cannot be read. */
-export type BlockerVerdict = { kind: "clear"; } | OpenBlockerVerdict | { kind: "cannot-ask"; why: string; };
+export type BlockerVerdict = OpenBlockerVerdict | { kind: "clear"; } | { kind: "cannot-ask"; why: string; };
 
 /** What {@link blockerVerdict} is given: the PR's repository, its body, and the caller's `gh` runner. */
 export type BlockerVerdictOptions = { repo: string; prBody: string | null; run?: Run; };

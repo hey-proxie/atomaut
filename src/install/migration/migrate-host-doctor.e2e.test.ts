@@ -2,11 +2,12 @@
  * END TO END: `doctor` and `doctor --fix --dry-run` as processes of their own on a ticket-only host (A11-144), which is what shows they load no project declaration there. What the planner decides is in
  * `migrate-host.test.ts`; `--fix` for real is in `migrate-host-ticket-only.e2e.test.ts` and `migrate-host-shapes.e2e.test.ts`, one host shape in each so that each file stays within its programs.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { TICKET_ONLY_FILE } from "./host-shapes.test.support.ts";
 import { DOCTOR, plainDoctorEnvironment } from "./migrate-host-doctor.test.support.ts";

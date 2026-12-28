@@ -1,14 +1,15 @@
 /** The one-time unit rename migration: each service's old-named unit torn down and its new-named one written in its place, and herdr held while its runs are live */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { migrateRenamedUnits, startService, type ServiceDependencies } from "../service.ts";
+import { herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
+import { migrateRenamedUnits, type ServiceDependencies, startService } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { updatesOffPath } from "../update/update-safety.ts";
-import { herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
 import type { Answer } from "./service-rename-migration.types.ts";
 
 

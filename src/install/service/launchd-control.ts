@@ -2,12 +2,13 @@
 /** Loads, boots out, stops and checks the launchd jobs of the services, and the old-named jobs a rename leaves behind. */
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { ServiceRefusal } from "./service-refusal.ts";
-import { serviceState } from "./service-state.ts";
-import { launchdTarget } from "./unit-files.ts";
-import { UPDATER, type ServiceName } from "./service-types.ts";
+
 import type { LaunchdAgent, RunResult, ServiceDependencies, Unit } from "./index.types.ts";
 import type { LaunchdFailure, LaunchdStep, LineWarning } from "./launchd-control.types.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
+import { serviceState } from "./service-state.ts";
+import { type ServiceName, UPDATER } from "./service-types.ts";
+import { launchdTarget } from "./unit-files.ts";
 
 const BOOTOUT_WAIT_SECONDS = 25;
 /** How long a bootout is waited for: launchd gives a job `ExitTimeOut` (20 s by default) to exit before it kills it, so a little longer than that. */

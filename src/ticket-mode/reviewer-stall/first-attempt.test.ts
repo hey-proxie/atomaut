@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory, realOriginRun } from "../reviewer-port/reviewer-port.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
-import type { BoardSetup, EndedTurn, Pane, Rereviewed } from "./first-attempt.types.ts";
+import { readReviewerMemory, realOriginRun, reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { STALL_LOOK_MS } from "../server/feedback-sweeps.ts";
+import type { BoardSetup, EndedTurn, Pane, Rereviewed } from "./first-attempt.types.ts";
 
 const HEAD = "a1".repeat(20);
 const START = Date.parse("2026-12-22T10:00:00Z");

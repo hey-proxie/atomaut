@@ -1,23 +1,23 @@
 // @ts-check
+import { boardStopReason, itemAsked } from "../decisions/escalation.ts";
+import { blockerClearedLine, liftedBlockLine } from "./blocker-cleared.ts";
+import { hasOwnReason, isDeclarationUnread } from "./declaration-wait.ts";
+import { notMergingLine } from "./not-merging.ts";
+import { isAwaitingNextPass, partLine, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { pullAnswer } from "./pull-answer.ts";
 import type { PullAnswer } from "./pull-answer.types.ts";
-import type { NeedsYouLine, ReasonFrame, ReasonResult } from "./run-reason.types.ts";
-import { isAwaitingNextPass, partLine, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
-import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
-import { isCompletedEarly, settledByPulls } from "./pull-settled.ts";
-import { mergeWaitLine } from "./pull-readiness.ts";
-import { notMergingLine } from "./not-merging.ts";
-import { rebaseNote, retargetNote, runStatus, verdictNote, workingNote } from "./pull-status-and-notes.ts";
-import { openPulls, pullsOf } from "./view-types-and-filters.ts";
-import type { ViewEntry } from "./view-types-and-filters.ts";
 import { pullLabel } from "./pull-label.ts";
+import { mergeWaitLine } from "./pull-readiness.ts";
+import { isCompletedEarly, settledByPulls } from "./pull-settled.ts";
+import { rebaseNote, retargetNote, runStatus, verdictNote, workingNote } from "./pull-status-and-notes.ts";
+import { rereviewingLine } from "./rereviewing.ts";
+import type { NeedsYouLine, ReasonFrame, ReasonResult } from "./run-reason.types.ts";
+import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
+import { ticketChangeLine } from "./ticket-change.ts";
 import { clockOf, shortVersion, versionLine } from "./update-banner.ts";
 import type { UpdateView } from "./update-banner.types.ts";
-import { ticketChangeLine } from "./ticket-change.ts";
-import { blockerClearedLine, liftedBlockLine } from "./blocker-cleared.ts";
-import { rereviewingLine } from "./rereviewing.ts";
-import { boardStopReason, itemAsked } from "../decisions/escalation.ts";
-import { hasOwnReason, isDeclarationUnread } from "./declaration-wait.ts";
+import type { ViewEntry } from "./view-types-and-filters.ts";
+import { openPulls, pullsOf } from "./view-types-and-filters.ts";
 
 /** The words a card's reason line says for an answered run, in place of its question. */
 const ANSWER_LINE: Readonly<Record<Exclude<PullAnswer, "cleared">, string>> = { approved: "Approved", answered: "Answered: awaiting review" };

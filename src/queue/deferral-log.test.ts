@@ -4,8 +4,9 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { KEY, T0 } from "./deferral-log.test.support.ts";
 import { parseDeferralLog } from "./deferral-log.ts";
-import { T0, KEY } from "./deferral-log.test.support.ts";
 
 test("a line that does not parse THROWS, naming the file, as readDeferralHistory does", () => {
   assert.deepEqual(parseDeferralLog(`${KEY}\t${T0}\t${T0 + 1}\tdelivered\n\n`), [{ key: KEY, startMs: T0, endMs: T0 + 1, how: "delivered" }]);

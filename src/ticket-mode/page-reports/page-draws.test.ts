@@ -1,6 +1,7 @@
 /** HEY-30: a draw report is a page name, a kind, a time and a flag, and nothing else. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { pageDrawOf, parseDraws } from "./page-draws.ts";
 
 const draw = { page: "Plugins", kind: "first-load", ms: 640, skeleton: true };

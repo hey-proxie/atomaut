@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { MAX_STOP_REFUSALS, stopVerdict } from "../hook.ts";
 import { escalationList } from "../decisions/escalation.ts";
+import { MAX_STOP_REFUSALS, stopVerdict } from "../hook.ts";
 import { bodyHash } from "../round-limits/standoff-body-hash.ts";
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../round-limits/standoff-files.ts";
 

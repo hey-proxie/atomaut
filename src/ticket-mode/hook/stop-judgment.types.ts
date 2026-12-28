@@ -1,6 +1,6 @@
 import type { Wait } from "../wait-on/index.types.ts";
-import type { OutcomeRead, StopIo, StopSubject } from "./stop-types.types.ts";
 import type { HookResult } from "./refusal.types.ts";
+import type { OutcomeRead, StopIo, StopSubject } from "./stop-types.types.ts";
 
 /** What a `working` outcome is judged on: its subject, the time the outcome file was last written, the io, and the waits it declares. */
 export type WorkingCall = Readonly<{ subject: StopSubject; mtime: number; io: StopIo; waits?: readonly Wait[] }>;

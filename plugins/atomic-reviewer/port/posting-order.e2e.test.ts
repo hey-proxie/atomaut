@@ -1,15 +1,16 @@
 /** HEY-443: the command in a reviewer's order runs as written in its checkout, with `GH_REPO` unset in the shell, through the real door. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
-import { PR_URL, H1, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixture.ts";
+import { atomicReviewerPort, claiming, ghFor, H1, herdr, PR_URL } from "./port-fixture.ts";
 
 const INSTALLER = fileURLToPath(new URL("../../github/reviewer/install-reviewer-bin.sh", import.meta.url));
 const SHORT = H1.slice(0, 8);

@@ -8,7 +8,7 @@ export type HookPayload = { stop_hook_active?: boolean };
 export type TrackerRef = { key: string; repo: string };
 
 /** A pull request as `gh pr list --json number,state,headRefName,title,labels,body` prints it, with the `repo` it was listed from (the live read sets it). */
-export type StopPr = { number?: number; state?: string; headRefName?: string; title?: string; labels?: ({ name?: string } | string)[]; body?: string; repo?: string };
+export type StopPr = { number?: number; state?: string; headRefName?: string; title?: string; labels?: (string | { name?: string })[]; body?: string; repo?: string };
 
 /** The ownership question, as `pr-ownership.ts`'s `ownsPr` asks it; a seam so the pure half needs no project declaration. */
 export type OwnsPr = (claim: { row: number; branch: null; session: string; trackerRepo: string; soleHolder: true }, pr: StopPr) => boolean;

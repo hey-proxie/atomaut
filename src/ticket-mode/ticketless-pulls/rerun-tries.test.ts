@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { entryAt, loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
 import type { RerunTries } from "./index.types.ts";
+import { entryAt, loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
 
 const URL = "https://github.com/a11ign/a11ign/pull/5771";
 const HEAD = "7a671e0f00775dd1dcb9862f577c387de16f7ef5";

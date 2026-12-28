@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RETRY_MS } from "../sweep.ts";
-import { withRefusal } from "../request.ts";
+import { test } from "node:test";
+
 import { WRITER_REQUEST_CHARS } from "../../run-filing/writer-limits.ts";
+import { withRefusal } from "../request.ts";
+import { RETRY_MS } from "../sweep.ts";
 import { board } from "./board-fixture.ts";
 
 /** The bell character, which a refusal may carry from a log. */

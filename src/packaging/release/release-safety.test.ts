@@ -1,11 +1,13 @@
 /**
  * Nothing here spawns a process or needs the network.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import type { PackageJsonVersion, Workflow } from "./release-safety.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));

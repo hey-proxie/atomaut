@@ -3,15 +3,15 @@
  * What a failing check's job log says: the cause of a failure that is the infrastructure's or the package registry's, and the reading of one failing
  * check, with its error lines and refusals.
  */
-import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, isRateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../../ci/ci-log-lines.ts";
+import { CI_CLASS, errorLinesOfLog, isRateLimitOrLostRunner, LOG_TIMESTAMP, READS_OUTSIDE, withoutColour } from "../../ci/ci-log-lines.ts";
 import { rerunOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import type { FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { isPassedLine, jobFailureOf } from "../check-failures/job-failure.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
-import type { LogReader, CheckFromLogInput, CheckLogRead } from "./check-log-reading.types.ts";
 import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads.ts";
+import type { CheckFromLogInput, CheckLogRead, LogReader } from "./check-log-reading.types.ts";
 
 /** The most error lines a round's brief quotes from the logs of all the checks that failed at a head, and the most characters of each: a brief names the failure, it is not the log. */
 export const QUOTED_LINES = 40;
@@ -91,7 +91,7 @@ async function checkFromLog({ ctx: context, check, detailsUrl, causeOf, unread, 
 
 function readableCheck(text: string, causeOf: LogReader, unread: ReadCheck): ReadCheck {
   const failure = jobFailureOf(text);
-  return { ...unread, lines: errorLinesOfLog(text).filter((line) => !isPassedLine(line)).slice(-QUOTED_LINES).map((line) => line.slice(0, LINE_CHARS)), refusals: refusalLinesOfLog(text), infrastructure: causeOf(text), readable: true, ...(failure === null ? {} : { failure }) };
+  return { ...unread, lines: errorLinesOfLog(text).filter((line) => !isPassedLine(line)).slice(-QUOTED_LINES).map((line) => line.slice(0, LINE_CHARS)), refusals: refusalLinesOfLog(text), infrastructure: causeOf(text), readable: true, ...(failure !== null && { failure }) };
 }
 
 /**

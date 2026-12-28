@@ -1,14 +1,14 @@
 // @ts-check
 /** The voice helper's source, build and signing step, checked on a machine that has no Mac, no Swift and no microphone: `build.sh` runs against stand-ins for the programs it calls. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { BuildWorld } from "../index.types.ts";
-import { scratch, helper, read } from "./voice-helper-files.test.support.ts";
-
+import { helper, read, scratch } from "./voice-helper-files.test.support.ts";
 import { PATH_OF_PLAIN_TOOLS } from "./voice-helper-files.test.support.ts";
 
 /**

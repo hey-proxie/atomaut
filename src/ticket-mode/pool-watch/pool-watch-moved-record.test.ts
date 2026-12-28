@@ -1,8 +1,9 @@
 /** HEY-194: a watch pass that acted on the code host and then finds its run handed a round keeps what it did, so the next watch does not ask the arm bot or rerun the check again at the same head. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
-import { APPROVED, ARMED, endRoundAndWatch, failSecond, HEAD_2, handRoundAfter, JOB, PAST_ARM_WAIT_MINUTES, withSecondPull } from "../pool/standoff/pool-second-pull-fixture.ts";
+import { APPROVED, ARMED, endRoundAndWatch, failSecond, handRoundAfter, HEAD_2, JOB, PAST_ARM_WAIT_MINUTES, withSecondPull } from "../pool/standoff/pool-second-pull-fixture.ts";
 import { clock, MINUTE, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import { respond } from "../queue/queue-transitions.ts";
 import type { HostCall } from "./index.types.ts";

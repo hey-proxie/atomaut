@@ -1,10 +1,10 @@
 // @ts-check
-import { firstLine, objectIn, percent } from "./auto-answer.ts";
 import { answerQuestion } from "../auto-answers/answer-question.ts";
 import { barredQuestion } from "../auto-answers/never.ts";
 import { isAccepting, isTicketDecision, planDecisionIn, reviewQuestion } from "../auto-answers/review-gate.ts";
 import { readVerdictForAnswer } from "../auto-answers/verdict.ts";
-import type { CaseResult, GateResult, JudgeCall, Judgement, JudgeReply, PublicCase, PublicResult, Kind, KindScored, KindScores, Outcome, Passed, ReplayLimits, ReplayCase, ReplayDependencies, ReplayResult, ReplayScore, ReviewCase, RunCase, Scored } from "./auto-answer-replay.types.ts";
+import { firstLine, objectIn, percent } from "./auto-answer.ts";
+import type { CaseResult, GateResult, JudgeCall, Judgement, JudgeReply, Kind, KindScored, KindScores, Outcome, Passed, PublicCase, PublicResult, ReplayCase, ReplayDependencies, ReplayLimits, ReplayResult, ReplayScore, ReviewCase, RunCase, Scored } from "./auto-answer-replay.types.ts";
 
 const ITEM_NOT_STORED = "the escalation item it named was not stored, so it cannot be told from one a person answers";
 

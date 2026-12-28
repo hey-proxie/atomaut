@@ -8,14 +8,15 @@
  * per file) with `releasablePaths: ["src/"]`. POSITIVE CONTROLS: both the rejected set and the accepted set are asserted non-empty, and the two named fixtures
  * (`src/x.test.ts` is not releasable, `src/x.ts` is) are run through the same reading.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { measureRepository } from "./dora.ts";
+import { test } from "node:test";
+
 import { isShipped } from "../trunk/release-behind-main.ts";
-import type { UntypedFixture } from "./index.types.ts";
+import { measureRepository } from "./dora.ts";
 import type { PullRequestFacts } from "./dora-releasable-agrees-with-shipped.types.ts";
+import type { UntypedFixture } from "./index.types.ts";
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const MERGED = "2026-10-09T03:27:00Z";
 const REPOSITORY = { repo: "acme/widgets", release: { kind: "tag" }, releasablePaths: ["src/"] } as UntypedFixture;

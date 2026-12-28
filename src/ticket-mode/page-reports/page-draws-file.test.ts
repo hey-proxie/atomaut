@@ -1,13 +1,14 @@
 /** HEY-30: the file of the draw reports outlasts a restart of its writer, never mixes two reports, is cut when it grows long, and a write that fails is said, not thrown. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { test } from "node:test";
+
 import { drawRows } from "../../install/doctor/doctor-draws.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseDraws } from "./page-draws.ts";
 import type { PageDraw } from "./page-draws.types.ts";
-import { KEPT_LINES, KEPT_MS, TRIM_ABOVE_LINES, pageDrawsFile, pageDrawsPath } from "./page-draws-file.ts";
+import { KEPT_LINES, KEPT_MS, pageDrawsFile, pageDrawsPath, TRIM_ABOVE_LINES } from "./page-draws-file.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 11, 16, 14, 0);

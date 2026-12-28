@@ -1,11 +1,12 @@
 /**
  * A unit test file starts no program and a `*.e2e.test.ts` at most `TEST_SPAWN_LIMIT` (`test-spawn-limit.ts`): the judgement. The count as a run under the real setup files makes it is in `test-spawn-limit.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { commandOf, SPAWN_COUNTS_FILE, SPAWN_WAIT_MARGIN_PERCENT, lightLimit, LIGHT_SPAWN_ROOM, spawnProblems, TEST_SPAWN_LIMIT, withMargin } from "./test-spawn-limit.ts";
+import { test } from "node:test";
+
+import { commandOf, LIGHT_SPAWN_ROOM, lightLimit, SPAWN_COUNTS_FILE, SPAWN_WAIT_MARGIN_PERCENT, spawnProblems, TEST_SPAWN_LIMIT, withMargin } from "./test-spawn-limit.ts";
 import type { FileSpawns, SpawnList } from "./test-spawn-limit.types.ts";
 
 const UNIT = "src/a.test.ts";

@@ -4,18 +4,19 @@
  * The rewrite is synchronous, so a second writer that is still writing must be on another thread.
  */
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { Worker } from "node:worker_threads";
-import { once } from "node:events";
 import { test } from "node:test";
-import { stateFileFor, loadState, emptyState, saveState, STATE_VERSION } from "../../trace/ingest/ingest-state.ts";
-import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../../trace/store.ts";
-import type { RewriteStage } from "../../trace/store.ts";
-import { mainOrReportStop } from "../../trace/trace.ts";
-import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { DIRTY, event, line, scratch, write } from "./trace-store-compact.test.support.ts";
+import { Worker } from "node:worker_threads";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { emptyState, loadState, saveState, STATE_VERSION, stateFileFor } from "../../trace/ingest/ingest-state.ts";
+import type { RewriteStage } from "../../trace/store.ts";
+import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../../trace/store.ts";
+import { mainOrReportStop } from "../../trace/trace.ts";
+import { DIRTY, event, line, scratch, write } from "./trace-store-compact.test.support.ts";
 
 const TRACE = new URL("../../commands/trace/trace-cli.ts", import.meta.url);
 

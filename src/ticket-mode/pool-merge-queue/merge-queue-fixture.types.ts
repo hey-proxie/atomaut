@@ -1,6 +1,6 @@
 // @ts-check
-import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.ts";
+import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 
 /** The fake code host a fixture seeds. */

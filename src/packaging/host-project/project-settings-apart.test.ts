@@ -3,12 +3,13 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+
 import { projectCauseDeclarations } from "../../failures/cause-declaration.ts";
 import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "../../host/host-config.ts";
 import { isSettingsPath, settingsRootOf } from "../../lib/state-files/settings-root.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
 import { trackerRepository } from "../../messaging/ledger/state.ts";
-import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "../../project/project-config.ts";
+import { oneFolder, ProjectDeclarationRefusal, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { homeRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
 import type { HostRead } from "./project-settings-apart.types.ts";
 

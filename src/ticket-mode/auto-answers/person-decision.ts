@@ -3,14 +3,14 @@
  * module: what a person's decision that lands on a ticket does to the answerer's records (HEY-52) -- PURE. A decision that opens `Overrules the automatic answer` marks the run's automatic answer overruled (any later
  * person's decision outranks it, marked or not). A decision that lands on a run whose card asks a reviewer's question is a person's answer, counted once in the day's tally apart from the automatic ones.
  */
-import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
-import { isAskingForWork } from "../decisions/decisions-change.ts";
-import { isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
-import { recordPersonAfterAuto } from "../queue/queue-answer.ts";
-import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logEvent, logOf } from "../queue/run-log.ts";
 import type { ReviewBodyLine } from "../../plugins/contracts/reviewer.types.ts";
-import type { Heard, HeadLooked, LandedDecision } from "./person-decision.types.ts";
+import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
+import { isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
+import { isAskingForWork } from "../decisions/decisions-change.ts";
+import { recordPersonAfterAuto } from "../queue/queue-answer.ts";
+import { type Entry, find, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
+import { logEvent, logOf } from "../queue/run-log.ts";
+import type { HeadLooked, Heard, LandedDecision } from "./person-decision.types.ts";
 
 /** A decision's own words open with these, after its list mark and bold label. */
 const OVERRULES = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?overrules the automatic answer\b/i;

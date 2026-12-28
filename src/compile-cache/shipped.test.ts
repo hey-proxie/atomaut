@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { shippedUnitText } from "../host-units/shipped-unit-texts-and-declarations.ts";
+
 import { parseHostConfig, parseUnitsDeclaration } from "../host/host-config.ts";
+import { shippedUnitText } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { MONITORING_DIR } from "../monitoring/journal.ts";
 import { TIMER_RUN_MS } from "./command-program.ts";
 import { reportLines } from "./report.ts";
-import { Tally } from "./tally.ts";
 import type { DashboardFile } from "./shipped.test.types.ts";
+import { Tally } from "./tally.ts";
 
 const HOST_TEXT = {
   schema: 1, home: "/srv/ci", binDir: "/srv/ci/bin", primary: "acme",

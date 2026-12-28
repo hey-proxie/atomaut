@@ -1,6 +1,7 @@
 /** Test support: what `prune-temporary.test.ts` and its end-to-end file share. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { HOUR_MS } from "../fixtures/prune-temporary-fixture.ts";
 
 /** The session that runs the sweep. No process names its uuid and nothing holds it open, so the own-scratchpad refusal is the only guard against a sweep deleting its own working directory. */

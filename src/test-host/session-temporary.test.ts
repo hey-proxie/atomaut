@@ -1,30 +1,31 @@
 /**
  * Every session the board starts gets a private TMPDIR, so its runs do not fill the host's /tmp.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, writeFileSync, symlinkSync } from "node:fs";
+import { existsSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { atomicReviewerPort } from "../../plugins/atomic-reviewer/port.ts";
+import { answeredReviewDiff } from "../../plugins/atomic-reviewer/review-diff.test.support.ts";
 import { openPane } from "../agents/herdr-agents.ts";
+import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { ReviewClaimEntry } from "../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../plugins/fakes/publisher.ts";
 import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";
-import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
-import type { ReviewClaimEntry } from "../plugins/contracts/code-host.types.ts";
-import type { ReviewerOpensCase, SpawnRecord } from "./session-temporary.types.ts";
-import { BASE_ENV } from "./private-temporary.ts";
-import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
-import { privateTemporaryEnvironment, runTemporaryDirectory, makeMemoryFolder } from "./session-temporary.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
-import { herdrName } from "../ticket-mode/pool/pool.ts";
-import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
-import { loadReviewerGate } from "../ticket-mode/reviewer-port/reviewer-port.ts";
-import { queueWriter } from "../ticket-mode/queue-store/queue.ts";
-import { spawnReviewer } from "../reviewer/reviewer-gate-sync.ts";
-import { atomicReviewerPort } from "../../plugins/atomic-reviewer/port.ts";
-import { answeredReviewDiff } from "../../plugins/atomic-reviewer/review-diff.test.support.ts";
 import { REPO } from "../project/project-identity.ts";
+import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
+import { spawnReviewer } from "../reviewer/reviewer-gate-sync.ts";
+import { herdrName } from "../ticket-mode/pool/pool.ts";
+import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
+import { queueWriter } from "../ticket-mode/queue-store/queue.ts";
+import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
+import { loadReviewerGate } from "../ticket-mode/reviewer-port/reviewer-port.ts";
+import { BASE_ENV } from "./private-temporary.ts";
+import { makeMemoryFolder, privateTemporaryEnvironment, runTemporaryDirectory } from "./session-temporary.ts";
+import type { ReviewerOpensCase, SpawnRecord } from "./session-temporary.types.ts";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */
 const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
@@ -113,9 +114,9 @@ function reviewerPort(temporaryBase: string | undefined) {
   codeHost.seedPull(`${OWNER}/plugin`, 7, { head: "h1", state: "open", trust: "inside", settled: true, reviews: [] });
   const entries: ReviewClaimEntry[] = [];
   const host = { ...codeHost, readReviewClaims: async () => ({ entries }), writeReviewClaim: async ({ description }: Pick<ReviewClaimEntry, "description">) => { entries.push({ id: entries.length + 1, description, created: Date.now() }); return null; } };
-  const helpers = reviewingHelpers({ session: "tickets", run: listWorkspaces, runAsync: async (commandArguments) => listWorkspaces(commandArguments), codeHost: () => host, clones: { plugin: "/repos/plugin" }, instance: "work", heads: new Map(), ...(temporaryBase === undefined ? {} : { tmpBase: temporaryBase }) });
+  const helpers = reviewingHelpers({ session: "tickets", run: listWorkspaces, runAsync: async (commandArguments) => listWorkspaces(commandArguments), codeHost: () => host, clones: { plugin: "/repos/plugin" }, instance: "work", heads: new Map(), ...(temporaryBase !== undefined && { tmpBase: temporaryBase }) });
   const port = atomicReviewerPort(helpers, { mint: async () => null, exists: () => false, checkout: async () => ({ path: "/work/pr-7", head: "h1" }), reviewDiff: answeredReviewDiff().reviewDiff, removeCheckout: async () => null,
-    spawn: async (order, _agents, options) => { spawned.push({ ...(options.tmpBase === undefined ? {} : { tmpBase: options.tmpBase }), ...(options.env === undefined ? {} : { env: options.env }) }); return { label: order.session, workspace: "w1", profile: { kind: "codex", model: "m", effort: "e" } }; } });
+    spawn: async (order, _agents, options) => { spawned.push({ ...(options.tmpBase !== undefined && { tmpBase: options.tmpBase }), ...(options.env !== undefined && { env: options.env }) }); return { label: order.session, workspace: "w1", profile: { kind: "codex", model: "m", effort: "e" } }; } });
   return { port, spawned };
 }
 

@@ -1,5 +1,5 @@
-import type { KeyRemedies } from "./board-key.types.ts";
 import type { readBoardKey } from "./board-key.ts";
+import type { KeyRemedies } from "./board-key.types.ts";
 import type { Remotes } from "./remote.ts";
 
 export type LocalConnection = Readonly<{ name: string; kind: "local" }>;

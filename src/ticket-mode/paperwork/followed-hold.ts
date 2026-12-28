@@ -2,11 +2,11 @@
  * What the look at a followed pull request says of its paperwork hold (HEY-393). No run holds such a pull request, so no worker is told of the hold: a person is, once it is {@link FOLLOWED_HOLD_MS} old.
  */
 import type { FollowedProblem } from "../followed-pulls/store.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
+import type { Hold, HoldReading } from "./followed-hold.types.ts";
 import { isHeld } from "./holds.ts";
 import { missList, piecesWords } from "./list.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Hold, HoldReading } from "./followed-hold.types.ts";
 
 /** How long a followed pull request is held for paperwork before a person is told: 5 minutes, time to mend what `pr:open` or the person's own session is about to. */
 export const FOLLOWED_HOLD_MS = 5 * 60_000;

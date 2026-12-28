@@ -6,16 +6,16 @@
  * fail-open convention, because this is the override path itself.
  * A missing own PR is the common case after #989: a row in build has no PR by definition, so the refusal names the door that exists, the one B2's own refusal names.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
-import type { RefusedClaim } from "./row-claim-blocked-by-rule.types.ts";
 import {
-  MEASUREMENT_MARKER, parseBlockedByFlag, findMeasurementComment, lookupOwnPrComments,
-  lookupIssueOpenState, resolveBlockedByOverride, blockedByExceptionNote,
+  blockedByExceptionNote, findMeasurementComment, lookupIssueOpenState, lookupOwnPrComments, MEASUREMENT_MARKER, parseBlockedByFlag, resolveBlockedByOverride,
 } from "../../row-claim/blocked-by-rule.ts";
+import type { RefusedClaim } from "./row-claim-blocked-by-rule.types.ts";
 
 afterEach(() => forgetActivation());
 

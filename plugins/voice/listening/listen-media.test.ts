@@ -1,9 +1,10 @@
 // @ts-check
 /** HEY-230: with the helper no longer ducking other apps, a video's speech reaches the microphone loud. With no voiceprint, the listener hears it as the person's; these tests pin what that does, and the log lines that show it. Words that begin "video:" are what another app plays. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { listen } from "./room.test.support.ts";
+import { test } from "node:test";
+
 import { BARGE_IN_MS } from "./listen.ts";
+import { listen } from "./room.test.support.ts";
 
 const OVER_THE_REPLY = { duplex: "full", capture: "helper" } as const;
 const FORWARDED_LINE = /^voice: forwarded an utterance voiced for \d+\.\d s \(-\d+ dBFS\)$/;

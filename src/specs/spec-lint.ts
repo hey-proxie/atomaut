@@ -4,10 +4,11 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
+
 import type { ScoreLevels } from "../decisions/decision-provider.types.ts";
 import { parseSpec, quoteAfter } from "../spec-lint/spec-block-parser.ts";
 import type { SpecMap, SpecValue } from "../spec-lint/spec-block-parser.types.ts";
-import type { Finding, LintDependencies, LintResult, ListedFile, ReviewVerdict, Rule, RowLintResult, ScoreAnswer, ScoreAsker, ScoreQuestion, SpecLintRefusalOptions, SpecLintReport, VaguePhrase } from "./spec-lint.types.ts";
+import type { Finding, LintDependencies, LintResult, ListedFile, ReviewVerdict, RowLintResult, Rule, ScoreAnswer, ScoreAsker, ScoreQuestion, SpecLintRefusalOptions, SpecLintReport, VaguePhrase } from "./spec-lint.types.ts";
 export { parseSpec } from "../spec-lint/spec-block-parser.ts";
 
 

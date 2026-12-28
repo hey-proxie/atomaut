@@ -1,8 +1,8 @@
 /**
  * The verdicts an arm and a disarm are judged by, read back from the pull request's state, and the predicate that says whether a pull request may be armed at all.
  */
-import { holdersOf, HOLD_PREFIX } from "../holds/hold-label.ts";
 import type { ArmVerdict } from "../arm-pr/arm-merge.types.ts";
+import { HOLD_PREFIX, holdersOf } from "../holds/hold-label.ts";
 import type { Armability, ArmabilityInput, DisarmVerdict, MergedReadBack, PrReadBack } from "./arm-verdicts.types.ts";
 
 /**

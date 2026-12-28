@@ -1,21 +1,22 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { listedOpenPulls } from "../../board-view/listed-pulls.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
-import { listedOpenPulls } from "../../board-view/listed-pulls.ts";
-import { BRIEF_FILE, OPENED_FILE, READY_FILE } from "../../worker-files/worker-files.ts";
-import { ciRun, gateJob, HEAD, macJob, redFeedback, RUN_ID } from "../../unacquired-jobs/fixture.ts";
 import { replacedLine } from "../../outside-calls/fallback-once.ts";
-import { logOf } from "../../queue/run-log.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { doesRequeueOnLoss } from "../../queue/queue-readopt.ts";
-import type { EntryChange, HerdrRefusal, RestoreStderr, RunPasses } from "./pool-wait-pulls.types.ts";
+import { logOf } from "../../queue/run-log.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { ciRun, gateJob, HEAD, macJob, redFeedback, RUN_ID } from "../../unacquired-jobs/fixture.ts";
+import { BRIEF_FILE, OPENED_FILE, READY_FILE } from "../../worker-files/worker-files.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import { CHANGES, flush, MIN, NAME, PANE, reasonOf, T0, TOOLCHAIN, waitingRun } from "./pool-wait-pulls.test.support.ts";
-import assert from "node:assert/strict";
+import type { EntryChange, HerdrRefusal, RestoreStderr, RunPasses } from "./pool-wait-pulls.types.ts";
 
 test("A11-358: a changes-requested review on a pull request the run waits on to merge reaches the worker at once, not at its until", async () => {
   const run = await waitingRun({ feedback: CHANGES });
@@ -336,7 +337,7 @@ async function afterAReviewOfTheBlocker(source: "listed" | "its run", until: "me
   const url = fakePullUrl(TOOLCHAIN, 60);
   const run = await waitingRun({ waits: [{ pullRequest: url, until }] });
   const blockerRun = { ticket: { key: "NBF-9" }, repos: ["toolchain"], phase: "running", opened: [{ repo: "toolchain", url }] } as unknown as Entry;
-  const blocker = { key: "NBF-9", state: "started", status: "In Progress", ...(source === "listed" ? { pulls: { [url]: "open" as const } } : {}) } as unknown as NonNullable<Entry["blockers"]>[number];
+  const blocker = { key: "NBF-9", state: "started", status: "In Progress", ...(source === "listed" && { pulls: { [url]: "open" as const } }) } as unknown as NonNullable<Entry["blockers"]>[number];
   const entries: Entry[] = run.store.get().entries.map((entry) => ({ ...entry, blockers: [blocker] }));
   run.store.set({ ...run.store.get(), entries: source === "its run" ? [...entries, blockerRun] : entries });
   run.pull.feedback = { ...CHANGES, failing: until === "reviewed" ? ["gate"] : [] };

@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkOutcome, OUTCOME_EXAMPLES, OUTCOME_KINDS, outcomeExamples, writtenStep } from "./outcome.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { checkOutcome, OUTCOME_EXAMPLES, OUTCOME_KINDS, outcomeExamples, writtenStep } from "./outcome.ts";
 
 const PR = "https://github.com/a11ign/control/pull/119";
 const KINDS = "ready-pr, draft-pr, done, checked, wrong-repo, needs-human, working, planned, reviewed, published, drafted";

@@ -2,6 +2,7 @@
 import type { ChildProcess } from "node:child_process";
 import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import type { Kept, KeptOutput } from "./index.types.ts";
 
 const MOST_KEPT = 1024 * 1024;

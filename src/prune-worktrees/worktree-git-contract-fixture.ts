@@ -2,16 +2,17 @@
  * TEST SUPPORT for the contract of `WorktreeGit`: the steps that arrange a repository, taken in a real one (`gitScene`) as the in-memory one takes them
  * (`memoryRepository`), and the run of one list of cases against both, so the stand-in cannot drift from git.
  */
-import { realpathSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
-import { memoryRepository } from "./worktree-git-memory.ts";
-import { BASE_FILES, MAIN } from "./worktree-git-memory-state.ts";
 import type { Scene } from "./worktree-git-contract-fixture.types.ts";
 import type { Arrangement, CaseCheck } from "./worktree-git-contract-fixture.types.ts";
+import { memoryRepository } from "./worktree-git-memory.ts";
+import { BASE_FILES, MAIN } from "./worktree-git-memory-state.ts";
 
 
 /**

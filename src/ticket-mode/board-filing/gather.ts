@@ -5,6 +5,8 @@
  * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that a decision dropped (HEY-324).
  */
 import { join } from "node:path";
+
+import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
@@ -12,19 +14,19 @@ import { movedRepositoryOf, ownerWanted } from "../repo-holds/owning-board.ts";
 import { namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { declinedIn } from "./descent/declined.ts";
 import { isExempt } from "./descent/exempt.ts";
 import { foundByLine } from "./descent/line.ts";
 import { decisionOf, descriptionOf, titleOf } from "./detectors.ts";
 import type { Candidate } from "./detectors.types.ts";
+import { sendElsewhere } from "./elsewhere.ts";
 import { findingHash, FOUND_FILE, readFindings, writtenAt } from "./found.ts";
 import type { Finding, Single } from "./found.types.ts";
+import type { Named, NameOf, Read, ReleasedDrop, Run, RunFiles, Settle } from "./gather.types.ts";
 import { happenedWords } from "./happened-step.ts";
 import type { HeldEntry, HeldMeta } from "./held.types.ts";
 import { whyWords } from "./held-words.ts";
-import { FOUND_PREFIX, firstSeen, withDropped, WRITER_REQUEST_PREFIX } from "./ledger.ts";
-import { sendElsewhere } from "./elsewhere.ts";
+import { firstSeen, FOUND_PREFIX, withDropped, WRITER_REQUEST_PREFIX } from "./ledger.ts";
 import { didFileMovedItem, holdUnconfirmed, movedMeta } from "./moved.ts";
 import type { Bound } from "./moved.types.ts";
 import type { PassState } from "./pass-state.ts";
@@ -33,7 +35,6 @@ import type { Filing, Pending, PendingDetector, PendingFinding, PendingRequest }
 import { relateOrRetry } from "./settle-group.ts";
 import { readWriterRequests, requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
 import type { Asked } from "./writer-requests.types.ts";
-import type { Run, RunFiles, Read, Named, ReleasedDrop, NameOf, Settle } from "./gather.types.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 const RUNS_READ_AT_ONCE = 8;

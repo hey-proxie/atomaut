@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { AnsweredDecision, DecisionDependencies, FetchCall, ProviderReply, Question, RigOptions } from "./decision-provider.types.ts";
-import { decide, decisionLogPathFrom, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
+
 import { parseHostConfig } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
+import type { AnsweredDecision, DecisionDependencies, FetchCall, ProviderReply, Question, RigOptions } from "./decision-provider.types.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";
@@ -261,7 +262,7 @@ function rig(options: RigOptions = {}) {
   const dependencies: DecisionDependencies = {
     host: withTriage(options.triage), fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line) => { lines.push(line); },
     readKey: options.readKey ?? ((path) => { reads.push(path); return FAKE_KEY; }),
-    switchesPath: decisionSwitchesPath(directory), logPath, id: "row-4628", now: () => 1_000,
+    switchesPath: decisionSwitchesPath(directory), logPath, id: "row-4628", now: () => 1000,
   };
   const log = () => (existsSync(logPath) ? readFileSync(logPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
   return { deps: dependencies, net, lines, reads, log, logPath, floorsPath };
@@ -309,7 +310,7 @@ test("the log: one line per asked decision with use, questions, answers, via, fe
   const lines = rigged.log();
   assert.equal(lines.length, 2);
   assert.deepEqual(lines[0], {
-    use: "model-routing", id: "row-4628", fields: ["row", "title"], questions: ["tier", "size"], via: "jev", fellBack: true, outcome: "asked", at: 1_000,
+    use: "model-routing", id: "row-4628", fields: ["row", "title"], questions: ["tier", "size"], via: "jev", fellBack: true, outcome: "asked", at: 1000,
     answers: {
       tier: { value: "sonnet", confidence: 0.89, fellBack: true, asked: "haiku", reason: "haiku at 0.89, under the floor 0.9" },
       size: { value: 4, confidence: 0.95, fellBack: false },
@@ -322,12 +323,12 @@ test("the log: one line per asked decision with use, questions, answers, via, fe
 test("recordOutcome appends the eventual outcome under the same id; without a logPath it writes nothing and does not throw", async () => {
   const rigged = rig({ triage: JEV, switches: ON });
   await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
-  recordOutcome("model-routing", "row-4628", { outcome: "merged", deps: { logPath: rigged.logPath, now: () => 2_000 } });
+  recordOutcome("model-routing", "row-4628", { outcome: "merged", deps: { logPath: rigged.logPath, now: () => 2000 } });
   const lines = rigged.log();
   assert.equal(lines.length, 2);
-  assert.deepEqual(lines[1], { use: "model-routing", id: "row-4628", outcome: "merged", at: 2_000 });
-  recordOutcome("model-routing", "row-4628", { outcome: "route sonnet/high via fallback", deps: { logPath: rigged.logPath, now: () => 3_000 }, reason: "the use is switched off" });
-  assert.deepEqual(rigged.log().at(-1), { use: "model-routing", id: "row-4628", outcome: "route sonnet/high via fallback", reason: "the use is switched off", at: 3_000 });
+  assert.deepEqual(lines[1], { use: "model-routing", id: "row-4628", outcome: "merged", at: 2000 });
+  recordOutcome("model-routing", "row-4628", { outcome: "route sonnet/high via fallback", deps: { logPath: rigged.logPath, now: () => 3000 }, reason: "the use is switched off" });
+  assert.deepEqual(rigged.log().at(-1), { use: "model-routing", id: "row-4628", outcome: "route sonnet/high via fallback", reason: "the use is switched off", at: 3000 });
   assert.equal(rigged.log().length, 3);
   recordOutcome("model-routing", "row-4628", { outcome: "merged", deps: {} });
   assert.equal(rigged.log().length, 3);
@@ -342,7 +343,7 @@ const withoutOutcome = (lines: any[]) => lines.filter((entry) => entry.outcome =
 test("a routing is ONE counted decision and no line of it reads outcome None: the request line says asked, and the outcome beside it closes it", async () => {
   const rigged = rig({ triage: JEV, switches: ON });
   await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
-  recordOutcome("model-routing", "row-4628", { outcome: "route haiku/high via jev", deps: { logPath: rigged.logPath, now: () => 2_000 }, reason: "the provider answered" });
+  recordOutcome("model-routing", "row-4628", { outcome: "route haiku/high via jev", deps: { logPath: rigged.logPath, now: () => 2000 }, reason: "the provider answered" });
   const lines = rigged.log();
   assert.equal(lines.length, 2, "two lines are written, as before");
   assert.deepEqual(lines.map((entry) => entry.outcome), [OUTCOME_ASKED, "route haiku/high via jev"]);
@@ -352,7 +353,7 @@ test("a routing is ONE counted decision and no line of it reads outcome None: th
 test("the control: the writer as it was leaves two lines per routing and one of them None", async () => {
   const rigged = rig({ triage: JEV, switches: ON });
   await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
-  recordOutcome("model-routing", "row-4628", { outcome: "route haiku/high via jev", deps: { logPath: rigged.logPath, now: () => 2_000 } });
+  recordOutcome("model-routing", "row-4628", { outcome: "route haiku/high via jev", deps: { logPath: rigged.logPath, now: () => 2000 } });
   const before = asBeforeTheChange(rigged.log());
   assert.equal(before.length, 2, "counted by line it is two decisions");
   assert.equal(withoutOutcome(before).length, 1, "and one of them reads None: this is the defect, and the check above is what notices it gone");

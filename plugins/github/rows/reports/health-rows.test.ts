@@ -2,13 +2,14 @@
  * A11-160 (step 8): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE ORG-HEALTH SWEEP, THE RELEASE ALARM AND THE RETRO ASK, which core's tests of those callers used to assert over a stubbed `gh` and which are the plugin's now (core's
  * tests run on the fake code host's rows and pull requests). The argument list is GitHub's own words, and so is how an answer is read.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
-import { changesetNamesOf, lastMergeTextOf, openPullsNamingRowsOf, openRowLabelsOf, releaseJobsOf, releaseRunsOf, teamRepositoriesTextOf } from "./health-rows.ts";
 import { createRows } from "../index.ts";
 import { recording } from "../recording-run.test.support.ts";
+import { changesetNamesOf, lastMergeTextOf, openPullsNamingRowsOf, openRowLabelsOf, releaseJobsOf, releaseRunsOf, teamRepositoriesTextOf } from "./health-rows.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 
@@ -50,8 +51,8 @@ test("a run's jobs are asked in the shape wanted: `named` is each job's name and
   assert.deepEqual(releaseJobsOf({ repo: "a11ign/agent-org", runId: 5005, window: 100, shape: "named", run: named.run }), [{ name: "release / publish", conclusion: "success" }]);
   assert.equal(named.asked[0][1], "repos/a11ign/agent-org/actions/runs/5005/jobs?per_page=100");
   assert.equal(named.asked[0][named.asked[0].indexOf("--jq") + 1], "[.jobs[] | {name, conclusion}]");
-  const failed = recording([{ id: 880001, name: "release", steps: ["Version the release"] }]);
-  assert.deepEqual(releaseJobsOf({ repo: "a11ign/agent-org", runId: 5005, window: 100, shape: "failed", run: failed.run }), [{ id: 880001, name: "release", steps: ["Version the release"] }]);
+  const failed = recording([{ id: 880_001, name: "release", steps: ["Version the release"] }]);
+  assert.deepEqual(releaseJobsOf({ repo: "a11ign/agent-org", runId: 5005, window: 100, shape: "failed", run: failed.run }), [{ id: 880_001, name: "release", steps: ["Version the release"] }]);
   assert.equal(failed.asked[0][failed.asked[0].indexOf("--jq") + 1], "[.jobs[] | select(.conclusion == \"failure\") | {id, name, steps: [.steps[] | select(.conclusion == \"failure\") | .name]}]");
   assert.throws(() => releaseJobsOf({ repo: "r/r", runId: 1, window: 100, shape: "named", run: () => "oops" }));
 });
@@ -79,7 +80,7 @@ test("a changeset read that was refused or is not JSON throws, so the caller rep
 
 test("a failed release's incident: the job log is asked with escape sequences allowed, the lists are the incident-labelled issues without pull requests, and a list that cannot be read is `null`, never an empty one", () => {
   const log = recording("2026-10-11T08:42:11.0000000Z ERR_PNPM");
-  assert.equal(rows().jobLogOf("a11ign/agent-org", 880001, log.run), "2026-10-11T08:42:11.0000000Z ERR_PNPM");
+  assert.equal(rows().jobLogOf("a11ign/agent-org", 880_001, log.run), "2026-10-11T08:42:11.0000000Z ERR_PNPM");
   assert.deepEqual(log.asked, [["api", "--allow-escape-sequences", "repos/a11ign/agent-org/actions/jobs/880001/logs"]], "gh refuses a response with terminal escape sequences, and a job log has them");
   assert.throws(() => rows().jobLogOf("r/r", 1, () => { throw new Error("HTTP 410"); }), /HTTP 410/);
 

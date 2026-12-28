@@ -4,18 +4,18 @@
  * lets it go. The command line (`low`, `report`) is in `suite-slot-hold-cli.e2e.test.ts`. A run costs about four programs and a file may start 50, so the cases share the two runs of one full host (`fullHost`).
  */
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { allSlotsHeld, slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
 import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import type { Condition, FullHost, FullHostMemo, Run, StartRunOptions, UnreapedRun } from "./suite-slot-hold.types.ts";
 import { isLockFree, lockFreedWithin, locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
+import type { Condition, FullHost, FullHostMemo, Run, StartRunOptions, UnreapedRun } from "./suite-slot-hold.types.ts";
 import { whileStopped } from "./suite-slot-hold-stopped.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));

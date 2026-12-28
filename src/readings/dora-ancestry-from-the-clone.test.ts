@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import { readRepository, renderDora } from "./dora.ts";

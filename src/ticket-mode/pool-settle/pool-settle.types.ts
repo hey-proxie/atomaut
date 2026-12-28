@@ -1,9 +1,9 @@
-import type { Ticket } from "../ticket-source/source.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { ProposedEdit } from "../queue/queue-entries-and-outcomes.ts";
-import type { PushCheck } from "./pool-push-check.types.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import type { EditOutcome } from "./index.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
+import type { PushCheck } from "./pool-push-check.types.ts";
 
 /** A run's outcome that the board ends on a repository it names, as a `wrong-repo` outcome. */
 export type WrongRepositoryOutcome = Extract<Outcome, { kind: "wrong-repo" }>;

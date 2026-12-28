@@ -1,6 +1,7 @@
 /** HEY-249: the replay of a reading beside the trace jobs on a 30 GB host: with the floor and the trace leases free memory stays above 3 GB and both traces run, and without them it does not */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Desk } from "./desk.ts";

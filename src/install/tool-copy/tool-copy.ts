@@ -1,10 +1,11 @@
 // @ts-check
 import { realpathSync } from "node:fs";
 import { basename } from "node:path";
+
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
-import { copyGitCli, SHORT_SHA } from "./tool-copy-git.ts";
 import type { CopyComparison, CopySeams } from "./index.types.ts";
 import type { AncestryCase, CompareTarget, CopyCommit } from "./tool-copy.types.ts";
+import { copyGitCli, SHORT_SHA } from "./tool-copy-git.ts";
 import { currentLink, mirrorPath, toolVersionAt, versionNameOf } from "./tool-versions.ts";
 
 const MAIN_FOLDER = /^main-([0-9a-f]{7,40})$/;

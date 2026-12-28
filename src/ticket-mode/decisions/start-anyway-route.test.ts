@@ -1,8 +1,7 @@
 /** module: HEY-297 -- a Start anyway that says why records the reason in the ticket's Decisions, then starts the run */
-import { boardRecordsOf } from "./board-records.ts";
-import { decisionWritingRoute } from "./decision-writing-route.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
@@ -10,6 +9,8 @@ import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import { boardRecordsOf } from "./board-records.ts";
+import { decisionWritingRoute } from "./decision-writing-route.ts";
 import { startAnywayRoute } from "./start-anyway-route.ts";
 import type { StartedAnywayAnswer, TrackerOverride } from "./start-anyway-route.types.ts";
 
@@ -23,7 +24,7 @@ function routed(source: TrackerOverride = () => ({})) {
   const started: string[] = [];
   const endHolder = (): void => { queue.now = { ...queue.now, entries: queue.now.entries.filter(({ ticket: { key } }) => key !== "HEY-1") }; };
   const dependencies = { source: { ...tracker, ...source(endHolder) }, now: () => NOW, queue: () => queue.now, start: async (key: string) => { started.push(key); queue.now = startAnyway(queue.now, key, NOW); } };
-  const post = (reason: unknown, key = "HEY-2", who?: unknown) => startAnywayRoute(dependencies, key, { reason, ...(who === undefined ? {} : { who }) });
+  const post = (reason: unknown, key = "HEY-2", who?: unknown) => startAnywayRoute(dependencies, key, { reason, ...(who !== undefined && { who }) });
   const held = async (key = "HEY-2") => (await tracker.read(key))!.description;
   return { post, held, started };
 }

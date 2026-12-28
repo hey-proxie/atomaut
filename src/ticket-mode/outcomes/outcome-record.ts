@@ -2,8 +2,9 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addModelTokens } from "./round-tokens.ts";
+
 import type { OutcomeRecord, OutcomeRun, OutcomeSubject } from "./index.types.ts";
+import { addModelTokens } from "./round-tokens.ts";
 /** Kept for the run-eval test, which imports the record type from here. */
 export type { OutcomeRecord } from "./index.types.ts";
 
@@ -24,7 +25,7 @@ export function outcomeRecordOf(subject: OutcomeSubject, run: OutcomeRun): Outco
   const reviews = run.reviews ?? [];
   const reviewed = reviews.length === 0 ? {} : { reviews, reviewerTokens: addModelTokens(reviews.flatMap(({ tokens }) => (tokens === undefined ? [] : [tokens]))) };
   return {
-    v: 1, run: `${subject.ticket}@${run.since}`, ...subject, ...(run.batch === undefined ? {} : { batch: run.batch }), at: last.endedAt, rounds: run.rounds, ...reviewed, final: last.outcome,
+    v: 1, run: `${subject.ticket}@${run.since}`, ...subject, ...(run.batch !== undefined && { batch: run.batch }), at: last.endedAt, rounds: run.rounds, ...reviewed, final: last.outcome,
     needsYou: run.rounds.filter(({ outcome }) => outcome === "needs-human").length,
     wallMs: run.rounds.reduce((sum, { startedAt, endedAt }) => sum + (startedAt === null ? 0 : Math.max(0, endedAt - startedAt)), 0),
     tokens: addModelTokens(run.rounds.flatMap(({ tokens }) => (tokens === undefined ? [] : [tokens]))),

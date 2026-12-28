@@ -1,5 +1,5 @@
-import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import type { realExecAsync } from "../../plugins/real-seams.ts";
+import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 
 /** The environment a Claude reviewer starts from, whose variables may move an engine's folder. */
 export type ReviewerEnvironment = Readonly<Record<string, string | undefined>>;

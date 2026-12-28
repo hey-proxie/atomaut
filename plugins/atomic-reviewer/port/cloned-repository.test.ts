@@ -1,15 +1,16 @@
-import { test } from "node:test";
-import { INSIDE } from "../../../src/review/review-trust.ts";
-import { cloneKeys } from "../../../src/derived-name.ts";
-import { REPO } from "../../../src/project/project-identity.ts";
-import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { homeProjectDeclaration } from "../../../src/project/project-config.ts";
-import { HOST_CONFIG_ENV, hostConfigPath } from "../../../src/host/host-config.ts";
-import { clonedSeatOf, portWhereGateLoads } from "../port.ts";
-import { refusalOf, claiming, ghFor, herdr, atomicReviewerPort, H1, verdictLine, verdictTree } from "./port-fixture.ts";
-import type { DoorCall, SeatKey, SpawnedOptions } from "./cloned-repository.types.ts";
-import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { cloneKeys } from "../../../src/derived-name.ts";
+import { HOST_CONFIG_ENV, hostConfigPath } from "../../../src/host/host-config.ts";
+import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";
+import { homeProjectDeclaration } from "../../../src/project/project-config.ts";
+import { REPO } from "../../../src/project/project-identity.ts";
+import { INSIDE } from "../../../src/review/review-trust.ts";
+import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
+import { clonedSeatOf, portWhereGateLoads } from "../port.ts";
+import type { DoorCall, SeatKey, SpawnedOptions } from "./cloned-repository.types.ts";
+import { atomicReviewerPort, claiming, ghFor, H1, herdr, refusalOf, verdictLine, verdictTree } from "./port-fixture.ts";
 
 /** A repository this host clones and the project does not declare, under the primary's owner: the atomic reviewer takes its pull requests. */
 const OWNER = REPO.split("/", 1)[0];

@@ -1,8 +1,9 @@
 /** HEY-412: `atomaut ticket:plant-failure` plants one failing user unit, sees it listed, and leaves nothing behind. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BoardUnreachable } from "../mcp/board/board-unreachable.ts";
+import { test } from "node:test";
+
 import type { BoardClient } from "../mcp/board/board-client.types.ts";
+import { BoardUnreachable } from "../mcp/board/board-unreachable.ts";
 import { failsOnce, main } from "./plant-failure-command.ts";
 import type { FakeWorld, FakeWorldOptions, PlantDependencies } from "./plant-failure-command.types.ts";
 
@@ -60,7 +61,7 @@ function world({ read = () => "listed", refuses = false, isStuck = false, refuse
 }
 
 test("HEY-412: a planted failure that shows: one oneshot that fails once, its name and seconds printed, exit 0, and the unit finished", async () => {
-  const here = world({ read: (elapsed) => (elapsed >= 6_000 ? "listed" : "absent") });
+  const here = world({ read: (elapsed) => (elapsed >= 6000 ? "listed" : "absent") });
   const result = await main([], here.deps);
   assert.deepEqual([result.code, result.refused], [0, undefined]);
   assert.equal(result.out, `planted ${UNIT}\nlisted as failed after 6 s\ncleared: the unit has since finished successfully`);
@@ -127,7 +128,7 @@ test("HEY-412: a read that stops answering after the plant says nothing of the l
 });
 
 test("HEY-412: one read that fails is asked again", async () => {
-  const here = world({ read: (elapsed) => { if (elapsed === 2_000) throw new Error("busy"); return elapsed >= 4_000 ? "listed" : "absent"; } });
+  const here = world({ read: (elapsed) => { if (elapsed === 2000) throw new Error("busy"); return elapsed >= 4000 ? "listed" : "absent"; } });
   const result = await main([], here.deps);
   assert.equal(result.code, 0);
 });

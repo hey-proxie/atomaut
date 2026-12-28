@@ -1,5 +1,5 @@
-import type { StoredRun } from "./store.types.ts";
 import type { TicketResult } from "./score-table.types.ts";
+import type { StoredRun } from "./store.types.ts";
 
 /** What a feedback round costs: the median tokens of the outcome log's rounds after a run's first, and how many rounds that median is of. */
 export type RoundCost = Readonly<{ tokens: number; rounds: number }>;

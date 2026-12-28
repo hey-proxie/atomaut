@@ -8,9 +8,9 @@ import type { ToldSet } from "../paperwork/told.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
-import { acceptanceRoundLine } from "./block.ts";
 import type { Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { AcceptanceAsk, Asked, Mend } from "./ask-worker.types.ts";
+import { acceptanceRoundLine } from "./block.ts";
 
 /**
  * The line that asks for the block at `head` to be mended, with what it asks; none once the head was asked, or for a block that is not the acceptance's. Marks nothing.

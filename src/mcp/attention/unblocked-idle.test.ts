@@ -1,8 +1,9 @@
 /**
  * HEY-171: with `board-signals.json` holding one `unblocked-idle` signal, `needs_attention` lists one item of that kind in the `watching` lane, with its reason and act, after the queue-stalled items and before the missed targets.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals, setSignals } from "../../ticket-mode/board-signals/store.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";

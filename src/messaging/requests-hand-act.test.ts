@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { requestEvent } from "./sources/requests.ts";
 import type { RowComment } from "./requests-hand-act.types.ts";
+import { requestEvent } from "./sources/requests.ts";
 
 const REPO = "a11ign/agent-org";
 const NOW = Date.parse("2026-10-16T09:00:00Z");

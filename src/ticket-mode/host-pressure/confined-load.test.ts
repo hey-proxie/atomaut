@@ -1,12 +1,13 @@
 /** HEY-451: a run confined to its own cores cannot stop every start by its load, and a full host still does. The figures are those recorded on 2026-12-26. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
-import { choice, ticket } from "../queue/queue-fixture.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
-import { resumeQueue } from "../queue/queue-transitions.ts";
+
 import { socketStateDirectory } from "../jobserver/desk.test.support.ts";
 import { Jobserver } from "../jobserver/service.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import { choice, ticket } from "../queue/queue-fixture.ts";
+import { resumeQueue } from "../queue/queue-transitions.ts";
+import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import type { Clock, Recorded } from "./confined-load.types.ts";
 import type { SampleSeams } from "./sample.types.ts";
 import { heldLoad } from "./state.ts";

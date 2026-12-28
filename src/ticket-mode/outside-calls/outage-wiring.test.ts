@@ -1,6 +1,7 @@
 /** HEY-503: the places the board's lines pass, and the start of the outage's lines on the board. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { lightPluginDependencies } from "../../plugins/code-host-slot.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { readMissed, startOutageLines } from "../repeated-reads/board-reads.ts";

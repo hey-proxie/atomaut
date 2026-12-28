@@ -1,14 +1,15 @@
 /**
  * How the closure walk reads one module: its parse, the code that can run for the names reached, the names it reaches through its imports, and the memo that keeps each answer while the tree does not change.
  */
-import { tryResolveTypescript } from "../../lib/source-reading/resolve-typescript.ts";
-import type { TypescriptCache, ClosureEdge, ClosureMemo, ClosureMemoOptions, MatchCache, NodeWithBody, ParsedSourceRequest, PatternQuery, ReachableScopeRequest, ScopeAnswer, ScopeReading, ScopeVisit, SourceText, StatementFacts, UnkeptBlankRequest, UnkeptScan } from "./closure-scope-reading.types.ts";
 import { readFileSync } from "node:fs";
+
 import { blankComments } from "../../lib/blank-comments.ts";
-import { localImports, importedNamesFor } from "../../lib/local-import-closure.ts";
-import { toolImports } from "../../lib/source-reading/installed-tool-imports.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { importedNamesFor, localImports } from "../../lib/local-import-closure.ts";
+import { toolImports } from "../../lib/source-reading/installed-tool-imports.ts";
+import { tryResolveTypescript } from "../../lib/source-reading/resolve-typescript.ts";
 import type { TypescriptResolution } from "../../lib/source-reading/resolve-typescript.types.ts";
+import type { ClosureEdge, ClosureMemo, ClosureMemoOptions, MatchCache, NodeWithBody, ParsedSourceRequest, PatternQuery, ReachableScopeRequest, ScopeAnswer, ScopeReading, ScopeVisit, SourceText, StatementFacts, TypescriptCache, UnkeptBlankRequest, UnkeptScan } from "./closure-scope-reading.types.ts";
 
 /**
  * `typescript` is loaded only when a closure is actually scanned. A static import would break the entries that run before `pnpm install`, where a package specifier fails. When no parser is available the fallback over-charges, which is the safe direction for a guard whose other failure would run a test reading `runs/`. `acorn` is not used, because it resolves here only as another package's transitive dependency.
@@ -211,7 +212,7 @@ function reachableScope({ codeOnly, fileName, imported, memo = createClosureMemo
  * @param options.parser the parser to use instead of resolving `typescript`, if the caller already knows it
  */
 export function createClosureMemo({ parser }: ClosureMemoOptions = {}): ClosureMemo {
-  return { sources: new Map(), parsed: new Map(), scopes: new Map(), edges: new Map(), texts: new Map(), visited: new Map(), ...(parser === undefined ? {} : { parser }) };
+  return { sources: new Map(), parsed: new Map(), scopes: new Map(), edges: new Map(), texts: new Map(), visited: new Map(), ...(parser !== undefined && { parser }) };
 }
 
 /**

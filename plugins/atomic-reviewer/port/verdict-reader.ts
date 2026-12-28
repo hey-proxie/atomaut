@@ -1,9 +1,10 @@
 /**
  * Reads what a checkout's files say, off the board's thread, and remembers it by each file's size and modified time (HEY-535): a second look opens nothing.
  */
-import { open } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { sep } from "node:path";
+
 import { isOpeningAsObject, jsonVerdictOfText } from "./verdict-json.ts";
 import type { FileSaid, FileStamp, Look, OpenFile, Reading, Remembered, VerdictReader } from "./verdict-reader.types.ts";
 

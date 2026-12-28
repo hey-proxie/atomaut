@@ -2,9 +2,10 @@
  * Reads the store file: its lines as events (the last copy of each id), with the `gh_call` lines as ids only, or as the ids that appear on more than one line.
  */
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
+
 import type { TraceEvent } from "./event-types.ts";
-import { eventOfStoredText } from "./stored-form.ts";
 import type { Duplicates, IdCountScan, LightLines, LightRead, LineAt, LineReading, LineTaker, OpenedStore, PlacedLineTaker, StoreReader } from "./store-reading.types.ts";
+import { eventOfStoredText } from "./stored-form.ts";
 
 /** Bytes read from the store at a time. The file is never held as ONE string: V8 refuses a string past 2^29-24 characters, and the store crossed that at 537,274,044 bytes. */
 export const STORE_READ_CHUNK = 8 * 1024 * 1024;

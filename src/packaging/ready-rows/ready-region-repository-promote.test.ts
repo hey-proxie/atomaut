@@ -1,11 +1,12 @@
 /**
  * Every read is injected, so no test spawns git or reads a host declaration beyond the recorded fixture. `project-config.ts` resolves the home checkout from `$ATOMAUT_HOST` at import, so the variable is set before `../../row-file/roadmap-and-milestone-checks.ts` is imported.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { CheckoutSeam } from "./ready-region-repository-promote.types.ts";
 

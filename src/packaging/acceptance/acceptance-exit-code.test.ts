@@ -7,16 +7,16 @@
  * `pr:open` fails a body at open time through the same `acceptanceReport` CI runs, so the rule cannot drift into a second copy.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 
+import { acceptanceReport, classifyCommand, extractRefutationSection } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { extractRefutationSection, acceptanceReport, classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { ASKS_HISTORY } from "../acceptance-commands/acceptance-commands-fixture.ts";
 import { RESOURCES } from "../../project/project-vocabulary.ts";
+import { ASKS_HISTORY } from "../acceptance-commands/acceptance-commands-fixture.ts";
 import type { ProjectBody } from "./acceptance-exit-code.types.ts";
 
 /** The resource ban is a11ign's own (`vocabulary.resources` of its declaration, which the acceptance fixture leaves empty by design), so with none declared there is no fleet/lab/corpus refusal to assert. */

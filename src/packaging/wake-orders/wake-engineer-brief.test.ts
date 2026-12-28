@@ -1,13 +1,14 @@
 /**
  * This file reaches no `gh`, because the token-less acceptance job refuses a file that does and verifies nothing. The eight families are typed here, not read from the brief, so a brief that drops one fails. A spawned spare starts knowing nothing, and `engineerRoles()` lists addresses only, so a roster-only check would leave `worker-9` untold. The roster is compared by equality, since a count floor would not show that the roster is right. The lab's CLAUDE.md names its paths from the package root, so a path may be named from the repository's root or from the file's own directory.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
-import { addressed, engineerRoles } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { test } from "node:test";
+
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import { addressed, engineerRoles } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import type { SessionsFile } from "./wake-engineer-brief.types.ts";
 
 const ROOT = HOME_CHECKOUT;

@@ -1,11 +1,12 @@
 /** A malformed `model`, `effort` or `autocompact` is a refusal that names the entry and the field: it is never dropped to a default and never thrown, because a throw would read as an unreadable roster and stop every seat. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { persistentEntries, persistentRoles } from "./project-roles.ts";
+import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { persistentEntries, persistentRoles } from "./project-roles.ts";
 
 const scratch = temporaryDirectoryForFile("roles-4740-");
 function assertBadFieldRefused(fields: object, field: string): void {
@@ -22,8 +23,8 @@ function roster(live: object[]): string {
 }
 
 test("the three fields are returned with the name and the brief", () => {
-  const path = roster([{ name: "liaison", persistent: true, brief: "b.md", model: "claude-haiku-5-5", effort: "high", autocompact: 130000 }]);
-  assert.deepEqual(persistentEntries(path), [{ name: "liaison", brief: "b.md", model: "claude-haiku-5-5", effort: "high", autocompact: 130000 }]);
+  const path = roster([{ name: "liaison", persistent: true, brief: "b.md", model: "claude-haiku-5-5", effort: "high", autocompact: 130_000 }]);
+  assert.deepEqual(persistentEntries(path), [{ name: "liaison", brief: "b.md", model: "claude-haiku-5-5", effort: "high", autocompact: 130_000 }]);
 });
 
 test("an entry declaring none returns exactly what it returned before: a name and a brief", () => {

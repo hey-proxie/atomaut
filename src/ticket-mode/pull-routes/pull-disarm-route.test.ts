@@ -4,19 +4,20 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Hold, Holds } from "../merge-holds/decide.types.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "../merge-holds/store.ts";
-import { pullDisarmRoute } from "./pull-disarm-route.ts";
-import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { ApprovedField, Coverage, PullDisarmDependencies, Refusal, WhyField, World } from "./pull-disarm-route.types.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { ErrorBody } from "./index.types.ts";
+import { pullDisarmRoute } from "./pull-disarm-route.ts";
+import type { ApprovedField, Coverage, PullDisarmDependencies, Refusal, WhyField, World } from "./pull-disarm-route.types.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const URL = "https://github.com/a11ign/lab/pull/7";

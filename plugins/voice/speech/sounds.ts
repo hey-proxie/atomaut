@@ -3,8 +3,8 @@
  * module: the sounds under way, which the listener starts without waiting and ends only once they have (HEY-70)
  */
 import type { LogSink } from "../index.types.ts";
-import type { SoundDone } from "./sounds.types.ts";
 import { reasonOf } from "../reason.ts";
+import type { SoundDone } from "./sounds.types.ts";
 
 export class Sounds {
   readonly #log: LogSink;

@@ -2,16 +2,17 @@
  * WHAT `check:changed` PASSED ON (HEY-137): the stamp is written when the whole run passed and removed when a stage failed. The tree git makes of a working copy is in `check-stamp-tree.e2e.test.ts`,
  * and the whole command over real git in `check-stamp-run.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { main } from "../../../scripts/check-changed-program.ts";
+import { test } from "node:test";
+
 import type { RunActs } from "../../../scripts/check-changed.types.ts";
+import { main } from "../../../scripts/check-changed-program.ts";
 import { filesOfTree } from "../git/memory-repository.test.support.ts";
-import { readStamp, stampPathOf, stampRefusal } from "./check-stamp.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
+import { readStamp, stampPathOf, stampRefusal } from "./check-stamp.ts";
 
 /** A folder holding a note. */
 function repository(): string {

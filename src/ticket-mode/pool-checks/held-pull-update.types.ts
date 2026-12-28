@@ -1,16 +1,16 @@
 // @ts-check
 
+import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PullFeedback, FailingCheck } from "../../plugins/contracts/code-host.ts";
-import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import type { ForeignRedsRead } from "./pool-foreign-checks.types.ts";
 
 /**
  * What {@link updateOnFix} did: the answer for the pull request; or, for the hold made next, the merged fixes it found the pull request already has (`applied`), or why the board cannot update it (`why`), which its card says.
  */
-export type FixUpdate = { lines: string[]; answer: CheckHead } | Readonly<{ applied?: readonly string[]; why?: string }>;
+export type FixUpdate = Readonly<{ applied?: readonly string[]; why?: string }> | { lines: string[]; answer: CheckHead };
 
 /** A held head that waits on the checks of the main branch. */
 export type WaitingOnMain = { waitingOnMain: readonly string[] };

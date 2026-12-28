@@ -6,10 +6,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { assertSlotsFreed } from "../../suite-slots/slots-freed.test.support.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
-import { HOLDER_NAME, WAITS_LOG, WAITING_PREFIX } from "../../suite-slots/suite-slot-record.ts";
+import { HOLDER_NAME, WAITING_PREFIX, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 

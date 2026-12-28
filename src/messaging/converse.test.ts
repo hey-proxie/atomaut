@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { describe, test, test as skippableTest } from "node:test";
+import { describe, test as skippableTest, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { CHAIRMAN_SENDER, createConverse, FALLBACK_RECIPIENT, inHostSession, RECIPIENT } from "./converse.ts";
-import { createLedger } from "./ledger/ledger.ts";
-import { CHAIRMAN, fakeQueue, harness, chairmanUpdate, entries, ROSTER, scratch, skipReason, START, real, realModules } from "./converse/converse-fixture.test.support.ts";
 import type { HerdrOrder, TestBody } from "./converse.types.ts";
+import { CHAIRMAN, chairmanUpdate, entries, fakeQueue, harness, real, realModules, ROSTER, scratch, skipReason, START } from "./converse/converse-fixture.test.support.ts";
+import { createLedger } from "./ledger/ledger.ts";
 
 describe("the queue file, when the listener names none", () => {
   test("the port's own path is used: an order lands there, and the acknowledgement is read back from it", async () => {

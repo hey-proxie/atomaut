@@ -1,8 +1,9 @@
 /** HEY-238: the doctor's `test programs` row warns, on a host with an atomaut clone, that `jq` is not on PATH, and says nothing on a host without one. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { testProgramChecks } from "./doctor-test-programs.ts";
+import { test } from "node:test";
+
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
+import { testProgramChecks } from "./doctor-test-programs.ts";
 
 const packages: Record<string, string> = {
   "/r/atomaut/package.json": JSON.stringify({ name: "atomaut" }),

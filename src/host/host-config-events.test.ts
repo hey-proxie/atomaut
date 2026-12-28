@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
 import { DEFAULT_RECONCILE_MINUTES, HostConfigRefusal, parseHostConfig } from "./host-config.ts";
 import type { WebhookOptions } from "./host-config-events.types.ts";
@@ -65,10 +66,10 @@ test("#977: `webhook` without a `receiver` is refused by `events.receiver`, and 
 });
 
 test("#977: a `port` that is not an integer from 1024 to 65535 is refused by `events.receiver.port`", () => {
-  for (const port of [80, 1023, 65536, 0, 8787.5, "8787", undefined]) {
+  for (const port of [80, 1023, 65_536, 0, 8787.5, "8787", undefined]) {
     assert.equal(refusalField(webhook({ receiver: { port } })), "events.receiver.port", `${JSON.stringify(port)} is refused by name`);
   }
-  for (const port of [1024, 65535]) assert.equal(refusalField(webhook({ receiver: { port } })), "not refused", `${port} is the inclusive edge and is read`);
+  for (const port of [1024, 65_535]) assert.equal(refusalField(webhook({ receiver: { port } })), "not refused", `${port} is the inclusive edge and is read`);
 });
 
 test("#977: a `secretPath` that is not an absolute path is refused by `events.receiver.secretPath`, the path and never the secret", () => {

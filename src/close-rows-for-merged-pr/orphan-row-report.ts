@@ -1,10 +1,10 @@
-import { attempt } from "../lib/attempt.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
+import { attempt } from "../lib/attempt.ts";
 import { rows } from "../plugins/rows.ts";
-import { gh } from "./code-host-call.ts";
 import { rowNumberFromBranch } from "./closure-plan.ts";
-import { prName } from "./row-names.ts";
+import { gh } from "./code-host-call.ts";
 import type { OrphanedRowEffects, OrphanedRowFacts, OrphanedRowPullRequest, OrphanedRowReport, OrphanedRowReportInput, RowState } from "./orphan-row-report.types.ts";
+import { prName } from "./row-names.ts";
 
 /**
  * #2036: the report's one lookup and its one comment, wired. Split from `main` for the same reason

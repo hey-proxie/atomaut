@@ -3,19 +3,20 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { REPO } from "../project/project-identity.ts";
-import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
+
 import { projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
-import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { testsFirstReadsOf, type TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
-import { lookup } from "./lookups.ts";
 import { factOf, isUnreadable } from "../lib/unreadable.ts";
 import type { Unreadable } from "../lib/unreadable.types.ts";
-import { headTipMismatchReason } from "./head-tip-rule.ts";
+import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
+import { REPO } from "../project/project-identity.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { HOLD_PREFIX, holdersOf } from "../pulls/pr-hold-state.ts";
+import { type TestsFirstFacts, testsFirstReadsOf } from "../ticket-port/tests-first-reads.ts";
 import { approvalHeadReasons } from "./approval-head-rule.ts";
-import { holdersOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
-import type { VerdictFacts, VerdictPr, ClosedRowRef, MovedOnFacts, TestsFirstOptions, TestsFirstPull, TestsFirstReading } from "./safety-verdict.types.ts";
+import { headTipMismatchReason } from "./head-tip-rule.ts";
 import type { GuardVerdict } from "./index.types.ts";
+import { lookup } from "./lookups.ts";
+import type { ClosedRowRef, MovedOnFacts, TestsFirstOptions, TestsFirstPull, TestsFirstReading, VerdictFacts, VerdictPr } from "./safety-verdict.types.ts";
 
 export const EXIT = { READY: 0, REFUSED: 1, CANNOT_ASK: 2 };
 

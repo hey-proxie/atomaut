@@ -1,17 +1,18 @@
 /** HEY-107: Remove takes only a queued run, and Dismiss takes a finished one off the board and out of needs_attention. Each test runs the pool's own `remove` or `dismiss` over the real queue. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { attentionItems } from "../../../mcp/needs-attention.ts";
 import type { QueueRead } from "../../../mcp/board/board-reads.types.ts";
+import { attentionItems } from "../../../mcp/needs-attention.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import { herdrName } from "../pool.ts";
-import { answerFixture } from "../fixtures/pool-answer-fixture.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { createBoard } from "../../server.ts";
 import { queueView } from "../../queue-view/queue-view.ts";
+import { createBoard } from "../../server.ts";
+import { answerFixture } from "../fixtures/pool-answer-fixture.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import type { RefusalAnswer } from "./pool-remove-refusal.types.ts";
 
 const ASKED = { kind: "needs-human", reason: "Which colour?" };

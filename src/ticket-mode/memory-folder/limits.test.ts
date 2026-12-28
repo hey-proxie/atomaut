@@ -1,8 +1,9 @@
 /** HEY-487: a run's share of memory and its ceiling, with the sizes injected. */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { bytesUnder, FULL_MARKER, liveLimitSeams, MemoryLimits, RUN_CEILING_BYTES, RUN_SHARE_BYTES } from "./limits.ts";

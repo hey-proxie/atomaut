@@ -19,7 +19,7 @@ export type MeasurementFound = { ok: true; comment: string; };
 export type MeasurementVerdict = MeasurementFound | RefusalVerdict;
 
 /** The verdict on the blocker's open state: open, or refused with its reason. */
-export type BlockerOpenVerdict = { ok: true; } | RefusalVerdict;
+export type BlockerOpenVerdict = RefusalVerdict | { ok: true; };
 
 /** The tracker a read is made against, with the `gh` run that makes it. */
 export type TrackerRead = { run: GhRunner; repo: string; };

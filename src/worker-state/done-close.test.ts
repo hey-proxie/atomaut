@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { claimRecordComment } from "../row-claim-program.ts";
-import { WORKER_STATE_DIR, closingComment, ghRowLook, parseDeclaration, parseMet, readDeclarations, resolveBlockedRow, resolveDone, splitArguments, type RowComment } from "../agents/worker-state.ts";
+
+import { closingComment, ghRowLook, parseDeclaration, parseMet, readDeclarations, resolveBlockedRow, resolveDone, type RowComment, splitArguments, WORKER_STATE_DIR } from "../agents/worker-state.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
-import { CLAIM_LABEL, MIN, NO_RUN, T0, TRACKERS, blockedOn, byNumber, reads, refusalNamed, refusalOfClose, resolve, runMain, scratch, writableHost } from "./worker-state.test.support.ts";
+import { claimRecordComment } from "../row-claim-program.ts";
 import type { CountingHost, LoadCount } from "./done-close.types.ts";
+import { blockedOn, byNumber, CLAIM_LABEL, MIN, NO_RUN, reads, refusalNamed, refusalOfClose, resolve, runMain, scratch, T0, TRACKERS, writableHost } from "./worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());
 

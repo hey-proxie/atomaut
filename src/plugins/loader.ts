@@ -1,19 +1,20 @@
 // @ts-check
-import { pathToFileURL } from "node:url";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
+import { outsideClient } from "../ticket-mode/outside-calls/outside-client.ts";
+import type { OutsideClient, OutsideService } from "../ticket-mode/outside-calls/outside-client.types.ts";
+import { DEFAULT_PROVIDER } from "../ticket-mode/providers/providers.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import type { Concern, ProviderBlock } from "./concerns.ts";
 import { PROVIDER_BLOCKS } from "./concerns.ts";
-import { DEFAULT_PROVIDER } from "../ticket-mode/providers/providers.ts";
-import type { PluginSettings, PluginModule, PluginDependencies, LoadedPlugin, CatalogPlugin, Catalog } from "./manifest.types.ts";
-import { blockSettings, pluginNamed } from "./registry.ts";
 import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";
+import type { Building, DefaultLoaded, DefaultLoaderOptions, Enabled, ImportedEnabled, ImportModule, LoaderOptions, Loading, LoadResult, ModuleOfPlugin, Refusal } from "./loader.types.ts";
+import type { Catalog, CatalogPlugin, LoadedPlugin, PluginDependencies, PluginModule, PluginSettings } from "./manifest.types.ts";
+import { blockSettings, pluginNamed } from "./registry.ts";
 import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
-import { outsideClient } from "../ticket-mode/outside-calls/outside-client.ts";
-import type { DefaultLoaded, DefaultLoaderOptions, ImportedEnabled, LoadResult, LoaderOptions, ModuleOfPlugin, Refusal, Enabled, Building, Loading, ImportModule } from "./loader.types.ts";
-import type { OutsideClient, OutsideService } from "../ticket-mode/outside-calls/outside-client.types.ts";
-import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
-import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 export type { LoadResult } from "./loader.types.ts";
 
 /** The service whose figure a plugin of each concern calls through the outside client: core names no tracker's address, so the tracker's calls are the `linear` figure whichever plugin it is. */
@@ -52,7 +53,7 @@ function enabledBundled(providers: Providers, catalog: Catalog, blocks: readonly
 
 /** The refusal of `plugin`, which `error` stopped from loading. */
 function loadRefusalOf(plugin: CatalogPlugin, error: unknown): LoadResult["refusals"][number] {
-  return { plugin: plugin.name, concern: plugin.concern, why: messageOf(error), ...(isFinalRefusal(error) ? { final: true as const } : {}) };
+  return { plugin: plugin.name, concern: plugin.concern, why: messageOf(error), ...(isFinalRefusal(error) && { final: true as const }) };
 }
 
 /**

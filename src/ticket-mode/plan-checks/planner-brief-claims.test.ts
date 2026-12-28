@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
-import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";
 
 const ticket = { key: "A11-200", title: "Atomaut Settings", description: "The Settings page.", url: "https://linear.app/x/issue/A11-200",
   branch: "a11-200-settings", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 3 } as Ticket;
 const clones = { "agent-org": "/work/agent-org", "screenreader-worker": "/work/screenreader-worker" };
 const held: HeldClaim[] = [{ key: "A11-196", state: "running", paths: ["agent-org:ui/src/shell/", "agent-org:ui/test/"] }, { key: "A11-198", state: "queued", paths: ["screenreader-worker:src/a.ts"] }];
 
-const single = (claims?: readonly HeldClaim[]) => planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones, run: "plan {key} into {dir}", ...(claims ? { claims } : {}) });
-const batch = (claims?: readonly HeldClaim[]) => batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones, run: "plan {keys} into {dir}", ...(claims ? { claims } : {}) });
+const single = (claims?: readonly HeldClaim[]) => planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones, run: "plan {key} into {dir}", ...(claims && { claims }) });
+const batch = (claims?: readonly HeldClaim[]) => batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones, run: "plan {keys} into {dir}", ...(claims && { claims }) });
 
 function assertHeldPathsListed(name: string, brief: string): void {
   assert.ok(brief.includes("## Paths other tickets hold"), `${name}: the section`);

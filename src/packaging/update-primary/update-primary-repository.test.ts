@@ -7,10 +7,11 @@
  *
  * Which primary is moved is decided here, over an in-memory git (`update-primary-git-memory.test.support.ts`); the command itself is `update-primary-repo.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { moveRequestedPrimary, primaryToUpdate } from "../../update-primary-program.ts";
 import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE } from "./update-primary-git-memory.test.support.ts";

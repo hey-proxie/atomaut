@@ -10,13 +10,14 @@
  *
  * A clear costs five seconds (`CLEAR_SETTLE_MS`), so the control tests hold the file's runtime.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, chmodSync, readFileSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 
 const PROMPT_SESSION = fileURLToPath(new URL("../../sessions/prompt-session.ts", import.meta.url));

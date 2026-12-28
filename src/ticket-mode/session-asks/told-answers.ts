@@ -7,11 +7,11 @@
 // @ts-check
 
 import { attempt } from "../../lib/attempt.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import { isUntold, loadAnswers, saveAnswers } from "./session-answers.ts";
 import type { AnswerRecord } from "./session-answers.types.ts";
 import type { HandOver, WakingRun } from "./told-answers.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 /**
  * Marks the answers the worker of `run` has not been told as handed over now. A record that cannot be read or written refuses a wake that carries an answer, which could otherwise be handed over twice;

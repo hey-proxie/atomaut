@@ -1,16 +1,16 @@
 /**
  * The actions on one queued run: the verbs that answer at once, a person's override of the overlap wait, and the answer a person gives the run waiting on them.
  */
-import { AnswerNotDelivered } from "../pool/pool.ts";
+import type { Json } from "../board-routes/local-http.types.ts";
 import { decisionWritingRoute, isDecisionWrite } from "../decisions/decision-writing-route.ts";
+import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
+import { AnswerNotDelivered } from "../pool/pool.ts";
 import { amend } from "../queue/queue-entries-and-outcomes.ts";
 import { approve, startAnyway } from "../queue/queue-transitions.ts";
-import type { Json } from "../board-routes/local-http.types.ts";
-import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import type { Board } from "./board-types.types.ts";
-import { validChange } from "./saved-choice.ts";
 import type { AnswerGiven, OverrideGiven, QueueActionGiven, QueueMutationGiven, Reply, RunAct } from "./queue-run-actions.types.ts";
+import { validChange } from "./saved-choice.ts";
 
 /**
  * What one queued run's action does before the board's answer: the verbs that answer at once, the remove's refusal, and the retry's. Undefined when the run's own change is the one
@@ -106,7 +106,7 @@ async function answerRoute(board: Board, key: string, body: Json): Promise<[numb
 function replyOf(body: Json): Reply {
   if (typeof body.answer !== "string") throw new TypeError("answer must be the text of the person's answer");
   if (body.who !== undefined && typeof body.who !== "string") throw new Error("who must be the name the answer is recorded under");
-  return { answer: body.answer, ...(body.who === undefined ? {} : { who: body.who }) };
+  return { answer: body.answer, ...(body.who !== undefined && { who: body.who }) };
 }
 
 async function answeredOrNotDelivered({ board, answer, key, reply }: AnswerGiven): Promise<[number, unknown]> {

@@ -1,6 +1,7 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RefusalError } from "./index.types.ts";
 import manifest from "./package.json" with { type: "json" };
 import { DEFAULTS, voiceSettings } from "./settings.ts";

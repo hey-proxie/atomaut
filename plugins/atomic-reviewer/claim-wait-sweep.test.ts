@@ -1,33 +1,34 @@
 /**
  * HEY-337: a sweep goes on while a claim waits to be read back. The pool is core's and the port is the plugin's real one; GitHub hides the claim on one head from its reads for as long as the test says, and the port's wait ends only when the test lets it.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
+import { createFakeReviewer, reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
+import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
+import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
-import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { newPoolContext } from "../../src/ticket-mode/pool/pool-context.ts";
-import { oneLookAtATime, rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers/pool-reviewers.ts";
+import type { HostView } from "../../src/ticket-mode/host-pressure/admission.types.ts";
+import { FLOOR, GB, hostSample } from "../../src/ticket-mode/host-pressure/samples.test.support.ts";
 import { claimWaitsHeardBy, goingOnWhileClaimsWait, REVIEW_SWEEP_MS } from "../../src/ticket-mode/outside-calls/claim-retry.ts";
+import { programStandIns } from "../../src/ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
+import { newPoolContext } from "../../src/ticket-mode/pool/pool-context.ts";
+import { poolFixture } from "../../src/ticket-mode/pool/pool-fixture.ts";
+import { oneLookAtATime, rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers/pool-reviewers.ts";
+import type { Outcome } from "../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
+import { MAX_FEEDBACK_ROUNDS } from "../../src/ticket-mode/queue/queue-transitions.ts";
+import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { FEEDBACK_MS } from "../../src/ticket-mode/server.ts";
 import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
-import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";
-import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
-import { createFakeReviewer, reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
-import { poolFixture } from "../../src/ticket-mode/pool/pool-fixture.ts";
-import { MAX_FEEDBACK_ROUNDS } from "../../src/ticket-mode/queue/queue-transitions.ts";
-import type { Outcome } from "../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
-import type { LogAct } from "./index.types.ts";
 import type { RestoreLog, SlowPoolOptions, StatusWrite, UntilCondition } from "./claim-wait-sweep.types.ts";
-import { FLOOR, GB, hostSample } from "../../src/ticket-mode/host-pressure/samples.test.support.ts";
+import type { LogAct } from "./index.types.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
-import { programStandIns } from "../../src/ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
-import type { HostView } from "../../src/ticket-mode/host-pressure/admission.types.ts";
-import assert from "node:assert/strict";
 
 const urlOf = (number: number): string => `https://github.com/${REPO}/pull/${number}`;
 /** The pull request whose claim is hidden, first in every sweep, and the one after it. */
@@ -98,7 +99,7 @@ function githubOf(hidden: Set<string>) {
  * @param what what was expected, when the loop runs out of turns
  */
 async function until(isDone: UntilCondition, what: string): Promise<void> {
-  for (let turns = 0; turns < 1_000 && !isDone(); turns += 1) await turn();
+  for (let turns = 0; turns < 1000 && !isDone(); turns += 1) await turn();
   assert.ok(isDone(), what);
 }
 

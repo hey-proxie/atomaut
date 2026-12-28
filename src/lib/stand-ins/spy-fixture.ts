@@ -2,7 +2,7 @@
  * What the tests of a command that must change nothing on the host share (HEY-20, HEY-29): a spy program that records its calls, and what a folder holds.
  * @module
  */
-import { chmodSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**

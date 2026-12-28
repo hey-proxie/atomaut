@@ -1,10 +1,11 @@
 /** #1101: the two questions asked of the real tree and the real runner. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 
 /**

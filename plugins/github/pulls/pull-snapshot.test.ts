@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { MAX_ROLLUP_PAGES } from "./rollup-pages.ts";
-import { createPullSnapshots, rollupOf, FAILURE_TTL_MS, MAX_PAGES, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot.ts";
+import { createPullSnapshots, FAILURE_TTL_MS, MAX_PAGES, rollupOf, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot.ts";
 import type { PullSnapshots, RequiredCheck, ScriptedAnswer } from "./pull-snapshot.types.ts";
+import { MAX_ROLLUP_PAGES } from "./rollup-pages.ts";
 
 const HEAD = "a".repeat(40);
 const at = (minute: number) => `2026-10-28T10:${String(minute).padStart(2, "0")}:00Z`;
@@ -382,7 +383,7 @@ test("A11-365: a hiccup of GitHub serves the snapshot the repository had for a w
 });
 
 test("A11-365: a list that cannot be read whole is no snapshot: a page with no pageInfo, a cursor that is missing, a pull request that cannot be read, never a list read as complete", async () => {
-  const listed = (pageInfo: unknown, nodes: unknown[] = [pull("o/r", 1)]) => JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequests: { ...(pageInfo === undefined ? {} : { pageInfo }), nodes } } } });
+  const listed = (pageInfo: unknown, nodes: unknown[] = [pull("o/r", 1)]) => JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequests: { ...(pageInfo !== undefined && { pageInfo }), nodes } } } });
   const whole = await readListed(listed({ hasNextPage: false, endCursor: null }));
   assert.equal(whole?.complete, true, "POSITIVE CONTROL: a whole page says it is the last");
   assert.equal(await readListed(listed(undefined)), null, "no pageInfo does not say the page is the last");

@@ -6,15 +6,16 @@
  * declares no `stateDir`), one JSON event per line with `at` in
  * milliseconds, which is the shape the trace store keeps. The day is yesterday in UTC, as the script computes it (TZ is pinned to UTC for both).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CaseRun, CaseSetup } from "./manager-spend-post.e2e.types.ts";
 
 /**

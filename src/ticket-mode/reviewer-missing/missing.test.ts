@@ -1,6 +1,7 @@
 /** HEY-66: what a pool keeps of a missing reviewer: its sentence, and when it is due a look and a line. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { MissingReviewer, REPEAT_MS } from "./missing.ts";
 
 const HOUR = 3_600_000;

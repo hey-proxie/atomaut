@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import type { LogDependencies } from "../../ticket-mode/board-log/board-log.types.ts";
+
 import { readBoardLog } from "../../ticket-mode/board-log/board-log.ts";
+import type { LogDependencies } from "../../ticket-mode/board-log/board-log.types.ts";
+import type { BoardLogLine, BoardLogRead } from "../../ticket-mode/board-log/board-log.types.ts";
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf } from "../board/board-client.ts";
-import { CONCISE_BYTES } from "../cap.ts";
 import { fakeBoard, serveFakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
-import { logTools } from "./log-tools.ts";
+import { CONCISE_BYTES } from "../cap.ts";
 import { boardTools } from "../server.ts";
-import type { BoardLogLine, BoardLogRead } from "../../ticket-mode/board-log/board-log.types.ts";
+import { logTools } from "./log-tools.ts";
 
 const KEY = "k".repeat(48);
 /** Just after the recorded window: the fill reason of 20:58:24Z is in the last hour. */

@@ -1,7 +1,8 @@
 /** usePoll reads that land together, and how it follows page visibility. */
 import { act, renderHook } from "@testing-library/react";
+
 import { usePoll } from "./use-poll.ts";
-import { ok, fail, held, advance, seen, setVisibility, LOCAL, polling, scripted } from "./use-poll-fixture.ts";
+import { advance, fail, held, LOCAL, ok, polling, scripted, seen, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();
@@ -37,8 +38,8 @@ describe("usePoll visibility", () => {
     await act(async () => { setVisibility("visible"); });
     await advance(0);
     expect(seen(calls, start)).toEqual([0, 10 * 60_000]);
-    await advance(5_000);
-    expect(seen(calls, start)).toEqual([0, 10 * 60_000, 10 * 60_000 + 5_000]);
+    await advance(5000);
+    expect(seen(calls, start)).toEqual([0, 10 * 60_000, 10 * 60_000 + 5000]);
   });
 
   it("makes no read at all when it starts hidden, until it is shown", async () => {

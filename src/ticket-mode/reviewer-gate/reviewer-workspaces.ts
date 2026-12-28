@@ -5,7 +5,7 @@
  */
 
 import { firstLine } from "../../agents/herdr-agents.ts";
-import type { AsyncTeardownDependencies, TeardownDependencies, AsyncHerdrRun, HerdrRun } from "./reviewer-workspaces.types.ts";
+import type { AsyncHerdrRun, AsyncTeardownDependencies, HerdrRun, TeardownDependencies } from "./reviewer-workspaces.types.ts";
 
 /**
  * {@link closeReviewer} without holding the loop: the same listing, the same closes in the same order, the same warnings and answer, over an async runner.

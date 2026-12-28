@@ -3,15 +3,16 @@
  *
  * The pool over the fake code host, and the git stand-in over a clone that conflicts: no program is started.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { CONFLICT_1, finishedOnPull, logged, MERGE_WITH, nextStepQueue, until, URL, world } from "../fixtures/pool-base-merge-fixture.ts";
 import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
-import type { Git } from "../worktree-ready/index.types.ts";
-import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { KEY, NOW } from "./pool-base-merge-unheld-fixture.ts";
-import { URL, CONFLICT_1, MERGE_WITH, nextStepQueue, finishedOnPull, logged, until, world } from "../fixtures/pool-base-merge-fixture.ts";
 
 
 const unlisted = Promise.withResolvers<string>();

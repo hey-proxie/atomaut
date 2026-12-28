@@ -1,7 +1,7 @@
 import type { ConfigView } from "../../src/api/types.ts";
 import { ticketsBoardStand } from "../fixtures.ts";
 import type { InstanceAnswers } from "../fixtures.types.ts";
-import type { Run, Writing, WritingStand, WritingView, WithWriterServing, WriterRequest } from "./new-ticket-stand.types.ts";
+import type { Run, WithWriterServing, WriterRequest, Writing, WritingStand, WritingView } from "./new-ticket-stand.types.ts";
 
 /** The request the boards quote. */
 export const REQUEST = "Add a retry button to the unreachable banner, and have it re-check every 10 seconds while the page is open.";
@@ -36,7 +36,7 @@ export function writingStand({ runs = [], config = {}, post }: Writing = {}): Wr
   const view = { runs: [...runs] };
   const personal = stand.instances?.personal as InstanceAnswers;
   const answer = post === "accepting" ? accepting(view) : post;
-  const instance: InstanceAnswers = { ...personal, config: writing(personal.config as ConfigView, config), writer: view as never, ...(answer === undefined ? {} : { post: answer }) };
+  const instance: InstanceAnswers = { ...personal, config: writing(personal.config as ConfigView, config), writer: view as never, ...(answer !== undefined && { post: answer }) };
   return { ...stand, instances: { personal: instance }, view };
 }
 

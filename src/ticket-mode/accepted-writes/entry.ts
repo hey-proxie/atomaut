@@ -5,7 +5,7 @@ import type { Asked, Tried } from "./entry.types.ts";
 import type { Body, Write } from "./index.types.ts";
 import { Watch } from "./scope.ts";
 
-const MS_PER_SECOND = 1_000;
+const MS_PER_SECOND = 1000;
 
 /** A write under way or ended. */
 export class Entry {

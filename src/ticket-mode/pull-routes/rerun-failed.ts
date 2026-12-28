@@ -3,9 +3,9 @@
  * A rerun joins the workflow's concurrency group and cancels a run of it that is still running, so nothing is rerun while the host says one is going at the head, or cannot say. A host without `runsInProgress` is read as one that
  * cannot tell, as the board's own reruns read it, and is not asked.
  */
-import { firstLine } from "../decisions/decision-route.ts";
 import { factOf, isUnreadable } from "../../lib/unreadable.ts";
 import type { Unreadable } from "../../lib/unreadable.types.ts";
+import { firstLine } from "../decisions/decision-route.ts";
 import type { GoingWhy, RerunAsk, RerunClaim, RerunCodeHost, RerunOutcome } from "./rerun-failed.types.ts";
 
 /**

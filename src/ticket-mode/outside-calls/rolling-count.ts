@@ -1,4 +1,4 @@
-import type { RollingCount, BucketsAt } from "./rolling-count.types.ts";
+import type { BucketsAt, RollingCount } from "./rolling-count.types.ts";
 import type { CountedBucket, ReadTime } from "./rolling-count.types.ts";
 // @ts-check
 

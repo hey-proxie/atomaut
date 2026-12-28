@@ -4,8 +4,8 @@
  */
 import type { CiJob, CiRun, RunArtifact } from "../../plugins/contracts/code-host.ts";
 import type { ArtifactFacts, CiJudged, CiSaid, JobsFacts, StuckAsk, StuckFacts } from "./ci-run-judge.types.ts";
-import { oneLine } from "./wait-types.ts";
 import type { CiFacts, CiRunWait } from "./index.types.ts";
+import { oneLine } from "./wait-types.ts";
 
 /** How long every unfinished job of a run has been queued, at the least, before the run reads as stuck. */
 export const STUCK_AFTER_MS = 15 * 60_000;
@@ -110,10 +110,10 @@ export function judgeArtifact(run: CiRun, startedAt: string, artifacts: readonly
 export function ciLine(subject: string, said: CiSaid): string {
   const { run, status, facts = WHOLE_RUN } = said;
   switch (facts.what) {
-    case "job": return jobLine(subject, said, facts);
-    case "artifact": return artifactLine(subject, said, facts);
-    case "stuck": return stuckLine(subject, run, facts);
-    case "run": return status !== "pending" && run.status === "completed" ? `${subject} (${run.name}) concluded ${run.conclusion}: ${run.url}` : goingLine(subject, run);
+    case "job": { return jobLine(subject, said, facts); }
+    case "artifact": { return artifactLine(subject, said, facts); }
+    case "stuck": { return stuckLine(subject, run, facts); }
+    case "run": { return status !== "pending" && run.status === "completed" ? `${subject} (${run.name}) concluded ${run.conclusion}: ${run.url}` : goingLine(subject, run); }
   }
 }
 
@@ -179,10 +179,10 @@ function stuckLine(subject: string, run: CiRun, facts: StuckFacts): string {
 export function ciDetail(said: CiSaid): string {
   const { run, facts = WHOLE_RUN } = said;
   switch (facts.what) {
-    case "job": return jobDetail(said, facts);
-    case "artifact": return artifactDetail(said);
-    case "stuck": return `stuck: no runner for ${facts.idle.length} of its jobs`;
-    case "run": return run.status === "completed" ? run.conclusion ?? "completed" : `${runState(run)}${jobCount(run)}`;
+    case "job": { return jobDetail(said, facts); }
+    case "artifact": { return artifactDetail(said); }
+    case "stuck": { return `stuck: no runner for ${facts.idle.length} of its jobs`; }
+    case "run": { return run.status === "completed" ? run.conclusion ?? "completed" : `${runState(run)}${jobCount(run)}`; }
   }
 }
 

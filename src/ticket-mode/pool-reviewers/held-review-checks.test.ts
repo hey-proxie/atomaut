@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
@@ -68,8 +69,8 @@ async function world({ rollup = RUNNING, log = HELD_LOG, labels = ["hold:board"]
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => NOW });
   const host = createFakeCodeHost("worker-bot");
   if (log !== "unreadable") for (const run of [CODE_RUN, META_RUN]) host.checksAndClaims.logs.set(jobOf(run), log);
-  const view = { statusCheckRollup: rollup, requiredChecks: required, ...(labels === "unnamed" ? {} : { labels }), ...(checksCut === undefined ? {} : { checksCut }) };
-  const { url } = host.seedPull(REPO, 1, { head: SECOND, settled: false, trust: "inside", reviews: SENT_BACK, view, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
+  const view = { statusCheckRollup: rollup, requiredChecks: required, ...(labels !== "unnamed" && { labels }), ...(checksCut !== undefined && { checksCut }) };
+  const { url } = host.seedPull(REPO, 1, { head: SECOND, settled: false, trust: "inside", reviews: SENT_BACK, view, ...(unrequiredRed !== undefined && { unrequiredRed }) });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const pool = fixture.restart({ codeHost: host, reviewer });

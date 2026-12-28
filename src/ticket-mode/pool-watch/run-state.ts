@@ -1,8 +1,8 @@
 /** What the queue holds of a run now, the pane status that says a run stopped, and the record of a running run's watch in one pass. */
 // @ts-check
 
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /**
  * Whether the run of `key` is still running in the queue as it is now: its pane was read, or its worker prompted, without holding the loop (A11-282).

@@ -1,9 +1,9 @@
 // @ts-check
-import type { OutcomeRecord } from "../ticket-mode/outcomes/index.types.ts";
 import { type TicketResult } from "../readings/run-eval.ts";
+import type { OutcomeRecord } from "../ticket-mode/outcomes/index.types.ts";
+import type { Bar, BarLinesRequest, BarText, Pair, RoundCost } from "./pre-review-bar.types.ts";
 import type { StoredRun } from "./store.types.ts";
 import { layOut } from "./table.ts";
-import type { Bar, BarLinesRequest, BarText, Pair, RoundCost } from "./pre-review-bar.types.ts";
 
 /** The key the bar is for. */
 export const PRE_REVIEW_KEY = "tickets.localReview";

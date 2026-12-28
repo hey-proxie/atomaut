@@ -2,19 +2,21 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import assert from "node:assert/strict";
-import { readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { PROJECT_ROOT } from "../host-units-project.ts";
-import { SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { homeHostConfig, parseHostConfig } from "../../host/host-config.ts";
 import { rowReviewSkillInstall } from "../../host-units.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "../../host-units/gh-wrapper-and-notes.ts";
-import { DECLARED_CLAUDE_MODELS } from "../../worker-profile.ts";
-import { homeHostConfig, parseHostConfig } from "../../host/host-config.ts";
+import { unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+import { SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { EffortSetting, GitStub } from "./index.types.ts";
+import { DECLARED_CLAUDE_MODELS } from "../../worker-profile.ts";
 import type { DirectoryBody, DirectoryMaker, IdentityLocations, SystemctlFailure } from "./host-units-fixture.types.ts";
+import type { EffortSetting, GitStub } from "./index.types.ts";
 
 /**
  * The keys of a project that has not turned the chairman-messaging units on. The tests that pin the units the tool ships pass this as `declaredKeys`, so a fixture that later declares `messaging` does not turn them red.

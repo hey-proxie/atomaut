@@ -16,10 +16,11 @@
  */
 import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+
 import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { startAfresh } from "./forget-failures.ts";
-import { isLongRunning } from "./shipped-unit-texts-and-declarations.ts";
 import type { RestartDependencies } from "./long-running-restart.types.ts";
+import { isLongRunning } from "./shipped-unit-texts-and-declarations.ts";
 
 
 const processCwd = (pid: number): string => readlinkSync(`/proc/${pid}/cwd`);

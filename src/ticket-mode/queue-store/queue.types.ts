@@ -1,6 +1,6 @@
 // @ts-check
-import type { Entry, Queue, WriterRun, WriterTicket, WriterPhase } from "../queue/queue-entries-and-outcomes.ts";
 import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
+import type { Entry, Queue, WriterPhase, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Whether a run fits the host, asked once for a run that everything else lets start. */
 export type FitCheck = (entry: Entry) => boolean;

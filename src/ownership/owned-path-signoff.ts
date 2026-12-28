@@ -9,7 +9,8 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { isAcceptancePath } from "../specs/acceptance-file.ts";
 import type { ContradictedFact, FactDeclarations, FactEntry, FactFindings, OwnedPathFacts, SignoffArguments, SignoffVerdict } from "./owned-path-signoff.types.ts";

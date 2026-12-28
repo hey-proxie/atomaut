@@ -3,6 +3,7 @@
  */
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
+
 import { differing, filesOfTree, type MemoryRepository } from "./memory-repository.test.support.ts";
 import type { ChangedPath, PinGit } from "./pin-git.types.ts";
 import type { ExtractRequest, SnapshotPair } from "./pin-git-memory.types.ts";

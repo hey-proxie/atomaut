@@ -1,11 +1,12 @@
 /** The server refuses to start under ATOMAUT_TICKET (`src/mcp/server.test.ts`), so the hook's refusal of `atomaut mcp` is a second lock. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
+import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
+import type { Work } from "../../lib/thread-cpu-fixture.types.ts";
 import { MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "../../mcp/tool-names.ts";
 import { toolVerdict } from "../hook.ts";
-import type { Work } from "../../lib/thread-cpu-fixture.types.ts";
-import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
 
 const EVERY_CONNECTOR = [/^mcp__.*/];
 

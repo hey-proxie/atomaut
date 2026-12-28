@@ -16,21 +16,21 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { parsePull } from "../board-view/pull-url.ts";
+import { inPersonsHandsOf } from "../followed-pulls/following.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { answerCancelledGate } from "./cancelled-gate.ts";
-import { answerUnstartedRemoval } from "./unstarted-removal.ts";
 import { repositoryLead, ticketlessLead, ticketlessSignal } from "./detect.ts";
-import { loadRerunTries, saveRerunTries } from "./rerun-tries.ts";
 import { HandOffs } from "./hand-off-sweep.ts";
-import type { BoardSignal } from "../board-signals/store.types.ts";
-import { inPersonsHandsOf } from "../followed-pulls/following.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { GateAnswer, GateStop, PullTries, RerunTries } from "./index.types.ts";
-import type { WatchedRepositories, Sweep, PullReading, PullSnapshot, UrlPredicate, OutsidersPull } from "./sweep.types.ts";
-import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import { loadRerunTries, saveRerunTries } from "./rerun-tries.ts";
+import type { OutsidersPull, PullReading, PullSnapshot, Sweep, UrlPredicate, WatchedRepositories } from "./sweep.types.ts";
+import { answerUnstartedRemoval } from "./unstarted-removal.ts";
 /** The boards whose sweep is running now: a refresh that starts while the last one's sweep is still filing leaves it to finish, rather than hand a pull request off a second time beside it. */
 const running = new WeakMap<PoolContext, number>();
 
@@ -137,7 +137,7 @@ async function handedReading(sweep: Sweep, read: Readonly<PullSnapshot>, stop: G
   const handed = (await sweep.handOffs?.answer(read)) ?? "none";
   if (handed === "unknown") return unseenReading(sweep);
   if (handed === "handed") return { signal: null };
-  return { signal: ticketlessSignal({ ...read, stop, ...(handed === "none" ? {} : { failedHandOff: handed.failed }) }, sweep.ctx.now()) };
+  return { signal: ticketlessSignal({ ...read, stop, ...(handed !== "none" && { failedHandOff: handed.failed }) }, sweep.ctx.now()) };
 }
 
 /** An outside author's pull request (`url`, `state`, `feedback`) waits on its author, so no signal of `sweep` comes of it; the merge queue's removal of it is answered all the same (HEY-545). */

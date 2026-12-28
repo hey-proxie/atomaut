@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
 import { HERE } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
-import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import { pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
-import { PluginsApp } from "./PluginsApp.tsx";
+import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import type { PageOptions, RequestRecord } from "./plugins-harness.types.ts";
+import { PluginsApp } from "./PluginsApp.tsx";
 
 beforeEach(() => {
   localStorage.clear();

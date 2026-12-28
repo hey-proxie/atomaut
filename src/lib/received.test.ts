@@ -1,6 +1,7 @@
 /** The one turn of `null` and a key left out into one "nothing", at the place an answer is received. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { namingUnreadable, withoutNulls } from "./received.ts";
 import type { Answer } from "./received.types.ts";
 

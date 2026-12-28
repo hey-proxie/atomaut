@@ -1,13 +1,14 @@
 /**
  * What a finished run keeps of its ticket, its pull requests and the agent that worked it, and what approving its open pull requests queues.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { enqueue, clearEdit, clearMove, recordMove, retry, type Outcome } from "./queue-entries-and-outcomes.ts";
-import { approve, finish, markResumed, markRunning, markStarting, park, recordTrackerStates, unsettledKeys, recordRetargets, recordVerdictNotPosted, completableRuns } from "./queue-transitions.ts";
+import { test } from "node:test";
+
 import { emptyQueue } from "../queue-store/queue.ts";
-import { moveOutcomeHeads, recordOutcomeBlocks, recordOutcomeHeads, recordPullHeads } from "./queue-pull-heads.ts";
+import { clearEdit, clearMove, enqueue, type Outcome, recordMove, retry } from "./queue-entries-and-outcomes.ts";
 import { choice, endedWith, entryOfA, keys, pr, queuedA, ticket } from "./queue-fixture.ts";
+import { moveOutcomeHeads, recordOutcomeBlocks, recordOutcomeHeads, recordPullHeads } from "./queue-pull-heads.ts";
+import { approve, completableRuns, finish, markResumed, markRunning, markStarting, park, recordRetargets, recordTrackerStates, recordVerdictNotPosted, unsettledKeys } from "./queue-transitions.ts";
 
 test("A11-153: the board completes the ticket of a merged run whatever kind its outcome was, except one declared partial or already closed by the board", () => {
   const merged = (fields: Record<string, unknown>) => ({ review: [pr], pullStates: { [pr.url]: "merged" as const }, trackerState: "started", ...fields });

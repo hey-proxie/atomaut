@@ -19,22 +19,24 @@
  *  5. A step that fails is said and does not keep the next from running.
  *  6. HEY-110: a long-running service whose process runs other code than the installed tool's `current` is restarted by the pass, and one already in `current` is not.
  */
-import { afterEach, test } from "node:test";
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
+import { afterEach, test } from "node:test";
+
+import { parseHostConfig } from "../host/host-config.ts";
 import { hostInstallPending, hostInstallUnattended, hostUnitsInstall, hostUnitsUpkeep, missingUnitPrograms } from "../host-units.ts";
+import { currentVersionName } from "../install/tool-copy/tool-install.ts";
+import { didUpdate } from "../install/update.ts";
+import { updateFixture } from "../install/update/update-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
-import { parseHostConfig } from "../host/host-config.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { updateFixture } from "../install/update/update-fixture.ts";
-import { didUpdate } from "../install/update.ts";
-import { currentVersionName } from "../install/tool-copy/tool-install.ts";
 import type { ChildHandle, PendingFixtureOptions, ReceiverFixture } from "./host-install-unattended.types.ts";
-import assert from "node:assert/strict";
+import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const SERVICE = "a11ign-tmp-prune.service";

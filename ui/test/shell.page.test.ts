@@ -1,15 +1,17 @@
 import { readFileSync } from "node:fs";
+
 import type { BrowserContext, Locator, Page } from "playwright-core";
+
+import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { pngSize } from "../../src/ticket-mode/ui-server/capture.ts";
-import { boardSizedStand, HERE, PERSONAL, queueOf, ticket, config, OTHER } from "./fixtures.ts";
+import { boardSizedStand, config, HERE, OTHER, PERSONAL, queueOf, ticket } from "./fixtures.ts";
 import type { Stand } from "./fixtures.types.ts";
 import { serveInstance } from "./instance-routes.ts";
 import type { Serving } from "./instance-routes.types.ts";
 import { captureScreens, look, SCREENS, SCREENSHOT_DIR } from "./screenshots.ts";
-import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
+import type { Headline, HeldPage, PageAsked, ScriptHold } from "./shell.page.types.ts";
 import { launchBrowser, startSite } from "./site.ts";
 import type { SharedSite } from "./site.types.ts";
-import type { Headline, HeldPage, PageAsked, ScriptHold } from "./shell.page.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

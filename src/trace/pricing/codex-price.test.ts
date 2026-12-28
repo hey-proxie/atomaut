@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aggregate, renderAggregate } from "../aggregate.ts";
-import { eventsOfCodexSession } from "./codex-turns.ts";
-import { costOf, PRICES } from "../store.ts";
+
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { ModeledPriceRow, PrefixedPriceRow } from "./codex-price.types.ts";
+import { aggregate, renderAggregate } from "../aggregate.ts";
+import { costOf, PRICES } from "../store.ts";
 import { storedFormOf } from "../store/stored-form.ts";
+import type { ModeledPriceRow, PrefixedPriceRow } from "./codex-price.types.ts";
+import { eventsOfCodexSession } from "./codex-turns.ts";
 
 /**
  * Fixtures only; nothing here reads the home directory. The Codex reviewers are priced from a sourced OpenAI rate, or not at all.
@@ -60,7 +61,7 @@ test("RATE: gpt-5.6-luna costs OpenAI's quoted $0.20 input, $0.02 cached input a
 test("ABOVE 272K: the page states a different rate there and not the cached one, so a request whose whole prompt is above 272K tokens is null, and 272K exactly is priced", () => {
   assert.equal(costOf("gpt-5.6-luna", tokens(272_000, 0)), rounded(272_000 * 0.2 / 1e6));
   assert.equal(costOf("gpt-5.6-luna", tokens(272_001, 0)), null);
-  assert.equal(costOf("gpt-5.6-luna", tokens(100_000, 1_000, 172_001)), null, "cached tokens count toward the prompt");
+  assert.equal(costOf("gpt-5.6-luna", tokens(100_000, 1000, 172_001)), null, "cached tokens count toward the prompt");
   assert.equal(costOf("gpt-5.6-luna", tokens(100_000, 1_000_000, 172_000)), rounded((100_000 * 0.2 + 1_000_000 * 1.2 + 172_000 * 0.02) / 1e6), "output does not");
 });
 
@@ -74,7 +75,7 @@ test("EXACT NAME: only the name the entry carries is priced; a neighbour (gpt-5.
 const session = (model: any) => [
   { timestamp: "2026-10-04T20:09:10.032Z", type: "session_meta", payload: { id: "s", cwd: "/home/agent/reviews/reviewer-9100" } },
   { timestamp: "2026-10-04T20:09:10.355Z", type: "turn_context", payload: { model } },
-  { timestamp: "2026-10-04T20:09:13.069Z", type: "token_usage_record", payload: { response_id: "r1", usage: { input_tokens: 13027, cached_input_tokens: 9984, output_tokens: 213 } } },
+  { timestamp: "2026-10-04T20:09:13.069Z", type: "token_usage_record", payload: { response_id: "r1", usage: { input_tokens: 13_027, cached_input_tokens: 9984, output_tokens: 213 } } },
 ].map((line) => JSON.stringify(line)).join("\n") + "\n";
 const turnsOf = (model: string) => eventsOfCodexSession({ text: session(model), file: "rollout-2026-10-04T20-09-10-00000000-0000-0000-0000-000000000000.jsonl", rowRepo: ROW_REPO }).events;
 

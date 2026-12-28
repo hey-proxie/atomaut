@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import type { HostConfig } from "../host/host-config.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { wrapperToolRefusal } from "./wrapper-tool-rule.ts";
 
 /** A release folder, a `current` link to it, another checkout and a project that holds its own copy of the tool. */

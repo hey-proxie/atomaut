@@ -1,19 +1,19 @@
 /**
  * Boards an existing open row that is on no board: the same claimability rules as promotion, then the board add, Status and lane label, read back.
  */
+import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
+import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
 import type { loadLanes } from "../../ownership/lane-ownership.ts";
-import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { LANE_PREFIX, LANES_FILE_PATH } from "../../project/project-vocabulary.ts";
 import { BACKLOG_STATUS, EPIC_LABEL, READY_STATUS } from "../title-kind-and-label-refusals.ts";
 import { boardAndVerify } from "./board-and-verify.ts";
+import type { BoardExistingSeams, BoardingChoice, LaneChoice } from "./board-existing.types.ts";
 import { claimableBodyRefusal, openUnclaimedGate } from "./promotion-gate.ts";
 import { PROMOTE_FLAG } from "./promotion-write.ts";
 import type { ActOutcome } from "./promotion-write.types.ts";
-import type { BoardExistingSeams, BoardingChoice, LaneChoice } from "./board-existing.types.ts";
 
 /** #3330: the flag that makes this invocation a BOARD of an existing row. */
 export const BOARD_FLAG = "--board=";

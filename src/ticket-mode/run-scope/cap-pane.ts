@@ -4,12 +4,12 @@
  * be put in a scope runs, and the log says so once. No scope has a memory cap (HEY-143); the names that say "cap" are older.
  */
 import { levelLine } from "../../lib/text/level-line.ts";
-import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import type { Problem, RunPane, StderrCarrier } from "./cap-pane.types.ts";
 import { paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, scopeShell, shellPidOf } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
-import type { Problem, RunPane, StderrCarrier } from "./cap-pane.types.ts";
 /**
  * Put the run in the pane `run` of the pool `ctx` in its scope. A pool given no `runScopes` makes none. A pane is taken by one caller at a time, and a second one waits for it: a start and the sweep would
  * otherwise both find the shell in herdr's cgroup and each make a scope.

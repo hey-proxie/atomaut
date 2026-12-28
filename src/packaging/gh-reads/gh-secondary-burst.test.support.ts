@@ -1,10 +1,11 @@
 /**
  * Test support: the real wrapper (`plugins/github/wrapper/gh`), rendered into a temporary directory, the environment each run of it has, and the pacing run of `gh-secondary-burst.e2e.test.ts` and `gh-secondary-burst-unpaced.e2e.test.ts`.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { OneCall, RunStep } from "./gh-secondary-burst.types.ts";
 

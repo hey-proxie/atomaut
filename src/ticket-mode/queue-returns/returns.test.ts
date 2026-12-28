@@ -4,19 +4,20 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { writeHolds } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readRemovalFailure } from "./asks.ts";
-import { judgeRemoval, keptReturn, returnToQueue, RETURN_RETRY_MS } from "./returns.ts";
-import { changeQueueReturn, KEEP_MS, loadQueueReturns, queueReturnsPath } from "./store.ts";
+import { ARMED_EVENTS, CAUSE, ejection, logOf, REAL, recordedFailure, RUN_URL, WORDS } from "./fixture.ts";
 import type { Looked } from "./fixture.types.ts";
 import type { QueueReturn, ReturnAsk, ReturnOutcome } from "./queue-returns.types.ts";
+import { judgeRemoval, keptReturn, RETURN_RETRY_MS, returnToQueue } from "./returns.ts";
+import { changeQueueReturn, KEEP_MS, loadQueueReturns, queueReturnsPath } from "./store.ts";
 import { ownEjection, returnBlockedBy, toldOfReturn, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
-import { ARMED_EVENTS, CAUSE, ejection, logOf, REAL, recordedFailure, RUN_URL, WORDS } from "./fixture.ts";
 
 const URL = "https://github.com/hey-proxie/atomaut/pull/3070";
 const HEAD = "b".repeat(40);

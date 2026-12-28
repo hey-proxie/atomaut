@@ -1,16 +1,17 @@
 /**
  * closurePlan has its own tests, so this file only proves the sweep uses the real closurePlan rather than a copy that could drift from it.
  */
-import { afterEach, test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
 import assert from "node:assert/strict";
-import { mergedPrsInWindow, DEFAULT_WINDOW_MINUTES, closeOnePr, sweepExit, EXIT, main } from "../../close-rows-sweep.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { afterEach, test } from "node:test";
+
 import { closurePlan } from "../../close-rows-for-merged-pr.ts";
-import { refusalCause } from "../../settle-closed-status.ts";
+import { closeOnePr, DEFAULT_WINDOW_MINUTES, EXIT, main, mergedPrsInWindow, sweepExit } from "../../close-rows-sweep.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
+import { refusalCause } from "../../settle-closed-status.ts";
 import type { SweepInvocation } from "./close-rows-sweep.types.ts";
 
 afterEach(() => forgetActivation());

@@ -1,6 +1,6 @@
-import type { RecordedRequest } from "./client.types.ts";
 import type { Answer } from "./answer.types.ts";
 import { createClient } from "./client.ts";
+import type { RecordedRequest } from "./client.types.ts";
 import type { ViewConnection } from "./types.ts";
 
 const SSH: ViewConnection = { name: "personal", kind: "ssh" };
@@ -108,7 +108,7 @@ describe("the client's run actions and addressing", () => {
 
   it("sends a page's report of an update to the service's own /api/page-reports at the root, whatever the connection, as a POST that outlives the page (keepalive), and no other call does", async () => {
     const { fetch, seen } = answering(200, { stored: true });
-    const report = { id: "r1", connection: "personal", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1_000, slowAt: null, backAt: 2_000 } as const;
+    const report = { id: "r1", connection: "personal", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1000, slowAt: null, backAt: 2000 } as const;
     expect(await createClient(SSH, { fetch }).reportUpdate(report)).toEqual({ ok: true, data: { stored: true } });
     await createClient(SSH, { fetch }).pause();
     await createClient(SSH, { fetch }).queue();

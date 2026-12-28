@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
+
+import type { QueueEntryView, QueueView, RunDetailEntry } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import type { Poll } from "../api/use-poll.types.ts";
-import type { QueueEntryView, QueueView, RunDetailEntry } from "../api/types.ts";
-import { DetailSkeleton } from "../lifecycle/Skeleton.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
+import { DetailSkeleton } from "../lifecycle/Skeleton.tsx";
 import { FailureBanner } from "../runs/FailureBanner.tsx";
 import { failedPublishSentence, hasPublisher, NOT_PUBLISHED, publishState } from "../runs/publish-model.ts";
 import { useDismissable, usePublish } from "../runs/use-publish.ts";
@@ -15,16 +16,16 @@ import { AfterMergeChecks } from "./AfterMergeChecks.tsx";
 import { Callout } from "./Callout.tsx";
 import { Properties } from "./Properties.tsx";
 import { PullRequests } from "./PullRequests.tsx";
+import { boardOf, calloutOf, checkRowsOf, detailOf, disclosuresOf, headerActionsOf, logOf, mergeRowOf, propertiesOf, pullRowsOf, stepsOf, terminalHrefOf } from "./run-detail-model.ts";
+import { timelineOf } from "./run-timeline-model.ts";
+import type { Clear, HeaderControlsOptions, PublishControlOptions, Refresh, RunDetailProps, RunEntryOfProps, RunKeyProps, RunParts, RunPresses, Shell } from "./RunDetailPage.types.ts";
 import { RunDisclosures } from "./RunDisclosures.tsx";
 import { Breadcrumb, RunHeader } from "./RunHeader.tsx";
 import type { HeaderControls } from "./RunHeader.types.ts";
-import { boardOf, calloutOf, checkRowsOf, detailOf, logOf, disclosuresOf, headerActionsOf, mergeRowOf, propertiesOf, pullRowsOf, stepsOf, terminalHrefOf } from "./run-detail-model.ts";
 import { Steps } from "./Steps.tsx";
 import { Timeline } from "./Timeline.tsx";
-import { timelineOf } from "./run-timeline-model.ts";
 import { useFollowTerminal, useQueueReadAt } from "./use-stale-terminal.ts";
 import { useTalk } from "./use-talk.ts";
-import type { RunKeyProps, RunEntryOfProps, RunDetailProps, HeaderControlsOptions, PublishControlOptions, Clear, Refresh, RunParts, RunPresses, Shell } from "./RunDetailPage.types.ts";
 /** The loading layout's words, which the board's skeleton is labelled with. */
 const LOADING = "Loading run";
 

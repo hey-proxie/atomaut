@@ -7,15 +7,16 @@
  *
  * The pool over the fake code host, and the git stand-in over a clone that conflicts: no program is started.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { conflictNote } from "../board-view/pull-conflict.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { handedAndWatched, heldConflict, reviewedHandedToAPerson, until, URL, world } from "../fixtures/pool-base-merge-fixture.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { respond } from "../queue/queue-transitions.ts";
-import { conflictNote } from "../board-view/pull-conflict.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { KEY, NOW } from "./pool-base-merge-unheld-fixture.ts";
-import { URL, reviewedHandedToAPerson, heldConflict, until, world, handedAndWatched } from "../fixtures/pool-base-merge-fixture.ts";
 
 
 test("A11-293: a run handed to a person has the base merged into its conflicting pull request, with no round", async () => {

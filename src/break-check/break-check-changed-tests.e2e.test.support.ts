@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { assertLines, bareRepository, checked, faultsFile } from "./own-forms.e2e.test.support.ts";
 import type { Files, Runs } from "./break-check.e2e.test.types.ts";
+import { assertLines, bareRepository, checked, faultsFile } from "./own-forms.e2e.test.support.ts";
 
 /** More than one run's worth of tests, all nearer the source than the changed one. */
 export const NEARER = Array.from({ length: 9 }, (_, index) => `near-${index}.mjs`);

@@ -1,8 +1,9 @@
 /** The module's own git over a real checkout install: held, not held, and another repository. `running.test.ts` holds every case. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { commitsHeld, fixRunning } from "./running.ts";

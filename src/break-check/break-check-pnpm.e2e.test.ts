@@ -1,6 +1,7 @@
 /** HEY-505: a command that starts with `pnpm` runs in the copies with no network, from the person's corepack cache */
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { written } from "./break-check.e2e.test.support.ts";
 import { assertTried, onPath, PNPM, restoreHomeAfterEach, VERSION } from "./break-check-pnpm.e2e.test.support.ts";

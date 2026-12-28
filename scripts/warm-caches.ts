@@ -8,9 +8,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
+
 import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
 import { lintCacheFile, lintCacheKey } from "./lint-cache.ts";
-import type { Say, Passed, CommonDirectoryOf, CacheAct, WarmCacheSeams } from "./warm-caches.types.ts";
+import type { CacheAct, CommonDirectoryOf, Passed, Say, WarmCacheSeams } from "./warm-caches.types.ts";
 
 /** Where `npm run typecheck` keeps its build info, from a checkout's root. */
 export const TSC_CACHE = join("node_modules", ".cache", "tsc", "typecheck.tsbuildinfo");

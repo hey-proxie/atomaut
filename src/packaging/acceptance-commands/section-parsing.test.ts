@@ -2,13 +2,14 @@
  * Reads the commands out of an Acceptance section: the markers that open it, backticks, continuation lines, quotes, operators and metacharacters.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { classifyCommand, acceptanceReport, testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { extractAcceptanceSection, endsInsideQuote, endsInOperator } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { after, test } from "node:test";
+
+import { acceptanceReport, classifyCommand, testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { endsInOperator, endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
+import { REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 import type { CommandsSection } from "./index.types.ts";
 import type { ReasonedVerdict } from "./section-parsing.types.ts";
 

@@ -1,4 +1,5 @@
 import { expect, test } from "@rstest/core";
+
 import { RECENT_MEMORY, recentOf, rememberOpened } from "./search-memory.ts";
 
 test("a remembered ticket nobody holds is kept with `assignee: null`, which an older page reads, and comes back with none", () => {

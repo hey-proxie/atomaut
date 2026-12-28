@@ -1,21 +1,22 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { setTimeout as delay } from "node:timers/promises";
 import { waitNote } from "../../board-view/pull-status-and-notes.ts";
-import { fakeHerdr, poolFixture } from "../pool-fixture.ts";
-import { herdrName, type QueueStore } from "../pool.ts";
+import { createKnownPool, poolWorkSettled, until } from "../../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import type { Release } from "../index.types.ts";
-import { poolWorkSettled, until, createKnownPool } from "../../pool-settle/pool-settled-fixture.ts";
+import { herdrName, type QueueStore } from "../pool.ts";
+import { fakeHerdr, poolFixture } from "../pool-fixture.ts";
 
 const RUNNING = "A11-499";
 const HOUR_MS = 3_600_000;

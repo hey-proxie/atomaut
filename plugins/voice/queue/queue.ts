@@ -13,9 +13,9 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Claim } from "./claim.ts";
+import type { Held, QueueOptions } from "./queue.types.ts";
 import { enqueue, namesIn, PLAYER_FILE, readJson } from "./queue-files.ts";
 import type { Player, Ticket } from "./queue-files.types.ts";
-import type { Held, QueueOptions } from "./queue.types.ts";
 import { discardReplyFile } from "./reply-file.ts";
 
 export const STALE_AFTER_MS = 10 * 60_000;

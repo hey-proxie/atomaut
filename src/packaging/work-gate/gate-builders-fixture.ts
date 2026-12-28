@@ -1,5 +1,6 @@
 /** Builders shared by the gate's test files: the fake code host's seed, pull-request and row shapes, and the fixed clocks. */
-import { beforeEach, afterEach } from "node:test";
+import { afterEach, beforeEach } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";

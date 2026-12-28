@@ -1,13 +1,14 @@
 /** HEY-530: a run of step 3 of 4 whose pull request merges while it waits is told, ends, and step 4 is queued with no refresh of the tracker's timer. The real pool over the contract's in-memory tracker and code host. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { run, seedMerged, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { test } from "node:test";
+
 import { reasonOf } from "../../board-view/run-reason.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { run, seedMerged, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName } from "../pool.ts";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/244";
 const MIN = 60_000;

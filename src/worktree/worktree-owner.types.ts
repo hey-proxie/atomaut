@@ -1,4 +1,5 @@
 import type { writeFileSync } from "node:fs";
+
 import type { worktreeOwner } from "./worktree-owner-file.ts";
 
 /** The seam for asking who owns a worktree. */

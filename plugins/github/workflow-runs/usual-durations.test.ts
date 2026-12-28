@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { readUsualDurations } from "./usual-durations.ts";
 
 const JOB = "https://github.com/hey-proxie/atomaut/actions/runs/51093527407/job/157769522727";
@@ -9,7 +10,7 @@ const job = (name: string, minutes: number, conclusion = "success") => ({ name, 
 
 /** What GitHub answers about the job `ui` of workflow 11 and its two newest successful runs, by path; `over` changes an answer. */
 const answers = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
-  [`${API}/jobs/157769522727`]: { name: "ui", run_id: 51093527407 },
+  [`${API}/jobs/157769522727`]: { name: "ui", run_id: 51_093_527_407 },
   [`${API}/runs/51093527407`]: { workflow_id: 11 },
   [`${API}/workflows/11/runs?status=success&per_page=20`]: { workflow_runs: [{ id: 2 }, { id: 1 }] },
   [`${API}/runs/2/jobs?per_page=100`]: { jobs: [job("lint", 1), job("ui", 4)] },

@@ -1,6 +1,7 @@
 /** Test support: what a host's `git` and `codex` answer the checks of a unit test, so that none is started. `host-probes.e2e.test.ts` puts the git questions to the real git. */
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { Asked, Said } from "./stand-in-programs.test.support.types.ts";
 
 /**

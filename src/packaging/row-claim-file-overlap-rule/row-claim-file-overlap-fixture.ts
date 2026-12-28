@@ -8,13 +8,14 @@
  * A zero-file PR can be a merged PR whose diff reads empty by construction, so it is surfaced and never trusted as no overlap.
  * The row's own PR exclusion is one `if` away from disabling B4 entirely, so its two negative tests must stay beside the positive one.
  */
-import { after, afterEach } from "node:test";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import type { OpenPullOptions } from "./row-claim-file-overlap-fixture.types.ts";
 import { join } from "node:path";
+import { after, afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { OpenPullOptions } from "./row-claim-file-overlap-fixture.types.ts";
 import { trackedProjectStandIn } from "./tracked-project.test.support.ts";
 
 /** Each directory counts as a Region path because the project tree tracks it, since git reads the working directory, which is the project. */

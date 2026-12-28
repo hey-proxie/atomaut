@@ -10,9 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { CONFLICT_EXIT, findOnPath, runUnderSlot, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, SuiteSlotRefusal, WAITS_LOG, WAIT_REPORT_MS } from "../../suite-slots/suite-slots-program.ts";
 import type { Start } from "../../suite-slots/hold-ceiling.types.ts";
 import { labelWithTicket } from "../../suite-slots/suite-slot-record.ts";
+import { CONFLICT_EXIT, findOnPath, runUnderSlot, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, SuiteSlotRefusal, WAIT_REPORT_MS, WAITS_LOG } from "../../suite-slots/suite-slots-program.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 import type { FakeHolder } from "./suite-slots.types.ts";
 

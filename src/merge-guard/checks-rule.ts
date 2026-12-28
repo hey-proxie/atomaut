@@ -1,6 +1,6 @@
 // @ts-check
-import type { CheckRun, PullHead } from "./index.types.ts";
 import type { OutstandingContexts } from "./checks-rule.types.ts";
+import type { CheckRun, PullHead } from "./index.types.ts";
 
 /** A concluded context that does not block a merge. `skipped` is a path filter declining, not a failure. */
 export const SATISFIED = new Set(["success", "skipped", "neutral"]);

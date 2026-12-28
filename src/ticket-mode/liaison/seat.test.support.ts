@@ -1,16 +1,17 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { PROJECT_FILE } from "../../messaging/config.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { keepLiaisonSeat, LIAISON_CONTEXT, liaisonSeatSettled, LIAISON_FOLDER } from "./seat.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { LastTurn } from "./index.types.ts";
 import type { SeatFixture } from "./seat.test.support.types.ts";
+import { keepLiaisonSeat, LIAISON_CONTEXT, LIAISON_FOLDER, liaisonSeatSettled } from "./seat.ts";
 import type { AsyncBody, BoardSeatOptions, Cleanup, HerdrRun, HostShape, LastTurnHolder, ListingFailures, ProjectShape, SeatOpening, SeatParts, TestAgentListing, TestWorkspaceListing } from "./seat.types.ts";
 
 export const SESSION = "board-x";
@@ -32,7 +33,7 @@ export const source = { assigned: tracker.assigned, read: tracker.read, download
  * The text of the host file for a host of the given shape.
  * @param shape what the host file holds
  */
-export const hostText = (shape: HostShape): string => JSON.stringify({ clones: {}, ...(shape.project === undefined ? {} : { primary: "app", projects: [{ id: "app", checkout: shape.project }] }), tickets: { port: 4899, herdrSession: SESSION, ...(shape.messaging === undefined ? {} : { messaging: shape.messaging }) } });
+export const hostText = (shape: HostShape): string => JSON.stringify({ clones: {}, ...(shape.project !== undefined && { primary: "app", projects: [{ id: "app", checkout: shape.project }] }), tickets: { port: 4899, herdrSession: SESSION, ...(shape.messaging !== undefined && { messaging: shape.messaging }) } });
 
 /**
  * {@link boardSeat} on a host with a project, whose `project.json` is `project` until a test rewrites it with `setProject`.
@@ -100,7 +101,7 @@ function workspaceOf(made: SeatFixture, label: string): string {
 function seatContext(made: SeatFixture, seat: SeatParts): PoolContext {
   const { herdr, holding, trusted } = seat;
   return newPoolContext(made.store, { settings: made.settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, codeHost: createFakeCodeHost(), herdr, hostFile: seat.hostFile, now: seat.now,
-    ...(holding === undefined ? {} : { herdrAsync: async (commandArguments: string[]) => { await holding; return herdr(commandArguments); } }),
+    ...(holding !== undefined && { herdrAsync: async (commandArguments: string[]) => { await holding; return herdr(commandArguments); } }),
     wait: async () => {}, trustDirs: (directories) => { trusted.push(...directories); } });
 }
 

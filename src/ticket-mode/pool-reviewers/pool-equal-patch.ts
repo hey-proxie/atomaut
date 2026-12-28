@@ -1,18 +1,18 @@
 // @ts-check
 /** The board never merges: it only asks the arm bot to arm a pull request. */
-import { log, messageOf } from "../pool/pool-state.ts";
-import { askRefusal } from "../merge-holds/person.ts";
-import type { EqualPatchRead, PatchHead } from "./pool-equal-patch.types.ts";
-import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { isReviewerAuthor, reviewerLogin, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
-import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
-import type { EqualPatchApproval } from "../../plugins/contracts/equal-patch.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { isHeldForReviewOnly } from "./pool-approval-coverage.ts";
+import type { EqualPatchApproval } from "../../plugins/contracts/equal-patch.types.ts";
+import { askRefusal } from "../merge-holds/person.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Asked, CarryRequest, StaleCarry, CarryAsk, ArmedCarry, ArmRecord, UrlHeadKey } from "./pool-equal-patch.types.ts";
-import type { Carried } from "../reviewer-port/reviewer-memory-file.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import type { Carried } from "../reviewer-port/reviewer-memory-file.types.ts";
+import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { isReviewerAuthor, isReviewPostedAt, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
+import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
+import { isHeldForReviewOnly } from "./pool-approval-coverage.ts";
+import type { EqualPatchRead, PatchHead } from "./pool-equal-patch.types.ts";
+import type { ArmedCarry, ArmRecord, Asked, CarryAsk, CarryRequest, StaleCarry, UrlHeadKey } from "./pool-equal-patch.types.ts";
 
 
 /** How long a head whose patch read could not answer (an empty diff, a compare that failed) waits before it is read again: the reads are a few calls, and the early pass looks every minute. */

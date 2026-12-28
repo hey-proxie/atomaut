@@ -1,6 +1,7 @@
 // @ts-check
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { realPluginDependencies } from "../../plugins/active.ts";
 import { importPlugin } from "../../plugins/loader.ts";
 import type { PluginSettings } from "../../plugins/manifest.types.ts";
@@ -9,12 +10,12 @@ import type { PluginDependencies } from "../../plugins/manifest.types.ts";
 import type { CatalogPlugin } from "../../plugins/manifest.types.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog, pluginNamed } from "../../plugins/registry.ts";
+import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { knownProviders } from "../config.ts";
 import type { MessagingOn } from "../config.types.ts";
+import type { LoadedMessaging, MessagingContext, ProviderFactory, ProviderListOptions } from "./plugin.types.ts";
 import { messagingHelpers } from "./plugin-helpers.ts";
 import type { MessagingProvider } from "./provider-contract.types.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import type { LoadedMessaging, MessagingContext, ProviderFactory, ProviderListOptions } from "./plugin.types.ts";
 
 /** A messaging plugin the project names that cannot run here: not a bundled plugin of this checkout, or one the loader refuses. */
 export class MessagingPluginRefusal extends Error {}

@@ -1,7 +1,7 @@
 import type { ClosedLabelledRow, RowsReadHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
-import type { ReadAttempt } from "./gate-row-reads.types.ts";
 import type { ClosedClaimedRead, ClosedClaimedRowsArguments, ClosedLabelledRowsArguments, CrossReferencingPull, FailedCallDetail, IssueLabel, RestPageReader, RestReader } from "./gate-closed-reads.types.ts";
+import type { ReadAttempt } from "./gate-row-reads.types.ts";
 
 /**
  * The rows among `numbers` that are CLOSED and still carry `claimLabel`, over REST (the GraphQL pool can run dry while REST's does not): each with its labels, the comments the claim record is read from and the pull

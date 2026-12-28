@@ -10,29 +10,30 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { stopVerdict } from "../../hook.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
-import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";
-import { resumeQueue } from "../../queue/queue-transitions.ts";
+import { stopVerdict } from "../../hook.ts";
 import { enqueue, retry } from "../../queue/queue-entries-and-outcomes.ts";
+import { resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings.ts";
 import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { STALE_OUTCOME_FILE, STOP_ACTIVE_FILE } from "../../worker-files/worker-files.ts";
-import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { put, endedOn, source, agentIs, setup, BATCH_PLANNER, BATCH, PLANNER, ticket, spendFreshPlanner, TRUST, settled, plannedBatch, ORDERED } from "../fixtures/run-setup-fixture.test.support.ts";
-import { stopDuringStart } from "../fixtures/herdr-stand-in-fixture.test.support.ts";
-import { draftOfNbf1, writing, WRITER, leaveOutcome, writerSettled, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
-import type { BeforeIdle, Clock } from "./batch-runs-and-outcome-watch.types.ts";
+import { stopDuringStart } from "../fixtures/herdr-stand-in-fixture.test.support.ts";
+import { batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import assert from "node:assert/strict";
+import { agentIs, BATCH, BATCH_PLANNER, endedOn, ORDERED, plannedBatch, PLANNER, put, settled, setup, source, spendFreshPlanner, ticket, TRUST } from "../fixtures/run-setup-fixture.test.support.ts";
+import { draftOfNbf1, endWith, leaveOutcome, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";
+import type { BeforeIdle, Clock } from "./batch-runs-and-outcome-watch.types.ts";
 
 /**
  * Writes each file of a batch's plan folder, keyed by its path under the folder.

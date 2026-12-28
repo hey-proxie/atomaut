@@ -1,12 +1,12 @@
 // @ts-check
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { ok, withRepair, failed } from "./check-row.ts";
-import type { Check } from "./check-row.types.ts";
-import { programRepair } from "../doctor-repair.ts";
-import { TOOL_ROOT } from "../../paths.ts";
 import { isReleaseTag } from "../../../lib/versions/release-tag.ts";
-import type { UiSource } from "../../update/ui-asset.types.ts";
+import { TOOL_ROOT } from "../../paths.ts";
 import { fetchMissingUiBuild } from "../../tool-copy/tool-install.ts";
+import type { UiSource } from "../../update/ui-asset.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { programRepair } from "../doctor-repair.ts";
+import { failed, ok, withRepair } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
 import type { UiBuildFix } from "./ui-build-row.types.ts";
 
 /**

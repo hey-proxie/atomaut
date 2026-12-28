@@ -1,9 +1,9 @@
-import type { RunKnowledge } from "./run-knowledge.types.ts";
 import type { Applies } from "../config-schema/config-schema.types.ts";
 import type { DecisionDependencies } from "../decisions/decision-route.types.ts";
+import type { PathExists } from "./index.types.ts";
+import type { RunKnowledge } from "./run-knowledge.types.ts";
 import type { FileSystem } from "./settings-edit.types.ts";
 import type { View } from "./settings-view.types.ts";
-import type { PathExists } from "./index.types.ts";
 
 /** What the routes read and write through: the host file, the queue file (which says whether `tickets.max` is in force), the page's view, a stat, and the tracker the decision is recorded in. */
 export type SettingsKeyDependencies = Readonly<{

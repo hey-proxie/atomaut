@@ -1,8 +1,9 @@
 // @ts-check
 import { readFileSync } from "node:fs";
+
+import { plannedBlockers } from "../plan-claims/plan-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { plannedBlockers } from "../plan-claims/plan-blockers.ts";
 import type { BlockerRecording, KeysBlockerRecording } from "./pool-plan-blockers.types.ts";
 
 /**

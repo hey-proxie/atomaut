@@ -1,17 +1,18 @@
 /**
  * The reads `pr-open` makes of git, of the code host's rows and of the project's verify stamp, each injectable in tests and wired to the real program by default.
  */
-import { messageOf, flagAfter } from "./invocation-arguments.ts";
-import type { PrHead } from "./git-and-row-reads.types.ts";
-import type { CommandRead } from "./index.types.ts";
 import { execFileSync } from "node:child_process";
+
 import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/git/diff-base.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { REPO } from "../project/project-identity.ts";
 import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
 import { readVerifyStamp } from "../specs/verify-stamp.ts";
+import type { PrHead } from "./git-and-row-reads.types.ts";
+import type { CommandRead } from "./index.types.ts";
+import { flagAfter, messageOf } from "./invocation-arguments.ts";
 
 /** What `execFileSync` let a program print before it cut it off (1 MiB), which every read here has been held to. */
 const EXEC_FILE_BUFFER = 1024 * 1024;

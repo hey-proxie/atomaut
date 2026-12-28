@@ -1,17 +1,18 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { chromiumProblems } from "../install/programs/chromium.ts";
 import type { ChromiumReport } from "../install/programs/chromium.types.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { checkoutFolder } from "./capture-command.test.support.ts";
+import { captureFile, captureRoute, checkoutAround, copyQueue } from "./capture-command.ts";
+import type { CaptureDependencies, Child, ChildOptions, ChildStart, Harness, Shot, Spawned } from "./capture-command.types.ts";
+import { openQueueFiles } from "./queue-store/files.ts";
+import { emptyQueue, loadQueue } from "./queue-store/queue.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { CaptureRefusal } from "./ui-server/capture.ts";
-import { captureFile, captureRoute, checkoutAround, copyQueue } from "./capture-command.ts";
-import type { CaptureDependencies, ChildOptions, ChildStart, Child, Harness, Shot, Spawned } from "./capture-command.types.ts";
-import { emptyQueue, loadQueue } from "./queue-store/queue.ts";
-import { openQueueFiles } from "./queue-store/files.ts";
-import { checkoutFolder } from "./capture-command.test.support.ts";
 
 const READY: ChromiumReport = {
   builds: [{ build: "chromium", binary: "/cache/chromium/chrome", missing: [] }, { build: "chromium-headless-shell", binary: "/cache/shell/chrome-headless-shell", missing: [] }],
@@ -50,7 +51,7 @@ function harness(over: Partial<CaptureDependencies> = {}, start: ChildStart = ()
   const shots: Shot[] = [];
   const copies: [string, string][] = [];
   const hosts: string[] = [];
-  let port = 47900;
+  let port = 47_900;
   let clock = 0;
   const dependencies: CaptureDependencies = {
     checkout: "/work/agent-org",

@@ -1,13 +1,14 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
-import { createReadiness, LOW_READINESS, READINESS_BOUNDS, readinessPath, readinessPrompt, readinessRoute, recordFault, scoreOf } from "./readiness.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { ReadinessAnswer, AnswerWaiter, KeptFile, LowOnlyView, PostOptions, ReasonOnlyView, ScoreOnlyView, ScorerOptions } from "./readiness.types.ts";
 import { headlessArguments } from "./headless-claude.ts";
-import assert from "node:assert/strict";
+import { createReadiness, LOW_READINESS, READINESS_BOUNDS, readinessPath, readinessPrompt, readinessRoute, recordFault, scoreOf } from "./readiness.ts";
+import type { AnswerWaiter, KeptFile, LowOnlyView, PostOptions, ReadinessAnswer, ReasonOnlyView, ScoreOnlyView, ScorerOptions } from "./readiness.types.ts";
 
 const NOW = Date.UTC(2026, 10, 14, 6);
 

@@ -1,10 +1,11 @@
 /**
  * HEY-109: the name a repository is known by now, as the code host reads it, so the board can tell a transferred repository from one that has not moved
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentRepositoryName, repositoryNameArguments } from "./repository-name.ts";
+import { test } from "node:test";
+
 import type { AsyncGh } from "../index.types.ts";
+import { currentRepositoryName, repositoryNameArguments } from "./repository-name.ts";
 
 const recording = (answer: string | Error) => {
   const calls: string[][] = [];

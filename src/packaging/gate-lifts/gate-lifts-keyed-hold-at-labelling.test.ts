@@ -1,11 +1,12 @@
 /**
  * `declaredRepositoryKeys()` reads the keyed repositories from `ATOMAUT_HOST`, as the row's Acceptance sets it; a host that declares no `agent-org` key makes every keyed case below red for a reason that has nothing to do with the gate.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { after, test } from "node:test";
+
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 
 /** A tick reads the host's processes: where the program `file` is `ps`, it lists none. */
 const standIn: StandIn = ({ file }) => (file === "ps" ? { stdout: "" } : undefined);

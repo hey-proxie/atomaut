@@ -1,22 +1,23 @@
 /** HEY-28: the request thread keeps each minute of its loop and its page reads in a file, which outlives a restart. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { captureHost } from "../ui-server/capture.ts";
-import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_ABOVE_LINES, TRIM_TO_LINES } from "./loop-minutes.ts";
+import { outsideClient } from "../outside-calls/outside-client.ts";
 import { serveRequests } from "../request-thread.ts";
 import type { BoardPort } from "../request-thread.types.ts";
 import { claimantOf, parseTicketSettings } from "../settings/settings.ts";
-import { REQUEST_THREAD } from "../thread-messages.ts";
 import type { RequestThreadData } from "../thread-messages.ts";
+import { REQUEST_THREAD } from "../thread-messages.ts";
+import { captureHost } from "../ui-server/capture.ts";
 import type { Callback } from "./index.types.ts";
+import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_ABOVE_LINES, TRIM_TO_LINES } from "./loop-minutes.ts";
 import type { ListeningAddress, LoopRecorder, MessageListener, StandInBoard } from "./loop-minutes.types.ts";
-import { outsideClient } from "../outside-calls/outside-client.ts";
-import assert from "node:assert/strict";
 
 const noop = (): void => undefined;
 const MINUTE = 60_000;

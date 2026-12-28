@@ -2,8 +2,9 @@
  * The saved choice: the model and effort a ticket is queued with, planned with and written with, read from the choice file and kept to what the board offers.
  */
 import { existsSync, readFileSync } from "node:fs";
-import type { SavedChoice } from "./saved-choice.types.ts";
+
 import { EFFORTS, MODELS } from "../settings-view/settings-read.ts";
+import type { SavedChoice } from "./saved-choice.types.ts";
 
 
 /** The saved choice at `path`. A saved value the board no longer offers falls back, so queueing with the settings is never refused. */
@@ -27,5 +28,5 @@ function choiceFrom(saved: Partial<SavedChoice>, fallback: SavedChoice): SavedCh
   const writerModel = String(saved.writerModel);
   const writerEffort = String(saved.writerEffort);
   return { model: valid("model", MODELS), effort: valid("effort", EFFORTS), planModel: valid("planModel", MODELS), planEffort: valid("planEffort", EFFORTS),
-    ...(MODELS.includes(writerModel) ? { writerModel } : {}), ...(EFFORTS.includes(writerEffort) ? { writerEffort } : {}) };
+    ...(MODELS.includes(writerModel) && { writerModel }), ...(EFFORTS.includes(writerEffort) && { writerEffort }) };
 }

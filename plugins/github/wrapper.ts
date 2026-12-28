@@ -3,14 +3,15 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperFile, WrapperInputs, WrapperWrite } from "../../src/plugins/contracts/code-host.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { GITHUB_ROLES } from "./app-token-program.ts";
 import type { DivergentRolesInput, FoundWrapper, InstallationPermissions, MintFailureInput, PermissionFailure, PermissionsReading, ProbeRole, RoleApp } from "./wrapper.types.ts";
-import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 
 /** The wrapper's template, shipped beside this file. */
-export const WRAPPER_TEMPLATE = fileURLToPath(new URL("./wrapper/gh", import.meta.url));
+export const WRAPPER_TEMPLATE = fileURLToPath(new URL("wrapper/gh", import.meta.url));
 
 /** Where the minter and the authoring switch are, inside the tool's checkout: this folder, relative to its root. */
 const PLUGIN_FOLDER = "plugins/github";
@@ -40,7 +41,7 @@ const WRAPPER_ROLE_DEFAULT = /^APP_ROLES=\$\{A11Y_APP_ROLES-([^}\n]*)\}$/m;
 /** An arm of `app_declared()`: one role, one app. A table with no arm mints nothing, whatever `APP_ROLES` says. */
 const WRAPPER_APP_ARM = /^ {4}[a-z]+\) app_id=/gm;
 /** The minter's path, as the rendered wrapper names it: the one default the mint reads. */
-const WRAPPER_MINT_SCRIPT = /^  app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-([^}\n]+)\}$/m;
+const WRAPPER_MINT_SCRIPT = /^ {2}app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-([^}\n]+)\}$/m;
 /** The defaults of the two scripts a rendered wrapper RUNS: the App minter and the authoring switch's flag script (`${TMPDIR:-/tmp}` is a scratch file, not a script). */
 const WRAPPER_SCRIPT_DEFAULTS = /\$\{(?:A11Y_APP_TOKEN_SCRIPT|A11Y_GH_FLAG_SCRIPT):-([^}\n]+)\}/g;
 /** The two places the wrapper carries the identity: the roles line and the `app_declared()` body. */
@@ -61,7 +62,7 @@ const realBinDirectory = (): string => join(userInfo().homedir, ".local", "bin")
 const MINT_PROBE_MS = 30_000;
 
 /** The minter this plugin ships, for a host that installs no wrapper to name one (a ticket-only host). */
-export const MINTER = fileURLToPath(new URL("./app-token.ts", import.meta.url));
+export const MINTER = fileURLToPath(new URL("app-token.ts", import.meta.url));
 
 /**
  * What the role's App installation is granted, read by the minter's `permissions` mode with the same App `probeMint` mints for, or the reason it could not be read (the first line the minter printed). A dry
@@ -370,7 +371,7 @@ function roleIdentityOf(raw: unknown): RoleIdentity {
   if (appId === undefined || keyPath === undefined || entry.mode !== "github-apps") return { mode: "user-accounts" };
   const installationId = settingText(entry, "installationId");
   const slug = settingText(entry, "slug");
-  return { mode: "github-apps", appId, keyPath, ...(installationId === undefined ? {} : { installationId }), ...(slug === undefined ? {} : { slug }) };
+  return { mode: "github-apps", appId, keyPath, ...(installationId !== undefined && { installationId }), ...(slug !== undefined && { slug }) };
 }
 
 function settingText(entry: Record<string, unknown>, name: string): string | undefined {

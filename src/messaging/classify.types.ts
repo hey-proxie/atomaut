@@ -1,4 +1,3 @@
-
 export type Reading = { remaining: string; explicit: boolean; fillers: number };
 
 /** What the classifier says of a message: forward it, or drop, withhold or refuse it with the reason and the reply. */

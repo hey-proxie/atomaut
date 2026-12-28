@@ -1,13 +1,14 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { loopMinutesPath, parseMinutes } from "../instance-health/loop-minutes.ts";
-import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
 import { parseDraws } from "../page-reports/page-draws.ts";
-import { emptyChecks, type ChecksFile } from "./checks.ts";
+import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
+import { type ChecksFile, emptyChecks } from "./checks.ts";
 import { followUpRead, followUpWritten } from "./follow-up.ts";
 import type { LoopReadings } from "./loop-hour.types.ts";
-import type { ChecksChange, RecordChange, ChangedFile, UnknownCheckShape, UnknownChecksShape } from "./store.types.ts";
+import type { ChangedFile, ChecksChange, RecordChange, UnknownCheckShape, UnknownChecksShape } from "./store.types.ts";
 
 /** The file the checks are kept in: beside the queue, in the board's tickets directory. */
 export const AFTER_MERGE_CHECKS_FILE = "after-merge-checks.json";

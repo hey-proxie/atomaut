@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
-import { HANG_CONF_PATH, PSTORE_ROOT, crashRecordsFindings, hangConfigFindings as hangConfigFindings, kdumpFindings, kernelFindings, newestPstoreRecords, stillOlderFinding, type HostReads } from "../host-kernel-program.ts";
-import { BOOT, HOUR, KDUMP, NOW, RECORD, cleanHost, refusal, scratchDirectory } from "./fake-host.test.support.ts";
+import { crashRecordsFindings, HANG_CONF_PATH, hangConfigFindings as hangConfigFindings, type HostReads, kdumpFindings, kernelFindings, newestPstoreRecords, PSTORE_ROOT, stillOlderFinding } from "../host-kernel-program.ts";
+import { BOOT, cleanHost, HOUR, KDUMP, NOW, RECORD, refusal, scratchDirectory } from "./fake-host.test.support.ts";
 
 const scratch = scratchDirectory();
 

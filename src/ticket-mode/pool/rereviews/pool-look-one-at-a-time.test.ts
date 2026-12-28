@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { joinRunning } from "../../pool-settle/pool-reads.ts";
 import { settled, standoffRun } from "../standoff/pool-standoff-fixture.ts";
 

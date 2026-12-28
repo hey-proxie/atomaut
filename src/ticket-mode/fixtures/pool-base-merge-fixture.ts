@@ -3,17 +3,18 @@
  * and the worlds the watch runs over. Every test of this folder reads them from here.
  */
 import assert from "node:assert/strict";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { finishedWith, nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
-import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logOf } from "../queue/run-log.ts";
-import { KEY, NOW } from "../pool-base-merge/pool-base-merge-unheld-fixture.ts";
-import type { AsyncRun, IsDone, Restore, WorldOptions } from "./pool-base-merge-fixture.types.ts";
+import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
 import type { Repository } from "../pool/fixtures/git-stand-in.test.support.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { KEY, NOW } from "../pool-base-merge/pool-base-merge-unheld-fixture.ts";
+import { finishedWith, nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../queue/run-log.ts";
+import type { AsyncRun, IsDone, Restore, WorldOptions } from "./pool-base-merge-fixture.types.ts";
 
 export const REPOSITORY = "a11ign/agent-org";
 
@@ -100,9 +101,9 @@ export function world({ queue = nextStepQueue(), pull = { conflicting: true }, l
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: pull });
   const clock = { at: NOW };
-  const fixture = poolFixture({ keys: [KEY], now: () => clock.at, ...(listable ? { clones: { "agent-org": clone } } : {}) });
+  const fixture = poolFixture({ keys: [KEY], now: () => clock.at, ...(listable && { clones: { "agent-org": clone } }) });
   fixture.store.set(typeof queue === "function" ? queue(HEAD, MAIN) : queue);
-  const pool = fixture.restart({ codeHost: host, git: listing ?? gitStandIn(() => CONFLICTING), ...(listingMs === undefined ? {} : { listingMs }) });
+  const pool = fixture.restart({ codeHost: host, git: listing ?? gitStandIn(() => CONFLICTING), ...(listingMs !== undefined && { listingMs }) });
   return { host, fixture, pool, ...watchesOf(host, fixture, pool), clock, head: HEAD, base: MAIN };
 }
 

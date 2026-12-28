@@ -2,18 +2,18 @@
  * The readings the board records on each run: the state of a finished run's pull requests and of its ticket, the paths and blockers a queued run's plan
  * declares, the heads of its blockers, and the files and verdicts of its pull requests. Each one is kept as the watch or the tracker read it.
  */
-import { pullsOf, type StackBaseRecord } from "../../board-view/view-types-and-filters.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { earlierPullsOf } from "../../board-view/plan-steps.ts";
 import { settledByPulls } from "../../board-view/pull-settled.ts";
+import { pullsOf, type StackBaseRecord } from "../../board-view/view-types-and-filters.ts";
 import type { Blocker, PullState } from "../../ticket-source/source.ts";
+import { withProjectRepository } from "../project-repository-read.ts";
+import { noteListedStops } from "../queue-blocker-wait.ts";
+import { type Entry, type Queue, replace, SETTLED } from "../queue-entries-and-outcomes.ts";
+import { onStepBranches } from "../queue-step-branches.ts";
 import { hasLogEvent, logEvent } from "../run-log.ts";
 import { isPathsUnread } from "../start-reads.ts";
-import { noteListedStops } from "../queue-blocker-wait.ts";
-import { onStepBranches } from "../queue-step-branches.ts";
-import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { VerdictNotPostedGiven } from "./recorded-reads.types.ts";
-import { replace, SETTLED, type Entry, type Queue } from "../queue-entries-and-outcomes.ts";
-import { withProjectRepository } from "../project-repository-read.ts";
 
 /**
  * The keys of finished runs that neither the tracker nor their pull requests have settled yet: the ones worth asking about again. A run declared partial whose pull
@@ -109,7 +109,7 @@ export function recordPaths(queue: Queue, paths: ReadonlyMap<string, readonly st
     if (found === undefined || entry.phase !== "queued") return entry;
     const rest = withoutKeys(entry, "pathsFailure", "pathsRetryAt", "stepPaths");
     const ofSteps = stepPaths.get(entry.ticket.key);
-    return { ...rest, paths: found, ...(ofSteps === undefined || Object.keys(ofSteps).length === 0 ? {} : { stepPaths: ofSteps }) };
+    return { ...rest, paths: found, ...(!(ofSteps === undefined || Object.keys(ofSteps).length === 0) && { stepPaths: ofSteps }) };
   }) };
 }
 
@@ -123,7 +123,7 @@ export function recordPaths(queue: Queue, paths: ReadonlyMap<string, readonly st
 export function recordPathsFailure(queue: Queue, failures: ReadonlyMap<string, string>, retryAt?: number): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const reason = failures.get(entry.ticket.key);
-    return reason !== undefined && entry.phase === "queued" ? { ...entry, pathsFailure: reason, ...(retryAt === undefined ? {} : { pathsRetryAt: retryAt }) } : entry;
+    return reason !== undefined && entry.phase === "queued" ? { ...entry, pathsFailure: reason, ...(retryAt !== undefined && { pathsRetryAt: retryAt }) } : entry;
   }) };
 }
 
@@ -158,7 +158,7 @@ export function recordVerdictNotPosted(queue: Queue, key: string, given: Verdict
     if (entry.phase !== "finished") return entry;
     const rest = withoutKeys(entry, "verdictNotPosted", "verdictRetryAt");
     if (reason === undefined) return rest;
-    return { ...rest, verdictNotPosted: reason, ...(retryAt === undefined ? {} : { verdictRetryAt: retryAt }) };
+    return { ...rest, verdictNotPosted: reason, ...(retryAt !== undefined && { verdictRetryAt: retryAt }) };
   });
 }
 
@@ -189,7 +189,7 @@ export function recordBlockers(queue: Queue, blockers: ReadonlyMap<string, reado
     if (found === undefined || entry.phase !== "queued") return entry;
     const rest = withoutKeys(entry, "blockersFailure", "blockersReadAt");
     const stoppedForBlocker = entry.stoppedForBlocker === undefined ? {} : { stoppedForBlocker: noteListedStops(entry.stoppedForBlocker, { found: found.map(({ key }) => key), at: readAt ?? entry.stoppedForBlocker.at }) };
-    return { ...rest, ...stoppedForBlocker, blockers: onStepBranches(found.map((blocker) => withKnownHead(blocker, entry.blockers)), queue.entries), ...(readAt === undefined ? {} : { blockersReadAt: readAt }) };
+    return { ...rest, ...stoppedForBlocker, blockers: onStepBranches(found.map((blocker) => withKnownHead(blocker, entry.blockers)), queue.entries), ...(readAt !== undefined && { blockersReadAt: readAt }) };
   }) };
 }
 

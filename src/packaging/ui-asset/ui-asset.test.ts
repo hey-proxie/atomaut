@@ -9,19 +9,21 @@
  * And two properties of the workflows, each also run on a copy with exactly that thing broken: `ci.yml`'s `ui` job runs the SAME install, build and pack commands as `release.yml`'s `ui-build` (so the
  * dry run on a pull request is the release's build step), and uploads nothing to a Release; and `release.yml`'s `ui-attach` uploads the tarball then the checksum, never with `--clobber`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
-import { withFieldAt } from "../fixtures/document-edits.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
 import { assetName, checksumLine, refusePack, releasedTag, releasedTags, taggedCommitOf } from "../../../scripts/ui-asset-program.ts";
-import { builtUi } from "./ui-asset-build.test.support.ts";
-import { memoryHistory, releaseOnTopOf, tagsThatAreNoRelease, type History } from "./ui-asset-releases.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { withFieldAt } from "../fixtures/document-edits.ts";
 import type { Job, Step, StepPredicate, StepsEdit, Workflow, WorkflowEdit, WorkflowMutant } from "./ui-asset.types.ts";
+import { builtUi } from "./ui-asset-build.test.support.ts";
+import { type History, memoryHistory, releaseOnTopOf, tagsThatAreNoRelease } from "./ui-asset-releases.test.support.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (path: string): string => readFileSync(`${REPO}${path}`, "utf8");

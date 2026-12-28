@@ -1,18 +1,18 @@
 // @ts-check
-import type { PullState } from "../ticket-source/source.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { find, replace } from "./queue-entries-and-outcomes.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { withoutBoardRecords } from "../decisions/board-records.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
+import type { PullState } from "../ticket-source/source.ts";
 import { doesBriefWorker, heldDecisionsOf } from "./held-decisions.ts";
 import type { HeldDecision } from "./held-decisions.types.ts";
-import { logEvent, hasLogEvent, logOf } from "./run-log.ts";
-import type { RunEvent } from "./run-log.types.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { find, replace } from "./queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
-import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { finish, recordPullStates } from "./queue-transitions.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ApprovedRound, DroppedRoundCause, MergedPulls, PullStatesAt, RoundEvent, RoundSettle, RoundSettled, Settlement } from "./queue-round-pulls.types.ts";
-import { withoutBoardRecords } from "../decisions/board-records.ts";
+import { finish, recordPullStates } from "./queue-transitions.ts";
+import { hasLogEvent, logEvent, logOf } from "./run-log.ts";
+import type { RunEvent } from "./run-log.types.ts";
 
 
 /**
@@ -185,7 +185,7 @@ export function logRoundDropped(queue: Queue, entry: Entry, read: PullStatesAt):
   const urls = (entry.review ?? []).map(({ url }) => url);
   const merged = urls.filter((url) => states[url] === "merged");
   const unread = openPulls(entry).map(({ url }) => url).filter((url) => states[url] === undefined);
-  return logEvent(queue, entry.ticket.key, { at: now, body: { kind: "round-dropped", ...droppedCause(queue, entry), merged, ...(unread.length === 0 ? {} : { unread }) } });
+  return logEvent(queue, entry.ticket.key, { at: now, body: { kind: "round-dropped", ...droppedCause(queue, entry), merged, ...(unread.length > 0 && { unread }) } });
 }
 
 /**

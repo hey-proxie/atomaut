@@ -1,16 +1,18 @@
 /**
  * The programs `drain-claim.e2e.test.ts` starts: a copy of the `row-claim` CLI as a one-commit repository, one run of it, and the writer the teardown control races.
  */
-import { mkdtempSync, mkdirSync, rmSync, existsSync, writeFileSync, chmodSync, readdirSync } from "node:fs";
+import { copyToolAndProject, DRAINED_SESSIONS_TEXT, importClosure, SESSIONS_JSON, sparePathsFrom, toolFile } from "./drain-roster-fixture.ts";
+
 import assert from "node:assert/strict";
-import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
-import type { ClosureCopy } from "./drain-claim-cli.test.support.types.ts";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { stateEntryPath } from "../../host/host-config.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { copyToolAndProject, importClosure, toolFile, sparePathsFrom, SESSIONS_JSON, DRAINED_SESSIONS_TEXT } from "./drain-roster-fixture.ts";
+import type { ClosureCopy } from "./drain-claim-cli.test.support.types.ts";
 
 const ROW_CLAIM_ENTRY = fileURLToPath(new URL("../../row-claim.ts", import.meta.url));
 const GH_READY_ROW = `#!/bin/sh

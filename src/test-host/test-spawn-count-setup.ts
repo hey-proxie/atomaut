@@ -5,18 +5,20 @@
  * patch would start programs nothing counts. A SEPARATE FILE FROM `test-spawn-limit.ts` because a setup file's work happens on import. The count file is handed on in the preload's own URL, so a
  * test sees no new variable. A nested rstest run has a run root of its own, which `ATOMAUT_SPAWN_LIMIT` does not name, so what it starts stays counted to the file that started it.
  */
-import { expect } from "@rstest/core";
 import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { expect } from "@rstest/core";
+
 import { fileDirectoryName, RUN_ROOT_ENV } from "./private-temporary.ts";
 import type { Counter } from "./test-spawn-count-setup.types.ts";
 
 /** An earlier file of this worker left its own preload in `NODE_OPTIONS`; only one may count. */
 const EARLIER = /\s*--import=\S*test-spawn-count-preload\.ts\S*/g;
 
-const preload = new URL("./test-spawn-count-preload.ts", import.meta.url);
+const preload = new URL("test-spawn-count-preload.ts", import.meta.url);
 const counter = createRequire(preload)(fileURLToPath(preload)) as Counter;
 
 function countThisFile(runRoot: string, testPath: string): void {

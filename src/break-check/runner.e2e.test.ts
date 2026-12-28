@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { written } from "./break-check.e2e.test.support.ts";
 import type { ScopeWatch } from "./copy-watch.types.ts";
 import type { CopyKind } from "./held-cores.types.ts";
-import type { KilledRun } from "./runner.e2e.test.types.ts";
 import { restoreAfterEach } from "./own-forms.e2e.test.support.ts";
+import type { KilledRun } from "./runner.e2e.test.types.ts";
 import { runnerOf } from "./runner.ts";
 
 restoreAfterEach("PATH");

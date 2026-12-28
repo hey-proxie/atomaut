@@ -1,24 +1,25 @@
-import { requestHealthView } from "./health-route.ts";
-import type { EventSourceRow } from "./change-hints/event-source.types.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { answerCall, RESTART_WINDOW_MS, RESTARTS, restartBudget, SNAPSHOT_MS, snapshotOf, startBoardThread } from "./board-thread.ts";
+import { answerCall, RESTART_WINDOW_MS, restartBudget, RESTARTS, SNAPSHOT_MS, snapshotOf, startBoardThread } from "./board-thread.ts";
 import type { BudgetWaitsReader, ConfigReply, EventSourcesReader, QueueReply, RequestThread, Tick } from "./board-thread.types.ts";
-import { measuredOver } from "./instance-health/health-fixture.ts";
+import type { EventSourceRow } from "./change-hints/event-source.types.ts";
+import { requestHealthView } from "./health-route.ts";
 import type { HealthView } from "./health-route.types.ts";
+import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { WaitingAsk } from "./jobserver/index.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { localRoute, readBoardOf } from "./request-thread.ts";
 import { createBoard } from "./server.ts";
 import { claimantOf, parseTicketSettings } from "./settings/settings.ts";
-import type { Ticket } from "./ticket-source/source.ts";
 import { copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData } from "./thread-messages.ts";
 import type { Known, ToBoard, ToRequests } from "./thread-messages.types.ts";
+import type { Ticket } from "./ticket-source/source.ts";
 
 const KEY = "a".repeat(48);
 /**
@@ -29,8 +30,8 @@ const KEY = "a".repeat(48);
  */
 const ticket = (key: string, title = key) => ({ key, title, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const inProgress = (key: string, title = key) => ({ ...ticket(key, title), status: "In Progress", statusType: "started" }) as Ticket;
-const BOARD_LOOP = { p50Ms: 1, p99Ms: 2_013, maxMs: 2_020, windowMs: 60_000, sinceStartMaxMs: 2_020, at: 7 };
-const HEALTH: HealthView = { loop: { board: BOARD_LOOP }, blocking: [{ site: "plugins/github/pulls/pull-feedback.ts:74", program: "gh", count: 3, totalMs: 6_000, maxMs: 2_010 }], measured: measuredOver(BOARD_LOOP), githubCalls: null };
+const BOARD_LOOP = { p50Ms: 1, p99Ms: 2013, maxMs: 2020, windowMs: 60_000, sinceStartMaxMs: 2020, at: 7 };
+const HEALTH: HealthView = { loop: { board: BOARD_LOOP }, blocking: [{ site: "plugins/github/pulls/pull-feedback.ts:74", program: "gh", count: 3, totalMs: 6000, maxMs: 2010 }], measured: measuredOver(BOARD_LOOP), githubCalls: null };
 const PLUGINS = { read: async () => { throw new Error("the Plugins section is not read here"); } };
 
 test("the request thread's reads over a snapshot answer what the board's own routes answer, and the snapshot and its start data survive the structured clone", async () => {
@@ -189,7 +190,7 @@ function startedThread(budgetWaits?: BudgetWaitsReader, eventSources?: EventSour
   const started: RequestThreadData[] = [];
   const ticks: Tick[] = [];
   const said = { listening: [] as number[], err: [] as string[], exits: [] as number[] };
-  const thread = startBoardThread({ board, health: () => HEALTH, data, terminal: null, ...(budgetWaits === undefined ? {} : { budgetWaits }), ...(eventSources === undefined ? {} : { eventSources }),
+  const thread = startBoardThread({ board, health: () => HEALTH, data, terminal: null, ...(budgetWaits !== undefined && { budgetWaits }), ...(eventSources !== undefined && { eventSources }),
     start: (workerData) => { started.push(workerData); const standIn = new StandIn(); threads.push(standIn); return standIn as unknown as RequestThread; },
     every: (run, ms) => { assert.equal(ms, SNAPSHOT_MS); ticks.push(run); }, now: () => 7,
     listening: (port) => { said.listening.push(port); }, err: (line) => { said.err.push(line); }, exit: (code) => { said.exits.push(code); } });
@@ -330,7 +331,7 @@ test("A11-282: stop tells the request thread to stop and answers once it has exi
 
 test("A11-363: the figures are worked out at most once a second though a snapshot follows every queue change, and a new second works them out again", async () => {
   let worked = 0;
-  let clock = 5_000;
+  let clock = 5000;
   const { board } = boardOver();
   const counting = { ...board, pool: { ...board.pool, figures: () => { worked += 1; return { runs: { sinceLastStartMs: null, startable: 0, freeSlots: 3, starting: 0, oldestStartingMs: null, holding: null }, fill: { sinceLastCompletedMs: null, lastEarlyReturn: null, held: [] } }; } } };
   const threads: StandIn[] = [];

@@ -1,8 +1,8 @@
 /**
  * The words a press is told, and the comment and quoted text a press writes to a row: what the chairman reads, and what the row keeps.
  */
-import { PROVENANCE } from "./answer-provenance.ts";
 import { FALLBACK_RECIPIENT, RECIPIENT } from "../converse.ts";
+import { PROVENANCE } from "./answer-provenance.ts";
 import type { CommentFields } from "./answer-texts.types.ts";
 
 /** What a "Do it for me" press is told: plain words, and nothing of what the queue holds. */

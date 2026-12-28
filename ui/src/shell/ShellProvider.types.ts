@@ -1,4 +1,5 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
+
 import type { Client } from "../api/client.ts";
 import type { Fetch } from "../api/request.types.ts";
 import type { ConfigView, People, QueueView, TicketView, ViewConnection } from "../api/types.ts";
@@ -6,8 +7,8 @@ import type { Poll } from "../api/use-poll.types.ts";
 import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
 import type { WriterRuns } from "../new-ticket/use-writer-runs.types.ts";
 import type { UpdateView } from "../updating/update-model.types.ts";
-import type { ScopeReads } from "./use-scope-reads.types.ts";
 import type { GoalEntry } from "./shell-model.types.ts";
+import type { ScopeReads } from "./use-scope-reads.types.ts";
 
 /** Everything the sidebar reads, once, so a page reuses it and never reads it again. */
 export type ShellValue = Readonly<{

@@ -1,9 +1,10 @@
 // @ts-check
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { readPrimaryDrift } from "../../update-primary-program.ts";
 
 /** `git` as it answers for a primary with odd dirty names: NUL-separated when its `commandArguments` hold `-z`, else quoted and escaped by line. */

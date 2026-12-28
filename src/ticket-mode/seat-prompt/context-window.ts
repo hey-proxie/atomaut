@@ -8,15 +8,16 @@
 
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { familyMember } from "../../pulls/arm-pr-program.ts";
+
+import { claudeTurns, sessionOf, transcriptFiles } from "../../accounts/token-audit.ts";
 import { statMtime } from "../../claims/claim-stall.ts";
 import { persistentRoles } from "../../project/project-roles.ts";
+import { familyMember } from "../../pulls/arm-pr-program.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
-import { claudeTurns, sessionOf, transcriptFiles } from "../../accounts/token-audit.ts";
-import { sessionsFile } from "./handoff-queue.ts";
-import type { OrderClock } from "./order-clock.types.ts";
 import { compactThresholdFor } from "./compact-threshold.ts";
 import type { FileSizeReading, FileTime, HeadRead, LastTurn, OpenableFileSize, OrderAction, StateFileVerdict, TextRead, TranscriptFile, TranscriptReader, TranscriptSearch, TurnSearchOptions } from "./context-window.types.ts";
+import { sessionsFile } from "./handoff-queue.ts";
+import type { OrderClock } from "./order-clock.types.ts";
 
 export { COMPACT_THRESHOLD_TOKENS, compactThresholdFor, SONNET_WINDOW_TOKENS } from "./compact-threshold.ts";
 

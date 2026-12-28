@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { isPullReadyToMerge } from "../board-view/pull-readiness.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { writeHolds } from "../merge-holds/store.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import type { AsyncAct } from "./pool-equal-patch.types.ts";
@@ -57,7 +58,7 @@ async function rebasedRun({ patchIds = { [APPROVED_AT]: "p1", [REBASED]: "p1" } 
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
   const host = createFakeCodeHost("worker-bot");
   const reviews = [{ author: REVIEWER_LOGIN, state: review, commit: APPROVED_AT, at: 10 * MINUTE }, ...(dismissed ? [{ author: REVIEWER_LOGIN, state: "DISMISSED", commit: APPROVED_AT, at: 20 * MINUTE }] : [])];
-  const { url } = host.seedPull(REPO, 1, { head: REBASED, body: "Closes NBF-1\n", settled: true, trust: "inside", reviews, ...(patchIds === null ? {} : { patchIds }) });
+  const { url } = host.seedPull(REPO, 1, { head: REBASED, body: "Closes NBF-1\n", settled: true, trust: "inside", reviews, ...(patchIds !== null && { patchIds }) });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const queue = fixture.store.get();

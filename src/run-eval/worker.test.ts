@@ -1,12 +1,13 @@
 /** A11-431: the eval's worker gets the brief the board would write today, the worker's settings without the board's hooks, the board's flags headless, and its tokens are read from its result. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { rmSync, writeFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { type Lesson, lessonsDirectory, lessonsPath, writeLessons } from "../ticket-mode/retro/lessons-store.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
 import { briefText, workerFlags } from "../ticket-mode/worker-files/worker-files.ts";
-import { rmSync, writeFileSync } from "node:fs";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { lessonsDirectory, lessonsPath, writeLessons, type Lesson } from "../ticket-mode/retro/lessons-store.ts";
 import { evalBrief, evalSettings, hostLessons, tokensOfResult, workerArguments } from "./worker.ts";
 import type { HostBrief, Place } from "./worker.types.ts";
 

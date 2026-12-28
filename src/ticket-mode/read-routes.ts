@@ -10,37 +10,38 @@
  * this imports. The view types keep their names, and `server.ts` exports them again, because the UI's client names them there.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";
-import { API_BODY_BYTES, readJson, refusal, sendJson, sendJsonFor, isSameSecret as sameSecret } from "./board-routes/local-http.ts";
-import { pickEmptyText, pickLabel } from "./ticket-picking/pick-scope.ts";
-import { takenState, isInWork } from "./ticket-picking/pick-taken.ts";
-import { queueEntryView, queueView, shownWriter } from "./queue-view/queue-view.ts";
-import { interventionsView } from "./queue/interventions.ts";
-import { unroutedWaitsRoute } from "./unrouted-waits/state.ts";
-import { flakesPath, flakesViewOf } from "./pull-reading/flakes.ts";
+
+import { API_BODY_BYTES, isSameSecret as sameSecret, readJson, refusal, sendJson, sendJsonFor } from "./board-routes/local-http.ts";
+import type { Json } from "./board-routes/local-http.types.ts";
 import { ciDaysPath, readCiWeeks } from "./ci-spend/ledger.ts";
 import { outcomesAnswer } from "./outcomes/route.ts";
+import { flakesPath, flakesViewOf } from "./pull-reading/flakes.ts";
+import { interventionsView } from "./queue/interventions.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { writerStatus } from "./queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "./queue/writer-modes.ts";
-import { EFFORTS, MODELS, maxSourceAt, readSettingsView } from "./settings-view/settings-read.ts";
-import { hostFilePath } from "./settings/settings.ts";
-import type { ScopePage, Ticket, TicketSource } from "./ticket-source/source.ts";
-import { suggestionView } from "./ticket-picking/suggest-model.ts";
+import type { TicketWriterRun } from "./queue/writer-modes.types.ts";
+import { queueEntryView, queueView, shownWriter } from "./queue-view/queue-view.ts";
+import type { AnswerKeyedOptions, AnswerRouteOptions, BodyRouteCall, DeniedAnswer, PickView, ProjectView, QueryRouteCall, ReadBoard, ReadSeams, TakenMark, TicketsPageView } from "./read-routes.types.ts";
+import { readChoice } from "./read-routes/saved-choice.ts";
 import { readinessRoute } from "./readiness/readiness.ts";
 import { terminalRunOf } from "./remote-access/terminal-pair.ts";
-import { PRIORITIES } from "./run-filing/writer.ts";
-import { readChoice } from "./read-routes/saved-choice.ts";
-import type { AnswerKeyedOptions, AnswerRouteOptions, BodyRouteCall, DeniedAnswer, PickView, ProjectView, QueryRouteCall, ReadBoard, ReadSeams, TakenMark, TicketsPageView } from "./read-routes.types.ts";
-import type { Json } from "./board-routes/local-http.types.ts";
-import type { TicketWriterRun } from "./queue/writer-modes.types.ts";
-import type { TicketSettings } from "./settings/index.types.ts";
 import type { TerminalRun } from "./remote-access/terminal-pair.types.ts";
+import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";
+import { PRIORITIES } from "./run-filing/writer.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
+import { hostFilePath } from "./settings/settings.ts";
+import { EFFORTS, maxSourceAt, MODELS, readSettingsView } from "./settings-view/settings-read.ts";
+import { pickEmptyText, pickLabel } from "./ticket-picking/pick-scope.ts";
+import { isInWork, takenState } from "./ticket-picking/pick-taken.ts";
+import { suggestionView } from "./ticket-picking/suggest-model.ts";
+import type { ScopePage, Ticket, TicketSource } from "./ticket-source/source.ts";
+import { unroutedWaitsRoute } from "./unrouted-waits/state.ts";
 export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
+export type { QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
 export { readChoice } from "./read-routes/saved-choice.ts";
 export type { SavedChoice } from "./read-routes/saved-choice.types.ts";
 export { trackerReads } from "./read-routes/tracker-reads.ts";
-export type { QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
 
 
 
@@ -155,7 +156,7 @@ async function pageReads(seams: ReadSeams): Promise<[number, unknown] | undefine
 async function settingsRead(board: ReadBoard): Promise<unknown> {
   const { settings, store, paths } = board;
   return readSettingsView({ hostPath: paths.hostPath ?? hostFilePath(), settings, queuePath: paths.queuePath, queueMax: store.get().max,
-    choicePath: paths.choicePath, ...(paths.pluginRecord === undefined ? {} : { pluginRecord: paths.pluginRecord }), ...(board.problems === undefined ? {} : { problems: board.problems }) });
+    choicePath: paths.choicePath, ...(paths.pluginRecord !== undefined && { pluginRecord: paths.pluginRecord }), ...(board.problems !== undefined && { problems: board.problems }) });
 }
 
 /**

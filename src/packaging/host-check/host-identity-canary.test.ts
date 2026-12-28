@@ -2,16 +2,18 @@
  * A new identity goes live on one repository first and proves its effect there before it widens. The import of host-units-project.ts must come first: it names the fixture project the tool resolves at import.
  */
 import "../host-units-project.ts";
-import { test } from "node:test";
+import { PROJECT_ROOT } from "../host-units-project.ts";
+
+import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../host-units-project.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { parseHostConfig, HostConfigRefusal } from "../../host/host-config.ts";
-import { identityProofFile, identityProofs, recordIdentityProof, widenIdentity, isProof } from "../../host-units/gh-wrapper-and-notes.ts";
+import { test } from "node:test";
+
+import { HostConfigRefusal, parseHostConfig } from "../../host/host-config.ts";
 import type { IdentityProofReading } from "../../host-units/gh-wrapper-and-notes.ts";
+import { identityProofFile, identityProofs, isProof, recordIdentityProof, widenIdentity } from "../../host-units/gh-wrapper-and-notes.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { MalformedRefusalInput } from "./host-identity-canary.types.ts";
-import assert from "node:assert/strict";
 
 /** The repository's own host declaration, read as JSON when a test asks for it. */
 const readHostFile = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));

@@ -3,16 +3,15 @@
  * An exit code cannot tell a refusal from a write followed by a complaint, so these tests assert that nothing is written, not only that an error is thrown.
  * The read checks both the status and the shape of the answer, because `gh`'s exit contract can change and the shape alone caught the incident that dropped the status.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  readComment, editComment, editRefusal, bodyOfCommentRead, digest,
-} from "../../tracker-comment-program.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import type { RefusedEdit } from "./tracker-comment.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import { bodyOfCommentRead, digest, editComment, editRefusal, readComment } from "../../tracker-comment-program.ts";
+import type { RefusedEdit } from "./tracker-comment.types.ts";
 
 afterEach(() => forgetActivation());
 

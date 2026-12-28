@@ -2,13 +2,14 @@
  * The report outcomes when nothing executed, and when a refused command sits beside one that ran.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { ASKS_HISTORY, startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
+import { ASKS_HISTORY, REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 import type { RefusedFixture } from "./executed-nothing.types.ts";
 
 const fixtureProject = startFixtureProject();

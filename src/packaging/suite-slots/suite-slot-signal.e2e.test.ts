@@ -3,16 +3,16 @@
  * every process its command had started running under `systemd --user`, outside the slot limit. Each case uses a private slot directory, never the host's.
  */
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { freshIn } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { freshIn } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 const SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots-program.ts", import.meta.url));

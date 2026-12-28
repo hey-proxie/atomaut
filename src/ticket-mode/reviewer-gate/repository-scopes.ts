@@ -4,9 +4,9 @@
  * @module
  */
 
-import { REPO } from "../../project/project-identity.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import type { Scope, ProjectDeclaration, ScopeDeclaration } from "./repository-scopes.types.ts";
+import { REPO } from "../../project/project-identity.ts";
+import type { ProjectDeclaration, Scope, ScopeDeclaration } from "./repository-scopes.types.ts";
 
 /**
  * The code repository a KEY names in the project's declaration, or `null` for a key it does not declare -- which the caller

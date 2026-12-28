@@ -5,14 +5,15 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { endLeftScopes, leftScopes } from "./end-left-scopes.ts";
-import { fakeHost, inHerdr } from "./scope-fixture.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { endLeftScopes, leftScopes } from "./end-left-scopes.ts";
 import type { ScopesBoardSetup, ShellFixture } from "./end-left-scopes.types.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
+import { fakeHost, inHerdr } from "./scope-fixture.ts";
 
 const SLICE = "/user.slice/agent-org-runs.slice";
 /** The shell of a run's pane, in the `scope` a test puts it in. */
@@ -58,7 +59,7 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
       if (!lingers) live.splice(live.indexOf(commandArguments[at + 2]!), 1);
     },
     resetFailed: async (unit) => void cleared.push(unit),
-    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3, ...(failed.includes(name) ? { failed: { result: stoppedAtCap ? "oom-kill" : "timeout", peakBytes: stoppedAtCap ? 2 : 1, capBytes: 2 } } : {}), ...(sessions[name] === undefined ? {} : { sessions: sessions[name] }), ...(commands[name] === undefined ? {} : { commands: commands[name] }) })),
+    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3, ...(failed.includes(name) && { failed: { result: stoppedAtCap ? "oom-kill" : "timeout", peakBytes: stoppedAtCap ? 2 : 1, capBytes: 2 } }), ...(sessions[name] !== undefined && { sessions: sessions[name] }), ...(commands[name] !== undefined && { commands: commands[name] }) })),
   };
   const panes = Object.keys(shells);
   const paneList = (): string => {

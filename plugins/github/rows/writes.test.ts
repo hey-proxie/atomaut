@@ -2,10 +2,11 @@
  * A11-160 (step 4): THE ARGUMENTS AND READINGS OF TWO OF THE ROWS' OPERATIONS, which core's tests of their callers used to assert and which are the plugin's now (core's tests of those callers run on the fake
  * code host's rows): `createRow` (agent-org#1208, the tick's standing row) and `commentsSince` (a11ign#5117, the stops `spec-lint` counts).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commentsSince } from "./row-lifecycle/comments-since.ts";
+import { test } from "node:test";
+
 import { createRow } from "./pulls/approved-unqueued-reads.ts";
+import { commentsSince } from "./row-lifecycle/comments-since.ts";
 
 test("agent-org#1208: the created row carries exactly the labels it was given, its number is read from the printed URL, and a create that printed none is thrown", () => {
   let argv: string[] = [];

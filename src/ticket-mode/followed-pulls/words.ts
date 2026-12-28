@@ -1,7 +1,6 @@
 // @ts-check
 /** What the board and `follow_pr` say of one followed pull request. It loads no part of the pool, since the MCP server reads it too. PURE. */
 import { pullLabel } from "../board-view/pull-label.ts";
-
 import type { FollowedLine } from "./words.types.ts";
 
 /**

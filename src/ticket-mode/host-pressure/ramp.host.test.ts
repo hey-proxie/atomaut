@@ -7,13 +7,14 @@
  * so that a board that freezes the run that started it does not freeze the test too. Each allocator stops growing before the host is out of memory, ends by itself after a few minutes, and is the first thing the
  * kernel would kill.
  */
-import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -26,13 +27,13 @@ import { jobserverSocket } from "../jobserver/socket.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { liveScopeSeams } from "../run-scope/live.ts";
 import { scopeShell } from "../run-scope/scope.ts";
+import type { Ramped } from "./ramp.host.types.ts";
+import type { Allocation, Cleanup, Condition, ScopeOptions, StartedScope } from "./ramp.host.types.ts";
 import { Relief } from "./relief.ts";
 import { liveSampleSeams, takeSample } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
 import { pressureState } from "./state.ts";
 import type { Pressure } from "./state.types.ts";
-import type { Ramped } from "./ramp.host.types.ts";
-import type { Allocation, ScopeOptions, StartedScope, Condition, Cleanup } from "./ramp.host.types.ts";
 
 /** The slice systemd makes above the test's own, from its name. */
 const PARENT_SLICE = "agent-org-hosttest.slice";

@@ -1,8 +1,9 @@
 /**
  * HEY-392: whether the board can push to a repository, from what a dry run says
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../../../src/lib/test-each.ts";
 import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";

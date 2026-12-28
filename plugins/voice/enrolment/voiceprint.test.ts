@@ -1,10 +1,11 @@
 // @ts-check
 /** The voiceprint's arithmetic, its file, and the match the listener asks. The model itself is not run here: the embedder is a stand-in. */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import type { RefusalError } from "../index.types.ts";
 import { averaged, captureOfPrint, isPinnedModel, readVoiceprint, similarity, VoiceMatch, voiceprintOf, voiceprintPath, writeVoiceprint } from "./voiceprint.ts";
 

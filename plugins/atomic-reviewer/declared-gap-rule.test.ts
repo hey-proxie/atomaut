@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { recordedInputs } from "../../src/review/review-eval.ts";
 import type { RecordedCase } from "../../src/review/review-eval.types.ts";
-import { decisionsOf } from "../../src/ticket-mode/decisions/ticket-decisions.ts";
 import { contractOf } from "../../src/ticket-mode/brief-text/done-when.ts";
+import { decisionsOf } from "../../src/ticket-mode/decisions/ticket-decisions.ts";
 import { DECLARED_GAP_FINDING, DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
 import { NO_TICKET_LINE, PLAN_DECISION_RULE, rereviewWords, reviewWords } from "./prompt.ts";
 

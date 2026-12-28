@@ -1,16 +1,17 @@
-import type { CloneAnswerRun, HostEdit, RepairedOnOptions, RepairedOnRun } from "./repairs.types.ts";
-import { byName, dependencies, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
-import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { repairAll } from "./doctor-repair.ts";
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import type { CurrentName } from "../../plugins/contracts/code-host.types.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 import type { StatusFile } from "../update/update-safety.types.ts";
-import type { CurrentName } from "../../plugins/contracts/code-host.types.ts";
+import { diagnose } from "./diagnose.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
+import { repairAll } from "./doctor-repair.ts";
+import { BROWSERS_READY, byName, dependencies, HOST, HOST_WITH_PROJECT, hostWith, hostWithProviders, INTEGRATIONS, integrationsSaying, newestSeen, OLD_ALIAS, recordingSeams, TERMINAL, web } from "./fake-machine-fixture.ts";
 import { currentNameOf } from "./machine-dependencies.ts";
-import assert from "node:assert/strict";
+import type { CloneAnswerRun, HostEdit, RepairedOnOptions, RepairedOnRun } from "./repairs.types.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 

@@ -2,12 +2,13 @@
  * A `History: full` declaration inside a section, and piped lines.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { after, test } from "node:test";
+
 import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { hasFullHistoryDeclaration, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 import type { CommandsSection } from "./index.types.ts";
 
 const fixtureProject = startFixtureProject();

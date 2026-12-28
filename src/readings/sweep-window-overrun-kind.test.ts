@@ -1,12 +1,13 @@
 /**
  * The host file is set before `./sweep-window.ts` and `../row-claim.ts` are imported, since the project is resolved from it at import.
  */
-import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import type { ClaimComment } from "./index.types.ts";

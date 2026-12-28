@@ -2,26 +2,27 @@
  * Runs the onboard steps of the bundled plugins the host enables, in block order, and says what each came to: its own lines, and its line in setup words.
  */
 import { join } from "node:path";
-import { settingsOfBlock } from "../../plugins/loader.ts";
-import { coreRowsHelpers, realMode, realPlace, realProbe } from "../../plugins/active.ts";
+
 import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
+import { coreRowsHelpers, realMode, realPlace, realProbe } from "../../plugins/active.ts";
+import type { ProviderBlock } from "../../plugins/concerns.ts";
+import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
+import { settingsOfBlock } from "../../plugins/loader.ts";
+import type { LoadResult } from "../../plugins/loader.types.ts";
+import type { PluginDependencies } from "../../plugins/manifest.ts";
+import type { CatalogPlugin, OnboardStep, OnboardStepDependencies, PluginSettings, StepResult } from "../../plugins/manifest.types.ts";
 import { corePolicy } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
-import type { ProviderBlock } from "../../plugins/concerns.ts";
-import type { OnboardStepDependencies, StepResult, PluginSettings, OnboardStep, CatalogPlugin } from "../../plugins/manifest.types.ts";
-import type { PluginDependencies } from "../../plugins/manifest.ts";
+import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
+import type { BlockReport } from "../../ticket-mode/providers/setting-reads.types.ts";
 import { agentOrgHome } from "../paths.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
-import { OnboardRefusal } from "./run-inputs.ts";
-import type { OnboardOptions, Session } from "./run-inputs.types.ts";
+import type { PluginContext, PluginDependencyInput, PluginSayInput, PluginStepInput } from "./plugin-steps.types.ts";
 import { plannedProviders } from "./provider-blocks.ts";
 import type { PlannedBlocks } from "./provider-blocks.types.ts";
-import type { PluginContext, PluginDependencyInput, PluginSayInput, PluginStepInput } from "./plugin-steps.types.ts";
-import type { LoadResult } from "../../plugins/loader.types.ts";
-import type { BlockReport } from "../../ticket-mode/providers/setting-reads.types.ts";
-import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
+import { OnboardRefusal } from "./run-inputs.ts";
+import type { OnboardOptions, Session } from "./run-inputs.types.ts";
 
 /**
  * What a person named for a plugin's settings, on the command line or in the profile: the tracker's key (`--linear-keychain`, `--linear-key-file`), and the App the profile names for the reviewer

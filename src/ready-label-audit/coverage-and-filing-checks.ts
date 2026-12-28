@@ -4,13 +4,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
+
 import { OUT_OF_RELEASE_LABEL } from "../board/board-data.ts";
-import { OUT_OF_RELEASE_MILESTONE } from "../project/project-vocabulary.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
-import { fetchClosedCompletedIssues, ghRun, issuePages, listUntilShort, readLabelledRows, trackerRepository } from "./tracker-walk.ts";
-import type { ClosedIssue } from "./index.types.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { OUT_OF_RELEASE_MILESTONE } from "../project/project-vocabulary.ts";
 import type { CoverageDisagreement, DriftRows, GuidanceDrift, NumberedRow, ReleaseDriftRead } from "./coverage-and-filing-checks.types.ts";
+import type { ClosedIssue } from "./index.types.ts";
+import { fetchClosedCompletedIssues, ghRun, issuePages, listUntilShort, readLabelledRows, trackerRepository } from "./tracker-walk.ts";
 
 const CRITERION_COVERAGE_PATH =
   fileURLToPath(new URL("../../../judge/src/criterion-coverage.ts", import.meta.url));

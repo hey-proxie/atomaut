@@ -1,12 +1,13 @@
 /** HEY-159: the board's block of ignore patterns, written where one block covers every clone and worktree */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { layout } from "./search-ignore.test.support.ts";
 import { BLOCK_BEGIN, BLOCK_END, ignoreFolders, liveIgnoreSeams, withBlock, writeSearchIgnores } from "./search-ignore.ts";
 import type { WorkBody } from "./search-ignore.types.ts";
-import { layout } from "./search-ignore.test.support.ts";
 
 test("HEY-159: the block goes into .ignore and .rgignore of the worktree root and of each clones' parent", () => {
   const { directory, settings } = layout();

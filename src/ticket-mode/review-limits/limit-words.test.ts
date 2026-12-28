@@ -1,12 +1,13 @@
 /** HEY-397: the pace of Codex's limits, and the words `check_in`, `board_status` and `doctor` say of them. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
 import { readCodexHistory } from "./codex-limits.ts";
-import { paceOf, spentWindows, windowCounts, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
+import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
+import { paceOf, spentWindows, WINDOW_KEYS, WINDOW_NAMES, windowCounts } from "./limit-rules.ts";
 import { claudeSaid, limitsSaid } from "./limit-words.ts";
 import type { ReviewLimits, SentCase, SessionFile, StatedCase } from "./limit-words.types.ts";
 import { keptForAMinute, readReviewLimits } from "./review-limits.ts";

@@ -1,7 +1,7 @@
-import type { fakeGithub } from "./correct.test.ts";
 import type { GithubWriter, RowRef } from "../answers.types.ts";
-import type { carryOut, checkMessage, runCommand, stepsDone } from "../ledger/record-program.ts";
 import type { Ledger } from "../ledger/record.types.ts";
+import type { carryOut, checkMessage, runCommand, stepsDone } from "../ledger/record-program.ts";
+import type { fakeGithub } from "./correct.test.ts";
 
 /** What a plan is built from: the chairman's message, its reference and words, and the reason he gave. */
 export type Said = { ref: string; at: string; words: string; text: string; reason: string | undefined; row: RowRef };

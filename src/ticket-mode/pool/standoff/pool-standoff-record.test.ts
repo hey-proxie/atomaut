@@ -1,11 +1,12 @@
-import { test } from "node:test";
-import { logOf } from "../../queue/run-log.ts";
-import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
-import { heldBy, isRereviewRecorded } from "./pool-standoff.ts";
-import type { PoolContext } from "../pool-context.types.ts";
-import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import type { CommentlessHost, VerdictFileReader } from "./pool-standoff-record.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../../queue/run-log.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import { heldBy, isRereviewRecorded } from "./pool-standoff.ts";
+import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
+import type { CommentlessHost, VerdictFileReader } from "./pool-standoff-record.types.ts";
 
 const REASONS = "The 200 KB limit is still exceeded: `dist/app.js` is 340 KB.";
 
@@ -124,7 +125,7 @@ const NEW_NAME = "https://github.com/hey-proxie/atomaut/pull/7";
 function transferredPool(moves?: Readonly<Record<string, string>>): PoolContext {
   const entry = { ticket: { key: "HEY-152" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: OLD_NAME }] } } as unknown as Entry;
   const rereview = { kind: "rereview", url: OLD_NAME, head: HEAD, at: 5 * MINUTE };
-  const queue = { entries: [entry], max: 1, paused: false, runLog: { "HEY-152": [rereview] }, ...(moves === undefined ? {} : { repoMoves: moves }) } as unknown as Queue;
+  const queue = { entries: [entry], max: 1, paused: false, runLog: { "HEY-152": [rereview] }, ...(moves !== undefined && { repoMoves: moves }) } as unknown as Queue;
   return { store: { get: () => queue }, refusedHeads: new Set<string>() } as unknown as PoolContext;
 }
 

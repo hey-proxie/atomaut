@@ -3,9 +3,9 @@
  * where the answer is received, and nowhere else: a word of its own where `null` meant something a field left out does not (`verdictAtHead`, `bodyEditedAt`), and the field left out elsewhere.
  */
 import { withoutNulls } from "../lib/received.ts";
+import type { Method } from "./code-host-answers.types.ts";
 import type { CiRun, CodeHost, PullFeedback } from "./contracts/code-host.ts";
 import type { PullRecord } from "./contracts/code-host-pull-record.types.ts";
-import type { Method } from "./code-host-answers.types.ts";
 
 /** The words 5.12 gives a `null` of 5.11 that is not the same as a field left out. */
 const NAMED_NONE: Readonly<Partial<PullFeedback>> = { verdictAtHead: "none", bodyEditedAt: "never" };
@@ -79,7 +79,7 @@ function currentFeedback(feedback: PullFeedback): PullFeedback {
  */
 function currentRecord(record: PullRecord): PullRecord {
   const events = record.holdEvents?.map((event) => withoutNulls(event, ["actor", "commit"]));
-  return { ...withoutNulls(record, ["queueRemoval"]), ...(events === undefined ? {} : { holdEvents: events }) };
+  return { ...withoutNulls(record, ["queueRemoval"]), ...(events !== undefined && { holdEvents: events }) };
 }
 
 /**
@@ -88,5 +88,5 @@ function currentRecord(record: PullRecord): PullRecord {
  */
 function currentRun(run: CiRun): CiRun {
   const jobs = run.jobList?.map((job) => withoutNulls(job, ["completedAt", "createdAt"]));
-  return { ...withoutNulls(run, ["startedAt"]), ...(jobs === undefined ? {} : { jobList: jobs }) };
+  return { ...withoutNulls(run, ["startedAt"]), ...(jobs !== undefined && { jobList: jobs }) };
 }

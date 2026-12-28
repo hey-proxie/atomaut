@@ -1,21 +1,22 @@
 /** HEY-43: each prompt the board sends a worker for its wait, taken or refused by herdr, is a `wake` event in the run's log, so it can be read after the run and from another host */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { test } from "node:test";
+
+import { shapeOf } from "../../../monitoring/own-journal/rules.ts";
 import type { CiRun } from "../../../plugins/contracts/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../../queue/run-log.ts";
 import type { Ticket } from "../../ticket-source/source.ts";
-import { herdrName } from "../pool.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import { batchDirectory } from "../pool-paths.ts";
 import type { TickablePool, WaitRunOptions, WakeEvent } from "./pool-wait-wake-log.types.ts";
-import { logOf } from "../../queue/run-log.ts";
-import { captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
-import { shapeOf } from "../../../monitoring/own-journal/rules.ts";
-import assert from "node:assert/strict";
-import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 9, 25, 13, 50, 0);
@@ -59,7 +60,7 @@ async function waitingRun(key: string, waitingOn: unknown, { fleet = job("runnin
   made.status.set(name, "working");
   await pool.tick();
   const file = join(ticketDirectory(made.settings, key), "outcome.json");
-  writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn, ...(until === undefined ? {} : { until: new Date(until).toISOString() }) }));
+  writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn, ...(until !== undefined && { until: new Date(until).toISOString() }) }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(name, "idle");
   await tickAndRead(pool);

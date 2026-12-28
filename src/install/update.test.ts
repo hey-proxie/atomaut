@@ -1,17 +1,18 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { STARTING_POLL_MS, STARTING_WAIT_MS, didUpdate } from "./update.ts";
-import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
-import { currentVersionName } from "./tool-copy/tool-install.ts";
-import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../plugins/manifest.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
-import { installed } from "./update/installed-rig-fixture.ts";
+import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
+import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
+import { currentVersionName } from "./tool-copy/tool-install.ts";
+import { didUpdate, STARTING_POLL_MS, STARTING_WAIT_MS } from "./update.ts";
 import type { GhRun, PluginsKeptCase, ProgramRun, StartingAfter } from "./update.types.ts";
+import { installed } from "./update/installed-rig-fixture.ts";
 
 test("update moves to the newest release by numeric order, and restarts only the service that was running", () => {
   const rig = installed({ states: { instance: "running", ui: "stopped" } });
@@ -95,7 +96,7 @@ test("update restarts the services that run the tool, not herdr, the web termina
  * @param phase the phase the entry is in
  * @param batch the batch the entry belongs to, if any
  */
-const entry = (key: string, phase: string, batch?: string) => ({ ticket: { key }, repos: [], model: "opus", effort: "high", phase, queuedAt: 0, ...(batch ? { batch } : {}) });
+const entry = (key: string, phase: string, batch?: string) => ({ ticket: { key }, repos: [], model: "opus", effort: "high", phase, queuedAt: 0, ...(batch && { batch }) });
 
 /** A host file naming a state directory with a `tickets` folder for the queue file: what the readers of the queue file are tested against.
  * @param prefix the prefix of the temporary folder's name

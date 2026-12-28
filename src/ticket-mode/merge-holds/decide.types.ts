@@ -1,5 +1,5 @@
-import type { AskHold } from "./ask.types.ts";
 import type { PersonHold } from "../../holds/person-hold.types.ts";
+import type { AskHold } from "./ask.types.ts";
 
 /**
  * A hold the board asked for, or is to ask for: the ticket it is for, and when. `refused` marks one that is not known to be on the code host whole, whose label may be on: it is asked for again, and lifted like any other, and `why` is what the

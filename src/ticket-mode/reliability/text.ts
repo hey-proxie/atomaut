@@ -1,8 +1,8 @@
 // @ts-check
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
-import { figureOf, FIGURE_IDS, readFigure, sayReading, saySpec } from "./figures.ts";
-import type { Readings, Watch } from "./watch.types.ts";
+import { FIGURE_IDS, figureOf, readFigure, sayReading, saySpec } from "./figures.ts";
 import type { ReopenParts } from "./text.types.ts";
+import type { Readings, Watch } from "./watch.types.ts";
 
 /**
  * Every figure the board serves with its reading at `at`, one line each: what a reopened ticket's comment lists beside the figure that breached. PURE.

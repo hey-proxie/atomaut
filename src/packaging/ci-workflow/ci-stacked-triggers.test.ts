@@ -1,9 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
-import type { Job, Concurrency, Triggers } from "./ci-stacked-triggers.types.ts";
+
+import type { Concurrency, Job, Triggers } from "./ci-stacked-triggers.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const triggersOf = (text: string): Triggers => parse(text).on;

@@ -1,9 +1,10 @@
 /** HEY-541: what `budget run` asks for a script, and what `atomaut budget` says of leases that use far fewer cores than they have */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import { main } from "./budget-command.ts";
 import { command } from "./budget-command.test.support.ts";
+import { main } from "./budget-command.ts";
 import { UNIT_A } from "./desk.test.support.ts";
 import type { Named } from "./idle-cores.test.types.ts";
 import type { Ask } from "./index.types.ts";

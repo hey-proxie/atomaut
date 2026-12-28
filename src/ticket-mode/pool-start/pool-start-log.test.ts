@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { kindsOf } from "../board-log/board-log-kinds.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

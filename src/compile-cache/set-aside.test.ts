@@ -3,15 +3,16 @@
  * HEY-390: a used version's folder whose index has grown too large is set aside. Like the other compile-cache cases, every one runs over a temporary cache folder and atomaut home.
  * @module
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, opendirSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { test } from "node:test";
+
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { runCommand } from "./command-program.ts";
-import { statusPath } from "./status.ts";
-import type { RenameUnderfoot } from "./set-aside.test.types.ts";
 import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";
+import type { RenameUnderfoot } from "./set-aside.test.types.ts";
+import { statusPath } from "./status.ts";
 
 const LIMIT = 64_000_000;
 /** An index of `bytes` for the folder of the used version, and an ordinary one for every other: no test can make a large one. */

@@ -4,9 +4,10 @@ import { createServer as createNetServer } from "node:net";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LOOPBACK } from "./otel-receiver-program.ts";
-import { REQUEST, temporaryDirectory, lines } from "./otel-receiver.test.support.ts";
+
 import type { ProbeAddress } from "./otel-receiver.e2e.types.ts";
+import { lines, REQUEST, temporaryDirectory } from "./otel-receiver.test.support.ts";
+import { LOOPBACK } from "./otel-receiver-program.ts";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "otel-receiver.ts");
 

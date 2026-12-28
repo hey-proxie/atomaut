@@ -5,8 +5,9 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArguments, receiveDelivery, serve, SEEN_LIMIT, handedSocket, refuseForeignSocket } from "./event-receiver-program.ts";
-import type { HeartbeatFiles, HeartbeatStep, PostReply, QueueLine, RefusalCase, RefusedStartCase, ReceiverHandle, ServeAnswerCase, SetClock } from "./event-receiver.types.ts";
+
+import type { HeartbeatFiles, HeartbeatStep, PostReply, QueueLine, ReceiverHandle, RefusalCase, RefusedStartCase, ServeAnswerCase, SetClock } from "./event-receiver.types.ts";
+import { handedSocket, HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArguments, receiveDelivery, refuseForeignSocket, SEEN_LIMIT, serve } from "./event-receiver-program.ts";
 
 const SECRET = "s3cr3t-DISTINCTIVE-value-0451";
 /** Does nothing: the log a test does not read. */
@@ -232,7 +233,7 @@ async function assertRefusesTheRest({ started, queue, logs, headers }: RefusalCa
  */
 function post(port: number, body: string, headers: Record<string, string>): Promise<PostReply> {
   return new Promise((resolve, reject) => {
-    const outgoing = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { ...("transfer-encoding" in headers ? {} : { "content-length": String(Buffer.byteLength(body)) }), ...headers } }, (response) => {
+    const outgoing = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { ...(!("transfer-encoding" in headers) && { "content-length": String(Buffer.byteLength(body)) }), ...headers } }, (response) => {
       let text = "";
       response.on("data", (chunk) => (text += chunk));
       response.on("end", () => resolve({ status: response.statusCode ?? 0, text }));

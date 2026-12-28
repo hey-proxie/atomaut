@@ -7,8 +7,8 @@
  */
 import type { CiJob, FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { runIdOf } from "../pr-state-machine/pr-state-machine.ts";
-import type { BodyChecks, BodyCheck } from "./list.types.ts";
 import type { BodyFacts, BodyJob, BodyRed } from "./body-rerun.types.ts";
+import type { BodyCheck, BodyChecks } from "./list.types.ts";
 
 /** How long after the run's end, or a later edit, a rerun has to start. `pr-body-edit.yml` looks every 30 seconds; this leaves room for a slow runner. */
 export const BODY_RERUN_START_MS = 5 * 60_000;

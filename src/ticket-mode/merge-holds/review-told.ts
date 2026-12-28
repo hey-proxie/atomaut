@@ -5,18 +5,18 @@
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { pullLabel } from "../board-view/pull-label.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { accountNameOf, earlierBlock, isReviewerAuthor, reviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { reviewHoldLine } from "./decide.ts";
-import { noteOf } from "./person.ts";
-import { recordedHolds } from "./store.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewHold } from "./decide.types.ts";
+import { noteOf } from "./person.ts";
 import type { MergedSignalArguments, RefusedSignalArguments, Review } from "./review-told.types.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { recordedHolds } from "./store.ts";
 
 const KIND = "review-hold-failed";
 

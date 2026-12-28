@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type ViewEntry } from "./view-types-and-filters.ts";
-import { runActions, runStatus, runsShown, shownStatus, statusCounts, isBeingPublished, isWatched, isPublishable, publishLabel, publishNote, publishTerminalLink, doesResumeOnConflict, type ViewPublish } from "./pull-status-and-notes.ts";
+import { test } from "node:test";
+
+import { doesResumeOnConflict, isBeingPublished, isPublishable, isWatched, publishLabel, publishNote, publishTerminalLink, runActions, runsShown, runStatus, shownStatus, statusCounts, type ViewPublish } from "./pull-status-and-notes.ts";
 import { shipped } from "./view-entries-fixture.ts";
+import { type ViewEntry } from "./view-types-and-filters.ts";
 
 test("a reviewed run is Published once a publish run posted it, and still Completed once its pull requests merge", () => {
   assert.equal(runStatus(shipped()), "ready-to-merge");

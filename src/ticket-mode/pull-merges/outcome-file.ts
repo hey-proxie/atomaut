@@ -7,12 +7,13 @@
  * hook read the rewritten file as they read the first.
  */
 import type { Stats } from "node:fs";
+
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import { readOrNull } from "../../lib/unreadable.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { ClosedTimes, EndedPull, OutcomeFiles, ReadOutcomeWrite, SettledPulls, SettledWrite, SettledWriteResult } from "./outcome-file.types.ts";
-import { readOrNull } from "../../lib/unreadable.ts";
 
 /**
  * The pull requests of `entry` that have ended, once EVERY pull request it holds has merged or closed and what the file records of each is known: a merged one's `merged` event in `events` holds its commit (null when the host did not say), and a

@@ -1,23 +1,24 @@
 /** HEY-22: only a paired page writes a report of the update it showed, the report is checked and kept in the reports file, and it goes to no instance. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { OptionalErrorBody } from "../accepted-writes/keeper.types.ts";
+import { listen, verdictOf } from "../board-routes/ui-server-fixture.ts";
+import type { PageReport } from "../page-reports/page-reports.types.ts";
+import { pageReportsPath, readPageReports } from "../page-reports/page-reports-file.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
 import { createConnections } from "../remote-access/connections.ts";
-import type { OptionalErrorBody } from "../accepted-writes/keeper.types.ts";
-import type { ReportsOptions, Service, ServiceCheck } from "./ui-server-page-reports.types.ts";
-import { pageReportsPath, readPageReports } from "../page-reports/page-reports-file.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
 import { createUi } from "../ui-server.ts";
-import { listen, verdictOf } from "../board-routes/ui-server-fixture.ts";
-import type { PageReport } from "../page-reports/page-reports.types.ts";
-import type { ConnectionsRead } from "../remote-access/connections.types.ts";
-import assert from "node:assert/strict";
+import type { ReportsOptions, Service, ServiceCheck } from "./ui-server-page-reports.types.ts";
 
 const report = (): PageReport => ({
-  id: "r1", connection: "local", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1_000, slowAt: null, backAt: 2_000,
+  id: "r1", connection: "local", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1000, slowAt: null, backAt: 2000,
 });
 
 /** Run `check` against a service that serves the reports route, or, when `options` say `reports: false`, one made without a reports file; the service is closed after it. */
@@ -39,7 +40,7 @@ async function serviceOf({ reports = true }: ReportsOptions): Promise<Service> {
   };
   const read: ConnectionsRead = { connections: [{ name: "local", kind: "local" }], refusal: null, migrated: null };
   const connections = createConnections(read.connections, { local: { port: 1, keyPath: boardKeyPath(stateDirectory) } });
-  const page = await listen((port) => createUi({ port, key, sessions, read, connections, forward, uiBuilds: [], ...(reports ? { pageReports: file } : {}) }).handle);
+  const page = await listen((port) => createUi({ port, key, sessions, read, connections, forward, uiBuilds: [], ...(reports && { pageReports: file }) }).handle);
   const post = (body: unknown, headers: Record<string, string>) => fetch(`${page.base}/api/page-reports`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
   return {
     base: page.base, key, cookie: `ticket_session=${sessions.open()}`, file, stateDir: stateDirectory, forwarded, post,
@@ -123,7 +124,7 @@ test("HEY-22: a page that is not the board's, and a page that never reached Back
 
 test("HEY-22: a body that is not JSON, and one over 2 KiB, are each a 400 and nothing is stored", () => served(async (service) => {
   assert.deepEqual(await refusalOf(await service.post("{not json", { cookie: service.cookie })), [400, "a request body must be valid JSON"]);
-  const oversized = { ...report(), id: "x".repeat(3_000) };
+  const oversized = { ...report(), id: "x".repeat(3000) };
   assert.deepEqual(await refusalOf(await service.post(oversized, { cookie: service.cookie })), [400, "a request body over 2048 bytes"]);
   assert.equal(existsSync(service.file), false);
 }));

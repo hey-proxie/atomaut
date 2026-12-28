@@ -1,7 +1,7 @@
 // @ts-check
 import type { Json } from "../board-routes/local-http.types.ts";
-import { deleteLesson, editLesson, LessonRefusal, readLessons, reposWithLessons } from "./lessons-store.ts";
 import type { LessonsBoard, LessonsRequest, LessonsView, LessonTextBody, RepositoryLessonsView, UnreadableLessons } from "./lessons-route.types.ts";
+import { deleteLesson, editLesson, LessonRefusal, readLessons, reposWithLessons } from "./lessons-store.ts";
 
 export const LESSONS_PATH = "/api/lessons";
 export const LESSON_EDIT_PATH = "/api/lessons/edit";

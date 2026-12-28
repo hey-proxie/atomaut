@@ -4,8 +4,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { CheckGit } from "./check-gate.types.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { CheckGit } from "./check-gate.types.ts";
 
 export function memoryCheckGit() {
   const trees = new Map<string, string>();

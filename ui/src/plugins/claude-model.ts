@@ -3,8 +3,8 @@
  * and it changes only as keys of the host file.
  */
 import type { Change, PluginsAnswer, SettingsView } from "../api/types.ts";
-import { notChecked } from "./plugins-model.ts";
 import type { ClaudePlugin, HealthLine, InstallRecord, Need, SkillChoice } from "./claude-model.types.ts";
+import { notChecked } from "./plugins-model.ts";
 import type { Status } from "./plugins-model.types.ts";
 
 /**

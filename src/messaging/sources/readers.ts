@@ -263,7 +263,7 @@ export async function readFixRow({ github, repo, key }: FixRowQuery): Promise<Fi
   const count = Number.isSafeInteger(oldest.comments) ? oldest.comments : 0;
   const comment = count === 0 ? null : await newestOrgComment({ github, repo, number: oldest.number, count });
   const holder = await holderOf(oldest);
-  return { number: oldest.number, ...(holder === undefined ? {} : { holder }), ...(comment === null ? {} : { comment }) };
+  return { number: oldest.number, ...(holder !== undefined && { holder }), ...(comment !== null && { comment }) };
 }
 
 /**

@@ -6,11 +6,12 @@
  * @module
  */
 import ts from "typescript";
+
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
-import { MAIN_GUARD, readUnits } from "./declaration-units.ts";
-import type { FileUnits, Unit } from "./index.types.ts";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import type { ChangedDeclarations, Compiled } from "./changed-declarations.types.ts";
+import { MAIN_GUARD, readUnits } from "./declaration-units.ts";
+import type { FileUnits, Unit } from "./index.types.ts";
 
 /**
  * What differs in the file at `path` from `before` to `after`. Null when the graph cannot say more than "the file changed": it does not compile, or what it re-exports with `*` changed.

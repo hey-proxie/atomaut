@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync as rmSyncOf, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArguments, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, STAMP_FILE, VALIDATORS_FILE, whyRun } from "./publish-program.ts";
-import type { IssuesAndServed, LogEntry, ReadingCounts, SinceCount, TestBody, TestIssue, TestPage, GoOptions, GhFixture, HoldsOverrides, ListReply, Reducer, NextNumber, EtagBody } from "./publish.types.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+
 import { stateEntryPath } from "../host/host-config.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { EtagBody, GhFixture, GoOptions, HoldsOverrides, IssuesAndServed, ListReply, LogEntry, NextNumber, ReadingCounts, Reducer, SinceCount, TestBody, TestIssue, TestPage } from "./publish.types.ts";
+import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArguments, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, STAMP_FILE, VALIDATORS_FILE, whyRun } from "./publish-program.ts";
 
 const MINUTE = 60 * 1000;
 const T0 = Date.parse("2026-10-05T12:00:00Z");
@@ -192,7 +193,7 @@ test("recentClosedRows reads newest-UPDATED first and stops once nothing unread 
 test("the early stop returns exactly what reading the whole list would, over many shapes of list (#4077)", async () => {
   const since = Date.parse("2026-09-28T12:00:00Z");
   let seed = 7;
-  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const next = () => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
   const reads: ReadingCounts[] = [];
   for (let trial = 0; trial < 300; trial += 1) {
     const { issues, served } = shapedList(next, since);
@@ -209,7 +210,7 @@ function shapedList(next: NextNumber, since: number) {
   const slots = Array.from({ length }, (_, index) => index).toSorted(() => next() - 0.5);
   const issues: TestIssue[] = slots.map((slot, index) => {
     const closed = since - 2 * 24 * 60 * MINUTE + slot * 11 * MINUTE;
-    return { number: index + 1, closed_at: new Date(closed).toISOString(), updated_at: new Date(closed + Math.floor(next() * 3) * 7 * 60 * MINUTE + Math.floor(next() * 5) * MINUTE).toISOString(), ...(next() < 0.3 ? { pull_request: {} } : {}) };
+    return { number: index + 1, closed_at: new Date(closed).toISOString(), updated_at: new Date(closed + Math.floor(next() * 3) * 7 * 60 * MINUTE + Math.floor(next() * 5) * MINUTE).toISOString(), ...(next() < 0.3 && { pull_request: {} }) };
   });
   issues.push({ number: 0, closed_at: "2026-09-12T04:42:49Z", updated_at: new Date(since + 90 * 24 * 60 * MINUTE).toISOString() });
   return { issues, served: issues.toSorted((one, other) => Date.parse(other.updated_at) - Date.parse(one.updated_at)) };

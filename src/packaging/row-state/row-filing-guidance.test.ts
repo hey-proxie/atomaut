@@ -1,15 +1,15 @@
 /**
  * The assertions below name the rule the page states, never an incident number, a branch name or a count: pinning one would leave a guard whose subject can vanish while it stays green.
  */
-import { test } from "node:test";
-import { testEachWith } from "../../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 
+import { testEachWith } from "../../lib/test-each.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { declaredRegionFiles, trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { GuidanceMutation } from "./row-filing-guidance.types.ts";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
 
 const GUIDANCE = join(HOME_CHECKOUT, "docs/row-filing.md");
 const guidance = () => readFileSync(GUIDANCE, "utf8");

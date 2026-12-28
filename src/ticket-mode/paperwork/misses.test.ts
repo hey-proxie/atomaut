@@ -1,6 +1,7 @@
 /** HEY-375: every miss of a pull request's paperwork, one kind each, and the cases the ticket cites, cut from the bodies as they were at their review. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { standInTrackedListing } from "../../specs/region-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { missEntries, missList } from "./list.ts";

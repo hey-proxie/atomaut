@@ -5,14 +5,14 @@
  * Groups rank by the best evidence in them before size, so a retired role's large group cannot outrank an owner who can answer.
  * The table reports the second sweep's counts, so its body and its drift line describe the same moment.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { rowNumberFromBranch, sessionFromLabels, sessionFromTimeline, ownerOfBranch, branchFacts,
-  reconcile, groupByOwner, renderInventory } from "../worktree/branch-inventory.ts";
-import { branchesWithTips, inventory } from "../worktree/branch-inventory-report.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { branchFacts, groupByOwner, ownerOfBranch, reconcile, renderInventory, rowNumberFromBranch, sessionFromLabels, sessionFromTimeline } from "../worktree/branch-inventory.ts";
+import { branchesWithTips, inventory } from "../worktree/branch-inventory-report.ts";
 import type { SeededRow } from "./branch-inventory.types.ts";
 
 afterEach(() => forgetActivation());

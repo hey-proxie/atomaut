@@ -4,8 +4,9 @@
  * @module
  */
 import { join } from "node:path";
-import type { PluginFailure } from "./herdr-status.types.ts";
+
 import type { InstallSeams, InstallStep, PluginInstallTarget } from "./herdr-plugin-step.types.ts";
+import type { PluginFailure } from "./herdr-status.types.ts";
 
 /** The web UI's own install step, as its `herdr-plugin.toml` runs it: it downloads the signed release into the plugin's folder, and leaves no new copy of the plugin. */
 const PLUGIN_ACTION_ARGS = ["scripts/with-bun.sh", "scripts/plugin-launch.ts", "install"] as const;

@@ -1,9 +1,10 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { runTimeline } from "../board-view/run-timeline.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import type { StartedRunEvent } from "./run-timeline.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import assert from "node:assert/strict";
+import type { StartedRunEvent } from "./run-timeline.types.ts";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1";
 const stored = (over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A" }, phase: "finished", model: "opus", effort: "high", queuedAt: 10, startedAt: 20, finishedAt: 30,

@@ -2,17 +2,18 @@
  * The remote proxy tests of a tunnel that hung up: the tunnel is restarted and the request tried again, and a POST is never sent twice.
  */
 
-import { test } from "node:test";
-import type { Connections } from "./connections.ts";
-import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
-import { proxy } from "./remote-proxy.ts";
-import { Unreachable } from "./remote.ts";
-import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { Connection, Target } from "./connections.types.ts";
-import type { Forward, TerminalConfig } from "./remote-proxy.types.ts";
-import type { SentRequest, SocketTarget } from "./remote-proxy-tunnel-restart.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Connections } from "./connections.ts";
+import type { Connection, Target } from "./connections.types.ts";
+import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
+import { Unreachable } from "./remote.ts";
+import { proxy } from "./remote-proxy.ts";
+import type { Forward, TerminalConfig } from "./remote-proxy.types.ts";
+import { CANNOT_REACH_INSTANCE, fixed, flaky, overSsh, PERSONAL, TERMINAL } from "./remote-proxy-fixture.ts";
+import type { SentRequest, SocketTarget } from "./remote-proxy-tunnel-restart.types.ts";
 
 /** Connections whose one ssh connection's tunnel is `before` until it is restarted, then `after`, or fails to open again with `reopenFails`. */
 function restartable(before: Target, after: Target, reopenFails: string | null = null) {
@@ -78,8 +79,8 @@ test("A11-270: any answer from the instance tells its tunnel it works, and a req
 });
 
 test("A11-270: the configuration read on a restarted tunnel gives the terminal address through the new tunnel", async () => {
-  const before = overSsh("/old.sock", 50001);
-  const after = overSsh("/new.sock", 50009);
+  const before = overSsh("/old.sock", 50_001);
+  const after = overSsh("/new.sock", 50_009);
   const { connections } = restartable(before, after);
   const instance = deadOn(before, hungUp(), { terminal: TERMINAL });
   const [, config] = await proxy(connections, "personal", { request: { method: "GET", path: "/api/config", body: null }, forward: instance.forward });

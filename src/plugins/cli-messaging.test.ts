@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { CHAIRMAN, errorOf, HOST, MESSAGING, outOf, projectOf, scratch, TOKEN } from "./cli-fixture.ts";
 
 test("A11-162: messaging is written to the project's project.json through the Settings page's path, and enable, disable and config keep every setting", async () => {

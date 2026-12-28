@@ -1,8 +1,8 @@
 // @ts-check
-import { runScenario, SCENARIOS } from "./scenarios.ts";
-import { report, stuckOf } from "./stuck-runs.ts";
 import type { CommandResult, ScenarioChoice } from "./command.types.ts";
+import { runScenario, SCENARIOS } from "./scenarios.ts";
 import type { Scenario } from "./scenarios.types.ts";
+import { report, stuckOf } from "./stuck-runs.ts";
 import type { ScenarioResult } from "./stuck-runs.types.ts";
 
 /** The exit code for `results`: 1 when any run is stuck with no reason shown, else 0. PURE. */

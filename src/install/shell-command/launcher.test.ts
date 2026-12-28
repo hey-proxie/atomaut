@@ -1,9 +1,10 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { shimTextFor, writeLauncher } from "./launcher.ts";
-import assert from "node:assert/strict";
 
 test("the shim runs through current, so an update that moves current changes what it runs", () => {
   assert.match(shimTextFor("/h/.atomaut/tool"), /^exec node '\/h\/\.atomaut\/tool\/current\/src\/bin\.ts' "\$@"$/m);

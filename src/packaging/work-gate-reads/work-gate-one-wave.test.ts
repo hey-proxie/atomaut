@@ -3,12 +3,13 @@
  * The two readers' calls go out as one wave because neither needs the other's answer, so the wave costs the slower of the two instead of their sum.
  * The main-ordering test reads the readers after the outage check, so an outage tick does not ask more refused questions.
  */
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { scopesOf } from "../../work-gate/vocabulary.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { scopesOf } from "../../work-gate/vocabulary.ts";
 import type { RowsReaders } from "./work-gate-one-wave.types.ts";
 
 /** The other declared code repositories, taken from the declaration, so a third one is covered the day it is declared. */

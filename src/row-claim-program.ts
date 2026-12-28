@@ -8,52 +8,50 @@
  */
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { moveProjectStatus } from "./row-claim/claim-project-status.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { REPO } from "./project/project-identity.ts";
-import { readTestsFirstFlag } from "./pulls/merge-guard.ts";
-import { readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
-import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-claim/stale-rule-guard.ts";
 
-import { STARTED_LABEL } from "./claims/claim-labels.ts";
-import { SESSION_PREFIX } from "./project/project-vocabulary.ts";
-import { worktreeOwner, stampWorktree } from "./worktree/worktree-owner-program.ts";
 import { launchGate } from "./board/board-snapshot-scope.ts";
+import { STARTED_LABEL } from "./claims/claim-labels.ts";
+import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
-import { rows } from "./plugins/rows.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { defaultRun, CODE_HOST_COMMAND, claimGh, defaultExec, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
-import type { ClaimOutcome } from "./row-claim/claim-runners-and-vocabulary.types.ts";
-import { declineRow, fetchLabels, withLandedWrites } from "./row-claim/claim-release-and-decline.ts";
-import { recordClaimRefusal } from "./row-claim/claim-refusal-and-check-logs.ts";
-import { runStatus } from "./row-claim/claim-status-report.ts";
-import { installLockedDependencies, undoCreatedWorktree, takenBack } from "./row-claim/claim-worktree-creation.ts";
-import { readsOnce, decideClaim, standInFor, applyClaimLabels, persistentReason, preWriteChecks, postClaimRecord, postBlockedByNoteIfAny } from "./row-claim/claim-decision-and-label-writes.ts";
-import { drainedNow, isPersistentNow, instanceNow } from "./row-claim/claim-instance-state.ts";
-import { usage } from "./row-claim/claim-cli-usage.ts";
-import { trackerKeyOf, ROW_CLAIM_FLAGS } from "./row-claim/claim-cli-arguments.ts";
-import { runDispatchOrClaim, runDeclineOrConflict } from "./row-claim/claim-cli-commands.ts";
+import { rows } from "./plugins/rows.ts";
+import { REPO } from "./project/project-identity.ts";
+import { SESSION_PREFIX } from "./project/project-vocabulary.ts";
+import { readTestsFirstFlag } from "./pulls/merge-guard.ts";
+import type { AdoptedTree, AdoptedTreeClaim, ClaimGate, ClaimGateRequest, ClaimLabelsRequest, ClaimRowDependencies, ClaimWrites, CompletingClaimWrites, DispatchDependencies, KeptBranch, NewTreeClaim, RecordingClaimWrites, WorktreeClaim, WorktreeClaimOptions, WorktreeClaimRun, WriteRowDependencies } from "./row-claim.types.ts";
+import { ROW_CLAIM_FLAGS, trackerKeyOf } from "./row-claim/claim-cli-arguments.ts";
+import { runDeclineOrConflict, runDispatchOrClaim } from "./row-claim/claim-cli-commands.ts";
 import type { ClaimAsk, ClaimOptions } from "./row-claim/claim-cli-commands.types.ts";
-import type { AdoptedTree, AdoptedTreeClaim, WorktreeClaimOptions, WorktreeClaim, ClaimGate, ClaimGateRequest, ClaimLabelsRequest, ClaimRowDependencies, ClaimWrites, CompletingClaimWrites, DispatchDependencies, KeptBranch, NewTreeClaim, RecordingClaimWrites, WorktreeClaimRun, WriteRowDependencies } from "./row-claim.types.ts";
-import { branchTaking, liveWorktreeCount, worktreeCapReason, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
+import { usage } from "./row-claim/claim-cli-usage.ts";
+import { applyClaimLabels, decideClaim, persistentReason, postBlockedByNoteIfAny, postClaimRecord, preWriteChecks, readsOnce, standInFor } from "./row-claim/claim-decision-and-label-writes.ts";
+import { drainedNow, instanceNow, isPersistentNow } from "./row-claim/claim-instance-state.ts";
+import { moveProjectStatus } from "./row-claim/claim-project-status.ts";
 import { claimStatus } from "./row-claim/claim-record-reading.ts";
-export { ROW_CLAIM_FLAGS, claimLineFor } from "./row-claim/claim-cli-arguments.ts";
-export { trackerClaimRefusal, claimNames } from "./row-claim/claim-instance-state.ts";
-export { decideClaim, labelSetForClaim, persistentReason, testsFirstClaimReason } from "./row-claim/claim-decision-and-label-writes.ts";
-export { claimCloneFor, adoptFor, implicitAdoptSession, worktreeFlagsReason, predecessorGoneReading } from "./row-claim/claim-worktree-creation.ts";
-export { reportB4, b4Lines, filedByLine, trackerFor } from "./row-claim/claim-status-report.ts";
-export { recordClaimRefusal, recordConflict, latestCheckFor, recordCheck, CLAIM_REFUSAL_TEXTS } from "./row-claim/claim-refusal-and-check-logs.ts";
-export { sessionEligibilityReason, sessionEligibility } from "./row-claim/claim-b4-eligibility.ts";
-export { declineRow, recordPredecessorGone, ensureLabelsExist, fetchLabels, claimRecordComment } from "./row-claim/claim-release-and-decline.ts";
-export { moveProjectStatus, NO_BOARD_DECLARED } from "./row-claim/claim-project-status.ts";
-export { worktreeCleanliness, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
-export { fetchClaimComments, claimRecordFrom, claimStatus } from "./row-claim/claim-record-reading.ts";
-export { claimGh, CLAIM_CALL_MS, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
-export type { Tracker } from "./row-claim/claim-runners-and-vocabulary.types.ts";
-
+import { recordClaimRefusal } from "./row-claim/claim-refusal-and-check-logs.ts";
+import { declineRow, fetchLabels, withLandedWrites } from "./row-claim/claim-release-and-decline.ts";
+import { claimGh, CODE_HOST_COMMAND, defaultExec, defaultRun, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
+import type { ClaimOutcome } from "./row-claim/claim-runners-and-vocabulary.types.ts";
+import { runStatus } from "./row-claim/claim-status-report.ts";
+import { installLockedDependencies, takenBack, undoCreatedWorktree } from "./row-claim/claim-worktree-creation.ts";
+import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-claim/stale-rule-guard.ts";
+import { branchTaking, liveWorktreeCount, worktreeCapReason, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
+import { readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
+import { stampWorktree, worktreeOwner } from "./worktree/worktree-owner-program.ts";
 export { CLAIM_LABEL, STARTED_LABEL } from "./claims/claim-labels.ts";
-
 export { scopeHash } from "./claims/claim-scope.ts";
+export { sessionEligibility, sessionEligibilityReason } from "./row-claim/claim-b4-eligibility.ts";
+export { claimLineFor, ROW_CLAIM_FLAGS } from "./row-claim/claim-cli-arguments.ts";
+export { decideClaim, labelSetForClaim, persistentReason, testsFirstClaimReason } from "./row-claim/claim-decision-and-label-writes.ts";
+export { claimNames, trackerClaimRefusal } from "./row-claim/claim-instance-state.ts";
+export { moveProjectStatus, NO_BOARD_DECLARED } from "./row-claim/claim-project-status.ts";
+export { claimRecordFrom, claimStatus, fetchClaimComments } from "./row-claim/claim-record-reading.ts";
+export { CLAIM_REFUSAL_TEXTS, latestCheckFor, recordCheck, recordClaimRefusal, recordConflict } from "./row-claim/claim-refusal-and-check-logs.ts";
+export { claimRecordComment, declineRow, ensureLabelsExist, fetchLabels, recordPredecessorGone } from "./row-claim/claim-release-and-decline.ts";
+export { CLAIM_CALL_MS, claimGh, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
+export type { Tracker } from "./row-claim/claim-runners-and-vocabulary.types.ts";
+export { b4Lines, filedByLine, reportB4, trackerFor } from "./row-claim/claim-status-report.ts";
+export { adoptFor, claimCloneFor, implicitAdoptSession, predecessorGoneReading, worktreeFlagsReason } from "./row-claim/claim-worktree-creation.ts";
+export { worktreeCleanliness, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
 
 /**
  * The "cannot tell" answer to whether this session's predecessor instance is confirmed gone: a pure stub for tests and for callers with no ledger to read.
@@ -69,7 +67,7 @@ export function predecessorLivenessUnknown(): null {
  * The stale-rule guard runs at this one choke point, before any verdict, since a refusal printed from a retired rule names a policy the org no longer has; `COULD NOT DETERMINE` with exit 2 is the outcome every consumer already classifies.
  */
 export async function main() {
-  refuseUnknownFlags(ROW_CLAIM_FLAGS, { entry: new URL("./row-claim.ts", import.meta.url).href, command: "node packages/agent-org/src/row-claim.ts" });
+  refuseUnknownFlags(ROW_CLAIM_FLAGS, { entry: new URL("row-claim.ts", import.meta.url).href, command: "node packages/agent-org/src/row-claim.ts" });
   if (launchGate("row-claim") || isRefusedByStaleRule()) {
     process.exitCode = 2;
     return;
@@ -149,8 +147,8 @@ function runMode(mode: string, issueNumber: number, rest: string[]) {
 function claimOrDispatch({ mode, issueNumber, mySession }: ClaimAsk, { branch, worktree, blockedBy, adopt, tracker, clone }: ClaimOptions): ClaimOutcome {
   if (mode === "dispatch") return dispatchRow(issueNumber, mySession, tracker ? { tracker } : {});
   const claimDependencies = { blockedBy, drained: drainedNow(), instance: instanceNow(mySession, issueNumber), persistent: isPersistentNow(mySession),
-    ...(tracker ? { tracker } : {}) };
-  if (branch && worktree) return claimWithWorktree(issueNumber, mySession, { branch, worktree, adopt, claimDeps: claimDependencies, ...(clone === undefined ? {} : { clone }) });
+    ...(tracker && { tracker }) };
+  if (branch && worktree) return claimWithWorktree(issueNumber, mySession, { branch, worktree, adopt, claimDeps: claimDependencies, ...(clone !== undefined && { clone }) });
   return claimRow(issueNumber, mySession, claimDependencies);
 }
 

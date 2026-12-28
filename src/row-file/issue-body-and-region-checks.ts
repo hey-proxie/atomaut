@@ -1,27 +1,28 @@
 import { execFileSync } from "node:child_process";
-import { acceptancePathsReason, extractAcceptanceSection, handRunAcceptanceReason, labFetchPathReason } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { existsSync, readFileSync } from "node:fs";
-import { leakRefusalReason } from "../lib/leak-patterns.ts";
-import { bareRstestRunReason, missingTemplateFields, wholeSuiteAcceptanceReason } from "../row-claim/template-fields-rule.ts";
-import { DEFECT_LABEL } from "../failures/defect-class-line.ts";
-import { declaredRegionFiles, declaresNoCommit, regionPathTokens, splitRegionEntry } from "../specs/region-paths.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
+
+import { acceptancePathsReason, extractAcceptanceSection, handRunAcceptanceReason, labFetchPathReason } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { builtInCheckoutOf } from "../project/built-in-checkout.ts";
-import { readUnlessRefused } from "../ticket-port/rows-by-label.ts";
-import { rows } from "../plugins/rows.ts";
 import { DISTINCT_FROM_FLAG } from "../duplicate-row.ts";
-import { specBlockRefusal, isSpecBlockFlagSet } from "./issue-body-and-region-checks/spec-block-reading.ts";
-import { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
-import { unreadableWaitReason } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
+import { DEFECT_LABEL } from "../failures/defect-class-line.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { leakRefusalReason } from "../lib/leak-patterns.ts";
+import { rows } from "../plugins/rows.ts";
+import { builtInCheckoutOf } from "../project/built-in-checkout.ts";
+import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
+import { bareRstestRunReason, missingTemplateFields, wholeSuiteAcceptanceReason } from "../row-claim/template-fields-rule.ts";
+import { declaredRegionFiles, declaresNoCommit, regionPathTokens, splitRegionEntry } from "../specs/region-paths.ts";
+import { readUnlessRefused } from "../ticket-port/rows-by-label.ts";
 import type { AbsentRegionTopDirectoryDependencies, BareKeyedRegionDependencies, BodyFlag, FileRefusalOptions, RowNumber, TopDirectoryEntry } from "./issue-body-and-region-checks.types.ts";
+import { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
+import { isSpecBlockFlagSet, specBlockRefusal } from "./issue-body-and-region-checks/spec-block-reading.ts";
+import { unreadableWaitReason } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
+export { directoryRegionWarning, filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "./issue-body-and-region-checks/filing-warnings.ts";
+export { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
+export { specBlockFlagOf, specBlockRefusal } from "./issue-body-and-region-checks/spec-block-reading.ts";
 export { SpecUnreadable } from "./issue-body-and-region-checks/spec-unreadable.ts";
 export { parseSpecYaml } from "./issue-body-and-region-checks/spec-yaml-reading.ts";
-export { specBlockFlagOf, specBlockRefusal } from "./issue-body-and-region-checks/spec-block-reading.ts";
-export { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
-export { filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning, unrecognisedRegionWarning, slashlessDirectoryWarning, directoryRegionWarning } from "./issue-body-and-region-checks/filing-warnings.ts";
-export { unreadableWaitReason, blockedByRefusal, blockedByNumbers, readBlocker } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
+export { blockedByNumbers, blockedByRefusal, readBlocker, unreadableWaitReason } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
 
 
 export const defaultRun = (command: string, arguments_: string[]): string => execFileSync(command, arguments_, { encoding: "utf8" });

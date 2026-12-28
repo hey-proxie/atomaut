@@ -1,16 +1,17 @@
-import { after, test } from "node:test";
+import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { messagingHelpers } from "../../src/messaging/providers/plugin-helpers.ts";
+import { SecretFileRefusal } from "../../src/messaging/providers/secret.ts";
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { messagingHelpers } from "../../src/messaging/providers/plugin-helpers.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import { SecretFileRefusal } from "../../src/messaging/providers/secret.ts";
 import { create, doctorChecks, onboardSteps, pair } from "./index.ts";
 import type { FakeFetchInit } from "./index.types.ts";
-import assert from "node:assert/strict";
 
 /** The pauses the plugin asked its injected clock for. None is waited out: what the pauses are and when is `send.test.ts`'s. */
 const pauses: number[] = [];
@@ -96,7 +97,7 @@ test("the announcements channel is read when a file names it, and an announcemen
   const provider = create({ ...FILES, announcementsFile: channel }, telegramDependencies({ fetch: fetchImpl }));
   await provider.send({ text: "an incident", audience: "announcement" });
   await provider.send({ text: "a question" });
-  assert.deepEqual(bodies.map((body) => body.chat_id), [-1005678, 4242]);
+  assert.deepEqual(bodies.map((body) => body.chat_id), [-1_005_678, 4242]);
 });
 
 test("a token file others can read is refused by name, with the path and the mode and never the token, when the provider is built", () => {

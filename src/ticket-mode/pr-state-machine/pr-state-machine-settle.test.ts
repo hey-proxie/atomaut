@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { settleStep, type SettleStep } from "./pr-state-machine.ts";
-import { reviewAtHead } from "../pool-settle/pool-settle.ts";
-import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import type { PullState } from "../ticket-source/source.ts";
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { reviewAtHead } from "../pool-settle/pool-settle.ts";
+import type { PullState } from "../ticket-source/source.ts";
 import type { Random } from "./index.types.ts";
+import { type SettleStep, settleStep } from "./pr-state-machine.ts";
 import type { PlayInputs, StartOptions, World, WorldMaker } from "./pr-state-machine-settle.types.ts";
 
 const SEQUENCES = 400;
@@ -33,7 +34,7 @@ const urlOf = (n: number): string => `https://github.com/a11ign/agent-org/pull/$
  */
 function start(count: number, { opened = false, states = {} }: StartOptions = {}): World {
   const review = Array.from({ length: count }, (_, n) => ({ repo: "a11ign/agent-org", url: urlOf(n + 1) }));
-  const entry = { ticket: { key: "A11-1" }, phase: "finished", review, ...(opened ? { opened: [{ repo: "a11ign/agent-org", url: urlOf(OPENED) }] } : {}) } as unknown as ViewEntry;
+  const entry = { ticket: { key: "A11-1" }, phase: "finished", review, ...(opened && { opened: [{ repo: "a11ign/agent-org", url: urlOf(OPENED) }] }) } as unknown as ViewEntry;
   const all = [...review, ...(opened ? [{ url: urlOf(OPENED) }] : [])];
   return { entry, states: { ...Object.fromEntries(all.map(({ url }) => [url, "open" as PullState])), ...states }, ends: new Set() };
 }
@@ -107,7 +108,7 @@ function happened(states: Record<string, PullState>, event: Event, url: string):
 function generator(seed: number): Random {
   let state = seed >>> 0;
   return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
+    state = (state + 0x6d_2b_79_f5) >>> 0;
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
     mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;

@@ -5,35 +5,36 @@
  * The synchronous forms are in `reviewer-gate-sync.ts`.
  */
 
-import { runTemporaryName } from "../../test-host/session-temporary.ts";
-import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
-import { reviewTreeLocation, reviewRefsOf, reviewRepositoryRootOf } from "./review-checkout.ts";
-import { giveRootPackages, ownStoreArguments } from "./own-packages.ts";
-import { REAL_LINK_FS, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "./review-links.ts";
-import { fetchReviewHead } from "./review-head-fetch.ts";
-import type { ExecOptions } from "../../plugins/manifest.types.ts";
-import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, checkoutRefusedBecause, baseNameRefusal, reviewDiffRefusal, changedPathsOf, removalLine, uncommittedPathsIn, UNCOMMITTED_STATUS, mintedRefusal, mintEnvironment, mintRefusal, tokenCacheRefusal, isTokenStale } from "./reviewer-start-steps.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
-import { programFailure, firstLine, herdrRunAsync, openPaneAsync, closedNoteAsync } from "../../agents/herdr-agents.ts";
-import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import { claudeReviewerEnvironment, prepareClaudeReviewer } from "./claude-reviewer.ts";
-import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
-import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, APP_TOKEN_SCRIPT, APP_TOKEN_MINT_TIMEOUT_MS, reviewerTokenDirectory } from "./reviewer-environment.ts";
-import { clearedBeforeInstall, installFailed, installFinished, uiSteps, uiStepFailed, installArguments } from "./review-install.ts";
-import { recordRemoval } from "../../worktree/worktree-removal-log.ts";
-import { reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "./reviewer-invocation.ts";
-import type { AppIdentity } from "../../host/host-config.ts";
 import { join } from "node:path";
-import type { ReviewRefusal } from "./review-checkout.types.ts";
-import type { LinkResult } from "./index.types.ts";
-import type { CheckoutAnswer } from "./reviewer-start-steps.types.ts";
-import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemoveCheckoutRequest, RemovalFailure, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun, InvocationRun } from "./reviewer-start-async.types.ts";
-import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
+
+import { closedNoteAsync, firstLine, herdrRunAsync, openPaneAsync, programFailure } from "../../agents/herdr-agents.ts";
+import type { AppIdentity } from "../../host/host-config.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { ReviewerApp } from "./reviewer-environment.types.ts";
-import type { TreeInstallAsync, TreeInstallFacts } from "./review-install.types.ts";
+import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
+import type { ExecOptions } from "../../plugins/manifest.types.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
+import { runTemporaryName } from "../../test-host/session-temporary.ts";
+import { recordRemoval } from "../../worktree/worktree-removal-log.ts";
+import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
+import { claudeReviewerEnvironment, prepareClaudeReviewer } from "./claude-reviewer.ts";
+import type { LinkResult } from "./index.types.ts";
+import { giveRootPackages, ownStoreArguments } from "./own-packages.ts";
+import { reviewRefsOf, reviewRepositoryRootOf, reviewTreeLocation } from "./review-checkout.ts";
+import type { ReviewRefusal } from "./review-checkout.types.ts";
 import type { ReviewDiff } from "./review-diff.types.ts";
+import { fetchReviewHead } from "./review-head-fetch.ts";
+import { clearedBeforeInstall, installArguments, installFailed, installFinished, uiStepFailed, uiSteps } from "./review-install.ts";
+import type { TreeInstallAsync, TreeInstallFacts } from "./review-install.types.ts";
+import { keyedPlan, linkCloneEntries, linkReviewDependencies, REAL_LINK_FS, reviewDependencyStep, unlinkModules, withOwnSources } from "./review-links.ts";
+import { APP_TOKEN_MINT_TIMEOUT_MS, APP_TOKEN_SCRIPT, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, reviewerTokenDirectory } from "./reviewer-environment.ts";
+import type { ReviewerApp } from "./reviewer-environment.types.ts";
+import { paneEnvironment, reviewerToStart, startInvocation, startRefusal } from "./reviewer-invocation.ts";
+import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
+import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, InvocationRun, KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemovalFailure, RemoveCheckoutRequest, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun } from "./reviewer-start-async.types.ts";
+import { baseNameRefusal, changedPathsOf, checkoutMismatch, checkoutRefusal, checkoutRefusedBecause, GIT_TIMEOUT_MS, isTokenStale, linkedCheckout, mintedRefusal, mintEnvironment, mintRefusal, OUTSIDE_CHECKOUT_NOTE, removalLine, REVIEW_GIT, reviewDiffRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, UNCOMMITTED_STATUS, uncommittedPathsIn } from "./reviewer-start-steps.ts";
+import type { CheckoutAnswer } from "./reviewer-start-steps.types.ts";
 
 
 
@@ -52,7 +53,7 @@ const exactly = (environment: Record<string, string>): Pick<ExecOptions, "env" |
  */
 export const defaultGitAsync: GitAsync = (command, arguments_, options) => runProgram(command, arguments_, { timeoutMs: options?.timeout ?? GIT_TIMEOUT_MS,
   withoutEnv: withoutGitEnvironment(),
-  ...(options?.cwd === undefined ? {} : { cwd: options.cwd }) });
+  ...(options?.cwd !== undefined && { cwd: options.cwd }) });
 
 /** The variables of this process that `sandboxGitEnvironment` removes (every `GIT_*`), as the names `realExecAsync` takes off a program's environment. */
 function withoutGitEnvironment(): string[] {
@@ -360,7 +361,7 @@ async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, memoryFo
   if (minted !== null) return mintedRefusal(session, minted);
   const claude = order.engine === "claude" ? claudeReviewerEnvironment({ checkout: cwd, hidden: order.hidden }) : {};
   const memory = writableMemory(order.trust, memoryFolders);
-  const pane = await openPaneAsync(run, session, { env: { ...paneEnvironment(session, order.trust, { env, cwd, tmpBase }), ...claude }, cwd: cwd, tmpBase, ...(memory === undefined ? {} : { memory }) });
+  const pane = await openPaneAsync(run, session, { env: { ...paneEnvironment(session, order.trust, { env, cwd, tmpBase }), ...claude }, cwd: cwd, tmpBase, ...(memory !== undefined && { memory }) });
   if ("refusal" in pane) return pane;
   const hook = await searchHook?.({ engine: order.engine ?? "codex", checkout: cwd, session });
   return startPaneAgentAsync({ order: { ...order, searchHook: hook, memoryFolder: madeMemoryFolder(memory, session) }, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });

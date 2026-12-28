@@ -1,18 +1,19 @@
 /** HEY-30: only a paired page writes how long it took to draw, the report is checked and kept with the time it arrived, and it goes to no instance. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { listen, verdictOf } from "../board-routes/ui-server-fixture.ts";
+import type { ErrorAnswer } from "../board-server/secret-route.types.ts";
+import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
 import { createConnections } from "../remote-access/connections.ts";
-import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
 import { createUi } from "../ui-server.ts";
-import { listen, verdictOf } from "../board-routes/ui-server-fixture.ts";
-import type { ErrorAnswer } from "../board-server/secret-route.types.ts";
 import type { DrawsOptions, Service, ServiceCheck } from "./ui-server-page-draws.types.ts";
-import type { ConnectionsRead } from "../remote-access/connections.types.ts";
-import assert from "node:assert/strict";
 
 const draw = { page: "Plugins", kind: "first-load", ms: 640, skeleton: true };
 
@@ -35,7 +36,7 @@ async function serviceOf({ draws = true }: DrawsOptions): Promise<Service> {
   };
   const read: ConnectionsRead = { connections: [{ name: "local", kind: "local" }], refusal: null, migrated: null };
   const connections = createConnections(read.connections, { local: { port: 1, keyPath: boardKeyPath(stateDirectory) } });
-  const page = await listen((port) => createUi({ port, key, sessions, read, connections, forward, uiBuilds: [], ...(draws ? { pageDraws: file } : {}) }).handle);
+  const page = await listen((port) => createUi({ port, key, sessions, read, connections, forward, uiBuilds: [], ...(draws && { pageDraws: file }) }).handle);
   const post = (body: unknown, headers: Record<string, string>) => fetch(`${page.base}/api/page-draws`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
   return { key, cookie: `ticket_session=${sessions.open()}`, file, forwarded, post, [Symbol.asyncDispose]: async () => { await page.close(); connections.close(); } };
 }

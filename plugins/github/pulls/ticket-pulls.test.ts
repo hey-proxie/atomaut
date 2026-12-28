@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TICKET_PULLS_FIELDS, TICKET_PULLS_LIMIT, pullsNaming } from "./ticket-pulls.ts";
+import { test } from "node:test";
+
 import { GhFailure } from "../gh.ts";
 import type { Gh } from "../index.types.ts";
+import { pullsNaming, TICKET_PULLS_FIELDS, TICKET_PULLS_LIMIT } from "./ticket-pulls.ts";
 
 const control = { name: "control", nameWithOwner: "a11ign/control" };
 const agentOrg = { name: "agent-org", nameWithOwner: "a11ign/agent-org" };

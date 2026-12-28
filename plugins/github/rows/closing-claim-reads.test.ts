@@ -3,8 +3,9 @@
  * repository (the same file's `lookupConsumerFile`) and a row's comments (`sweep-window.ts`) -- which core's tests of those callers used to assert over a stubbed `gh` and which are the plugin's now (core's tests run on the
  * fake code host's rows). The argument lists are copied from the callers they were moved from, as they stood in `src/closes-mismatch-check.ts` and `src/readings/sweep-window.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { claimedRowsWithComments, commentsOfRowIn, consumerFileTextOf, headBranchAndForkOf } from "./row-lifecycle/closing-rows.ts";
 
 /** A `run` that records the argument list it was given and answers `answer`. */

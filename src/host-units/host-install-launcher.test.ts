@@ -12,22 +12,24 @@
  * A git repository the update fixture builds in a temporary directory stands for the remote, and every launcher, home and tool folder is a temporary one. `host-units-project.ts` is the first of the
  * tool imports, since it makes a fixture project the tool's before anything resolves one (#3233).
  */
-import { after, test } from "node:test";
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+
+import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { shippedScriptText } from "./shipped-unit-texts-and-declarations.ts";
-import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
+import { after, test } from "node:test";
+
 import { parseHostConfig } from "../host/host-config.ts";
 import { shimTextFor } from "../install/shell-command/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "../install/shell-command/shell-command.ts";
 import { currentLink } from "../install/tool-copy/tool-versions.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { updateFixture } from "../install/update/update-fixture.ts";
 import { didUpdate } from "../install/update.ts";
-import type { OrgHostOptions } from "./host-install-launcher.types.ts";
-import assert from "node:assert/strict";
+import { updateFixture } from "../install/update/update-fixture.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
+import type { OrgHostOptions } from "./host-install-launcher.types.ts";
+import { shippedScriptText } from "./shipped-unit-texts-and-declarations.ts";
 
 after(standInForFile(function checkoutAtNoTag({ args }) { return args.includes("describe") ? { status: 128 } : { stdout: "0000000\n" }; }));
 
@@ -44,7 +46,7 @@ function orgHost({ namesTool = true }: OrgHostOptions = {}) {
   const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
   assert.ok(Object.hasOwn(declared, "primary"), "POSITIVE CONTROL: the host declares a primary project");
   const settings = Object.fromEntries(Object.entries(declared).filter(([key]) => key !== "tool" && key !== "toolVersion"));
-  const json = JSON.stringify({ ...settings, home: rig.home, binDir: rig.binDir, ...(namesTool ? { tool: rig.checkout } : {}) });
+  const json = JSON.stringify({ ...settings, home: rig.home, binDir: rig.binDir, ...(namesTool && { tool: rig.checkout }) });
   writeFileSync(rig.hostPath, json);
   mkdirSync(rig.binDir, { recursive: true });
   if (namesTool) mkdirSync(rig.checkout, { recursive: true });
@@ -53,7 +55,7 @@ function orgHost({ namesTool = true }: OrgHostOptions = {}) {
   const directories = { scriptDir: rig.binDir, workersDir: join(identity, "workers"), leadsDir: join(identity, "leads") };
   const hostInstall = () => {
     const out: string[] = [];
-    hostIdentityInstall({ host, env: rig.env, ...directories, ...(namesTool ? { runsFrom: rig.checkout } : {}), onlyChanged: true, out: (line: string) => { out.push(line); } } as never);
+    hostIdentityInstall({ host, env: rig.env, ...directories, ...(namesTool && { runsFrom: rig.checkout }), onlyChanged: true, out: (line: string) => { out.push(line); } } as never);
     return { said: out.join("").split("\n").filter((line) => line !== ""), failed: [] };
   };
   const launcher = join(rig.binDir, "atomaut");

@@ -10,18 +10,19 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { runStatus, waitNote } from "../../board-view/pull-status-and-notes.ts";
-import { batchDirectory, feedbackSince, herdrName, ticketDirectory } from "../pool.ts";
-import { finish, recordPullStates, pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
-import { ghFor, feedbackPull, readyRun, watchRound, roundStarted, briefWithoutAdvice, readyPrRun, draftRun, planFiles } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { at, approvedPr, captureStderr, setup, closes, settled, BATCH_PLANNER, BATCH, put } from "../fixtures/run-setup-fixture.test.support.ts";
-import { parkedOnQuestion, batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { finish, pauseQueue, recordPullStates, resumeQueue } from "../../queue/queue-transitions.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
+import { batchTracker, parkedOnQuestion } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { briefWithoutAdvice, draftRun, feedbackPull, ghFor, planFiles, readyPrRun, readyRun, roundStarted, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { approvedPr, at, BATCH, BATCH_PLANNER, captureStderr, closes, put, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { batchDirectory, feedbackSince, herdrName, ticketDirectory } from "../pool.ts";
 
 test("new review feedback on a run Ready to merge starts a feedback round that resumes its worker and names the feedback; its own account's does not", async () => {
   const gh = ghFor({ 1: feedbackPull({

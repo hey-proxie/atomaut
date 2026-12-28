@@ -4,13 +4,15 @@
  * HEY-296: A HOST GETS ONLY THE UNITS ITS MODE USES, AND THE INSTALL REMOVES THE REST. On ai-server, which serves tickets only, the org's units were installed and failed at every run, and the
  * update's install never removed one.
  */
-import { test } from "node:test";
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { hostUnitsUpkeep } from "../host-units.ts";
+import { test } from "node:test";
+
 import { parseHostConfig } from "../host/host-config.ts";
+import { hostUnitsUpkeep } from "../host-units.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const PREFIX = "a11ign-";

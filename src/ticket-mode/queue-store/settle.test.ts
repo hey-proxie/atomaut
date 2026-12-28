@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { copyOf, queueOf, withFields } from "./queue-fixture.ts";
 import { settleQueue } from "./settle.ts";

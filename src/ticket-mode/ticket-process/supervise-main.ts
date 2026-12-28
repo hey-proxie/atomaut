@@ -9,24 +9,25 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
+
 import { attempt } from "../../lib/attempt.ts";
+import { serviceOfProcess } from "../jobserver/service.ts";
 import { commandEnvironment } from "./command-environment.ts";
 import { endingOfOthers, KILLED } from "./end-others.ts";
 import type { Ending } from "./end-others.types.ts";
-import { serviceOfProcess } from "../jobserver/service.ts";
 import { isHealthy, portProblem } from "./machine.ts";
 import { outputLog } from "./output-log.ts";
-import { writeKill, readSpec, readState, TICKET_UNIT, writeState } from "./record.ts";
+import { readSpec, readState, TICKET_UNIT, writeKill, writeState } from "./record.ts";
 import type { ProcessSpec } from "./record.types.ts";
-import type { ChunkAppend, SupervisedProcess } from "./supervise-main.types.ts";
 import { LastLine } from "./stderr-line.ts";
+import type { ChunkAppend, SupervisedProcess } from "./supervise-main.types.ts";
 import { supervise } from "./supervisor.ts";
 import type { Child, SupervisorSeams } from "./supervisor.types.ts";
 import { watched } from "./watched-child.ts";
 import { cleanExitDetail } from "./words.ts";
 
 /** How long the last output of a command that has ended is waited for. */
-const DRAIN_MS = 1_000;
+const DRAIN_MS = 1000;
 const USAGE_EXIT = 2;
 
 /** The one ending of the other processes of this unit, for a stop and for the command's own end. */

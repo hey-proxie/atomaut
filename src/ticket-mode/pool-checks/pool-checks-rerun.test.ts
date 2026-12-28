@@ -1,21 +1,22 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerChecks } from "./pool-checks.ts";
-import { readCheckWhenAnswered } from "./check-log-reading.ts";
-import type { ReadCheck } from "./pool-checks.ts";
+
+import { shapeOf } from "../../monitoring/own-journal/rules.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { jobFailureOf } from "../check-failures/job-failure.ts";
-import { isCallingUnrelated, failedTestOf, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
+import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { failedTestOf, hasSaidUnrelated, isCallingUnrelated } from "../pr-state-machine/failure-words.ts";
 import { flakesView } from "../pull-reading/flakes.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { ForeignReds } from "./pool-foreign-checks.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import { readCheckWhenAnswered } from "./check-log-reading.ts";
+import type { ReadCheck } from "./pool-checks.ts";
+import { answerChecks } from "./pool-checks.ts";
 import type { ReplyFields, Waited } from "./pool-checks-rerun.types.ts";
-import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
-import { shapeOf } from "../../monitoring/own-journal/rules.ts";
-import assert from "node:assert/strict";
+import type { ForeignReds } from "./pool-foreign-checks.types.ts";
 
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";
 const HEAD = "fc707690".padEnd(40, "0");
@@ -171,7 +172,7 @@ function world(description = "") {
   };
   const context = { codeHost: host, now: () => clock.at, flakes: { record: (found: readonly Flake[]) => void recorded.push(...found), view: () => flakesView(recorded, clock.at) }, repliesRead: new Set<string>(), ownLogin: { value: WORKERS } } as unknown as PoolContext;
   const entry = (checkHeads?: Readonly<Record<string, CheckHead>>): Entry =>
-    ({ ticket: { key: "A11-294", description }, paths: [], phase: "finished", startedAt: NOW - 30 * MINUTE, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" }, ...(checkHeads === undefined ? {} : { checkHeads }) }) as unknown as Entry;
+    ({ ticket: { key: "A11-294", description }, paths: [], phase: "finished", startedAt: NOW - 30 * MINUTE, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" }, ...(checkHeads !== undefined && { checkHeads }) }) as unknown as Entry;
   const watch = async (read: PullFeedback, known?: Readonly<Record<string, CheckHead>>) => {
     const answer = await answerChecks(context, entry(known), { open: [{ url: URL_1, read }] });
     return { ...answer, record: answer.heads };
@@ -238,7 +239,7 @@ test("A11-300: the words that say a failure is not the change's, and the words t
 /** A readable check named `name`, with what its job's log of `lines` says. */
 function read(lines: readonly string[], name = "suite (2)"): ReadCheck {
   const failure = jobFailureOf(lines.join("\n"));
-  return { name, lines, refusals: [], infrastructure: null, readable: true, detailsUrl: SUITE_JOB, ...(failure === null ? {} : { failure }) };
+  return { name, lines, refusals: [], infrastructure: null, readable: true, detailsUrl: SUITE_JOB, ...(failure !== null && { failure }) };
 }
 
 test("A11-300: the test a failing check names is the first failing test of its log, else the error it ended on, else the check itself", () => {

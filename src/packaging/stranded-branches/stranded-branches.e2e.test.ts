@@ -1,12 +1,13 @@
 /** THE CONTRACT that holds the recording of git to real git, and the command over a real repository, once. */
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { fetchPushedBranches, aheadCount } from "../../worktree/stranded-branches.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
+import { aheadCount, fetchPushedBranches } from "../../worktree/stranded-branches.ts";
 import { RECORDED_AHEAD, recordedRun, resetHost, runCli, withFixtureRepository, world } from "./stranded-branches-fixture.ts";
 
 beforeEach(resetHost);

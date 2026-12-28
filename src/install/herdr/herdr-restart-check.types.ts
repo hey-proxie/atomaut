@@ -2,8 +2,8 @@
  * Types of `herdr-restart-check.ts` and its test: what a stand-in run showed, what the restart observed, and what the check judged.
  * @module
  */
-import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
 import type { ServedPorts } from "../../plugins/contracts/exposure.types.ts";
+import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
 import type { Entry } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { RestartCheckSeams } from "./herdr-restart-scratch.types.ts";
 import type { ScratchResult } from "./herdr-scratch.types.ts";

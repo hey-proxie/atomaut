@@ -1,8 +1,8 @@
 /** The ticket planner's and writer's blocks, and the pattern that names a ticket's plan: each read with its shape, and refused by name when it is not that shape. */
 import type { Setting } from "../providers/setting-reads.types.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import type { Planner, Writer } from "./index.types.ts";
 import type { RunCandidate } from "./planning-readers.types.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { isObject, refuseUnlessRegularExpression, stateName, word } from "./value-readers.ts";
 
 const PLANNER_SHAPE = "must be { \"run\": \"<the planning worker's instruction, naming {key} or {keys}, and {dir}>\", \"state\": \"<optional: the state a planned ticket moves to>\" }";

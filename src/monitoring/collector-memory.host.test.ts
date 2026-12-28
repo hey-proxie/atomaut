@@ -1,15 +1,16 @@
 /**
  * The "collector near its memory limit" rule and its panel (HEY-542), in a throwaway store started from the installed files. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { MONITORING_DIR } from "./journal.ts";
-import { WAIT_MS, firesExactly, firingAlerts, isAnswering, skip, startStore, until, updateAlertRules } from "./store-fixture.ts";
-import type { Store } from "./store-fixture.types.ts";
 import type { FoundDashboard, ServedDashboard } from "./collector-memory.types.ts";
+import { MONITORING_DIR } from "./journal.ts";
+import { firesExactly, firingAlerts, isAnswering, skip, startStore, until, updateAlertRules, WAIT_MS } from "./store-fixture.ts";
+import type { Store } from "./store-fixture.types.ts";
 
 const LIMIT = 256 * 1024 * 1024;
 

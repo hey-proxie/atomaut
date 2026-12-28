@@ -13,15 +13,15 @@
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, the hook refuses every tool of the `agent-org` server, and the route's path.
  */
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
+import type { AlreadyArmed, Armed, HandHoldEnded } from "../../ticket-mode/pull-routes/pull-arm-route.types.ts";
 import { actionTool } from "../action-tools.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
-import type { ArmToolDependencies, Reached } from "./arm-tool.types.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { ArmToolDependencies, Reached } from "./arm-tool.types.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
-import type { AlreadyArmed, Armed, HandHoldEnded } from "../../ticket-mode/pull-routes/pull-arm-route.types.ts";
 
 /** How often the pull request is read after the ask, and how many times at most: 90 s in all. */
 export const POLL_EVERY_MS = 10_000;
@@ -66,7 +66,7 @@ async function armPull(dependencies: ArmToolDependencies, toolArguments: Argumen
   const who = optionalText(toolArguments, "who");
   const unconfirmed = confirmRefusal(toolArguments, `arming ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const answer = (await dependencies.board.send("/api/pulls/arm", { pull, key, ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Armed | AlreadyArmed | HandHoldEnded;
+  const answer = (await dependencies.board.send("/api/pulls/arm", { pull, key, ...(who !== undefined && { who }), confirm: true }, { accepts: true })) as Armed | AlreadyArmed | HandHoldEnded;
   if ("already" in answer) return { text: alreadyText(answer) };
   if ("waitsFor" in answer) return { text: endedText(answer) };
   return { text: armedText(answer, await reachedAfterAsk(dependencies, answer.url)) };

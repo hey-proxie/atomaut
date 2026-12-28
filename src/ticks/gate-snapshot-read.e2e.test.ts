@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "./gate-snapshot-read-program.ts";
-import { REPO, gateState } from "./gate-snapshot-read.test.support.ts";
 
-const READER = fileURLToPath(new URL("./gate-snapshot-read.ts", import.meta.url));
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { gateState, REPO } from "./gate-snapshot-read.test.support.ts";
+import { main } from "./gate-snapshot-read-program.ts";
+
+const READER = fileURLToPath(new URL("gate-snapshot-read.ts", import.meta.url));
 
 test("(f) the command runs with no gh call: a gh on PATH that records a call is never reached", async () => {
   const state = gateState();

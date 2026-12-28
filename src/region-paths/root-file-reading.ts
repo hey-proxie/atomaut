@@ -2,10 +2,11 @@
  * The files at the root of the repository, read from `origin/main` (or `HEAD` when that cannot answer) with the ref that answered, and the tree a Region is read against by default.
  */
 import { execFileSync } from "node:child_process";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import type { RefReading, RootFileReading, RootFilesOptions, RootListing, RootReaders, RootRef } from "./root-file-reading.types.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { recordedListing } from "./recorded-listings.ts";
+import type { RefReading, RootFileReading, RootFilesOptions, RootListing, RootReaders, RootRef } from "./root-file-reading.types.ts";
 
 
 /** The tree a region is read against by default: the project's checkout, or the worker's own tree when the host declares no project (`isTicketOnlyHost`). */

@@ -1,6 +1,7 @@
 /** HEY-417: a watch that drops the reviewer's lines marks nothing as asked, so a later watch asks again. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import type { PaperworkAnswer } from "../paperwork/command-read.types.ts";
@@ -9,8 +10,8 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { respond } from "../queue/queue-transitions.ts";
-import type { AfterRead, Board, BoardOptions, ReadCount } from "./pool-watch-dropped-ask.types.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
+import type { AfterRead, Board, BoardOptions, ReadCount } from "./pool-watch-dropped-ask.types.ts";
 
 const HEAD = "a".repeat(40);
 const START = 100 * 60_000;

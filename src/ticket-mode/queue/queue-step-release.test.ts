@@ -1,6 +1,7 @@
 /** HEY-530: a merged step frees the ticket that waits for its branch. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { releasedNote, stackedOn, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { releaseMergedSteps } from "./queue-step-release.ts";

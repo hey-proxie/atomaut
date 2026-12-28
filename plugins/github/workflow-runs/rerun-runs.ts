@@ -1,6 +1,6 @@
+import { refusalLine, runsOf } from "../checks/check-runs.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import type { ListedRun } from "./rerun-runs.types.ts";
-import { refusalLine, runsOf } from "../checks/check-runs.ts";
 
 /**
  * Reruns the WHOLE runs `detailsUrls` name (contract 1.28), `gh run rerun <id>` without `--failed`: a cancelled run has no failed job to rerun, and the cancelled job is the one that has to run again. Answers why GitHub refused (the first line it gave), or null once

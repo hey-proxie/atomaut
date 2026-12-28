@@ -8,9 +8,9 @@
  * @module
  */
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { AnswersFile } from "../session-asks/session-answers.types.ts";
 import { LIFTING_OUTCOMES, parksClearOfMerge, withAsks } from "./ask.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Hold, HoldChanges, Holds, ReviewHold } from "./decide.types.ts";
 
 /** The difference between the holds the `queue`, the people and the asks the session has not answered by `answers` want and those the board has `recorded`. */

@@ -1,8 +1,9 @@
 /**
  * The real `spawn-limits.baseline.json` against its real base: it only shrinks. The other checks of the list are in `spawn-limits-ratchet.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { SPAWN_LIST_FILE } from "../../test-host/test-spawn-limit.ts";
 import { ROOT } from "./shrinking-list-fixture.ts";
 import { FIRST, growth, listedIn } from "./spawn-limits-ratchet.test.support.ts";

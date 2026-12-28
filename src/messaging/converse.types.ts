@@ -1,5 +1,5 @@
-import type { REROUTED } from "./converse.ts";
 import type { Chairman } from "./answers.types.ts";
+import type { REROUTED } from "./converse.ts";
 
 /** Where the queue file is, herdr's roster, and the recipients typed into while working: what every attempt at a recipient reads. */
 export type Route = { queuePath: string | undefined; agents: () => AgentRoster; live: readonly string[]; until?: AbortSignal; };

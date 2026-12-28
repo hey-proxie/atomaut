@@ -2,15 +2,16 @@
  * HEY-373: IN A TEST RUN, NO SERVICE ACTION PASSES A SHIPPED UNIT OR LABEL TO THE SERVICE MANAGER. Every action is run on both platforms twice: with no marker of a test run, where the recorder must receive
  * a shipped name (so the action reaches the manager and the other assertion can fail), and with one, where it must receive none.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { basename, join } from "node:path";
+import { test } from "node:test";
+
 import { refuseServiceManager } from "../../plugins/service-manager-under-tests.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
-import { oldUnitNames, registerService, reloadService, restartService, SERVICE_NAMES, startService, stopService, unitFor, type ServiceDependencies, type ServiceName } from "../service.ts";
+import { oldUnitNames, registerService, reloadService, restartService, SERVICE_NAMES, type ServiceDependencies, type ServiceName, startService, stopService, unitFor } from "../service.ts";
 import { runGuarded } from "./command-runs.ts";
-import { withTerminal } from "./service-rig-fixture.ts";
 import type { ActionCase, ActionMachine, ServiceAction } from "./service-manager-guard.types.ts";
+import { withTerminal } from "./service-rig-fixture.ts";
 
 /** No marker: what a person's machine gives. `/nowhere` holds no stand-in. */
 const NO_MARKER = { PATH: "/nowhere" };
@@ -61,7 +62,7 @@ function machine(platform: NodeJS.Platform, name: ServiceName, environment: Node
     return { pid: 0, output: [], stdout: "", stderr: "", status: arguments_[0] === "print" ? NOT_LOADED : 0, signal: null };
   };
   const made = withTerminal(platform);
-  const dependencies: ServiceDependencies = { ...made.deps, pause: () => undefined, run: (file, arguments_) => runGuarded(file, arguments_, { timeoutMs: 1_000, env: environment, spawn }) };
+  const dependencies: ServiceDependencies = { ...made.deps, pause: () => undefined, run: (file, arguments_) => runGuarded(file, arguments_, { timeoutMs: 1000, env: environment, spawn }) };
   installPrograms(made.files);
   for (const path of unitPaths(name, dependencies)) made.files.set(path, "");
   return { deps: dependencies, calls };

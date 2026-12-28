@@ -1,16 +1,18 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { BrowserContext, Page } from "playwright-core";
+
+import { NO_TERMINAL, RUN_ENDED, TAB_BLOCKED } from "../../src/run-detail/use-talk.ts";
 import { PERSONAL } from "../fixtures.ts";
+import type { PageInContext } from "../index.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import type { Serving } from "../instance-routes.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
-import { addressOf, detailStand, queueOf, RUNS_OF, STATES, TERMINAL, type State } from "./run-detail-stand.ts";
-import { NO_TERMINAL, RUN_ENDED, TAB_BLOCKED } from "../../src/run-detail/use-talk.ts";
 import type { SharedSite } from "../site.types.ts";
-import type { PageInContext } from "../index.types.ts";
 import type { BoardReadyCheck, CaptureTarget, HerdrCase, TicketTitle } from "./run-detail.page.types.ts";
+import { addressOf, detailStand, queueOf, RUNS_OF, type State, STATES, TERMINAL } from "./run-detail-stand.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

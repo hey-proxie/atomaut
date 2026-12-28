@@ -1,20 +1,21 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
+import { herdrName } from "../pool/pool.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { quickWatch } from "./quick-look.ts";
-import { herdrName } from "../pool/pool.ts";
 import { publishDirectory } from "../pool/pool-paths.ts";
-import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import { MIN, movableReads, T0 } from "../pool-resume/pool-resume-fixture.ts";
 import { CARRY_ON_PROMPT } from "../pool-resume/resume-prompt.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Kind, OnRead, Refusing, Started } from "./board-run-menu.test.types.ts";
+import { quickWatch } from "./quick-look.ts";
 
 const MENU = paneFixture("resume-menu");
 const IDLE_PANE = paneFixture("idle");
@@ -26,7 +27,7 @@ const onBoard = (queue: Queue, { kind, waitingSince }: Started): Queue => {
   const live = { phase: "running" as const, queuedAt: T0, startedAt: T0, workspace: "w9", pane: PANE, seenWorking: true };
   if (kind === "publish") return { ...queue, publish: { ...live, id: "p1", keys: [], prs: [] } };
   const run: WriterRun = { ...live, id: "w1", request: "Show them", mode: kind, placement: "manual", form: { repo: "nbl-ui-netbox" }, tickets: [],
-    ...(waitingSince === undefined ? {} : { waiting: { question: "Which goal?", since: waitingSince } }) };
+    ...(waitingSince !== undefined && { waiting: { question: "Which goal?", since: waitingSince } }) };
   return { ...queue, writers: [run] };
 };
 

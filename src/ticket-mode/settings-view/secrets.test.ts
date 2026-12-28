@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync, chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { secretPlace } from "../../plugins/secret-place.ts";
 import { resolveProviders } from "../providers/providers.ts";
-import { baseOf } from "./settings-edit.ts";
 import { SecretRefusal, secretRequestOf, storeSecret } from "./secrets.ts";
 import type { HostWithTrackerKey, RefusedPlace, SecretDependencies } from "./secrets.types.ts";
+import { baseOf } from "./settings-edit.ts";
 
 const TOKEN = "lin_api_9f8e7d6c5b4a3210SECRET";
 const GITHUB = { provider: "github", enabled: true };

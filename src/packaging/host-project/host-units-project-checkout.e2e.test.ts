@@ -1,9 +1,10 @@
 /** (#1505) Real git prints the checkout and its short HEAD in the order the first line of the reading takes them. The other cases are `host-units-project-checkout.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { projectUnitsLine } from "../../host-units.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

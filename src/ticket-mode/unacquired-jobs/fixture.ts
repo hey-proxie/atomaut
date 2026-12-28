@@ -5,7 +5,7 @@ import type { CiJob, CiRun, PullFeedback } from "../../plugins/contracts/code-ho
 export const ENDED = Date.parse("2026-12-25T04:00:00.000Z");
 export const MINUTE = 60_000;
 export const HEAD = "a".repeat(40);
-export const RUN_ID = 51566187083;
+export const RUN_ID = 51_566_187_083;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 

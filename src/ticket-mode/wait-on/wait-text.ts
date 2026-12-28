@@ -1,8 +1,8 @@
 import { boxDetail } from "./box-wait.ts";
 import { ciDetail } from "./ci-run-judge.ts";
-import { failedWord, heldWords, isReadingFleetClient, subjectOf } from "./wait-types.ts";
 import type { Progress, Reading, Wait } from "./index.types.ts";
-import type { UnreadableReading, JobReading, PullReading } from "./wait-text.types.ts";
+import type { JobReading, PullReading, UnreadableReading } from "./wait-text.types.ts";
+import { failedWord, heldWords, isReadingFleetClient, subjectOf } from "./wait-types.ts";
 
 const MINUTE_MS = 60_000;
 /** The time left is rounded to this many minutes, and to whole hours from {@link MINUTES_PER_HOUR} on. */

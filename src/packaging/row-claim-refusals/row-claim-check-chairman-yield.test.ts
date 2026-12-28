@@ -8,13 +8,14 @@
  * `check` over the SAME world, so a `check` taught a rule of its own would disagree with the claim in that table rather than in a sentence.
  * The host file is written, and the tool imported after it, so the tool runs against the recorded project: the imports below keep that order.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { World } from "./row-claim-chairman-yield.types.ts";
 import type { ChairmanRowsRead } from "./row-claim-check-chairman-yield.types.ts";
 
@@ -96,7 +97,7 @@ function checkSays(world: World, chairmanRows: ChairmanRowsRead | null = () => c
     write: (text: string) => { out.push(text); }, repo: TRACKER, mine: () => [SHARED],
     others: () => lookupOpenPrFiles({ trackerRepo: TRACKER, repos: [AGENT_ORG] }),
     claimed: () => lookupClaimedRegions({ repo: TRACKER }), sweeps: () => [],
-    ...(chairmanRows === null ? {} : { chairmanRows }),
+    ...(chairmanRows !== null && { chairmanRows }),
   });
   return out.join("");
 }

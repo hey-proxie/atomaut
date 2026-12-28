@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, test as skippableTest, test } from "node:test";
+
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../../accounts/account-limit.ts";
 import { CANARY_STATE_FILE, emptyCanaryState } from "../../ticket-mode/seat-prompt/canary-state.ts";
 import type { FlagRecord } from "../../ticket-mode/seat-prompt/canary-state.types.ts";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { describe, test, test as skippableTest } from "node:test";
 import { FALLBACK_RECIPIENT, RECIPIENT } from "../converse.ts";
-import { fakeQueue, harness, IDLE_ROSTER, chairmanUpdate, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
+import { chairmanUpdate, fakeQueue, harness, IDLE_ROSTER, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
 import type { PromptOrder } from "./converse-fixture.test.support.types.ts";
 
 describe("real queue (prompt-session.ts)", () => {

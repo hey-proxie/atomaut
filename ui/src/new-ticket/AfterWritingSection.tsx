@@ -1,5 +1,5 @@
-import { afterTextOf } from "./new-ticket-model.ts";
 import type { AfterToggleProps, AfterWritingSectionProps } from "./AfterWritingSection.types.ts";
+import { afterTextOf } from "./new-ticket-model.ts";
 
 /**
  * What happens to the tickets once the writer has filed them: "Keep in backlog", chosen when the dialog opens, or "Queue them", with the board's one line under it. The toggle

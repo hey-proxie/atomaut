@@ -3,6 +3,7 @@
  */
 import { lstatSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+
 import type { PathStatus } from "./index.types.ts";
 
 

@@ -3,21 +3,22 @@
  * 11:59:41, approved 12:03:49). These drive the pool's sweep (`reviewNewHeads`) minute by minute. The first case reads the reviewer through the atomic port's own `settled`, over a herdr whose pane shows idle between the steps of a
  * long turn, so it is the port's reading of herdr that is under test. The others give the pool a reviewer that does read as ended, and check that the pool looks again right before any fresh start (`startAgain`).
  */
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { atomicReviewerPort, REVIEWER_ENDED_CONFIRM_MS } from "../../../../plugins/atomic-reviewer/port.ts";
+import type { ReviewerSettled } from "../../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
-import type { ReviewerSettled } from "../../../plugins/contracts/reviewer.types.ts";
 import { reviewingHelpers } from "../../../plugins/reviewing-helpers.ts";
 import { REPO } from "../../../project/project-identity.ts";
 import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
-import { poolFixture } from "../pool-fixture.ts";
 import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { RESTART_WINDOW_MS } from "../../reviewer-port/reviewer-restarts.ts";
-import type { AnyAct, RetryRun, SeatStatus, SlowReviewScenario, SweepRun, TestClock } from "./pool-reviewer-slow-verdict.types.ts";
-import type { Release } from "../index.types.ts";
 import type { ReviewerStart } from "../../reviewer-port/reviewer-restarts.types.ts";
-import assert from "node:assert/strict";
+import type { Release } from "../index.types.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { AnyAct, RetryRun, SeatStatus, SlowReviewScenario, SweepRun, TestClock } from "./pool-reviewer-slow-verdict.types.ts";
 
 const MINUTE = 60_000;
 const HEAD = "h1";

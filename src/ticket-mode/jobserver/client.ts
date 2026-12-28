@@ -1,17 +1,18 @@
 // @ts-check
 /** The client of the jobserver's socket (HEY-143): one request at a time, on a connection whose closing gives back what it holds. */
 import { createConnection, type Socket } from "node:net";
-import type { Answer, ShareAnswer, StoppedAnswer } from "./index.types.ts";
-import type { SmallLease } from "./index.types.ts";
+
+import type { GivingBack } from "./called-back.types.ts";
+import type { Outcome, Send, Taking, Waiting } from "./client.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import type { IdleCores } from "./idle-cores.types.ts";
-import type { GivingBack } from "./called-back.types.ts";
-import type { ParkedWords } from "./parking.types.ts";
+import type { Answer, ShareAnswer, StoppedAnswer } from "./index.types.ts";
+import type { SmallLease } from "./index.types.ts";
 import type { Budget, BudgetAnswer, Held, JobserverClient, Released } from "./index.types.ts";
-import { readLines, sendLine } from "./lines.ts";
 import type { Message } from "./index.types.ts";
 import type { WaitingAsk } from "./index.types.ts";
-import type { Outcome, Send, Taking, Waiting } from "./client.types.ts";
+import { readLines, sendLine } from "./lines.ts";
+import type { ParkedWords } from "./parking.types.ts";
 
 /** The jobserver did not answer. */
 export class JobserverUnreachable extends Error {}
@@ -53,7 +54,7 @@ const parkingOf = (send: Send): Pick<JobserverClient, "park" | "resume"> => ({
 
 /** The `budget` an answer to a `budget` holds, with what is `held` when the board says, and its `small` leases, those `heldBack`, its `idleCores`, `parked` or `givingBack` and its `waiting` asks when it names any. PURE. */
 const budgetOf = ({ budget, held, small, heldBack, waiting, parked, givingBack, idleCores }: Message): BudgetAnswer =>
-  ({ ...(idleCores === undefined ? {} : { idleCores: idleCores as IdleCores[] }), ...(givingBack === undefined ? {} : { givingBack: givingBack as GivingBack[] }), ...(parked === undefined ? {} : { parked: parked as ParkedWords[] }), ...(budget as Budget), ...(held === undefined ? {} : { held: held as Held }), ...(small === undefined ? {} : { small: small as SmallLease[] }), ...(heldBack === undefined ? {} : { heldBack: heldBack as HeldBack[] }), ...(waiting === undefined ? {} : { waiting: waiting as WaitingAsk[] }) });
+  ({ ...(idleCores !== undefined && { idleCores: idleCores as IdleCores[] }), ...(givingBack !== undefined && { givingBack: givingBack as GivingBack[] }), ...(parked !== undefined && { parked: parked as ParkedWords[] }), ...(budget as Budget), ...(held !== undefined && { held: held as Held }), ...(small !== undefined && { small: small as SmallLease[] }), ...(heldBack !== undefined && { heldBack: heldBack as HeldBack[] }), ...(waiting !== undefined && { waiting: waiting as WaitingAsk[] }) });
 
 /** A socket connected to `path`. */
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {

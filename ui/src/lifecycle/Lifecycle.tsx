@@ -1,7 +1,7 @@
 import { ErrorState } from "./ErrorState.tsx";
+import type { ErrorPageArguments, LifecycleProps, ReconnectingPageArguments, UnreachablePageArguments } from "./Lifecycle.types.ts";
 import { ReconnectingNote } from "./ReconnectingNote.tsx";
 import { UnreachableFrame } from "./UnreachableFrame.tsx";
-import type { ErrorPageArguments, LifecycleProps, ReconnectingPageArguments, UnreachablePageArguments } from "./Lifecycle.types.ts";
 
 /**
  * One page's lifecycle, driven by the polling hook's state: `loading` is the skeleton, `empty` the empty panel, `ready` the page, `error` the error banner with Retry above the
@@ -18,12 +18,12 @@ import type { ErrorPageArguments, LifecycleProps, ReconnectingPageArguments, Unr
 export function Lifecycle<T>({ view, skeleton, empty, connection, onDismiss, children }: LifecycleProps<T>) {
   const lastGood = () => (view.data === null ? null : children(view.data));
   switch (view.state) {
-    case "loading": return <>{skeleton}</>;
-    case "empty": return <>{empty}</>;
-    case "ready": return <>{lastGood()}</>;
-    case "error": return errorPage({ view, onDismiss, lastGood });
-    case "reconnecting": return reconnectingPage({ view, skeleton, lastGood });
-    case "unreachable": return unreachablePage({ view, connection, lastGood });
+    case "loading": { return <>{skeleton}</>; }
+    case "empty": { return <>{empty}</>; }
+    case "ready": { return <>{lastGood()}</>; }
+    case "error": { return errorPage({ view, onDismiss, lastGood }); }
+    case "reconnecting": { return reconnectingPage({ view, skeleton, lastGood }); }
+    case "unreachable": { return unreachablePage({ view, connection, lastGood }); }
   }
 }
 

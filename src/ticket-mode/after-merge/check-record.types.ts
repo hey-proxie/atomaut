@@ -1,7 +1,7 @@
 // @ts-check
 import type { Watch } from "./observe.ts";
-import type { CheckWork } from "./work.types.ts";
 import type { WaitsFor } from "./wait-event.types.ts";
+import type { CheckWork } from "./work.types.ts";
 
 /**
  * The shape of a check as the After-merge checks file holds it: who runs it, its state and what closed it, and the fields the board and the verifier runs add as they watch and read it.

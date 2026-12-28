@@ -1,22 +1,23 @@
 /** HEY-356: the command as CI runs it, over real git, and THE CONTRACT of the stand-in git: one list of cases, run against `titlesGitOf` and against `memoryTitlesGit`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { titlesGitOf } from "./test-titles-cli-program.ts";
-import type { TitlesGit } from "./test-titles-cli.types.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { memoryTitles } from "../packaging/titles-git-memory/titles-git-memory.test.support.ts";
 import type { Files } from "../packaging/titles-git-memory/titles-git-memory.test.support.types.ts";
-import type { Contract, TitlesWorld, WorldMaker } from "./test-titles-cli.e2e.types.ts";
 import type { CheckResult } from "./index.types.ts";
+import type { Contract, TitlesWorld, WorldMaker } from "./test-titles-cli.e2e.types.ts";
+import type { TitlesGit } from "./test-titles-cli.types.ts";
+import { titlesGitOf } from "./test-titles-cli-program.ts";
 
-const CLI = fileURLToPath(new URL("./test-titles-cli.ts", import.meta.url));
+const CLI = fileURLToPath(new URL("test-titles-cli.ts", import.meta.url));
 
 /** A repository whose `main` holds `base` and whose branch `change` holds `head` on top of it. */
 function repository(base: Files, head: Files): string {

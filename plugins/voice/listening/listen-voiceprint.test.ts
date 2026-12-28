@@ -1,9 +1,10 @@
 // @ts-check
 /** With a voiceprint on, only the enrolled voice is heard: another voice cannot wake the listener, reach the liaison, stop a reply or cut one. Words that begin "video:" are another voice here. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { listen } from "./room.test.support.ts";
+import { test } from "node:test";
+
 import { BARGE_IN_MS, VERIFIED_BARGE_IN_MS } from "./listen.ts";
+import { listen } from "./room.test.support.ts";
 
 const OVER_THE_REPLY = { duplex: "full", capture: "helper" } as const;
 const WOKE = ["earcon wake", "intent wake"];

@@ -1,20 +1,21 @@
 /**
  * HEY-287: a stored delivery has its pull request read at once. It is only a hint: what is recorded comes from the code host, the timers stay, and a host with no receiver starts nothing.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { recordPullStates } from "../queue/queue-transitions.ts";
+import type { LaterWindow } from "./change-hints.types.ts";
 import { hintedBoard, line, settled, T0 } from "./fixture.ts";
 import { hintOf } from "./hint.ts";
-import { readRequests, READ_WINDOW_MS } from "./read-requests.ts";
+import { READ_WINDOW_MS, readRequests } from "./read-requests.ts";
 import type { HeldPull } from "./read-requests.types.ts";
 import { changeHintSourceOf } from "./start.ts";
-import { webhookSource } from "./webhook-source.ts";
-import type { LaterWindow } from "./change-hints.types.ts";
 import type { Stop } from "./start.types.ts";
+import { webhookSource } from "./webhook-source.ts";
 
 const MERGED = { state: "merged" as const, ended: { mergedAt: "2026-12-23T09:59:00Z", mergeCommit: "c".repeat(40) } };
 

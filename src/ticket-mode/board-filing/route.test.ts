@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { setSignals } from "../board-signals/store.ts";
@@ -11,8 +13,7 @@ import { saveUpkeep, trackerUpkeepPath } from "../tracker-upkeep/state.ts";
 import { saveHeld } from "./held.ts";
 import type { HeldEntry } from "./held.types.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
-import { loadMarks, saveMarks, NO_MARKS, withDismissed } from "./marks.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { loadMarks, NO_MARKS, saveMarks, withDismissed } from "./marks.ts";
 import { filingsRoute } from "./route.ts";
 import type { ErrorBody, FilingActionView, FilingsView } from "./route.types.ts";
 

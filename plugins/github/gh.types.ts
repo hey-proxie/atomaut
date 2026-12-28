@@ -1,5 +1,3 @@
-
-
 /** What a runner is made with: the variables a call sets on top of the process's own, the timeout, the names of variables to take off, and where the echo of stderr goes. */
 export type RunnerOptions = Readonly<{ environment?: Readonly<Record<string, string>>; withoutEnv?: () => readonly string[]; echo?: (text: string) => void; timeoutMs?: number }>;
 

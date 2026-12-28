@@ -46,8 +46,8 @@
  * meaning (a review by a session that is not the pull request's instance is a violation), and the row's
  * own Open-check calls the first by that name. "Parity" now reads as "the owner matches".
  */
-import type { CommitParityInput, RepositoryKey, RepositorySubject, ReviewerInstance, ReviewParityInput } from "./review-attribution.types.ts";
 import { isReviewerKey } from "../derived-name.ts";
+import type { CommitParityInput, RepositoryKey, RepositorySubject, ReviewerInstance, ReviewParityInput } from "./review-attribution.types.ts";
 
 /** A commit status whose context starts with this is a review attribution; nothing else is. */
 export const ATTRIBUTION_CONTEXT_PREFIX = "review/";

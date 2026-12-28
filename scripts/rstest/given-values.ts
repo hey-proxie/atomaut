@@ -4,6 +4,7 @@
  * @module
  */
 import ts from "typescript";
+
 import type { Given } from "./given-values.types.ts";
 
 const NOTHING_KNOWN: Given = { values: [], complete: false };

@@ -1,10 +1,12 @@
-import { afterEach, test } from "node:test";
+import { buildHeldFixture, buildStandingFixture, LONG_AFTER, newRepository, pruneWorktrees, repositoryAt, withRemoved } from "./prune-worktrees-fixture.ts";
+
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { formatAppliedReport, heldByOwner, deliveredOwnCommit, cliWorktreeGit } from "../../prune-worktrees-program.ts";
-import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, LONG_AFTER, newRepository, repositoryAt, buildStandingFixture, buildHeldFixture } from "./prune-worktrees-fixture.ts";
+import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
+import { cliWorktreeGit, deliveredOwnCommit, formatAppliedReport, heldByOwner } from "../../prune-worktrees-program.ts";
 import type { StatedRefusal } from "./owner-holds.types.ts";
 
 afterEach(() => forgetActivation());

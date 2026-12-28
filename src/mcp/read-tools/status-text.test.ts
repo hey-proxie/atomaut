@@ -1,6 +1,7 @@
 /** HEY-447: what `board_status` says of the slots */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { healthOf, NOW, queueOf } from "../board/board-cases.test.support.ts";
 import type { ConfigRead, QueueRead } from "../board/board-reads.types.ts";
 import { statusText } from "./status-text.ts";

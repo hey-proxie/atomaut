@@ -2,12 +2,13 @@
  * The `Hand-run:` declaration and the pasted evidence it needs, for an Acceptance that cannot run in the job.
  */
 
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { after, test } from "node:test";
+
+import { acceptanceReport, classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { handRunDeclaration, handRunEvidence, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { extractAcceptanceSection, handRunAcceptanceReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { jobCapabilities, handRunDeclaration, handRunEvidence } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, SKIP_FIXTURE, REAL_FILE, WITH_TOKEN, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
+import { NO_CAPABILITIES, REAL_FILE, SKIP_FIXTURE, startFixtureProject, WITH_TOKEN } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

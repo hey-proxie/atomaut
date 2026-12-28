@@ -1,8 +1,9 @@
 /** The reading of the CHANGELOG.md a release wrote. The releases themselves run `changeset version` in `changelog-from-changesets.e2e.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { CHANGESET_BIN, LAST_TAG_SECTION, NEXT_VERSION, PACKAGE_NAME, REPO, changelogProblems, changesetSummaries } from "./changelog-reading-fixture.ts";
+import { test } from "node:test";
+
+import { changelogProblems, CHANGESET_BIN, changesetSummaries, LAST_TAG_SECTION, NEXT_VERSION, PACKAGE_NAME, REPO } from "./changelog-reading-fixture.ts";
 
 test("the repository's own `@changesets/cli` is installed, so the run below is the release's and not a stand-in", () => {
   assert.ok(existsSync(CHANGESET_BIN), `${CHANGESET_BIN} is missing: run pnpm install`);

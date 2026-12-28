@@ -1,4 +1,4 @@
-import type { Family, Authorities } from "./index.types.ts";
+import type { Authorities, Family } from "./index.types.ts";
 
 /** How long ago a path was last written, and the window it is young within, both in milliseconds. */
 export type ColdnessTiming = { ageMs: number; window: number; };

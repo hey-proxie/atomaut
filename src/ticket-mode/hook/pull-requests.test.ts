@@ -2,16 +2,17 @@
  * A run's pull request is based on the default branch, since a stack is what GitHub will not auto-merge.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { main, publishConnectors, publisherSkills, toolVerdict } from "../hook.ts";
 import { buildCatalog, defaultCatalog } from "../../plugins/registry.ts";
+import { main, publishConnectors, publisherSkills, toolVerdict } from "../hook.ts";
 import { OPENED_FILE, READY_FILE } from "../worker-files/worker-files.ts";
-import { bash } from "./tool-call-fixture.ts";
 import type { RepositoryOptions } from "./pull-requests.types.ts";
+import { bash } from "./tool-call-fixture.ts";
 
 const SLACK = /^mcp__plugin_slack_slack__slack_send_message$/;
 

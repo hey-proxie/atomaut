@@ -4,14 +4,15 @@
  * An expired log is an answer about the run, not a clear.
  * A memo file written before this change holds the bare tag: still read, as the pinned runner it was.
  */
-import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync, cpSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ResolvedCiRun, RunnerReading, RunnerVersionReading } from "./tool-version-agreement-unreadable.types.ts";
 
 const SCRATCH = temporaryDirectory("tool-version-unreadable-");
@@ -38,11 +39,11 @@ const RESOLVED_NEWEST = "##[notice]resolved v0.54.2, the newest stable of 143 ta
 const gating = (id: number, event: string, createdAt: string) => ({ id, sha: String(id).padStart(40, "0"), createdAt, event });
 
 /** The merge-queue run that gates `main` today, which the code host answers (the plugin's own tests hold which of a repository's runs it picks). */
-const GATING = gating(37389463315, "merge_group", "2026-10-05T23:36:36Z");
+const GATING = gating(37_389_463_315, "merge_group", "2026-10-05T23:36:36Z");
 
 const noLock = () => { throw new Error("path 'pnpm-lock.yaml' does not exist"); };
 const io = (extra: object = {}) => ({ git: noLock, toolGit: noLock, ...extra });
-const LOGS = { 37389463315: `setup\n${RESOLVED_NEWEST}\ndone` };
+const LOGS = { 37_389_463_315: `setup\n${RESOLVED_NEWEST}\ndone` };
 
 /** The fake code host, substituted for the process's, holding `run` as the repository's gating run and `logs` by run id (a run with no entry has a log that says nothing about the tool). */
 function seededHost(run: ReturnType<typeof gating> | null, logs: Record<number, string>) {
@@ -88,7 +89,7 @@ test("a finished run's log is read once, and the memo keeps what the notice mean
   for (let attempt = 0; attempt < 3; attempt += 1) assertNewestRead(memo);
   assert.equal(logReadsOf(host), 1);
   assert.match(readFileSync(memoPath, "utf8"), /"37389463315":"v0\.54\.2 newest"/);
-  writeFileSync(memoPath, JSON.stringify({ 37389463315: "v0.54.2" }));
+  writeFileSync(memoPath, JSON.stringify({ 37_389_463_315: "v0.54.2" }));
   const old = readLastCiRun(WHERE, io({ memo: memoFile(memoPath) })) as ResolvedCiRun;
   assert.equal(old.version, "v0.54.2");
   assert.notEqual(old.resolvesNewest, true);

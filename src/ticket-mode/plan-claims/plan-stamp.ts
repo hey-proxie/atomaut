@@ -120,7 +120,7 @@ export function parseStamp(plan: string): PlanStamp | null {
 function movedFields(section: readonly string[]): Pick<PlanStamp, "ticketRead" | "told"> {
   const ticketRead = fieldOf(section, TICKET_READ);
   const told = listedIn(section, TOLD);
-  return { ...(ticketRead === undefined ? {} : { ticketRead }), ...(told.length === 0 ? {} : { told }) };
+  return { ...(ticketRead !== undefined && { ticketRead }), ...(told.length > 0 && { told }) };
 }
 
 /**

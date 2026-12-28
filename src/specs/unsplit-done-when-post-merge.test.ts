@@ -1,11 +1,12 @@
 /**
  * No test here reaches the network: the bodies, the labels, the blocked-by list and the clock are fixtures.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { testEach } from "../lib/test-each.ts";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { liveCheckItems, unfinishableItems, unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
-import { testEach } from "../lib/test-each.ts";
 import type { AttemptOutput, RefusedAttempt, RestoreStderr } from "./unsplit-done-when.types.ts";
 
 const NOW = new Date("2026-10-10T20:40:00Z");

@@ -20,19 +20,19 @@ import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
 import { syncDeadBlockers } from "../dead-blockers/sweep.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { DO_NOT_QUEUE } from "../idle-fill/detect.ts";
-import { takenState, isInWork } from "../ticket-picking/pick-taken.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { leftToAPersonBy, markQueuedBy } from "../queue/run-log.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { claimantOf } from "../settings/settings.ts";
+import { isInWork, takenState } from "../ticket-picking/pick-taken.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { idleTooLong, observe, queued, READ_EVERY_MS } from "./detect.ts";
-import { load, save } from "./store.ts";
 import type { IdleTicket, Listed, Reading } from "./detect.types.ts";
+import { load, save } from "./store.ts";
 import type { Memory, SyncHalves } from "./sweep.types.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** Who the board says queued a run it added because its blockers are done. */
 export const UNBLOCKED_ORIGIN: QueuedOrigin = { by: "board", reason: "unblocked" };

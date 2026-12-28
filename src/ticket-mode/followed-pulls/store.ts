@@ -7,10 +7,11 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { isUnreadable } from "../../lib/unreadable.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import type { QueueWatch } from "./queue-removal.types.ts";
 import type { FollowedLook, FollowedPull } from "./store.types.ts";
-import { isUnreadable } from "../../lib/unreadable.ts";
 
 /** The file's name in the board's state directory. */
 export const FOLLOWED_FILE = "followed-pulls.json";

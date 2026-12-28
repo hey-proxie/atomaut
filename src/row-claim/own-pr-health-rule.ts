@@ -1,21 +1,21 @@
 /**
  * Nothing here spawns `git`, on purpose: every lookup goes through `gh`, which needs no `sandboxGitEnvironment()` scrub, and `git-spawn-classification.test.ts` discovers only files that spawn `git`, so a `git` call added here would go unchecked.
  */
-import { REPO } from "../project/project-identity.ts";
-import { gh, lookup } from "../merge-guard/lookups.ts";
+import { ANSWER_PREFIX, todayIso, waitingOn } from "../holds/waiting-condition.ts";
 import { factOf, isUnreadable } from "../lib/unreadable.ts";
 import type { Unreadable } from "../lib/unreadable.types.ts";
+import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
-import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
-import { declaredRegionFiles, regionCovers } from "../specs/region-paths.ts";
-import { ANSWER_PREFIX, todayIso, waitingOn } from "../holds/waiting-condition.ts";
+import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { deliversRemedy, unansweredRefusalCaveats, unansweredRefusalStatement, waitingRemedy } from "./held-row-remedies.ts";
-import { CHANGES_REQUESTED, disputeAtHead } from "./review-dispute-reading.ts";
-import { authorCommitsSinceRefusal } from "./refusal-answer-reading.ts";
-import type { PrCommit, ReviewDispute } from "./index.types.ts";
+import { declaredRegionFiles, regionCovers } from "../specs/region-paths.ts";
+import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 import type { GhRunner } from "./claim-b4-eligibility.types.ts";
-import type { ClosingPrRead, DeliveringPr, DeliveringPrRead, DeliveryLookup, Disputed, InBuildOptions, LabelDependencies, LookupSeams, PrReviewHealth, PullRequestRef, RowFacts, RowsLookupSeams, RowShape, StderrCarrier } from "./own-pr-health-rule.types.ts";
+import { deliversRemedy, unansweredRefusalCaveats, unansweredRefusalStatement, waitingRemedy } from "./held-row-remedies.ts";
+import type { PrCommit, ReviewDispute } from "./index.types.ts";
+import type { ClosingPrRead, DeliveringPr, DeliveringPrRead, DeliveryLookup, Disputed, InBuildOptions, LabelDependencies, LookupSeams, PrReviewHealth, PullRequestRef, RowFacts, RowShape, RowsLookupSeams, StderrCarrier } from "./own-pr-health-rule.types.ts";
+import { authorCommitsSinceRefusal } from "./refusal-answer-reading.ts";
+import { CHANGES_REQUESTED, disputeAtHead } from "./review-dispute-reading.ts";
 export { authorCommitsSinceRefusal } from "./refusal-answer-reading.ts";
 export { disputeAtHead } from "./review-dispute-reading.ts";
 

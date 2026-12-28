@@ -4,11 +4,12 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { homeProjectDeclaration } from "../project/project-config.ts";
+
 import type { BeforeListing } from "../lib/state-files/set-aside.types.ts";
+import { rows } from "../plugins/rows.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import type { Tracker } from "../project/project-config.types.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { rows } from "../plugins/rows.ts";
 import type { ClaimRefusalDependencies, ClaimVerdict, Gh, GhFailure, RowCloseRequest, RowHolders, RowHoldersRequest, RowRefusal, RowRefusalRequest, RowsClosedDependencies, RowsClosedVerdict, TreePath, TreeRef, TreeRepository } from "./worktree-removal.types.ts";
 export { defaultRemovalLog, DETACHED_TREE, NO_OWNER, recordRemoval, REMOVAL_LOG_ENV, removalLogPath } from "./worktree-removal-log.ts";
 

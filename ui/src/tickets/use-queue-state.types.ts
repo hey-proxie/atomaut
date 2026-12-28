@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+
 import type { BatchOverride } from "./tickets-model.types.ts";
 
 /** The batch's queue options as the page holds them, and how they change. */

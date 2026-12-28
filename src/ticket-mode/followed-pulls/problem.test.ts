@@ -1,5 +1,6 @@
 /** follow_pr: the sentence an item quotes of a review */
 import assert from "node:assert/strict";
+
 import { testEach } from "../../lib/test-each.ts";
 import { firstSentence } from "./problem.ts";
 

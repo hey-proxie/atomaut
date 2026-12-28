@@ -7,17 +7,19 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Page } from "playwright-core";
-import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
+
+import { type Browser, chromium, type Page } from "playwright-core";
+
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
+import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
 import type { Answer, Board, Holds, PaneReader, Running, StartedBoard } from "./board-restart-check.types.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BOARD_KEY = "0123456789abcdef".repeat(3);
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 /** Longer than one poll of the board page, so the tab sees the instance as down. */
-const POLL_WAIT_MS = 6_500;
+const POLL_WAIT_MS = 6500;
 const BOARD_WAIT_MS = 30_000;
 
 const listen = (server: Server, port: number): Promise<void> => new Promise((done) => { server.listen(port, "127.0.0.1", done); });

@@ -3,43 +3,44 @@
 /**
  * A secret is taken, never given: the answer holds no secret, a secret being a command that sets it or a write-only field with the place it is stored. Every refusal and check row is scrubbed of the value before it leaves.
  */
-import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { agentOrgHome } from "../../install/paths.ts";
-import { foundInChild, pageDependencies } from "../../plugins/check-child-program.ts";
-import type { CheckScope } from "../../plugins/check-child.types.ts";
-import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
+
 import { liveSwitchListener } from "../../install/listener-switch.ts";
-import { actionRequestOf, runAction } from "../../plugins/page-actions.ts";
-import type { ActionDone } from "../../plugins/page-actions.types.ts";
+import { agentOrgHome } from "../../install/paths.ts";
 import { attentionOf } from "../../plugins/attention.ts";
 import type { ClaudePlugins } from "../../plugins/attention.types.ts";
+import type { CheckScope } from "../../plugins/check-child.types.ts";
+import { foundInChild, pageDependencies } from "../../plugins/check-child-program.ts";
+import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
 import { CHECK_MS, checkEnabled, checkPlugins, healthOf, loadPlugins, toolVersionOf } from "../../plugins/health-read.ts";
 import type { Checked, HealthSources, OutOfProcess } from "../../plugins/health-read.types.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
-import type { PluginCheck, Catalog } from "../../plugins/manifest.types.ts";
-import type { MessagingState } from "../../plugins/view.types.ts";
+import type { Catalog, PluginCheck } from "../../plugins/manifest.types.ts";
 import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
+import { actionRequestOf, runAction } from "../../plugins/page-actions.ts";
+import type { ActionDone } from "../../plugins/page-actions.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { hostFactsOf, pluginName } from "./plugin-contract.ts";
-import { sayRowChanges } from "./plugin-row-changes.ts";
-import { callOutcomes } from "../outside-calls/call-outcomes.ts";
-import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
-import { holdLate, lateStateOf, runAgainLater, unreadByPlugin, unreadSecretWords } from "./late-checks.ts";
-import { pluginProblems } from "./plugins.ts";
-import { PROVIDER_BLOCKS, providersOfText, resolveKnownProviders } from "../providers/providers.ts";
-import { baseOf } from "../settings-view/settings-edit.ts";
+import type { MessagingState } from "../../plugins/view.types.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
+import { callOutcomes } from "../outside-calls/call-outcomes.ts";
+import { PROVIDER_BLOCKS, providersOfText, resolveKnownProviders } from "../providers/providers.ts";
+import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import { ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { knownHostFile } from "../settings/unknown-settings.ts";
 import { SecretRefusal, secretRequestOf, storeSecret, withoutValue } from "../settings-view/secrets.ts";
 import type { SecretDependencies, SecretRequest, Stored } from "../settings-view/secrets.types.ts";
+import { baseOf } from "../settings-view/settings-edit.ts";
+import type { EditFile } from "../settings-view/settings-edit.types.ts";
+import { ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { holdLate, lateStateOf, runAgainLater, unreadByPlugin, unreadSecretWords } from "./late-checks.ts";
+import { hostFactsOf, pluginName } from "./plugin-contract.ts";
+import { sayRowChanges } from "./plugin-row-changes.ts";
+import { pluginProblems } from "./plugins.ts";
 import type { PluginProblems } from "./plugins.types.ts";
 import type { BaseOptions, Held, PluginsAnswer, PluginsOptions, PluginsSeam, ReachOptions, ReadOptions, ScrubText, SecretDone } from "./plugins-api.types.ts";
-import type { EditFile } from "../settings-view/settings-edit.types.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
-import { knownHostFile } from "../settings/unknown-settings.ts";
 export type { PluginsAnswer } from "./plugins-api.types.ts";
 
 
@@ -68,7 +69,7 @@ const runSecurity: SecretDependencies["security"] = (input) => new Promise((done
  * @param given.repair the repair the row names, which is dropped
  * @param scrub takes the value out of a sentence
  */
-const scrubbedRow = ({ repair: _repair, ...row }: PluginCheck, scrub: ScrubText): PluginCheck => ({ ...row, detail: scrub(row.detail), ...(typeof row.fix === "string" ? { fix: scrub(row.fix) } : {}) });
+const scrubbedRow = ({ repair: _repair, ...row }: PluginCheck, scrub: ScrubText): PluginCheck => ({ ...row, detail: scrub(row.detail), ...(typeof row.fix === "string" && { fix: scrub(row.fix) }) });
 
 /** How long the last checks are answered before a read starts them again. A page left open does not run them more than once a minute. */
 export const FRESH_MS = 60_000;
@@ -76,7 +77,7 @@ export const FRESH_MS = 60_000;
 const UNCHECKED: Checked = { checks: {}, messagingFailure: null, late: [] };
 
 /** How long past its time limit a child running a plugin's checks is killed: the limit's own row is answered first. */
-const KILL_GRACE_MS = 1_000;
+const KILL_GRACE_MS = 1000;
 
 /**
  * The board's log, where it says what it found (`ticket:serve: …` on its stderr, as the server's own lines are).

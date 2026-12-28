@@ -1,15 +1,15 @@
 // @ts-check
+import { attemptAsync } from "../../lib/attempt.ts";
 import { stepBaseKey } from "../board-view/step-stack.ts";
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
-import { stackBlockersOf } from "../board-view/waits-on.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { stackBlockersOf } from "../board-view/waits-on.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
-import { update } from "../pool/pool-state.ts";
 import { afterConflictCleared, isMergeable, isMergedIn, readStackBase, releaseStack, stackBaseFile, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
-import type { ReleaseStackInput, ClearHandMergedInput } from "./pool-stack-base.types.ts";
+import type { ClearHandMergedInput, ReleaseStackInput } from "./pool-stack-base.types.ts";
 
 /**
  * The branch the run `entry` was branched from, as the pool `context` keeps it: the one it recorded, or the one `ticket:worktree --from` wrote, matched to its blocker or, for a plan step stacked on the open pull request of the step before it (A11-557),

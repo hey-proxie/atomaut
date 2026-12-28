@@ -1,10 +1,12 @@
 /**
  * The claim of a row by a drained role, through `claimRow`. The `row-claim` CLI and the teardown of the fixture repository it runs in are `drain-claim.e2e.test.ts`; nothing here starts a program.
  */
-import { test, after, afterEach } from "node:test";
+import { claimRow, FIXTURE_DIR, forgetActivation, STANDING } from "./drain-roster-fixture.ts";
+
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { FIXTURE_DIR, claimRow, forgetActivation, STANDING } from "./drain-roster-fixture.ts";
+import { after, afterEach, test } from "node:test";
+
 import type { ClaimAsOptions, RefusedClaim } from "./drain-claim.types.ts";
 import { noGh, readyRow } from "./drain-claim-row.test.support.ts";
 

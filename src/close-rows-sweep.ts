@@ -3,17 +3,17 @@
  * Imports are relative, never the package specifier, because this job runs with actions/checkout and nothing else.
  * Running it twice against the same window closes nothing twice: the common outcome is ALREADY CLOSED, closurePlan's own already bucket.
  */
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { closurePlan, planClosesNone, stripClaimLabels, closeRowsExit, LIVE_SETTLE_DEPS, logRateLimit, fileVerifyRowsFor, liveVerifyEffects, isLivePullRequest, pullRequestNotRowLine }
+import { closeRowsExit, closurePlan, fileVerifyRowsFor, isLivePullRequest, LIVE_SETTLE_DEPS, liveVerifyEffects, logRateLimit, planClosesNone, pullRequestNotRowLine, stripClaimLabels }
   from "./close-rows-for-merged-pr.ts";
-import type { BuildRow } from "./verify-row.types.ts";
+import type { ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.types.ts";
+import type { ClosedRowCommentInput, CloseOnePrDependencies, CloseReadArguments, CloseRowsArguments, ClosesNoneSweepFacts, CloseSweptRowInput, ClosingRead, ClosingRowBuild, FailedAttempt, MergedPr, OwnRowPlan, Pause, PlannedPr, ReadAttempt, StripAndSettleDependencies, StripAndSettleInput, SweepExitInput, SweepExitReport, SweepOutcome, VerifyRowsOfPrOptions } from "./close-rows-sweep.types.ts";
+import type { LabelledRow } from "./index.types.ts";
+import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { rows } from "./plugins/rows.ts";
 import { settleClosedStatus } from "./settle-closed-status.ts";
 import type { Refusal } from "./settle-closed-status.types.ts";
 import { readMergedPullRequests } from "./ticket-port/rows-since.ts";
-import { rows } from "./plugins/rows.ts";
-import type { LabelledRow } from "./index.types.ts";
-import type { ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.types.ts";
-import type { ClosingRead, ClosesNoneSweepFacts, ClosedRowCommentInput, CloseOnePrDependencies, CloseReadArguments, CloseRowsArguments, CloseSweptRowInput, ClosingRowBuild, FailedAttempt, MergedPr, OwnRowPlan, Pause, PlannedPr, ReadAttempt, StripAndSettleDependencies, StripAndSettleInput, SweepExitInput, SweepExitReport, SweepOutcome, VerifyRowsOfPrOptions } from "./close-rows-sweep.types.ts";
+import type { BuildRow } from "./verify-row.types.ts";
 
 /**
  * A failed lookup exits 2, which is inconclusive and never fine. Exit 3 names the rows whose Status did not move, so a board still showing them live is never reported done.
@@ -48,7 +48,7 @@ const TRANSIENT_5XX = /\bHTTP 5\d\d\b/;
  * Every line says SWEEP, so a sweep that does all the work shows that the pull_request trigger has degraded.
  */
 export function main() {
-  refuseUnknownFlags(["--window"], { entry: new URL("./commands/close-rows-sweep-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/close-rows-sweep-cli.ts" });
+  refuseUnknownFlags(["--window"], { entry: new URL("commands/close-rows-sweep-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/close-rows-sweep-cli.ts" });
   const repository = repositoryOrExit();
   const windowMinutes = Number(flagValue(process.argv, "window") ?? DEFAULT_WINDOW_MINUTES);
   logRateLimit("before sweep (push)");
@@ -149,7 +149,7 @@ function closeReadPr({ number, repo: repository, read, strip, settle, verify }: 
   const failed = closeRowsOfPr({ number, repo: repository, sha: read.sha, planned, strip, settle, unsettled });
   const lost = fileVerifyRows([...planned.plan.close.map((row) => row.number).filter((n) => !failed.includes(n)), ...planned.plan.already.map((row) => row.number)],
     { pr: String(number), mergedAt: read.prMergedAt, builds: read.builds, effects: verify ?? liveVerifyEffects(repository), leftover: planned.leftover });
-  return { failed, unsettled, skipped, ...(lost.length > 0 ? { lost } : {}) };
+  return { failed, unsettled, skipped, ...(lost.length > 0 && { lost }) };
 }
 
 function planOfMergedPr(number: number, repository: string, read: ClosingRead): PlannedPr | null {
@@ -228,7 +228,7 @@ function fileVerifyRows(closed: number[], { pr, mergedAt, builds, effects, lefto
     console.log(`SWEEP: PR #${pr} merge time was not read, so ${closed.map((n) => `#${n}`).join(" ")} NOT CHECKED for a verify row.`);
     return [];
   }
-  return fileVerifyRowsFor(closed, { prNumber: pr, mergedAt, ...(leftover ? { leftover } : {}) }, { read: (n) => builds.get(n) ?? null, effects, say: (line) => console.log(`SWEEP: ${line}`) });
+  return fileVerifyRowsFor(closed, { prNumber: pr, mergedAt, ...(leftover && { leftover }) }, { read: (n) => builds.get(n) ?? null, effects, say: (line) => console.log(`SWEEP: ${line}`) });
 }
 
 /**

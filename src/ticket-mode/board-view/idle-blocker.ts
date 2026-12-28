@@ -1,8 +1,8 @@
 // @ts-check
-import { waitsOn } from "./pull-status-and-notes.ts";
-import { sequencedBlockers } from "./waits-on.ts";
 import type { IdleAction, IdleBlocker } from "./idle-blocker.types.ts";
+import { waitsOn } from "./pull-status-and-notes.ts";
 import type { ViewBlocker, ViewEntry } from "./view-types-and-filters.ts";
+import { sequencedBlockers } from "./waits-on.ts";
 
 /** The tracker's type for a state work has started in: In Progress and the states like it. */
 export const STARTED = "started";

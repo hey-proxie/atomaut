@@ -1,5 +1,5 @@
-import type { LogSink, VoiceOptions } from "./index.types.ts";
 import type { FakeOptions } from "./fakes/fake-processes.types.ts";
+import type { LogSink, VoiceOptions } from "./index.types.ts";
 import type { SpeechQueue } from "./queue/queue.ts";
 import type { Sleep } from "./seams.types.ts";
 import type { Ack } from "./settings.types.ts";

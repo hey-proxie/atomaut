@@ -1,16 +1,16 @@
 /**
  * The model each live session and each persistent seat is expected to run, and the findings for one that runs another model, or a seat that is not running.
  */
-import { homeProjectDeclaration } from "../project/project-config.ts";
-import { DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../worker-profile.ts";
-import { REPO } from "../project/project-identity.ts";
 import { absentSeats } from "../agents/herdr-agents.ts";
 import { isUnreadable } from "../lib/unreadable.ts";
-import { persistentEntries } from "../project/project-roles.ts";
 import { rows } from "../plugins/rows.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { REPO } from "../project/project-identity.ts";
+import { persistentEntries } from "../project/project-roles.ts";
+import { DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../worker-profile.ts";
 import { readSeats, readSessionModels, type SessionModelDependencies } from "./gh-wrapper-and-notes.ts";
-import type { SeatDependencies } from "./persistent-seat-notes.types.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
+import type { SeatDependencies } from "./persistent-seat-notes.types.ts";
 import type { ExpectedModels, RosterExpectation, TrackerKeysReader } from "./session-and-seat-drift.types.ts";
 import type { DeclaredModelEntry, WorkerInstance } from "./session-and-seat-drift.types.ts";
 
@@ -49,10 +49,10 @@ function modelDriftDetail(model: string, expected: ExpectedModels): string {
   const ids = expected.ids.map((i) => `\`${i}\``).join(", ");
   const found = `its last answer came from \`${model}\``;
   switch (expected.source) {
-    case "roster": return rosterDriftDetail(found, ids, expected);
-    case "tier": return tierDriftDetail(found, ids, expected.row);
-    case "worker": return workerDriftDetail(found, expected.ids);
-    default: return `${found}; the org declares ${ids}. A resumed session keeps its saved model, not settings.json's. Run \`/model <alias>\` in that session: this check reads and cannot switch it.`;
+    case "roster": { return rosterDriftDetail(found, ids, expected); }
+    case "tier": { return tierDriftDetail(found, ids, expected.row); }
+    case "worker": { return workerDriftDetail(found, expected.ids); }
+    default: { return `${found}; the org declares ${ids}. A resumed session keeps its saved model, not settings.json's. Run \`/model <alias>\` in that session: this check reads and cannot switch it.`; }
   }
 }
 

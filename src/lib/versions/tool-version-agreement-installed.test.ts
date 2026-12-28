@@ -2,17 +2,18 @@
  * HEY-173: ON A HOST THAT RUNS THE INSTALLED `current`, THE AGREEMENT READS `current`'S VERSION FOLDER, NOT HOST.JSON'S TOOL CHECKOUT.
  * Every unit runs `<tool>/current` (HEY-110) and `atomaut update` moves it; nothing moves the checkout, so reading it reported a runner that runs nothing.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { UPDATE_INTERVAL_SECONDS } from "../../install/tool-copy/tool-versions.ts";
 import { standInForFile } from "../stand-ins/stand-in-programs.test.support.ts";
 import type { Asked } from "../stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
-import { agreement, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement-program.ts";
-import { UPDATE_INTERVAL_SECONDS } from "../../install/tool-copy/tool-versions.ts";
 import type { RunnerFact } from "../test-runs/runner-comparison.types.ts";
 import type { InstalledLink } from "./tool-version-agreement-installed.types.ts";
+import { agreement, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement-program.ts";
 
 after(standInForFile(gitWithNoTags));
 

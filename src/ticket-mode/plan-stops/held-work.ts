@@ -1,5 +1,6 @@
 /** The work the worktrees of a run hold: what `retry` reads before it closes a finished planning run's workspace (HEY-499). */
 import { join } from "node:path";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import { statusPaths } from "../../lib/git/status-paths.ts";
 import { DEFAULT_BRANCH_REFS } from "../generated-files/read.ts";

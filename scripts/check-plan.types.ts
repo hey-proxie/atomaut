@@ -1,5 +1,5 @@
-import type { ImporterMap, SourceText, LintScope, TestSelection } from "./rstest/index.types.ts";
 import type { PlanGit } from "./plan-git.types.ts";
+import type { ImporterMap, LintScope, SourceText, TestSelection } from "./rstest/index.types.ts";
 import type { ReusePlan } from "./test-reuse.types.ts";
 
 /** Everything one run decided before it ran anything. */

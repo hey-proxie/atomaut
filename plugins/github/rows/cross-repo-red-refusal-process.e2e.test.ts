@@ -1,16 +1,17 @@
 /** The one real start of the sweep for `cross-repository-red-refusal-process.test.ts`: the real program reaches a real `gh` through the plugin. */
-import { test } from "node:test";
-import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { LAB } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
-import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import { actionsOf } from "./cross-repository-red-refusal.test.support.ts";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
+import { LAB } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
+import { actionsOf } from "./cross-repository-red-refusal.test.support.ts";
 
 const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
-const ANSWERS = new URL("./cross-repository-red-refusal.test.support.ts", import.meta.url).href;
+const ANSWERS = new URL("cross-repository-red-refusal.test.support.ts", import.meta.url).href;
 
 /** The real sweep, with a `gh` that answers from the shared world and logs each call. */
 function driveSweep() {

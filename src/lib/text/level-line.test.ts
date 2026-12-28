@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { levelLine } from "./level-line.ts";
 
 test("HEY-364: a stated level ends the line, and line breaks are joined so that it stays with what it says", () => {

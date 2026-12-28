@@ -1,15 +1,16 @@
 /** The host file migrations as the program `update-tool` starts (HEY-475), run in this process: its exit code and where its lines go. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { restoringHostName } from "../../update-tool/host-file-migration.test.support.ts";
 import type { SaidLines } from "../../update-tool/host-file-migration.types.ts";
 import { FORMAT_VERSION } from "./host-format.ts";
 import { WORK_HOST } from "./host-shapes.test.support.ts";
-import { main } from "./migrate-host-file-program.ts";
 import type { SayLine } from "./migrate-host-file.types.ts";
+import { main } from "./migrate-host-file-program.ts";
 
 /** Runs the program on a host file of `content`: its exit code, what it said and the file afterwards. `log` replaces where its lines go. */
 async function ran(content: unknown, log?: SayLine) {

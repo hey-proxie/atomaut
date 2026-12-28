@@ -4,6 +4,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../temporary-fixture.ts";
 
 /** `code` between a string that opens a block comment for a reader that cannot tell, and the comment whose closer ends it. */

@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "../pool-fixture.ts";
-import { isDismissedLast, idleBlockerSweep } from "../../ticket-picking/idle-blockers.ts";
-import { logEvent } from "../../queue/run-log.ts";
-import { emptyQueue } from "../../queue-store/queue.ts";
+import { test } from "node:test";
+
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { holderMove } from "../../board-view/long-waits.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
-import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { logEvent } from "../../queue/run-log.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { idleBlockerSweep, isDismissedLast } from "../../ticket-picking/idle-blockers.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import type { PullBody } from "./pool-idle-blockers.types.ts";
 
 const IDLE = "NBF-1";
@@ -36,14 +37,14 @@ function world(pulls: Readonly<Record<number, PullBody>>) {
     tracker.linkPull(IDLE, pull(Number(number)), state);
     codeHost.seedPull("a11ign/agent-org", Number(number), { state, findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
   }
-  const made = poolFixture({ keys: [DEPENDENT], source: tracker, now: () => 1_000 });
+  const made = poolFixture({ keys: [DEPENDENT], source: tracker, now: () => 1000 });
   const pool = made.restart({ source: tracker, codeHost });
   const choice = { model: "opus", effort: "max" };
   const lines: string[] = [];
   const { read, claims, complete, stateTypes } = tracker;
   const sweep = idleBlockerSweep({
     source: { read, claims, complete, stateTypes }, store: made.store, takenStates: [], claimant: () => "me", log: (line) => { lines.push(line); }, runChoice: () => choice,
-    queueTickets: (tickets, picked, options) => { made.store.set(enqueue(made.store.get(), tickets, { choice: picked, now: 1_000 })); assert.deepEqual(options, { plan: false }); },
+    queueTickets: (tickets, picked, options) => { made.store.set(enqueue(made.store.get(), tickets, { choice: picked, now: 1000 })); assert.deepEqual(options, { plan: false }); },
   });
   return { ...made, tracker, pool, sweep, lines, choice };
 }

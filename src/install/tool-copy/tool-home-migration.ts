@@ -16,8 +16,9 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, sep } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
-import { hasMoved, moveFolder, isMovedAndPresent } from "../migration/folder-move.ts";
+import { hasMoved, isMovedAndPresent, moveFolder } from "../migration/folder-move.ts";
 import type { MovableFolder, Warn } from "../migration/index.types.ts";
 import { standingFacts, standingFactsPath } from "../migration/standing-facts.ts";
 import { shimTextFor, writeLauncher } from "../shell-command/launcher.ts";

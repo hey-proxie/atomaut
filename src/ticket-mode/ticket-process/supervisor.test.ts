@@ -1,11 +1,12 @@
 /** HEY-261: a ticket process is tried 4 times at most, ended at its limit, and forgiven after 10 healthy minutes */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { HOUR, MINUTE, specWith, START } from "./process.test.support.ts";
 import type { ProcessSpec } from "./record.types.ts";
-import type { CommandStart } from "./supervisor.types.ts";
 import { supervise } from "./supervisor.ts";
+import type { CommandStart } from "./supervisor.types.ts";
 import type { Exit, SupervisorSeams } from "./supervisor.types.ts";
 
 const CRASH: Exit = { isClean: false, detail: "exit 1" };
@@ -44,7 +45,7 @@ async function supervised(spec: ProcessSpec, lives: readonly CommandStart[], ove
 
 test("HEY-261: a command that fails at once is started 4 times, 1, 5 and 15 seconds apart, and no fifth time", async () => {
   const { starts, told } = await supervised(specWith(), [{ ms: 0 }]);
-  assert.deepEqual(starts, [0, 1_000, 6_000, 21_000]);
+  assert.deepEqual(starts, [0, 1000, 6000, 21_000]);
   assert.deepEqual(told, ["running 0", "retrying 1 exit 1", "running 1", "retrying 2 exit 1", "running 2", "retrying 3 exit 1", "running 3", "failed 4 exit 1"]);
 });
 
@@ -96,7 +97,7 @@ test("HEY-261: the command is ended at the deadline, whatever its health, and th
 });
 
 test("HEY-261: a deadline that passes while a retry is waited for ends the process there, with no further start", async () => {
-  const { starts, told, tookMs } = await supervised(specWith({ deadline: START + 3_000 }), [{ ms: 0 }]);
-  assert.deepEqual([starts, tookMs], [[0, 1_000], 3_000]);
+  const { starts, told, tookMs } = await supervised(specWith({ deadline: START + 3000 }), [{ ms: 0 }]);
+  assert.deepEqual([starts, tookMs], [[0, 1000], 3000]);
   assert.equal(told.at(-1), "limit 2");
 });

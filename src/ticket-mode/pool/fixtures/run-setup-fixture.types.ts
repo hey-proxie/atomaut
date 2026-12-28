@@ -1,11 +1,11 @@
 import type { CodeHost } from "../../../plugins/contracts/code-host.ts";
 import type { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import type { ReviewerPort } from "../../reviewer-port/reviewer-port.ts";
 import type { parseTicketSettings } from "../../settings/settings.ts";
-import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullState, TicketSource } from "../../ticket-source/source.ts";
-import type { PreflightExec } from "../preflight.types.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";
+import type { PreflightExec } from "../preflight.types.ts";
 
 /**
  * GitHub as the pool's tests see it (A11-160): the pull requests `pulls` describes, by number, in GitHub's own shapes, held by the code host (the fake) for every read of one, and a

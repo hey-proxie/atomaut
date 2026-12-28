@@ -2,19 +2,19 @@
  * Records a review the board sees in the outcome record of the run that holds its pull request: the reviewer's Codex tokens for that review, read from its sessions, and the record appended. A review
  * Claude Code wrote (HEY-397) is recorded unread: its tokens are not counted.
  */
+import { attemptAsync } from "../../lib/attempt.ts";
 import { onceEnded } from "../../lib/running-work.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
+import { appendOutcomeSaying } from "../outcomes/append-record.ts";
+import type { TranscriptRead } from "../outcomes/index.types.ts";
 import { hasReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter } from "../outcomes/review-end.ts";
 import type { SeenReview } from "../outcomes/review-end.types.ts";
 import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
-import type { TranscriptRead } from "../outcomes/index.types.ts";
-import { appendOutcomeSaying } from "../outcomes/append-record.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { levelLine } from "../../lib/text/level-line.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { UnreadLogOptions } from "./review-token-record.types.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
 const recordingReviews = new WeakMap<PoolContext, Set<string>>();

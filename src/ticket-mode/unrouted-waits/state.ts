@@ -1,8 +1,9 @@
 // @ts-check
 import { dirname, join } from "node:path";
+
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { UNROUTED_WAIT_SIGNAL, WAIT_KINDS, WAIT_LIMIT_MS, type WaitKind } from "./detect.ts";
-import type { WaitsState, WaitsStateParts, UnroutedWaitsView } from "./state.types.ts";
+import type { UnroutedWaitsView, WaitsState, WaitsStateParts } from "./state.types.ts";
 
 export const emptyWaitsState = (): WaitsState => ({ seen: {}, kinds: {}, firing: [] });
 

@@ -6,20 +6,20 @@
  * which retires it first, so there are never two on one head and no verdict of a retired one is posted, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`).
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { untilStop } from "../pool/board-stop.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log } from "../pool/pool-state.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
-import { log } from "../pool/pool-state.ts";
-import { earlierBlock, splitHeadKey, isReviewPostedAt, isReviewPostedSince } from "../reviewer-port/reviewer-port.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { earlierBlock, isReviewPostedAt, isReviewPostedSince, splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { decide, MAX_CONTINUES } from "./decide.ts";
+import type { Decision } from "./decide.types.ts";
 import { attemptFirstVerdict } from "./first-attempt.ts";
 import { readStalls, writeStall } from "./record.ts";
-import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Decision } from "./decide.types.ts";
 import type { StallRecord } from "./record.types.ts";
+import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";
 import type { Head, Stalled } from "./sweep.types.ts";
-import { untilStop } from "../pool/board-stop.ts";
 
 /**
  * Look at every started reviewer of the pool once, recover the stalled ones, and report those that could not be recovered.

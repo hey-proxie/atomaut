@@ -1,13 +1,14 @@
 /**
  * Finds a reviewer's verdict file in its checkout, by what the file says of itself: the newest file for a pull request at a head, and the verdict word a file opens with.
  */
-import { readdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
+
 import { boardOf } from "./port-context.ts";
-import { markdownOfJsonVerdict } from "./verdict-json.ts";
 import type { Context } from "./port-context.types.ts";
 import type { Candidate, Search, VerdictFile, WantedVerdict } from "./verdict-files.types.ts";
+import { markdownOfJsonVerdict } from "./verdict-json.ts";
 import type { JsonVerdict } from "./verdict-json.types.ts";
 import type { FileSaid, VerdictReader } from "./verdict-reader.types.ts";
 

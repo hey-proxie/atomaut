@@ -3,13 +3,14 @@
  * guard ASKS OF GITHUB, and how it reads the answer, is here. Moved from `merge-guard-lookups.test.ts`, `merge-guard.test.ts`, `merge-guard-checks-rule.test.ts` and `merge-flow/merge-queue.test.ts`, whose `gh`
  * stubs answered these reads for the guard itself. A read that could not be made THROWS here, and core's `lookup` turns the throw into `null`: "could not ask" is never an empty answer.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  behindByOf, checkRunsOfCommit, closingIssuesOf, compareWithMain, deleteBranchOf, mainTipDateOf, mergeQueuedPull, openPullsForQueue, openPullsOfBranch, pullForCiGate, pullForGuard,
-  pullOutcomeOf, recentClosesPrsOf, requiredContextsOf,
-} from "./merge-guard-reads.ts";
+import { test } from "node:test";
+
 import { recording } from "../recording-run.test.support.ts";
+import {
+  behindByOf, checkRunsOfCommit, closingIssuesOf, compareWithMain, deleteBranchOf, mainTipDateOf, mergeQueuedPull, openPullsForQueue, openPullsOfBranch, pullForCiGate,
+  pullForGuard, pullOutcomeOf, recentClosesPrsOf, requiredContextsOf,
+} from "./merge-guard-reads.ts";
 
 const REPO = "a11ign/agent-org";
 const HEAD = "d5c2436601abcdef";

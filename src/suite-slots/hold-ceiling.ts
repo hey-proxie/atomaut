@@ -1,14 +1,15 @@
 /**
  * The ceiling on a slot run (HEY-147): the watch that ends a command which has held its slot too long, the message it is ended with, and the arguments that watch reads.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
-import { endedIdle, IDLE_FUNCTIONS, IDLE_MS, idleArguments } from "./idle-holder.ts";
-import { signalEach } from "./suite-slot-end.ts";
-import { IDLE_ENDS_LOG, OVERRUNS_LOG, descendantsOf, recordOverrun } from "./suite-slot-record.ts";
-import { span } from "./suite-slot-wait-report.ts";
-import type { TextWriter } from "./index.types.ts";
+
 import type { CeilingEnd, CeilingOptions, KillStep, Start, Watched } from "./hold-ceiling.types.ts";
+import { endedIdle, IDLE_FUNCTIONS, IDLE_MS, idleArguments } from "./idle-holder.ts";
+import type { TextWriter } from "./index.types.ts";
+import { signalEach } from "./suite-slot-end.ts";
+import { descendantsOf, IDLE_ENDS_LOG, OVERRUNS_LOG, recordOverrun } from "./suite-slot-record.ts";
+import { span } from "./suite-slot-wait-report.ts";
 export type { Start } from "./hold-ceiling.types.ts";
 
 const MS_PER_SECOND = 1000;

@@ -1,13 +1,14 @@
 /** HEY-141, HEY-143: the slice every run is in, the OOM settings of the board's services, and how a host installed before them gets them */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { ioWeightWarning, keepRunsSlice, startService, unitFor, type ServiceName } from "../service.ts";
-import { IO_NOT_DELEGATED, memoryLines, RUNS_SLICE_TEXT, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
+import { ioWeightWarning, keepRunsSlice, type ServiceName, startService, unitFor } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { runsSliceWiring, didUpdate } from "../update.ts";
+import { didUpdate, runsSliceWiring } from "../update.ts";
 import { stubServices, updateFixture } from "../update/update-fixture.ts";
+import { IO_NOT_DELEGATED, memoryLines, RUNS_SLICE_TEXT, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 
 /** The services this stub host can write a unit for: the listener is macOS only, and the terminal needs herdr web ui. */
 const ALL: readonly ServiceName[] = ["herdr", "instance", "ui", "auto-update", "watchdog"];

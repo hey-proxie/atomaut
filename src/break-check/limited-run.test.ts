@@ -1,6 +1,7 @@
 /** HEY-439: which limit a killed run is said to have reached */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import { clearScope, scopeProperties, scopeStop } from "./limited-run.ts";
 

@@ -37,24 +37,25 @@
  * other), and the full atomaut suite, `node src/suite-slots/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slots/suite-slot-hold.ts`, HEY-55).
  */
 
-import { startLeased } from "./leased-start.ts";
-import { bookBeforeTry, slotLease } from "./parked-lease.ts";
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { endAtCeiling } from "./hold-ceiling.ts";
+import type { CeilingEnd } from "./hold-ceiling.types.ts";
+import { IDLE_MS } from "./idle-holder.ts";
+import { startLeased } from "./leased-start.ts";
+import { bookBeforeTry, slotLease } from "./parked-lease.ts";
 import { EndOnSignal } from "./suite-slot-end.ts";
 import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
 import type { StopHanding } from "./suite-slot-interrupts.types.ts";
-import { waitReport } from "./suite-slot-wait-report.ts";
 import { SlotLooks } from "./suite-slot-looks.ts";
 import { labelWithTicket, lockFileOf, recordRun, SLOT_COUNT, SLOT_ENV, slotDirectory, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
-import { IDLE_MS } from "./idle-holder.ts";
-import { endAtCeiling } from "./hold-ceiling.ts";
-import type { CeilingEnd } from "./hold-ceiling.types.ts";
+import { waitReport } from "./suite-slot-wait-report.ts";
 import type { CloseHolderInput, Closing, PreparedWait, RecordWaitOptions, RunAsIsOptions, RunUnderSlotOptions, SlotAttempt, SlotTools, SlotTries, SlotWork, SpawnedHolder, StartedHolder, TryOnceOptions, TryOutcome, Waited, WaitSetup } from "./suite-slots.types.ts";
-export { overrunMessage, watchArguments, WATCH_SCRIPT, type Start } from "./hold-ceiling.ts";
+export { overrunMessage, type Start, WATCH_SCRIPT, watchArguments } from "./hold-ceiling.ts";
 
 /** `nice -n`: added to the caller's own niceness, so a suite is always at least this far behind the gate. */
 export const NICE_LEVEL = 15;
@@ -72,8 +73,8 @@ export const MAX_HOLD_MS = 3_600_000;
 /** How long a run that is being ended has after `SIGTERM` before it is sent `SIGKILL`. */
 export const END_GRACE_MS = 30_000;
 export { IDLE_MS } from "./idle-holder.ts";
-export { describeSlot, span, waitReport } from "./suite-slot-wait-report.ts";
 export { SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record.ts";
+export { describeSlot, span, waitReport } from "./suite-slot-wait-report.ts";
 
 /** `flock`'s own exit code for "the lock is held" (`--conflict-exit-code`): a command that exits it is still told apart, because `held` is read from the command having started, not from this code. */
 export const CONFLICT_EXIT = 200;

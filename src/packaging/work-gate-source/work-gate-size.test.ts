@@ -7,11 +7,12 @@
  * The rule is a function over text, paired with the fixtures that turn it red and the ones that do not, so a reader that matched nothing (a regex that missed
  * `export ... from`) fails here and not by passing on the real tree.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { blankComments } from "../../lib/blank-comments.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { CauseModuleImport, CauseModuleText } from "./work-gate-size.types.ts";

@@ -6,10 +6,10 @@
  * the parser is tied to the format the tool prints and not to one this file made up.
  * Never import `host-units.ts` here: that would charge this file `History: full` (work-gate.test.ts, #2174).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const SHIPPED_DIR = fileURLToPath(new URL("../../../host/", import.meta.url));

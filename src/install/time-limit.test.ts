@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { runWithin } from "./service.ts";
 import { runGuarded } from "./service/command-runs.ts";
 import { withinTime } from "./time-limit.ts";
@@ -28,10 +29,10 @@ test("a command that does not finish is killed and answers a failed result that 
 
 test("a command that finishes answers its own status and output", () => {
   assert.deepEqual(runWithin(process.execPath, ["-e", "process.stdout.write('hi'); process.exit(3)"], 20_000), { status: 3, stdout: "hi", stderr: "" });
-  assert.match(runWithin("/nonexistent/agent-org-test", [], 1_000).stderr, /ENOENT/);
+  assert.match(runWithin("/nonexistent/agent-org-test", [], 1000).stderr, /ENOENT/);
 });
 
-const ended = (status: number | null, signal: NodeJS.Signals | null) => runGuarded("tailscale", [], { timeoutMs: 1_000, env: {}, spawn: () => ({ pid: 1, output: [], status, signal, stdout: "", stderr: "" }) });
+const ended = (status: number | null, signal: NodeJS.Signals | null) => runGuarded("tailscale", [], { timeoutMs: 1000, env: {}, spawn: () => ({ pid: 1, output: [], status, signal, stdout: "", stderr: "" }) });
 
 test("HEY-410: a command that a signal ended answers the signal, and one that exited has none", () => {
   assert.deepEqual(ended(null, "SIGTERM"), { status: null, stdout: "", stderr: "", signal: "SIGTERM" });

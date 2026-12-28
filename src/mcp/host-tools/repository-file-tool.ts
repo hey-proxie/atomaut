@@ -11,14 +11,14 @@
  *
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, `repo_file` is one of `OWN_TOOL_NAMES`, and the hook refuses the route.
  */
+import { REPO_FILE_MAX_BYTES } from "../../plugins/contracts/code-host-repository-path.ts";
 import type { RepositoryPathEntry, RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
-import type { AnswerAsk, DirectoryRead, FileRead, LineRange, Picked, RepositoryFileToolDependencies, Where } from "./repository-file-tool.types.ts";
 import { actionTool } from "../action-tools.ts";
-import { DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
 import { CONCISE_BYTES, DETAIL_BYTES, detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import { REPO_FILE_MAX_BYTES } from "../../plugins/contracts/code-host-repository-path.ts";
+import { DETAIL_SCHEMA, isDetailWanted, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { AnswerAsk, DirectoryRead, FileRead, LineRange, Picked, RepositoryFileToolDependencies, Where } from "./repository-file-tool.types.ts";
 
 const READS_HOST = { readOnlyHint: true, openWorldHint: true } as const;
 
@@ -51,7 +51,7 @@ export function repositoryFileTools(dependencies: RepositoryFileToolDependencies
 async function readRepositoryFile(dependencies: RepositoryFileToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const range = rangeOf(optionalText(arguments_, "lines"));
   const ref = optionalText(arguments_, "ref")?.trim() ?? "";
-  const query = new URLSearchParams({ repo: textArgument(arguments_, "repo").trim(), path: pathArgument(arguments_), ...(ref === "" ? {} : { ref }) });
+  const query = new URLSearchParams({ repo: textArgument(arguments_, "repo").trim(), path: pathArgument(arguments_), ...(ref !== "" && { ref }) });
   const read = (await dependencies.board.read(`/api/repo-file?${query.toString()}`)) as RepositoryPathRead;
   return answerOf(read, { range, detail: isDetailWanted(arguments_) });
 }
@@ -84,11 +84,11 @@ const isOrdered = ({ first, last }: LineRange): boolean => first >= 1 && (last =
 /** The answer to one `read`, as `ask` asks it. PURE. */
 export function answerOf(read: RepositoryPathRead, ask: AnswerAsk): ToolAnswer {
   switch (read.kind) {
-    case "file": return fileAnswer(read, ask.range);
-    case "directory": return directoryAnswer(read, ask);
-    case "binary": return { text: `${whereOf(read)} (${short(read.sha)}) is ${read.size} bytes that are not text: repo_file answers only a text file's lines` };
-    case "too-large": return { text: `${whereOf(read)} (${short(read.sha)}) is ${read.size} bytes, over the ${REPO_FILE_MAX_BYTES} bytes repo_file reads: it cannot be read through repo_file` };
-    case "missing": return { text: `the code host has no ${whereOf(read)}`, isError: true };
+    case "file": { return fileAnswer(read, ask.range); }
+    case "directory": { return directoryAnswer(read, ask); }
+    case "binary": { return { text: `${whereOf(read)} (${short(read.sha)}) is ${read.size} bytes that are not text: repo_file answers only a text file's lines` }; }
+    case "too-large": { return { text: `${whereOf(read)} (${short(read.sha)}) is ${read.size} bytes, over the ${REPO_FILE_MAX_BYTES} bytes repo_file reads: it cannot be read through repo_file` }; }
+    case "missing": { return { text: `the code host has no ${whereOf(read)}`, isError: true }; }
   }
 }
 
@@ -102,10 +102,10 @@ function directoryAnswer(read: DirectoryRead, ask: AnswerAsk): ToolAnswer {
 /** The listing's line for `entry`: `dir  name/`, `file name (size)`, `link name` or `sub  name`. PURE. */
 function entryLine(entry: RepositoryPathEntry): string {
   switch (entry.type) {
-    case "dir": return `dir  ${entry.name}/`;
-    case "file": return `file ${entry.name} (${entry.size} bytes)`;
-    case "symlink": return `link ${entry.name}`;
-    case "submodule": return `sub  ${entry.name}`;
+    case "dir": { return `dir  ${entry.name}/`; }
+    case "file": { return `file ${entry.name} (${entry.size} bytes)`; }
+    case "symlink": { return `link ${entry.name}`; }
+    case "submodule": { return `sub  ${entry.name}`; }
   }
 }
 

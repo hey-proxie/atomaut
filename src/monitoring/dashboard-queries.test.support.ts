@@ -2,6 +2,7 @@
 /** HEY-496, HEY-497: reads atomaut's dashboard files and the metrics their panels and annotations ask for, for the tests that check each one is sent */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { MONITORING_DIR } from "./journal.ts";
 import type { DashboardFile } from "./what-holds-us-back.types.ts";
 

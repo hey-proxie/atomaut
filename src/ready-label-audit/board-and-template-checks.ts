@@ -2,12 +2,12 @@
  * The checks that compare a row with the Project board, and the `ready` rows that row-claim would refuse for a missing template section.
  */
 import { fetchBoardItems, PROJECT_NUMBER } from "../board/board-snapshot.ts";
-import { REQUIRED_FIELDS, missingTemplateFields, templateFieldsReason } from "../row-claim/template-fields-rule.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
-import { fetchOpenIssuesChecked, fetchReadyRowsWithBodies, rowName } from "./tracker-walk.ts";
-import type { LabelledIssue, ReadyRowWithBody } from "./index.types.ts";
+import { missingTemplateFields, REQUIRED_FIELDS, templateFieldsReason } from "../row-claim/template-fields-rule.ts";
 import type { BoardItemStatus, StatusLabelDisagreement, UnclaimableReadyRow } from "./board-and-template-checks.types.ts";
+import type { LabelledIssue, ReadyRowWithBody } from "./index.types.ts";
+import { fetchOpenIssuesChecked, fetchReadyRowsWithBodies, rowName } from "./tracker-walk.ts";
 
 /**
  * The Project Status option that says the same thing as the `ready` label, the name `row-file.ts` writes on a promotion.

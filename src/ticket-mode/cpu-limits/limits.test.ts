@@ -1,8 +1,9 @@
 /** HEY-477: each run's scope and each leased command's scope is held to its share and an equal part of the cores no lease holds */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+
 import type { ScopeSample } from "../host-pressure/sample.types.ts";
+import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { Lease } from "../jobserver/index.types.ts";
 import { cpuLimits } from "./limits.ts";
 
@@ -14,7 +15,7 @@ const OWN = `${RUN}-100.scope`;
 
 /** The scope `name` that uses `cores`. */
 const scope = (name: string, cores?: number): ScopeSample =>
-  scopeSample({ unit: name.split("-", 4).join("-"), scope: name, bytes: 1, ...(cores === undefined ? {} : { cores }) });
+  scopeSample({ unit: name.split("-", 4).join("-"), scope: name, bytes: 1, ...(cores !== undefined && { cores }) });
 
 /** The limit of a quiet command of 1 job beside one of 3, with `own`, a run's own scope. */
 const limitOfQuiet = (own: ScopeSample): number | null => limits([lease(HOG, 1), lease(BOOKED, 3)], [scope(HOG, 0), own])[HOG]!;
@@ -24,7 +25,7 @@ const limitAt = (jobs: number): number | null => limits([lease(HOG, jobs), lease
 
 /** A lease of `jobs` whose command is in `name`, or, for an empty name, a lease of the run with no scope. */
 const lease = (name: string, jobs: number): Lease =>
-  ({ id: name, unit: name === "" ? RUN : name.split("-", 4).join("-"), name: "work", jobs, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0, ...(name === "" ? {} : { scope: name }) });
+  ({ id: name, unit: name === "" ? RUN : name.split("-", 4).join("-"), name: "work", jobs, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0, ...(name !== "" && { scope: name }) });
 
 /** The limit of each of `scopes` on a host of 16 cores, with the ledger `leases` and `waiting` asks. */
 function limits(leases: Lease[], scopes: ScopeSample[], waiting = 0): Record<string, number | null> {

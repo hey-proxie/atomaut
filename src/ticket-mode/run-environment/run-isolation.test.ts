@@ -1,20 +1,21 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import { herdrName } from "../pool/pool.ts";
-import { LEGACY_REMOVALS_PER_PASS, MAX_REMOVALS_PER_PASS, REMOVING_PREFIX, makeRunTemporary, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTemporary, withRunTemporaryMade } from "./run-isolation.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { runEnvironmentOf } from "./run-environment.ts";
-import { LEGACY_MIN_AGE_MS, newLegacySweepState } from "./legacy-temporary.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { SweepContextOptions } from "./run-isolation.types.ts";
-import assert from "node:assert/strict";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { herdrName } from "../pool/pool.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled, until } from "../pool-settle/pool-settled-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { LEGACY_MIN_AGE_MS, newLegacySweepState } from "./legacy-temporary.ts";
+import { runEnvironmentOf } from "./run-environment.ts";
+import { LEGACY_REMOVALS_PER_PASS, makeRunTemporary, MAX_REMOVALS_PER_PASS, REMOVING_PREFIX, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTemporary, withRunTemporaryMade } from "./run-isolation.ts";
+import type { SweepContextOptions } from "./run-isolation.types.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
 const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
@@ -62,7 +63,7 @@ test("A11-279: makeRunTmp makes the directory, and names why it could not", asyn
 async function liveRuns(keys: readonly string[], base: string | undefined) {
   let clock = T0;
   const held = { herdr: "1" };
-  const made = poolFixture({ keys, max: 3, now: () => clock, restartReads: { bootId: () => "boot-1", herdrStart: () => held.herdr }, ...(base === undefined ? {} : { privateTmpBase: base }) });
+  const made = poolFixture({ keys, max: 3, now: () => clock, restartReads: { bootId: () => "boot-1", herdrStart: () => held.herdr }, ...(base !== undefined && { privateTmpBase: base }) });
   await made.pool.tick();
   for (const key of keys) made.status.set(herdrName(key), "working");
   await made.pool.tick();

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
+
 import { SaveStateText } from "./SaveStateText.tsx";
 import type { SetMaxText } from "./use-pool.types.ts";
 import type { PauseControlProps, PoolControlProps } from "./WorkerPool.types.ts";

@@ -9,17 +9,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
-import { isPersistentRole, keepsContext, CONTEXT_ACTION, overThreshold } from "../../ticket-mode/seat-prompt/context-window.ts";
-import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
-import { persistentRoles } from "../../project/project-roles.ts";
-import { REPO } from "../../project/project-identity.ts";
-import { clearThenPrompt } from "../../sessions/prompt-session-program.ts";
-import { claimRow, persistentReason } from "../../row-claim-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { persistentRoles } from "../../project/project-roles.ts";
+import { claimRow, persistentReason } from "../../row-claim-program.ts";
+import { clearThenPrompt } from "../../sessions/prompt-session-program.ts";
+import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
+import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
+import { CONTEXT_ACTION, isPersistentRole, keepsContext, overThreshold } from "../../ticket-mode/seat-prompt/context-window.ts";
 
 const noSettle = () => {};
 const SEAT = "liaison";

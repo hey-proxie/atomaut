@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from "react";
+
 import { NO_VIEWER } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import type { AssigneeGroupProps, FilterMenuProps, FilterTriggerProps, MenuItemRowProps, MenuItemsProps, MenuPanelProps, SearchBoxProps } from "./FilterBar.types.ts";
 import { MenuChevron, SearchIcon } from "./icons.tsx";
 import { useDismiss } from "./use-dismiss.ts";
-import type { AssigneeGroupProps, FilterMenuProps, FilterTriggerProps, MenuItemRowProps, MenuItemsProps, MenuPanelProps, SearchBoxProps } from "./FilterBar.types.ts";
 
 /**
  * The search box: "Filter by key, title or project".

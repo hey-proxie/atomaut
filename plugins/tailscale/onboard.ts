@@ -1,10 +1,10 @@
 // @ts-check
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { Held, LoopbackPorts, RemovalRefusal } from "./onboard.types.ts";
+import type { OnboardStep, PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort } from "./checks.ts";
 import { createExposure, tailnetPortsOf } from "./exposure.ts";
-import { tailscaleResultOf, operatorFix, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MS, isMissing, refused } from "./tailnet.ts";
-import type { StepResult, PluginSettings, OnboardStep } from "../../src/plugins/manifest.types.ts";
+import type { Held, LoopbackPorts, RemovalRefusal } from "./onboard.types.ts";
+import { isMissing, operatorFix, refused, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MS, tailscaleResultOf } from "./tailnet.ts";
 
 /** What onboard says when `tailscale` cannot start. */
 export const NOT_ON_PATH = "tailscale is not on PATH: the board and the terminal are served on the tailnet once Tailscale is installed and `tailscale up` has run. `atomaut doctor` says what is missing";
@@ -56,7 +56,7 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [
       const exposure = createExposure(settings, dependencies);
       const local = localPortsOf(settings);
       const taken = (["ui", "terminal"] as const).map((service) => exposure.claim(ports[service], local[service], service)).filter((why) => why !== null);
-      return { ok: taken.length === 0, detail: taken.join("; "), settings: written, ...(taken.length === 0 ? {} : { summary: "A tailnet port is already taken" }) };
+      return { ok: taken.length === 0, detail: taken.join("; "), settings: written, ...(taken.length > 0 && { summary: "A tailnet port is already taken" }) };
     },
   },
 ];

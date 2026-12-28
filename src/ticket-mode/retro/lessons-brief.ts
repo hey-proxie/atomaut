@@ -2,9 +2,9 @@
 /**
  * Nothing here checks the `tickets.lessons` setting: `lessonsFor` in `pool-prepare.ts` does, before it calls this module.
  */
+import type { BriefLessonsOptions, RepositoryLessons } from "./lessons-brief.types.ts";
 import { readLessons } from "./lessons-store.ts";
 import type { Lesson } from "./lessons-store.types.ts";
-import type { BriefLessonsOptions, RepositoryLessons } from "./lessons-brief.types.ts";
 
 /**
  * The lessons of each of `repos`, in their order and once each, for a run starting now: a repository with no lessons or no file is left out. A file that cannot be read is said through `log`

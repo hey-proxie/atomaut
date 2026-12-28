@@ -1,21 +1,22 @@
 /**
  * The live guard checks the seam for the agent-host environment, not every gh-spawning file, because each of those files defines its own local gh helper and none can be wired in one edit. host.json is read for real because it is checked in and the same on every machine, while the gh config directories are faked because they exist only on the agent host. The explicit-directory test compares the whole source string, because the random temp directory name can contain the fixture's workspace id. The population's `git ls-files` is answered by a stand-in. The wrapper script and the unreadable host declaration, which need a process of their own, are in `gh-identity-declared.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { test } from "node:test";
+
+import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { declaredGhAccount } from "../../gh/gh-identity.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
-import { byText } from "../../lib/text/by-text.ts";
-import { localImports } from "../../lib/local-import-closure.ts";
-import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { localImports } from "../../lib/local-import-closure.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import { configDirectory, hostsYaml } from "./gh-identity-declared.test.support.ts";
 import type { RootRunner, SpawnReach } from "./gh-identity-declared.types.ts";
 

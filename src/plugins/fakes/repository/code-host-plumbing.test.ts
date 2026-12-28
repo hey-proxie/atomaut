@@ -3,8 +3,9 @@
  * `run`; these cases hold what they rely on: a seeded release, run and log answer as the plugin's reads do, a seeded `Error` and a read the world holds nothing for are refusals (never an empty answer), a row's labels are
  * the world's, and the runner that never throws is the one thing the fake cannot be: it has no program.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 
@@ -22,10 +23,10 @@ function seeded() {
 
 test("a seeded release answers its date, a release with none answers null, and an unseeded or refused one throws", () => {
   const { plumbing, rows } = seeded();
-  plumbing.releases.set("a11ign/agent-org@v0.22.0", 1759608929000);
+  plumbing.releases.set("a11ign/agent-org@v0.22.0", 1_759_608_929_000);
   plumbing.releases.set("a11ign/agent-org@v0.21.0", null);
   plumbing.releases.set("a11ign/agent-org@v0.20.0", new Error("HTTP 404"));
-  assert.equal(rows.releasePublishedAtOf({ repo: "a11ign/agent-org", tag: "v0.22.0", run: refused }), 1759608929000);
+  assert.equal(rows.releasePublishedAtOf({ repo: "a11ign/agent-org", tag: "v0.22.0", run: refused }), 1_759_608_929_000);
   assert.equal(rows.releasePublishedAtOf({ repo: "a11ign/agent-org", tag: "v0.21.0", run: refused }), null);
   assert.throws(() => rows.releasePublishedAtOf({ repo: "a11ign/agent-org", tag: "v0.20.0", run: refused }), /HTTP 404/);
   assert.throws(() => rows.releasePublishedAtOf({ repo: "a11ign/agent-org", tag: "v9.9.9", run: refused }), /holds no release/, "a release the world does not hold is refused, never an empty answer");

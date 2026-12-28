@@ -3,6 +3,7 @@
  */
 import { createRequire } from "node:module";
 import { join } from "node:path";
+
 import type { LookupPlace, TypeScript, TypescriptLookup, TypescriptResolution } from "./resolve-typescript.types.ts";
 
 export function tryResolveTypescript(where: TypescriptLookup = {}): TypescriptResolution {

@@ -1,5 +1,5 @@
-import type { Stance } from "../prompt-session/stance-declaration.types.ts";
 import type { LedgerIo } from "../prompt-session/order-records.types.ts";
+import type { Stance } from "../prompt-session/stance-declaration.types.ts";
 /** The roster herdr lists for the seats, or null when it could not be read. */
 export type RosterListing = { label: string; status: string; }[] | null;
 /** The allowance read of one seat: why it is out of usage allowance, or null. */

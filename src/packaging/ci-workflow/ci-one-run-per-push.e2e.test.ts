@@ -1,13 +1,14 @@
 /**
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
-import { BODY_CHECKS, job, bodyEdit } from "./ci-one-run-per-push.test.support.ts";
+import { BODY_CHECKS, bodyEdit, job } from "./ci-one-run-per-push.test.support.ts";
 import type { FakeGhOptions, RunState, World } from "./ci-one-run-per-push.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filters with it");
@@ -18,7 +19,7 @@ const HEAD = "2f3f57e1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 const MOVED = "9999999999999999999999999999999999999999";
 
-const RUN_ID = 41399933489;
+const RUN_ID = 41_399_933_489;
 
 const CLOSES_STEP = "The declared Closes matches what GitHub will actually close, for this repository's own pull requests (agent-org#863)";
 
@@ -146,7 +147,7 @@ test("a ci run that succeeded, was cancelled or was skipped is not rerun: a canc
 });
 
 test("the newest ci run of the head decides, not an older cancelled one", { skip: NEEDS_JQ }, () => {
-  const older = completed("cancelled", 41399910129, "2026-11-02T06:26:26Z");
+  const older = completed("cancelled", 41_399_910_129, "2026-11-02T06:26:26Z");
   const newer = completed("failure", RUN_ID, "2026-11-02T06:26:40Z");
   const result = runRepair({ lists: [[older, newer]], jobs: [job("changeset / changeset-required", "failure")] });
   assert.equal(result.reran, true);

@@ -1,14 +1,15 @@
 /** HEY-18: `atomaut onboard:transcript <dir>` writes onboard's whole flow as a Linux and a macOS transcript, on any host, and changes nothing on it. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import type { Ran } from "../../lib/stand-ins/in-process-command.test.support.types.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { hostMachine, KEYCHAIN_LINE, PRIVATE_FILE_LINE, snapshot, transcripts } from "./onboard-transcript.test.support.ts";
 import { cli, FAKE_KEY, isTranscriptFailure, main, transcriptOf, writeWithin } from "./onboard-transcript.ts";
-import { hostMachine, snapshot, transcripts, KEYCHAIN_LINE, PRIVATE_FILE_LINE } from "./onboard-transcript.test.support.ts";
 import type { EnsuredBun, FlowInTemporary, LeftInTemporary, TemporaryFlow } from "./onboard-transcript.types.ts";
 
 const SIGNED_IN = "  ✓ Linear key works: signed in as Casey Chairman";

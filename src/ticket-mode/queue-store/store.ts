@@ -14,7 +14,7 @@ import { settleQueue } from "./settle.ts";
 import type { Behind, CallOff, LineSink, QueueSaverDependencies, SavingStore, Task } from "./store.types.ts";
 
 /** The longest a change of readings alone waits to be saved, and so the least time between two joined saves, in ms. */
-export const JOIN_MS = 2_000;
+export const JOIN_MS = 2000;
 
 /**
  * The store of the queue `first`, saved through `dependencies`.

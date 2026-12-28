@@ -1,22 +1,23 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { cardNoteLines } from "../board-view/card-note.ts";
 import { parseStamp, stampedPlan } from "../plan-claims/plan-stamp.ts";
-import { herdrName, ticketDirectory } from "../pool/pool.ts";
-import { followed, FIT, PLAN_NAME, T09 } from "../pool/fixtures/plan-and-ci-fixture.test.support.ts";
-import { PLANNER, setup, settled } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import { FIT, followed, PLAN_NAME, T09 } from "../pool/fixtures/plan-and-ci-fixture.test.support.ts";
+import { PLANNER, settled, setup } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import { ticket } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { endWith } from "../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
-import { listEntry } from "../queue-view/queue-view.ts";
-import { descriptionHash } from "../ticket-source/ticket-read.ts";
-import type { Board, Made } from "./refresh.types.ts";
+import { herdrName, ticketDirectory } from "../pool/pool.ts";
 import { requeueFreshPlanner } from "../pool-settle/pool-replan-once.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { ticket } from "../pool/fixtures/run-setup-fixture.test.support.ts";
-import { MOVED_TTL_MS } from "./read.ts";
+import { listEntry } from "../queue-view/queue-view.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { branchWith, CLONE, FROM_THE_TOP, land, movedGit, PREDICT, REPO, SPLIT } from "./moved.test.support.ts";
+import { MOVED_TTL_MS } from "./read.ts";
+import type { Board, Made } from "./refresh.types.ts";
 
 const KEYS = ["A11-1004", "A11-999"];
 const planWith = (path: string): string => `# Fit\n\n## Approach\n\nFit it.\n\n## Paths\n\n- \`${REPO}:${path}\`\n`;

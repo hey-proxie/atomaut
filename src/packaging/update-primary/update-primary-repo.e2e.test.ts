@@ -1,11 +1,12 @@
 /**
  * HEY-224, the `primary:update` command itself: its exit status, output and refusals, over real repositories. Which primary it moves is decided in `update-primary-repository.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { headOf, twoPrimaries } from "./update-primary-repository-fixture.ts";
 

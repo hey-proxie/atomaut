@@ -1,18 +1,18 @@
 /**
  * Merging a stacked review round's blocker branch into the round's branch before the round starts, and the feedback a conflicting or held merge leaves for the round.
  */
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { generatedOf } from "../generated-files/read.ts";
+import { isFallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, update } from "../pool/pool-state.ts";
+import { mergeCommand } from "../pool-settle/pool-outcome.ts";
+import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { isFallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
-import { isCapPlanner } from "../queue/queue-cap.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
-import { mergeCommand } from "../pool-settle/pool-outcome.ts";
-import { log, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
-import { generatedOf } from "../generated-files/read.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { RoundMerge, StackBaseMerge } from "./stacked-round-merge.types.ts";
 
 /** A stacked review round's merge before it starts, when there is nothing to merge in, or none could be made (A11-150). */

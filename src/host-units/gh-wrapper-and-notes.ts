@@ -1,34 +1,35 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, mkdirSync, writeFileSync, renameSync, chmodSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
+import { appRoleSilent, appRoleSilentEvents } from "../gh/app-role-silent.ts";
+import type { LedgerSource, MintFailure, SilentRole } from "../gh/app-role-silent.types.ts";
+import { GITHUB_ROLES, type GithubRole, homeHostConfig, hostConfigPath, HostConfigRefusal, roleIdentity, stateEntryPath } from "../host/host-config.ts";
+import { kernelNotes } from "../host-kernel-program.ts";
+import { TOOL_ROOT } from "../install/paths.ts";
+import { agreementReport } from "../lib/versions/tool-version-agreement-program.ts";
 import { activeCodeHost } from "../plugins/active.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import type { VerdictDoor } from "../plugins/contracts/code-host.types.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
-import { agreementReport } from "../lib/versions/tool-version-agreement-program.ts";
-import { appRoleSilent, appRoleSilentEvents } from "../gh/app-role-silent.ts";
-import type { LedgerSource, MintFailure, SilentRole } from "../gh/app-role-silent.types.ts";
-import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
-import { kernelNotes } from "../host-kernel-program.ts";
-import { GITHUB_ROLES, type GithubRole, HostConfigRefusal, homeHostConfig, hostConfigPath, roleIdentity, stateEntryPath } from "../host/host-config.ts";
-import { TOOL_ROOT } from "../install/paths.ts";
-import { wrapperToolRefusal } from "./wrapper-tool-rule.ts";
-import { compileCacheNotes, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
-import { textOf, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
+import type { CodedError, GhWrapperWriteOptions, IdentityFileWrite, IdentityInstall, IdentityInstallOptions, LineReporter, LineReporterOption, MintFailureRow, ReadFileOption, RerenderGhWrapperOptions, RerenderOutcome, ReviewerDoorInstallOptions, ReviewerDoorReading, ReviewerDoorStateName, ReviewerDoorStateOptions, RunsFromOption, SilentRoleTick, SilentRoleTickOptions, StartRerender, TargetAnnouncer, WrapperWrite } from "./gh-wrapper-and-notes.types.ts";
+import { compileCacheNotes, type Finding, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
 import { changedLines, keepPrevious, textIfThere, withoutSecret } from "./keep-previous.ts";
-import { sessionModelNotes } from "./session-model-reading.ts";
-import { persistentSeatNotes } from "./persistent-seat-notes.ts";
 import { writeOwnedFile } from "./owned-file-write.ts";
-import type { CodedError, ReviewerDoorStateName, GhWrapperWriteOptions, RerenderGhWrapperOptions, IdentityFileWrite, IdentityInstall, IdentityInstallOptions, LineReporter, LineReporterOption, MintFailureRow, ReadFileOption, ReviewerDoorInstallOptions, ReviewerDoorReading, ReviewerDoorStateOptions, RerenderOutcome, RunsFromOption, SilentRoleTick, SilentRoleTickOptions, StartRerender, TargetAnnouncer, WrapperWrite } from "./gh-wrapper-and-notes.types.ts";
+import { persistentSeatNotes } from "./persistent-seat-notes.ts";
+import { sessionModelNotes } from "./session-model-reading.ts";
+import { type HostConfig, textOf } from "./shipped-unit-texts-and-declarations.ts";
+import { wrapperToolRefusal } from "./wrapper-tool-rule.ts";
 
-export { lastModelIn, liveClaudeSessions, readSessionModels, sessionModelNotes } from "./session-model-reading.ts";
-export type { SessionModelDependencies } from "./session-model-reading.types.ts";
-export { writeOwnedFile } from "./owned-file-write.ts";
-export { persistentSeatNotes, readSeats } from "./persistent-seat-notes.ts";
 export { identityProofFile, identityProofs, isProof, recordIdentityProof, widenIdentity } from "./identity-proof-readings.ts";
 export type { IdentityProofReading, WideningDecision } from "./identity-proof-readings.types.ts";
+export { writeOwnedFile } from "./owned-file-write.ts";
+export { persistentSeatNotes, readSeats } from "./persistent-seat-notes.ts";
+export { lastModelIn, liveClaudeSessions, readSessionModels, sessionModelNotes } from "./session-model-reading.ts";
+export type { SessionModelDependencies } from "./session-model-reading.types.ts";
 
 /**
  * The reading when no runner is behind: reported, never a failure, and never silent (an unreadable runner is named).
@@ -146,7 +147,7 @@ export function writeGhWrapper({ target, mode, text, host, allowNoApps = false, 
   mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, read = readFileSync, hostFile = hostConfigPath(), runsFrom = TOOL_ROOT }: GhWrapperWriteOptions): void {
   const otherTool = wrapperToolRefusal({ host, hostFile, target, runsFrom });
   if (otherTool !== null) throw otherTool;
-  const refusal = wrapper.refusal({ inputs: wrapperInputsOf(host), target, text, installed: textOf(target, read), allowNoApps, ...(under === undefined ? {} : { under }), ...(realBin === undefined ? {} : { realBin }) });
+  const refusal = wrapper.refusal({ inputs: wrapperInputsOf(host), target, text, installed: textOf(target, read), allowNoApps, ...(under !== undefined && { under }), ...(realBin !== undefined && { realBin }) });
   if (refusal !== null) throw new HostConfigRefusal("gh", `${refusal}, so ${target} is not written`, { source: target });
   writeOwnedFile({ target, mode, text, mkdir, write, chmod, rename });
 }

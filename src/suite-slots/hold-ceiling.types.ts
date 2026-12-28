@@ -1,4 +1,5 @@
 import type { ChildProcess, SpawnOptions } from "node:child_process";
+
 import type { TextWriter } from "./index.types.ts";
 
 /** A run that holds slot `slot` in `slotDir` and is to be ended at `maxHoldMs`, with `graceMs` between `SIGTERM` and `SIGKILL`; one that does nothing is ended after `idleMs`. */

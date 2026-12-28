@@ -1,7 +1,7 @@
 // @ts-check
 /** Pure. */
-import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 import type { PullAnswer } from "./pull-answer.types.ts";
+import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 
 /**
  * Whether the pull requests of a finished `needs-human` run answer its question, from the heads the pool read: `approved` when every open pull

@@ -5,9 +5,9 @@
  */
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { log } from "../pool/pool-state.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log } from "../pool/pool-state.ts";
 import { lookAtGate } from "./gate-look.ts";
 import type { MissingReviewer } from "./missing.ts";
 import type { LookAtGate } from "./missing.types.ts";

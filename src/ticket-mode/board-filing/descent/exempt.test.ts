@@ -1,14 +1,15 @@
 /** HEY-324: a security or data-loss finding keeps today's way, whatever its descent. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { loadSignals } from "../../board-signals/store.ts";
-import { loadMarks, saveMarks, withReleased } from "../marks.ts";
 import { loadHeld } from "../held.ts";
+import { loadMarks, saveMarks, withReleased } from "../marks.ts";
+import { chainBoard, IN_HEAD, NO_MORE_DECISION, WRONG_NAME } from "./chain.test.support.ts";
 import { findingKeys, parkedKeys } from "./chains.ts";
 import { isExempt } from "./exempt.ts";
-import { placementOf } from "./placement.ts";
 import { foundByLine } from "./line.ts";
-import { chainBoard, IN_HEAD, WRONG_NAME, NO_MORE_DECISION } from "./chain.test.support.ts";
+import { placementOf } from "./placement.ts";
 
 const SECURITY = { title: "blankComments lets an injection through a comment", description: "In `src/lib/blank-comments.ts`." };
 const LOSS = { title: "blankComments can corrupt the file it writes back", description: "In `src/lib/blank-comments.ts`." };

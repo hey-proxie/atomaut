@@ -2,20 +2,20 @@
 import type { ApprovalReview } from "../contracts/code-host-rows.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import { ciOperations, emptyCi } from "./checks/code-host-ci.ts";
-import { mergeOperations } from "./pulls/code-host-merge.ts";
-import { approvedUnqueuedOperations } from "./pulls/code-host-approved-unqueued.ts";
 import { emptyGate, gateOperations } from "./checks/code-host-gate.ts";
-import { emptyClaim, claimOperations } from "./rows/code-host-claim.ts";
+import { emptyRules, rulesOperations } from "./checks/code-host-rules.ts";
+import { emptyTail, tailOperations } from "./checks/code-host-tail.ts";
+import type { AnyOperation } from "./code-host-rows.types.ts";
+import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
+import { approvedUnqueuedOperations } from "./pulls/code-host-approved-unqueued.ts";
+import { mergeOperations } from "./pulls/code-host-merge.ts";
+import { emptyReports, reportOperations } from "./reports/code-host-reports.ts";
 import { emptyFiling, filingOperations } from "./repository/code-host-filing.ts";
 import { emptyMisc, miscOperations } from "./repository/code-host-misc.ts";
-import { emptyRules, rulesOperations } from "./checks/code-host-rules.ts";
 import { emptyWake, wakeOperations } from "./repository/code-host-wake.ts";
-import { emptyReports, reportOperations } from "./reports/code-host-reports.ts";
-import { emptyTail, tailOperations } from "./checks/code-host-tail.ts";
-import { asListJsonOf, claimedRowsOf, nodeOf, projected, sinceRows, withSelectedCommentsPage } from "./rows/code-host-rows-windows.ts";
+import { claimOperations, emptyClaim } from "./rows/code-host-claim.ts";
 import { adapterOver, iso, rowOf } from "./rows/code-host-rows-port.ts";
-import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
-import type { AnyOperation } from "./code-host-rows.types.ts";
+import { asListJsonOf, claimedRowsOf, nodeOf, projected, sinceRows, withSelectedCommentsPage } from "./rows/code-host-rows-windows.ts";
 export type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 
 /**

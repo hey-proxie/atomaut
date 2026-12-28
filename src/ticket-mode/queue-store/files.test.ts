@@ -1,21 +1,22 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
-import { toolRootsInUse } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyQueue, loadQueue, queueWriter, saveQueue } from "./queue.ts";
+import { toolRootsInUse } from "../queue/queue-pins.ts";
 import { QueueDatabase } from "./database.ts";
 import { openQueueFiles } from "./files.ts";
 import type { QueueFiles, SavedByOlderCase } from "./files.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { outsideText } from "./outside-file.ts";
+import { emptyQueue, loadQueue, queueWriter, saveQueue } from "./queue.ts";
 import { queueOf, withFields } from "./queue-fixture.ts";
 import { readQueueAt } from "./read.ts";
-import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
 
 const MAX = 3;
 

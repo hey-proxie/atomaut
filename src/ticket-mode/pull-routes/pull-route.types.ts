@@ -1,7 +1,7 @@
 import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
-import type { Body, PullRef, PullRouteDependencies } from "./index.types.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
+import type { Body, PullRef, PullRouteDependencies } from "./index.types.ts";
 
 /** The request the pull request routes are given: its path, its body, and its query string. */
 export type PullRouteRequest = { path: string; body: Body; query: URLSearchParams };

@@ -1,6 +1,6 @@
 // @ts-check
-import type { Queue } from "./queue-entries-and-outcomes.ts";
 import type { Counted, DayView, InterventionsView } from "./interventions.types.ts";
+import type { Queue } from "./queue-entries-and-outcomes.ts";
 
 /** How many days the tally keeps: today and the 29 before it. */
 export const DAYS_KEPT = 30;

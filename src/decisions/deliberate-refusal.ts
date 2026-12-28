@@ -2,18 +2,16 @@
  * Keep this in its own file: this file imports the merge guard, so a file that the guard's own imports reach, such as `closes-mismatch-check.ts`, cannot hold it without an import cycle.
  */
 import { acceptanceSourceOf } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { sourceLine } from "../specs/acceptance-file.ts";
+import type { ClosesFacts } from "../closes-mismatch-check.types.ts";
+import { closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor } from "../closes-mismatch-check-program.ts";
+import { factOf } from "../lib/unreadable.ts";
 import { APPROVALS_UNREAD, lookup, lookupClosingIssues, lookupRecentClosesPrs } from "../merge-guard/lookups.ts";
-import { mergeSafetyVerdict, lookupTestsFirstFacts } from "../merge-guard/safety-verdict.ts";
+import { lookupTestsFirstFacts, mergeSafetyVerdict } from "../merge-guard/safety-verdict.ts";
+import { ORG_LOGINS } from "../messaging/sources/readers.ts";
+import { sourceLine } from "../specs/acceptance-file.ts";
 import { approvalFactsOf } from "../ticket-port/approval-reads.ts";
 import { addedFilesTextOf, branchRefTextOf, defaultBranchFileTextOf, fileAtTextOf, pullTextOf } from "../ticket-port/deliberate-refusal-reads.ts";
-import { ORG_LOGINS } from "../messaging/sources/readers.ts";
 import type { AcceptanceFacts, ClaimedFacts, DeliberateRefusal, GhPull, HeadOf, LabelLike, PullFacts, RunCommand, SafetyVerdict, VerdictCall, VerdictNeed } from "./deliberate-refusal.types.ts";
-import {
-  closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor,
-} from "../closes-mismatch-check-program.ts";
-import type { ClosesFacts } from "../closes-mismatch-check.types.ts";
-import { factOf } from "../lib/unreadable.ts";
 
 export type { DeliberateRefusal, DeliberateRefusalReads } from "./deliberate-refusal.types.ts";
 

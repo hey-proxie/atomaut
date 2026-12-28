@@ -3,16 +3,17 @@
  * its exit status, and a claim is on the registry. The rules are tested in process (`row-claim-one-row.test.ts`, `spare-claim-recorded-at-claim.test.ts`).
  * ONE copy of the tool's own closure is built for the file, because the copy is its own project and repository; the `gh` is a small stateful stub.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, existsSync, writeFileSync, chmodSync, readFileSync, readdirSync, copyFileSync } from "node:fs";
-import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { copyToolAndProject, importClosure, toolFile } from "../tool-copy/copied-tool-fixture.ts";
 import type { CopiedRepository } from "./row-claim-command.e2e.types.ts";
 

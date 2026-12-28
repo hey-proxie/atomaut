@@ -1,8 +1,9 @@
 /** HEY-287: ticket mode's reader of the receiver's queue, by a cursor of its own. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MAX_READ_BYTES, readTail } from "./queue-tail.ts";
 

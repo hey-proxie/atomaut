@@ -1,8 +1,9 @@
 /** HEY-508: the cores held are asked for again before a copy starts, and parted among the copies that run */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { main } from "../ticket-mode/jobserver/budget-command.ts";
+
 import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts";
+import { main } from "../ticket-mode/jobserver/budget-command.ts";
 import { asked } from "../ticket-mode/jobserver/desk.test.support.ts";
 import type { CommandDependencies } from "../ticket-mode/jobserver/index.types.ts";
 import { askerOver, heldBy } from "./held-cores.ts";

@@ -5,7 +5,7 @@
 import { isBeingPublished, isPublishable, publishNote, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ConfigView } from "../api/types.ts";
 import type { RunEntry } from "./index.types.ts";
-import type { PublishState, Publishing, QueuePublish } from "./publish-model.types.ts";
+import type { Publishing, PublishState, QueuePublish } from "./publish-model.types.ts";
 
 /** The Publish button's tooltip on a run a person can publish, and the disabled one's on a run the publish run is already posting. */
 export const PUBLISH_TITLE = "Post this pull request. Nothing is merged: a person still merges.";

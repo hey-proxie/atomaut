@@ -1,5 +1,6 @@
 /** A project of its own for `run-limit.test.ts`, which runs it: no file here matches the UI config's `*.test.ts`. */
 import { fileURLToPath } from "node:url";
+
 import { runLimitReporters } from "../run-limit.ts";
 
 export default {

@@ -2,8 +2,9 @@
  * A11-160 (step 7): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE CLAIM'S CLOCK, THE PROVENANCE AUDIT, THE REACHABILITY CHECK, THE DUPLICATE-ROW CHECK AND THE LABEL STRIP ASK, which core's tests of those callers used to assert
  * over a stubbed `gh` and which are the plugin's now (core's tests run on the fake code host's rows). The argument lists are copied from the callers they were moved from.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { closedRowListingTextOf, closingTimelineTextOf, labelEventLogTextOf, labelEventsOf, miscRowsOf, openRestListingOf, pullStatesOf, pullStatesOfBranchIn, removeLabelsFromRow, rowBodyIn, rowFactsIn } from "./misc-rows.ts";
 
 /** A `run` that records the argument list it was given and answers `answer`. */

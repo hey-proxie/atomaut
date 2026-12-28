@@ -4,20 +4,20 @@
  * `row-claim/file-overlap-rule.ts` and `row-reachability.ts` both read Regions through this module, so a row's Region means the same files to both tools.
  * Every git call here runs with `sandboxGitEnvironment`: an inherited `GIT_DIR` would make this module list another repository's root files as ours.
  */
-import type {
-  CountUnder, DeclaredRegionOptions, DirectoryReservation, EntryTest, ExclusionState, ExclusionStep, LabeledLineAt, LabelPatterns, LineAt, RegionEntry,
-  TopLevelWhere, TrackedListingReader, TrackedListingSeam, UnreadRegionItem,
-} from "./region-paths.types.ts";
 import { execFileSync } from "node:child_process";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { quotedSection } from "../region-paths/quoted-paths.ts";
 import { recordedListing } from "../region-paths/recorded-listings.ts";
+import { BARE_ROOT_ITEM, DIRECTORY_ITEM, FENCE_LINE, FENCED_PATH_ITEM, ROOT_FILE_CANDIDATE } from "../region-paths/region-declaration-shapes.ts";
 import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import type { TreeRoot } from "../region-paths/tree-root.types.ts";
-import { BARE_ROOT_ITEM, DIRECTORY_ITEM, FENCE_LINE, FENCED_PATH_ITEM, ROOT_FILE_CANDIDATE } from "../region-paths/region-declaration-shapes.ts";
+import type {
+  CountUnder, DeclaredRegionOptions, DirectoryReservation, EntryTest, ExclusionState, ExclusionStep, LabeledLineAt, LabelPatterns, LineAt, RegionEntry, TopLevelWhere,
+  TrackedListingReader, TrackedListingSeam, UnreadRegionItem,
+} from "./region-paths.types.ts";
 
 export { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 

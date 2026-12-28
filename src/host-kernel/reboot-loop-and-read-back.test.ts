@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { drainedReboot, kernelFindings, readBack, isReadBackOwed, rebootReport, stillOlderFinding } from "../host-kernel-program.ts";
-import { BOOT, HOUR, NOW, ORG, TICKETS, cleanHost, host, sudoCalls } from "./fake-host.test.support.ts";
+import { drainedReboot, isReadBackOwed, kernelFindings, readBack, rebootReport, stillOlderFinding } from "../host-kernel-program.ts";
+import { BOOT, cleanHost, host, HOUR, NOW, ORG, sudoCalls, TICKETS } from "./fake-host.test.support.ts";
 
 /** A reboot record that is `hoursAgo` old, from the previous kernel to the newer one unless `to` says otherwise. */
 const last = (hoursAgo: number) => ({ at: NOW - hoursAgo * HOUR, from: "7.0.0-34-generic", to: "7.0.0-38-generic" });

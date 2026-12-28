@@ -4,12 +4,13 @@
  * held slot, one try and one `flock` that waits, and then nothing.
  */
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { SlotLooks } from "../../suite-slots/suite-slot-looks.ts";

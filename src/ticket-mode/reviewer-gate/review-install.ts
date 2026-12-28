@@ -4,10 +4,10 @@
  * @module
  */
 
-import { declaredPackages, linkCloneEntries, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
+import { firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import type { LinkFs, LinkResult } from "./index.types.ts";
-import { herdrReason, firstLine } from "../../agents/herdr-agents.ts";
-import type { TreeInstallFacts, UiStep, InstallNote, LackingFacts, TreeFacts, UnpublishedFacts } from "./review-install.types.ts";
+import type { InstallNote, LackingFacts, TreeFacts, TreeInstallFacts, UiStep, UnpublishedFacts } from "./review-install.types.ts";
+import { declaredPackages, linkCloneEntries, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
 /**
  * What the clone lacks and how to supply it, the tail of every install refusal.
  * @param given the tree, the clone it takes packages from, and what the clone lacks

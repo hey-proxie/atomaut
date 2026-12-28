@@ -3,7 +3,7 @@ import { currentStepOf } from "./plan-steps.ts";
 import { parsePull } from "./pull-url.ts";
 import { isStackedOnOpenStep } from "./step-stack.ts";
 import { openPulls, type ViewBlocker, type ViewEntry } from "./view-types-and-filters.ts";
-import { stackBlockersOf, doesWaitEndIn } from "./waits-on.ts";
+import { doesWaitEndIn, stackBlockersOf } from "./waits-on.ts";
 
 /**
  * What the card says of a queued run held back by its blocker `blocker` that has a pull request or a pushed branch to build on, over the runs `entries` (A11-557), or null when the depth of the stack is not what holds it. A TICKET CHAINED ON A BLOCKER BETWEEN PLAN

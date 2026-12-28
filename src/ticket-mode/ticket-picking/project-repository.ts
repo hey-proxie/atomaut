@@ -1,4 +1,3 @@
-
 // @ts-check
 
 /** A GitHub address in a project's summary: `github.com/<owner>/<repo>`, with or without a scheme, and an optional `.git` or `/` after the repository. */

@@ -1,9 +1,9 @@
 /**
  * Test support: `PullRequestGit` answered from plain data, with no program started. `src/packaging/acceptance-commands/mutation-and-measured.e2e.test.ts` runs one list of cases against this and git.
  */
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { PullRequestGit } from "./pull-request-changed-files.types.ts";
 import type { MemoryCheckout } from "./pull-request-changed-files-memory.test.support.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 export function memoryPullRequestGit(checkout: MemoryCheckout): PullRequestGit {
   let parents = checkout.parents;

@@ -2,14 +2,15 @@
  * A reviewer's hand-off must be one its App can perform, and an Acceptance that fails as written is `not convinced`.
  * Nothing here reaches the network, since `gh` is a shell stub first on `PATH`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { DoorOutcome, DoorRequest } from "./reviewer-environment-verdict.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");

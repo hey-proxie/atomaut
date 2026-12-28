@@ -4,6 +4,7 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { log } from "../pool/pool-state.ts";
 import { liveSeams } from "./read.ts";

@@ -1,20 +1,21 @@
 import type { BrowserContext, Route } from "playwright-core";
+
 import { attentionOf } from "../../../src/plugins/attention.ts";
 import type { ClaudePlugin, ClaudePlugins } from "../../../src/plugins/attention.types.ts";
 import { pluginHealth } from "../../../src/plugins/health.ts";
 import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
 import { defaultCatalog } from "../../../src/plugins/registry.ts";
-import type { MessagingState } from "../../../src/plugins/view.types.ts";
 import { defaultSchema } from "../../../src/plugins/schema.ts";
+import type { MessagingState } from "../../../src/plugins/view.types.ts";
 import { resolveProviders } from "../../../src/ticket-mode/providers/providers.ts";
 import type { Fetch } from "../../src/api/request.types.ts";
 import type { PluginActionDone, PluginsAnswer } from "../../src/api/types.ts";
 import { CONFLICT_SENTENCE } from "../../src/settings/settings-model.ts";
+import { standFetch } from "../fixtures.ts";
+import type { Failure, Request, Stand } from "../fixtures.types.ts";
 import { settingsFetch, standOf as settingsOf, viewOf } from "../settings/settings-stand.ts";
 import type { Files } from "../settings/settings-stand.types.ts";
 import type { SettingsStand } from "../settings/settings-stand.types.ts";
-import { standFetch } from "../fixtures.ts";
-import type { Failure, Request, Stand } from "../fixtures.types.ts";
 import type { ActionBody, AnswerOptions, PluginCall, PluginReply, PluginServeInputs, PluginsFetch, PluginsSettingsOptions, PluginsStand, SecretBody } from "./plugins-stand.types.ts";
 
 /** What a fresh machine's onboard writes: explicit tracker and code host blocks, and the exposure on Tailscale. */
@@ -111,7 +112,7 @@ const reply = (body: unknown, status = 200): PluginReply => ({ status, body: JSO
  * A failure is answered with its sentence, and with the last answer the proxy kept when it names one.
  * @param value the answer, or a failure
  */
-const answered = (value: unknown): PluginReply => (isFailure(value) ? reply({ error: value.error, ...(value.lastKnown === undefined ? {} : { lastKnown: value.lastKnown }) }, value.status) : reply(value));
+const answered = (value: unknown): PluginReply => (isFailure(value) ? reply({ error: value.error, ...(value.lastKnown !== undefined && { lastKnown: value.lastKnown }) }, value.status) : reply(value));
 
 /**
  * What a read answers: the answer, with the host file's `base` as the file is now, which is what an action of the page is checked against.

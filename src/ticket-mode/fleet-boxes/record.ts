@@ -46,7 +46,7 @@ function alertOf(entry: unknown): BoxAlert | null {
   const since = sinceOf(entry.since);
   if (box === null || condition === null || since === null) return null;
   const finding = findingOf(entry);
-  return { box, condition, since, ...(finding === null ? {} : { finding }) };
+  return { box, condition, since, ...(finding !== null && { finding }) };
 }
 
 /** The finding `entry` carries, or null when the build sweep listed it, or when it names no check or gives no words. PURE. */

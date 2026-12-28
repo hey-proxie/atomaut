@@ -1,12 +1,12 @@
 /**
  * The measures a repository's reading is made of: deployment frequency, lead time, change failure and time to restore, from its releases, merges and regression rows.
  */
-import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS, MS_PER_MINUTE, MS_PER_HOUR, MS_PER_DAY, PERCENT } from "./reading-rules.ts";
-import type { Regression } from "./index.types.ts";
 import { firstContaining } from "./ancestry-history.ts";
 import type { FixRow, TimedRelease } from "./ancestry-history.types.ts";
+import type { Regression } from "./index.types.ts";
 import { median } from "./median-of.ts";
 import type { AddLeadTimeOptions, ChangeFailureOptions, DeploymentOptions, LeadTimeOptions, LeadTimeResult, LeadTimes, OldestCommitOptions, RestoreOptions, RestoreTally, TimedCommit } from "./metric-measures.types.ts";
+import { FAILURE_FOLLOW_HOURS, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, PERCENT } from "./reading-rules.ts";
 
 /** @param ms @returns {string} the UTC date, `YYYY-MM-DD` */
 export const utcDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10);

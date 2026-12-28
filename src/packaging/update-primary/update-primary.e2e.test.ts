@@ -2,15 +2,16 @@
  * #2781, where the primary stands against `origin/main`, read from real repositories: an origin and its clone are built with git once, and each case gets a copy of them.
  * `primary:update`'s moves over a stubbed git, and the unit that reports a stale primary, are `update-primary.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { updatePrimary, readPrimaryDrift } from "../../update-primary-program.ts";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { readPrimaryDrift, updatePrimary } from "../../update-primary-program.ts";
 import type { OriginAndPrimary } from "./update-primary.e2e.test.types.ts";
 
 /** An origin with `a.txt`, and a clone of it standing at `origin/main`. */

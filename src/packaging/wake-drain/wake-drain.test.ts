@@ -1,12 +1,14 @@
-import { test, after, afterEach } from "node:test";
+import { activeDrain, CLEAN_CYCLE, DRAINED_ROSTER, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, drainedRoles, drainInForce, drainReason, FIXTURE_DIR, forgetActivation, reading, STANDING, withoutDrainField } from "./drain-roster-fixture.ts";
+import { PROJECT } from "./drain-roster-fixture.ts";
+
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FIXTURE_DIR, activeDrain, drainedRoles, drainInForce, drainReason, forgetActivation, STANDING, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, DRAINED_ROSTER, CLEAN_CYCLE, reading, withoutDrainField } from "./drain-roster-fixture.ts";
-import { PROJECT } from "./drain-roster-fixture.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { after, afterEach, test } from "node:test";
+
 import { committedProject } from "../../lib/git/project-git.test.support.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { SpareRoster } from "./wake-drain.types.ts";
 
 after(standInForFile(committedProject(PROJECT)));

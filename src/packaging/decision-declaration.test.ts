@@ -3,23 +3,23 @@
  * A resent order keeps a declared decision: the first line must never demote it, and a later FYI never withdraws it.
  * The tag and the header are charged to the budget, or a batch of decisions overflows the argv limit.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { queueOrLose, deepQueueRefusal, DEEP_QUEUE, DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE,
-  parseStance, stanceNote } from "../sessions/prompt-session-program.ts";
-import { handoffId, readHandoffs, queueHandoff, declaresDecision, handoffBacklog } from "../ticket-mode/seat-prompt/handoff-queue.ts";
-import { handoffOrder, handoffBatches, decisionHeader, MAX_LISTED_DECISIONS, HANDOFF_BATCH_BYTES } from "../ticket-mode/seat-prompt/handoff-batch.ts";
+import { test } from "node:test";
+
+import { DECISION_FLAG, DEEP_QUEUE, deepQueueRefusal, FYI_FLAG, NEEDS_DECISION_FLAG, parseStance, queueOrLose, STANCE, stanceNote } from "../sessions/prompt-session-program.ts";
 import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import { decisionHeader, HANDOFF_BATCH_BYTES, handoffBatches, handoffOrder, MAX_LISTED_DECISIONS } from "../ticket-mode/seat-prompt/handoff-batch.ts";
+import { declaresDecision, handoffBacklog, handoffId, queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { BacklogOptions, BacklogOrder, CapturedStderr, DecisionFlagged, StderrBody, StderrHolder, StderrWrite, TemporaryDirectoryBody } from "./decision-declaration.types.ts";
 
 /** The most bytes Linux takes in one argument (`MAX_ARG_STRLEN`, 32 pages), which a prompt handed to `herdr` must fit in. */
 const PROMPT_ARG_MAX = 131_072;
 
 const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",
-  prompt: "Draft #1963", queuedAt: 1_000 };
+  prompt: "Draft #1963", queuedAt: 1000 };
 
 /**
  * Runs body in a real temporary directory, removed afterwards whatever body does.
@@ -207,15 +207,15 @@ const readLines = (...lines: object[]) =>
   readHandoffs("q", (() => lines.map((line) => JSON.stringify(line)).join("\n")) as never);
 
 test("A DUPLICATE CANNOT DEMOTE A DECLARED DECISION, in either order, and the wait is still the first", () => {
-  const fyi = { ...HANDOFF, decision: false, queuedAt: 1_000 };
-  const asks = { ...HANDOFF, decision: true, queuedAt: 9_000 };
+  const fyi = { ...HANDOFF, decision: false, queuedAt: 1000 };
+  const asks = { ...HANDOFF, decision: true, queuedAt: 9000 };
   for (const got of [readLines(fyi, asks), readLines(asks, fyi)]) {
     assert.equal(got.length, 1, "one order");
     assert.equal((got[0] as DecisionFlagged).decision, true, "the declared ask survives");
   }
-  assert.equal(readLines(fyi, asks)[0].queuedAt, 1_000, "an upgrade takes the flag, NOT the later clock");
-  assert.equal(readLines(asks, fyi)[0].queuedAt, 9_000);
-  assert.equal((readLines(fyi, { ...fyi, queuedAt: 2_000 })[0] as DecisionFlagged).decision, false);
+  assert.equal(readLines(fyi, asks)[0].queuedAt, 1000, "an upgrade takes the flag, NOT the later clock");
+  assert.equal(readLines(asks, fyi)[0].queuedAt, 9000);
+  assert.equal((readLines(fyi, { ...fyi, queuedAt: 2000 })[0] as DecisionFlagged).decision, false);
 });
 
 test("THE HEADER LISTS THE ORDERS THAT DECLARED, by the numbers their headings carry", () => {
@@ -249,12 +249,12 @@ test("THE LIST IS CAPPED, so a batch of all-decisions cannot spend the wrapper r
     "the list stops at the cap");
   assert.match(all, new RegExp(String.raw`and ${200 - MAX_LISTED_DECISIONS} more \(each is tagged`),
     "and says how many it left out, and where to find them");
-  assert.ok(Buffer.byteLength(all, "utf8") < 1_024, "so its size does not grow with the batch");
+  assert.ok(Buffer.byteLength(all, "utf8") < 1024, "so its size does not grow with the batch");
 });
 
 test("A BATCH OF ALL DECISIONS STILL RENDERS UNDER THE BUDGET, the tag and the header charged", () => {
   const now = 10 * 60 * 60 * 1000;
-  const many = backlogOf({ count: 3_000, now, gap: 0 }).map((h) => ({ ...h, prompt: "x", decision: true }));
+  const many = backlogOf({ count: 3000, now, gap: 0 }).map((h) => ({ ...h, prompt: "x", decision: true }));
   const [batch] = handoffBatches(many, { now });
   const argv = Buffer.byteLength(addressed(batch, "product-manager"), "utf8");
   assert.ok(batch.ids.length > 500, "the positive control: a large batch really was built");
@@ -282,7 +282,7 @@ test("pending is read off `delivered`, NOT off `id` -- a delivered decision is n
   const asks = { ...HANDOFF, decision: true };
   const raw = [JSON.stringify(asks), JSON.stringify({ delivered: asks.id, at: 5 })].join("\n");
   assert.equal(handoffBacklog(readHandoffs("q", (() => raw) as never)).length, 0);
-  const again = [raw, JSON.stringify({ ...asks, queuedAt: 7_000 })].join("\n");
-  assert.equal(handoffBacklog(readHandoffs("q", (() => again) as never), 8_000)[0].decisions, 1,
+  const again = [raw, JSON.stringify({ ...asks, queuedAt: 7000 })].join("\n");
+  assert.equal(handoffBacklog(readHandoffs("q", (() => again) as never), 8000)[0].decisions, 1,
     "and re-queued after delivery it is owed again");
 });

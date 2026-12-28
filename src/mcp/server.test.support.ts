@@ -1,6 +1,7 @@
 /** Test support: the host file, the message and the fake board's close that `server.test.ts` and its end-to-end file share. */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { ClosableBoard, PendingRun } from "./server.test.support.types.ts";
 
 export const rpc = (id: number, method: string, parameters: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id, method, params: parameters });

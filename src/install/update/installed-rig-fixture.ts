@@ -1,5 +1,5 @@
-import { updateFixture } from "./update-fixture.ts";
 import { didUpdate } from "../update.ts";
+import { updateFixture } from "./update-fixture.ts";
 
 /** An install at v0.1.0 in version folders, running from it, with v0.2.0 and v0.10.0 cut since.
  * @param states the states the fixture's services start in

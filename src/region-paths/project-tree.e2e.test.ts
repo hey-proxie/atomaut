@@ -1,19 +1,20 @@
 /**
  * THE CONTRACT OF `project-tree.test.support.ts`: one list of cases, asked of a real repository and of the in-memory tree, so the stand-in cannot drift from git.
  */
-import { after, test } from "node:test";
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { after, test } from "node:test";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { rootFilesOnMain } from "./root-file-reading.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { directoryReservations, slashlessDirectoryEntries, trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import type { FolderRead } from "./project-tree.e2e.test.types.ts";
-import { trackedTopLevelDirectories, directoryReservations, slashlessDirectoryEntries } from "../specs/region-paths.ts";
 import { standInProjectTree } from "./project-tree.test.support.ts";
 import type { ProjectTree } from "./project-tree.test.support.types.ts";
-import assert from "node:assert/strict";
+import { rootFilesOnMain } from "./root-file-reading.ts";
 
 const TRACKED = ["README.md", "package.json", "docs/a.md", "src/deep/b.ts"];
 const SCRATCH = mkdtempSync(join(tmpdir(), "project-tree-contract-"));

@@ -1,8 +1,8 @@
 import type { CheckResult } from "../after-merge/check-record.types.ts";
 import type { CloseOptions } from "../after-merge/checks.types.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Where a line is said: the board's log. */
 export type Say = (line: string) => void;

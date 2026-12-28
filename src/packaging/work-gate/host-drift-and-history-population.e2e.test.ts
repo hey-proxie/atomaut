@@ -1,14 +1,15 @@
 /**
  * #2174: the history-requirement population against the base commit's tree.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
-import { judgePin, type Declaration } from "../../lib/test-runs/pin-ratchet.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { declaredNameOf, historyChargedTests, carriedFromLiveTree, scanLiveTree } from "./host-drift-and-history-population.test.support.ts";
+import { type Declaration, judgePin } from "../../lib/test-runs/pin-ratchet.ts";
+import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
+import { carriedFromLiveTree, declaredNameOf, historyChargedTests, scanLiveTree } from "./host-drift-and-history-population.test.support.ts";
 
 /**
  * The test files charged with a `history` requirement, as a ratchet against the base the change merges into (#3232).

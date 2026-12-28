@@ -1,25 +1,25 @@
 // @ts-check
 /** The concise words of `check_in`: its parts in order, each left out when it holds nothing, save the lanes. PURE. */
 import { isUnreadable } from "../../lib/unreadable.ts";
-import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
-import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
-import { amountWords } from "../../ticket-mode/host-memory/words.ts";
 import type { UnqueuedRemoval } from "../../plugins/contracts/code-host-unqueued.types.ts";
+import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
+import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
+import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
+import { amountWords } from "../../ticket-mode/host-memory/words.ts";
+import type { ProgramThreads } from "../../ticket-mode/host-pressure/forced-saves.types.ts";
+import type { LoopHoldFigures } from "../../ticket-mode/loop-holds/loop-holds.types.ts";
+import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
 import type { ToldPull } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";
 import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../logs/host-lines.ts";
-import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
-import { unreadWords } from "../read-tools.ts";
 import type { LanedItem } from "../needs-attention.types.ts";
-import { storeLines } from "./store-line.ts";
+import { unreadWords } from "../read-tools.ts";
+import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
 import { autoAnswersPart } from "./check-in-auto-answers.ts";
-import type { RunningRow, CheckIn } from "./check-in-record.types.ts";
 import type { Part } from "./check-in-reads.types.ts";
+import type { CheckIn, RunningRow } from "./check-in-record.types.ts";
 import type { PressureWithState, Said } from "./check-in-text.types.ts";
-import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
-import type { ProgramThreads } from "../../ticket-mode/host-pressure/forced-saves.types.ts";
-import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
-import type { LoopHoldFigures } from "../../ticket-mode/loop-holds/loop-holds.types.ts";
+import { storeLines } from "./store-line.ts";
 
 /** The most bytes a list takes. The items that need a person have no such limit: they are given whole, to be acted on. */
 const LIST_BYTES = 1536;
@@ -187,7 +187,7 @@ function boardThreadLine(holds: LoopHoldFigures | undefined): string[] {
   if (lastHour === 0) return ["Board thread: no hold over 1 s in the last hour"];
   const times = `${lastHour} time${lastHour === 1 ? "" : "s"}`;
   const nearest = (longestIn ?? "").split(" < ", 1)[0];
-  return [`Board thread: held over 1 s ${times} in the last hour, the longest ${(longestMs / 1_000).toFixed(1)} s in ${oneLine(nearest, 160)}`];
+  return [`Board thread: held over 1 s ${times} in the last hour, the longest ${(longestMs / 1000).toFixed(1)} s in ${oneLine(nearest, 160)}`];
 }
 
 /** Whether the host is calm or under `pressure` and of what, and its free memory. PURE. */

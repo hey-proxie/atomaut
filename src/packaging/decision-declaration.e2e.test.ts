@@ -1,12 +1,13 @@
 /** The case of `decision-declaration.test.ts` that runs the real command. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { DECISION_FLAG, FYI_FLAG, EXIT, attributed } from "../sessions/prompt-session-program.ts";
+import { attributed, DECISION_FLAG, EXIT, FYI_FLAG } from "../sessions/prompt-session-program.ts";
 import { readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 
 test("END TO END: the real command records --decision on the queue and strips it from the text", () => {

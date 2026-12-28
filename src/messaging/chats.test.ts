@@ -7,15 +7,15 @@ import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import type { ChatsRun } from "./chats.types.ts";
 import { EXIT, main, NONE_SEEN } from "./chats-program.ts";
 import { createInbound } from "./inbound.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
-import type { ChatsRun } from "./chats.types.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
-const CHANNEL_ID = -1005678;
-const GROUP_ID = -1001234;
+const CHANNEL_ID = -1_005_678;
+const GROUP_ID = -1_001_234;
 /**
  * Assembled from parts: this repository is public, and a token-shaped literal is what the secret scanners look for.
  * A title is a stranger's text and may be anything, a token included, and a line may carry one in a field nobody meant it to.
@@ -122,7 +122,7 @@ describe("its output holds no token", () => {
 });
 
 describe("it has no route to the secret", () => {
-  const SOURCE = readFileSync(fileURLToPath(new URL("./chats-program.ts", import.meta.url)), "utf8");
+  const SOURCE = readFileSync(fileURLToPath(new URL("chats-program.ts", import.meta.url)), "utf8");
 
   test("the scan finds the imports it is looking for: the control for the absence below", () => {
     assert.ok(importsOf(SOURCE).includes("./ledger/ledger.ts"));

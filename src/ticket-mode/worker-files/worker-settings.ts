@@ -6,14 +6,15 @@
 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { statusLineSetting } from "../claude-limits/status-line.ts";
-import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
+
 import { trackerRenamedTools } from "../../plugins/registry.ts";
 import { newNamesOf } from "../../plugins/renamed-tools.ts";
-import type { ModelChoice, HookSettingsInput, WorkerSettingsInput } from "./worker-settings.types.ts";
+import { statusLineSetting } from "../claude-limits/status-line.ts";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
+import type { HookSettingsInput, ModelChoice, WorkerSettingsInput } from "./worker-settings.types.ts";
 
 /** The script that closes a command's standard input (HEY-430). */
-const CLOSED_INPUT_SCRIPT = fileURLToPath(new URL("./closed-input.sh", import.meta.url));
+const CLOSED_INPUT_SCRIPT = fileURLToPath(new URL("closed-input.sh", import.meta.url));
 
 /**
  * At a session's start, the script is added to the file Claude Code gives this hook, which it runs before each Bash command. The settings name no `CLAUDE_ENV_FILE` of their own, so one the host's
@@ -54,7 +55,7 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
     autoMemoryEnabled: false,
     model,
     permissions: { defaultMode: "bypassPermissions", additionalDirectories: [ticketDir, ...readDirs] },
-    ...(plugins.length > 0 ? { enabledPlugins: Object.fromEntries(plugins.map((plugin) => [plugin, true])) } : {}),
+    ...(plugins.length > 0 && { enabledPlugins: Object.fromEntries(plugins.map((plugin) => [plugin, true])) }),
     statusLine: statusLineSetting(ticketDir),
     hooks: workerHooks({ hook, ticketDir, writer: writer ?? null, renamed }),
   };

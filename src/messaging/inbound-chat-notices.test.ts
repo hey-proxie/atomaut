@@ -10,7 +10,7 @@ import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWOR
 after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 
 /** The escape character that starts a terminal colour code. */
-const ESCAPE = "\u{1b}";
+const ESCAPE = "\u{1B}";
 
 function assertPostOnlyNoted(updateId: number, text: string) {
   const run = harness();
@@ -31,7 +31,7 @@ function titleRemembered(updateId: number, title: unknown) {
 /** The wire name is spelled out, so a rename of the line's `direction` is a change to this test and not a silent one. */
 const CHAT_SEEN = "chat-seen";
 const ANNOUNCEMENTS = "a11ign announcements";
-const OTHER_CHANNEL_ID = -1009999;
+const OTHER_CHANNEL_ID = -1_009_999;
 const BOT = { id: 77, is_bot: true };
 
 /**

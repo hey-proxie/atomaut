@@ -1,13 +1,15 @@
 /**
  * Points 2 and 4 of `host-install-atomaut-launcher.test.ts`: the installed launcher, run.
  */
-import { test } from "node:test";
+import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
+
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { toolNodeModules } from "../tool-copy/tool-node-modules.ts";

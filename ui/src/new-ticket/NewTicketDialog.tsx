@@ -1,16 +1,17 @@
-import { useEffect, useRef, type SubmitEvent } from "react";
+import { type SubmitEvent, useEffect, useRef } from "react";
+
 import { MAX_CREATED, WRITER_REQUEST_CHARS } from "../../../src/ticket-mode/run-filing/writer-limits.ts";
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
 import { settingsHref } from "../shell/routes.ts";
+import { useShell } from "../shell/ShellProvider.tsx";
+import { AfterWritingSection } from "./AfterWritingSection.tsx";
 import { CloseIcon, SlidersIcon } from "./icons.tsx";
 import { ModeCards } from "./ModeCards.tsx";
 import { queuePillOf, sentenceEnding, writerPillOf } from "./new-ticket-model.ts";
-import { AfterWritingSection } from "./AfterWritingSection.tsx";
-import { useShell } from "../shell/ShellProvider.tsx";
-import { PlacementSection } from "./PlacementSection.tsx";
-import type { NewTicketRequest } from "./use-new-ticket-request.types.ts";
 import type { CloseDialog } from "./NewTicket.types.ts";
 import type { ChoicePillProps, DialogBodyProps, DialogHeadProps, DialogProps, FooterProps, QueuePillProps, RefusedBoxProps, RequestFieldProps, WriteButtonProps, WriterPillProps } from "./NewTicketDialog.types.ts";
+import { PlacementSection } from "./PlacementSection.tsx";
+import type { NewTicketRequest } from "./use-new-ticket-request.types.ts";
 
 /**
  * The New ticket dialog: the request, Quick or Grill, Auto or Manual placement, what happens to the tickets after writing, and the writer pill. The form and where the request is belong to the page (`request`), so this dialog

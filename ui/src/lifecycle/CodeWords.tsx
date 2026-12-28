@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+
 import type { CodeWordsProps } from "./CodeWords.types.ts";
 
 /**

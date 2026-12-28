@@ -1,13 +1,13 @@
-import { runChoiceLabel, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import { pullsOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import type { PullRef } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { isPublishable, repositoryLabel, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import type { PullRef } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { pullsOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { runChoiceLabel, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { runHref } from "../shell/routes.ts";
-import { actionsOf } from "./run-actions.ts";
-import { ActionIcon, MessageIcon, PullIcon, StatusIcon, STATUS_TONE } from "./icons.tsx";
+import { ActionIcon, MessageIcon, PullIcon, STATUS_TONE, StatusIcon } from "./icons.tsx";
 import { MESSAGE_TITLE } from "./publish-model.ts";
+import { actionsOf } from "./run-actions.ts";
+import type { AutoSourcesProps, EntryContextProps, EntryNowProps, EntryProps, EntryStatusProps, PullLinkProps, PullPillProps, RunMainProps, TickProps } from "./RunRow.types.ts";
 import { autoAnswerLineOf, ciLineOf, labelOf, noteOf, timingOf, tokensOf } from "./runs-model.ts";
-import type { EntryContextProps, EntryNowProps, EntryProps, EntryStatusProps, AutoSourcesProps, PullLinkProps, PullPillProps, RunMainProps, TickProps } from "./RunRow.types.ts";
 
 /**
  * The number a pull request's address ends in.

@@ -3,7 +3,7 @@
  * and the reading of the block an earlier bound left once its answer has come.
  */
 import type { Declaration, Gh, RowComment, RowLook } from "../agents/worker-state.ts";
-import { WORKER_STATE_DIR, applyBlocked, ghRowLook, resolveBlockedRow, rulingOn, writeDeclaration } from "../agents/worker-state.ts";
+import { applyBlocked, ghRowLook, resolveBlockedRow, rulingOn, WORKER_STATE_DIR, writeDeclaration } from "../agents/worker-state.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
 import type { AnsweredBlock, AnsweredBlockArguments, AnsweredReason, BoundBlock, BoundSeams, OwedBlock, RowReads } from "./worker-stop-hook-bound.types.ts";
 

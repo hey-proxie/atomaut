@@ -5,10 +5,11 @@
  */
 import { opendirSync, unlinkSync } from "node:fs";
 import { basename, dirname } from "node:path";
+
 import { cacheFolderOf } from "./cache-root.ts";
-import { Tally } from "./tally.ts";
 import type { NodesInUse } from "./nodes-in-use.types.ts";
 import type { EntryStream, EntryTaker, Pass, SweepOptions } from "./pass.types.ts";
+import { Tally } from "./tally.ts";
 
 /** A pass of `options` that has found nothing yet. */
 export function newPass(options: SweepOptions): Pass {

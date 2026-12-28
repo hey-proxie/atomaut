@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { budgetState, budgetStep, DEFAULT_CI_BUDGET_MINUTES, HOLD_GAP_MS, holdDue, holdReason, warnPrompt } from "./budget.ts";
 
 test("A11-261: the default budget is 300 weighted minutes", () => {

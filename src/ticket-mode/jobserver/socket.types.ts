@@ -1,4 +1,5 @@
 import type { Server, Socket } from "node:net";
+
 import type { Desk } from "./desk.ts";
 import type { Pending } from "./desk.types.ts";
 import type { Message } from "./index.types.ts";

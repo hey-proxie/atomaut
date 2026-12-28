@@ -1,8 +1,9 @@
 /** HEY-37: the update's step with its real program runner. The rest is in `host-check-history.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseHistory, recordHostCheck } from "./host-check-history.ts";
 

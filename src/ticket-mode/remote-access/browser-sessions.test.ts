@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { browserSessions, browserSessionsPath, SESSION_SECONDS } from "./browser-sessions.ts";
 
@@ -16,7 +17,7 @@ test("a session the board opened is held across a restart, in a file only its ow
 
 test("a session expires after a year, and an expired one is dropped from the file when the next opens", () => {
   const path = browserSessionsPath(temporaryDirectory("browser-sessions-expiry-"));
-  let at = 1_000;
+  let at = 1000;
   const sessions = browserSessions(path, () => at);
   const old = sessions.open();
   at += SESSION_SECONDS * 1000 - 1;

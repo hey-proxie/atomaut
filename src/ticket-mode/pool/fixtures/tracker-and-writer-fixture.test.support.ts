@@ -1,19 +1,20 @@
 /** The tracker states, writer runs, review rounds and blocker fixtures the ticket tests share. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName, ticketDirectory } from "../pool.ts";
-import { queueWriter, writerOf } from "../../queue-store/queue.ts";
+
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
-import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
-import type { RepostAnswer, ReviewerPort, ReviewerRef, ReviewerSettled } from "../../reviewer-port/reviewer-port.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
-import { CREATED_FILE } from "../../run-filing/writer.ts";
-import { source, ticket, endedOn, at, sweptPr, setup, agentIs, approvedPr } from "./run-setup-fixture.test.support.ts";
-import { idleVerdict, idleTeardown, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";
-import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
-import type { QueueStore } from "./run-setup-fixture.types.ts";
-import type { AttachedPlan, CreateFiling, DoneControl, DraftOptions, EndWithGiven, FilesThenEnds, RereviewControl, RestoreControl, ReviewerLife, ReviewerStart, ReviewerWithGiven, ReviewTime, PostedVerdict, TrackerCall, TicketTextUpdate, UnpostedAnswers, WatchedRun, WriterRequest, WritingGiven, StateMove } from "./tracker-and-writer-fixture.test.support.types.ts";
 import { poolWorkSettled, until } from "../../pool-settle/pool-settled-fixture.ts";
+import { queueWriter, writerOf } from "../../queue-store/queue.ts";
+import type { RepostAnswer, ReviewerPort, ReviewerRef, ReviewerSettled } from "../../reviewer-port/reviewer-port.ts";
+import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
+import { CREATED_FILE } from "../../run-filing/writer.ts";
+import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
+import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName, ticketDirectory } from "../pool.ts";
+import { idleTeardown, idleVerdict, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";
+import { agentIs, approvedPr, at, endedOn, setup, source, sweptPr, ticket } from "./run-setup-fixture.test.support.ts";
+import type { QueueStore } from "./run-setup-fixture.types.ts";
+import type { AttachedPlan, CreateFiling, DoneControl, DraftOptions, EndWithGiven, FilesThenEnds, PostedVerdict, RereviewControl, RestoreControl, ReviewerLife, ReviewerStart, ReviewerWithGiven, ReviewTime, StateMove, TicketTextUpdate, TrackerCall, UnpostedAnswers, WatchedRun, WriterRequest, WritingGiven } from "./tracker-and-writer-fixture.test.support.types.ts";
 
 /**
  * The run of NBF-1 ended on `outcome`, with its ticket held In Progress as the board holds a worked ticket.

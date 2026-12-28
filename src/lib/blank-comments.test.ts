@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import ts from "typescript";
+
 import { blankComments } from "./blank-comments.ts";
 import type { BlankNextState, Case, JsxSetting, TextBlanker } from "./blank-comments.types.ts";
 

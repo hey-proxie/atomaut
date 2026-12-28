@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { runNode } from "./stand-ins/canary-run-fixture.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));

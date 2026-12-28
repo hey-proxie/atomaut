@@ -1,28 +1,29 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { herdrWiring, runUpdate, didUpdate, UpdateRefusal, watchdogWiring } from "../update.ts";
-import { currentVersionName } from "../tool-copy/tool-install.ts";
+import { hostHistoryRows } from "../doctor/doctor-host-history.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.types.ts";
-import { stubServices, updateFixture } from "./update-fixture.ts";
 import { herdrStatusPath, readHerdrStatus } from "../herdr-upkeep.ts";
-import { unitFor } from "../service.ts";
+import { statusText } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
+import { parseHistory, recordHostCheck } from "../host/host-check-history.ts";
 import type { RunResult } from "../service.ts";
+import { unitFor } from "../service.ts";
 import { herdrConfigDirectory } from "../terminal.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
-import { statusText } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
+import { currentVersionName } from "../tool-copy/tool-install.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { parseHistory, recordHostCheck } from "../host/host-check-history.ts";
-import { hostHistoryRows } from "../doctor/doctor-host-history.ts";
-import { installed } from "./installed-rig-fixture.ts";
+import { didUpdate, herdrWiring, runUpdate, UpdateRefusal, watchdogWiring } from "../update.ts";
 import type { RepairOptions, Work } from "./after-the-move.types.ts";
-import assert from "node:assert/strict";
+import { installed } from "./installed-rig-fixture.ts";
+import { stubServices, updateFixture } from "./update-fixture.ts";
 
 /** herdr's integrations and plugins are kept current at the end of every update, whatever the move did. */
 const HERDR_LINES = { newFailures: 0, said: ["reinstalled herdr's claude integration (it was outdated (v8 < v10); now current (v10))"], failed: ["the herdr plugin devswha/herdr-web-ui is at @35bf28fa and `herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y` failed: no"] };
 
-const entry = (root: string, ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: root, source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref === null ? {} : { requested_ref: ref }), resolved_commit: "35bf28fa1234" } }]);
+const entry = (root: string, ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: root, source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref !== null && { requested_ref: ref }), resolved_commit: "35bf28fa1234" } }]);
 const remoteTags = () => `${"a".repeat(40)}\trefs/tags/v0.4.12\n${"b".repeat(40)}\trefs/tags/v0.4.13\n`;
 
 /** Rejects the update's lock: another update is running. */
@@ -203,7 +204,7 @@ test("a watchdog that cannot be registered is said as an error with the command 
  */
 const repairRow = (ran: string[], name: string, { fails = false, runs }: RepairOptions = {}): RepairableRow => ({
   name, ok: false,
-  repair: { says: `fix ${name}`, ...(runs === undefined ? {} : { runs }), run: () => { ran.push(name); return Promise.resolve({ ok: !fails, line: fails ? `${name} broke` : `${name} done` }); } },
+  repair: { says: `fix ${name}`, ...(runs !== undefined && { runs }), run: () => { ran.push(name); return Promise.resolve({ ok: !fails, line: fails ? `${name} broke` : `${name} done` }); } },
 });
 
 /** An install already at the newest release, so an update moves nothing. */

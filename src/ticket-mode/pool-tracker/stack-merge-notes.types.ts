@@ -1,6 +1,6 @@
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** What sweepStackMerges reads of the run's stack. */
 export type SweepStackMergesInput = { urls: readonly string[]; skip: ReadonlySet<string>; facts: Map<string, StackMergeFacts | null> };

@@ -2,10 +2,10 @@
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { ClosingPullRead, OpenPullReview } from "../../contracts/code-host-rows-facts.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
+import { isClosedUnmerged } from "../pulls/pull-closed.ts";
+import { isLabelKnown, refusal } from "../rows/code-host-claim.ts";
 import type { WorldRead } from "./code-host-gate.types.ts";
 import type { BlockedByEdge, FakeRules, LabelNode } from "./code-host-rules.types.ts";
-import { isLabelKnown, refusal } from "../rows/code-host-claim.ts";
-import { isClosedUnmerged } from "../pulls/pull-closed.ts";
 
 export const emptyRules = (): FakeRules => ({ otherRepos: new Map(), reviews: new Map(), commits: new Map(), crossReferences: new Map(), subIssues: new Map(), bodyless: new Set(), uncarried: new Set(), listings: new Map(), listRefused: new Map(), pagedFilesRefused: new Map(), compare: new Map() });
 
@@ -41,7 +41,7 @@ const rowShapeIn = (world: FakeRowsWorld, repository: string, number: number) =>
 };
 
 const openReviewsIn = (world: FakeRowsWorld, repository: string, limit: number) => openIn(world, repository).slice(0, limit).map((pull): OpenPullReview => (
-  { number: pull.number, headRefOid: pull.headRefOid, reviewDecision: pull.reviewDecision ?? null, reviews: [], ...(pull.author === undefined ? {} : { author: { login: pull.author } }), ...world.rules.reviews.get(pull.number) }));
+  { number: pull.number, headRefOid: pull.headRefOid, reviewDecision: pull.reviewDecision ?? null, reviews: [], ...(pull.author !== undefined && { author: { login: pull.author } }), ...world.rules.reviews.get(pull.number) }));
 
 const closingPullsIn = (world: FakeRowsWorld, repository: string, number: number): ClosingPullRead[] => pullsIn(world, repository)
   .filter((pull) => (pull.closes ?? []).some((closed) => closed.number === number && (closed.repo === undefined || closed.repo === repository)))
@@ -59,7 +59,7 @@ const openFilesListingIn = (world: FakeRowsWorld, repository: string) => {
   return openIn(world, repository).map((pull) => {
     const files = pull.files ?? [];
     const listing = world.rules.listings.get(pull.number);
-    return { number: pull.number, changedFiles: listing?.changedFiles ?? files.length, files: (listing?.listed ?? files).map((path) => ({ path })), body: pull.body, labels: labelNodes(pull.labels), ...(pull.headRefName === "" ? {} : { headRefName: pull.headRefName }) };
+    return { number: pull.number, changedFiles: listing?.changedFiles ?? files.length, files: (listing?.listed ?? files).map((path) => ({ path })), body: pull.body, labels: labelNodes(pull.labels), ...(pull.headRefName !== "" && { headRefName: pull.headRefName }) };
   });
 };
 

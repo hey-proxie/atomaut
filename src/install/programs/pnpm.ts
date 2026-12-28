@@ -1,6 +1,7 @@
 // @ts-check
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
+
 import { npmCliScriptCandidates } from "../../lib/npm-cli-executable.ts";
 import type { PinnedPnpm, PnpmSearch } from "./pnpm.types.ts";
 

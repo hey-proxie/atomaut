@@ -1,19 +1,13 @@
 {
   "name": "atomaut",
   "version": "0.2.0",
-  "type": "module",
-  "license": "Apache-2.0",
   "description": "An AI agent organisation as a tool: rows, claims, the board, the merge queue and the wake gate, run against the repository it is installed in.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hey-proxie/atomaut.git"
   },
-  "bin": {
-    "atomaut": "src/bin.ts"
-  },
-  "atomaut": {
-    "shipsUiBuild": true
-  },
+  "license": "Apache-2.0",
+  "type": "module",
   "exports": {
     "./acceptance-commands": "./src/specs/acceptance-commands.ts",
     "./acceptance-file": "./src/specs/acceptance-file.ts",
@@ -27,20 +21,48 @@
     "./tree-wide-guard": "./src/lib/tree-wide-guard.ts",
     "./package.json": "./package.json"
   },
-  "engines": {
-    "node": ">=24"
+  "bin": {
+    "atomaut": "src/bin.ts"
+  },
+  "files": [
+    "src",
+    "plugins",
+    "host",
+    "docs/guide"
+  ],
+  "scripts": {
+    "chairman:ask-ceo": "node src/messaging/asks/ask-ceo.ts",
+    "chairman:correct": "node src/messaging/answers/correct.ts",
+    "chairman:queue": "node src/messaging/session-queue.ts",
+    "chairman:record": "node src/messaging/ledger/record.ts",
+    "chairman:reply": "node src/messaging/replies/reply-cli.ts",
+    "chairman:watch": "node src/messaging/watch/watch-list.ts",
+    "changeset": "changeset",
+    "check:changed": "node scripts/check-changed.ts",
+    "interrupt:session": "node src/sessions/interrupt-session.ts",
+    "lint": "node scripts/lint.ts",
+    "lint:report": "node scripts/lint-report.ts",
+    "lint:types": "TSESTREE_SINGLE_RUN=true eslint --no-config-lookup --config eslint.types.config.ts --concurrency 2 src plugins scripts ui eslint.config.ts",
+    "messaging:chats": "node src/messaging/chats.ts",
+    "messaging:listen": "node src/messaging/listen.ts",
+    "messaging:measure": "node src/messaging/selftest/measure.ts",
+    "messaging:pair": "node src/messaging/providers/pair.ts",
+    "messaging:watch": "node src/messaging/watch.ts",
+    "ruling:record": "node src/commands/decisions/ruling-record-cli.ts",
+    "test": "node scripts/test-entry.ts",
+    "typecheck": "node src/suite-slots/suite-slot-hold.ts low -- env NODE_OPTIONS=\"--max-old-space-size=4096 $NODE_OPTIONS\" tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
+    "ui:build": "pnpm --dir ui build",
+    "ui:dev": "pnpm --dir ui dev",
+    "ui:test": "pnpm --dir ui test",
+    "ui:typecheck": "pnpm --dir ui typecheck"
   },
   "dependencies": {
-    "@hey-proxie/toolchain": "^0.19.0",
     "@clack/prompts": "1.9.0",
+    "@hey-proxie/toolchain": "^0.19.0",
     "playwright-core": "1.66.1",
     "smol-toml": "1.9.1",
     "typescript": "^6.0.3",
     "yaml": "^2.9.0"
-  },
-  "optionalDependencies": {
-    "onnxruntime-node": "1.31.1",
-    "sherpa-onnx-node": "2.0.4"
   },
   "devDependencies": {
     "@changesets/cli": "3.2.0",
@@ -54,36 +76,14 @@
     "jiti": "2.7.0",
     "typescript-eslint": "8.76.0"
   },
-  "scripts": {
-    "typecheck": "node src/suite-slots/suite-slot-hold.ts low -- env NODE_OPTIONS=\"--max-old-space-size=4096 $NODE_OPTIONS\" tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
-    "check:changed": "node scripts/check-changed.ts",
-    "lint": "node scripts/lint.ts",
-    "lint:types": "TSESTREE_SINGLE_RUN=true eslint --no-config-lookup --config eslint.types.config.ts --concurrency 2 src plugins scripts ui eslint.config.ts",
-    "lint:report": "node scripts/lint-report.ts",
-    "test": "node scripts/test-entry.ts",
-    "changeset": "changeset",
-    "ui:dev": "pnpm --dir ui dev",
-    "ui:build": "pnpm --dir ui build",
-    "ui:test": "pnpm --dir ui test",
-    "ui:typecheck": "pnpm --dir ui typecheck",
-    "messaging:listen": "node src/messaging/listen.ts",
-    "messaging:chats": "node src/messaging/chats.ts",
-    "messaging:watch": "node src/messaging/watch.ts",
-    "messaging:pair": "node src/messaging/providers/pair.ts",
-    "ruling:record": "node src/commands/decisions/ruling-record-cli.ts",
-    "messaging:measure": "node src/messaging/selftest/measure.ts",
-    "chairman:reply": "node src/messaging/replies/reply-cli.ts",
-    "chairman:record": "node src/messaging/ledger/record.ts",
-    "chairman:correct": "node src/messaging/answers/correct.ts",
-    "chairman:ask-ceo": "node src/messaging/asks/ask-ceo.ts",
-    "chairman:watch": "node src/messaging/watch/watch-list.ts",
-    "chairman:queue": "node src/messaging/session-queue.ts",
-    "interrupt:session": "node src/sessions/interrupt-session.ts"
+  "optionalDependencies": {
+    "onnxruntime-node": "1.31.1",
+    "sherpa-onnx-node": "2.0.4"
   },
-  "files": [
-    "src",
-    "plugins",
-    "host",
-    "docs/guide"
-  ]
+  "engines": {
+    "node": ">=24"
+  },
+  "atomaut": {
+    "shipsUiBuild": true
+  }
 }

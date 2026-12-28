@@ -1,8 +1,8 @@
 import { overflowProblem } from "../screenshots.ts";
 import { launchBrowser, startSite } from "../site.ts";
-import { boxOf, isDrawn, fitOf, hitProblems, openAt, PHONE, TABLET } from "./layout.ts";
-import { CHECK_BOX, expectBottomSheet, expectFullScreen, expectStuckUnderBar, HIT_TARGET, openScreen, OVER_TAB_BAR, PHONE_PADDING, rows, runRows, searchButton, tabBar, TOP_BAR, topBar } from "./screens.ts";
 import type { SharedSite } from "../site.types.ts";
+import { boxOf, fitOf, hitProblems, isDrawn, openAt, PHONE, TABLET } from "./layout.ts";
+import { CHECK_BOX, expectBottomSheet, expectFullScreen, expectStuckUnderBar, HIT_TARGET, openScreen, OVER_TAB_BAR, PHONE_PADDING, rows, runRows, searchButton, tabBar, TOP_BAR, topBar } from "./screens.ts";
 
 /** The tablet's notification panel: its width, how far down it opens (the bar's 57px and 7px under it), and how far it stands from the screen's right edge. */
 const NOTIFICATIONS_WIDTH = 420;

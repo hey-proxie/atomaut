@@ -1,6 +1,7 @@
 /** What `app-token.test.ts` and `app-token.e2e.test.ts` both use. */
-import { stateEntryPath } from "../../src/host/host-config.ts";
 import { readFileSync } from "node:fs";
+
+import { stateEntryPath } from "../../src/host/host-config.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { createWrapper } from "./wrapper.ts";
 

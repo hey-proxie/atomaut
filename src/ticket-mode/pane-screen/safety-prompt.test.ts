@@ -1,6 +1,7 @@
 /** The panes come from `safety-prompt-fixture.ts`: reconstructions of Claude Code's panes, except the two captures of Claude Code 2.1.310. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { declineMessage, DIALOG_TEXT_CHARS, readSafetyPrompt } from "./safety-prompt.ts";
 import { ASK_USER, BOX, DANGEROUS_RM, DANGEROUS_RM_CLOSE, EDIT, IDLE, IMPORTS, MAIN_RM, MOVED_PAST, SUBAGENT_RM, TRUST, WORKING } from "./safety-prompt-fixture.ts";
 import { ADD_DIR, ADD_DIR_TRUST, ADD_DIR_TRUST_CAPTURE } from "./safety-prompt-fixture.ts";

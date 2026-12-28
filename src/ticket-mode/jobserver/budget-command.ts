@@ -13,32 +13,32 @@
  */
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { commandKeyOf } from "./command-key.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
+import { unleasedHolderWords } from "../../suite-slots/unleased-holders.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { CORES_ENV, JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
-import type { BudgetRequest } from "./index.types.ts";
-import type { CommandDependencies, LeaseAsk } from "./index.types.ts";
-import { liveDependencies } from "./budget-host.ts";
-import { oneProcessCommand } from "./one-process.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
-import { isUnderRun, shareVerb } from "./budget-share-verb.ts";
-import type { ShareTold } from "./index.types.ts";
-import type { Share } from "./index.types.ts";
-import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-share.ts";
-import { capArguments, capOf, isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords, verbatimArguments } from "./command-cap.ts";
-import type { Ask, NextAllowed, StoppedAsk } from "./index.types.ts";
-import { holderWords, smallWords } from "./elastic.ts";
+import { CORES_ENV, JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
 import type { Answered, Asking, Capping, Killed, Scope, Shared, Told, Verb } from "./budget-command.types.ts";
-import { waitingLine } from "./waiting.ts";
-import { isBreakCheck, isYielding, YIELDING_PROPERTIES } from "./yielding.ts";
+import { liveDependencies } from "./budget-host.ts";
+import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-share.ts";
+import { isUnderRun, shareVerb } from "./budget-share-verb.ts";
+import { givingBackWords } from "./called-back.ts";
+import { capArguments, capOf, isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords, verbatimArguments } from "./command-cap.ts";
+import { commandKeyOf } from "./command-key.ts";
+import { holderWords, smallWords } from "./elastic.ts";
 import { heldBackWords } from "./held-back.ts";
 import { idleCoresWords } from "./idle-cores.ts";
-import { givingBackWords } from "./called-back.ts";
+import type { BudgetRequest } from "./index.types.ts";
+import type { CommandDependencies, LeaseAsk } from "./index.types.ts";
+import type { ShareTold } from "./index.types.ts";
+import type { Share } from "./index.types.ts";
+import type { Ask, NextAllowed, StoppedAsk } from "./index.types.ts";
+import { oneProcessCommand } from "./one-process.ts";
 import { parkedWords } from "./parking.ts";
-import { unleasedHolderWords } from "../../suite-slots/unleased-holders.ts";
+import { waitingLine } from "./waiting.ts";
+import { isBreakCheck, isYielding, YIELDING_PROPERTIES } from "./yielding.ts";
 
 const USAGE = [
   "usage: atomaut budget [--json]",
@@ -101,7 +101,7 @@ async function show(dependencies: CommandDependencies, { json }: BudgetRequest):
   const asked = withoutHeld(await currentBudget(dependencies));
   const jobs = asked.jobs === 0 ? 0 : Math.max(1, Math.min(asked.jobs, Math.floor(asked.memoryBytes / BYTES_PER_GB)));
   const holders = dependencies.unleasedHolders?.() ?? [];
-  const budget = { ...asked, jobs, ...(holders.length === 0 ? {} : { unleasedHolders: holders }) };
+  const budget = { ...asked, jobs, ...(holders.length > 0 && { unleasedHolders: holders }) };
   dependencies.out(json ? JSON.stringify(budget) : budgetWords(budget));
   return 0;
 }
@@ -141,7 +141,7 @@ async function acquire(dependencies: CommandDependencies, request: BudgetRequest
 
 /** The request for `name` of the process `pid` of `dependencies`, with the `jobs`, `minJobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249), or `elastic` (HEY-291). PURE. */
 function askOf({ pid }: CommandDependencies, { jobs, minJobs, memoryBytes, single, elastic }: BudgetRequest, name: string): Ask {
-  return { pid, name, ...(single ? { single } : {}), ...(elastic ? { elastic } : {}), ...(jobs === undefined ? {} : { jobs }), ...(minJobs === undefined ? {} : { minJobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
+  return { pid, name, ...(single && { single }), ...(elastic && { elastic }), ...(jobs !== undefined && { jobs }), ...(minJobs !== undefined && { minJobs }), ...(memoryBytes !== undefined && { memoryBytes }) };
 }
 
 /** The answer of `ask`, with the wait for it named by `leaseWait` to the suite slot this process may run in, so it is not taken for idle (HEY-506). */
@@ -231,14 +231,14 @@ async function sharedOf(dependencies: CommandDependencies, request: BudgetReques
   const oneProcess = isNamingNoCores(request) ? oneProcessCommand(command) : null;
   const scope = await scopeFor(dependencies, unit);
   const ask = await asked(dependencies, asSized(request, oneProcess), { name, scope });
-  return { ask, command, inRun: unit !== null, scope, ...(oneProcess === null ? {} : { oneProcess }), ...(elastic ? { askedElastic: true as const } : {}) };
+  return { ask, command, inRun: unit !== null, scope, ...(oneProcess !== null && { oneProcess }), ...(elastic && { askedElastic: true as const }) };
 }
 
 /** What is asked for `sized`, over `dependencies`, under `name`: wide when it has a `scope` and may start so (HEY-528), with what its command is. */
 async function asked(dependencies: CommandDependencies, sized: BudgetRequest, { name, scope }: Asking): Promise<Ask> {
   const key = await commandKeyOf(sized.command, dependencies);
   const wide = scope !== null && isStartingWide(sized) ? { wide: true as const } : {};
-  return { ...askOf(dependencies, sized, name), ...wide, ...(key === undefined ? {} : { command: key }) };
+  return { ...askOf(dependencies, sized, name), ...wide, ...(key !== undefined && { command: key }) };
 }
 
 /** `request` as its lease is sized: one core for a command read as `oneProcess`; else elastic when it asked for that, or when its `command` is a break check that names `minJobs`, so it can give the other cores back (HEY-526). PURE. */
@@ -308,7 +308,7 @@ const scopeName = ({ now, pid }: CommandDependencies, unit: string): string => `
 /** Take the share for what `shared` asks over `dependencies`, run its command with it, and give it back. */
 async function runShared(dependencies: CommandDependencies, shared: Shared): Promise<number> {
   const { ask, scope } = shared;
-  const share = await namedWait(dependencies, () => shareOf(dependencies, { ...ask, ...(scope === null ? {} : { scope: scope.name }), wait: true, capsApart: true }));
+  const share = await namedWait(dependencies, () => shareOf(dependencies, { ...ask, ...(scope !== null && { scope: scope.name }), wait: true, capsApart: true }));
   if ("refused" in share) return refused(dependencies, share.refused);
   dependencies.err(shareWords(share, ask, { isCapped: scope?.isCapped === true, goesBack: scope !== null }) + oneCoreWords(shared.oneProcess));
   sayUncapped(dependencies, shared);
@@ -370,10 +370,10 @@ async function toldOfStop(dependencies: CommandDependencies, stop: StoppedAsk): 
 /** What a command runs with over `dependencies`: the `workers` of a wide share, else the `jobs` and `memoryBytes` of its share (with `bookedBytes`, `perJobBytes` and `allowedPerJobBytes` when it has them), the marker of the run `ask` names, no session bus when it is `inRun` and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
 function environmentUnder(dependencies: CommandDependencies, { jobs, workers = jobs, memoryBytes, bookedBytes = memoryBytes, perJobBytes, allowedPerJobBytes }: Share, { ask, inRun, scope }: Shared): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(Object.entries(dependencies.env).filter(([key]) => key !== SHARE_ENV));
-  const environment = { ...inherited, [JOBS_ENV]: String(workers), ...coresOf(ask, jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun ? { [SESSION_BUS_ENV]: NO_SESSION_BUS } : {}) };
+  const environment = { ...inherited, [JOBS_ENV]: String(workers), ...coresOf(ask, jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun && { [SESSION_BUS_ENV]: NO_SESSION_BUS }) };
   if (ask.elastic !== true) return scope === null ? environment : { ...environment, [PYTHON_CPUS_ENV]: inherited[PYTHON_CPUS_ENV] ?? String(workers) };
-  const most = { ...(ask.jobs === undefined ? {} : { most: ask.jobs }), ...(ask.minJobs === undefined ? {} : { least: ask.minJobs }) };
-  const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? bookedBytes / jobs, ...(allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes }), ...(scope === null ? {} : { scope: scope.name }), ...(ask.command === undefined ? {} : { command: ask.command }), ...most };
+  const most = { ...(ask.jobs !== undefined && { most: ask.jobs }), ...(ask.minJobs !== undefined && { least: ask.minJobs }) };
+  const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? bookedBytes / jobs, ...(allowedPerJobBytes !== undefined && { allowedPerJobBytes }), ...(scope !== null && { scope: scope.name }), ...(ask.command !== undefined && { command: ask.command }), ...most };
   return { ...environment, [SHARE_ENV]: JSON.stringify(told) };
 }
 

@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { concernOfGroup, CONCERNS, controlsOf, emptyWords, isProviderLine, isKeyMatch, isOfAnotherPlugin, outcomeWords, PLUGIN_GROUPS, rowWords } from "./plugins-section.ts";
+import { test } from "node:test";
+
+import { concernOfGroup, CONCERNS, controlsOf, emptyWords, isKeyMatch, isOfAnotherPlugin, isProviderLine, outcomeWords, PLUGIN_GROUPS, rowWords } from "./plugins-section.ts";
 
 test("A11-163: the concerns are listed in the chairman's order, and the five that are blocks are the groups the section draws under them", () => {
   assert.deepEqual(CONCERNS.map(({ title }) => title), ["Tracker", "Code host", "Publisher", "Reviewer", "Exposure", "Messaging"]);

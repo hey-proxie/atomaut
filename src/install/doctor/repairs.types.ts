@@ -1,5 +1,5 @@
-import type { Check } from "./rows/check-row.types.ts";
 import type { RepairContext } from "./doctor-repair.types.ts";
+import type { Check } from "./rows/check-row.types.ts";
 
 /** What a repair run on a machine gives back: the calls it made, and the lines it said. */
 export type RepairedOnRun = { calls: string[]; lines: string[] };

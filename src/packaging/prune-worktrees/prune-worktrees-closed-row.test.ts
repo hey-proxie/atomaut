@@ -3,12 +3,13 @@
  * The host is named before the `await import` lines run, because the tool's modules resolve their project when imported; a host the caller named is kept.
  * Every removal writes a line to a log, and the fixtures point that log at the disposable base, so no fixture writes the host's log.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { memoryRepository, type MemoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
+import { after, test } from "node:test";
+
+import { type MemoryRepository, memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
 
 const temporaryRoot = tmpdir();
 const BASE = realpathSync(mkdtempSync(join(temporaryRoot, "prune-closed-row-")));

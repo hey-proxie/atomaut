@@ -2,32 +2,33 @@
 /**
  * Nothing reaches a real tracker, a real code host, a real account, the machine's services or its herdr.
  */
-import { FleetClientAbsent } from "../fleet-boxes/read.ts";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { captureHost } from "../ui-server/capture.ts";
-import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import { createPool, herdrName } from "../pool/pool.ts";
-import type { Herdr, QueueStore } from "../pool/pool.ts";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
-import { resumeQueue } from "../queue/queue-transitions.ts";
-import { FEEDBACK_MS, TRACKER_MS } from "../server.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+
 import type { Ticket } from "../../plugins/contracts/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { faultyTracker } from "./fault-tracker.ts";
-import { faultyHerdr } from "./fault-herdr.ts";
-import type { FaultyHerdr } from "./fault-herdr.ts";
-import { pullWorld } from "./fault-pulls.ts";
-import type { FaultSwitch } from "./fault-tracker.types.ts";
-import type { CodeHostWithRerunRuns, FixtureOptions, FixturePartBuilder, FixturePass, FixtureTracker, Clock, InstanceSetup, PoolAccessor, QueueHold, SweepWhenDue, ThrowawaySettings, TicketProviders, WorkersInput } from "./fixture-instance.types.ts";
+import { FleetClientAbsent } from "../fleet-boxes/read.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
+import type { Herdr, QueueStore } from "../pool/pool.ts";
+import { createPool, herdrName } from "../pool/pool.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { DrainStore } from "../pool-start/pool-drain.types.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import { resumeQueue } from "../queue/queue-transitions.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { FEEDBACK_MS, TRACKER_MS } from "../server.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { captureHost } from "../ui-server/capture.ts";
+import type { FaultyHerdr } from "./fault-herdr.ts";
+import { faultyHerdr } from "./fault-herdr.ts";
+import { pullWorld } from "./fault-pulls.ts";
+import { faultyTracker } from "./fault-tracker.ts";
+import type { FaultSwitch } from "./fault-tracker.types.ts";
+import type { Clock, CodeHostWithRerunRuns, FixtureOptions, FixturePartBuilder, FixturePass, FixtureTracker, InstanceSetup, PoolAccessor, QueueHold, SweepWhenDue, ThrowawaySettings, TicketProviders, WorkersInput } from "./fixture-instance.types.ts";
 
 /** When every scenario's clock starts: a fixed instant, so two runs of a scenario log the same times. */
 export const FIXTURE_START = Date.UTC(2026, 10, 1, 9, 0, 0);

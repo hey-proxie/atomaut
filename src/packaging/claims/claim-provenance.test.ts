@@ -5,12 +5,12 @@
  * The listing's `stateReason` is asked of `gh` by the plugin, asserted in `plugins/github/rows/misc-rows.test.ts`, not here.
  * A closing pull request with no `createdAt` must throw, since an empty one would read as the earlier side of the label change and drop out of the count.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import {
-  claimsFromEvents, describeClaims, unattributableClosedRows, parseEventLines, labelEventsByIssue,
-  parseClosedRows, claimsWithNoEvent, fetchClosedRowEvents, PROVENANCE_REQUIRED_FROM,
-  reportableUnattributable, attributionFor, closingPrFromResponse, ARM_LABELS_FROM, fetchClosingPullRequest,
+  ARM_LABELS_FROM, attributionFor, claimsFromEvents, claimsWithNoEvent, closingPrFromResponse, describeClaims, fetchClosedRowEvents, fetchClosingPullRequest, labelEventsByIssue,
+  parseClosedRows, parseEventLines, PROVENANCE_REQUIRED_FROM, reportableUnattributable, unattributableClosedRows,
 } from "../../claims/claim-provenance.ts";
 import type { ClosedRowListingEntry, LabelEvent } from "../../claims/claim-provenance.types.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -292,7 +292,7 @@ const closer = (createdAt: unknown) => JSON.stringify({ data: { repository: { is
 ] } } } } });
 
 test("#848: a closing PR with no createdAt THROWS -- read as the earlier side of #839 it would leave the finding", () => {
-  for (const createdAt of [undefined, null, "", 20260910]) {
+  for (const createdAt of [undefined, null, "", 20_260_910]) {
     assert.throws(() => closingPrFromResponse(closer(createdAt), 912), /no createdAt/, `createdAt ${String(createdAt)}`);
   }
   assert.equal(closingPrFromResponse(closer(ARM_LABELS_FROM), 912)?.createdAt, ARM_LABELS_FROM);

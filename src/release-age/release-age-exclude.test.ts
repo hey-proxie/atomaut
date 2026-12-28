@@ -1,7 +1,8 @@
 /** HEY-208: the repository exempts exactly our own `@hey-proxie/*` scope from the release-age window, and pnpm cannot widen the list unseen. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { parse } from "yaml";
 
 const workspace = (path: string): Record<string, unknown> => parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")) as Record<string, unknown>;

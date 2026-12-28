@@ -14,8 +14,8 @@ import { loopHourVerdict, verdictLines } from "./after-merge/loop-hour.ts";
 import type { LoopHourVerdict } from "./after-merge/loop-hour.types.ts";
 import { describeObserve, type ObserveSpec } from "./after-merge/observe.ts";
 import { afterMergeChecksPath, loadChecks, loadLoopReadings } from "./after-merge/store.ts";
+import type { ChecksPrinter, ChecksRequest, ChecksResult, CheckStanding, HeldStanding, UnheldStanding } from "./checks-command.types.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
-import type { CheckStanding, ChecksPrinter, ChecksRequest, ChecksResult, HeldStanding, UnheldStanding } from "./checks-command.types.ts";
 
 const USAGE = "usage: atomaut ticket:checks <KEY> [--json]";
 
@@ -70,9 +70,9 @@ const handedSpec = ({ state, handedOff, observe }: CheckRecord): ObserveSpec | u
 /** The standing of a record the board holds, from its `id`, `state`, `runner`, `result`, `closedBy`, `observe` and `handedOff`. PURE. */
 function standingOf({ id, state, runner, result, closedBy, observe, handedOff }: CheckRecord): CheckStanding {
   const watched = state === "open" && runner === "board" && observe !== undefined ? observe : undefined;
-  return { id, state, runner, ...(result === undefined ? {} : { result }), ...(closedBy === undefined ? {} : { closedBy }),
-    ...(watched === undefined ? {} : { watching: describeObserve(watched.spec), ...(watched.undecided === undefined ? {} : { undecided: watched.undecided }) }),
-    ...(state === "open" && handedOff !== undefined ? { handedOff } : {}) };
+  return { id, state, runner, ...(result !== undefined && { result }), ...(closedBy !== undefined && { closedBy }),
+    ...(watched !== undefined && { watching: describeObserve(watched.spec), ...(watched.undecided !== undefined && { undecided: watched.undecided }) }),
+    ...(state === "open" && handedOff !== undefined && { handedOff }) };
 }
 
 /** The standings `checks` of `key` as a person reads them. PURE. */

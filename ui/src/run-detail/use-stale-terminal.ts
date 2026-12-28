@@ -1,13 +1,14 @@
-import type { FollowInputs, FollowClick } from "./use-stale-terminal.types.ts";
-import { useMemo, type MouseEvent } from "react";
-import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
+import { type MouseEvent, useMemo } from "react";
+
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
+import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
 import type { QueueView } from "../api/types.ts";
+import type { RunEntry } from "../runs/index.types.ts";
 import { isBlank, lookAtRun } from "../runs/use-run-actions.ts";
 import type { ActionInputs } from "../runs/use-run-actions.types.ts";
-import type { RunEntry } from "../runs/index.types.ts";
 import { openTerminalWhenReady } from "../tickets/terminal.ts";
+import type { FollowClick, FollowInputs } from "./use-stale-terminal.types.ts";
 /**
  * When the queue the page draws was read: the poll's own `readAt` (the shell hands the whole poll on, though its type names less), else the moment this page first drew the queue it holds, which is
  * never earlier than the read.

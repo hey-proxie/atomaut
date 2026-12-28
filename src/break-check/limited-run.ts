@@ -2,12 +2,13 @@
  * One run of a test command held to its own memory and time (HEY-439, the ticket's decision): a fault can make a loop endless, and the process then fills the host's memory in seconds.
  * On Linux it is a systemd scope of its own, which holds its limits even when break-check is killed; a run with no time limit, the unbroken one, is then held for an hour at most. Where no scope can be made, the memory of the process tree and the clock are watched, and nothing holds a run whose watcher is killed.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { attemptAsync } from "../lib/attempt.ts";
 import { capArguments, scopeEnd } from "../ticket-mode/jobserver/command-cap.ts";
-import { YIELDING_PROPERTIES } from "../ticket-mode/jobserver/yielding.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
+import { YIELDING_PROPERTIES } from "../ticket-mode/jobserver/yielding.ts";
 import type { Ended, LimitedEnd, LimitedRun, Limits, ScopedEnd, Stop } from "./index.types.ts";
 import { keptOutput } from "./kept-output.ts";
 import { killIfRunning, killTree, treeBytes } from "./process-tree.ts";
@@ -80,7 +81,7 @@ async function endOfScoped(run: LimitedRun, name: string): Promise<ScopedEnd> {
 }
 
 const scopedCommand = ({ command, memoryBytes, timeLimitMs, quotaPercent, scopeOptions = [] }: LimitedRun, name: string): string[] => {
-  const limits = { memoryBytes, timeLimitMs: timeLimitMs ?? BACKSTOP_MS, ...(quotaPercent === undefined ? {} : { quotaPercent }) };
+  const limits = { memoryBytes, timeLimitMs: timeLimitMs ?? BACKSTOP_MS, ...(quotaPercent !== undefined && { quotaPercent }) };
   return ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${name}`, ...scopeOptions, ...scopeProperties(limits), "--", ...command];
 };
 

@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { main, planInvocation } from "../../bin-program.ts";
-import { printCheck } from "../../messaging/selftest/check-program.ts";
+
 import { commandModules } from "../../../scripts/rstest/command-table.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { assertRefusesAndListsCommands, declareVoice } from "./bin-commands.test.support.ts";
+import { main, planInvocation } from "../../bin-program.ts";
 import { COMMANDS, DESCRIPTIONS, FIXED_ARGS } from "../../commands.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { printCheck } from "../../messaging/selftest/check-program.ts";
+import { assertRefusesAndListsCommands, declareVoice } from "./bin-commands.test.support.ts";
 import type { ScratchRun } from "./bin-commands.types.ts";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));

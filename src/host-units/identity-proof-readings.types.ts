@@ -1,6 +1,7 @@
 import type { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { HostConfig } from "./shipped-unit-texts-and-declarations.ts";
+
 import type { AppIdentity } from "../host/host-config.ts";
+import type { HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 
 /** Where the identity proof readings file is found: the host config, the home directory to use instead of the environment's, or the environment. */
 export type ProofFileLocation = { host?: HostConfig; home?: string; env?: Record<string, string | undefined>; };

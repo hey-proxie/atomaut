@@ -3,13 +3,14 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import { type Assignee, type Blocker, type People, type ScopePage, type Ticket, type TicketComment, type TicketText } from "../../contracts/tracker.ts";
 import type { TicketSource } from "../../contracts/tracker.types.ts";
+import { changesReadOf } from "./tracker-changes.ts";
 import { EPOCH, heldOf, isOpen } from "./tracker-held.ts";
 import type { Tickets } from "./tracker-held.types.ts";
-import { changesReadOf } from "./tracker-changes.ts";
 import type { BoardComment } from "./tracker-reads.types.ts";
-import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 
 const ME: Assignee = { id: "fake-me", name: "Fake Person" };
 
@@ -118,7 +119,7 @@ function blockersReadOf(held: Tickets): Pick<TicketSource, "blockers"> {
 /** The blocker `blocker` names, as the board reads it from `held`. */
 function blockerOf(held: Tickets, blocker: string): Blocker {
   const { statusType, ticket, pulls, titles } = heldOf(held, blocker);
-  return { key: blocker, state: statusType, status: ticket.status, pulls, ...(Object.keys(titles).length === 0 ? {} : { titles }) };
+  return { key: blocker, state: statusType, status: ticket.status, pulls, ...(Object.keys(titles).length > 0 && { titles }) };
 }
 
 /**

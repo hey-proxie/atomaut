@@ -1,5 +1,6 @@
 /** module: HEY-297 -- which paths hold no run: docs, markdown and tests */
 import assert from "node:assert/strict";
+
 import { testEach } from "../../lib/test-each.ts";
 import { isMergeHarmless } from "./merges-without-harm.ts";
 

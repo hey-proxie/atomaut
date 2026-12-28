@@ -8,11 +8,11 @@ import { pathToFileURL } from "node:url";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { withoutTestSupport } from "../lib/source-reading/test-support-files.ts";
-import { acceptUpdate, createInbound, isAccepted } from "./inbound.ts";
-import { createLedger } from "./ledger/ledger.ts";
-import { CHAIRMAN, freshLedgerPath, GITHUB_TOKEN, harness, mintedOf, PASSWORD_LINE, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
-import type { ExportedValue, NativeModule } from "./inbound-brand.types.ts";
 import { readBackFromJson } from "../lib/values/read-back-from-json.test.support.ts";
+import { acceptUpdate, createInbound, isAccepted } from "./inbound.ts";
+import type { ExportedValue, NativeModule } from "./inbound-brand.types.ts";
+import { CHAIRMAN, freshLedgerPath, GITHUB_TOKEN, harness, mintedOf, PASSWORD_LINE, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
+import { createLedger } from "./ledger/ledger.ts";
 
 after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 

@@ -1,15 +1,15 @@
 /**
  * Sends a create or an edit through `gh`, holds it when GitHub rate-limits it, and labels and arms the pull request that was made.
  */
-import { EXIT_NOTHING_SENT, EXIT_LANDED_THEN_FAILED } from "./exit-codes.ts";
-import { defaultGit } from "./git-and-row-reads.ts";
-import { isOwnerSession } from "./tree-and-author-refusals.ts";
-import { ownerOfTree } from "./pr-owner.ts";
-import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { ArmStepsInput, Attempt, BranchRead, BranchReadState, CiPendingInput, EnsureLabelSeams, GitFactRead, LabelAfterCreateInput, LabelCreatedInput, LabelWarnInput, LandedFailureInput, LandedThenFailedInput, OnThrow, SendDependencies, SendFailureDependencies, SendFailureLineInput } from "./create-send-and-labels.types.ts";
+import { EXIT_LANDED_THEN_FAILED, EXIT_NOTHING_SENT } from "./exit-codes.ts";
+import { defaultGit } from "./git-and-row-reads.ts";
 import type { CommandRead } from "./index.types.ts";
-import { messageOf, flagAfter } from "./invocation-arguments.ts";
+import { flagAfter, messageOf } from "./invocation-arguments.ts";
+import { ownerOfTree } from "./pr-owner.ts";
+import { isOwnerSession } from "./tree-and-author-refusals.ts";
 
 /** What a session label made by pr-open says it is for. */
 const SESSION_LABEL_DESCRIPTION = "The session that owns the pull request (pr:open)";

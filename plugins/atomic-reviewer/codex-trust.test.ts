@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { parse as parseToml } from "smol-toml";
 
 /**
@@ -10,9 +11,9 @@ import { parse as parseToml } from "smol-toml";
  */
 const parse = (text: string): any => readBackFromJson(parseToml(text));
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
-import type { AlphaConfigText } from "./codex-trust.types.ts";
-import { codexConfigFile, ensureTrusted, readTrustConfig, untrustedHostRepositories } from "./codex-trust.ts";
 import { readBackFromJson } from "../../src/lib/values/read-back-from-json.test.support.ts";
+import { codexConfigFile, ensureTrusted, readTrustConfig, untrustedHostRepositories } from "./codex-trust.ts";
+import type { AlphaConfigText } from "./codex-trust.types.ts";
 
 /** A machine: a CODEX_HOME, and two clones the host file names. */
 function machine() {

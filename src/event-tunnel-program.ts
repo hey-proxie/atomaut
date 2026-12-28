@@ -5,13 +5,14 @@ import { createSign, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
-import type { Call, ChangeFunnelDependencies, ChangeTunnelDependencies, Declared, DeliverRecentInput, Delivery, Fetch, FailureOfInput, FailureOptions, FunnelFacts, HostDeclaration, JsonNumberContext, Mount, NowClock, OutLine, AppJwtInput, RecentDeliveriesOptions, ReadHost, Reply, RegisterWebhookInput, AppRequest, RequestTarget, Runtime, SchedulerIdentity, SecretFileOptions, SendRequestInput, TunnelDependencies, WaitDependencies, WebhookConfigReply, WebhookReply } from "./event-tunnel.types.ts";
-import { hostExposure } from "./plugins/host-exposure.ts";
+
+import type { AppJwtInput, AppRequest, Call, ChangeFunnelDependencies, ChangeTunnelDependencies, Declared, DeliverRecentInput, Delivery, FailureOfInput, FailureOptions, Fetch, FunnelFacts, HostDeclaration, JsonNumberContext, Mount, NowClock, OutLine, ReadHost, RecentDeliveriesOptions, RegisterWebhookInput, Reply, RequestTarget, Runtime, SchedulerIdentity, SecretFileOptions, SendRequestInput, TunnelDependencies, WaitDependencies, WebhookConfigReply, WebhookReply } from "./event-tunnel.types.ts";
 import { hostFilePath, instanceHostFilePath } from "./install/paths.ts";
 import { REFUSED_EXIT } from "./install/refused-exit.ts";
 import { PluginActivationRefusal } from "./plugins/code-host-slot.ts";
-import { TicketSettingsRefusal } from "./ticket-mode/settings/settings-refusal.ts";
 import type { Exposure } from "./plugins/contracts/exposure.types.ts";
+import { hostExposure } from "./plugins/host-exposure.ts";
+import { TicketSettingsRefusal } from "./ticket-mode/settings/settings-refusal.ts";
 
 /** The errors known by name that say a setting is wrong: this file's own, and the host declaration reader's, whose module is imported only once a command runs. */
 const SETTING_REFUSALS: ReadonlySet<string> = new Set(["EventTunnelRefusal", "HostConfigRefusal"]);
@@ -75,7 +76,7 @@ const pathOf = ({ publicUrl }: Mount): string => new URL(publicUrl).pathname;
 
 /** How long `up` waits for the exposure to be ready, and how often it looks: the unit allows 60 s to start. */
 export const READY_WAIT_MS = 45_000;
-export const READY_POLL_MS = 3_000;
+export const READY_POLL_MS = 3000;
 
 const realSleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -341,7 +342,7 @@ async function callApp({ fetch, app, privateKey, now, apiBase = GITHUB_API }: Ca
 
 async function sendRequest({ fetch, apiBase, headers, request }: SendRequestInput): Promise<Reply> {
   try {
-    return await fetch(`${apiBase}${request.path}`, { method: request.method, headers, ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }) });
+    return await fetch(`${apiBase}${request.path}`, { method: request.method, headers, ...(request.body !== undefined && { body: JSON.stringify(request.body) }) });
   } catch (error) {
     throw new EventTunnelFailure(`${request.method} ${request.path} did not answer`, { cause: error });
   }

@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOTH_SHELLS, zshSyntaxRefusal } from "./zsh-syntax.ts";
+import { test } from "node:test";
+
 import { toolVerdict } from "../hook.ts";
+import { BOTH_SHELLS, zshSyntaxRefusal } from "./zsh-syntax.ts";
 
 /** A worker's command as its transcript has it, with the elided middle filled in. */
 const A11_502 = 'FILES=(${(f)"$(cat $SP/otherfails.txt)"}); node_modules/.bin/rstest run $FILES';

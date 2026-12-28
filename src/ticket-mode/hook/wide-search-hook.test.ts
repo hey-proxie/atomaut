@@ -1,11 +1,12 @@
 /**
  * The ticket hook refuses a wide search before it starts (HEY-482), by the folders the board copied beside the outcome file.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, toolVerdict } from "../hook.ts";
 import { searchRootsOf } from "../wide-search/search-roots.ts";

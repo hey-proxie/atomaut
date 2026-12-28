@@ -1,9 +1,9 @@
 // @ts-check
+import { QUEUE_ACTOR, readyPr } from "./fault-pulls.ts";
+import { type FixtureInstance, fixtureInstance } from "./fixture-instance.ts";
+import type { AsyncWork, Crew, CrewWorkers, JournaledValue, Scenario, WorkerState } from "./scenarios.types.ts";
 import { verdicts } from "./stuck-runs.ts";
 import type { RunVerdict, ScenarioResult } from "./stuck-runs.types.ts";
-import { fixtureInstance, type FixtureInstance } from "./fixture-instance.ts";
-import { QUEUE_ACTOR, readyPr } from "./fault-pulls.ts";
-import type { AsyncWork, Crew, CrewWorkers, JournaledValue, Scenario, WorkerState } from "./scenarios.types.ts";
 
 /** How often the board passes in a scenario: its own pass is a few seconds, and thirty keeps a scenario short without skipping a rule's window. */
 export const PASS_MS = 30_000;

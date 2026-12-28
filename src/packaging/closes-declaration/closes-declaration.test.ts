@@ -15,10 +15,10 @@
  * A `Closes #N` in ordinary prose also counts, because GitHub's closingIssuesReferences counts it too, so the gate must agree with GitHub.
  * `extractClosesDeclaration` reports `Closes: none` even when its reason contains a real `closes #N`: an opt-out's reason is free prose, and policing it would give false MALFORMED verdicts, so GitHub closing that number is a known divergence.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
-import { extractClosesDeclaration, closesDeclarationReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { closesDeclarationReport, extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 
 test('extractClosesDeclaration: THE ISSUE\'S OWN FIXTURE -- "Closes #451" -> closes [451]', () => {
   assert.deepEqual(extractClosesDeclaration("Closes #451"), { kind: "closes", numbers: [451] });

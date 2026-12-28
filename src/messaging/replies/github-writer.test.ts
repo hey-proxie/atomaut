@@ -6,20 +6,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { type FakeRow, fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { buttonData, createAnswers } from "../answers.ts";
-import { createGithubWriter } from "./github-writer.ts";
-import type { ListenConsumer, ListenRun, TextMessage } from "./github-writer.types.ts";
+import { createConverse } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, deliveryLine, STATUS } from "../ledger/ledger.ts";
-import { createConverse } from "../converse.ts";
 import { createForwarder } from "../listen-program.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { latestBrief, NEEDS_CHAIRMAN } from "../sources/requests.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { createGithubWriter } from "./github-writer.ts";
+import type { ListenConsumer, ListenRun, TextMessage } from "./github-writer.types.ts";
 
 /** The herdr a call reaches without a seam of its own is not there. */
 const noHerdr = standInForFile(({ file }) => (file === "herdr" ? { error: "ENOENT" } : undefined));

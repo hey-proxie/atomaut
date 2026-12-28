@@ -2,16 +2,17 @@
  * HEY-511 against a real Docker: a throwaway store on free ports, one setting of VictoriaMetrics changed, and what that leaves alone. It takes the project name of its own, never the installed store's.
  * Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI runs it where a change reaches it, and each night. It takes under 2 minutes.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { composeArguments, defaultPlace, writeStoreFiles } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { freePort, until, WAIT_MS } from "../store-fixture.ts";
-import { removeStore, throwawayDocker } from "./store-settings-fixture.ts";
 import { refreshStoreSettings } from "./store-settings.ts";
+import { removeStore, throwawayDocker } from "./store-settings-fixture.ts";
 
 const skip = process.env.ATOMAUT_HOST_TESTS === "1" ? false : "set ATOMAUT_HOST_TESTS=1 on a host with Docker";
 after(removeStore);

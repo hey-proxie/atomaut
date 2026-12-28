@@ -4,8 +4,8 @@ import { type ServiceName, unitFor } from "../service.ts";
 import { stubServices } from "../update/update-fixture.ts";
 import type { RestartSeams } from "./finding.types.ts";
 import { reportRestarts } from "./report.ts";
-import { samplesPath } from "./samples.ts";
 import type { Loaded, Runs } from "./restart-watch-fixture.types.ts";
+import { samplesPath } from "./samples.ts";
 
 const LOG = "starting\nProjectDeclarationRefusal: host.json: field primary REFUSED: it is missing\n    at file:///x.ts:1\n}\nNode.js v24.7.0\n";
 export const MINUTE = 60_000;

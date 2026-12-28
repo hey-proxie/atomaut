@@ -8,11 +8,12 @@
  *   - BEHAVIOUR, the "Every test file is run by rstest" step's own script, taken from the file and run by bash in a fixture project with a fake `rstest`
  *     whose shards are whole, then miss a file, then repeat one.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { CI, stepNamed } from "./ci-suite-shards.test.support.ts";
 

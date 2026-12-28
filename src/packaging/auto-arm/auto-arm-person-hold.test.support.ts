@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
 import { parse as parseYaml } from "yaml";
+
 import type { ArmWorkflow, Step } from "./auto-arm-person-hold.test.support.types.ts";
 
 export const WORKFLOW = fileURLToPath(new URL("../../../.github/workflows/auto-arm.yml", import.meta.url));

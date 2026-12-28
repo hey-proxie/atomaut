@@ -1,7 +1,8 @@
 /**
  * The host settings a session runs under, which `host:check` reads and cannot change: the permission posture of the org, and the effort each declared model is set to in `~/.claude/settings.json`.
  */
-import { readFileSync, existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+
 import { CLAUDE_EFFORTS, DECLARED_CLAUDE_MODELS } from "../worker-profile.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
 import type { DeclaredModel, DefaultModeReading, EffortDriftSeams, EffortShortfall, SettingsFileSeams } from "./host-settings-drift.types.ts";

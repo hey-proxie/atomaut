@@ -2,8 +2,8 @@
 import { DEFAULT_PUBLISH_WHEN, PUBLISH_WHEN, type PublishWhen } from "../board-view/publish-when.ts";
 import { isActive, PUBLISHER_SHAPE } from "../providers/providers.ts";
 import type { BlockReport } from "../providers/setting-reads.types.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import type { Publisher } from "./index.types.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { connectorPatterns } from "./tracker-readers.ts";
 import { settingOf, word } from "./value-readers.ts";
 

@@ -1,6 +1,7 @@
 /** HEY-474: a failed, skipped or missing test is red, and so is a run that left something behind. The events and listings are given: no program starts. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { judgeRun } from "../../../scripts/host-tests/judge.ts";
 import type { FileRun, TestEvent } from "../../../scripts/host-tests/judge.types.ts";
 import { findLeftovers } from "../../../scripts/host-tests/leftovers.ts";

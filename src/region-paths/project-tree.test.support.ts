@@ -2,9 +2,9 @@
  * THE IN-MEMORY PROJECT TREE, FOR A UNIT TEST THAT READS A REGION: it answers the two git listings a Region is read against, so no test starts `git` for them.
  * It stands in through the seams the two readers already have (`standInRootListing`, `standInTrackedListing`); `project-tree.e2e.test.ts` holds it to a real repository.
  */
-import { standInRootListing } from "./root-file-reading.ts";
 import { standInTrackedListing } from "../specs/region-paths.ts";
 import type { ProjectTree } from "./project-tree.test.support.types.ts";
+import { standInRootListing } from "./root-file-reading.ts";
 
 /**
  * Stands the tree in for both listings of this process.

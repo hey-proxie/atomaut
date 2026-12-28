@@ -1,15 +1,16 @@
 /** HEY-430: how Claude Code itself loads the script a worker's SessionStart hook adds. A stand-in for the Messages API asks for one Bash command and reads back what it printed. Skipped where `claude` is not installed. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { workerSettings } from "./worker-files.ts";
 import type { ClosingSettings } from "./closed-input.e2e.types.ts";
 import type { EngineCase, MessagesRequest, ReplyBlock, StandIn } from "./closed-input-engine.e2e.types.ts";
+import { workerSettings } from "./worker-files.ts";
 
 const SETTINGS = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" } }) as ClosingSettings;
 const CLOSING = SETTINGS.hooks.SessionStart[0]!.hooks[0]!;
@@ -81,7 +82,7 @@ async function session({ script, inherited, persons, hasSessionStartHook }: Engi
   ];
   writeFileSync(join(home, "settings.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks }] } }));
   const api = await standIn();
-  const environment = { PATH: process.env.PATH ?? "", HOME: home, CLAUDE_CONFIG_DIR: config, ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "made-up", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(inherited === undefined ? {} : { CLAUDE_ENV_FILE: inherited }) };
+  const environment = { PATH: process.env.PATH ?? "", HOME: home, CLAUDE_CONFIG_DIR: config, ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "made-up", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(inherited !== undefined && { CLAUDE_ENV_FILE: inherited }) };
   return printedBy(api, home, environment);
 }
 

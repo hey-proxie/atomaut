@@ -7,12 +7,12 @@
  * THE VERY SAME QUEUE IS ANSWERED WHILE NOTHING CHANGES, since the request thread is not sent a queue it already has, by its reference.
  */
 import { groupBy } from "../../lib/values/group-by.ts";
-import { askedWords, minutesWords } from "../jobserver/waiting.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
+import { askedWords, minutesWords } from "../jobserver/waiting.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { Line } from "./card.types.ts";
-import type { AskWaits, QueueUpdate, LaidCard } from "./card.types.ts";
+import type { AskWaits, LaidCard, QueueUpdate } from "./card.types.ts";
 
 /** What lays the lines of the asks that `waits` reads over a queue. With no reader, or nobody waiting, a queue is answered as it came. */
 export function budgetCard(waits: AskWaits | undefined): QueueUpdate {

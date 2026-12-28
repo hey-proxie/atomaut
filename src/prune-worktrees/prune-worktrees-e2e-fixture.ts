@@ -6,10 +6,11 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+
 import { fixtureGit as git } from "../lib/git/git-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
 export { fixtureGit as git } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";

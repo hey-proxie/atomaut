@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCallLedger, isNetworkUpSince } from "./call-outcomes.ts";
-import { BREAKER_FAILURES, BREAKER_OPEN_MS, OUTAGE_COUNTED_ONCE_MS, RETRY_WAITS_MS, ServiceUnavailable, countProgram, createOutsideClient, failureKindOf, isTransient, programKindOf } from "./outside-client.ts";
+import { test } from "node:test";
+
 import { isTransient as attachIsTransient } from "./attach-retry.ts";
-import { isRetryableWrite } from "./result-write-retry.ts";
+import { createCallLedger, isNetworkUpSince } from "./call-outcomes.ts";
 import { crashRetryAfter } from "./crash-retry.ts";
+import { BREAKER_FAILURES, BREAKER_OPEN_MS, countProgram, createOutsideClient, failureKindOf, isTransient, OUTAGE_COUNTED_ONCE_MS, programKindOf, RETRY_WAITS_MS, ServiceUnavailable } from "./outside-client.ts";
 import type { ClassifiedCase } from "./outside-client.types.ts";
+import { isRetryableWrite } from "./result-write-retry.ts";
 
 /**
  * Whether a run that crashed on `err` is started again by itself.
@@ -174,14 +175,14 @@ test("A 5xx that goes on is returned after the fourth attempt, for the caller to
 });
 
 test("A call the breaker refuses part-way, after its own attempts failed, is one failed call", async () => {
-  const ledger = createCallLedger(() => 1_000);
-  const client = createOutsideClient({ ledger, now: () => 1_000, sleep: async () => undefined, breakerFailures: 2 });
+  const ledger = createCallLedger(() => 1000);
+  const client = createOutsideClient({ ledger, now: () => 1000, sleep: async () => undefined, breakerFailures: 2 });
   await assert.rejects(client.call("linear", async () => { throw reset(); }), ServiceUnavailable);
   assert.deepEqual(ledger.figures().linear, { calls: 1, failures: 1, failuresPer100: 100 });
 });
 
 test("A11-399: a call the breaker refuses part-way moves no last-call time, so a good call made while it waited still shows the network up", async () => {
-  let clock = 1_000;
+  let clock = 1000;
   const ledger = createCallLedger(() => clock);
   const client = createOutsideClient({ ledger, now: () => clock, sleep: async () => { clock += 100; ledger.record("linear", false); clock += 100; }, breakerFailures: 2 });
   await assert.rejects(client.call("linear", async () => { clock += 10; throw reset(); }), ServiceUnavailable);
@@ -231,7 +232,7 @@ async function answer(client: ReturnType<typeof world>["client"], count: number)
 
 /** A client over its own ledger and clock, whose waits are recorded and take no time. */
 function world() {
-  let clock = 1_000;
+  let clock = 1000;
   const ledger = createCallLedger(() => clock);
   const waits: number[] = [];
   const client = createOutsideClient({ ledger, now: () => clock, sleep: async (ms) => { waits.push(ms); } });
@@ -243,7 +244,7 @@ test("A11-345, fourth reopen: three Linear calls made one after another into one
   await answer(client, 140);
   for (let call = 0; call < 3; call += 1) {
     await assert.rejects(client.call("linear", unreachable));
-    advance(5_000);
+    advance(5000);
   }
   assert.deepEqual(ledger.figures().linear, { calls: 141, failures: 1, failuresPer100: 0.7 }, "the outage is one failed call; the calls made into it are only observed");
 });
@@ -351,7 +352,7 @@ test("The one rule reads a program's exit: a gh that could not start or was cut,
 });
 
 test("A gh call is counted by the one rule: a failure another try could get past is a failed call, and an answer GitHub gave is not; any other program is not a call to GitHub", () => {
-  const ledger = createCallLedger(() => 1_000);
+  const ledger = createCallLedger(() => 1000);
   for (const answer of [ghExit(1, "HTTP 500"), ghExit(null, "spawn gh ETIMEDOUT"), ghExit(1, "HTTP 429: API rate limit exceeded"), ghExit(1, "HTTP 404"), ghExit(8), ghExit(0)]) countProgram("/home/agent/.local/bin/gh", answer, ledger);
   countProgram("ssh", ghExit(1, "HTTP 500"), ledger);
   countProgram("claude", ghExit(null, "timeout"), ledger);
@@ -359,7 +360,7 @@ test("A gh call is counted by the one rule: a failure another try could get past
 });
 
 test("A herdr program is counted by the same rule as the herdr figure (A11-436 step 3): herdr cut at its bound or its server unreachable is a failed call, and a refusal herdr gave is not", () => {
-  const ledger = createCallLedger(() => 1_000);
+  const ledger = createCallLedger(() => 1000);
   for (const answer of [ghExit(null, "spawn herdr ETIMEDOUT"), ghExit(1, "Connection refused (os error 111)"), ghExit(1, "{\"error\":{\"code\":\"agent_not_found\"}}"), ghExit(0)]) countProgram("herdr", answer, ledger);
   assert.deepEqual(ledger.figures().herdr, { calls: 4, failures: 2, failuresPer100: 50 });
   assert.deepEqual(ledger.figures().github, { calls: 0, failures: 0, failuresPer100: 0 }, "a herdr call is not a call to GitHub");
@@ -399,6 +400,6 @@ test("A call made once (a write) is not tried again after a failure another try 
 
 test("A call that names its own time is cut at it, not at its service's", async () => {
   const client = createOutsideClient({ ledger: createCallLedger(() => 0), sleep: async () => undefined, retryWaitsMs: [], attemptMs: { linear: 1, github: 1, herdr: 1 } });
-  assert.equal(await client.call("github", () => new Promise((done) => { setTimeout(() => done("late but within its own time"), 20); }), { attemptMs: 1_000 }), "late but within its own time");
+  assert.equal(await client.call("github", () => new Promise((done) => { setTimeout(() => done("late but within its own time"), 20); }), { attemptMs: 1000 }), "late but within its own time");
   await assert.rejects(client.call("github", () => new Promise(() => undefined)), { name: "TimeoutError" });
 });

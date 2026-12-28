@@ -2,12 +2,13 @@
  * a11ign/agent-org#832: THE RULES THAT SEND A ROW TO THE ORCHESTRATOR'S LANE ARE THE TEXT THEY WERE. `ROUTED_TO`, `FLEET_LAB_PATTERNS` and `fleetOrLabAcceptance`
  * decide which rows only the fleet's owner may claim, so a change to one of them is made on purpose, with its digest here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { test } from "node:test";
+
+import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { RESOURCES } from "../project/project-vocabulary.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 
 /** The fixture project declares no `vocabulary.resources`, so `FLEET_LAB_PATTERNS` is empty there and the digests below, taken from a declared vocabulary, cannot match. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false

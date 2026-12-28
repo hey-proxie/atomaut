@@ -2,10 +2,10 @@
 /**
  * The registry reads `package.json` and never imports this file. IT IMPORTS CORE'S TYPES ONLY (ADR 0001): the key is read, and Linear asked, through `dependencies`, so core's tests and the contract suite run it without the Keychain or the network.
  */
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
-import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import { callsCheck, keyCheck, keyOf, mcpCheck, ticketLabelOf, trackerRows } from "./checks.ts";
 import { keySource } from "./key.ts";
 import { linearSource } from "./linear.ts";
@@ -19,7 +19,7 @@ export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
  * @param dependencies what core gives the plugin: fetch, log, pick, outside and the state dir, among others
  */
 export const create = (settings: PluginSettings, dependencies: PluginDependencies): TicketSource =>
-  linearSource({ key: keyOf(keySource(settings.key), dependencies), fetch: dependencies.freshFetch ?? dependencies.fetch, ...(dependencies.outside === undefined ? {} : { outside: dependencies.outside }), pick: dependencies.pick, stateDir: dependencies.recordCalls === true ? dependencies.stateDir : "", log: dependencies.log,
+  linearSource({ key: keyOf(keySource(settings.key), dependencies), fetch: dependencies.freshFetch ?? dependencies.fetch, ...(dependencies.outside !== undefined && { outside: dependencies.outside }), pick: dependencies.pick, stateDir: dependencies.recordCalls === true ? dependencies.stateDir : "", log: dependencies.log,
     ticketLabel: ticketLabelOf(settings) ?? undefined });
 
 /**

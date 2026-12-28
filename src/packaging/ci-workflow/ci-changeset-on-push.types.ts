@@ -1,5 +1,3 @@
-
-
 /** One run of `gate`'s script: the event, the result of each needed job, and whether the pull request is a draft. */
 export type GateRequest = { event: string; results: Record<string, string>; draft?: boolean };
 

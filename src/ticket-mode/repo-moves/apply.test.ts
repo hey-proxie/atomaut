@@ -1,16 +1,17 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { readReviewerMemory, noReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import { adoptRememberedReviewers } from "../pool-reviewers/pool-reviewers.ts";
-import { applyMoves } from "./apply.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
+import { adoptRememberedReviewers } from "../pool-reviewers/pool-reviewers.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import assert from "node:assert/strict";
+import { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { applyMoves } from "./apply.ts";
 
 const OLD = "https://github.com/a11ign/agent-org/pull/7";
 const NEW = "https://github.com/hey-proxie/atomaut/pull/7";
@@ -32,8 +33,8 @@ function transferred(moves?: Readonly<Record<string, string>>) {
   writeReviewerMemory(memoryFile, memory);
   const queue = made.store.get();
   const entry = { ...queue.entries[0], phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: OLD }] } } as unknown as Entry;
-  made.store.set({ ...queue, entries: [entry], ...(moves === undefined ? {} : { repoMoves: moves }) } as Queue);
-  const start = (): PoolContext => newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => 1_000, codeHost: createFakeCodeHost() } as unknown as PoolDependencies);
+  made.store.set({ ...queue, entries: [entry], ...(moves !== undefined && { repoMoves: moves }) } as Queue);
+  const start = (): PoolContext => newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => 1000, codeHost: createFakeCodeHost() } as unknown as PoolDependencies);
   return { ...made, memoryFile, start };
 }
 
@@ -107,7 +108,7 @@ test("HEY-152: applyMoves with nothing to move writes neither the queue nor the 
   const context = run.start();
   applyMoves(context);
   let writes = 0;
-  const watched = newPoolContext({ get: run.store.get, set: (queue: Queue) => { writes += 1; run.store.set(queue); } }, { settings: run.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => 1_000, codeHost: createFakeCodeHost() } as unknown as PoolDependencies);
+  const watched = newPoolContext({ get: run.store.get, set: (queue: Queue) => { writes += 1; run.store.set(queue); } }, { settings: run.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => 1000, codeHost: createFakeCodeHost() } as unknown as PoolDependencies);
   const before = JSON.stringify(readReviewerMemory(run.memoryFile).memory.started);
   applyMoves(watched);
   assert.equal(writes, 0, "the second pass finds the queue as it should be");

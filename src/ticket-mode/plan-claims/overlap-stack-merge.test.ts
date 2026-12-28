@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
 
 const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;

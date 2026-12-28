@@ -2,10 +2,11 @@
  * What a running `ticket:serve` reads and ends: the stored deliveries, and the checks it started.
  * The request thread starts the Plugins checks as process groups of their own, whose exit handlers do not run when the instance exits, so stopping the instance must end them.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { freePort, hostFile, runServe } from "./serve-ticket-only-host.test.support.ts";
 

@@ -5,10 +5,10 @@ import { execFileSync } from "node:child_process";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { localImports } from "../lib/local-import-closure.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { LATEST, chooseReleaseTag } from "../lib/versions/release-tag.ts";
-import type { BehindTextPr, CheckoutPr, CommitsBehindOptions, GitRunner, ImportsReader, InstalledLayout, InstalledStaleInputs, MovedFilesOptions, MovedRuleInputs, RepositoryFilesOptions, RepositoryRootOptions, ReleasePr, RuleClosureOptions, StaleRuleOptions, UnreleasedNoteInputs, UnreleasedOptions, WithoutReleaseInputs } from "./stale-rule-guard.types.ts";
+import { localImports } from "../lib/local-import-closure.ts";
+import { chooseReleaseTag, LATEST } from "../lib/versions/release-tag.ts";
+import type { BehindTextPr, CheckoutPr, CommitsBehindOptions, GitRunner, ImportsReader, InstalledLayout, InstalledStaleInputs, MovedFilesOptions, MovedRuleInputs, ReleasePr, RepositoryFilesOptions, RepositoryRootOptions, RuleClosureOptions, StaleRuleOptions, UnreleasedNoteInputs, UnreleasedOptions, WithoutReleaseInputs } from "./stale-rule-guard.types.ts";
 
 /**
  * Every git spawn here scrubs `GIT_*`. A hook or a parent process exports `GIT_DIR`/`GIT_INDEX_FILE`, and

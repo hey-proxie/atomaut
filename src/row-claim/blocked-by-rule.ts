@@ -1,7 +1,7 @@
 // @ts-check
-import { REPO } from "../project/project-identity.ts";
 import { lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
 import type { BlockedByExceptionNoteRequest, BlockedByOverrideVerdict, BlockerOpenVerdict, MeasurementVerdict, OptionalTrackerRead, OwnPrReading, RefusalVerdict, TrackerRead } from "./blocked-by-rule.types.ts";
 
 /** The literal header a measurement comment must start its claim with -- a marker, not a sentence this

@@ -1,9 +1,9 @@
 // @ts-check
 import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "./pane-lines.ts";
 import { instanceLeakPatterns, panePrompt, redactPane } from "./pane-redact.ts";
+import type { Answer, PaneRead, PaneRouteDependencies } from "./pane-route.types.ts";
+import type { ErrorBody, PaneAsk, PaneRecord, PaneRequest, WithPane } from "./pane-route.types.ts";
 import { PaneReadFailure } from "./pool-pane-read.ts";
-import type { PaneRouteDependencies, PaneRead, Answer } from "./pane-route.types.ts";
-import type { ErrorBody, PaneAsk, PaneRecord, WithPane, PaneRequest } from "./pane-route.types.ts";
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 

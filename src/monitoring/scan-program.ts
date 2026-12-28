@@ -5,6 +5,7 @@
  */
 import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
+
 import { linesOf, secretPatterns, UNIT_FIELDS, unitOf } from "./journal.ts";
 import type { SecretPattern } from "./journal.types.ts";
 

@@ -1,8 +1,9 @@
 // @ts-check
 /** module: the voice tests' temporary directories and fake helpers are removed after each test, by a hook the runner runs (HEY-236) */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { after, test } from "node:test";
+
 import { helperWorld, shortDirectory } from "./fake-helper.ts";
 import type { MadeFakes } from "./fake-helper.types.ts";
 

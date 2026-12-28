@@ -9,26 +9,18 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { RECIPIENT } from "../../messaging/converse.ts";
-import { SPOKEN_PERSONA } from "../../messaging/answers/spoken.ts";
+
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { startRefusal } from "../../mcp/server.ts";
 import { MCP_SERVER_NAME, MCP_TOOL_NAMES } from "../../mcp/tool-names.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { boardSeat, createOf, logged, projectBoard, SESSION, startOf, VOICE, writesOf } from "./seat.test.support.ts";
-import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, TERMINAL_LINE_BYTES, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnvironment, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
-import type { AsyncBody, BriefTools, HostShape, ShippedRoster } from "./seat.types.ts";
+import { SPOKEN_PERSONA } from "../../messaging/answers/spoken.ts";
+import { RECIPIENT } from "../../messaging/converse.ts";
 import { until } from "../pool-settle/pool-settled-fixture.ts";
-const BRIEF = fileURLToPath(new URL("./brief.md", import.meta.url));
-
-/**
- * The order of two strings by their code units, which is the order a plain `sort()` gives them.
- * @param left the first string
- * @param right the second string
- */
-const compareCodeUnits = (left: string, right: string): number => {
-  if (left === right) return 0;
-  return left < right ? -1 : 1;
-};
+import { boardSeat, createOf, logged, projectBoard, SESSION, startOf, VOICE, writesOf } from "./seat.test.support.ts";
+import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT, liaisonMcpConfig, liaisonPaneEnvironment, liaisonSeatSettled, liaisonTierOf, TERMINAL_LINE_BYTES } from "./seat.ts";
+import type { AsyncBody, BriefTools, HostShape, ShippedRoster } from "./seat.types.ts";
+const BRIEF = fileURLToPath(new URL("brief.md", import.meta.url));
 
 /**
  * Sweep a board whose liaison reads `status` and say what it wrote.

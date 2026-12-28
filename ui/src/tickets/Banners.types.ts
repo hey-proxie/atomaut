@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import type { FromSearch } from "../search/use-from-search.types.ts";
 
 /** The props of the status banner: the sentence it says, and a link or other control beside it, when there is one. */

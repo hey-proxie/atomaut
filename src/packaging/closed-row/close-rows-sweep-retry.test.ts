@@ -1,9 +1,10 @@
 /**
  * No test here reaches the network: the unit tests drive `readWithRetry` with a counting read and a no-op pause, so the suite does not wait.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MERGED_READ_ATTEMPTS, readWithRetry, isRetryTransientOn } from "../../close-rows-sweep.ts";
+import { test } from "node:test";
+
+import { isRetryTransientOn, MERGED_READ_ATTEMPTS, readWithRetry } from "../../close-rows-sweep.ts";
 
 /**
  * A read that answers `answers` in order (an Error throws, anything else returns); the last answer repeats. Counts its calls.

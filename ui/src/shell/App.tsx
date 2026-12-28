@@ -1,5 +1,5 @@
-import type { AppProps } from "./App.types.ts";
 import { TicketsPage } from "../tickets/TicketsPage.tsx";
+import type { AppProps } from "./App.types.ts";
 import { ShellFrame } from "./ShellFrame.tsx";
 import { ShellProvider } from "./ShellProvider.tsx";
 

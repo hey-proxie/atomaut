@@ -6,22 +6,22 @@
  */
 import { reviewLinesOf } from "../queue-view/board-view.ts";
 import type { QueueListEntry } from "../queue-view/queue-view.ts";
+import type { CardNoteContext } from "./card-note.types.ts";
 import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "./crashed-blockers.ts";
 import { criticalPathNote } from "./critical-path.ts";
 import { movedLine } from "./moved-paths.ts";
 import { cutListNote } from "./overlap-hold.ts";
+import { publishingOffLine } from "./publishing-off.ts";
 import { conflictNote } from "./pull-conflict.ts";
 import { isParked, overrideNote, rebaseNote, releasedNote, retargetNote, stackedOn, stackNote, verdictNote, waitNote, waitsOn, workingNote } from "./pull-status-and-notes.ts";
-import { publishingOffLine } from "./publishing-off.ts";
 import { readoptNote } from "./readopt-note.ts";
 import { checkNote, promptNote, queueNote, reasonOf, updateLines } from "./run-reason.ts";
-import { settledDecisionsLine } from "./settled-decisions.ts";
 import { sharedRunNote } from "./run-terminal.ts";
+import { settledDecisionsLine } from "./settled-decisions.ts";
 import { stackedOnItNote, stackWaitNote } from "./stack-wait.ts";
 import { learnsLine } from "./ticket-change.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import { cycleNote } from "./wait-cycles.ts";
-import type { CardNoteContext } from "./card-note.types.ts";
 
 /** What joins the lines of a card's note. */
 export const NOTE_JOIN = " · ";

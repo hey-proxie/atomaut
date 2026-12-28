@@ -1,6 +1,7 @@
 import { useEffect } from "react";
-import { wasMissedAtStart } from "../api/session-cache.ts";
+
 import type { Client } from "../api/client.ts";
+import { wasMissedAtStart } from "../api/session-cache.ts";
 import { pageNameOf } from "../updating/update-report.ts";
 import { drawReportOf, isDrawOver } from "./draw-report.ts";
 import type { DrawWatch } from "./draw-report.types.ts";

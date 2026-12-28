@@ -1,11 +1,12 @@
 /**
  * The child runs the host module's check, which these tests stub; what it finds is tested in packaging/gh-wrapper-guard.test.ts.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { checkGhWrapperAtStart } from "../server.ts";
 import type { CheckRecord } from "./start-up-check.types.ts";
 

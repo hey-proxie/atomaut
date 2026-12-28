@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/temporary-fixture.ts";
-import { REFRESH_MARGIN_SECONDS } from "./app-token-program.ts";
-import { textFor, HOUR } from "./app-token.test.support.ts";
-import type { GhHostRoot } from "./app-token.types.ts";
 import { oncePerInput } from "../../src/lib/git/once-per-input.test.support.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/temporary-fixture.ts";
+import { HOUR, textFor } from "./app-token.test.support.ts";
+import type { GhHostRoot } from "./app-token.types.ts";
+import { REFRESH_MARGIN_SECONDS } from "./app-token-program.ts";
 
 /**
  * The wrapper is rendered by the plugin, so the table the minter is handed is the one the installed wrapper would carry.
@@ -22,7 +23,7 @@ const wrapperFor = (identity: Record<string, unknown>) => {
 };
 
 const THREE_APPS = Object.fromEntries(["scheduler", "workers", "managers"].map((role) => [role, {
-  mode: "github-apps", appId: `id-${role}`, keyPath: `/nonexistent-4900/${role}.pem`, ...(role === "workers" ? { installationId: "777" } : {}),
+  mode: "github-apps", appId: `id-${role}`, keyPath: `/nonexistent-4900/${role}.pem`, ...(role === "workers" && { installationId: "777" }),
 }]));
 
 const WRAPPER = wrapperFor(THREE_APPS);
@@ -247,7 +248,7 @@ test("#4900: the minter is handed the role's declared app, quoted for `sh`: an i
 
 test("#4900: the REAL minter, run by the wrapper from a directory in no project: a missing key falls back and says `key` on the incident line", () => {
   const ghHost = host();
-  const call = ghHost.run({ A11Y_APP_NODE: process.execPath, A11Y_APP_TOKEN_SCRIPT: fileURLToPath(new URL("./app-token.ts", import.meta.url)),
+  const call = ghHost.run({ A11Y_APP_NODE: process.execPath, A11Y_APP_TOKEN_SCRIPT: fileURLToPath(new URL("app-token.ts", import.meta.url)),
     HERDR_WORKSPACE_ID: "w3", TMPDIR: ghHost.root }, "pr", "list");
   assert.deepEqual([call.status, tokenOf(call.stdout)], [0, "none"]);
   const incident = ghHost.lines().map((line) => parseLine(line)).find((entry) => entry?.resource === "incident");

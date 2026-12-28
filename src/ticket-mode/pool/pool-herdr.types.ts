@@ -1,6 +1,6 @@
 import type { HerdrAnswerOptions } from "../../herdr-agents/herdr-runner.types.ts";
-import type { OutsideClient } from "../outside-calls/outside-client.types.ts";
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
+import type { OutsideClient } from "../outside-calls/outside-client.types.ts";
 export type Herdr = (arguments_: string[], timeoutMs?: number) => string;
 
 /** herdr without holding the loop: the one slow call, `agent start`, so a start does not stop the board answering, and (A11-282) the listings every pass of the tick makes. */

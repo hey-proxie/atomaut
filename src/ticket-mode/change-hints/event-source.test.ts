@@ -1,28 +1,29 @@
 /**
  * HEY-287: each repository has its own source of change hints, chosen automatically or forced by `tickets.eventSources`, and the board says which and why.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { DELIVERY_FRESH_MS, eventSourceRow, eventSourcesLine } from "./event-source.ts";
 import type { BookedOptions, EventSourceRow, SourceFacts, SourceRowCase } from "./event-source.types.ts";
+import type { DeclaredRepositories, EventSourceRefusalCase } from "./event-source.types.ts";
 import { line } from "./fixture.ts";
+import type { ChangeHint } from "./hint.types.ts";
 import { sourceBook } from "./source-book.ts";
 import { changeHintSourceOf } from "./start.ts";
 import { webhookSource } from "./webhook-source.ts";
-import type { ChangeHint } from "./hint.types.ts";
-import type { DeclaredRepositories, EventSourceRefusalCase } from "./event-source.types.ts";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const FACTS: SourceFacts = { repository: "atomaut", setting: "auto", receiver: "up", deliveredAt: NOW - 1000, now: NOW };
 const SET_WEBHOOK = "set to webhook in tickets.eventSources";
 
 /** A row of a repository named `repository`, with `source` and `reason`, and `isFailing` when it is a forced source that does not work. */
-const row = (repository: string, source: "webhook" | "poll", isFailing?: true): EventSourceRow => ({ repository, source, reason: "", ...(isFailing ? { failing: isFailing } : {}) });
+const row = (repository: string, source: "webhook" | "poll", isFailing?: true): EventSourceRow => ({ repository, source, reason: "", ...(isFailing && { failing: isFailing }) });
 
 /** Reads `tickets.eventSources` of a settings file that has `tickets` as given. */
 const readEventSources = (tickets: object) => parseTicketSettings({ clones: { atomaut: "/repos/atomaut" }, tickets }).eventSources;

@@ -1,5 +1,6 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { forgetProcessSnapshot, SNAPSHOT_MAX_AGE_MS, withBoardSnapshot } from "../../board/board-snapshot.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { board, boardOfPages, quiet, sweepOnce } from "./board-snapshot-fixture.ts";

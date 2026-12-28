@@ -6,15 +6,16 @@
  * the parser is tied to the format the tool prints and not to one this file made up.
  * Never import `host-units.ts` here: that would charge this file `History: full` (work-gate.test.ts, #2174).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ReportFields, Run, Setup } from "./trace-weekly-post.e2e.types.ts";
 
 const PLUGIN_HOST_DIR = fileURLToPath(new URL("../../../plugins/github/host/", import.meta.url));

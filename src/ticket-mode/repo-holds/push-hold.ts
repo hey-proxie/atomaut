@@ -5,12 +5,12 @@
  * THE PUSH CHECK ALREADY TRIES TWICE (`PUSH_TRIES`, `pool-push-check.ts`), so one check that fails is a push refused twice. When the words of that failure are an access refusal the repository is held: the next queued run of it would do
  * hours of work and be refused at the end. A timeout or a network failure holds nothing, since it is no evidence the account lost the right to push. A check that passes clears the `push` hold of every checkout it pushed from.
  */
-import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { log, update } from "../pool/pool-state.ts";
 import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
 import type { PushCheck } from "../pool-settle/pool-push-check.types.ts";
-import { holdWords, releaseSettledPushHolds, settledBy, transferHold, holdRepository, releaseRepository } from "./holds.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { holdRepository, holdWords, releaseRepository, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
 import type { FailedCheck } from "./push-hold.types.ts";
 
 /**

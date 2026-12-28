@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
 import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
-import { flush, MIN, NAME, CHANGES, reasonOf, T0, TOOLCHAIN, waitingRun } from "./pool-wait-pulls.test.support.ts";
-import { recordReviewWait } from "../../queue/queue-wait-pulls.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
+import { recordReviewWait } from "../../queue/queue-wait-pulls.ts";
+import { CHANGES, flush, MIN, NAME, reasonOf, T0, TOOLCHAIN, waitingRun } from "./pool-wait-pulls.test.support.ts";
 import type { SeededPull, ToldRunOptions } from "./pool-wait-pulls.types.ts";
 
 /**
@@ -55,7 +56,7 @@ async function movedThreeTimes(options: ToldRunOptions = {}) {
  */
 async function toldRun({ hasFreshAgentLeft = false }: ToldRunOptions = {}) {
   const run = await waitingRun({ feedback: CHANGES });
-  const own = { opened: [{ repo: TOOLCHAIN, url: run.url }], ...(hasFreshAgentLeft ? {} : { fallbacks: ["standing-block" as const] }) };
+  const own = { opened: [{ repo: TOOLCHAIN, url: run.url }], ...(!hasFreshAgentLeft && { fallbacks: ["standing-block" as const] }) };
   run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, ...own })) });
   await run.passes(2);
   const declare = async (until: number, waitingOn: string = READINGS) => {

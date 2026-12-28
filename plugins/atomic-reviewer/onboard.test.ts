@@ -1,13 +1,15 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { parse } from "smol-toml";
+
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import type { ClonesConfigText, TrustLevelEntry } from "./onboard.types.ts";
-import assert from "node:assert/strict";
 
 const refused = async (): Promise<string> => { throw new Error("the Codex trust step asks nothing"); };
 

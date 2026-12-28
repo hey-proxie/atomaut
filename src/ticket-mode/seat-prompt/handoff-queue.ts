@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { stateEntryPath } from "../../host/host-config.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../../project/project-config.ts";
@@ -211,7 +212,7 @@ export function droppedId(entry: unknown): string | null {
  */
 export function queueHandoff(path: string, { session, prompt, decision = false, fyi = false, now = Date.now(),
   write = writeFileSync, mkdir = mkdirSync, resume = false }: QueueHandoffOptions) {
-  const entry = { id: handoffId(session, prompt), session, prompt, queuedAt: now, decision, fyi, ...(resume ? { resume: true } : {}) };
+  const entry = { id: handoffId(session, prompt), session, prompt, queuedAt: now, decision, fyi, ...(resume && { resume: true }) };
   mkdir(dirname(path), { recursive: true });
   write(path, `${JSON.stringify(entry)}\n`, { flag: "a" });
   return entry;

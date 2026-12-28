@@ -1,11 +1,12 @@
 /** HEY-367: a process the board may not read is unknown, not absent, so its command is never called stalled; one that has ended is left out */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { readRunProcesses } from "../host-pressure/run-processes.ts";
 import type { ProcSeams } from "../host-pressure/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import { StalledCommands } from "./watch.ts";
 import type { Planted } from "./unread.types.ts";
+import { StalledCommands } from "./watch.ts";
 
 const UNIT = "agent-org-run-HEY_1";
 const SCOPE = `${UNIT}-1.scope`;
@@ -53,7 +54,7 @@ function procOf(table: ReadonlyMap<number, Planted>): ProcSeams {
   const textOf = (pid: number, file: string): string => {
     const planted = table.get(pid)!;
     if (planted.fails?.file === file) throw Object.assign(new Error(planted.fails.code), { code: planted.fails.code });
-    if (file === "stat") return statLine(pid, planted, planted.busy === true ? (readings += 1_000) : 0);
+    if (file === "stat") return statLine(pid, planted, planted.busy === true ? (readings += 1000) : 0);
     return file === "io" ? "read_bytes: 0\nwrite_bytes: 0\n" : `program-${pid}\0`;
   };
   const read = async (path: string): Promise<string> => {

@@ -6,18 +6,19 @@
  * 160-character cut), and the hourly rollup carries that script, so `--per-hour --top` can say which caller spent an hour the raw ledger no longer holds.
  */
 
-import { ACCOUNT, host, WRAPPER } from "./wrapper-host-fixture.ts";
-import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "../gh-ledger-program.ts";
-import { test } from "node:test";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+
+import { main } from "../gh-ledger-program.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { NO_CALLER, parseRollup, perHour, perHourCallers, rollupPathOf } from "./hourly-callers.ts";
 import { parseLedger } from "./parse-ledger.ts";
 import { callerScript } from "./top-callers.ts";
-import { parseRollup, rollupPathOf, perHourCallers, NO_CALLER, perHour } from "./hourly-callers.ts";
+import { ACCOUNT, host, WRAPPER } from "./wrapper-host-fixture.ts";
 
 /**
  * One ledger line as `plugins/github/wrapper/gh` writes it (nine fields), for a hand-made ledger.

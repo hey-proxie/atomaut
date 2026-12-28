@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { NODE_FS, PROJECT_NOTE, previewEdit, restoreBackup, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import { NODE_FS, previewEdit, PROJECT_NOTE, restoreBackup, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import type { EditOptions, FileSystem, SeamOverrides, SetupOptions } from "./settings-edit.types.ts";
 import { readSettingsView } from "./settings-read.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
 
 /**
  * A host file with no `primary`, so it is a ticket-only one and no project is read against it; its prose keys sit between its keys.

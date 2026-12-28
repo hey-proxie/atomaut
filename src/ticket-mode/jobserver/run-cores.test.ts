@@ -1,6 +1,7 @@
 /** HEY-446: the live runs hold the cores they use */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { Lease } from "./index.types.ts";
 import { runCores } from "./run-cores.ts";
@@ -8,7 +9,7 @@ import { runCores } from "./run-cores.ts";
 const FIRST = "agent-org-run-HEY_1";
 const SECOND = "agent-org-run-HEY_2";
 
-const scope = (unit: string, name: string, cores?: number) => scopeSample({ unit, scope: name, bytes: GB, ...(cores === undefined ? {} : { cores }) });
+const scope = (unit: string, name: string, cores?: number) => scopeSample({ unit, scope: name, bytes: GB, ...(cores !== undefined && { cores }) });
 const lease = (over: Partial<Lease> = {}): Lease => ({ id: "l", unit: FIRST, name: "n", jobs: 4, memoryBytes: GB, pid: 2, at: 0, baselineBytes: 0, ...over });
 const host = (...scopes: ReturnType<typeof scope>[]) => hostSample({ scopes });
 

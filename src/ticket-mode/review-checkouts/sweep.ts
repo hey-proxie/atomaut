@@ -9,15 +9,15 @@
  * It reads what the pool last read of each pull request (`pullReads`) and runs nothing. The clock is per pull request and head and is in memory: a restart starts it again, which delays the item and never loses it.
  */
 import { forgetIfLost } from "../../lib/state-files/kept-writes.ts";
+import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
-import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/dependencies-refusal.ts";
-import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
-import type { BoardSignal } from "../board-signals/store.types.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Refused, Tracked, RefusalFailure, SignalAt } from "./sweep.types.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/dependencies-refusal.ts";
+import type { RefusalFailure, Refused, SignalAt, Tracked } from "./sweep.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 /** How long a checkout may be refused before it is an item: 15 minutes. */

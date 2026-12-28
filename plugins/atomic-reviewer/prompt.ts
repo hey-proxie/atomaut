@@ -1,14 +1,14 @@
 // @ts-check
 import type { AfterMergeNaming } from "../../src/plugins/contracts/after-merge-naming.types.ts";
 import type { Review } from "../../src/plugins/contracts/code-host.types.ts";
-import type { ReviewDiff } from "../../src/plugins/manifest.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.types.ts";
+import type { ReviewDiff } from "../../src/plugins/manifest.ts";
 import { BLOCKED_FILE } from "./blocked-file.ts";
-import type { AnsweredSince, AnsweredSinceOptions, ChangedWordsOptions, GateSparesOptions, RereviewWordsOptions, ReviewerAuthorTest } from "./prompt.types.ts";
 import { CI_COST_RULE } from "./ci-rule.ts";
 import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
-import { TESTS_KEPT_RULE } from "./tests-kept-rule.ts";
+import type { AnsweredSince, AnsweredSinceOptions, ChangedWordsOptions, GateSparesOptions, RereviewWordsOptions, ReviewerAuthorTest } from "./prompt.types.ts";
 import { SEARCH_RULE } from "./search-rule.ts";
+import { TESTS_KEPT_RULE } from "./tests-kept-rule.ts";
 
 /** What ends the sentence that gives the closing word (HEY-140): the word is worked out by the board, and a person's or the plan's decision on it outranks it. */
 export const CLOSING_DEFERS = "The ticket's Decisions, and then the plan's decisions, come before this word: where one says how this pull request names its ticket, follow it, and do not raise this word against it.";
@@ -199,7 +199,7 @@ const unsupportedWords = (claims: readonly string[] | undefined): string =>
   (claims === undefined || claims.length === 0 ? "" : `${UNSUPPORTED_RULE}\n\n${claims.map((claim) => `- ${indented(cut(claim, REPLY_LIMIT)).trimStart()}`).join("\n")}`);
 
 /** The most of the ticket's decisions a prompt quotes (HEY-207): the prompt is one argument of a command, which Linux caps at 131,072 bytes. */
-const DECISIONS_LIMIT = 32000;
+const DECISIONS_LIMIT = 32_000;
 
 /**
  * The ticket's explicit decisions, as the ticket words them, the newest kept when they are over {@link DECISIONS_LIMIT}, with the rule that they come first. Nothing when the ticket states none: a prompt without decisions is the one it was.
@@ -274,7 +274,7 @@ const stepWords = (reviewed: ReviewStep): string => {
 };
 
 /** The most of the closed-work list the prompt quotes: a longer one is cut, and says so. */
-const CLOSED_WORK_LIMIT = 16000;
+const CLOSED_WORK_LIMIT = 16_000;
 
 /**
  * What a first review is told when the ticket's earlier pull requests were closed without merging, with work not on their base (A11-249): the list, one line per commit and file, and the rule that the pull request body's
@@ -384,7 +384,7 @@ export function unrequiredRedWords(names: readonly string[] | undefined): string
  */
 export function reviewWords(gateWords: string, brief: ReviewBrief | undefined, unrequiredRed?: readonly string[]): string {
   const closed = closedWorkWords(brief?.closedWork);
-  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief?.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief?.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief?.step === undefined ? {} : { step: brief.step }), ...(brief?.closing === undefined ? {} : { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`;
+  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions !== undefined && { decisions: brief.decisions }), ...(brief?.planDecisions !== undefined && { planDecisions: brief.planDecisions }), ...(brief?.escalation !== undefined && { escalation: brief.escalation }), ...(brief?.step !== undefined && { step: brief.step }), ...(brief?.closing !== undefined && { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`;
 }
 
 /**
@@ -489,5 +489,5 @@ function changedWords({ body, decided, planChanged, replies }: ChangedWordsOptio
 }
 
 function gateSpares({ decisions, planDecisions, escalation, step, closing }: GateSparesOptions): Partial<Pick<ReviewBrief, "decisions" | "planDecisions" | "escalation" | "step" | "closing">> {
-  return { ...(decisions === undefined ? {} : { decisions }), ...(planDecisions === undefined ? {} : { planDecisions }), ...(escalation === undefined ? {} : { escalation }), ...(step === undefined ? {} : { step }), ...(closing === undefined ? {} : { closing }) };
+  return { ...(decisions !== undefined && { decisions }), ...(planDecisions !== undefined && { planDecisions }), ...(escalation !== undefined && { escalation }), ...(step !== undefined && { step }), ...(closing !== undefined && { closing }) };
 }

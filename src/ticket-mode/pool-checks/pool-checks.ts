@@ -1,30 +1,30 @@
 // @ts-check
-import type { RedChecks } from "./pool-checks-red.types.ts";
-import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { readBodyRed } from "../body-checks/read.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
+import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { decisionsWithoutAutomatic } from "../auto-answers/entry.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import { NO_FOREIGN_REDS } from "./pool-foreign-checks.ts";
-import type { ForeignReds, ForeignRedsRead } from "./pool-foreign-checks.types.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import { readBodyRed } from "../body-checks/read.ts";
 import { answerOverrun } from "../overrun/answer-overrun.ts";
 import type { WatchedPull } from "../overrun/answer-overrun.types.ts";
 import { carryOverrun, overrunAt, withoutAnotherRerun, withoutHold } from "../overrun/overrun-step.ts";
 import { NO_RERUN_ADVICE } from "../overrun/overrun-words.ts";
-import { checkNames, checkStep, shortHead, takenRerun } from "../pr-state-machine/pr-state-machine.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { hasSaidUnrelated, isCallingUnrelated } from "../pr-state-machine/failure-words.ts";
 import type { CheckStep, ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
-import { QUOTED_LINES, readCheckWhenAnswered } from "./check-log-reading.ts";
-import { checksToAnswer, updateHeld, updateOnFix } from "./held-pull-update.ts";
-import { notOursAnswer } from "./held-check-owners.ts";
-import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LoggedStep, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, PullAnswerInput, RedsWatch } from "./pool-checks.types.ts";
+import { checkNames, checkStep, shortHead, takenRerun } from "../pr-state-machine/pr-state-machine.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";
-import { isCallingUnrelated, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
-export { QUOTED_LINES, readCheck, infrastructureCause, registryCause } from "./check-log-reading.ts";
-export { askUpdate } from "./held-pull-update.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { QUOTED_LINES, readCheckWhenAnswered } from "./check-log-reading.ts";
+import { notOursAnswer } from "./held-check-owners.ts";
+import { checksToAnswer, updateHeld, updateOnFix } from "./held-pull-update.ts";
+import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LoggedStep, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, PullAnswerInput, RedsWatch } from "./pool-checks.types.ts";
+import type { RedChecks } from "./pool-checks-red.types.ts";
+import { NO_FOREIGN_REDS } from "./pool-foreign-checks.ts";
+import type { ForeignReds, ForeignRedsRead } from "./pool-foreign-checks.types.ts";
 export type { ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
+export { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "./check-log-reading.ts";
+export { askUpdate } from "./held-pull-update.ts";
 
 
 /** A failing check with what its job's log says of it, as `pr-state-machine.ts` defines it: exported here too, where the log is read. */
@@ -113,7 +113,7 @@ async function addPullAnswer(answers: PassAnswers, given: PullAnswerInput): Prom
   const answer = withRedAgain(answered, known);
   answers.lines.push(...found);
   if (answer?.step === "round") answers.rounds.push(answer);
-  return { lines: answers.lines, rounds: answers.rounds, heads: { ...answers.heads, ...stays, ...(answer === null ? {} : { [pull.url]: answer }) }, withoutRound: { ...answers.withoutRound, ...stays, ...(answer === null || answer.step === "round" ? {} : { [pull.url]: answer }) } };
+  return { lines: answers.lines, rounds: answers.rounds, heads: { ...answers.heads, ...stays, ...(answer !== null && { [pull.url]: answer }) }, withoutRound: { ...answers.withoutRound, ...stays, ...(!(answer === null || answer.step === "round") && { [pull.url]: answer }) } };
 }
 
 /**
@@ -124,7 +124,7 @@ async function addPullAnswer(answers: PassAnswers, given: PullAnswerInput): Prom
 function keptRecord(known: CheckHead, read: PullFeedback): CheckHead {
   if (read.failing.length > 0) return known;
   if (known.step === "not-ours") return withoutHold(known);
-  return known.step === "named" ? { head: known.head, step: known.step, ...(known.rerun?.overrun === undefined ? {} : { rerun: known.rerun }) } : known;
+  return known.step === "named" ? { head: known.head, step: known.step, ...(known.rerun?.overrun !== undefined && { rerun: known.rerun }) } : known;
 }
 
 /**
@@ -216,7 +216,7 @@ function finish({ entry, url, outside, step, previous }: FinishInput): PullAnswe
   const { own, infrastructure, record } = step;
   const others = outside.length > 0 ? [foreignLine(url, outside.map(({ name }) => name))] : [];
   const uncounted = own.every(({ name }) => isUncounted(entry, name, previous));
-  return { lines: [...ownLines(url, own), ...infrastructure.map((check) => infrastructureLine(url, check)), overrunAt(previous, record.head) === undefined ? unrelatedAdvice(url) : NO_RERUN_ADVICE, ...others], answer: { ...record, ...(uncounted ? { uncounted: true as const } : {}) } };
+  return { lines: [...ownLines(url, own), ...infrastructure.map((check) => infrastructureLine(url, check)), overrunAt(previous, record.head) === undefined ? unrelatedAdvice(url) : NO_RERUN_ADVICE, ...others], answer: { ...record, ...(uncounted && { uncounted: true as const }) } };
 }
 
 /**

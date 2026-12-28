@@ -2,10 +2,11 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+
 import { readBoardKey } from "./board-key.ts";
 import type { KeyRemedies } from "./board-key.types.ts";
-import { createRemotes, localTerminal, redact, Unreachable } from "./remote.ts";
 import type { Connection, ConnectionFileSource, ConnectionsOptions, ConnectionsRead, FileReader, HttpsConnection, KeyIn, LocalConnection, OwnedRepos, ParsedConnectionsFile, Reaching, SshConnection, Target, UnknownFieldsRefusal } from "./connections.types.ts";
+import { createRemotes, localTerminal, redact, Unreachable } from "./remote.ts";
 import type { Link } from "./remote.types.ts";
 export type { Connection } from "./connections.types.ts";
 

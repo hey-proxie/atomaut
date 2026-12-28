@@ -3,12 +3,14 @@
 import assert from "node:assert/strict";
 import { matchesGlob } from "node:path";
 import { test } from "node:test";
+
 import { parse } from "yaml";
-import { boardFigures } from "../ticket-mode/board-figures/figures.ts";
-import { BOTTLENECK } from "../ticket-mode/board-figures/ticket-waits.ts";
+
 import { ask, lease } from "../ticket-mode/board-figures/budget-figures.test.support.ts";
-import { hostSample } from "../ticket-mode/host-pressure/samples.test.support.ts";
+import { boardFigures } from "../ticket-mode/board-figures/figures.ts";
 import { flowFigures } from "../ticket-mode/board-figures/flow-figures.ts";
+import { BOTTLENECK } from "../ticket-mode/board-figures/ticket-waits.ts";
+import { hostSample } from "../ticket-mode/host-pressure/samples.test.support.ts";
 import { dashboardFile, queriedBy } from "./dashboard-queries.test.support.ts";
 import { secretPatterns } from "./journal.ts";
 import { vectorConfig } from "./render.ts";

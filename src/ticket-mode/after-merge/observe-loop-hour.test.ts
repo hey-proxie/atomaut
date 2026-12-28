@@ -1,17 +1,18 @@
 /** HEY-42: the board's `loop-hour` watch, from its spec to the sweep that closes A11-282's check. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loopMinutesPath } from "../instance-health/loop-minutes.ts";
 import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
-import { EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
-import { describeObserve, parseObserve, watchWindows, type ObserveFacts, type ObserveSpec } from "./observe.ts";
-import { hourOf, MINUTE, NOW, readAt } from "./loop-hour-fixture.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { type CheckRecord, type ChecksFile, EVIDENCE_CHARS } from "./checks.ts";
 import type { LoopReadings } from "./loop-hour.types.ts";
+import { hourOf, MINUTE, NOW, readAt } from "./loop-hour-fixture.ts";
+import { describeObserve, type ObserveFacts, type ObserveSpec, parseObserve, watchWindows } from "./observe.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import { syncAfterMergeChecks } from "./sweep.ts";
 

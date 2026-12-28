@@ -1,18 +1,19 @@
 // @ts-check
 import { mkdtempSync, rmSync } from "node:fs";
+import type { AddressInfo } from "node:net";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { terminalPort } from "./terminal-address.ts";
-import { runToEnd, startDetached } from "./remote-process-runs.ts";
-import { parseRemoteInfo, Unreachable } from "./remote-info-parsing.ts";
+
 import type { SshConnection } from "./connections.types.ts";
-import type { AddressInfo } from "node:net";
-import type { Exit } from "./remote-process-runs.types.ts";
+import type { Action, Awaiting, DownState, Link, OpenedTunnel, OpenOptions, Options, Runner, Shared, State, TerminalForward, Tunnel, TunnelArgvOptions, TunnelEnd } from "./remote.types.ts";
+import { parseRemoteInfo, Unreachable } from "./remote-info-parsing.ts";
 import type { RemoteInfo } from "./remote-info-parsing.types.ts";
-import type { Action, Awaiting, Link, Options, OpenedTunnel, OpenOptions, Runner, Shared, State, DownState, TerminalForward, TunnelArgvOptions, TunnelEnd, Tunnel } from "./remote.types.ts";
-export { localTerminal, terminalPort } from "./terminal-address.ts";
+import { runToEnd, startDetached } from "./remote-process-runs.ts";
+import type { Exit } from "./remote-process-runs.types.ts";
+import { terminalPort } from "./terminal-address.ts";
 export { parseRemoteInfo, Unreachable } from "./remote-info-parsing.ts";
+export { localTerminal, terminalPort } from "./terminal-address.ts";
 
 
 
@@ -28,9 +29,9 @@ const INFO_MS = 30_000;
 const UP_MS = 15_000;
 const PROBE_MS = 200;
 const FIRST_RETRY_MS = 500;
-const LAST_RETRY_MS = 5_000;
+const LAST_RETRY_MS = 5000;
 /** A request that finds the tunnel down starts a retry due within this long, and waits for it this long at most. */
-const REACH_WAIT_MS = 3_000;
+const REACH_WAIT_MS = 3000;
 /**
  * How many restarts a tunnel gets before a request is answered through it again: the first reuses the kept info, the second reads it again (the
  * remote's port may have changed). After that a request that fails is answered without one, so a stopped instance is not restarted on every poll.

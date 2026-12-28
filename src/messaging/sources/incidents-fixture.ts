@@ -2,14 +2,14 @@
  * The shared readings of the incident tests: a messenger on a scratch ledger, and the trunk, drift and reader values the test files read.
  */
 
-import { after } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after } from "node:test";
 
 import { createMessenger } from "../core.ts";
-import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;

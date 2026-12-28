@@ -13,7 +13,7 @@ import { delayText, megabytes, percent } from "./words.ts";
 export const WRITES_LIMIT = 60_000_000;
 
 /** A minute in which the loop was held this long or longer counts against the board, in ms. */
-export const BLOCK_LIMIT_MS = 2_000;
+export const BLOCK_LIMIT_MS = 2000;
 
 /** How many such minutes, of those kept, raise the item. */
 export const BLOCKED_MINUTES = 2;

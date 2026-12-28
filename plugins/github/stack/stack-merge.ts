@@ -1,12 +1,12 @@
+import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host.types.ts";
 import { GhFailure } from "../gh.ts";
-import { presentFields } from "../present-fields.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
+import { presentFields } from "../present-fields.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 import { armedNodeOf, armedQueryArguments } from "../rows/pulls/armed-state.ts";
 import type { ArmedNode } from "../rows/pulls/armed-state.types.ts";
 import type { PullAddress } from "./index.types.ts";
-import type { PullAnswer, PullOpening, Reading, AsyncReading, StackMergeRefusal } from "./stack-merge.types.ts";
-import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { AsyncReading, PullAnswer, PullOpening, Reading, StackMergeRefusal } from "./stack-merge.types.ts";
 
 /** The API version the `stack` field of a pull request is sent under (GitHub's stacked-pull-request docs). */
 export const STACK_API_VERSION = "2026-03-10";

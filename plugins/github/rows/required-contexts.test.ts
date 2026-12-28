@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
@@ -27,7 +28,7 @@ const rulesAnswer = (...checkRulesets: string[][]) => JSON.stringify([
   { type: "pull_request", parameters: { required_approving_review_count: 1 }, ruleset_id: 1 },
   ...checkRulesets.map((contexts, i) => ({ type: "required_status_checks", ruleset_id: 2 + i,
     parameters: { strict_required_status_checks_policy: false,
-      required_status_checks: contexts.map((context) => ({ context, integration_id: 15368 })) } })),
+      required_status_checks: contexts.map((context) => ({ context, integration_id: 15_368 })) } })),
   { type: "merge_queue", ruleset_id: 1 },
 ]);
 const CLASSIC_GONE = BRANCH_ANSWER([]);

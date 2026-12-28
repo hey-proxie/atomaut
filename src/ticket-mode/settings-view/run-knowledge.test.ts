@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heldRuns } from "../queue/queue-pins.ts";
+import { test } from "node:test";
+
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { heldRuns } from "../queue/queue-pins.ts";
 import { knownTreeOf } from "../settings/unknown-settings.ts";
 import { runKnowledge } from "./run-knowledge.ts";
 

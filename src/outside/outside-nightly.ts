@@ -3,12 +3,13 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { gh as runGh } from "../merge-guard/lookups.ts";
+import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { commentsSince } from "../ticket-port/comments-since.ts";
 import { commentOnIssue } from "../ticket-port/issue-comment.ts";
-import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import type { Dependencies, FindingPost, Job, JobRequest, JobStep, NightlyOnSeams, NightlySwitches, RunJobsTarget } from "./outside-nightly.types.ts";
 
 export const OUTSIDE_NIGHTLY_FLAG = "outside.nightly";

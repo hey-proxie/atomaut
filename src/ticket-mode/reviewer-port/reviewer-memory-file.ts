@@ -5,8 +5,9 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isReviewerStart } from "./reviewer-restarts.ts";
+
 import type { Blocked, Carried, EntryGuard, HeadKey, Look, MemoryFileRead, MemoryRead, Repost, ReviewerMemory, StartRefusal } from "./reviewer-memory-file.types.ts";
+import { isReviewerStart } from "./reviewer-restarts.ts";
 import type { ReviewerStart } from "./reviewer-restarts.types.ts";
 
 /**
@@ -172,11 +173,11 @@ export function writeReviewerMemory(path: string, memory: ReviewerMemory): void 
  */
 function memoryFileOf(memory: ReviewerMemory) {
   return { heads: Object.fromEntries(memory.heads), started: [...memory.started], resumed: [...memory.resumed],
-    ...(memory.reposts.size > 0 ? { reposts: Object.fromEntries(memory.reposts) } : {}),
-    ...(memory.rereviewed.size > 0 ? { rereviewed: [...memory.rereviewed] } : {}),
-    ...(memory.seen.size > 0 ? { seen: Object.fromEntries(memory.seen) } : {}),
-    ...(memory.unclaimed.size > 0 ? { unclaimed: Object.fromEntries(memory.unclaimed) } : {}),
-    ...(memory.looks.size > 0 ? { looks: Object.fromEntries(memory.looks) } : {}),
-    ...(memory.refusals.size > 0 ? { refusals: Object.fromEntries(memory.refusals) } : {}),
-    ...(memory.carried.size > 0 ? { carried: Object.fromEntries(memory.carried) } : {}), ...(memory.starts.length > 0 ? { starts: memory.starts } : {}) };
+    ...(memory.reposts.size > 0 && { reposts: Object.fromEntries(memory.reposts) }),
+    ...(memory.rereviewed.size > 0 && { rereviewed: [...memory.rereviewed] }),
+    ...(memory.seen.size > 0 && { seen: Object.fromEntries(memory.seen) }),
+    ...(memory.unclaimed.size > 0 && { unclaimed: Object.fromEntries(memory.unclaimed) }),
+    ...(memory.looks.size > 0 && { looks: Object.fromEntries(memory.looks) }),
+    ...(memory.refusals.size > 0 && { refusals: Object.fromEntries(memory.refusals) }),
+    ...(memory.carried.size > 0 && { carried: Object.fromEntries(memory.carried) }), ...(memory.starts.length > 0 && { starts: memory.starts }) };
 }

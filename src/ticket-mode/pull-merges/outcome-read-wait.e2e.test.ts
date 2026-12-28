@@ -1,12 +1,13 @@
 /** HEY-512: the board's thread does not wait for a read of an outcome file. The file is a FIFO, so the read really waits in the system until another thread opens it to write. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
+import { test } from "node:test";
 import { Worker } from "node:worker_threads";
+
+import { mergedFields } from "../queue/run-log.ts";
 import { board, COMMIT, pullUrl, T0 } from "./fixture.ts";
 import { syncPullMerges } from "./sweep.ts";
-import { mergedFields } from "../queue/run-log.ts";
 
 const DELAY_MS = 2000;
 

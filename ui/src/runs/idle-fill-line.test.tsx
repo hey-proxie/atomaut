@@ -1,8 +1,9 @@
-import type { IdleFillStand } from "./idle-fill-line.types.ts";
 import { render, waitFor } from "@testing-library/react";
+
 import { standFetch } from "../../test/fixtures.ts";
 import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
 import { completed, queueWith } from "../../test/runs/runs-stand.ts";
+import type { IdleFillStand } from "./idle-fill-line.types.ts";
 import { RunsApp } from "./RunsApp.tsx";
 
 beforeEach(() => {
@@ -14,7 +15,7 @@ beforeEach(() => {
 const run = completed({ key: "A11-70", title: "A merged run", startedAgo: 40 * 60_000 });
 
 const standOf = (idleFill?: IdleFillStand) =>
-  ({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: { ...queueWith([run]), ...(idleFill === undefined ? {} : { idleFill }) } as never } } });
+  ({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: { ...queueWith([run]), ...(idleFill !== undefined && { idleFill }) } as never } } });
 
 /**
  * The pool bar's idle fill note, or null when it draws none, once the bar is drawn.

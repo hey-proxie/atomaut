@@ -1,5 +1,6 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { ghWithin } from "./read-memo-and-exit/gh-spawn.ts";
@@ -17,7 +18,7 @@ function hostThatRuns(answer: string, asked: string[]) {
 
 test("a call is made through the code host that is there when it is made, and the runner is made once per host with the bound and the capture it was built with", () => {
   const asked: string[] = [];
-  const run = ghWithin(1_000, { stdio: "pipe", log: () => undefined });
+  const run = ghWithin(1000, { stdio: "pipe", log: () => undefined });
   substituteCodeHost(hostThatRuns("one", asked));
   assert.equal(run(["pr", "list"], "o/r"), "one");
   assert.equal(run(["issue", "list"]), "one");
@@ -28,5 +29,5 @@ test("a call is made through the code host that is there when it is made, and th
 
 test("a code host that serves no row mode refuses the read by name", () => {
   substituteCodeHost({ ...createFakeCodeHost(), rows: undefined });
-  assert.throws(() => ghWithin(1_000)(["pr", "list"]), /row mode needs a code host that implements rows: .+ does not/);
+  assert.throws(() => ghWithin(1000)(["pr", "list"]), /row mode needs a code host that implements rows: .+ does not/);
 });

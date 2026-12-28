@@ -3,8 +3,9 @@
  * What `origin/main` holds of the board's tracked files, read the way the 08:00 edition reads them: one file, or one directory of JSON files. Every read of a run comes from one fetch, so they all see the same commit.
  */
 import { execFileSync } from "node:child_process";
-import { ROOT, git } from "./board-data.ts";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { git, ROOT } from "./board-data.ts";
 import type { DirectoryReading, FetchMemory, FetchState, FileReading } from "./board-origin-main-reads.types.ts";
 
 /**

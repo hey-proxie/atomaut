@@ -4,9 +4,10 @@
  * The entry guard must compare with `pathToFileURL`: a string-concatenated `file://` URL does not percent-encode, so a path with a space never matches and `main` never runs.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync, statfsSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { WorkspacePackage } from "./control-plane-hygiene.types.ts";

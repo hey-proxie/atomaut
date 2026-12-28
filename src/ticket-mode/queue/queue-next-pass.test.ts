@@ -1,22 +1,23 @@
 /** The board queues the next pass of a repeating step, ends a loop and stops at the limit of passes that merged nothing (HEY-301). */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import { listEntry } from "../queue-view/queue-view.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { checkedRuns } from "../checked-runs/detect.ts";
+import { listEntry } from "../queue-view/queue-view.ts";
 import { runPullUrls } from "./queue-declarations.ts";
-import { retry, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { type Entry, type Queue, retry } from "./queue-entries-and-outcomes.ts";
 import { passesDue, queueNextPass } from "./queue-next-pass.ts";
-import { recordPullStates } from "./queue-transitions.ts";
+import type { CheckedOptions, RefusedContinuation } from "./queue-next-pass.types.ts";
 import { continuationOf, queueToContinue } from "./queue-next-step.ts";
 import { queueOnChoice } from "./queue-rechoose.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
+import { recordPullStates } from "./queue-transitions.ts";
 import { logOf } from "./run-log.ts";
 import type { RunEvent } from "./run-log.types.ts";
-import type { RefusedContinuation, CheckedOptions } from "./queue-next-pass.types.ts";
 
 const url = (number: number): string => `https://github.com/a11ign/a/pull/${number}`;
 const pull = (number: number) => ({ repo: "a", url: url(number) });

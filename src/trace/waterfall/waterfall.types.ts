@@ -1,5 +1,5 @@
-import type { ToolRead, Tokens, TraceEvent } from "../store.ts";
-import type { Built, Context, Repeat, Resolved, Run, Span, Spend, WaitSource, Wait, Phase } from "./index.types.ts";
+import type { Tokens, ToolRead, TraceEvent } from "../store.ts";
+import type { Built, Context, Phase, Repeat, Resolved, Run, Span, Spend, Wait, WaitSource } from "./index.types.ts";
 
 /** The inputs of the waterfall of one row. */
 export type WaterfallInput = { events: TraceEvent[]; now: number; };

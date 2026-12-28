@@ -1,19 +1,20 @@
-import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { repositoryPathKey } from "../../plugins/fakes/repository/code-host-repository-path.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
-import { ACT, cloneRepositories, NO_ERROR_TEXT, READ_EVERY_MS, RUNS_READ, syncWorkflowStartups } from "./sweep.ts";
-import { workflowStartupsPath } from "./state.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RepositoryList } from "./sweep.types.ts";
-import assert from "node:assert/strict";
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { workflowStartupsPath } from "./state.ts";
+import { ACT, cloneRepositories, NO_ERROR_TEXT, READ_EVERY_MS, RUNS_READ, syncWorkflowStartups } from "./sweep.ts";
+import type { RepositoryList } from "./sweep.types.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const AGENT_ORG = "a11ign/agent-org";

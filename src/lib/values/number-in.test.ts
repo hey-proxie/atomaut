@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { numberIn } from "./number-in.ts";
 
 test("a number is read whole, with the line end a file closes with", () => {

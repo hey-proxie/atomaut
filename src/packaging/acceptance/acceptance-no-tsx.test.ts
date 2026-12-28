@@ -7,9 +7,9 @@
  * CONTROL FIRST: `REFUSED` is the spellings the row names, asserted non-empty and each shown refused; `ACCEPTED` is the lines that must read as
  * before, each asserted accepted by the SAME function, so a pattern that refuses everything fails there and one that refuses nothing fails above.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 
 import { acceptancePathsReason, doesLoadTypeScriptThroughTsx, tsxAcceptanceReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { checkBody } from "../../pulls/pr-open.ts";

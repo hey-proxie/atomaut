@@ -1,11 +1,13 @@
-import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import test, { after } from "node:test";
+
 import ts from "typescript";
-import { installedLayoutOf } from "../../row-claim/stale-rule-guard.ts";
+
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { installedLayoutOf } from "../../row-claim/stale-rule-guard.ts";
 
 /**
  * THE INSTALLED LAYOUT (#3188), in the shape that broke: a consumer repository that tracks NOTHING under `node_modules/`, holding the tool at

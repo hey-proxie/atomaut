@@ -1,33 +1,34 @@
 // @ts-check
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { reviewVerdict as readVerdict } from "../../../review/review-verdict.ts";
+
+import { attemptAsync } from "../../../lib/attempt.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
+import { reviewVerdict as readVerdict } from "../../../review/review-verdict.ts";
+import type { Verdict } from "../../../review/review-verdict.types.ts";
+import { decisionsWithoutAutomatic } from "../../auto-answers/entry.ts";
+import { isSamePull } from "../../board-view/pull-url.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";
-import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
-import { log, messageOf, runPlace, update } from "../pool-state.ts";
+import type { Question } from "../../decisions/answered-question.types.ts";
 import { planDecisions } from "../../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "../../queue/queue-standoff.ts";
-import { decisionVerdict, earlierBlock, isReviewPostedSince, reviewVerdict, standingBlock } from "../../reviewer-port/reviewer-port.ts";
+import type { Decided, PlannerDecision } from "../../queue/queue-standoff.types.ts";
+import { hasLogEvent } from "../../queue/run-log.ts";
+import { isSamePullMoved } from "../../repo-moves/moves.ts";
 import { startOfLook } from "../../reviewer-port/reviewer-memory-file.ts";
 import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
-import type { Question } from "../../decisions/answered-question.types.ts";
 import type { ReviewerPort, ReviewState } from "../../reviewer-port/reviewer-port.ts";
-import { decisionsWithoutAutomatic } from "../../auto-answers/entry.ts";
-import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
+import { decisionVerdict, earlierBlock, isReviewPostedSince, reviewVerdict, standingBlock } from "../../reviewer-port/reviewer-port.ts";
 import { parseStandoffDecision } from "../../round-limits/standoff-decision.ts";
 import { disputedDecision } from "../../round-limits/standoff-dispute.ts";
+import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
 import { isRereviewComment, rereviewComment, standoffPlannerFeedback, standoffWorkerFeedback } from "../../round-limits/standoff-words.ts";
-import { attemptAsync } from "../../../lib/attempt.ts";
-import type { Verdict } from "../../../review/review-verdict.types.ts";
-import { isSamePull } from "../../board-view/pull-url.ts";
 import type { PoolContext } from "../pool-context.types.ts";
-import type { PlannerDecision, Decided } from "../../queue/queue-standoff.types.ts";
-import { hasLogEvent } from "../../queue/run-log.ts";
-import type { AttachAmended, Pending, Found, RefusalGiven, RefusedBlock, RefusedBlockGiven, RefusedVerdict, ReReview, SameHeld, StandoffSettled } from "./pool-standoff.types.ts";
+import { log, messageOf, runPlace, update } from "../pool-state.ts";
 import type { VerdictRef } from "./index.types.ts";
-import { isSamePullMoved } from "../../repo-moves/moves.ts";
+import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
+import type { AttachAmended, Found, Pending, RefusalGiven, RefusedBlock, RefusedBlockGiven, RefusedVerdict, ReReview, SameHeld, StandoffSettled } from "./pool-standoff.types.ts";
 
 /**
  * The run of the queue that holds the pull request at `url`, under the name it was recorded with or the one its repository has since moved to (HEY-152), or undefined when none does (one a person opened, or a run since removed).
@@ -173,7 +174,7 @@ async function refusedBlockOf({ context, reviewer }: RefusedBlockGiven, url: str
   if (look === undefined || block === null) return null;
   const owed = posted === null ? look.refusedOver === undefined : context.reviewerRereviewed.has(key);
   if (!owed || await reviewer.settled({ pr: url, head }) === "working") return null;
-  return { at: block.at, ...(posted === null ? { over: block.commit } : {}) };
+  return { at: block.at, ...(posted === null && { over: block.commit }) };
 }
 
 /**

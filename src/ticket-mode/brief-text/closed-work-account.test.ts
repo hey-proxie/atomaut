@@ -1,21 +1,22 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { herdrName } from "../pool/pool.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { ACCOUNT_HEADING, accountRefusal, accountSection, closedWorkLines, closedWorkOf, closedWorkText } from "./closed-work-account.ts";
-import type { KeptClosedWork } from "./closed-work-account.types.ts";
-import { CLOSED_PULLS_DIR } from "./closed-work.ts";
-import type { ClosedWorkRecord } from "./closed-work.types.ts";
+import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { batchPlanBriefText, briefText, planBriefText } from "../worker-files/worker-files.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { batchPlanBriefText, briefText, planBriefText } from "../worker-files/worker-files.ts";
+import { CLOSED_PULLS_DIR } from "./closed-work.ts";
+import type { ClosedWorkRecord } from "./closed-work.types.ts";
+import { ACCOUNT_HEADING, accountRefusal, accountSection, closedWorkLines, closedWorkOf, closedWorkText } from "./closed-work-account.ts";
+import type { KeptClosedWork } from "./closed-work-account.types.ts";
 import type { UniqueKind } from "./closed-work-account.types.ts";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const FIRST = "1234567".padEnd(40, "a");
 const SECOND = "7654321".padEnd(40, "b");

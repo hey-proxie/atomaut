@@ -1,14 +1,15 @@
 /** HEY-450: on the real pool, the fix round of an open pull request starts before new work, and is not passed over for smaller new work */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { BoardRoom, Changed } from "./open-pull-rounds.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { nextStarts } from "../queue-store/queue.ts";
+import type { BoardRoom, Changed } from "./open-pull-rounds.types.ts";
 
 const [URGENT, HIGH, LOW] = [1, 2, 4];
 const PULL = { repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" };

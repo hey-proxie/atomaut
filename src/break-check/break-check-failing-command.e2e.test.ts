@@ -1,6 +1,7 @@
 /** HEY-505: a command that fails with no fault ends the check, and a command wins over a selector (HEY-489) */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { bareRepository, checked, faultsFile } from "./own-forms.e2e.test.support.ts";
 
 const UNUSABLE = "break-check: no fault was tried: the unbroken run of the test command failed or ran no test.";

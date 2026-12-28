@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 import { holdRepository } from "../reports/code-host-health.ts";
@@ -30,7 +31,7 @@ function seeded() {
 test("an issue listing is the world's rows in a state, cut at the limit, with only the fields asked for and the labels as names", () => {
   const { rows } = seeded();
   const ask = (state: "open" | "closed" | "all", fields: Parameters<typeof rows.issueListingOf>[0]["fields"], { limit = 10, milestone }: ListingAskOptions = {}) =>
-    rows.issueListingOf({ repo: HOME, state, limit, fields, what: "x", run: refused, ...(milestone === undefined ? {} : { milestone }) });
+    rows.issueListingOf({ repo: HOME, state, limit, fields, what: "x", run: refused, ...(milestone !== undefined && { milestone }) });
   assert.deepEqual(ask("open", ["number", "title", "labels", "state"]), { rows: [
     { number: 1, title: "open row", labels: ["ready", "lane:any"], state: "OPEN" }, { number: 3, title: "milestoned", labels: ["backlog"], state: "OPEN" }] });
   assert.deepEqual(ask("closed", ["number", "closedAt", "stateReason"]), { rows: [{ number: 2, closedAt: "2026-10-02T00:00:00Z", stateReason: "NOT_PLANNED" }] });

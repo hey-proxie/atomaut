@@ -6,20 +6,22 @@
  * NOTHING IS LOST TO A FAILURE. A search, a relation, a comment or a filing the tracker does not take leaves the finding held, and it is tried again.
  */
 import { join } from "node:path";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { TicketArchived } from "../../plugins/contracts/tracker.ts";
-import { messageOf } from "../pool/pool-state.ts";
-import { readChoice } from "../read-routes.ts";
-import { noteFiled, noteQueued, noteRefused } from "../tracker-upkeep/sweep.ts";
-import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
 import { fileWith, LIMIT_REFUSAL } from "../board-routes/tracker-write-route.ts";
 import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
+import { messageOf } from "../pool/pool-state.ts";
+import { readChoice } from "../read-routes.ts";
+import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
+import { noteFiled, noteQueued, noteRefused } from "../tracker-upkeep/sweep.ts";
 import type { HoldReason } from "./agent-hold.types.ts";
 import { coveredBy } from "./covering.ts";
 import type { Covering } from "./covering.types.ts";
-import { withLine } from "./descent/line.ts";
 import { declinedReason } from "./descent/declined.ts";
+import { withLine } from "./descent/line.ts";
 import { declineOf, placementOf } from "./descent/placement.ts";
 import type { Placed, Placement, PlacementReads } from "./descent/placement.types.ts";
 import { alsoFoundLine, alsoFoundLines } from "./held-pass.ts";
@@ -34,7 +36,6 @@ import { commentFoundOnce, coveringOf } from "./same-defect.ts";
 import type { Covered, FiledRecord, FiledTicket, PlacedGroup, Refusal, RelatedFinding, TicketArchivedFlag, TicketGroup } from "./settle-group.types.ts";
 import { queueAsked } from "./writer-requests.ts";
 import type { AgentQueue } from "./writer-requests.types.ts";
-import { errorLine } from "../failure-alerts/error-line.ts";
 
 /** How long a held group is left before it is compared with the tracker again, and the most held groups one pass compares. */
 const COMPARE_EVERY_MS = 24 * 60 * 60 * 1000;
@@ -305,7 +306,7 @@ function recorded(ledger: FilingLedger, filed: FiledRecord): FilingLedger {
   const { key, title, placement, at } = filed;
   if (placement === null) return ledger;
   const { line, parked, exempt } = placement;
-  return withDescent(ledger, key, { line, title, at, parked, ...(exempt ? { exempt: true as const } : {}) });
+  return withDescent(ledger, key, { line, title, at, parked, ...(exempt && { exempt: true as const }) });
 }
 
 /**

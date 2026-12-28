@@ -1,12 +1,13 @@
 /**
  * THE CONTRACT of `primary:update`'s stand-in git (`update-primary-git-memory.test.support.ts`): one list of cases, run against real git and against the stand-in.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
-import { headOf, twoPrimaries } from "./update-primary-repository-fixture.ts";
-import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE } from "./update-primary-git-memory.test.support.ts";
 import type { CaseOutcome, CaseRun, ExitFailure, PrimaryWorld, StatusCall } from "./update-primary-git-memory.e2e.types.ts";
+import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE } from "./update-primary-git-memory.test.support.ts";
+import { headOf, twoPrimaries } from "./update-primary-repository-fixture.ts";
 
 const COMMON = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
 

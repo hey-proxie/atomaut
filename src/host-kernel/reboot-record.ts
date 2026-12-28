@@ -3,6 +3,7 @@
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { stateEntryPath } from "../host/host-config.ts";
 import type { RebootRecord, RecordStore } from "./reboot-record.types.ts";
 

@@ -1,5 +1,5 @@
 // @ts-check
-import { missingQuoteAsk, missingReasonAsk, unquotedLines, hasReason } from "./decisions-change.ts";
+import { hasReason, missingQuoteAsk, missingReasonAsk, unquotedLines } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import type { DecisionsJudgment, HeadVerdict, PushedVerdict, Reads, Round } from "./decisions-stop.types.ts";
 

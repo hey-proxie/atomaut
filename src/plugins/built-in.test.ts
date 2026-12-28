@@ -1,6 +1,7 @@
-import { test } from "node:test";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import * as builtIn from "./built-in.ts";
 import { CONTRACT_VERSIONS, FAKES } from "./built-in.ts";
 import { blockOf, CONCERNS } from "./concerns.ts";

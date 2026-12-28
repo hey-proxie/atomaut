@@ -6,13 +6,13 @@ import type { ApiBudget } from "../../../ticket-port/port.types.ts";
 import type { ClosingIssue, GuardCheckRun, HoldEvent, QueueEntry, QueuePull } from "../../contracts/code-host-rows.ts";
 import type { FakeCi } from "../checks/code-host-ci.types.ts";
 import type { FakeGate } from "../checks/code-host-gate.types.ts";
-import type { FakeClaim } from "../rows/code-host-claim.types.ts";
+import type { FakeRules } from "../checks/code-host-rules.types.ts";
+import type { FakeTail } from "../checks/code-host-tail.types.ts";
+import type { FakeReports } from "../reports/code-host-reports.types.ts";
 import type { FakeFiling } from "../repository/code-host-filing.types.ts";
 import type { FakeMisc } from "../repository/code-host-misc.types.ts";
-import type { FakeRules } from "../checks/code-host-rules.types.ts";
 import type { FakeWake } from "../repository/code-host-wake.types.ts";
-import type { FakeReports } from "../reports/code-host-reports.types.ts";
-import type { FakeTail } from "../checks/code-host-tail.types.ts";
+import type { FakeClaim } from "../rows/code-host-claim.types.ts";
 
 /** A row (an issue) as the fake holds it. */
 export type FakeRow = {
@@ -95,7 +95,7 @@ export type FakeRowsWorld = {
   /** The GraphQL pool as a refused read names it, or null. */
   pool: Pool | null;
   /** What comparing a branch with `main` answers, by branch (or the error), and the branches that were deleted. */
-  compare: Map<string, { ahead_by?: number; commits?: { sha: string; commit?: { message?: string } }[] } | Error>;
+  compare: Map<string, Error | { ahead_by?: number; commits?: { sha: string; commit?: { message?: string } }[] }>;
   deletedBranches: string[];
   /** Why a jump to the front of the merge queue is refused, or null. */
   jumpRefusal: string | null;

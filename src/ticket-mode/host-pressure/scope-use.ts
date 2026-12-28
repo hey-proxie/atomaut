@@ -46,7 +46,7 @@ function figured(scope: ScopeSample, readings: readonly Readonly<CpuAt>[], born:
 }
 
 /** The counters of a scope that are kept between looks: its `cpuUsec`, and its `periods` and those `throttled` where it has them. PURE. */
-const countersOf = ({ cpuUsec, periods, throttled }: ScopeSample): Omit<LatestCpu, "at"> => ({ cpuUsec, ...(periods === undefined || throttled === undefined ? {} : { periods, throttled }) });
+const countersOf = ({ cpuUsec, periods, throttled }: ScopeSample): Omit<LatestCpu, "at"> => ({ cpuUsec, ...(!(periods === undefined || throttled === undefined) && { periods, throttled }) });
 
 /** `scope` with the part of the periods over its `readings` that it was throttled in, or as it is when no period passed. PURE. */
 function withThrottled(scope: ScopeSample, readings: readonly Readonly<Periods>[]): ScopeSample {

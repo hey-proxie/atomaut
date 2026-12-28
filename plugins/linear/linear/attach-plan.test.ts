@@ -1,14 +1,15 @@
 /**
  * The Linear source's plan attachments: attachPlan uploads a plan and moves its ticket, and detachPlan removes the plan's uploads again.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
-import { linear, planning, signed, done, notDone } from "./linear-fixture.ts";
 import type { ErrorWithStatus } from "./attach-plan.types.ts";
+import { done, linear, notDone, planning, signed } from "./linear-fixture.ts";
 
 /**
  * One upload Linear lists for a ticket: its id, its address and its title.

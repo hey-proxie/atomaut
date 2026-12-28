@@ -1,17 +1,18 @@
 /**
  * THE CONTRACT of the eval's stand-in git: `cloneAt` and the worker's diff, run against real git and against `memoryGit`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { readDiff } from "./diff-score.ts";
 import { memoryGit } from "./git-memory.ts";
-import { cloneAt } from "./sandbox.ts";
 import type { MakeWorld, World } from "./git-memory.types.ts";
+import { cloneAt } from "./sandbox.ts";
 
 const BASE: Record<string, string> = { "a.ts": "one\n" };
 

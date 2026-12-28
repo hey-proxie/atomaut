@@ -1,20 +1,21 @@
 // @ts-check
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { personsDecisionLanded } from "../auto-answers/person-decision.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
 import { isAskingForWork, isLinksOnly } from "../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { update } from "../pool/pool-state.ts";
-import { clearDecisionsPending, decisionsRound, holdSessionDecision, isPlannersRound, doesAwaitDecisionsPlace } from "../queue/queue-decisions.ts";
-import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { clearDecisionsPending, decisionsRound, doesAwaitDecisionsPlace, holdSessionDecision, isPlannersRound } from "../queue/queue-decisions.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "../queue/queue-held-text.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { DecisionsMarkSource } from "./pool-decisions-change.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
+import type { DecisionsMarkSource } from "./pool-decisions-change.types.ts";
 
 /**
  * Whether the board follows the Decisions of a run, one that is finished or a round queued to answer it ({@link doesAwaitDecisionsPlace}): a pull request of its ticket is open, the tracker has not settled the ticket, it is no talk session, and the text it was

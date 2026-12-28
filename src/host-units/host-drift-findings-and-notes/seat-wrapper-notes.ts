@@ -3,9 +3,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+
+import { seatWrapperDirectory } from "./identity-files-findings.ts";
 import type { Finding } from "./index.types.ts";
 import type { SeatWrapperNotesOptions } from "./seat-wrapper-notes.types.ts";
-import { seatWrapperDirectory } from "./identity-files-findings.ts";
 
 /**
  * WHETHER A PANE'S SHELL REACHES THE SEAT WRAPPER (a11ign#4823), reported and NEVER a failure, for `compileCacheNotes`'s reason: the remedy is

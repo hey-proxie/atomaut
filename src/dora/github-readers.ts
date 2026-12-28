@@ -1,13 +1,13 @@
 /**
  * The readers that fetch a repository's releases, merged pull requests, regression rows and promotion records from GitHub and the npm registry.
  */
-import { NEVER_PUBLISHED } from "./reading-rules.ts";
-import type { Repository, Release, Regression, Readers, ReleaseWindow, PromotionRecords } from "./index.types.ts";
-import type { ClosingReference, CommitRead, FixByReferenceOptions, FixedBy, FixOutcome, MergeReader, NpmRepository, NpmReleasesFromOptions, PromotionRecordsOptions, ResolveCommitOptions, TagReleasesFromOptions } from "./github-readers.types.ts";
-import { READ_TIMEOUT_SECONDS, run, ghText, attempt } from "./read-budget.ts";
 import { rows } from "../plugins/rows.ts";
-import { readMergedPullRequests, sincePageSize } from "../ticket-port/rows-since.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
+import { readMergedPullRequests, sincePageSize } from "../ticket-port/rows-since.ts";
+import type { ClosingReference, CommitRead, FixByReferenceOptions, FixedBy, FixOutcome, MergeReader, NpmReleasesFromOptions, NpmRepository, PromotionRecordsOptions, ResolveCommitOptions, TagReleasesFromOptions } from "./github-readers.types.ts";
+import type { PromotionRecords, Readers, Regression, Release, ReleaseWindow, Repository } from "./index.types.ts";
+import { attempt, ghText, READ_TIMEOUT_SECONDS, run } from "./read-budget.ts";
+import { NEVER_PUBLISHED } from "./reading-rules.ts";
 
 const SHA_LENGTH = 40;
 
@@ -164,7 +164,7 @@ function resolveCommit({ publishedAt, since, known, lookups }: ResolveCommitOpti
  */
 function tagReleases(repository: Repository, { since, tagCommit }: ReleaseWindow): Release[] {
   const releases = rows().releasesOf({ repo: repository.repo, run: ghText });
-  return tagReleasesFrom({ rows: releases, repository, since, commits: { commitOf, ...(tagCommit === undefined ? {} : { tagCommit }) } });
+  return tagReleasesFrom({ rows: releases, repository, since, commits: { commitOf, ...(tagCommit !== undefined && { tagCommit }) } });
 }
 
 /**

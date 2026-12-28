@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stopVerdict } from "../hook.ts";
-import type { PaperworkRead } from "./paperwork-stop.types.ts";
 import type { PaperworkAnswer } from "../paperwork/command-read.types.ts";
+import type { PaperworkRead } from "./paperwork-stop.types.ts";
 
 const URL_ONE = "https://github.com/o/r/pull/1";
 const MISSES: PaperworkAnswer = {

@@ -2,8 +2,8 @@
  * The ends of a run: it finishes with its outcome and its workspace gone, or it is parked with its workspace and pane kept for a person to answer its agent.
  */
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { logEvent, hasLogEvent, shortReason } from "../run-log.ts";
-import { find, replace, type Entry, type Outcome, type Queue } from "../queue-entries-and-outcomes.ts";
+import { type Entry, find, type Outcome, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { hasLogEvent, logEvent, shortReason } from "../run-log.ts";
 import type { EndedGiven, FinishGiven, LastTerminalPart, LoggedEndGiven, RunTerminal } from "./run-endings.types.ts";
 
 /**
@@ -51,8 +51,8 @@ function ended(given: EndedGiven): Entry {
   const partial = partialOf(outcome, entry);
   const isResets = ["draft-pr", "ready-pr", "done"].includes(outcome.kind);
   const fresh = withoutKeys(rest, "declared", "partialOverruled");
-  return { ...(isResets ? fresh : rest), phase: "finished", outcome, finishedAt: now, waiting: false, ...(tokens ? { tokens } : {}), ...(outcomeRun ? { outcomeRun } : {}), ...(ranIn ? { session: ranIn } : {}),
-    ...(partial === undefined ? {} : { partial }) };
+  return { ...(isResets ? fresh : rest), phase: "finished", outcome, finishedAt: now, waiting: false, ...(tokens && { tokens }), ...(outcomeRun && { outcomeRun }), ...(ranIn && { session: ranIn }),
+    ...(partial !== undefined && { partial }) };
 }
 
 /**
@@ -85,7 +85,7 @@ function endedRestOf(entry: Entry, outcome: Outcome) {
   const unborrowed = withoutKeys(kept, "review");
   const isRoundEnded = outcome.kind !== "reviewed" && (kept.standoff?.stage === "planner" || kept.standoff?.stage === "worker");
   const settled = isRoundEnded && kept.standoff !== undefined ? { ...kept, standoff: { ...kept.standoff, stage: "done" as const } } : kept;
-  return borrowed ? { ...unborrowed, ...(settled.standoff === undefined ? {} : { standoff: settled.standoff }) } : settled;
+  return borrowed ? { ...unborrowed, ...(settled.standoff !== undefined && { standoff: settled.standoff }) } : settled;
 }
 
 /**
@@ -116,7 +116,7 @@ function loggedEnd(given: LoggedEndGiven): Queue {
   let withPulls = finished;
   for (const { url } of opened) withPulls = logEvent(withPulls, key, { at: now, body: { kind: "pr-opened", url } });
   const reason = "reason" in outcome ? shortReason(outcome.reason) : null;
-  const ended = logEvent(withPulls, key, { at: now, body: { kind: "finished", outcome: outcome.kind, ...(reason === null ? {} : { reason }) } });
+  const ended = logEvent(withPulls, key, { at: now, body: { kind: "finished", outcome: outcome.kind, ...(reason !== null && { reason }) } });
   return outcome.kind === "needs-human" ? logEvent(ended, key, { at: now, body: { kind: "needs-you", reason: reason ?? outcome.kind } }) : ended;
 }
 
@@ -133,6 +133,6 @@ function loggedEnd(given: LoggedEndGiven): Queue {
  */
 export function park(queue: Queue, key: string, given: FinishGiven): Queue {
   const { outcome, now, record = {} } = given;
-  const parked = replace(queue, key, (entry) => ({ ...ended({ entry, outcome, now, record }), ...(entry.talk === true ? { talk: true, ...(entry.talkFrom ? { talkFrom: entry.talkFrom } : {}) } : {}) }));
+  const parked = replace(queue, key, (entry) => ({ ...ended({ entry, outcome, now, record }), ...(entry.talk === true && { talk: true, ...(entry.talkFrom && { talkFrom: entry.talkFrom }) }) }));
   return loggedEnd({ before: queue, finished: parked, key, outcome, now });
 }

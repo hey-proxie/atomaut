@@ -2,18 +2,20 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  * `w` is inside the list's `w6`: a match that was not of the whole line would find it.
  */
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { readFileSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { join } from "node:path";
 import "../host-units-project.ts";
-import { testEach } from "../../lib/test-each.ts";
-import { wrapperInputsOf } from "../../plugins/host-place.ts";
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import { renderWrapper } from "../../../plugins/github/wrapper.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import { LEADS_LIST_TEXT } from "./gh-wrapper-routing.test.support.ts";
 
 /** The wrapper as it installs, rendered once into a temp directory so that it can be run. */

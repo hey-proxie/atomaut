@@ -1,8 +1,10 @@
 /** The open pull requests' file lists: one bulk read, the REST pages of a short list, and a failed page that keeps the list and says so (#1419). */
-import { test } from "node:test";
+import { fakeWorld, fileOverlapReason, lookupOpenPrFiles, oneRepository, openPull, pr, unreached } from "./row-claim-file-overlap-fixture.ts";
+
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { PullFileList } from "./open-pull-pages.types.ts";
-import { fileOverlapReason, lookupOpenPrFiles, unreached, openPull, oneRepository, pr, fakeWorld } from "./row-claim-file-overlap-fixture.ts";
 
 test("lookupOpenPrFiles reads every open PR's files AND their count in one read, and pages nothing when lists are complete", () => {
   const world = fakeWorld();

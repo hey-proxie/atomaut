@@ -1,12 +1,13 @@
 /** An update from end to end with real git, `tar` and `curl`, in a temporary home: it moves, and it goes back. Every other test of it uses the stand-in in memory. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { didUpdate } from "../update.ts";
+import { test } from "node:test";
+
 import { currentVersionName } from "../tool-copy/tool-install.ts";
-import { updateFixture } from "./update-fixture.ts";
+import { didUpdate } from "../update.ts";
 import { realWorld } from "./release-world-real.ts";
+import { updateFixture } from "./update-fixture.ts";
 
 test("a real update moves to the newest release from its tag with its UI build, restarts what ran, and --version goes back", async () => {
   const world = realWorld();

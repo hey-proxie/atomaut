@@ -1,9 +1,10 @@
 /** The half of the `gh` call ledger that READS it. The wrapper that writes it is run in `gh-call-ledger.e2e.test.ts`. */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { callerScript, SESSION_SHELL, renderReport, topCallers } from "../../gh-ledger/top-callers.ts";
+import { test } from "node:test";
+
 import { parseLedger, parseLine } from "../../gh-ledger/parse-ledger.ts";
+import { callerScript, renderReport, SESSION_SHELL, topCallers } from "../../gh-ledger/top-callers.ts";
 import type { LedgerLine } from "./gh-call-ledger.types.ts";
 
 const NOW = "2026-10-04T14:00:00Z";

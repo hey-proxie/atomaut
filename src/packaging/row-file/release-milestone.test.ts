@@ -3,18 +3,20 @@
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
 import "./declared-project.test.support.ts";
-import { afterEach, test } from "node:test";
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
-import { declaresRelease, outOfReleaseArgv, labelsOutOfRelease } from "../../row-file/title-kind-and-label-refusals.ts";
-import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project/project-vocabulary.ts";
-import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { appendFiledBy, fileRefusalReason, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
-import { labelValuesFromArgv, milestoneRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
-import { forgetActivation } from "../../plugins/active.ts";
+import { afterEach, test } from "node:test";
+
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
-import { COMPLETE_BODY, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, afterRun, fileWatching, fileWith } from "./row-file-fixture.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project/project-vocabulary.ts";
+import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { appendFiledBy, fileRefusalReason, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
+import { declaresRelease, labelsOutOfRelease, outOfReleaseArgv } from "../../row-file/title-kind-and-label-refusals.ts";
+import { labelValuesFromArgv, milestoneRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
+import { afterRun, COMPLETE_BODY, FILER, fileWatching, fileWith, READ_BACK_OUT_OF_RELEASE, RELEASE } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 

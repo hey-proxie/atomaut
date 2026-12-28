@@ -1,8 +1,8 @@
 // @ts-check
 import { answerPrompt, decide, firstLine } from "../decisions/auto-answer.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
-import { barredQuestion, barredText } from "./never.ts";
 import type { Asking } from "./answer-question.types.ts";
+import { barredQuestion, barredText } from "./never.ts";
 
 /**
  * What the answerer comes to on a question, on a live run and in a replay alike: parked without the model being asked when the never list bars the question, parked when its answer is barred, under the threshold,

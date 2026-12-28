@@ -1,9 +1,9 @@
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
+import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Restart } from "../pool-resume/owed-runs.types.ts";
 import type { HandReview } from "../pool-reviewers/pool-review-by-hand.types.ts";
 import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
-import type { Review } from "../../plugins/contracts/code-host.types.ts";
 /**
  * What the board read of the restart: which it was, and when herdr's service last started (systemd's monotonic clock of this boot, in microseconds), or null when that was never read. `resumedAt` is when the board
  * read a restart whose look an earlier instance did not end, and `settle` takes the owed look off the record.

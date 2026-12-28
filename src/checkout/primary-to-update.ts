@@ -1,7 +1,7 @@
 import { basename, dirname } from "node:path";
-import { flagValue } from "../lib/cli-flags.ts";
-import { hostFilePath } from "../install/paths.ts";
 
+import { hostFilePath } from "../install/paths.ts";
+import { flagValue } from "../lib/cli-flags.ts";
 import type { GitFailure, PrimaryToUpdateSeams } from "./primary-to-update.types.ts";
 
 /**

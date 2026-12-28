@@ -1,15 +1,16 @@
 /** HEY-89: the members of a stack the board holds no record of follow the branch of the open member below them. */
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
-import { finishedRun, logged } from "../stacked-pulls/stack-sweep-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { finishedRun, logged } from "../stacked-pulls/stack-sweep-fixture.ts";
 import type { World } from "./pool-follow-below.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";

@@ -9,11 +9,13 @@
  * A missing project directory is silence, since the missing-unit check reports it.
  * One real checkout, the proof of the order `rev-parse` prints in, is `host-units-project-checkout.e2e.test.ts`.
  */
-import { test } from "node:test";
+import { PROJECT_ROOT } from "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { PROJECT_ROOT } from "../host-units-project.ts";
+import { test } from "node:test";
+
 import { driftReport, emptyProjectUnitsFinding, hostUnitsInstall, projectUnitsLine } from "../../host-units.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";

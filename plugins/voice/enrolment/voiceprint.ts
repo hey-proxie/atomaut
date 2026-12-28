@@ -10,9 +10,10 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+
+import type { LogSink } from "../index.types.ts";
 import { SAMPLE_RATE } from "../listening/levels.ts";
 import type { CaptureSource } from "../settings.types.ts";
-import type { LogSink } from "../index.types.ts";
 import type { Embed, KeptVoiceprint, Sherpa, VoiceMatchOptions, Voiceprint } from "./voiceprint.types.ts";
 
 /** The embedding model, pinned by its digest: k2-fsa's release of WeSpeaker's VoxCeleb ResNet34. */

@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { remoteInfo } from "./remote-info-command.ts";

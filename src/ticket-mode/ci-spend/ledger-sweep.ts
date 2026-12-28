@@ -7,8 +7,8 @@ import { attempt, messageOf } from "../../lib/attempt.ts";
 import { log } from "../pool/pool-state.ts";
 import { emptyLedger, loadLedger, recordSettled, saveLedger } from "./ledger.ts";
 import type { CiLedger } from "./ledger.types.ts";
-import { runsOf } from "./store.ts";
 import type { CiLedgerDependencies, LedgerSweep } from "./ledger-sweep.types.ts";
+import { runsOf } from "./store.ts";
 
 /**
  * One sweep of the ledger over `deps`, as `serve` schedules it. A file that cannot be read is left as it is, and said once for each reason.

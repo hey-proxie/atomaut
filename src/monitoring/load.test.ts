@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { childrenOf, heldMemory, loadBetween, loadReport, writtenIn } from "./load-program.ts";
+
 import type { Part } from "./load.types.ts";
+import { childrenOf, heldMemory, loadBetween, loadReport, writtenIn } from "./load-program.ts";
 
 const part = (name: string, written: number): Part => ({ name, written, memory: 10_000_000 });
 

@@ -1,12 +1,13 @@
 /**
  * HEY-287: a hint also reads the feedback of its repository, and of no other. The full watch and a repository's watch take turns, so neither is lost.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
-import { UNREAD_WATCHES } from "../pool/waiting/pool-unread-pulls.ts";
+import { test } from "node:test";
+
 import { loadSignals } from "../board-signals/store.ts";
 import { amendHolds } from "../merge-holds/store.ts";
+import { UNREAD_WATCHES } from "../pool/waiting/pool-unread-pulls.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { asked, finishedRuns, OTHER, REPO, settledHint, T0 } from "./feedback-fixture.ts";
 
 test("HEY-287: a review delivery starts a round from a read of its repository, and of no other", async () => {

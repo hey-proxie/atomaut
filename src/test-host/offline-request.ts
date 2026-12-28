@@ -3,8 +3,9 @@
  * `node:http` and `node:https`, kept off the network as `fetch` is (`offline-fetch.ts`), since the board's Linear client opens its own connection with them: a test's tracker reads went to api.linear.app, and one
  * waited 9.5 s for an answer (HEY-539).
  */
-import { isIP } from "node:net";
 import type { LookupFunction } from "node:net";
+import { isIP } from "node:net";
+
 import type { AnyRequest, Request, RequestParts } from "./offline-request.types.ts";
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
@@ -21,7 +22,7 @@ export function offlineRequest(real: Request): Request {
     const { url, options, rest } = partsOf(arguments_);
     const hostname = options.hostname ?? url?.hostname ?? options.host ?? "localhost";
     if (LOOPBACK.has(hostname) || options.lookup !== undefined || options.socketPath !== undefined) return call(...arguments_);
-    const refused = { ...options, lookup: refusing(hostname), ...(isIP(hostname.replaceAll(/^\[|\]$/g, "")) === 0 ? {} : { hostname: NO_HOST, host: NO_HOST }) };
+    const refused = { ...options, lookup: refusing(hostname), ...(isIP(hostname.replaceAll(/^\[|\]$/g, "")) !== 0 && { hostname: NO_HOST, host: NO_HOST }) };
     return call(...(url === undefined ? [refused] : [url, refused]), ...rest);
   }) as Request;
 }

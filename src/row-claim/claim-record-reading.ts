@@ -1,15 +1,15 @@
 /**
  * Reads what a row's comment thread and labels say about its claim: the branch and worktree a claim recorded, and the session holding it.
  */
-import { REPO } from "../project/project-identity.ts";
+import { CLAIM_LABEL, CLAIM_RECORD_MARKER, STARTED_LABEL } from "../claims/claim-labels.ts";
 import { claimedScopeOf } from "../claims/claim-scope.ts";
-import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
-import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { rows } from "../plugins/rows.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
 import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
-import { CLAIM_RECORD_BRANCH, CLAIM_RECORD_WORKTREE, CLAIM_RECORD_NOTHING, BRANCH_LABEL_PREFIX, WORKTREE_LABEL_PREFIX, claimGh } from "./claim-runners-and-vocabulary.ts";
+import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { ClaimCommentsWhere, ClaimedObjects, ClaimReadInputs, ClaimRecord, ClaimStatus, GhFailure } from "./claim-record-reading.types.ts";
+import { BRANCH_LABEL_PREFIX, CLAIM_RECORD_BRANCH, CLAIM_RECORD_NOTHING, CLAIM_RECORD_WORKTREE, claimGh, WORKTREE_LABEL_PREFIX } from "./claim-runners-and-vocabulary.ts";
 
 /**
  * Pure: the branch and worktree a row records, preferring the claim comment and falling back to a `branch:` or `worktree:` label written before the comment existed.
@@ -21,7 +21,7 @@ import type { ClaimCommentsWhere, ClaimedObjects, ClaimReadInputs, ClaimRecord, 
 export function claimedObjects({ labels, comments }: ClaimReadInputs): ClaimedObjects {
   const fromComment = claimRecordFrom(comments);
   if (fromComment.recorded) {
-    return { branch: fromComment.branch, worktree: fromComment.worktree, ...(fromComment.nothing ? { nothing: true } : {}) };
+    return { branch: fromComment.branch, worktree: fromComment.worktree, ...(fromComment.nothing && { nothing: true }) };
   }
   const labelled = claimStatus(labels);
   return { branch: labelled.branch, worktree: labelled.worktree };
@@ -62,7 +62,7 @@ export function claimRecordFrom(comments: string[]): ClaimRecord {
     return match ? match[1].trim() : null;
   };
   return { branch: read(CLAIM_RECORD_BRANCH), worktree: read(CLAIM_RECORD_WORKTREE), recorded: true, scope: claimedScopeOf(comments),
-    ...(read(CLAIM_RECORD_NOTHING) === null ? {} : { nothing: true }) };
+    ...(read(CLAIM_RECORD_NOTHING) !== null && { nothing: true }) };
 }
 
 /**

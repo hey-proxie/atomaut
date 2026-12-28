@@ -1,5 +1,5 @@
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { stoppedBoard } from "../plan-stops/stopped-board.test.support.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** A state a stalled run is in: the fields it holds, and the calls its `act` names, in order. */
 export type State = Readonly<{ name: string; over: Readonly<Partial<Entry>>; calls: readonly string[] }>;

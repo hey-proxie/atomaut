@@ -1,6 +1,6 @@
+import type { ProblemOptions } from "../plugin-settings/plugins.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { Json } from "./settings-verdict.types.ts";
-import type { ProblemOptions } from "../plugin-settings/plugins.types.ts";
 import type { Section } from "./settings-view.types.ts";
 
 /** What the Settings page's view is read from: the host file, the project, the queue file and the choice file, and what the board was made with. */
@@ -32,13 +32,13 @@ export type Sections = Readonly<{ host: Section; tickets: Section; project: Sect
 export type Refusal = Readonly<{ refusal: string }>;
 
 /** The host file's text and parsed object, or the refusal that says why it cannot be read. */
-export type HostFileRead = { text: string; host: Json } | Refusal;
+export type HostFileRead = Refusal | { text: string; host: Json };
 
 /** The project's section and the notes it carries. */
 export type ProjectSection = Readonly<{ section: Section; notes: readonly string[] }>;
 
 /** The project's declaration path, which is null when the machine has none, or the refusal that says why it cannot be resolved. */
-export type ProjectPathRead = { path: string | null } | Refusal;
+export type ProjectPathRead = Refusal | { path: string | null };
 
 /** The queue's number of workers and where it comes from. */
 export type QueueRead = { max: number; source: "queue.json" | "host.json" | "built-in default" };

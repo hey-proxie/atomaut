@@ -2,43 +2,43 @@
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
 
-import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
-import type { HeadlessAsk } from "../readiness/headless-claude.types.ts";
-import type { Git } from "../worktree-ready/index.types.ts";
-import type { HookCommand } from "../worker-files/worker-files.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import type { ServeCheck } from "../../install/service.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
 import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
-import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import type { ServeCheck } from "../../install/service.ts";
-import type { FleetBoxReads } from "../fleet-boxes/sweep.types.ts";
-import type { Answerer } from "../decisions/auto-answer.types.ts";
 import type { AutoUpdateSeams } from "../auto-update-watch/reads.types.ts";
 import type { BoardLoadView } from "../board-load/board-load.types.ts";
 import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";
-import type { HerdrEvents } from "../herdr-events/subscription.types.ts";
+import type { Answerer } from "../decisions/auto-answer.types.ts";
+import type { FleetBoxReads } from "../fleet-boxes/sweep.types.ts";
 import type { LookTiming } from "../herdr-events/looks.types.ts";
+import type { HerdrEvents } from "../herdr-events/subscription.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
-import type { WaitingAsk } from "../jobserver/index.types.ts";
-import type { PaperworkReader } from "../paperwork/command-read.types.ts";
-import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
-import type { HerdrService, HerdrAsync, Herdr } from "./pool-herdr.types.ts";
-import type { LegacyTemporary } from "../run-environment/legacy-temporary.types.ts";
-import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";
-import type { PreflightExec } from "./preflight.types.ts";
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
+import type { WaitingAsk } from "../jobserver/index.types.ts";
+import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
+import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
+import type { PaperworkReader } from "../paperwork/command-read.types.ts";
 import type { RestartReads } from "../pool-resume/restart-reading.types.ts";
 import type { DrainStore } from "../pool-start/pool-drain.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
+import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import type { HeadlessAsk } from "../readiness/headless-claude.types.ts";
 import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
-import type { HostAlertReads } from "../run-environment/host-alerts.types.ts";
 import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
+import type { HostAlertReads } from "../run-environment/host-alerts.types.ts";
+import type { LegacyTemporary } from "../run-environment/legacy-temporary.types.ts";
+import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";
 import type { ProcessSeams } from "../run-scope/end-left-processes.types.ts";
 import type { ScopeSeams } from "../run-scope/scope.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import type { UnitsDownSeams } from "../units-down/own-host.types.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
+import type { HookCommand } from "../worker-files/worker-files.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
+import type { Herdr, HerdrAsync, HerdrService } from "./pool-herdr.types.ts";
+import type { PreflightExec } from "./preflight.types.ts";
 
 /** What {@link PoolDependencies.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
 export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;

@@ -1,11 +1,13 @@
 /** #3316: the reviewer's door, installed by the real script. */
-import { test } from "node:test";
+import "../host-units-project.ts";
+
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import "../host-units-project.ts";
+
 import type { TemporaryBinBody } from "./reviewer-door-install.types.ts";
 
 const { reviewerDoorDrift, reviewerDoorInstall } = await import("../../host-units/gh-wrapper-and-notes.ts");

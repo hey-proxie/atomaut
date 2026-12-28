@@ -6,15 +6,15 @@ import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts
 import { openPulls, type ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";
+import { isSlotFree } from "../../ticket-mode/queue/slot-free-wait.ts";
 import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";
 import { countsOf } from "../attention/lanes.ts";
 import { freeSlotsOf, liveRuns, runKeyOf } from "../board/board-reads.ts";
-import { isSlotFree } from "../../ticket-mode/queue/slot-free-wait.ts";
+import type { QueueRead } from "../board/board-reads.types.ts";
 import { attentionItems } from "../needs-attention.ts";
 import { HELD_BY_BOARD, queuedReason, WAITS_ITS_TURN } from "../tickets/queued-reason.ts";
-import type { QueueRead } from "../board/board-reads.types.ts";
 import type { CheckInReads } from "./check-in-reads.types.ts";
-import type { RunningRow, QueuedRow, AskRow, SlotIdleRow, WaitingRoundRow, Attention, CheckIn, TitledTicket } from "./check-in-record.types.ts";
+import type { AskRow, Attention, CheckIn, QueuedRow, RunningRow, SlotIdleRow, TitledTicket, WaitingRoundRow } from "./check-in-record.types.ts";
 
 /** How long a run that holds a slot does nothing before it is named, while another waits for one (HEY-447). */
 const NAME_IDLE_AFTER_MS = 2 * 3_600_000;

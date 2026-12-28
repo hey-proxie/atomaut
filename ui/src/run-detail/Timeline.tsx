@@ -1,5 +1,5 @@
-import type { TimelineProps } from "./Timeline.types.ts";
 import type { TimelineRow } from "./run-timeline-model.types.ts";
+import type { TimelineProps } from "./Timeline.types.ts";
 /**
  * "Timeline": what happened to the run, newest first, each with a coloured dot, its words and when. Not drawn for a run with no event.
  * @param props what the timeline is drawn from

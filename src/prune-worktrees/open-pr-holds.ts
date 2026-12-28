@@ -1,16 +1,16 @@
 /**
  * The open pull requests that hold a tree: the listing of them, read once per run, and the reason an open PR names a tree's branch or its session.
  */
+import type { WorktreeEntry } from "../lib/git/worktree-git.types.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import type { OpenPullHead } from "../ticket-port/open-pull-heads.ts";
 import { readOpenPullHeads } from "../ticket-port/open-pull-heads.ts";
 import { worktreeOwner } from "../worktree/worktree-owner-program.ts";
 import { defaultGh } from "../worktree/worktree-removal.ts";
-import type { WorktreeEntry } from "../lib/git/worktree-git.types.ts";
-import { PULL_LIST_LIMIT } from "./prune-limits.ts";
-import type { OpenPullHead } from "../ticket-port/open-pull-heads.ts";
-import type { ListOpenPullsOptions } from "./open-pr-holds.types.ts";
 import type { OpenPulls } from "./index.types.ts";
+import type { ListOpenPullsOptions } from "./open-pr-holds.types.ts";
+import { PULL_LIST_LIMIT } from "./prune-limits.ts";
 
 /**
  * Every open PR of the repo, or the reason they could not be read. The read is `readOpenPullHeads` (ticket-port); the runner is

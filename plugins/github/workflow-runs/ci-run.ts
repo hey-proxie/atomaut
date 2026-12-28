@@ -1,9 +1,9 @@
 import type { CiJob, CiRun, RunArtifact } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
-import { withUnacquiredFacts } from "./unacquired-jobs.ts";
 import { presentFields } from "../present-fields.ts";
-import type { ListedJob } from "./unacquired-jobs.types.ts";
 import type { ListedArtifact, ListedArtifactEntry, ListedCiJob, ListedJobSteps, RunAddress, RunArtifactsAsk } from "./ci-run.types.ts";
+import { withUnacquiredFacts } from "./unacquired-jobs.ts";
+import type { ListedJob } from "./unacquired-jobs.types.ts";
 
 /** The fields asked of `gh run view`. */
 export const CI_RUN_FIELDS = "status,conclusion,url,name,jobs,attempt,startedAt,headSha";
@@ -71,7 +71,7 @@ function jobOf(job: ListedCiJob | null): CiJob {
  * @param job the listed job
  */
 const listedOf = (job: ListedJobSteps | null): Pick<CiJob, "failedSteps" | "detailsUrl"> =>
-  ({ ...failedStepsOf(job?.steps), ...(typeof job?.url === "string" ? { detailsUrl: job.url } : {}) });
+  ({ ...failedStepsOf(job?.steps), ...(typeof job?.url === "string" && { detailsUrl: job.url }) });
 
 /**
  * The names of a job's steps that failed, or nothing for a job that lists no steps.

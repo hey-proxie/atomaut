@@ -13,37 +13,37 @@
  *
  * It ends by itself when the pull request is merged or closed, and when a run of the board takes it. A read that failed changes nothing: the last look stands.
  */
-import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { setSignals, loadSignals } from "../board-signals/store.ts";
+import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import type { BoardSignalKind } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { OTHER_RED } from "../body-checks/body-rerun.ts";
-import { readBodyRed } from "../body-checks/read.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
+import { OTHER_RED } from "../body-checks/body-rerun.ts";
+import { readBodyRed } from "../body-checks/read.ts";
 import { reviewNoteOf } from "../merge-holds/person.ts";
-import { bodyDigest } from "../pool-reviewers/body-digest.ts";
-import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { forgetEarlierHolds, holdAt, holdLine, holdProblem } from "../paperwork/followed-hold.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
-import { bodyOf } from "../pool-reviewers/review-brief.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { reviewVerdict, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { bodyDigest } from "../pool-reviewers/body-digest.ts";
+import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
+import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
+import { isBodyChangedSinceReview, isStillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
+import { bodyOf } from "../pool-reviewers/review-brief.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { isReviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { recordsOfPull, withoutUnacquired } from "../unacquired-jobs/pull.ts";
 import { waitSentences } from "../unacquired-jobs/words.ts";
+import type { Asked, AskedBody, FoundOf, HeldBody, RefusalInput, ReviewAsk, SayingAsk, SinceKey, SpentInput, StandingResult } from "./look.types.ts";
 import { bodyActOf, problemWords, stateLine } from "./problem.ts";
 import type { FollowedRead } from "./problem.types.ts";
 import { watchQueue } from "./queue-requeue.ts";
 import { dropFollowed, keepLook, loadFollowed } from "./store.ts";
-import type { FollowedPull, FollowedProblem } from "./store.types.ts";
-import type { Asked, AskedBody, FoundOf, HeldBody, RefusalInput, ReviewAsk, SayingAsk, SinceKey, SpentInput, StandingResult } from "./look.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
-import { isBodyChangedSinceReview, isStillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
-import { levelLine } from "../../lib/text/level-line.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import type { FollowedProblem, FollowedPull } from "./store.types.ts";
 
 /** How long after a refused start the same head is asked for again: 15 minutes. */
 export const RETRY_MS = 15 * 60_000;
@@ -116,7 +116,7 @@ async function lookAtHead(context: PoolContext, pull: FollowedPull, read: Follow
   const asked = await askOwed(context, pull, read);
   const queue = await watchQueue(context, pull.url, { read, kept: pull.look?.queue, retryMs: RETRY_MS });
   const { problem, words } = standingOf(context, pull, { read, told: queue?.told, held: reviewNoteOf(context.settings.stateDir, pull.url) });
-  keepLook(context.settings.stateDir, pull.url, { head, state: stateLine(read, { words, ...asked }), problem, ...asked, ...(queue === undefined ? {} : { queue }) });
+  keepLook(context.settings.stateDir, pull.url, { head, state: stateLine(read, { words, ...asked }), problem, ...asked, ...(queue !== undefined && { queue }) });
 }
 
 /**
@@ -154,7 +154,7 @@ function problemOf(context: PoolContext, pull: FollowedPull, { read, told, held 
   const causes = problemWords(read, told?.words ?? null);
   if (causes === null) return null;
   const words = held === null ? causes : `${causes}; ${held}`;
-  const act = told !== undefined && told.words === causes ? { act: told.act, ...(told.isWaiting === true ? { isWaiting: told.isWaiting } : {}) } : bodyActOf(read, causes, pull.url);
+  const act = told !== undefined && told.words === causes ? { act: told.act, ...(told.isWaiting === true && { isWaiting: told.isWaiting }) } : bodyActOf(read, causes, pull.url);
   return { words, since: sinceOf(pull, { head: read.state.head, words }) ?? context.now(), ...act };
 }
 
@@ -180,7 +180,7 @@ async function askOwed(context: PoolContext, pull: FollowedPull, read: FollowedR
  */
 function askedBefore({ look }: FollowedPull, head: string): Asked {
   const askedBody = look?.head === head ? look.askedBody : undefined;
-  return { asked: look?.asked ?? null, ...(askedBody === undefined ? {} : { askedBody }), refused: look?.refused ?? null };
+  return { asked: look?.asked ?? null, ...(askedBody !== undefined && { askedBody }), refused: look?.refused ?? null };
 }
 
 /** Whether the head of `pull`, read as `state`, is one to ask a review for on `context`: its checks are green, or wait only for that review (`isWaitingForReview`), no review is on it, and it was not asked for before, nor refused less than {@link RETRY_MS} ago. */

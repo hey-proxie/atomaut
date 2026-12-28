@@ -5,16 +5,17 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
-import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { main } from "./route-accuracy-program.ts";
 
 /**
  * The CLI, run as a process by absolute path, because the suite runs from the project's root and not from this package.
  */
-const CLI = fileURLToPath(new URL("./route-accuracy.ts", import.meta.url));
+const CLI = fileURLToPath(new URL("route-accuracy.ts", import.meta.url));
 
 test("the CLI with no provider decisions says so, and a log it cannot read is not that", async () => {
   const directory = temporaryDirectoryForFile("route-accuracy-");

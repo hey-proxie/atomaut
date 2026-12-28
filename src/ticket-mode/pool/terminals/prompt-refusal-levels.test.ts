@@ -1,18 +1,19 @@
 /** HEY-426: each sender says whether it sends a refused prompt again, and its lines are levelled so. herdr's own line is written by the real `herdrThroughClient`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { shapeOf } from "../../../monitoring/own-journal/rules.ts";
 import { boardLogOf } from "../../board-log/board-log-capture.ts";
 import { resumeRun } from "../../pool-resume/pool-resume.ts";
-import { pauseRunForHold } from "../../pool-watch/run-hold.ts";
-import { runPlace } from "../pool-state.ts";
 import { followTicketTexts } from "../../pool-ticket-text/pool-ticket-text.ts";
+import { pauseRunForHold } from "../../pool-watch/run-hold.ts";
 import { promptBackgroundGone, wakeWorker } from "../../pool-watch/run-wake.ts";
 import { replace } from "../../queue/queue-entries-and-outcomes.ts";
 import { MAX_WAKE_TRIES } from "../../wait-on/wait-note.ts";
 import { newPoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrThroughClient } from "../pool-herdr.ts";
+import { runPlace } from "../pool-state.ts";
 import type { Act } from "./prompt-refusal-levels.types.ts";
 
 const KEY = "NBF-1";

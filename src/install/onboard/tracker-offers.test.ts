@@ -1,13 +1,14 @@
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { newTeam } from "../../../plugins/linear/stub.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { onboard } from "../onboard.ts";
-import { newTeam } from "../../../plugins/linear/stub.ts";
-import { options, hostOf, seedProfile } from "./onboard-world-fixture.ts";
-import { TRACKER_ROWS, newTrackerTeam, seedNewMachine, projectWithoutABoard } from "./onboard-doctor-fixture.ts";
+import { newTrackerTeam, projectWithoutABoard, seedNewMachine, TRACKER_ROWS } from "./onboard-doctor-fixture.ts";
+import { hostOf, options, seedProfile } from "./onboard-world-fixture.ts";
 
 after(standInForFile(gitWhileOnboarding));
 

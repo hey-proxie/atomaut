@@ -1,15 +1,16 @@
 // @ts-check
-import { request as httpRequest } from "node:http";
 import type { ClientRequest, IncomingMessage, RequestOptions } from "node:http";
+import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
-import { via } from "./connections.ts";
-import type { Connections } from "./connections.ts";
-import { redact, Unreachable } from "./remote.ts";
+
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import type { Connections } from "./connections.ts";
+import { via } from "./connections.ts";
 import type { Connection, Target } from "./connections.types.ts";
-import type { AnswerHandler, AnsweredBy, Call, FailHandler, Forward, ForwardRequest, ProxyOptions, ResponseHandler, TerminalShape } from "./remote-proxy.types.ts";
+import { redact, Unreachable } from "./remote.ts";
+import type { AnsweredBy, AnswerHandler, Call, FailHandler, Forward, ForwardRequest, ProxyOptions, ResponseHandler, TerminalShape } from "./remote-proxy.types.ts";
 export type { ForwardAnswer, ForwardRequest } from "./remote-proxy.types.ts";
 
 
@@ -87,7 +88,7 @@ function keptChunks(unpacked: Readable, response: IncomingMessage): Buffer[] {
  */
 export function forwardHeaders(target: Pick<Target, "host" | "key">, body: string | null): Record<string, string> {
   return { host: target.host, "x-ticket-token": target.key, accept: "application/json", "accept-encoding": "gzip",
-    ...(body === null ? {} : { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) }) };
+    ...(body !== null && { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) }) };
 }
 
 /**

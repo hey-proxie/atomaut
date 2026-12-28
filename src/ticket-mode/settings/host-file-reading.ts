@@ -1,14 +1,15 @@
 /** Reads a machine's host file, the one `$ATOMAUT_HOST` names or the default one, and parses it into the ticket settings. */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
+
 import { HOST_FILE_ENV, hostFilePath } from "../jobserver/ticket-state-directory.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import type { HostFileReader } from "./host-file-reading.types.ts";
+import type { TicketSettings } from "./index.types.ts";
 import { parseTicketSettings } from "./settings-parse.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { sayUnknownSettings } from "./unknown-setting-notice.ts";
 import type { SayUnknown } from "./unknown-setting-notice.types.ts";
 import { knownHostFile } from "./unknown-settings.ts";
-import type { TicketSettings } from "./index.types.ts";
-import type { HostFileReader } from "./host-file-reading.types.ts";
 
 /**
  * {@link readTicketSettings}, saying the settings this version does not know with `say`.

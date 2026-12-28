@@ -5,20 +5,21 @@
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { levelLine } from "../../lib/text/level-line.ts";
+import type { CpuProfile, HeldStretch, Hold, HoldWatcher, Look, StopTicks, Tick, Unsaid, WatcherDependencies, WatcherParts } from "./loop-holds.types.ts";
 import { idleIn, runningIn } from "./naming.ts";
 import { inspectorSampler } from "./sampler.ts";
-import type { CpuProfile, HeldStretch, Hold, HoldWatcher, Look, StopTicks, Tick, Unsaid, WatcherDependencies, WatcherParts } from "./loop-holds.types.ts";
 
 /** How often the thread is looked at, in ms. */
 export const TICK_MS = 100;
 /** The thread busy for longer than this, in ms, is a hold. */
-export const HELD_OVER_MS = 1_000;
+export const HELD_OVER_MS = 1000;
 /** The least time between two lines, in ms. */
 export const LINE_EVERY_MS = 60_000;
 /** How often the profile starts again, so that it does not grow, in ms. */
 export const RESTART_MS = 600_000;
-const US_PER_MS = 1_000;
+const US_PER_MS = 1000;
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const NO_PROFILE = "a task the profiler gave no profile of";
 const NOTHING_UNSAID: Unsaid = { count: 0, longestMs: 0 };

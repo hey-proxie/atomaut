@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { COMMANDS } from "../../commands.ts";
-import { limitFault, restarts } from "../../packaging/restart-limits/restart-limit-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { limitFault, restarts } from "../../packaging/restart-limits/restart-limit-fixture.ts";
+import { reloadService, restartService, SERVICE_NAMES, type ServiceDependencies, servicePath, serviceState, startService, stopService, unitFor } from "../service.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
-import { reloadService, restartService, SERVICE_NAMES, servicePath, serviceState, startService, stopService, unitFor, type ServiceDependencies } from "../service.ts";
-import { done, absent, ROOT, withTerminal, addSourceBuild, dependencies } from "./service-rig-fixture.ts";
+import { absent, addSourceBuild, dependencies, done, ROOT, withTerminal } from "./service-rig-fixture.ts";
 import type { Answer } from "./service-rig-fixture.types.ts";
 
 /** `withTerminal` on `platform` with `answers`, with the plugin in a temporary folder that holds a release and no `node_modules` or `dist`, on the machine's real files for it. */

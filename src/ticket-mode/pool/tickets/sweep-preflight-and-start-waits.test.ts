@@ -10,23 +10,24 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import type { PreflightExec } from "../preflight.types.ts";
-import type { AskedPulls, CommandAnswer, WrittenTicket } from "./sweep-preflight-and-start-waits.types.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName, ticketDirectory } from "../pool.ts";
-import { writerStatus } from "../../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
+import { test } from "node:test";
+
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
-import { DECISIONS_FILE } from "../../run-filing/writer.ts";
-import { WRITER_FILE } from "../../worker-files/worker-files.ts";
-import { ghFor, feedbackPull, readyPrRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { withBlockerOn, planTracker, endWith, sentBackWords, leaveOutcome, writerSettled, trackerOf, writing, WRITER } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { approvedPr, setup, PLANNER, settled, agentIs } from "../fixtures/run-setup-fixture.test.support.ts";
 import { withBoardRecord } from "../../decisions/board-records.ts";
+import { writerStatus } from "../../queue/queue-entries-and-outcomes.ts";
 import { shownWriter } from "../../queue-view/queue-view.ts";
-import assert from "node:assert/strict";
+import { DECISIONS_FILE } from "../../run-filing/writer.ts";
+import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
+import { WRITER_FILE } from "../../worker-files/worker-files.ts";
+import { feedbackPull, ghFor, readyPrRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { agentIs, approvedPr, PLANNER, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { endWith, leaveOutcome, planTracker, sentBackWords, trackerOf, withBlockerOn, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { herdrName, ticketDirectory } from "../pool.ts";
+import type { PreflightExec } from "../preflight.types.ts";
+import type { AskedPulls, CommandAnswer, WrittenTicket } from "./sweep-preflight-and-start-waits.types.ts";
 
 test("A11-106: the sweep asks the code host about the open pull requests of a run stacked on its blocker's branch, and records the note it answers for one it cannot move", async () => {
   const world = ghFor({ 1: feedbackPull() });

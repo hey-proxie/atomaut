@@ -1,30 +1,30 @@
 // @ts-check
-import { isFollowUpDecided } from "../after-merge/follow-up.ts";
-import { isToBeAdopted } from "../after-merge/adopted.ts";
-import { evidencePlaces } from "../after-merge/evidence-places.ts";
-import { afterMergeRoute } from "../after-merge/route.ts";
-import { closeCheck, decideFollowUp, followUpText, isUnmigrated } from "../after-merge/checks.ts";
-import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { applyMigration, giveToAgent, isCheckRun, isWaitingOnCapability, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, migrationBriefSections, migrationRequest, MIGRATION_BATCH, unmigratedChecks, verifierBriefSections, verifierRequest, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
-import type { MigrationEntry, VerifyOutcome } from "../after-merge/verify.types.ts";
-import { openWorkTitles, sendToWork } from "../after-merge/work.ts";
-import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
+import { isToBeAdopted } from "../after-merge/adopted.ts";
 import { capabilityRequest, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked } from "../after-merge/capability.ts";
+import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
+import { closeCheck, decideFollowUp, followUpText, isUnmigrated } from "../after-merge/checks.ts";
+import { evidencePlaces } from "../after-merge/evidence-places.ts";
+import { isFollowUpDecided } from "../after-merge/follow-up.ts";
 import { readAgain } from "../after-merge/read-again.ts";
+import { afterMergeRoute } from "../after-merge/route.ts";
+import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
+import { applyMigration, giveToAgent, isCheckRun, isWaitingOnCapability, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, MIGRATION_BATCH, migrationBriefSections, migrationRequest, unmigratedChecks, VERIFIER_EFFORT, VERIFIER_MODEL, verifierBriefSections, verifierRequest } from "../after-merge/verify.ts";
+import type { MigrationEntry, VerifyOutcome } from "../after-merge/verify.types.ts";
 import { isAwaitingWindow, reopenClosedTooSoon, scheduleWindows } from "../after-merge/window.ts";
+import { openWorkTitles, sendToWork } from "../after-merge/work.ts";
+import { PLACES_KEPT_FOR_PEOPLE } from "../dependency-updates/request.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { forgetRun, log, messageOf, update, isWriterAgentRunning, writerPlace } from "../pool/pool-state.ts";
-import { endWriter } from "./pool-board-runs.ts";
-import { parseWriterOutcome } from "../run-filing/writer.ts";
-import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
-import { MAX_WRITER_RUNS } from "../queue/queue-entries-and-outcomes.ts";
-import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { isTicketWriter } from "../queue/writer-modes.ts";
-import { PLACES_KEPT_FOR_PEOPLE } from "../dependency-updates/request.ts";
-import type { CapabilityRequest, CloseResult, InstalledTest, ReadyRun, OpenVerdict, BoardRequest, VerifyBrief } from "./pool-check-runs.types.ts";
+import { forgetRun, isWriterAgentRunning, log, messageOf, update, writerPlace } from "../pool/pool-state.ts";
 import { underWayStillReported } from "../pool/work-under-way.ts";
+import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { MAX_WRITER_RUNS } from "../queue/queue-entries-and-outcomes.ts";
+import { isTicketWriter } from "../queue/writer-modes.ts";
+import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
+import { parseWriterOutcome } from "../run-filing/writer.ts";
+import { endWriter } from "./pool-board-runs.ts";
+import type { BoardRequest, CapabilityRequest, CloseResult, InstalledTest, OpenVerdict, ReadyRun, VerifyBrief } from "./pool-check-runs.types.ts";
 
 /** Who asked, on a new-ticket request the board makes itself: it waits its turn as an agent's does, and is not taken for a person's. */
 const BOARD_ASKS = "board";
@@ -447,7 +447,7 @@ function fileFollowUp(context: PoolContext, said: Set<string>, check: CheckRecor
 export function queueBoardRequest(context: PoolContext, { id, requestOf, queueAfter }: BoardRequest): string | null {
   const { settings, now } = context;
   try {
-    update(context, (queue) => queueWriter(queue, { id, request: requestOf(), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort, agent: BOARD_ASKS, ...(queueAfter === undefined ? {} : { queueAfter }) }, now()));
+    update(context, (queue) => queueWriter(queue, { id, request: requestOf(), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort, agent: BOARD_ASKS, ...(queueAfter !== undefined && { queueAfter }) }, now()));
     return null;
   } catch (error) {
     return messageOf(error);

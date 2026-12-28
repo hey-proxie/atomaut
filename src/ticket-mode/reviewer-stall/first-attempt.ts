@@ -4,14 +4,15 @@
  * A TURN IS OVER when the pane reads idle with the same output for {@link QUIET_TURN_MS}, or the pane is gone. The memory of this is in the process only, so a restarted board starts the clock again.
  */
 import { statSync } from "node:fs";
+
 import { attempt } from "../../lib/attempt.ts";
-import { startOfLook } from "../reviewer-port/reviewer-port.ts";
-import { attemptFirstPost } from "../pool-reviewers/unposted-verdicts.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { attemptFirstPost } from "../pool-reviewers/unposted-verdicts.ts";
+import { startOfLook } from "../reviewer-port/reviewer-port.ts";
 import type { Seen } from "./decide.types.ts";
-import type { Head } from "./sweep.types.ts";
 import type { QuietTurn } from "./first-attempt.types.ts";
+import type { Head } from "./sweep.types.ts";
 
 /** How long a pane must show the same output, idle, and a verdict file go unwritten, before the turn is taken as over. */
 export const QUIET_TURN_MS = 45_000;

@@ -1,5 +1,5 @@
+import type { CiJob, CiRun, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { BodyCheck, BodyChecks } from "./list.types.ts";
-import type { PullFeedback, CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 
 export type Asked = { names?: readonly string[]; jobs?: readonly CiJob[]; status?: CiRun["status"]; editedAt?: number | "never"; now?: number };
 

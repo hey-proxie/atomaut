@@ -12,10 +12,11 @@
  *   - a row overlapping nothing IS offered, so "shelved" is not what this harness says of every row;
  *   - a row overlapping a PR in the scope's OWN repository is shelved by a refusal that does not name a repository, as before.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 import type { Code } from "./gate-b4-repository-scope.types.ts";
 
 const DECLARED_CODE: readonly Code[] = homeProjectDeclaration().code;

@@ -9,15 +9,16 @@
  * A rule in a prompt is only a sentence, and this org has repeatedly failed to keep one by habit, so the tests pin it in code.
  * Taking a question away from a worker must never widen what it may do: the sandbox stays when the prompts go.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Profile, Refusal, SpawnInvocation } from "./worker-profile.types.ts";
-import { readLoadedRules } from "./documentation/rules-files.ts";
+import { test } from "node:test";
+
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import { PROFILES, EFFORTS, MODELS, profileFor, agentArguments, AUTOCOMPACT_WINDOW_TOKENS,
-  AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, MEASURED_FRESH_WORKER_BASE_TOKENS, PER_ROW_DISALLOWED_TOOLS,
-  WORKER_SETTINGS_PATH }
-  from "../worker-profile.ts";
+import {
+  agentArguments, AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, AUTOCOMPACT_WINDOW_TOKENS, EFFORTS, MEASURED_FRESH_WORKER_BASE_TOKENS, MODELS, PER_ROW_DISALLOWED_TOOLS, profileFor,
+  PROFILES, WORKER_SETTINGS_PATH,
+} from "../worker-profile.ts";
+import { readLoadedRules } from "./documentation/rules-files.ts";
+import type { Profile, Refusal, SpawnInvocation } from "./worker-profile.types.ts";
 
 /** A `why` shorter than this is a label, not an argument. */
 const MIN_WHY_CHARS = 40;

@@ -8,15 +8,16 @@
  * `repo#row` -- and the world records which `repo#row` was asked about (`world.calls`). The `gh` seam of `claimRefusal` / `rowsClosed` is the
  * executor handed to the code host, which the fake ignores. What `defaultGh` makes of a runner that fails is held at the end.
  */
+import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { claimRefusal, defaultGh, rowsClosed, treeRepository } from "./worktree-removal.ts";
-import type { Tracker } from "../project/project-config.types.ts";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import type { FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { Tracker } from "../project/project-config.types.ts";
+import { claimRefusal, defaultGh, rowsClosed, treeRepository } from "./worktree-removal.ts";
 import type { Gh, GhRunner, ReasonHolder, RunnerWithHolder, SeededRow } from "./worktree-removal.types.ts";
-import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
 

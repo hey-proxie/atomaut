@@ -1,11 +1,12 @@
 /** HEY-477: the board writes a scope's CPU limit only when it differs from the quota the scope has, and a refused write stops nothing */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { Lease } from "../jobserver/index.types.ts";
 import { cpuQuotaArguments } from "../run-scope/scope.ts";
-import { CpuLimits } from "./apply.ts";
 import type { Failing, Loaded, Refusing } from "./apply.test.types.ts";
+import { CpuLimits } from "./apply.ts";
 import type { LimitsLook } from "./limits.types.ts";
 
 const UNIT = "agent-org-run-HEY_1";
@@ -35,7 +36,7 @@ async function saidAfter(limits: CpuLimits, logged: readonly string[]): Promise<
 
 /** A look at a full host: a command of 16 jobs, its scope held to `commandQuota`, beside its run's own scope held to `ownQuota`. */
 function look(ownQuota?: number, commandQuota?: number): LimitsLook {
-  const scope = (name: string, quota: number | undefined) => scopeSample({ unit: UNIT, scope: name, bytes: 1, ...(quota === undefined ? {} : { quota }) });
+  const scope = (name: string, quota: number | undefined) => scopeSample({ unit: UNIT, scope: name, bytes: 1, ...(quota !== undefined && { quota }) });
   const lease: Lease = { id: "a", unit: UNIT, name: "work", jobs: 16, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0, scope: COMMAND };
   return { leases: [lease], waiting: 0, now: 60_000, sample: hostSample({ scopes: [scope(OWN, ownQuota), scope(COMMAND, commandQuota)] }) };
 }

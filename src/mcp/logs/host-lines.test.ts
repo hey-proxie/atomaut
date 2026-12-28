@@ -1,14 +1,15 @@
 /** HEY-143: `board_status`'s pressure line, after the load line */
-import { test } from "node:test";
-import { flowFigures } from "../../ticket-mode/board-figures/flow-figures.ts";
-import { valuesOf } from "../../ticket-mode/board-figures/flow-figures.test.support.ts";
-import { mergedLimits } from "../../ticket-mode/claude-limits/reading.ts";
-import { statusText } from "../../ticket-mode/claude-limits/reading.test.support.ts";
-import { hostLines } from "./host-lines.ts";
-import type { UpdateStatus } from "../../install/update/update-safety.types.ts";
-import type { CacheStatusOptions, ReadPressure } from "./host-lines.types.ts";
-import type { HostRead, PressureRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { UpdateStatus } from "../../install/update/update-safety.types.ts";
+import { valuesOf } from "../../ticket-mode/board-figures/flow-figures.test.support.ts";
+import { flowFigures } from "../../ticket-mode/board-figures/flow-figures.ts";
+import type { HostRead, PressureRead } from "../../ticket-mode/board-routes/host-route.types.ts";
+import { statusText } from "../../ticket-mode/claude-limits/reading.test.support.ts";
+import { mergedLimits } from "../../ticket-mode/claude-limits/reading.ts";
+import { hostLines } from "./host-lines.ts";
+import type { CacheStatusOptions, ReadPressure } from "./host-lines.types.ts";
 
 const GB = 1024 ** 3;
 

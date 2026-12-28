@@ -1,17 +1,17 @@
 // @ts-check
 /** The readers use only what the board holds or can ask through its existing seams, so none of them adds to a plugin contract. */
+import { pullLabel } from "../../board-view/pull-label.ts";
 import type { Entry as DependencyEntry } from "../../dependency-updates/filed.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../../queue/run-log.types.ts";
-import { pullLabel } from "../../board-view/pull-label.ts";
-import { subjectOf, WAIT_ITEM_SEPARATOR } from "../../wait-on/wait-types.ts";
 import type { Wait } from "../../wait-on/index.types.ts";
-import { closeCheck, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "../checks.ts";
+import { subjectOf, WAIT_ITEM_SEPARATOR } from "../../wait-on/wait-types.ts";
+import { type CheckRecord, type ChecksFile, closeCheck, EVIDENCE_CHARS } from "../checks.ts";
 import { earliestByRepository } from "../stack-merge.ts";
 import type { StackWatch } from "../stack-merge.types.ts";
+import type { CheckInstalled, CiHistorySpec, ObservedCheck, QueueMergeSpec, ReviewSpec, SweepTicketSpec, WakeLogged, WakeSpec } from "./event-checks.types.ts";
 import { isWindowed, PULL_URL } from "./watch-model.ts";
 import type { ObserveFacts, Watch, WindowedWatch } from "./watch-model.types.ts";
-import type { CheckInstalled, CiHistorySpec, ObservedCheck, QueueMergeSpec, ReviewSpec, SweepTicketSpec, WakeLogged, WakeSpec } from "./event-checks.types.ts";
 
 /**
  * Whether a dependency store key is one of `scope`'s (`<repo>:<package>`), at any major: a major update's key is `<repo>:<package>@<major>`, its package in lower case. PURE.
@@ -137,11 +137,11 @@ export function observed(check: CheckRecord, facts: ObserveFacts): string | null
 function seen(watch: Watch, facts: ObserveFacts): string | null {
   const { spec } = watch;
   switch (spec.kind) {
-    case "sweep-ticket": return sweepTicket(spec, watch, facts);
-    case "review": return review(spec, facts);
-    case "queue-merge": return queueMerge(spec, watch, facts);
-    case "wake": return wakeNoted(spec, watch, facts) ?? wakeLogged(spec, watch, facts);
-    default: return null;
+    case "sweep-ticket": { return sweepTicket(spec, watch, facts); }
+    case "review": { return review(spec, facts); }
+    case "queue-merge": { return queueMerge(spec, watch, facts); }
+    case "wake": { return wakeNoted(spec, watch, facts) ?? wakeLogged(spec, watch, facts); }
+    default: { return null; }
   }
 }
 

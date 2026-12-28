@@ -6,13 +6,13 @@
  *
  * ONE TOKEN A CORE. THE LIVE RUNS HOLD TOGETHER WHAT THEY USE (`run-cores.ts`, HEY-446), and every heavy service outside the runs holds one (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back.
  */
-import type { Ledger, Lease } from "./index.types.ts";
-import type { Lent, LeaseHolder } from "./ledger.types.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { floorOf } from "./floor.ts";
+import type { Lease, Ledger } from "./index.types.ts";
 import { isOfLease } from "./lease-parts.ts";
+import type { LeaseHolder, Lent } from "./ledger.types.ts";
 
 /**
  * A lease. `unit` is the caller's run, null for a person's shell. `scope` is the scope its command runs in, when it has one of its own. `baselineBytes` is what the holder used when the lease was given, so only what

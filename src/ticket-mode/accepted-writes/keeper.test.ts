@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hasDecision } from "../decisions/answer-decision.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
+import { deferred } from "./deferred.ts";
+import type { Answer } from "./index.types.ts";
 import { createKeeper } from "./keeper.ts";
 import type { ErrorBody, KeeperDependencies, NotYetBody } from "./keeper.types.ts";
-import type { Answer } from "./index.types.ts";
-import { deferred } from "./deferred.ts";
 import { until } from "./until.test.support.ts";
 
 const COMMENT = "/api/tracker/HEY-1/comment";

@@ -1,17 +1,18 @@
 import { statSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
+
 import { importedNamesFor } from "../lib/local-import-closure.ts";
-import type { JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
-import type { PatternMatchOptions, ClosureHit, ClosureScan, ClosureVisit, PatternScanTarget, UnmetClosureRequirement, UnplacedHit } from "./command-classes-and-declarations.types.ts";
+import type { ClosureHit, ClosureScan, ClosureVisit, PatternMatchOptions, PatternScanTarget, UnmetClosureRequirement, UnplacedHit } from "./command-classes-and-declarations.types.ts";
+import { closureEdges, createClosureMemo, loadResolution, matchOf, scopeFor, sourceOf } from "./command-classes-and-declarations/closure-scope-reading.ts";
 import type { ClosureMemo } from "./command-classes-and-declarations/closure-scope-reading.types.ts";
-import { createClosureMemo, loadResolution, sourceOf, scopeFor, matchOf, closureEdges } from "./command-classes-and-declarations/closure-scope-reading.ts";
-export type { Classification, Section, ClosesReference, ClosesDeclaration, ClosesListDeclaration, JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
+import type { JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
+export type { Classification, ClosesDeclaration, ClosesListDeclaration, ClosesReference, JobCapabilities, Section } from "./command-classes-and-declarations/result-and-capability.types.ts";
 /** Re-exported for the held packaging test, which still imports the type from this module (see held.txt). */
 export type { ClosureHit } from "./command-classes-and-declarations.types.ts";
-export { resourcePatternsFrom, FLEET_LAB_PATTERNS, NAMED_NOT_INVOKED, untrimmedFleetMention, declaredFleetAnswer, fleetOrLabAcceptance, declarationDisagreement } from "./command-classes-and-declarations/fleet-and-lab-routing.ts";
-export { isDeclarationLine, handRunDeclaration, handRunEvidence, isSectionHeaderLine } from "./command-classes-and-declarations/body-declaration-lines.ts";
-export { ENV_ASSIGNMENT, tokenRefusal, doesNeedToken, firstRealToken, jobCapabilities, hasFullHistoryDeclaration, LEADING_CD, stripLeadingCd } from "./command-classes-and-declarations/command-token-refusals.ts";
+export { handRunDeclaration, handRunEvidence, isDeclarationLine, isSectionHeaderLine } from "./command-classes-and-declarations/body-declaration-lines.ts";
 export { createClosureMemo } from "./command-classes-and-declarations/closure-scope-reading.ts";
+export { doesNeedToken, ENV_ASSIGNMENT, firstRealToken, hasFullHistoryDeclaration, jobCapabilities, LEADING_CD, stripLeadingCd, tokenRefusal } from "./command-classes-and-declarations/command-token-refusals.ts";
+export { declarationDisagreement, declaredFleetAnswer, FLEET_LAB_PATTERNS, fleetOrLabAcceptance, NAMED_NOT_INVOKED, resourcePatternsFrom, untrimmedFleetMention } from "./command-classes-and-declarations/fleet-and-lab-routing.ts";
 
 /**
  * The gate is the npm script or `check-signals.mjs`, with the name not continued by `-`, `.` or a path separator. A bare word would also refuse test files whose names merely begin with it.

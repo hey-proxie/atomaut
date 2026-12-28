@@ -5,9 +5,10 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { readOpenedPulls } from "../pull-reading/opened-record.ts";
-import { BRIEF_FILE } from "../worker-files/run-file-names.ts";
 import { DATA_FOLDERS } from "../wide-search/data-folders.ts";
+import { BRIEF_FILE } from "../worker-files/run-file-names.ts";
 import type { CheckRecord } from "./check-record.types.ts";
 import type { EvidenceSettings } from "./evidence-places.types.ts";
 

@@ -2,8 +2,9 @@
  * The host the `gh` read cache is tested on: a config folder, a stub `gh-real` that numbers its calls, and the wrapper run against them.
  * A read that names no repository could be another's (gh takes it from the directory's remote), so a write to a named repository drops it too.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { renderedWrapper, runSh } from "../gh-wrapper/gh-wrapper-run.test.support.ts";
 import type { AgedEntry, GenerationFile } from "./gh-read-cache.test.support.types.ts";

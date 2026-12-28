@@ -1,8 +1,9 @@
 // @ts-check
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { Lesson, LessonEdit, LessonsFile, Proposal, LessonChange, RetroClock } from "./lessons-store.types.ts";
+import type { Lesson, LessonChange, LessonEdit, LessonsFile, Proposal, RetroClock } from "./lessons-store.types.ts";
 
 /** The most lessons one repository's file keeps: the most recently confirmed. */
 export const LESSONS_MAX = 15;

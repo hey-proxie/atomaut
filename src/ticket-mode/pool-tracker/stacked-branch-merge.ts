@@ -1,26 +1,27 @@
 /** Keeps a finished run's stacked branch merged with the branch it was stacked on, when that branch has moved (A11-116, A11-150). */
 import { existsSync } from "node:fs";
-import { find } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { MAX_FEEDBACK_ROUNDS, recordStackBase } from "../queue/queue-transitions.ts";
-import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+
+import { attemptAsync } from "../../lib/attempt.ts";
 import { doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
+import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { generatedOf } from "../generated-files/read.ts";
+import { untilStop } from "../pool/board-stop.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { isSettledRun } from "../pool-base-merge/pool-restack-close.ts";
 import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-base-merge/pool-stack-base.ts";
 import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
-import { log, messageOf, update } from "../pool/pool-state.ts";
-import { afterMerge, conflictFeedback, mergeBaseIn, isMergeDue, isMergeable, shouldMergeMovedBlocker, protectStack, remoteHead, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
-import type { MergeResult } from "../stacked-pulls/stack-rebase.types.ts";
-import { generatedOf } from "../generated-files/read.ts";
-import { worktreePath } from "../worktree-ready/worktree.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
-import { isSettledRun } from "../pool-base-merge/pool-restack-close.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
-import type { RoundFeedback, KeepStackBaseInput, MergeIntoStackInput, MergeMovedInput, MergeOutcomeInput } from "./stacked-branch-merge.types.ts";
-import { untilStop } from "../pool/board-stop.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { find } from "../queue/queue-entries-and-outcomes.ts";
+import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
+import { MAX_FEEDBACK_ROUNDS, recordStackBase } from "../queue/queue-transitions.ts";
+import { afterMerge, conflictFeedback, isMergeable, isMergeDue, mergeBaseIn, protectStack, remoteHead, shouldMergeMovedBlocker, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
+import type { MergeResult } from "../stacked-pulls/stack-rebase.types.ts";
+import { worktreePath } from "../worktree-ready/worktree.ts";
+import type { KeepStackBaseInput, MergeIntoStackInput, MergeMovedInput, MergeOutcomeInput, RoundFeedback } from "./stacked-branch-merge.types.ts";
 
 type MoveArguments = Parameters<typeof mergeMoved>[0];
 

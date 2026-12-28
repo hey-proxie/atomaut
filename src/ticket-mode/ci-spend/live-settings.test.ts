@@ -1,6 +1,7 @@
 /** HEY-122: the CI budget's settings as the host file says them, parsed as the board's start parses them. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ciSettingsOf } from "./live-settings.ts";
 
 const text = (tickets?: unknown) => JSON.stringify({ tickets });

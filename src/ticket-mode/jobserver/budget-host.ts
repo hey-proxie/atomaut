@@ -3,16 +3,17 @@
 import { execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { constants } from "node:os";
+
 import { attempt } from "../../lib/attempt.ts";
-import { liveCheckoutReads } from "./command-key.ts";
-import { hostSettingsOf } from "../worktree-command.ts";
 import { clearLeaseWait, recordLeaseWait } from "../../suite-slots/suite-slot-record.ts";
 import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { unleasedHoldersIn } from "../../suite-slots/unleased-holders.ts";
-import { liveShareSeams } from "./share-seams.ts";
-import type { CommandDependencies, LeaseAnswered } from "./index.types.ts";
-import { sliceOf } from "./command-cap.ts";
+import { hostSettingsOf } from "../worktree-command.ts";
 import type { ExitCallback, SignalForward, StopForwarding } from "./budget-host.types.ts";
+import { sliceOf } from "./command-cap.ts";
+import { liveCheckoutReads } from "./command-key.ts";
+import type { CommandDependencies, LeaseAnswered } from "./index.types.ts";
+import { liveShareSeams } from "./share-seams.ts";
 
 const PROBE_MS = 10_000;
 const SIGNAL_EXIT_BASE = 128;

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
+
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 
@@ -10,7 +11,7 @@ const KEY = "a11y.primaryCheckout";
  * Setting the mark is a deliberate act for one machine, never something provisioning infers, and `pnpm run doctor` reports an unmarked checkout because "unmarked" and "safe" must not read the same.
  */
 export function main() {
-  refuseUnknownFlags(["--set", "--unset"], { entry: new URL("./mark-primary-checkout.ts", import.meta.url).href, command: "mark-primary-checkout" });
+  refuseUnknownFlags(["--set", "--unset"], { entry: new URL("mark-primary-checkout.ts", import.meta.url).href, command: "mark-primary-checkout" });
   const set = process.argv.includes("--set");
   const unset = process.argv.includes("--unset");
   if (set && unset) refuseBothFlags();

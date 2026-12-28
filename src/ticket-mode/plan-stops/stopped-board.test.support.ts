@@ -1,6 +1,7 @@
 /** Test support (HEY-499): a board over a real pool, holding one run as a test sets it, with a fake herdr and tracker, and git answering as the test's worktrees hold. */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { actionTools } from "../../mcp/action-tools.ts";
 import { BoardRefusal } from "../../mcp/board/board-client.ts";
@@ -11,9 +12,9 @@ import { readTools } from "../../mcp/read-tools.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
-import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
+import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

@@ -6,12 +6,13 @@
  * It is its own file, not a part of the filing ledger: a filing pass saves its own copy of that ledger at its end and would drop an entry written beside it.
  */
 import { join } from "node:path";
+
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
-import { isSamePull } from "../board-view/pull-url.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Filed, Refusal, Sighting } from "./hand-off-ledger.types.ts";
 import type { HandOff, HandOffLedger } from "./index.types.ts";
-import type { Sighting, Filed, Refusal } from "./hand-off-ledger.types.ts";
 
 /** The ledger's file in the board's state directory. */
 export const HAND_OFF_FILE = "ticketless-hand-offs.json";

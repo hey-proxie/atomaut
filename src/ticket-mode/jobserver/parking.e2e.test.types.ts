@@ -1,6 +1,6 @@
 import type { Desk } from "./desk.ts";
-import type { JobserverSocket } from "./socket.types.ts";
 import type { Lease } from "./index.types.ts";
+import type { JobserverSocket } from "./socket.types.ts";
 
 /** A private slot folder with both slots held, and how to free them and hold them again. A waiting run may take a freed slot before both are seen free: `isTakenAgain` says it has. */
 export type FullSlots = Readonly<{ directory: string; free: (isTakenAgain?: () => boolean) => Promise<void>; hold: () => Promise<void> }>;

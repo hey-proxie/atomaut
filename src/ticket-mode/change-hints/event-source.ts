@@ -2,7 +2,7 @@
 /**
  * Which source of change hints each repository has, and why (HEY-287). PURE: the board, `board_status` and the Settings page share these rows.
  */
-import type { SourceName, Listening, ReceiverState, EventSourceRow, SourceFacts } from "./event-source.types.ts";
+import type { EventSourceRow, Listening, ReceiverState, SourceFacts, SourceName } from "./event-source.types.ts";
 
 /** What `tickets.eventSources` may say of a repository. `auto`, which an absent entry means, picks the best source that works. */
 export const EVENT_SOURCE_SETTINGS = ["auto", "webhook", "gh-listen", "poll"] as const;

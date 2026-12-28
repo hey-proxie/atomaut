@@ -2,19 +2,21 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a temp directory. `git config` is read by a stand-in (`git-config.test.support.ts`), which `gh-identity-host-check.e2e.test.ts` compares with git. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { after, test } from "node:test";
-import assert from "node:assert/strict";
-import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 import "../host-units-project.ts";
-import { identityHost, EXECUTABLE, helperFile, hostWithOneUnit, NO_SYSTEMD } from "../host-units/host-units-fixture.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { hostIdentityDrift, hostIdentityNotes, ownedIdentityFiles, WORKERS_README } from "../../host-units/host-drift-findings-and-notes.ts";
+
+import assert from "node:assert/strict";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { driftReport, hostUnitDrift } from "../../host-units.ts";
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { hostIdentityDrift, hostIdentityNotes, ownedIdentityFiles, WORKERS_README } from "../../host-units/host-drift-findings-and-notes.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { identityStandIn } from "../host-units/git-config.test.support.ts";
+import { EXECUTABLE, helperFile, hostWithOneUnit, identityHost, NO_SYSTEMD } from "../host-units/host-units-fixture.ts";
 
 /**
  * Orders strings by code unit, as the plain sort does.

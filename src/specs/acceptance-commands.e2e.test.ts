@@ -4,17 +4,17 @@
  * forged one with less in the body; `acceptance-commands.test.ts` holds both against the functions.
  * The CLI test deletes `PR_AUTHOR` first, so the runner's own environment cannot set the author the unset case reads.
  */
+import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 
-import { orgSideAcceptanceVerdict } from "./acceptance-commands.ts";
-import type { CliRun, MergeFixture } from "./acceptance-commands.types.ts";
-import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
+import { orgSideAcceptanceVerdict } from "./acceptance-commands.ts";
+import type { CliRun, MergeFixture } from "./acceptance-commands.types.ts";
 
 const BODY = "Acceptance: none — the body's own\n\nCloses: none — a test body\n";
 const BOT = "dependabot[bot]";

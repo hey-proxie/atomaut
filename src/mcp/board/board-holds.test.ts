@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";
+import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { NO_START_MS } from "../../ticket-mode/watchdog.ts";
-import type { BoardClient } from "./board-client.types.ts";
+import { fieldOf } from "../field-of.test.support.ts";
+import { readTools } from "../read-tools.ts";
 import { A11_231, A11_232, healthOf, MINUTE, NOW, queueOf } from "./board-cases.test.support.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import type { AttentionItems } from "./board-holds.test.types.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
-import { readTools } from "../read-tools.ts";
-import { fieldOf } from "../field-of.test.support.ts";
-import type { AttentionItems } from "./board-holds.test.types.ts";
 
 const queuedRun = (key: string): ViewEntry => ({ ticket: { key, url: `https://linear.app/a11ign/issue/${key}/x`, branch: `admin/${key.toLowerCase()}-x` }, phase: "queued", queuedAt: NOW - 30 * MINUTE });
 const runningRun = (key: string): ViewEntry => ({ ...queuedRun(key), phase: "running", startedAt: NOW - 40 * MINUTE });

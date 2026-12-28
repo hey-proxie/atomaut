@@ -1,7 +1,7 @@
-import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { Checked } from "../../plugins/health-read.types.ts";
 import type { PluginCheck } from "../../plugins/manifest.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
+import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 
 /** Starts the checks again. */
 export type Rerun = () => void;

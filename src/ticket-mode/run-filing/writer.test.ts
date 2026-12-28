@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { CREATED_FILE, MAX_CREATED, createdKeyOf, createdKeysOf, createdTicketOf, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
-import * as limits from "./writer-limits.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
+import { CREATED_FILE, createdKeyOf, createdKeysOf, createdTicketOf, MAX_CREATED, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
+import * as limits from "./writer-limits.ts";
 
 /** How a tracker's creation names the ticket it made: under `issue` when it wraps it, as `identifier` or else `id` (the shape a tracker plugin declares in its manifest). */
 const SHAPE = { wrapper: "issue", fields: ["identifier", "id"] };

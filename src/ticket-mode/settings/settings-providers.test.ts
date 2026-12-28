@@ -1,12 +1,13 @@
 /**
  * The host file's providers block: a provider is switched off with `enabled: false`, its settings are still checked, and the publisher, reviewer and exposure follow it.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
-import { PUBLISH_RUN, clones } from "../settings-view/settings-fixture.ts";
-import { buildCatalog } from "../../plugins/registry.ts";
+import { test } from "node:test";
+
 import type { Catalog } from "../../plugins/manifest.types.ts";
+import { buildCatalog } from "../../plugins/registry.ts";
+import { clones, PUBLISH_RUN } from "../settings-view/settings-fixture.ts";
+import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
 
 /**
  * The settings a publisher block with the given fields gives the board.

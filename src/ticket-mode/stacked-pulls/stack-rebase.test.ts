@@ -1,17 +1,18 @@
 /**
  * A stacked branch's record and merge, over the in-memory git. `stack-rebase.e2e.test.ts` makes the merge, the conflict and the refused push with real git.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { Git } from "../worktree-ready/index.types.ts";
-import { afterConflictCleared, afterMerge, conflictFeedback, isMergedIn, mergeBaseIn, isMergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
-import type { CommitContent, CommitContext } from "./stack-rebase.types.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { conflictsIn } from "../worker-files/worker-files.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
+import { afterConflictCleared, afterMerge, conflictFeedback, isMergedIn, isMergeDue, mergeBaseIn, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
+import type { CommitContent, CommitContext } from "./stack-rebase.types.ts";
 
 const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
 

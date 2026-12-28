@@ -5,12 +5,13 @@
  */
 import { renameSync, rmdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { SizeSample } from "./figures.ts";
+import type { Act } from "./index.types.ts";
 import { didEmptyInInodeOrder, removedOf, UnlistableFolder } from "./inode-order.ts";
 import { LOOKS_PER_PAUSE, SET_ASIDE_PACE } from "./pace.ts";
-import { eachEntry, doesGoOn, noteDirectory, didRemoveEntry } from "./pass.ts";
-import type { Act } from "./index.types.ts";
+import { didRemoveEntry, doesGoOn, eachEntry, noteDirectory } from "./pass.ts";
 import type { Entry, Pass } from "./pass.types.ts";
 import type { Fate } from "./tally.types.ts";
 import type { RenameOutcome, Walk, Whole } from "./whole-folder.types.ts";

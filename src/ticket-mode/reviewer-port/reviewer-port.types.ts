@@ -1,5 +1,5 @@
-import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
 import type { Review } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
 
 
 /**

@@ -1,17 +1,19 @@
 /**
  * A unit's history as real git tells it: a repository built in a temp directory, and the contract of the stand-in `unit-history-memory.test.support.ts`.
  */
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
 import "../host-units-project.ts";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { addedOnSomeRef, orphanOrigin, retiredHere } from "../../host-units/host-drift-findings-and-notes.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { retiredHere, addedOnSomeRef, orphanOrigin } from "../../host-units/host-drift-findings-and-notes.ts";
-import { memoryUnitHistory } from "./unit-history-memory.test.support.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import type { RetirementBody, RetirementWorldMaker } from "./orphaned-unit-retirements.e2e.types.ts";
+import { memoryUnitHistory } from "./unit-history-memory.test.support.ts";
 
 /**
  * A real repository built in a temp directory: one commit ships two units and the next deletes one, plus a branch `main` has not merged that adds a third. It is built here because a history's depth is whoever cloned it, so only commits made here are a fixture. The unmerged branch sits on the same history as the retirement on purpose, so the precedence between "deleted" and "added on a ref" is exercised, and the unmerged unit must be absent from `main`'s tree or it is not an orphan.

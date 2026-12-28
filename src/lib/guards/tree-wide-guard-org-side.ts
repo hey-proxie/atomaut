@@ -4,11 +4,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { blankComments } from "../blank-comments.ts";
+import { compareCodeUnits } from "../code-unit-order.ts";
 import { sandboxGitEnvironment } from "../git-environment.ts";
 import { pnpmCliInvocation } from "../npm-cli-executable.ts";
-import { compareCodeUnits } from "../code-unit-order.ts";
-import type { EnvironmentRecord, GuardCommand, GuardExitAsk, GuardInvocationAsk, GuardListingSeams, GuardReading, GuardRun, GuardRunOutcome, GuardRunSeams, GuardRunnerOutput, GuardSpawn } from "./tree-wide-guard-org-side.types.ts";
+import type { EnvironmentRecord, GuardCommand, GuardExitAsk, GuardInvocationAsk, GuardListingSeams, GuardReading, GuardRun, GuardRunnerOutput, GuardRunOutcome, GuardRunSeams, GuardSpawn } from "./tree-wide-guard-org-side.types.ts";
 
 /** The marker's specifiers: the toolchain's, and the tool's own declared export a travelling guard may still import. Read off COMMENT-STRIPPED source, so a
  *  specifier spelled in a comment is not a declaration. */

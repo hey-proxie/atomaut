@@ -1,21 +1,21 @@
 // @ts-check
-import { liveRunsOf } from "../queue/live-runs.ts";
-import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { isTicketWriter } from "../queue/writer-modes.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { afterMergeQueueView, afterMergeTicketView } from "../after-merge/route.ts";
 import type { CiView } from "../board-view/ci-note.types.ts";
 import { ENDED_TICKETS } from "../board-view/overlap-hold.ts";
+import { rereviewedBlocks } from "../board-view/rereviewing.ts";
+import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { ciViewOf } from "../ci-spend/view.ts";
-import { afterMergeQueueView, afterMergeTicketView } from "../after-merge/route.ts";
 import { idleFillQueueView } from "../idle-fill/figures.ts";
-import { startPlaces } from "../start-order/start-place.ts";
-import { shortRunTurns } from "../short-run-turn/turn.ts";
-import type { StartPlace } from "../board-view/view-types-and-filters.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { rereviewedBlocks } from "../board-view/rereviewing.ts";
+import { liveRunsOf } from "../queue/live-runs.ts";
+import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import type { ListTicket, QueueEntryView, RepositoryHoldField, RereviewingField, StartPlaceField, ViewBoard } from "./queue-view.types.ts";
+import { isTicketWriter } from "../queue/writer-modes.ts";
 import { repositoryHoldOf } from "../repo-holds/holds.ts";
+import { shortRunTurns } from "../short-run-turn/turn.ts";
+import { startPlaces } from "../start-order/start-place.ts";
+import type { ListTicket, QueueEntryView, RepositoryHoldField, RereviewingField, StartPlaceField, ViewBoard } from "./queue-view.types.ts";
 
 /**
  * The fields of a run the list pages read. It is the fields of `ViewEntry` (`board-view/view-types-and-filters.ts`), which every function the pages run on a run is typed by, and `tokens`, which a row draws. The UI's types
@@ -152,11 +152,11 @@ export function listEntry(entry: Entry, ci?: CiView): QueueListEntry {
   const { ticket: { key, title, url, branch }, ticketChanges, talkFrom, stepPaths, cycleRound, ...kept } = listedFieldsOf(entry);
   return {
     ...kept, ticket: { key, title, url, branch },
-    ...(cycleRound ? { cycleRound: { id: cycleRound.id } } : {}),
-    ...(ticketChanges ? { ticketChanges: ticketChanges.slice(-1) } : {}),
-    ...(stepPaths ? { stepPaths: isClaimingNothing(entry) ? withoutFiles(stepPaths) : stepPaths } : {}),
-    ...(talkFrom ? { talkFrom: listEntry(talkFrom as Entry) } : {}),
-    ...(ci === undefined ? {} : { ci }),
+    ...(cycleRound && { cycleRound: { id: cycleRound.id } }),
+    ...(ticketChanges && { ticketChanges: ticketChanges.slice(-1) }),
+    ...(stepPaths && { stepPaths: isClaimingNothing(entry) ? withoutFiles(stepPaths) : stepPaths }),
+    ...(talkFrom && { talkFrom: listEntry(talkFrom as Entry) }),
+    ...(ci !== undefined && { ci }),
   };
 }
 
@@ -188,7 +188,7 @@ export function queueEntryView(board: ViewBoard, key: string): QueueEntryView | 
   const entry = queue.entries.find((candidate) => candidate.ticket.key === key);
   if (entry === undefined) return null;
   const ci = ciOf(board, queue, entry);
-  return { entry: { ...shownEntry(entry), ...(ci === undefined ? {} : { ci }), ...rereviewingField(entry, board.pool.pullReviews?.() ?? {}) }, runLog: queue.runLog?.[key] ?? [], ...afterMergeTicketView(board.settings.stateDir, key) };
+  return { entry: { ...shownEntry(entry), ...(ci !== undefined && { ci }), ...rereviewingField(entry, board.pool.pullReviews?.() ?? {}) }, runLog: queue.runLog?.[key] ?? [], ...afterMergeTicketView(board.settings.stateDir, key) };
 }
 
 /**
@@ -199,5 +199,5 @@ export function queueEntryView(board: ViewBoard, key: string): QueueEntryView | 
 export function shownEntry(entry: Entry): Entry {
   const { ticketChanges, talkFrom } = entry;
   const shown = withoutKeys(entry, "briefedAgainst", "boardRecords", "plannerRead", "plannedAgainst", "afterRound", "ticketChanges", "talkFrom");
-  return { ...shown, ...(ticketChanges ? { ticketChanges: ticketChanges.slice(-1) } : {}), ...(talkFrom ? { talkFrom: shownEntry(talkFrom as Entry) } : {}) };
+  return { ...shown, ...(ticketChanges && { ticketChanges: ticketChanges.slice(-1) }), ...(talkFrom && { talkFrom: shownEntry(talkFrom as Entry) }) };
 }

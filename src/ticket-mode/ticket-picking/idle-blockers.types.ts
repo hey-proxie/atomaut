@@ -1,5 +1,5 @@
 import type { IdleBlocker } from "../board-view/idle-blocker.types.ts";
-import type { RunChoice, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 
 /** What the sweep needs of the board: the tracker's reads and its completion, the queue and its one add, the saved choice, and who this instance is. */

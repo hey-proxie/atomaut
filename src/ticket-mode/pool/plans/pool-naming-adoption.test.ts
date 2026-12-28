@@ -3,18 +3,19 @@
  * refresh finds that pull request by the key its body names (`ticketPullsOf`), adopts it as the run's own, and the run's merged pull request then completes the ticket. A mention of the key is no pull request of the ticket, a pull request
  * of an earlier plan step is an earlier run's, and the code host is asked once in ten minutes. Every test runs the real pool over the contract's in-memory tracker and code host.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closed, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, seedPullAt, world, type World } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { test } from "node:test";
+
 import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
-import { logEvent } from "../../queue/run-log.ts";
-import { recordPullStates } from "../../queue/queue-transitions.ts";
+import { closed, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, seedPullAt, type World, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { recordPullStates } from "../../queue/queue-transitions.ts";
+import { logEvent } from "../../queue/run-log.ts";
+import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import type { Reviewing } from "./pool-naming-adoption.types.ts";
 import type { Clock } from "../index.types.ts";
+import type { Reviewing } from "./pool-naming-adoption.types.ts";
 
 async function reviewing(now?: Clock): Promise<Reviewing> {
   await loadReviewerGate();

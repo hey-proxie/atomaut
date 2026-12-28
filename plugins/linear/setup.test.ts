@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { linearSource } from "./linear.ts";
 import { newTeam, stubLinear } from "./stub.ts";
 

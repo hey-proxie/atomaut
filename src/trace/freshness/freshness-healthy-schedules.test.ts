@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, rmSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { stateFileFor } from "../ingest/ingest-state.ts";
-import { freshnessLine, storeFreshness } from "./freshness-program.ts";
-import type { Line, Schedule, Writing } from "./freshness-healthy-schedules.types.ts";
-import type { Freshness } from "./freshness-reading.types.ts";
-import { ingestTranscripts } from "../trace.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { stateFileFor } from "../ingest/ingest-state.ts";
+import { ingestTranscripts } from "../trace.ts";
+import type { Line, Schedule, Writing } from "./freshness-healthy-schedules.types.ts";
+import { freshnessLine, storeFreshness } from "./freshness-program.ts";
+import type { Freshness } from "./freshness-reading.types.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const MINUTE = 60 * 1000;
@@ -103,11 +104,11 @@ function writeToolResult(accumulator: Writing, at: number) {
 function prng(seed: number) {
   let state = seed >>> 0;
   return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
+    state = (state + 0x6d_2b_79_f5) >>> 0;
     let scrambled = state;
     scrambled = Math.imul(scrambled ^ (scrambled >>> 15), scrambled | 1);
     scrambled ^= scrambled + Math.imul(scrambled ^ (scrambled >>> 7), scrambled | 61);
-    return ((scrambled ^ (scrambled >>> 14)) >>> 0) / 4294967296;
+    return ((scrambled ^ (scrambled >>> 14)) >>> 0) / 4_294_967_296;
   };
 }
 

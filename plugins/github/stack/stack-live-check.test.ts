@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { liveCheckNames, runLiveCheck } from "./stack-live-check.ts";
+import { test } from "node:test";
+
 import type { AsyncGh } from "../index.types.ts";
+import { liveCheckNames, runLiveCheck } from "./stack-live-check.ts";
 import type { ApiAnswerArguments, FakeGitHubOptions, PrAnswerArguments, Pull } from "./stack-live-check.types.ts";
 
 const notFound = () => new Error("gh: Not Found (HTTP 404)");

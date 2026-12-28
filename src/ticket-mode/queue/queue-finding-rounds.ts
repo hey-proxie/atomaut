@@ -7,7 +7,8 @@
  * reviews that share only that are about two different things.
  */
 import { createHash } from "node:crypto";
-import type { FindingRounds, Finding, Stated } from "./queue-finding-rounds.types.ts";
+
+import type { Finding, FindingRounds, Stated } from "./queue-finding-rounds.types.ts";
 
 /** The most rounds the board starts on one blocking finding before it hands the run to a person. */
 export const MAX_ROUNDS_PER_FINDING = 2;

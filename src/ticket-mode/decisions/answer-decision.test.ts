@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { decisionHeading, withAnswer } from "./answer-decision.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 

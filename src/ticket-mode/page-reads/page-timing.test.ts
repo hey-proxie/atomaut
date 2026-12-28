@@ -1,18 +1,19 @@
+import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import type { Connections } from "../remote-access/connections.ts";
+
 import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { PAGE_NAMES } from "../page-reports/page-reports.ts";
 import type { PageName } from "../page-reports/page-reports.ts";
-import { DRAW_BUDGET_MS, drawTime, PAGE_READS, roundsOf } from "./page-reads.ts";
-import { httpForward, proxy } from "../remote-access/remote-proxy.ts";
-import { hostShapedQueue, serveBoard } from "../queue-view/queue-view-fixture.ts";
-import { countingWire } from "./wire-fixture.ts";
+import { PAGE_NAMES } from "../page-reports/page-reports.ts";
 import type { PluginsAnswer } from "../plugin-settings/plugins-api.types.ts";
-import type { Cost, OpenGate, Closable } from "./page-timing.types.ts";
+import { hostShapedQueue, serveBoard } from "../queue-view/queue-view-fixture.ts";
 import type { Served } from "../queue-view/queue-view-fixture.types.ts";
+import type { Connections } from "../remote-access/connections.ts";
 import type { Connection, Target } from "../remote-access/connections.types.ts";
-import assert from "node:assert/strict";
+import { httpForward, proxy } from "../remote-access/remote-proxy.ts";
+import { DRAW_BUDGET_MS, drawTime, PAGE_READS, roundsOf } from "./page-reads.ts";
+import type { Closable, Cost, OpenGate } from "./page-timing.types.ts";
+import { countingWire } from "./wire-fixture.ts";
 
 /** Far above any healthy read, so it ends only a read that would never answer. It is no time budget. */
 const HANG_GUARD_MS = 30_000;

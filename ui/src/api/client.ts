@@ -1,15 +1,15 @@
-import { mutate } from "./mutate.ts";
-import type { QueueEntryView as ServedEntryView } from "../../../src/ticket-mode/server.ts";
-import { followUpRead } from "../../../src/ticket-mode/after-merge/follow-up.ts";
 import { withoutNulls } from "../../../src/lib/received.ts";
-import { send } from "./request.ts";
-import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ParkRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
+import { followUpRead } from "../../../src/ticket-mode/after-merge/follow-up.ts";
 import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
-import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.types.ts";
 import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness/readiness.types.ts";
+import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.types.ts";
+import type { QueueEntryView as ServedEntryView } from "../../../src/ticket-mode/server.ts";
 import type { ClientOptions, HealthView, PluginRequest, QueueRequest, Read, Receive, Refused, SecretRequest, SettingsSave, StoredAck, WriterRequest } from "./client.types.ts";
+import { mutate } from "./mutate.ts";
+import { send } from "./request.ts";
 import type { Target } from "./request.types.ts";
+import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, OutcomesView, ParkRequest, People, PickView, PluginActionDone, PluginsAnswer, ProjectView, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SecretDone, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
 
 /**
  * One typed method per route the board calls on an instance: what `remote-proxy.ts` passes on, and `ticket:ui`'s own `/api/connections`. `connection` is the
@@ -177,7 +177,7 @@ const entryViewReceived = ({ afterMergeChecks, ...view }: ServedEntryView): Queu
   (afterMergeChecks === undefined ? view : { ...view, afterMergeChecks: afterMergeChecks.map(followUpRead) });
 
 function pagePath(which: "assignee" | "project", value: string, after: string | null): string {
-  return `/api/tickets?${new URLSearchParams({ [which]: value, ...(after === null ? {} : { after }) })}`;
+  return `/api/tickets?${new URLSearchParams({ [which]: value, ...(after !== null && { after }) })}`;
 }
 
 /** The client for one connection. */

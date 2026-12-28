@@ -1,19 +1,19 @@
 // @ts-check
 import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
-import { WHO_CHARS, withDecision, wordsOf } from "../decisions/answer-decision.ts";
 import { coveredBy } from "../board-filing/covering.ts";
 import type { Covering } from "../board-filing/covering.types.ts";
 import { commentFoundOnce, coveringOf } from "../board-filing/same-defect.ts";
 import type { Found } from "../board-filing/same-defect.types.ts";
+import { WHO_CHARS, withDecision, wordsOf } from "../decisions/answer-decision.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
-import { dateOf, nameOf, isBadName } from "../pool/pool-answer.ts";
+import { dateOf, isBadName, nameOf } from "../pool/pool-answer.ts";
 import { ownerWanted } from "../repo-holds/owning-board.ts";
-import { LINK_KINDS, PRIORITIES } from "../ticket-source/source.ts";
-import type { LinkKind, Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
-import type { Answer, Body } from "./index.types.ts";
-import type { ActedWrite, DecidedWrite, TitledTicket, WhoField, MovedClone, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, RepeatedComment, RepeatedFiling, TicketFiling, TrackerWriteDependencies, TrackerWriteRequest } from "./tracker-write-route.types.ts";
 import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
+import type { LinkKind, Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
+import { LINK_KINDS, PRIORITIES } from "../ticket-source/source.ts";
+import type { Answer, Body } from "./index.types.ts";
+import type { ActedWrite, DecidedWrite, MovedClone, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, RepeatedComment, RepeatedFiling, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest, WhoField } from "./tracker-write-route.types.ts";
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
 export const LIMIT_REFUSAL = /usage limit exceeded/i;
@@ -22,7 +22,7 @@ export const LIMIT_REFUSAL = /usage limit exceeded/i;
 export const TITLE_CHARS = 200;
 export const TEXT_CHARS = 50_000;
 /** The most characters of the reason a state move, a link or an unlink is recorded with: a Decisions entry's limit. */
-const REASON_CHARS = 4_000;
+const REASON_CHARS = 4000;
 const TICKET_KEY = /^[A-Za-z0-9_-]+$/;
 /** A clone key as the host file names it: a repository's name, never a path. */
 const CLONE_KEY = /^[A-Za-z0-9._-]+$/;
@@ -472,7 +472,7 @@ function answerFrom(tickets: readonly Ticket[], filing: TicketFiling, asked: Rep
 /** The answer to a ticket the tracker filed, `filed` with its title, under the Decisions `heading`: told to `dependencies`, which ends a report of a full tracker, and with a note when that could not be recorded. */
 function filedAnswer(dependencies: TrackerWriteDependencies, filed: TitledTicket, heading: string): Answer {
   const unrecorded = dependencies.noteFiled?.() ?? null;
-  return [200, { ...filed, heading, ...(unrecorded === null ? {} : { note: unrecorded }) }];
+  return [200, { ...filed, heading, ...(unrecorded !== null && { note: unrecorded }) }];
 }
 
 /** The answer to a ticket the tracker refused with `words`: a refusal for its plan's limit is told to `dependencies`, which reports it at once, and the answer says when that could not be recorded. */

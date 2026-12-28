@@ -2,16 +2,17 @@
  * One input for each arm and condition of `item_list_limit_ok`: `-5` takes `abc`'s arm, `1000` the upper bound `51` takes, and `-L` alone `--limit`'s.
  * The wrapper reads every `--limit` the call carries and refuses on any bad one, so one call shows that each of these is good.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+
 import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
-import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
 import { settle } from "../../gh-ledger/settle-points.ts";
+import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { ListingHostOptions } from "./gh-project-item-list.types.ts";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
@@ -21,7 +22,7 @@ const WRAPPER = (() => {
   return rendered;
 })();
 
-const RESET = 1792096579;
+const RESET = 1_792_096_579;
 const PIN = "2026-10-15T20:01:00Z";
 
 /** The debug head `GH_DEBUG=api` prints for a listing: two requests (the project lookup, then the items), the last one's counter at 54. */

@@ -4,12 +4,12 @@
 import { rows } from "../plugins/rows.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
 import { applyBlocked } from "./blocked-application.ts";
-import { WORKER_STATE_DIR, writeDeclaration } from "./declaration-store.ts";
-import type { Declaration, Gh, Refusal } from "./index.types.ts";
-import { declaredOutput, failureLine, refusedOutcome } from "./command-output.ts";
-import { closingComment, ghRowLook, resolveBlockedRow, resolveDone } from "./row-resolution.ts";
-import { USAGE, parseDeclaration, splitArguments } from "./declare-parse.ts";
 import type { BlockedDeclarationOutcome, CloseReadingArguments, ExitCode, LabelBlockedArguments, ResolvedBlock, ResolvedDoneReading } from "./command.types.ts";
+import { declaredOutput, failureLine, refusedOutcome } from "./command-output.ts";
+import { WORKER_STATE_DIR, writeDeclaration } from "./declaration-store.ts";
+import { parseDeclaration, splitArguments, USAGE } from "./declare-parse.ts";
+import type { Declaration, Gh, Refusal } from "./index.types.ts";
+import { closingComment, ghRowLook, resolveBlockedRow, resolveDone } from "./row-resolution.ts";
 
 /**
  * The command. Exit 0 declared; 1 REFUSED by name (nothing written); 2 could not ask (no session, GitHub refused the label: the declaration is

@@ -1,13 +1,14 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { herdrName } from "../pool/pool.ts";
+
+import { agentEnded, agentStarted, LONE_AGENT_PANE } from "../background-work/background-transcript-fixture.ts";
 import { resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
-import { RESUME_PROMPT } from "./resume-prompt.ts";
-import { agentEnded, agentStarted, LONE_AGENT_PANE } from "../background-work/background-transcript-fixture.ts";
-import { MIN, T0, INTERRUPTED, PANES, createdWith, writeTranscript, restartIdle, stopOnIdleWatchRead, liveRuns } from "./pool-resume-fixture.ts";
-import type { StopRun } from "./pool-resume-environment.types.ts";
+import { herdrName } from "../pool/pool.ts";
 import { runEnvironmentOf } from "../run-environment/run-environment.ts";
-import assert from "node:assert/strict";
+import type { StopRun } from "./pool-resume-environment.types.ts";
+import { createdWith, INTERRUPTED, liveRuns, MIN, PANES, restartIdle, stopOnIdleWatchRead, T0, writeTranscript } from "./pool-resume-fixture.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */
 const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };

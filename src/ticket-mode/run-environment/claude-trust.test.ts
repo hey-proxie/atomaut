@@ -1,14 +1,15 @@
 /** A run's folders are recorded as trusted in Claude Code's config before it starts, so `--add-dir` raises no trust dialog. No test here writes the real `~/.claude.json`. */
-import { test } from "node:test";
-import { chmodSync, existsSync, lstatSync, readdirSync, symlinkSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, lstatSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { defectSentence, isDefectSentence, pretrustDefect } from "./trust-defect.ts";
 import { trustSentence } from "../pane-screen/safety-prompt.ts";
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
-import { claudeConfigPath, ensureTrusted, isTrusted, isUnder, recordsFor, trustRoots, withTrusted, defaultTrustDirectories, isTrustDirectories } from "./claude-trust.ts";
+import { claudeConfigPath, defaultTrustDirectories, ensureTrusted, isTrustDirectories, isTrusted, isUnder, recordsFor, trustRoots, withTrusted } from "./claude-trust.ts";
 import type { TestConfig } from "./claude-trust.types.ts";
-import assert from "node:assert/strict";
+import { defectSentence, isDefectSentence, pretrustDefect } from "./trust-defect.ts";
 
 const TICKET = "/home/agent/.local/state/atomaut/tickets/A11-1";
 const FOLDER = "/home/agent/repos/.tickets/A11-1";

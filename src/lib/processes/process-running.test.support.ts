@@ -1,5 +1,6 @@
 /** Whether a process a test started still runs, for a test that waits for its end. */
 import { readFileSync } from "node:fs";
+
 import { attempt } from "../attempt.ts";
 import type { ProcessStatRead } from "./process-running.types.ts";
 

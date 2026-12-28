@@ -5,19 +5,19 @@
  * The rule directory stays in the pathspec because the closure walker can miss a rule module, and its error runs toward not refusing.
  * A constant directory cannot go stale with the tree, so it still refuses when the walker is blind.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { staleRuleReason as guardReason, rulePathspec, ruleDirectoryOf, ruleFiles }
-  from "../../row-claim/stale-rule-guard.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { memoryRuleRepository } from "./row-claim-stale-rule-memory.ts";
-import type { RuleRepository } from "./row-claim-stale-rule-memory.types.ts";
+import { ruleDirectoryOf, ruleFiles, rulePathspec, staleRuleReason as guardReason }
+  from "../../row-claim/stale-rule-guard.ts";
 import type { StaleRuleQuery } from "./row-claim-stale-rule.types.ts";
 import type { SyntheticRepository, TestSteps } from "./row-claim-stale-rule-fixture.types.ts";
+import { memoryRuleRepository } from "./row-claim-stale-rule-memory.ts";
+import type { RuleRepository } from "./row-claim-stale-rule-memory.types.ts";
 
 const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 /** This checkout's work tree, found by its `.git` so that no `git` is started: the tool's own root, or two above it in a `packages/agent-org` layout. */

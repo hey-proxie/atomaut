@@ -1,6 +1,7 @@
 /** HEY-530: the refresh a merged end asks for, and the timer's, are never two at a time. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { JOINED_MS, serialRefresh } from "./merged-end-refresh.ts";
 import type { Release } from "./merged-end-refresh.types.ts";
 

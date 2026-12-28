@@ -1,7 +1,7 @@
 import { emptyChecks, seedChecks } from "../../../src/ticket-mode/after-merge/checks.ts";
 import type { ListedRun } from "../../../src/ticket-mode/after-merge/checks.types.ts";
-import { afterMergeChecks as afterMergeChecksOf } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { afterMergeChecks as afterMergeChecksOf } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { QueueView } from "../../src/api/types.ts";
 import { PERSONAL, queueingConfig } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
@@ -55,7 +55,7 @@ export const queuedRun = (key: string, title: string, { queuedAgo = 3 * MINUTE, 
 export function runsStand({ runs = boardRuns(), paused = false, max = 10, queueFails, terminal, post }: RunsStandOptions = {}): Stand {
   return {
     connections: [PERSONAL],
-    instances: { personal: { config: queueingConfig({ terminal: terminal ?? null } as never), queue: queueWith(runs, { paused, max }), ...(queueFails === undefined ? {} : { queueFails }), ...(post === undefined ? {} : { post }) } },
+    instances: { personal: { config: queueingConfig({ terminal: terminal ?? null } as never), queue: queueWith(runs, { paused, max }), ...(queueFails !== undefined && { queueFails }), ...(post !== undefined && { post }) } },
   };
 }
 
@@ -73,7 +73,7 @@ export function queueWith(runs: readonly RunFields[], { paused = false, max = 10
   const now = Date.now();
   const planned = new Map((runs as unknown as ListedRun[]).map((run) => [run.ticket.key, (run.afterMerge ?? []).map(({ line }) => ({ line, runner: "person" as const, escalation: "outward", evidence: "the person's word" }))]));
   const afterMergeChecks = afterMergeChecksOf(seedChecks(emptyChecks(), runs as unknown as ListedRun[], { now, planned }), now);
-  return { entries: runs as unknown as ViewEntry[], max, paused, pulls: { [pullUrl("a11ign/lab", 150)]: "approved at 1f6009d", ...pulls }, update: null, writers: [], held: null, claimWarning: null, afterMergeChecks, ...(org === undefined ? {} : { afterMergeOrg: org }) } as unknown as QueueView;
+  return { entries: runs as unknown as ViewEntry[], max, paused, pulls: { [pullUrl("a11ign/lab", 150)]: "approved at 1f6009d", ...pulls }, update: null, writers: [], held: null, claimWarning: null, afterMergeChecks, ...(org !== undefined && { afterMergeOrg: org }) } as unknown as QueueView;
 }
 
 /** The runs the Runs board draws, in the board's order: Planning, two In progress, Ready to merge, then Completed (five by name, the rest filler) and one Checked: 90 in all. */
@@ -121,8 +121,8 @@ export function completed({ key, title, startedAgo, tookMinutes = 10, repos = ["
   return {
     ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "finished", model: "sonnet", effort: "high", planned: true, repos, queuedAt: startedAt - MINUTE, startedAt, finishedAt: startedAt + tookMinutes * MINUTE,
     trackerState: "completed", outcome: { kind: "ready-pr", prs: pulls }, pullStates: Object.fromEntries(pulls.map(({ url }) => [url, "merged"])),
-    ...(afterMerge > 0 ? { afterMerge: Array.from({ length: afterMerge }, (_, index) => ({ line: `After-merge check ${index + 1}`, owner: null })) } : {}),
-    ...(tokens === undefined ? {} : { tokens }), ...more,
+    ...(afterMerge > 0 && { afterMerge: Array.from({ length: afterMerge }, (_, index) => ({ line: `After-merge check ${index + 1}`, owner: null })) }),
+    ...(tokens !== undefined && { tokens }), ...more,
   };
 }
 
@@ -142,7 +142,7 @@ export function ready({ key, title, startedAgo, tookMinutes = 14, repos = ["lab"
   const pull = { repo: "a11ign/lab", url: pullUrl("a11ign/lab", 150) };
   return {
     ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "finished", model: "sonnet", effort: "high", planned: true, repos, queuedAt: startedAt - MINUTE, startedAt, finishedAt: startedAt + tookMinutes * MINUTE,
-    outcome: { kind: "reviewed", prs: [pull] }, pullHeads: { [pull.url]: { head: "1f6009d3a5c0", approved: true, review: "approved", red: [], pending: [] } }, ...(tokens === undefined ? {} : { tokens }), ...more,
+    outcome: { kind: "reviewed", prs: [pull] }, pullHeads: { [pull.url]: { head: "1f6009d3a5c0", approved: true, review: "approved", red: [], pending: [] } }, ...(tokens !== undefined && { tokens }), ...more,
   };
 }
 

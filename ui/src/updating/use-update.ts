@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+
 import type { QueueView } from "../api/types.ts";
 import type { PollView } from "../api/use-poll.types.ts";
 import { BACK_AFTER_MS, IDLE, SLOW_AFTER_MS, trackAfter, viewOf } from "./update-model.ts";

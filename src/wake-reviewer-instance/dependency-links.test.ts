@@ -3,12 +3,13 @@
  * they declare.
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, readdirSync, lstatSync, readlinkSync, rmSync as removeSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync as removeSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { linkReviewDependencies } from "../ticket-mode/reviewer-gate/review-links.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { linkReviewDependencies } from "../ticket-mode/reviewer-gate/review-links.ts";
 
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync: removeSync };
 

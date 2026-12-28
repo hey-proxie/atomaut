@@ -11,16 +11,17 @@
  * prefix to `HOLD_PREFIX`.
  * The step reads all the labels at once and holds on any one, so one run shows that none of these does.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { HOLD_PREFIX } from "../../pulls/pr-hold-state.ts";
-import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { armStep } from "./auto-arm-workflow-honours-hold.test.support.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
+import { HOLD_PREFIX } from "../../pulls/pr-hold-state.ts";
 import type { Outcome } from "./auto-arm-workflow-honours-hold.e2e.test.types.ts";
+import { armStep } from "./auto-arm-workflow-honours-hold.test.support.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "auto-arm.yml's arming step runs it");
 

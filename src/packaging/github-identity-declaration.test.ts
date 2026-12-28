@@ -1,10 +1,11 @@
 /**
  * `host-config.ts` resolves the project's checkout at import, and this file may run from a directory in no project: the dynamic imports of `host-config.ts` and `project-config.ts` below must stay after the host file is written, because a static import is hoisted above it and refused.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectoryForFile } from "./../lib/temporary-fixture.ts";
 
 const SETUP = temporaryDirectoryForFile("github-identity-declaration-setup-");

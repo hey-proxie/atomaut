@@ -2,9 +2,9 @@
 /**
  * This file is a leaf on purpose: it must import nothing from `pr-open-ticket.ts` or the acceptance module. Those two import the grammar from here, so a second import back would form a cycle.
  */
-import { declaredRemains } from "./declared-remains.ts";
 import type { Keywords } from "../../plugins/contracts/tracker.ts";
 import type { PlanStep } from "../board-view/plan-steps.types.ts";
+import { declaredRemains } from "./declared-remains.ts";
 import type { CloseReport, ClosingMention, Declaration, LineReference } from "./ticket-references.types.ts";
 
 /**

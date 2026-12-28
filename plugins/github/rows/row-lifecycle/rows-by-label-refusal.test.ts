@@ -10,10 +10,11 @@
  * POSITIVE CONTROL: (a) is the case the change is for. (b) and (c) are the same refusal with ONE fact changed each (the probe unreadable; the text
  * naming an account and no installation), so the words they keep are read against the words (a) replaces.
  */
-import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { beforeEach, test } from "node:test";
+
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import type { ReadStep, Run } from "./rows-by-label-refusal.types.ts";

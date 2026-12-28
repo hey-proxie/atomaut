@@ -1,5 +1,5 @@
-import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { Client } from "../api/client.ts";
 import type { ViewConnection } from "../api/types.ts";
 import type { LookAtTerminal, RunLinkSource, TerminalLook } from "./terminal.types.ts";
@@ -27,7 +27,7 @@ export const lookAtWriterRun = (client: Client, template: string | null, id: str
  */
 export function runLink(template: string | null, run: RunLinkSource): string | null {
   if (run.phase !== "running" || run.workspace === undefined) return null;
-  return terminalLink(template, { ticket: { key: run.id }, phase: run.phase, workspace: run.workspace, ...(run.pane === undefined ? {} : { pane: run.pane }) });
+  return terminalLink(template, { ticket: { key: run.id }, phase: run.phase, workspace: run.workspace, ...(run.pane !== undefined && { pane: run.pane }) });
 }
 
 /**

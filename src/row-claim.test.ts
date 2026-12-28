@@ -15,25 +15,24 @@
  *   - the worktree is made from the tracker's clone, and a claim that stops half-way is undone in the same call;
  *   - the wiring the CLI adds on top (`--tracker=` to the deps, `<key>#<n>` in the printed line, the clone, the conflict log's key).
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { forgetActivation } from "./plugins/active.ts";
+
 import { PROJECT_NUMBER, PROJECT_OWNER } from "./board/board-snapshot.ts";
 import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
-import {
-  NO_BOARD_DECLARED, claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, latestCheckFor,
-  moveProjectStatus, recordCheck, recordConflict, trackerClaimRefusal, labelSetForClaim, type Tracker,
-} from "./row-claim-program.ts";
-import {
-  BODY, CLAIM_DEPS, FIRST_REPO, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS, fakeGithub, heldKeyedRow, noGh,
-} from "./row-claim/two-tracker-fake.ts";
-import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import { forgetActivation } from "./plugins/active.ts";
 import type { Act, ClaimAttempt, ClaimTreeDependencies, LogWriter, MoveRecord, NotOnBoardRecord, ReasonRecord, RefusalRecord, SeenRecord, StatusMovedRecord, StatusReasonRecord } from "./row-claim.types.ts";
+import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
+import { BODY, CLAIM_DEPS, fakeGithub, FIRST_REPO, heldKeyedRow, noGh, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS } from "./row-claim/two-tracker-fake.ts";
+import {
+  claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, labelSetForClaim, latestCheckFor, moveProjectStatus, NO_BOARD_DECLARED,
+  recordCheck, recordConflict, type Tracker, trackerClaimRefusal,
+} from "./row-claim-program.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 
 test("POSITIVE: a claim and a decline in a declared keyed tracker, named as ADR 0040 decision 2 names them, are not refused", () => {
@@ -215,12 +214,12 @@ test("THE WIRING: `--tracker=` reaches the write through `claimOrDispatch` and `
   const source = ["row-claim-program.ts", "row-claim/claim-cli-commands.ts"].map((file) => readFileSync(resolve(here, file), "utf8")).join("\n");
   const between = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
   const claim = between("function claimOrDispatch(", "\n/**");
-  assert.match(claim, /\.\.\.\(tracker \? \{ tracker \} : \{\}\)/, "the claim's deps carry the tracker only when there is one");
+  assert.match(claim, /\.\.\.\(tracker && \{ tracker \}\)/, "the claim's deps carry the tracker only when there is one");
   assert.match(between("function runDispatchOrClaim(", "\n/**"), /tracker: trackerOfKey\(key\)/);
-  assert.match(between("function runDecline(", "\n/**"), /declineRow\(issueNumber, mySession, \{[^}]*\.\.\.\(tracker \? \{ tracker \} : \{\}\)/);
+  assert.match(between("function runDecline(", "\n/**"), /declineRow\(issueNumber, mySession, \{[^}]*\.\.\.\(tracker && \{ tracker \}\)/);
   assert.match(between("function trackerOfKey(", "\n}\n"), /if \(key === ""\) return undefined/, "the empty key is no tracker, so a first-tracker call is unchanged");
   assert.match(between("function runDispatchOrClaim(", "\n/**"), /claimCloneFor\(key, \{ branch, worktree \}\)[\s\S]*clone: cloned\.clone/);
-  assert.match(claim, /claimWithWorktree\(issueNumber, mySession, \{[^}]*claimDeps[^}]*\.\.\.\(clone === undefined \? \{\} : \{ clone \}\)/);
+  assert.match(claim, /claimWithWorktree\(issueNumber, mySession, \{[^}]*claimDeps[^}]*\.\.\.\(clone !== undefined && \{ clone \}\)/);
   assert.match(between("function runDeclineOrConflict(", "\n/**"), /runConflict\(issueNumber, rest, trackerKeyOf\(rest\)\)/);
 });
 

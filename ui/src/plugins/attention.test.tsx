@@ -1,15 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { claudePlugin, failing, answerOf, pluginsFetch, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
+
 import { HERE, PERSONAL } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
+import { answerOf, claudePlugin, failing, pluginsFetch, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { MIN_BACKOFF_MS } from "../api/poll-schedule.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
-import type { Page } from "../shell/routes.types.ts";
-import { attentionWords } from "./AttentionBadge.tsx";
-import { PluginsRead, useProvidedPluginsRead } from "./PluginsRead.tsx";
 import type { SubNavOptions } from "./attention.types.ts";
+import { attentionWords } from "./AttentionBadge.tsx";
 import type { PathRecord } from "./index.types.ts";
+import { PluginsRead, useProvidedPluginsRead } from "./PluginsRead.tsx";
 
 beforeEach(() => {
   localStorage.clear();

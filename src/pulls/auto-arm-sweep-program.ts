@@ -8,14 +8,14 @@
  * The blocker decider is `arm-pr`'s and is imported, since a second copy could disagree with it about order.
  * The entry guard compares real paths, since a bare `file://` comparison misreads a path with a space or a symlinked checkout.
  */
-import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { decideAndWarn, refusalBeforeArming, shouldSkipIfHeld } from "../auto-arm/sweep-decision.ts";
-import { armedFromApi } from "./pr-armed-state.ts";
-import { outsideArmOn } from "./arm-pr-program.ts";
-import { delegates, trimmedRunOrOwn } from "../plugins/rows.ts";
+import { armedMeanwhileLine, hasReadSaidTrue, mergedMeanwhileLine, sleepSync } from "../auto-arm/sweep-read-retries.ts";
 import { attempt } from "../lib/attempt.ts";
-import { armedMeanwhileLine, mergedMeanwhileLine, hasReadSaidTrue, sleepSync } from "../auto-arm/sweep-read-retries.ts";
-import type { SweepCandidatesInput, SweepCandidateInput, ClearRefusal, ReadFactsInput, SkipForkHeadInput, ArmAndReportInput, ReportConfirmationInput, ReportArmFailureInput, SweepReadDependencies, ArmFailureInput, ArmFailureDependencies, ArmFailureVerdict, CandidateNode } from "./auto-arm-sweep.types.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { delegates, trimmedRunOrOwn } from "../plugins/rows.ts";
+import { outsideArmOn } from "./arm-pr-program.ts";
+import type { ArmAndReportInput, ArmFailureDependencies, ArmFailureInput, ArmFailureVerdict, CandidateNode, ClearRefusal, ReadFactsInput, ReportArmFailureInput, ReportConfirmationInput, SkipForkHeadInput, SweepCandidateInput, SweepCandidatesInput, SweepReadDependencies } from "./auto-arm-sweep.types.ts";
+import { armedFromApi } from "./pr-armed-state.ts";
 export { decideAndWarn, holdLookalikes, refusalBeforeArming, sweepDecision } from "../auto-arm/sweep-decision.ts";
 export { armedFromApi } from "./pr-armed-state.ts";
 
@@ -30,11 +30,11 @@ export const EXIT = { DRAINED: 0, COULD_NOT_ARM: 1, CANNOT_ASK: 2 };
  * Named because neither number explains itself. The measured failures sat within about a second of `merged_at`, so three waits of two seconds give the API six seconds to catch up, and a genuinely failed arm costs the sweep at most that long before it reports FAILED TO ARM.
  */
 export const MERGED_MEANWHILE_READS = 4;
-export const MERGED_MEANWHILE_WAIT_MS = 2_000;
+export const MERGED_MEANWHILE_WAIT_MS = 2000;
 
 /** Same bound as `MERGED_MEANWHILE_READS`/`_WAIT_MS` -- the race is the same shape either direction. */
 export const CONFIRM_ARMED_READS = 4;
-export const CONFIRM_ARMED_WAIT_MS = 2_000;
+export const CONFIRM_ARMED_WAIT_MS = 2000;
 
 /** The variable `waitBetweenReads` honours; only the tests that run the whole sweep set it. */
 export const SWEEP_WAIT_ENV = "ATOMAUT_SWEEP_WAIT_MS";
@@ -43,7 +43,7 @@ export const SWEEP_WAIT_ENV = "ATOMAUT_SWEEP_WAIT_MS";
  * Takes no arguments on purpose: a mistyped one would be discarded in silence and the default reported as success, so `refuseUnknownFlags` refuses it. A skip is never silent, and an arming failure does not end the loop, so one unarmable pull request cannot strand the rest. In outside mode it also refuses a fork's head, since the project's own jobs refuse it in their `if:` and this sweep has no such line.
  */
 export function main() {
-  refuseUnknownFlags(["--outside-switches="], { entry: new URL("./auto-arm-sweep.ts", import.meta.url).href, command: "node packages/agent-org/src/pulls/auto-arm-sweep.ts" });
+  refuseUnknownFlags(["--outside-switches="], { entry: new URL("auto-arm-sweep.ts", import.meta.url).href, command: "node packages/agent-org/src/pulls/auto-arm-sweep.ts" });
   process.exit(runSweep());
 }
 

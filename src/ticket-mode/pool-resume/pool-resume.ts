@@ -21,39 +21,40 @@
  * AN IDLE RUN IS NEVER SHOWN AS RUNNING. A running run whose agent has sat idle for {@link IDLE_RESUME_MS} with no outcome but a `working` note is resumed once, and its card says since when. Still idle as long
  * again after that, it ends `needs-human` with its pane kept, so the chairman's session can answer it there. A run on a declared wait still inside its `until`, or with background work running ({@link hasBackgroundWork}), is waiting, not idle; one the board already woke for its wait keeps A11-245's one wake and its stall.
  */
-import { frozenMatcher } from "../host-pressure/relief.ts";
-import { statSync, existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { isBackgroundShown } from "../background-work/background-work.ts";
 import { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
+import { transcriptBackground } from "../background-work/transcript-background.ts";
+import { escalationReason } from "../decisions/escalation.ts";
+import { frozenMatcher } from "../host-pressure/relief.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { end } from "../pool-settle/pool-settle.ts";
-import { freshAgentOnce } from "./pool-fresh-agent.ts";
-import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
-import { isBackgroundShown } from "../background-work/background-work.ts";
-import { transcriptBackground } from "../background-work/transcript-background.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { BACKGROUND_WAIT_MS, deadlineOf } from "../wait-on/wait-note.ts";
-import { escalationReason } from "../decisions/escalation.ts";
-import { lookAtReviewers } from "./owed-look.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { readRestartOwed, settleOwed, settleResumed, settleRun } from "./restart-reading.ts";
+import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import { readScreen, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
+import { isAwaitingOutcome } from "./awaits-outcome.ts";
 import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
 import { outsideWaitAnswer } from "./outside-wait.ts";
-import { judgedBy, isTriedAgain, hasRefusedSince, isRestartable, hasResumedSince, isStillOwed } from "./owed-runs.ts";
-import { noteWorkingOnce, recordWake, staysOwed, wakeOf, wakeStillOwed, isOwed, isOwedAfterBoot } from "./restart-wake.ts";
-import { resumePrompt, utcClock } from "./resume-prompt.ts";
-import { answeredResumeMenu, onResumeMenu, watchForResumeMenu, watchBoardRunMenus, MENU_WATCH_MS } from "./resume-menu.ts";
-import { readScreen, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import { lookAtReviewers } from "./owed-look.ts";
+import { hasRefusedSince, hasResumedSince, isRestartable, isStillOwed, isTriedAgain, judgedBy } from "./owed-runs.ts";
+import type { OwedRun, RestartRead } from "./owed-runs.types.ts";
 import { isUntoldDecline } from "./pool-decline.ts";
-import type { RestartRead, OwedRun } from "./owed-runs.types.ts";
-import { isAwaitingOutcome } from "./awaits-outcome.ts";
-import type { PromptOnePr, JudgedRun, PromptAtPr, AtPrompt, WatchedRun, ResumeOrReseatPr, ReseatPr, IdleTailPr, ResumeOverPr, RunFolderAndOwed, ResumeRunGiven, ScreenRead } from "./pool-resume.types.ts";
-export { LIVE_RESTART_READS, RESTARTS_FILE, readRestart } from "./restart-reading.ts";
+import { freshAgentOnce } from "./pool-fresh-agent.ts";
+import type { AtPrompt, IdleTailPr, JudgedRun, PromptAtPr, PromptOnePr, ReseatPr, ResumeOrReseatPr, ResumeOverPr, ResumeRunGiven, RunFolderAndOwed, ScreenRead, WatchedRun } from "./pool-resume.types.ts";
+import { readRestartOwed, settleOwed, settleResumed, settleRun } from "./restart-reading.ts";
+import { isOwed, isOwedAfterBoot, noteWorkingOnce, recordWake, staysOwed, wakeOf, wakeStillOwed } from "./restart-wake.ts";
+import { answeredResumeMenu, MENU_WATCH_MS, onResumeMenu, watchBoardRunMenus, watchForResumeMenu } from "./resume-menu.ts";
+import { resumePrompt, utcClock } from "./resume-prompt.ts";
+export { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
 export { agentTargetAsync, offerToAgentAsync, readScreen, sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
 export { reseatMoved } from "./moved-workspaces.ts";
-export { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
+export { LIVE_RESTART_READS, readRestart, RESTARTS_FILE } from "./restart-reading.ts";
 
 
 
@@ -200,7 +201,7 @@ async function promptIfAtPrompt(pr: PromptOnePr, run: JudgedRun, seen: string | 
   if (answer !== "prompt") return;
   prompted.add(place.name);
   const wake = wakeOf(entry, owed);
-  await resumeOrReseat({ ctx: context, entry, place, note: { at: context.now(), after: "restart", ...(wake === undefined ? {} : { restart: wake }) } });
+  await resumeOrReseat({ ctx: context, entry, place, note: { at: context.now(), after: "restart", ...(wake !== undefined && { restart: wake }) } });
   if (!context.reseating.has(place.name)) settleResumed(context, entry.ticket.key);
 }
 

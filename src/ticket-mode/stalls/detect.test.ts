@@ -1,10 +1,11 @@
-import { test } from "node:test";
-import type { BoardSignal } from "../board-signals/store.types.ts";
-import { pullLastEvent, pullStall, runLastEvent, runStall, isExplainedBy } from "./detect.ts";
-import { HOUR, hostTime, MINUTE, NOW, queueOf, queuedEvent, queueWith, roundEvent, run } from "./stall-cases.test.support.ts";
-import type { RunEvent } from "../queue/run-log.types.ts";
-import type { PullEvents, StallOverrides, StallReads } from "./detect.types.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import { isExplainedBy, pullLastEvent, pullStall, runLastEvent, runStall } from "./detect.ts";
+import type { PullEvents, StallOverrides, StallReads } from "./detect.types.ts";
+import { hostTime, HOUR, MINUTE, NOW, queuedEvent, queueOf, queueWith, roundEvent, run } from "./stall-cases.test.support.ts";
 
 const TIMEOUTS = { run: 3, pull: 3 };
 const NO_PULLS: PullEvents = new Map();

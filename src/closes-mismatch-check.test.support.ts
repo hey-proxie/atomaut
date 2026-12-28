@@ -1,9 +1,9 @@
 /** Test support: the claim records and the two-tracker declaration `closes-mismatch-check.test.ts` and its end-to-end file share. */
+import type { ClaimedRowOptions } from "./closes-mismatch-check.test.support.types.ts";
 import type { ClaimedRow } from "./closes-mismatch-check-program.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
 import { claimRecordComment } from "./row-claim-program.ts";
-import type { ClaimedRowOptions } from "./closes-mismatch-check.test.support.types.ts";
 
 export const BRANCH = "agent/a-pull-request-that-4770";
 export const AT = "2026-10-10T09:00:00Z";

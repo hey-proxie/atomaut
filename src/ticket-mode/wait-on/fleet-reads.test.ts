@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
+
 import { FLEET_READ_SLOTS, RETRY_PAUSE_MS, sharedFleetReads } from "./fleet-reads.ts";
 import type { FleetReads, OpenRead } from "./fleet-reads.types.ts";
 

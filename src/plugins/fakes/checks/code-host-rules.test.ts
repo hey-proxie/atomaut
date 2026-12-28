@@ -2,11 +2,12 @@
  * A11-160 (step 7): THE FAKE CODE HOST'S OPERATIONS FOR THE CLAIM'S RULES. Core's tests of `src/row-claim/*-rule.ts` seed the world and call the lookup with no `run`; these cases hold what they rely on: a held row's
  * shape, the pull requests that close a row or cross-reference it, the open pull requests with their files, a refused read, and the writes of the review-dispute escalation.
  */
-import { test } from "node:test";
-import { createFakeCodeHost } from "../code-host.ts";
-import { fakeRow } from "../code-host-rows.ts";
-import type { FakeRowPull } from "../code-host-rows.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { createFakeCodeHost } from "../code-host.ts";
+import type { FakeRowPull } from "../code-host-rows.ts";
+import { fakeRow } from "../code-host-rows.ts";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");

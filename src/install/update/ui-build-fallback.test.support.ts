@@ -1,6 +1,7 @@
 /** Test support: what the two `ui-build-fallback` test files share. */
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 /** A tool directory whose `versions/` holds `names`, each declaring a UI build, those in `built` holding one, with `current` naming `current`. */

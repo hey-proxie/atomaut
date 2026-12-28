@@ -5,8 +5,8 @@
  */
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
 import { isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
 
 /**
  * Whether the head of `state`, the pull request at `url` on `ctx`, is one to look at: owed a re-review that found no room, or green with no review posted, no reviewer started, no start refused and no approval carried.

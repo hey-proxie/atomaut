@@ -9,14 +9,15 @@
  * A11-160, STEP 8: THE PAGES ARE THE CODE HOST'S (`issuePageOf`), so the tracker is the fake code host holding its rows and paging them honestly; a case that needs a page GitHub would not give (a total that is short, a cursor
  * that stands still, a shape that is no page) changes the honest page, and what `issues()` makes of it is what is asserted. The GraphQL document and its `after` variable are the plugin's (`plugins/github/rows/board-rows.test.ts`).
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
 import { issues } from "../../board/board-data.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { IssuePageFault, IssuesPage, NumberedIssue } from "./board-data-issues-paging.types.ts";
 
 afterEach(() => forgetActivation());
@@ -51,7 +52,7 @@ const withIssues = (page: IssuesPage, fields: Record<string, unknown>) =>
   ({ ...page, data: { ...page.data, repository: { ...page.data.repository, issues: { ...page.data.repository.issues, ...fields } } } });
 const row1 = () => ({ number: 1, title: "row 1", state: "OPEN", closedAt: null, createdAt: "2026-09-01T00:00:00Z", url: "https://github.com/x/y/issues/1", labels: { totalCount: 1, nodes: [{ name: "ready" }] }, milestone: null });
 /** A fake code host answering with one page of one row, `pageInfo` as given (none when undefined). */
-const onePage = (pageInfo?: unknown) => () => ({ data: { repository: { issues: { totalCount: 1, ...(pageInfo === undefined ? {} : { pageInfo }), nodes: [row1()] } } } });
+const onePage = (pageInfo?: unknown) => () => ({ data: { repository: { issues: { totalCount: 1, ...(pageInfo !== undefined && { pageInfo }), nodes: [row1()] } } } });
 
 test("#2435: a tracker larger than the old 1000-row limit comes back whole, none twice, in the old row shape", () => {
   const { pages } = trackerOf(TRACKER);

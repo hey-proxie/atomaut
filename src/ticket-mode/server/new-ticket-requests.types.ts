@@ -1,6 +1,6 @@
 import type { Json } from "../board-routes/local-http.types.ts";
-import type { Placement } from "../run-filing/writer-placement.types.ts";
 import type { SavedChoice } from "../read-routes.ts";
+import type { Placement } from "../run-filing/writer-placement.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { Board } from "./board-types.types.ts";
 

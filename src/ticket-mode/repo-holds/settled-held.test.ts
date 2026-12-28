@@ -1,11 +1,12 @@
 /**
  * HEY-211: a held run's needs-you item leaves with its ticket, when the ticket is Canceled or Done and when the run is removed.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";

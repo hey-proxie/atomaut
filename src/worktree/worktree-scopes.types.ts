@@ -1,4 +1,5 @@
 import type { existsSync, readdirSync } from "node:fs";
+
 import type { worktreeResolution } from "../lib/worktree-resolution.ts";
 import type { ReadText } from "./worktree-owner-file.types.ts";
 

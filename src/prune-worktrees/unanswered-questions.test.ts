@@ -2,11 +2,13 @@
  * The faults no test caught when the prune's git questions went behind a port: a question that could not be asked read as an answer, and two facts read too widely.
  * The prune asks some questions of a tree twice, so two cases fail only the second asking: a tree can stop being readable between them.
  */
+import { BASE, buildPrimary, committedTree, editedTree, NOBODY_CLAIMS, pruneWorktrees, QUIET, REMOVE_BY_REF, salvageRefs, sha, stampWorktree, tree, UNWRITABLE_LOG } from "./prune-worktrees-fixture.ts";
+
 import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
 import { after, test } from "node:test";
-import { BASE, NOBODY_CLAIMS, QUIET, REMOVE_BY_REF, UNWRITABLE_LOG, buildPrimary, committedTree, editedTree, pruneWorktrees, salvageRefs, sha, stampWorktree, tree } from "./prune-worktrees-fixture.ts";
-import type { PathAskOrFailed, PathAsk } from "./unanswered-questions.types.ts";
+
+import type { PathAsk, PathAskOrFailed } from "./unanswered-questions.types.ts";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 

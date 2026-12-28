@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+
 import { observeIncidents } from "../incidents.ts";
-import { readFleetRoster, readFleetState, readFleetDrift } from "../readers.ts";
-import { MINUTE, NOW, iso, freshDirectory, mirrorWithDifference, observeHost, healthy, readersFor, mirrorOf } from "./readers-fixture.test.support.ts";
+import { readFleetDrift, readFleetRoster, readFleetState } from "../readers.ts";
 import type { FleetFilesOptions } from "./fleet.types.ts";
+import { freshDirectory, healthy, iso, MINUTE, mirrorOf, mirrorWithDifference, NOW, observeHost, readersFor } from "./readers-fixture.test.support.ts";
 
 const stateFile = (content: unknown, writtenAt: number = NOW) => {
   const path = join(freshDirectory(), "fleet-watch-state.json");
@@ -35,9 +36,9 @@ function fleetFiles(workers: Record<string, number>, { notReady = {}, wroteAt = 
 describe("readFleetState", () => {
 
   test("is the state fleet-watch wrote and the time it wrote it, KEEPING ONLY THE WORKER'S NAME, never its address", () => {
-    const path = stateFile({ "worker-a  host-a.example:8765": 1790750850944, "worker-b  host-b.example:8765": 1790750860000 }, NOW - 20 * MINUTE);
+    const path = stateFile({ "worker-a  host-a.example:8765": 1_790_750_850_944, "worker-b  host-b.example:8765": 1_790_750_860_000 }, NOW - 20 * MINUTE);
     const reading = readFleetState({ path });
-    assert.deepEqual(reading.state, { "worker-a": 1790750850944, "worker-b": 1790750860000 });
+    assert.deepEqual(reading.state, { "worker-a": 1_790_750_850_944, "worker-b": 1_790_750_860_000 });
     assert.equal(reading.writtenAt, NOW - 20 * MINUTE);
     assert.doesNotMatch(JSON.stringify(reading), /example|8765/);
   });

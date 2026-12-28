@@ -4,13 +4,14 @@
  * directory only by the `HOME` swap. The ratchet fails the next one; the cases below it read the routed defaults the way
  * `host-state-directory-wiring.test.ts` reads #2799's four.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join, relative } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { recoveryStateDirectory } from "../../crash-recover-program.ts";
 import { homeHostConfig, stateEntryPath } from "../../host/host-config.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";

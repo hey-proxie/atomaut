@@ -8,9 +8,9 @@
  */
 import { actionTool, CHANGES } from "../action-tools.ts";
 import type { ActionDependencies } from "../action-tools.types.ts";
+import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, textArgument } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
-import type { Tool, ToolAnswer } from "../protocol.types.ts";
 
 /** A clone key as the host file names it: the repository's name (`.github` is one), never a path. */
 const CLONE_KEY = /^[A-Za-z0-9._-]+$/;

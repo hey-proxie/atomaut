@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import type { Client } from "../api/client.ts";
+
 import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
+import type { Client } from "../api/client.ts";
 import type { Answered, Control, Poll, ReadinessScores, SetAnswered } from "./use-readiness.types.ts";
 
 /** How often the page asks again while a ticket's score is still being made. */

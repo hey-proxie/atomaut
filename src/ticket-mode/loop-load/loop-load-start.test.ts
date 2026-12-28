@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { onOtherPortsWhenTaken, describeReadError, exitOf, OutputTail, startFailure, timedRead } from "../../../scripts/loop-load-program.ts";
+import { test } from "node:test";
+
+import { describeReadError, exitOf, onOtherPortsWhenTaken, OutputTail, startFailure, timedRead } from "../../../scripts/loop-load-program.ts";
 import { deadPort } from "./loop-load-start.test.support.ts";
 
-const FACTS = { waitedMs: 60_000, lastRead: "ECONNREFUSED", exit: null, port: 41001, uiPort: 41002, output: "" } as const;
+const FACTS = { waitedMs: 60_000, lastRead: "ECONNREFUSED", exit: null, port: 41_001, uiPort: 41_002, output: "" } as const;
 
 test("exitOf says how a child ended, by code or by signal, and null while it runs", () => {
   assert.equal(exitOf({ exitCode: null, signalCode: null }), null);

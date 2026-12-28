@@ -6,10 +6,10 @@ import { PRIORITIES } from "../../plugins/contracts/tracker.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
-import { MAX_CREATED } from "./writer-limits.ts";
 import { formText, OUTCOME_FILE, reposText, requestQuoted } from "../worker-files/worker-files.ts";
-import { ATTACH_DIR } from "./tickets.ts";
 import type { BoardFiledBrief } from "./brief.types.ts";
+import { ATTACH_DIR } from "./tickets.ts";
+import { MAX_CREATED } from "./writer-limits.ts";
 /** What each mode asks of the run. */
 const MODE_WORDS: Readonly<Record<TicketWriterMode, string>> = {
   quick: "You are unattended. Nobody will answer a question: the skill's unattended create answers its own grill, and you write the ticket.",

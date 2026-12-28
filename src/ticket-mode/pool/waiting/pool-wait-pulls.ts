@@ -1,35 +1,35 @@
 // @ts-check
-import { readOpenedRecord } from "../../pull-reading/opened-record.ts";
-import { watchableOpened } from "./pool-opened-repos.ts";
-import type { PoolContext } from "../pool-context.types.ts";
-import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";
-import { log, messageOf, runMembers, runPlace, isSameRun, updateEach } from "../pool-state.ts";
-import { offerToAgentAsync } from "../../pool-resume/pool-resume.ts";
 import { atRefusalLevel } from "../../../herdr-agents/prompt-refusals.ts";
-import { utcClock } from "../../pool-resume/resume-prompt.ts";
-import { end, isRoundBeingChecked } from "../../pool-settle/pool-settle.ts";
-import { freshAgentOnce } from "../../pool-resume/pool-fresh-agent.ts";
-import { escalationReason } from "../../decisions/escalation.ts";
-import { pullLabel } from "../../board-view/pull-label.ts";
-import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
-import { isSamePull } from "../../board-view/pull-url.ts";
-import { withoutUnacquired } from "../../unacquired-jobs/pull.ts";
-import { recordFed, recordOpened, recordReviewWait } from "../../queue/queue-wait-pulls.ts";
-import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
-import { isAskingForChanges, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
-import { MERGED_SIG } from "../../wait-on/merged-pull.ts";
-import { didTellMerged } from "./pool-wait-merged.ts";
-import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
-import type { DeclaredMove, FedJudgement, FeedbackReadGiven, JudgedRun, KeptReviewWait, PullAccount, PullRead, PullReads, ReplyAnswer, StandingBlockGiven, StandingPull, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
-import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
-import type { FedTrouble } from "../../wait-on/index.types.ts";
+import { pullLabel } from "../../board-view/pull-label.ts";
+import { isSamePull } from "../../board-view/pull-url.ts";
+import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
+import { escalationReason } from "../../decisions/escalation.ts";
 import { withoutHeldJobs } from "../../merge-holds/ask.ts";
 import { recordedHolds } from "../../merge-holds/store.ts";
 import { tellPaperworkHold } from "../../paperwork/waiting-note.ts";
-import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import { replyingAccounts } from "../../pool-checks/pool-checks.ts";
+import { freshAgentOnce } from "../../pool-resume/pool-fresh-agent.ts";
+import { offerToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { utcClock } from "../../pool-resume/resume-prompt.ts";
+import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
+import { end, isRoundBeingChecked } from "../../pool-settle/pool-settle.ts";
+import { readOpenedRecord } from "../../pull-reading/opened-record.ts";
+import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { recordFed, recordOpened, recordReviewWait } from "../../queue/queue-wait-pulls.ts";
+import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import { countWait, declaredWait, movesSpent, restartedCount } from "../../review-waits/review-waits.ts";
+import { withoutUnacquired } from "../../unacquired-jobs/pull.ts";
+import type { FedTrouble } from "../../wait-on/index.types.ts";
+import { MERGED_SIG } from "../../wait-on/merged-pull.ts";
+import { isAskingForChanges, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
+import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import { isSameRun, log, messageOf, runMembers, runPlace, updateEach } from "../pool-state.ts";
+import { watchableOpened } from "./pool-opened-repos.ts";
+import { didTellMerged } from "./pool-wait-merged.ts";
+import type { DeclaredMove, FedJudgement, FeedbackReadGiven, JudgedRun, KeptReviewWait, PullAccount, PullRead, PullReads, ReplyAnswer, StandingBlockGiven, StandingPull, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */
 const MINUTE_MS = 60_000;
@@ -406,7 +406,7 @@ function fedAfter(
     const earlier = before[url]?.sig === trouble.sig ? before[url] : undefined;
     const told = wasTold(earlier, trouble) ? earlier?.told : (delivery.told ? now : undefined);
     const refusal = told === undefined ? delivery.refusal ?? earlier?.refusal : undefined;
-    return [url, { sig: trouble.sig, since: earlier?.since ?? now, ...(told === undefined ? {} : { told }), ...(refusal === null || refusal === undefined ? {} : { refusal }) }] as const;
+    return [url, { sig: trouble.sig, since: earlier?.since ?? now, ...(told !== undefined && { told }), ...(!(refusal === null || refusal === undefined) && { refusal }) }] as const;
   })]);
 }
 

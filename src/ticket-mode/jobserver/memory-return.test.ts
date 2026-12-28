@@ -1,6 +1,7 @@
 /** HEY-525: what a lease that gave memory back is said to be able to hold */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { madeUpDesk } from "./desk.test.support.ts";
 import { countShortage, MEMORY_KEPT_MS } from "./reservation.ts";
 

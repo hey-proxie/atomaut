@@ -2,25 +2,25 @@
 /**
  * Importing this file from a test costs a token the acceptance job cannot meet, so the pure parts live in `board-snapshot-scope.ts`, which must not import constants from here: they would carry this file's token into its closure. The CLI at the bottom takes no flags, because it only ever takes a snapshot and never mutates.
  */
-import { statusContradictions, statusCensus, vocabularyDrift } from "./board-status-health.ts";
-import { mkdirSync, writeFileSync, existsSync } from "node:fs";
-import { REPO } from "../project/project-identity.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
-import { rows } from "../plugins/rows.ts";
-import { READY_LABEL } from "../claims/claim-labels.ts";
-import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
-import { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp,
-  graphqlErrorFromFailedRun, persistSnapshot, touchedIssues, snapshotRoute, withScopedSnapshot, forgetScopedSnapshots,
-  scopedStatusOf, readUnlessProjectUnreadable,
-  readTouchedItems }
-  from "./board-snapshot-scope.ts";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+
 import { parsePage } from "../board-snapshot/item-page-parsing.ts";
 import type { PageReading } from "../board-snapshot/item-page-parsing.types.ts";
+import { READY_LABEL } from "../claims/claim-labels.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import type { GhRun } from "./board-data.types.ts";
-import type { Mutation } from "./board-snapshot-scope.types.ts";
 import type { AbsentRowsClassification, AbsentRowsRead, BoardItem, BoardItemsDependencies, HeldSnapshotReuse, MissingStatusCauses, NumberedEntry, PathCheck, ProcessSnapshot, ProcessSnapshotState, ReadyIssueOptions, ReadyRowsMissingStatus, ScopedMutationPlan, ScopedStatusDependencies, SnapshotDependencies, SnapshotPlan, SnapshotValidity, UnaccountedReadyRowsOptions, WriteSnapshotDependencies } from "./board-snapshot.types.ts";
+import {
+  forgetScopedSnapshots, graphqlErrorFromFailedRun, persistSnapshot, PROJECT_NUMBER, PROJECT_OWNER, readTouchedItems, readUnlessProjectUnreadable, scopedStatusOf, SNAPSHOT_DIR,
+  snapshotRoute, snapshotStamp, touchedIssues, withScopedSnapshot,
+} from "./board-snapshot-scope.ts";
+import type { Mutation } from "./board-snapshot-scope.types.ts";
+import { statusCensus, statusContradictions, vocabularyDrift } from "./board-status-health.ts";
 
-export { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp } from "./board-snapshot-scope.ts";
+export { PROJECT_NUMBER, PROJECT_OWNER, SNAPSHOT_DIR, snapshotStamp } from "./board-snapshot-scope.ts";
 
 /**
  * The snapshot covers the board before the first mutation of this process, and the bound keeps that precise: after five minutes the next mutation takes a fresh sweep, so the record is never more than five minutes older than the change it covers. A sweep per mutation was the largest GraphQL cost in the claim path.

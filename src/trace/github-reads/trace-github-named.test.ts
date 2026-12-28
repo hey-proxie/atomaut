@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { type TraceEvent } from "../store.ts";
-import { aggregate } from "../aggregate.ts";
-import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "../trace.ts";
+import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { aggregate } from "../aggregate.ts";
 import { readValidators, saveValidators } from "../publish-program.ts";
-import type { Validators } from "./conditional-github-reads.types.ts";
+import { type TraceEvent } from "../store.ts";
+import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "../trace.ts";
 import { at, linesPrintedBy } from "../trace-fixture.ts";
+import type { Validators } from "./conditional-github-reads.types.ts";
 import type { FakePages, NamedGhOptions, NamedReadOptions } from "./trace-github-named.types.ts";
 
 /**

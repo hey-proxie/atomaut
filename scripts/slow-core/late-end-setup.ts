@@ -3,8 +3,9 @@
  * The program still gets the same signal. Only a signal that ends a program is late: signal 0 only asks whether a process lives, and the others drive a program that goes on. A signal to this process, the error for a process that is gone and `spawnSync` with its kind are as they were.
  * The programs under test do not load this. The real `child_process` is reached through `createRequire`, because rstest gives a bundled `import` a copy.
  */
-import { createRequire } from "node:module";
 import type { ChildProcess } from "node:child_process";
+import { createRequire } from "node:module";
+
 import type { Send } from "./late-end-setup.types.ts";
 
 export const LATE_MS = 1000;

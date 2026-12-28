@@ -1,12 +1,13 @@
 /**
  * THE CONTRACT of the release tag's stand-in git: one list of cases, run against `tagGitCli` over a real repository and against `memoryTagGit`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { test } from "node:test";
+
 import { tagGitCli } from "../../../scripts/ui-asset-program.ts";
-import { gitHistory, memoryHistory, releaseOnTopOf, type History } from "./ui-asset-releases.test.support.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import type { ContractWorld, WorldMaker } from "./ui-asset-git.e2e.types.ts";
+import { gitHistory, type History, memoryHistory, releaseOnTopOf } from "./ui-asset-releases.test.support.ts";
 
 const real = copiedRepository("ui-asset-contract-", (directory) => ({ dir: directory, ...build(gitHistory(directory)) }));
 

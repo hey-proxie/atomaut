@@ -1,12 +1,13 @@
 import { type ReactNode, useState } from "react";
-import { SECRET_WORDS, CONTROL_LABEL } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
+
+import { CONTROL_LABEL, SECRET_WORDS } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
+import type { ActionButtonProps, ActionListProps, ActionLocksProps, ActionsProps, ActivePluginProps, BodyProps, CheckProps, ConcernCardProps, HeadProps, HeadStatusProps, OptionWordsProps, PluginOptionProps, PluginPartProps, PluginRadioProps, RefusedHeadProps, RefusedPackageProps, SecretFieldProps, SecretFormProps, SecretRowProps, SecretsProps, SettingsPartProps, WhichPluginProps } from "./ConcernCard.types.ts";
 import { ConcernSettings } from "./ConcernSettings.tsx";
 import { CommandLine } from "./CopyButton.tsx";
 import { usePage } from "./PageContext.ts";
-import { Dot } from "./StatusDot.tsx";
 import { buttonsOf, checkRowsOf, concernRows, hasChoice, lockReasons, pickOf, purposeOf, shownPlugin, statusOf, titleOf } from "./plugins-model.ts";
 import type { Concern, Plugin } from "./plugins-model.types.ts";
-import type { ActionButtonProps, ActionListProps, ActionLocksProps, ActionsProps, ActivePluginProps, BodyProps, CheckProps, ConcernCardProps, HeadProps, HeadStatusProps, OptionWordsProps, PluginOptionProps, PluginPartProps, PluginRadioProps, RefusedHeadProps, RefusedPackageProps, SecretFieldProps, SecretFormProps, SecretRowProps, SecretsProps, SettingsPartProps, WhichPluginProps } from "./ConcernCard.types.ts";
+import { Dot } from "./StatusDot.tsx";
 
 /** Fixed copy under the boards' Reviewer and Code host cards: what the concern does, since neither has a setting of its own to draw. */
 const NOTES: Readonly<Partial<Record<Concern["concern"], ReactNode>>> = {

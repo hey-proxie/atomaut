@@ -4,11 +4,12 @@
  * `answered` queues NBF-2, reads NBF-1's state, answers a write, and then says so. `waiting` leaves the reading waiting, and says so. The first `set` of a board is always saved, so each makes one that changes nothing first. Both then stay up until they are ended.
  */
 import { join } from "node:path";
+
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { saveQueue } from "./queue.ts";
-import { createBoard, type BoardDependencies } from "../server.ts";
+import { type BoardDependencies, createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
+import { saveQueue } from "./queue.ts";
 import { queueOf, ticketOf, withFields } from "./queue-fixture.ts";
 import { flushAtExit } from "./store.ts";
 
@@ -25,4 +26,4 @@ if (mode === "answered") board.queueTickets([ticketOf("NBF-2")], { model: "opus"
 board.store.set(withFields(board.store.get(), "NBF-1", { trackerState: "completed" }));
 if (mode === "answered") await board.api("POST", "/api/no-such-route", { body: {} });
 process.stdout.write(`${mode}\n`);
-setInterval(() => undefined, 1_000);
+setInterval(() => undefined, 1000);

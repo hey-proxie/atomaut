@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Told, ToldEntryParts, ToldSet } from "./told.types.ts";
 

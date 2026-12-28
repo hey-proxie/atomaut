@@ -17,17 +17,17 @@ import { herdrReason, herdrRefusal } from "../../agents/herdr-agents.ts";
 import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
 import type { DialogLines } from "../../sessions/pane-dialog-read.types.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import type { PaneKey } from "./pane-input-limits.ts";
-import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
-import { readSafetyPrompt } from "./safety-prompt.ts";
-import { noPaneWhy } from "./pool-pane-read.ts";
-import { agentTargetAsync, idleCleared, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
+import { agentTargetAsync, idleCleared, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { PaneInput, PaneTyped, Clean, Target, Picked, Typing, PaneRun, PaneTyping, ChoiceMatch, Refusal, Release } from "./pool-pane-input.types.ts";
+import type { PaneKey } from "./pane-input-limits.ts";
+import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";
+import type { ChoiceMatch, Clean, PaneInput, PaneRun, PaneTyped, PaneTyping, Picked, Refusal, Release, Target, Typing } from "./pool-pane-input.types.ts";
+import { noPaneWhy } from "./pool-pane-read.ts";
+import { readSafetyPrompt } from "./safety-prompt.ts";
 
 /** How long the board waits after it typed before it reads the pane again: long enough for a dialog to go or an agent to start. */
 const PANE_SETTLE_MS = 2000;

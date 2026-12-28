@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import { GROUPS } from "../../../scripts/host-tests/groups.ts";
 import { VECTOR_ARCHIVES, VECTOR_VERSION } from "../../monitoring/install-program.ts";
 

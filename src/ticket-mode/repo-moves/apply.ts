@@ -7,10 +7,10 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
+import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import type { RepositoryMoves } from "./moves.types.ts";
-import { didMoveMap, didMoveMemoryInPlace, moveQueuePulls, moveReviewerFile, movedValue, didMoveSet } from "./rewrite.ts";
+import { didMoveMap, didMoveMemoryInPlace, didMoveSet, movedValue, moveQueuePulls, moveReviewerFile } from "./rewrite.ts";
 
 /**
  * Brings every old address the board keeps up to the names the record of moves gives: the queue, the reviewer memory file, and the pool's own copies of it. Nothing to do, and nothing written, when the state is already right. Called after each transfer check

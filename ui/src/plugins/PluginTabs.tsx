@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+
 import type { PluginTabsProps, Tab, TabChoice, TabEntry } from "./PluginTabs.types.ts";
 
 const TABS: readonly TabEntry[] = [

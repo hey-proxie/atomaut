@@ -2,11 +2,12 @@
  * HEY-296: EVERY UNIT TEMPLATE THAT ATOMAUT SHIPS AND THAT RESTARTS HAS A LIMIT IT CAN REACH, or says why it never stops trying. The units `service.ts` writes are held to the same check in
  * `src/install/service/unit-text.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { limitFault, restarts } from "./restart-limit-fixture.ts";
 
 const HOST_DIR = fileURLToPath(new URL("../../../host/", import.meta.url));

@@ -9,22 +9,24 @@
  *
  * Nothing here reaches GitHub: the reads run on the fake code host, and the command cases, their `gh` answered in process, are in `board-outside-commands.test.ts`.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
 import { parse as parseYaml } from "yaml";
-import { editionUrlIfPublished, outsideBoardOn, scheduledRunFindsWorkDone, OUTSIDE_BOARD_FLAG, editionTitle } from "../../board/board-discussion.ts";
+
+import { REPO } from "../../board/board-data.ts";
+import { editionTitle, editionUrlIfPublished, OUTSIDE_BOARD_FLAG, outsideBoardOn, scheduledRunFindsWorkDone } from "../../board/board-discussion.ts";
 import { editionPosted } from "../../board/board-report.ts";
 import { postAbsence } from "../../board/board-summary-check.ts";
-import { REPO } from "../../board/board-data.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { FlagReading, PublishedEdition, Step, TrackerComment, Workflow } from "./board-outside.types.ts";
 
 afterEach(() => forgetActivation());

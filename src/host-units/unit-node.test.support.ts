@@ -1,10 +1,12 @@
 /** Test support: a host of temp directories with the tmp-prune pair to install and no `node` under it, for the unit and end-to-end tests of the units' node. */
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+
 import { copyFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { SHIPPED_DIR, execCommands } from "./shipped-unit-texts-and-declarations.ts";
+
 import { parseHostConfig } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { execCommands, SHIPPED_DIR } from "./shipped-unit-texts-and-declarations.ts";
 import type { BareHostOptions } from "./unit-node.types.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };

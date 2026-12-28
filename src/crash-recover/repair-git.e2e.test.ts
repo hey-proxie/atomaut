@@ -1,15 +1,16 @@
 /**
  * THE CONTRACT of the crash recovery's stand-in git: what `git-repair.ts` asks, run against real git and against `memoryRepairGit`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { restoreTruncated } from "./git-repair.ts";
 import type { Git } from "./git-repair.types.ts";
 import type { CheckoutWorld, CheckoutWorldMaker } from "./repair-git.types.ts";

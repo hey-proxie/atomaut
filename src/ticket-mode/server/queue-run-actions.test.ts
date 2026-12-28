@@ -1,15 +1,16 @@
 /**
  * Tests of what the board does with a queue's runs: interventions and flakes, approve, respond to review, start anyway, retry, remove and stop, and the queue's CI and held figures.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { logEvent } from "../queue/run-log.ts";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { flakesPath, recordFlakes } from "../pull-reading/flakes.ts";
-import { ticket, queueFinished, board } from "./board-fixture.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { logEvent } from "../queue/run-log.ts";
+import { board, queueFinished, ticket } from "./board-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
 import type { CiBudgetView, CiQueueView, CiStateView, DayDate, DayTotal, FlakeCount, IdleView, PhaseView, RecordsView, RecordView, StartedAnswer, TalkView } from "./queue-run-actions.types.ts";
 

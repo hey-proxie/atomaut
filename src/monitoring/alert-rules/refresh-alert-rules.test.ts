@@ -1,10 +1,11 @@
 /** HEY-542: an update delivers the release's alert rules to the running store. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace, writeStoreFiles } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { expectedRuns, missedRunRules } from "../render.ts";

@@ -1,17 +1,18 @@
 /**
  * The new-ticket requests the board queues and runs, and how a queue file written by an older board is read.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { writeFileSync } from "node:fs";
-import { liveRunCount } from "./live-runs.ts";
-import { enqueue, writerStatus, type Queue } from "./queue-entries-and-outcomes.ts";
-import { finish, markRunning, markStarting, park, pauseQueue, unpark } from "./queue-transitions.ts";
-import { emptyQueue, loadQueue, saveQueue, dismissFinishedWriters, dismissWriter, LEGACY_CREATING_FAILURE, LEGACY_REVIEW_FAILURE, markWriterRunning, markWriterStarting, queueWriter, stopWriter, writerEnded, writerFailed, writerOf, writerResumed, writerToStart, writerWaiting } from "../queue-store/queue.ts";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { dismissFinishedWriters, dismissWriter, emptyQueue, LEGACY_CREATING_FAILURE, LEGACY_REVIEW_FAILURE, loadQueue, markWriterRunning, markWriterStarting, queueWriter, saveQueue, stopWriter, writerEnded, writerFailed, writerOf, writerResumed, writerToStart, writerWaiting } from "../queue-store/queue.ts";
+import { liveRunCount } from "./live-runs.ts";
+import { enqueue, type Queue, writerStatus } from "./queue-entries-and-outcomes.ts";
 import { choice, ticket } from "./queue-fixture.ts";
+import { finish, markRunning, markStarting, park, pauseQueue, unpark } from "./queue-transitions.ts";
 import type { DraftCreated } from "./queue-writer-runs.types.ts";
 
 const request = { id: "w1", request: "Show the requests a person made", mode: "quick" as const, placement: "auto" as const, form: {} };
@@ -210,7 +211,7 @@ test("a run an older board left for review is failed, and an older grill run wai
 test("A11-199: a writer run stored before placement existed is read with the placement its form implies, and one that names its placement keeps it", () => {
   const path = join(temporaryDirectory("ticket-queue-placement-"), "queue.json");
   const bare = withoutKeys(request, "placement");
-  const stored = (id: string, form: object, placement?: string) => ({ ...bare, id, phase: "queued", queuedAt: 1, form, tickets: [], ...(placement === undefined ? {} : { placement }) });
+  const stored = (id: string, form: object, placement?: string) => ({ ...bare, id, phase: "queued", queuedAt: 1, form, tickets: [], ...(placement !== undefined && { placement }) });
   writeFileSync(path, JSON.stringify({ entries: [], max: 1, paused: true, writers: [stored("w1", {}), stored("w2", { priority: "high" }), stored("w3", { repo: "a" }, "auto"), stored("w4", {}, "manual")] }));
   const loaded = loadQueue(path, 1);
   assert.deepEqual(["w1", "w2", "w3", "w4"].map((id) => writerOf(loaded, id)?.placement), ["auto", "manual", "auto", "manual"],

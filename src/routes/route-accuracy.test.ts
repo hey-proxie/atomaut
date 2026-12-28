@@ -3,8 +3,9 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { criteriaOf, formatRouteAccuracy, isMechanicalDiff, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, rowOfMergeSubject, routeAccuracy, routingDecisionsIn, truthScore } from "./route-accuracy-program.ts";
+
 import type { AccuracyReading, Criteria, CriteriaExample, Level3Options, Level3Rows, MergedDiff, RoutingDecision } from "./route-accuracy.types.ts";
+import { criteriaOf, formatRouteAccuracy, isMechanicalDiff, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, routeAccuracy, routingDecisionsIn, rowOfMergeSubject, truthScore } from "./route-accuracy-program.ts";
 
 /**
  * The criteria's examples as sizes, level 1 first. `SCORE_LEVEL_DATA` carries them as text such as "2 files, +3 -3", which is 2 files and 6 lines.
@@ -15,7 +16,7 @@ const CRITERIA: Criteria = {
     [{ files: 2, lines: 22 }, { files: 8, lines: 47 }],
     [{ files: 2, lines: 478 }, { files: 2, lines: 187 }],
     [{ files: 3, lines: 496 }, { files: 5, lines: 754 }],
-    [{ files: 11, lines: 435 }, { files: 473, lines: 15624 }],
+    [{ files: 11, lines: 435 }, { files: 473, lines: 15_624 }],
   ],
   exampleRows: new Set([4522, 4748]),
 };
@@ -177,7 +178,7 @@ test("subsystems and debugging are printed NOT MEASURED, and no number is given 
 test("the score a diff earns is the level of the nearest example, the lower level on a tie, and a diff past the largest example is that example's level", () => {
   for (const [level, diff] of Object.entries(DIFF_OF_LEVEL)) assert.equal(truthScore(diff, CRITERIA), Number(level), `level ${level}`);
   assert.equal(truthScore({ files: 1, lines: 2 }, CRITERIA), 1);
-  assert.equal(truthScore({ files: 900, lines: 40000 }, CRITERIA), 5);
+  assert.equal(truthScore({ files: 900, lines: 40_000 }, CRITERIA), 5);
   assert.equal(truthScore({ files: 2, lines: 6 }, { scoreExamples: [[{ files: 2, lines: 6 }], [{ files: 2, lines: 6 }]] }), 1);
   assert.equal(truthScore({ files: 2, lines: 6 }, { scoreExamples: [] }), undefined);
 });
@@ -222,7 +223,7 @@ test("the criteria's view: sizes from the merged text, rows from every question'
     score: [level({ row: "a11ign#4522", merged: "2 files, +3 -3" }), level({ row: "a11ign#4389", merged: "473 files, +6132 -9492" }), level({ row: "agent-org#564", merged: "1 file, +1 -0" })],
     others: [level({ row: "a11ign#3228", merged: "no diff of its own: the cause was read on the box" })],
   });
-  assert.deepEqual(view.scoreExamples, [[{ files: 2, lines: 6 }], [{ files: 473, lines: 15624 }], [{ files: 1, lines: 1 }]]);
+  assert.deepEqual(view.scoreExamples, [[{ files: 2, lines: 6 }], [{ files: 473, lines: 15_624 }], [{ files: 1, lines: 1 }]]);
   assert.deepEqual([...view.exampleRows].toSorted((a, b) => a - b), [3228, 4389, 4522]);
 });
 

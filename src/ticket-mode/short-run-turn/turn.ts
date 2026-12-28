@@ -6,17 +6,17 @@
  * TICKET RUNS CHOSE FIRST, so a short run started only when no ticket run was ready: on 2026-12-22 three new-ticket requests waited while ticket runs started beside them. A due short run now starts before the ticket runs choose
  * (`pool-start.ts`'s `fill`). A person's request is due at once, and any other run once it has waited {@link DUE_AFTER_MS}. A held run is never due.
  */
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isCheckRun } from "../after-merge/verify.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
-import { isDecidingRound, writerRole } from "./roles.ts";
-import { isAllowanceHolding, walkStarts, writerToStart } from "../queue-store/queue.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { ShortRunTurn, Waiting } from "./turn.types.ts";
+import { isAllowanceHolding, walkStarts, writerToStart } from "../queue-store/queue.ts";
 import { repositoryHoldReason } from "../repo-holds/holds.ts";
+import { isDecidingRound, writerRole } from "./roles.ts";
+import type { ShortRunTurn, Waiting } from "./turn.types.ts";
 
 /** How long a short run that no person asked for waits before it takes the next free slot ahead of the ticket runs. */
 export const DUE_AFTER_MS = 5 * 60_000;
@@ -50,7 +50,7 @@ function publishWaiting(publish: PublishRun | undefined): Waiting[] {
 function writersWaiting(queue: Queue, now: number): Waiting[] {
   return (queue.writers ?? []).filter(({ phase }) => phase === "queued").map((run) => {
     const key = ticketOf(run);
-    return { kind: isCheckRun(run.mode) ? "check" : "writer", name: boardRunLabel(writerRole(run), run.id), id: run.id, ...(key === undefined ? {} : { key }), queuedAt: run.queuedAt,
+    return { kind: isCheckRun(run.mode) ? "check" : "writer", name: boardRunLabel(writerRole(run), run.id), id: run.id, ...(key !== undefined && { key }), queuedAt: run.queuedAt,
       by: isPersons(run) ? "person" : run.agent ?? "board", hold: writerHold(queue, run, now) };
   });
 }

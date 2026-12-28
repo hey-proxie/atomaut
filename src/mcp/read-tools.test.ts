@@ -1,23 +1,24 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import type { UpdateStatus } from "../install/update/update-safety.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { testEach } from "../lib/test-each.ts";
-import { hostShapedQueue } from "../ticket-mode/queue-view/queue-view-fixture.ts";
+import type { HostRead } from "../ticket-mode/board-routes/host-route.types.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
-import { BoardUnreachable } from "./board/board-client.ts";
-import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
-import { A11_231, A11_232, A11_256, A11_256_ASK, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board/board-cases.test.support.ts";
-import { fakeBoard } from "./board/fake-board.test.support.ts";
-import { HOST_READ_MS, readTools } from "./read-tools.ts";
-import type { UpdateStatus } from "../install/update/update-safety.types.ts";
-import type { Routes } from "./board/fake-board.test.support.types.ts";
-import type { CallOptions } from "./read-tools.test.types.ts";
-import type { BoardClient } from "./board/board-client.types.ts";
-import type { ToolAnswer } from "./protocol.types.ts";
-import type { LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted, HeldGroupSpec } from "./read-tools.types.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import type { HostRead } from "../ticket-mode/board-routes/host-route.types.ts";
+import { hostShapedQueue } from "../ticket-mode/queue-view/queue-view-fixture.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.types.ts";
-import assert from "node:assert/strict";
+import { A11_231, A11_232, A11_256, A11_256_ASK, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board/board-cases.test.support.ts";
+import { BoardUnreachable } from "./board/board-client.ts";
+import type { BoardClient } from "./board/board-client.types.ts";
+import { fakeBoard } from "./board/fake-board.test.support.ts";
+import type { Routes } from "./board/fake-board.test.support.types.ts";
+import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
+import type { ToolAnswer } from "./protocol.types.ts";
+import type { CallOptions } from "./read-tools.test.types.ts";
+import { HOST_READ_MS, readTools } from "./read-tools.ts";
+import type { HeldGroupSpec, LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted } from "./read-tools.types.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0", max: 2 };
 /** The host on 2026-12-04 (A11-478): loaded past its 16 cores, every service running, a release behind, auto-update 7 minutes ago. */
@@ -127,7 +128,7 @@ test("HEY-143: board_status says the host's pressure, what waits to fit it and w
 
 test("A11-478: a host within its cores says only its load, and a service that is not running is listed first, in capitals", async () => {
   const states = { terminal: "stopped", watchdog: "not-registered", "auto-update": "unknown" } as const;
-  const services = SERVICES.map((name) => ({ name, state: states[name as keyof typeof states] ?? "running", ...(name === "auto-update" ? { why: "systemctl: Failed to connect to bus" } : {}) }));
+  const services = SERVICES.map((name) => ({ name, state: states[name as keyof typeof states] ?? "running", ...(name === "auto-update" && { why: "systemctl: Failed to connect to bus" }) }));
   const lines = await hostLinesOf({ ...HOST, load: [3.12, 2, 1], services });
   assert.deepEqual(lines.slice(0, 2), [
     "Host: load 3.1 (1 min) of 16 cores",
@@ -166,7 +167,7 @@ test("A11-478: a host route the busy board thread does not answer in time is one
   const busy: BoardClient = { ...fakeBoard(ROUTES), read: (path) => (path === "/api/host" ? new Promise(() => {}) : fakeBoard(ROUTES).read(path)) };
   const started = Date.now();
   const { text } = await toolOf("board_status", busy).call({});
-  assert.ok(Date.now() - started < HOST_READ_MS + 2_000, "answered once the host read's own limit passed");
+  assert.ok(Date.now() - started < HOST_READ_MS + 2000, "answered once the host read's own limit passed");
   assert.match(text, /\nHost: unknown \(\/api\/host: no answer within 5 s: the board thread is busy\)\nQueued/);
 });
 

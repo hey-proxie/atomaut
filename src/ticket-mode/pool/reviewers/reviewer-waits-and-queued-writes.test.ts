@@ -10,23 +10,24 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { releasingAfter } from "../../pool-settle/pool-settled-fixture.ts";
+import type { QueueAfter } from "../../queue/queue-after-writing.types.ts";
 import { writerStatus } from "../../queue/queue-entries-and-outcomes.ts";
-import type { QueuedWritten } from "../pool-seams.types.ts";
 import { writerOf } from "../../queue-store/queue.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { CREATED_FILE } from "../../run-filing/writer.ts";
+import type { TicketSource } from "../../ticket-source/source.ts";
 import { WRITER_FILE } from "../../worker-files/worker-files.ts";
-import { unpostedReviewer, reviewOn, trackerOf, writing, WRITER, recordFiled, leaveOutcome, writerSettled, filesThenEnds, recordOf, filingTracker, workingRun, ticketOf } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { readyRun, ghFor, feedbackPull, REVIEWING, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { feedbackPull, ghFor, readyRun, REVIEWING, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { agentIs, source } from "../fixtures/run-setup-fixture.test.support.ts";
+import { filesThenEnds, filingTracker, leaveOutcome, recordFiled, recordOf, reviewOn, ticketOf, trackerOf, unpostedReviewer, workingRun, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import type { QueuedWritten } from "../pool-seams.types.ts";
 import type { NotQueuedNote, StillWanted, StopRun } from "./reviewer-waits-and-queued-writes.types.ts";
-import type { QueueAfter } from "../../queue/queue-after-writing.types.ts";
-import assert from "node:assert/strict";
-import { releasingAfter } from "../../pool-settle/pool-settled-fixture.ts";
 
 test("a reviewer still working is left alone: no repost, prompt or line on the run, and a review already at the head triggers nothing", async () => {
   const working = unpostedReviewer({ settled: "working" });

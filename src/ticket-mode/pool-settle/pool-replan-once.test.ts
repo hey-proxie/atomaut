@@ -1,28 +1,29 @@
 /** A11-492: a planning run whose plan could not be attached gets one fresh planning run, briefed with why, before it parks; a plan that states a conflict with a person's decision names `contradicts`. */
-import { createSettledPool, poolWorkSettled } from "./pool-settled-fixture.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { batchDirectory, herdrName } from "../pool/pool.ts";
-import type { QueueStore } from "../pool/pool.ts";
-import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { ATTACH_TRIES, ATTACH_WAITS_MS } from "../outside-calls/attach-retry.ts";
+import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
+import type { QueueStore } from "../pool/pool.ts";
+import { batchDirectory, herdrName } from "../pool/pool.ts";
+import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { MAX_SEND_BACKS, SENT_BACK_FILE } from "../pool-ticket-text/pool-plan-send-back.ts";
-import { requeueFreshPlanner } from "./pool-replan-once.ts";
-import { enqueue, find } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, find } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
+import { requeueFreshPlanner } from "./pool-replan-once.ts";
 import type { EntryChange, PlanningOptions } from "./pool-replan-once.types.ts";
-import assert from "node:assert/strict";
+import { createSettledPool, poolWorkSettled } from "./pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
 const OTHER = "NBF-2";

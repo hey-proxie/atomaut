@@ -2,15 +2,16 @@
  * The last known reads of the remote proxy tests: an SSH read kept and answered when its instance cannot be reached, and what is never kept.
  */
 
+import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
-import { proxy, isPassedOn } from "./remote-proxy.ts";
-import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Connection } from "./connections.types.ts";
-import type { Forward, ErrorAnswer, LastKnownAnswer } from "./remote-proxy.types.ts";
+import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
+import { isPassedOn, proxy } from "./remote-proxy.ts";
+import type { ErrorAnswer, Forward, LastKnownAnswer } from "./remote-proxy.types.ts";
+import { CANNOT_REACH_INSTANCE, fixed, flaky, overSsh, PERSONAL, TERMINAL } from "./remote-proxy-fixture.ts";
 import type { KeptConfigAnswer } from "./remote-proxy-last-known.types.ts";
-import assert from "node:assert/strict";
 
 /** A forward that answers as a refused key. */
 const refusing: Forward = async () => ({ status: 401, body: "{}" });
@@ -107,7 +108,7 @@ test("A11-195: without a store the answers are as they were", async () => {
 
 test("A11-195: the configuration is kept as the page was given it, with the terminal address through the tunnel", async () => {
   const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
-  const up = fixed(overSsh("/s", 50002));
+  const up = fixed(overSsh("/s", 50_002));
   const instance = flaky({ terminal: TERMINAL, max: 2 });
   const request = { method: "GET", path: "/api/config", body: null };
   await proxy(up.remotes, "personal", { request, forward: instance.forward, lastKnown: store });

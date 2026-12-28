@@ -1,8 +1,8 @@
 // @ts-check
 
-import { isBlockersStale, isPathsUnread } from "./start-reads.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import type { BlockersFailure } from "./queue-start-reads.types.ts";
+import { isBlockersStale, isPathsUnread } from "./start-reads.ts";
 
 /**
  * Record why the tracker could not say which tickets block each of `keys`, and when the board asks again. The blockers a run already has are kept: the run is held by them only once they are too old to start on.

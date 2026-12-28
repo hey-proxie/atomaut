@@ -13,12 +13,13 @@
  * because they import `host-units.ts`, and a test file that does is charged `History: full` and declared in `work-gate.test.ts` (#2174). This file imports
  * nothing of the tool, so the row's Acceptance is the running half, which is the half no other file can pin.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const WRAPPER = fileURLToPath(new URL("../../../host/claude", import.meta.url));

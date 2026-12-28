@@ -1,11 +1,12 @@
 /**
  * HEY-74: the UI's runner starts with the two entries the root suite runs. That a run under them never reaches the machine's live host is checked with real runs, in `tests-never-reach-the-real-host.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { NO_ROOT_CONFIG } from "../../lib/stand-ins/canary-run-fixture.ts";
 import type { UiProject } from "./tests-never-reach-the-real-host.types.ts";
 

@@ -10,25 +10,26 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
+
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { saveChecks } from "../../after-merge/store.ts";
 import { isParked, runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
-import { herdrName, ticketDirectory } from "../pool.ts";
+import { enqueue, type Outcome, talkRound } from "../../queue/queue-entries-and-outcomes.ts";
 import { finish, markResumed, park } from "../../queue/queue-transitions.ts";
-import { enqueue, talkRound, type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import type { PullState, TicketSource } from "../../ticket-source/source.ts";
-import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { endWith, draftOfNbf1, doneTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { endedOn, BATCH_PLANNER, agentIs, approvedPr, ticket, BATCH, put, setup, completing, MERGED_PR, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { answerNbf3, batchToTalkTo, batchWithQuestions, finishRunning, mergedWith, STEP_2_PR, stepsTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { agentIs, approvedPr, BATCH, BATCH_PLANNER, captureStderr, completing, endedOn, MERGED_PR, put, setup, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { PostedComment } from "../fixtures/run-setup-fixture.types.ts";
+import { doneTracker, draftOfNbf1, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { herdrName, ticketDirectory } from "../pool.ts";
 import type { ReasonedOutcome } from "../reviewers/reviewer-starts-and-verdicts.types.ts";
 import type { WhileRunning } from "./talk-and-after-merge.types.ts";
-import { batchToTalkTo, batchWithQuestions, answerNbf3, finishRunning, stepsTracker, STEP_2_PR, mergedWith } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 
 /**
  * Talk to the planner `plannerToTalkTo` made, run `whileRunning` once its session runs, then have its agent wait for the person in the terminal, as the Talk prompt tells it to.

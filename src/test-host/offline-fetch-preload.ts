@@ -4,6 +4,7 @@
  * `node:http` and `node:https` are not imported here: rstest keeps a module's named exports as they were when it was first imported, so an import before the patch would leave `request` on the network.
  */
 import { syncBuiltinESMExports } from "node:module";
+
 import { offlineFetch } from "./offline-fetch.ts";
 import { offlineRequest } from "./offline-request.ts";
 import type { Request, Requester } from "./offline-request.types.ts";

@@ -6,7 +6,7 @@ import type { BoundedComments, CommentsAudience, CommentsRead, CommentsTextOptio
 /** The most comments a brief carries; a thread with more keeps its newest. */
 export const MAX_COMMENTS = 30;
 /** The most characters of one comment a brief carries; the rest is cut, and the cut says so. */
-export const MAX_COMMENT_CHARS = 6_000;
+export const MAX_COMMENT_CHARS = 6000;
 /** The most characters of comments a brief carries in all; past it the oldest are left out, as past {@link MAX_COMMENTS}. */
 export const MAX_COMMENTS_CHARS = 60_000;
 

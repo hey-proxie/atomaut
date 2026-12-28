@@ -1,6 +1,6 @@
-import type { Random } from "./index.types.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { PullState } from "../ticket-source/source.ts";
+import type { Random } from "./index.types.ts";
 
 /** The run, the state the tracker reads of each of its pull requests (absent: unread), and the ends the settle reached. */
 export type World = { entry: ViewEntry; states: Record<string, PullState>; ends: Set<"merged" | "closed" | "needs-a-person"> };

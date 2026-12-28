@@ -1,4 +1,4 @@
-import type { OutcomeRound, OutcomeReview, PriceRow } from "./index.types.ts";
+import type { OutcomeReview, OutcomeRound, PriceRow } from "./index.types.ts";
 
 /** The window the rollups read: runs whose record ends at or after `from` and before `to`, in ms. */
 export type OutcomeWindow = Readonly<{ from: number; to: number }>;

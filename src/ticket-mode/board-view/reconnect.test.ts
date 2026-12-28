@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isUnreachable, isRestartLike, MAX_BACKOFF_MS, MIN_BACKOFF_MS, nextDelay, POLL_MS } from "./reconnect.ts";
+import { test } from "node:test";
+
+import { isRestartLike, isUnreachable, MAX_BACKOFF_MS, MIN_BACKOFF_MS, nextDelay, POLL_MS } from "./reconnect.ts";
 
 const LOCAL = { kind: "local" };
 const SSH = { kind: "ssh" };
@@ -30,7 +31,7 @@ test("an error the server answered with is not a restart", () => {
 
 test("nextDelay waits 5s after a success and backs off from 2s, doubling to 60s", () => {
   assert.equal(nextDelay(0), POLL_MS);
-  assert.deepEqual([1, 2, 3, 4, 5].map(nextDelay), [2_000, 4_000, 8_000, 16_000, 32_000]);
-  assert.deepEqual([6, 7, 1_000].map(nextDelay), [60_000, 60_000, 60_000]);
-  assert.deepEqual([POLL_MS, MIN_BACKOFF_MS, MAX_BACKOFF_MS], [5_000, 2_000, 60_000]);
+  assert.deepEqual([1, 2, 3, 4, 5].map(nextDelay), [2000, 4000, 8000, 16_000, 32_000]);
+  assert.deepEqual([6, 7, 1000].map(nextDelay), [60_000, 60_000, 60_000]);
+  assert.deepEqual([POLL_MS, MIN_BACKOFF_MS, MAX_BACKOFF_MS], [5000, 2000, 60_000]);
 });

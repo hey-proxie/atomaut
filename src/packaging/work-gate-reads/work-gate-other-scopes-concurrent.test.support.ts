@@ -1,8 +1,8 @@
 /** Test support: what `work-gate-other-scopes-concurrent.test.ts` and `work-gate-other-scopes-concurrent.e2e.test.ts` share. */
 import { SHADOW_STATE_DIR_ENV } from "../../host/host-config.ts";
-import { trunkRunsKey } from "../../plugins/fakes/pulls/code-host-queue.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { trunkRunsKey } from "../../plugins/fakes/pulls/code-host-queue.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { trunkOfCodeRepository } from "../../trunk/trunk-red.ts";
 import { scopesOf } from "../../work-gate/vocabulary.ts";

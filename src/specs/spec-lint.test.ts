@@ -1,21 +1,20 @@
 /**
  * The lint checks content, not the presence of sections, because Haiku's runs failed on missing detail more often than Sonnet's.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  MAX_FILES, SPEC_LINT_FLAG, SPEC_REVIEW_LABEL, SPEC_REVIEW_THRESHOLD, SPEC_REVIEW_WAKE,
-  bashParses, executablesOf, lintRowBody, lintSpec, parseSpec, reviewSpec, specBlocksOf, isSpecLintFlagOn,
-  specLintRefusalReason, specReviewQuestion, specReviewVerdict, subsystemOf,
-  isExecutableOnPath, machineDependencies,
-} from "./spec-lint.ts";
-import type { FieldFindings, LintDependencies, RuleFindings } from "./spec-lint.types.ts";
-import type { SpecValue } from "../spec-lint/spec-block-parser.types.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { testEach } from "../lib/test-each.ts";
+import type { SpecValue } from "../spec-lint/spec-block-parser.types.ts";
+import {
+  bashParses, executablesOf, isExecutableOnPath, isSpecLintFlagOn, lintRowBody, lintSpec, machineDependencies, MAX_FILES, parseSpec, reviewSpec, SPEC_LINT_FLAG, SPEC_REVIEW_LABEL,
+  SPEC_REVIEW_THRESHOLD, SPEC_REVIEW_WAKE, specBlocksOf, specLintRefusalReason, specReviewQuestion, specReviewVerdict, subsystemOf,
+} from "./spec-lint.ts";
+import type { FieldFindings, LintDependencies, RuleFindings } from "./spec-lint.types.ts";
 
 const GOOD = [
   "files:",

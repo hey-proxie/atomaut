@@ -1,14 +1,15 @@
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { CONNECTORS as LINEAR_CONNECTORS } from "../../../plugins/linear/connectors.ts";
-import { onboard, OnboardRefusal } from "../onboard.ts";
-import { diagnose } from "../doctor/diagnose.ts";
-import { KEY, PEM, PLUGIN, TERMINAL, options, pluginWorld, hostOf, onboardWorld, snapshot, seedProfile, laptop } from "./onboard-world-fixture.ts";
-import { greenDoctor } from "./onboard-doctor-fixture.ts";
-import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { diagnose } from "../doctor/diagnose.ts";
+import { onboard, OnboardRefusal } from "../onboard.ts";
+import { greenDoctor } from "./onboard-doctor-fixture.ts";
+import { hostOf, KEY, laptop, onboardWorld, options, PEM, PLUGIN, pluginWorld, seedProfile, snapshot, TERMINAL } from "./onboard-world-fixture.ts";
 
 after(standInForFile(hostProbes));
 

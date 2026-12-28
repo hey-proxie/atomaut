@@ -2,12 +2,12 @@
  * Kept out of `row-file.ts` on purpose: a test that imports `row-file.ts` reaches the `corpus` closure, and this logic is pure over three
  * injected reads ({@link BlastReads}), so its tests need no network.
  */
-import { declaredRegionFiles, regionCovers, regionCoversIn, splitRegionEntry } from "../specs/region-paths.ts";
-import { claimedRegionsOf, lookupOpenPrFiles, NO_CODE_LEFT_LABEL } from "../row-claim/file-overlap-rule.ts";
-import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
-import type { AppendOpenRowsInput, BlastReads, BlastRadius, BlastVerdict, ExpandedFiles, GhDeclaration, GhRun, OpenPr, OpenRow, OpenRowsAcrossInput, RunCommand, TreeFilesForKeyInput, TreeFilesOfRepositoryInput } from "./blast-radius.types.ts";
+import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
+import { claimedRegionsOf, lookupOpenPrFiles, NO_CODE_LEFT_LABEL } from "../row-claim/file-overlap-rule.ts";
+import { declaredRegionFiles, regionCovers, regionCoversIn, splitRegionEntry } from "../specs/region-paths.ts";
+import type { AppendOpenRowsInput, BlastRadius, BlastReads, BlastVerdict, ExpandedFiles, GhDeclaration, GhRun, OpenPr, OpenRow, OpenRowsAcrossInput, RunCommand, TreeFilesForKeyInput, TreeFilesOfRepositoryInput } from "./blast-radius.types.ts";
 
 /** The most files a Region may expand to before the row must be split or declared a sweep. */
 export const BLAST_MAX_FILES = 20;

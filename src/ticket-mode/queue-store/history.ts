@@ -16,8 +16,8 @@ import type { TicketCi } from "../ci-spend/store.types.ts";
 import { withTotal } from "../ci-spend/total.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
 import { isCiReadOver } from "../ci-spend/watch.ts";
-import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import type { HistoryDependencies, HistorySweep } from "./history.types.ts";
 
 /** How long the texts of a settled ticket's last run are kept after it ended: a ticket opened again is mostly opened again within days, and its next round then says what changed since. */

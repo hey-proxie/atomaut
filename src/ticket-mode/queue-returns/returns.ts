@@ -4,9 +4,9 @@
  *
  * ONE ASK PER HEAD. The ask is kept BEFORE it is made and taken back only when it is refused: a crash between the two can lose a return, and never makes a second.
  */
-import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -34,7 +34,7 @@ export async function judgeRemoval(context: PoolContext, judged: Judged, readRun
   const failure = await readRun();
   const now = context.now();
   const entry = await keep(context, judged.url, (current) => entryOf(judged, failure, { kept: current?.head === judged.head ? current : undefined, now }));
-  return { ...(entry === undefined ? {} : { entry }), read: { failure } };
+  return { ...(entry !== undefined && { entry }), read: { failure } };
 }
 
 /** Whether `kept` already says what the removal at `at` was: judged, and not an unread run that is due again at `now`. PURE. */

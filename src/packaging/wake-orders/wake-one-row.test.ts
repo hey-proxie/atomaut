@@ -1,8 +1,9 @@
 /**
  * #2407: what `readSpareCycles` makes of a line it cannot read. `row-claim`'s half of ONE INSTANCE, ONE ROW is `row-claim-one-row.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { readSpareCycles } from "../../wake/session-endings.ts";
 
 test("#2407 (3): an unreadable ledger line is a failed cycle WITH rows, so it is a reset and not a legacy line to skip", () => {

@@ -1,11 +1,12 @@
 /** What a planner is given about its tickets: the batch's tickets, their blockers and what those found, a re-plan, the ticket text as read, and the repositories not cloned yet. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { batchPlanBriefText, planBriefText } from "./worker-files.ts";
+import { test } from "node:test";
+
+import { diffText } from "../brief-text/brief-ticket-text.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { diffText } from "../brief-text/brief-ticket-text.ts";
-import { ticket, clones, READ, READ_LINE, FINDING, OPEN_PULL, UNREAD_PULL, BLOCKERS } from "./brief-fixture.ts";
+import { BLOCKERS, clones, FINDING, OPEN_PULL, READ, READ_LINE, ticket, UNREAD_PULL } from "./brief-fixture.ts";
+import { batchPlanBriefText, planBriefText } from "./worker-files.ts";
 
 test("a batch's brief lists every ticket with its files and parent, fills {keys} and {dir}, and states the folder-per-ticket and order.json contract", () => {
   const other = { ...ticket, key: "NBF-1271", title: "Toast on refresh", description: "## Acceptance\nA toast shows.", url: "https://linear.app/x/issue/NBF-1271", parent: null } as Ticket;

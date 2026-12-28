@@ -1,34 +1,35 @@
 // @ts-check
 
 /** The attach of a batch's plans: each member's plan, its hand-back or fresh planner, and the order and placement of its tickets. */
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { attemptAsync } from "../../lib/attempt.ts";
+import { closedWorkOf } from "../brief-text/closed-work-account.ts";
+import { escalationItem, escalationReason, questionEscalation, questionText } from "../decisions/escalation.ts";
+import type { RoundEnd } from "../outcomes/round-end.types.ts";
+import { cloneRefusal, mergeWaits, parseOrder, unknownRepos } from "../plan-claims/batch-order.ts";
+import type { Order } from "../plan-claims/batch-order.types.ts";
+import { closeWorkspaceLater } from "../pool/pool-close.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { forgetRun, isSameRun, log, messageOf, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
+import { cloneOnDemand, organisationOf } from "../pool-prepare/pool-org-repos.ts";
+import { sendBack, toSendBack } from "../pool-ticket-text/pool-plan-send-back.ts";
+import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { join } from "node:path";
-import { forgetRun, log, messageOf, runMembers, runPlace, updateEach, isSameRun } from "../pool/pool-state.ts";
-import { ORDER_FILE, PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { closedWorkOf } from "../brief-text/closed-work-account.ts";
-import { sendBack, toSendBack } from "../pool-ticket-text/pool-plan-send-back.ts";
 import { batchPlanDone, finish, park } from "../queue/queue-transitions.ts";
-import { QUESTION_CHARS } from "./pool-outcome.ts";
-import { escalationItem, escalationReason, questionEscalation, questionText } from "../decisions/escalation.ts";
-import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { copyRefusedPlan, requeueFreshPlanner, isFreshPlannerLeft } from "./pool-replan-once.ts";
-import { cloneRefusal, mergeWaits, parseOrder, unknownRepos } from "../plan-claims/batch-order.ts";
-import { cloneOnDemand, organisationOf } from "../pool-prepare/pool-org-repos.ts";
-import { namedIn } from "../worktree-ready/org-repos.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
-import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
-import { roundEndsAt, recordedRound, reportedUnread, appendOutcomes } from "./round-records.ts";
-import { end } from "./run-end.ts";
-import { entryOf, attachFailed, replanThen, attachFiles, canSendBack, isWaitingToRetry, isEndingWhenUnsent } from "./plan-attach.ts";
-import type { Order } from "../plan-claims/batch-order.types.ts";
-import type { RoundEnd } from "../outcomes/round-end.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { ORDER_FILE, PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
+import { namedIn } from "../worktree-ready/org-repos.ts";
+import type { AttachMembersRequest, BatchFailure, BatchGivenUp, BlockingAdder, FreshChoice, GivenUpMember, GivenUpSettling, MemberEndedRequest, MemberHandBack, PlaceNamedRequest, Placing, PlanOneRequest, SendBackIfAskedRequest, Settling } from "./batch-attach.types.ts";
+import { attachFailed, attachFiles, canSendBack, entryOf, isEndingWhenUnsent, isWaitingToRetry, replanThen } from "./plan-attach.ts";
 import type { GivenUp, HandBack, HandedBackOutcome } from "./plan-attach.types.ts";
-import type { Settling, BatchFailure, FreshChoice, MemberHandBack, BatchGivenUp, GivenUpSettling, GivenUpMember, Placing, AttachMembersRequest, MemberEndedRequest, SendBackIfAskedRequest, PlanOneRequest, PlaceNamedRequest, BlockingAdder } from "./batch-attach.types.ts";
+import { checksFor, planFiles, sentBackRefusal } from "./plan-file-checks.ts";
+import { QUESTION_CHARS } from "./pool-outcome.ts";
+import { copyRefusedPlan, isFreshPlannerLeft, requeueFreshPlanner } from "./pool-replan-once.ts";
+import { appendOutcomes, recordedRound, reportedUnread, roundEndsAt } from "./round-records.ts";
+import { end } from "./run-end.ts";
 
 /**
  * Attach each plan a batch's run left to its own ticket, and queue that ticket again to be worked. A ticket the run asked a question about is handed back to a person and parked (A11-171): the run keeps its workspace and
@@ -169,7 +170,7 @@ function freshPlanners(context: PoolContext, choice: FreshChoice): Map<string, s
 }
 
 /** What a batch member handed back records of the run's round: the run's Claude session `id`, when herdr reported one, and its share of the round's `ends` for ticket `key`. PURE. */
-const memberRecord = (id: string | undefined, ends: ReadonlyMap<string, RoundEnd>, key: string): MemberHandBack["record"] => ({ ...(id === undefined ? {} : { session: id }), ...recordedRound(ends, key) });
+const memberRecord = (id: string | undefined, ends: ReadonlyMap<string, RoundEnd>, key: string): MemberHandBack["record"] => ({ ...(id !== undefined && { session: id }), ...recordedRound(ends, key) });
 
 /** `queue` with batch member `key` handed back as `handBack` says. PURE. */
 function handBackMember(queue: Queue, key: string, handBack: MemberHandBack): Queue {
@@ -277,7 +278,7 @@ function questionHandBack(question: string): HandBack {
   if (!lstatSync(question).isFile()) return replanThen(`the planner left ${question}, which is not a plain file`);
   const asked = readFileSync(question, "utf8");
   const item = escalationItem(questionEscalation(asked));
-  return { outcome: { kind: "needs-human", reason: escalationReason(item?.id, `the planner needs a person: ${questionText(asked).slice(0, QUESTION_CHARS)}`), ...(item === undefined ? {} : { escalation: item.id }) } };
+  return { outcome: { kind: "needs-human", reason: escalationReason(item?.id, `the planner needs a person: ${questionText(asked).slice(0, QUESTION_CHARS)}`), ...(item !== undefined && { escalation: item.id }) } };
 }
 
 /**

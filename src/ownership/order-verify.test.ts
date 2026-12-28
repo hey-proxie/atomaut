@@ -1,8 +1,9 @@
 /**
  * The ledger lines are written here in the format `order:verify` reads: `<epochMs>\t<causeKey>[\t<recipient>[\tno-clear]]`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { wakeIdOf } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 import { deliveriesIn, verifyOrder } from "./order-verify-program.ts";
 

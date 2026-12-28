@@ -1,15 +1,17 @@
 /** Nothing here may need the network or a token: the file runs the repository's own `changeset version` over scratch git repositories. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { importHistory } from "../fixtures/git-history.ts";
-import type { PackageVersionManifest } from "./changelog-from-changesets.e2e.types.ts";
-import { CHANGESET_BIN, CONFIG, LAST_TAG_SECTION, LAST_TAG_VERSION, NEXT_VERSION, PACKAGE_NAME, REPO, changelogProblems, changesetSummaries } from "./changelog-reading-fixture.ts";
 import type { HistoryCommit } from "../fixtures/git-history.types.ts";
-import assert from "node:assert/strict";
+import type { PackageVersionManifest } from "./changelog-from-changesets.e2e.types.ts";
+import { changelogProblems, CHANGESET_BIN, changesetSummaries, CONFIG, LAST_TAG_SECTION, LAST_TAG_VERSION, NEXT_VERSION, PACKAGE_NAME, REPO } from "./changelog-reading-fixture.ts";
 
 const SCRATCH = temporaryDirectoryForFile("changelog-from-changesets-");
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };

@@ -3,13 +3,14 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { pullRerunRoute } from "./pull-rerun-route.ts";
 import type { PullRouteDependencies } from "./index.types.ts";
 import type { ErrorBody } from "./index.types.ts";
+import { pullRerunRoute } from "./pull-rerun-route.ts";
 import type { BoardOptions } from "./pull-rerun-route.types.ts";
 
 const REPOSITORY = "a11ign/lab";

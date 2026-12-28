@@ -1,6 +1,7 @@
 /** HEY-71, HEY-123: under launchd (`ATOMAUT_REFUSED_EXIT=0`) a refusal exits 0, so `KeepAlive { SuccessfulExit = false }` does not restart it; every other exit, and every other environment, is left alone. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { launchdExit, REFUSED_EXIT, REFUSED_EXIT_ENV, withoutRefusedExit } from "./refused-exit.ts";
 
 const UNDER_LAUNCHD = { ATOMAUT_REFUSED_EXIT: "0" };

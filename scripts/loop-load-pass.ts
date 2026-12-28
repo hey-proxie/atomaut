@@ -5,6 +5,7 @@
 import { ChildProcess } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { BroadcastChannel, isMainThread } from "node:worker_threads";
+
 import type { Look, Pass, PassState, Spawning, Tell } from "./loop-load-pass.types.ts";
 
 /** How often the board is looked at, in ms. */

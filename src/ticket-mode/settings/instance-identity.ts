@@ -3,8 +3,9 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+
 import type { TicketSettings } from "./index.types.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 /**
  * The name a claim on a head names its instance by: `tickets.instance`, then the install id, so two installs that share a name are two claimants and a claim

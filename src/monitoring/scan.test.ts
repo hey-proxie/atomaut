@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { secretPatterns, unitOf } from "./journal.ts";
 import { compiledPatterns, SecretScan } from "./scan-program.ts";

@@ -1,9 +1,10 @@
-import { test } from "node:test";
-import { byName, dependencies, linesOf, assertRow } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
-import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
+import { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
+import { assertRow, byName, dependencies, linesOf } from "./fake-machine-fixture.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 

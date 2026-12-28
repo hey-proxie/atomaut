@@ -2,16 +2,17 @@
  * What the hook refuses a worker's tool call for: a command or a connector the machine does not allow, this machine's own refusals, the marks and records a worker may not write, and the gh stack commands.
  */
 
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, toolVerdict } from "../hook.ts";
-import { PROTECTED_FILE, defaultBinDirectory, protectedPaths } from "../worker-files/worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../pull-opening/local-review-record.ts";
+import { defaultBinDirectory, PROTECTED_FILE, protectedPaths } from "../worker-files/worker-files.ts";
 import { bash, FAKE_READS } from "./tool-call-fixture.ts";
-import assert from "node:assert/strict";
 
 test("a worker opens a draft and nothing past it: ready, merge, review, reviewers, workflows, force pushes and assumego are refused", () => {
   assert.equal(bash("gh pr create --title t --body b"), 2, "a pull request that is not a draft");

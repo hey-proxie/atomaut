@@ -1,26 +1,27 @@
-import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import { batchDirectory, herdrName } from "../pool.ts";
-import type { QueueStore } from "../pool.ts";
-import { fakeHerdr } from "../pool-fixture.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes.ts";
 import { ATTACH_WAITS_MS } from "../../outside-calls/attach-retry.ts";
-import { messageOf } from "../pool-state.ts";
-import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
+import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import type { Outcome, Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings.ts";
 import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
+import type { QueueStore } from "../pool.ts";
+import { batchDirectory, herdrName } from "../pool.ts";
+import { fakeHerdr } from "../pool-fixture.ts";
+import { messageOf } from "../pool-state.ts";
 import type { Attempt, PlanCall, PlanningOptions } from "./pool-attach-retry.types.ts";
-import assert from "node:assert/strict";
 
 const fake = createFakeTracker();
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -159,7 +160,7 @@ test("a run stopped while it waits to try again is the person's last word: the t
 test("a run waiting to try again is never marked stalled or prompted, however long its agent has been idle", async () => {
   const { entry, tick, prompts } = await planning(() => { throw networkBlip(); });
   await tick();
-  await tick(1_000);
+  await tick(1000);
   await tick(180_000);
   assert.deepEqual(prompts(), []);
   assert.equal(entry("NBF-1").working?.stalled, undefined);

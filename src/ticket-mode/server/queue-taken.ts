@@ -1,12 +1,12 @@
 /**
  * The check a queue route makes before it queues tickets: each ticket is read as the tracker says it now, and refused when another instance holds it (A11-144, A11-168).
  */
-import { takenRefusal, takenState, isInWork } from "../ticket-picking/pick-taken.ts";
 import { childOrder } from "../queue/queue-entries-and-outcomes.ts";
+import { hasRun } from "../read-routes.ts";
+import { isInWork, takenRefusal, takenState } from "../ticket-picking/pick-taken.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { Board } from "./board-types.types.ts";
 import type { AddFoundGiven, Found, Refusal, TakenBoard, TakenCheck, TicketCopyRead, TicketHolder } from "./queue-taken.types.ts";
-import { hasRun } from "../read-routes.ts";
 
 /**
  * The 503 a queue route answers with when the tracker cannot say who holds a ticket.

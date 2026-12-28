@@ -5,12 +5,12 @@
  */
 import { appendFileSync } from "node:fs";
 
-import { gitCommonDirectory } from "./merge-guard.ts";
+import { newestPerName } from "../ci/newest-check-run.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import type { QueuePull } from "../plugins/contracts/code-host-rows.ts";
 import { delegates } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { newestPerName } from "../ci/newest-check-run.ts";
-import type { QueuePull } from "../plugins/contracts/code-host-rows.ts";
+import { gitCommonDirectory } from "./merge-guard.ts";
 import type { CompareResult, LogAppend, LookupRead, MergeWantedInput, OrphanedCommits, PullToMerge, QueueAnswerInput, QueueIo, QueueRead, RollupCheck, RunMergeQueueInput } from "./merge-queue.types.ts";
 
 /**

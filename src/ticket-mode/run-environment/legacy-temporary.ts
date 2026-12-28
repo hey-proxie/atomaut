@@ -1,17 +1,18 @@
 // @ts-check
 /** The sweep never lists or removes a huge directory in one go: it reads the directory as a stream and takes a bounded number of entries a pass. */
+import type { Dirent, Stats } from "node:fs";
 import { realpathSync } from "node:fs";
 import { lstat, opendir, readdir, readFile, readlink, rename, unlink } from "node:fs/promises";
-import type { Dirent, Stats } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import type { Budget } from "./bounded-removal.ts";
-import type { Guard } from "./bounded-removal.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { RUN_TMP_PREFIX } from "../../test-host/session-temporary.ts";
-import { log } from "../pool/pool-state.ts";
-import { isRemovedWithin } from "./bounded-removal.ts";
+
 import { BOARD_SET_ASIDE_PREFIX, openOwnDirectory } from "../../lib/state-files/set-aside.ts";
-import type { LegacyTemporary, LegacySweepState, Pass, LegacySweepOptions, OpenEntriesRead, OpenEntriesMemo, OpenEntryNote, TakeOneOptions, LegacyJudge, IdleCheck, NamesRead, NamesReadOptions, NameReadOptions, KeptName, Taken } from "./legacy-temporary.types.ts";
+import { RUN_TMP_PREFIX } from "../../test-host/session-temporary.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log } from "../pool/pool-state.ts";
+import type { Budget } from "./bounded-removal.ts";
+import { isRemovedWithin } from "./bounded-removal.ts";
+import type { Guard } from "./bounded-removal.types.ts";
+import type { IdleCheck, KeptName, LegacyJudge, LegacySweepOptions, LegacySweepState, LegacyTemporary, NameReadOptions, NamesRead, NamesReadOptions, OpenEntriesMemo, OpenEntriesRead, OpenEntryNote, Pass, Taken, TakeOneOptions } from "./legacy-temporary.types.ts";
 
 /** A throwaway board names a legacy root of its own here, so that its sweep never takes an entry of the host's `/tmp`. The host never sets it. */
 export const LEGACY_TMP_ROOT_ENV = "ATOMAUT_LEGACY_TMP_ROOT";
@@ -29,7 +30,7 @@ export const LEGACY_TMP_ROOT = legacyRootOf(process.env);
 export const LEGACY_MIN_AGE_MS = 24 * 60 * 60_000;
 
 /** The most names of `/tmp` one pass looks at, each with one `lstat`: a directory of any size costs this much a pass. */
-export const LEGACY_EXAMINED_PER_PASS = 1_000;
+export const LEGACY_EXAMINED_PER_PASS = 1000;
 
 /** The furthest into the directory the cursor goes before it starts again from the front, so the names a pass skips are bounded too. */
 export const LEGACY_CURSOR_LIMIT = 20_000;

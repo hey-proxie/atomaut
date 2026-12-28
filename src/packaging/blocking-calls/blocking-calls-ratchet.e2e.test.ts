@@ -3,20 +3,21 @@
  * A rise in the baseline has no exception: no declaration excuses one.
  * On CI the checkout is whole, so the base is always readable there, and judging against the first baseline alone would be a weaker check.
  */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { test } from "node:test";
+
 import { eslintEntryOf } from "../../../scripts/lint-cache.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { BASELINE_FILE, FIRST_BASELINE, baselineIn, baselineText, countsGrowthAgainstBase, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
 import { branchOffList, eslintEnvironment, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "../ratchets/shrinking-list-fixture.ts";
+import { BASELINE_FILE, baselineIn, baselineText, countsGrowthAgainstBase, FIRST_BASELINE, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
 import type { EslintFailure } from "./blocking-calls-ratchet.e2e.types.ts";
-import assert from "node:assert/strict";
 
 /** ESLint loads the whole config (TypeScript, Astro, the Clean Code plugin) once per process: a few seconds on a loaded runner. */
 const ESLINT_TIMEOUT_MS = 120_000;

@@ -2,14 +2,15 @@
  * The refusals of a grown baseline, over a repository in memory. The checks that read the whole tree and start ESLint or git are in `blocking-calls-ratchet.e2e.test.ts`.
  * A rise in the baseline has no exception: no declaration excuses one.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { BASELINE_FILE, FIRST_BASELINE, baselineText, countsGrowthAgainstBase, grownFrom, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
+import { BASELINE_FILE, baselineText, countsGrowthAgainstBase, FIRST_BASELINE, grownFrom, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
 import type { GrowthReads } from "./blocking-calls-growth-fixture.types.ts";
 import type { BaselineSeed } from "./blocking-calls-ratchet.types.ts";
 

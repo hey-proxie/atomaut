@@ -1,15 +1,16 @@
 /**
  * The `survey` helper's cases that start no program. The ones over real `git grep` and the CLI are in `survey-helper.e2e.test.ts`.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { survey, render, DEFAULT_READ_LIMIT } from "../readings/survey-program.ts";
-import type { Result } from "../readings/survey.types.ts";
+import test from "node:test";
+
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { Result } from "../readings/survey.types.ts";
+import { DEFAULT_READ_LIMIT, render, survey } from "../readings/survey-program.ts";
 import type { BatchRunner, ExitedError, FailedResult } from "./survey-helper.types.ts";
 
 /** No case here reads a tracked file, so a run that is called at all is a fault. */

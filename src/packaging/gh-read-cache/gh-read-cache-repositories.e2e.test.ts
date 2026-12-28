@@ -3,9 +3,10 @@
  * A call that names no repository may have changed any repository, so a write like that drops every read.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, HIT, type Host } from "./gh-read-cache.test.support.ts";
+import { test } from "node:test";
+
+import { HIT, type Host, host } from "./gh-read-cache.test.support.ts";
 import type { WriteCase } from "./gh-read-cache-repositories.types.ts";
 
 const readOf = (h: Host, repository: string) => h.call({}, "issue", "view", "7", "-R", repository);

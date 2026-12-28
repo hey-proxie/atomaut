@@ -1,8 +1,8 @@
-import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
+import type { StopOrder } from "./hold.types.ts";
 import { HOLD_PASSES } from "./store.ts";
 import type { CiHold } from "./store.types.ts";
-import type { StopOrder } from "./hold.types.ts";
 
 const hold = (reason: string, at: number): CiHold => ({ reason, at, passes: 0 });
 
@@ -20,7 +20,7 @@ export function requeueForCiHold(queue: Queue, key: string, stop: StopOrder): Qu
   const { reason, now, session } = stop;
   const entry = find(queue, key);
   const since = entry?.ciSince === undefined && entry?.startedAt !== undefined ? { ciSince: entry.startedAt } : {};
-  return requeueStopped(queue, key, { now: now, why: "ci-budget", record: { ciHold: hold(reason, now), ...since }, ...(session === undefined ? {} : { session }) });
+  return requeueStopped(queue, key, { now: now, why: "ci-budget", record: { ciHold: hold(reason, now), ...since }, ...(session !== undefined && { session }) });
 }
 
 /**
@@ -47,6 +47,6 @@ export function ageHolds(queue: Queue): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     if (entry.phase !== "queued" || entry.ciHold === undefined || !isCiHeld(entry)) return entry;
     const passes = entry.ciHold.passes + 1;
-    return { ...entry, ciHold: { ...entry.ciHold, passes, ...(passes >= HOLD_PASSES ? { released: true as const } : {}) } };
+    return { ...entry, ciHold: { ...entry.ciHold, passes, ...(passes >= HOLD_PASSES && { released: true as const }) } };
   }) };
 }

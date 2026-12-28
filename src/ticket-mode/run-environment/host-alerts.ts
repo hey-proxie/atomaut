@@ -3,25 +3,26 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
+
 import { HANG_CONF_PATH, hangConfigFindings, realHostReads } from "../../host/hang-settings.ts";
 import type { HostReads } from "../../host/hang-settings.types.ts";
-import { countMiss, forgetMisses } from "../../lib/text/misses-in-a-row.ts";
 import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../../lib/state-files/settings-root.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { hostFilePath } from "../settings/settings.ts";
-import { log } from "../pool/pool-state.ts";
+import { countMiss, forgetMisses } from "../../lib/text/misses-in-a-row.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log } from "../pool/pool-state.ts";
 import { projectCheckoutAlerts } from "../project-checkout/reading.ts";
+import { hostFilePath } from "../settings/settings.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
+import type { Answer, AttemptOptions, ClearAction, CodedError, Condition, DeclaredUnits, FailedRead, HostAlert, HostAlertReads, HostAlertState, HostFilePrimary, HostRead, HostReading, TemporaryWriter } from "./host-alerts.types.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-temporary.ts";
 import { TemporaryHistory } from "./temporary-entry-readings.ts";
-import type { HostAlert, TemporaryWriter, HostReading, HostAlertReads, HostAlertState, Condition, Answer, FailedRead, HostFilePrimary, DeclaredUnits, CodedError, HostRead, AttemptOptions, ClearAction } from "./host-alerts.types.ts";
 
 /** The least time between two reads of the host: the instance ticks every 30 s, and a request to the board wakes a tick sooner. */
 export const HOST_ALERTS_EVERY_MS = 60_000;
 
 /** The most entries `/tmp` may hold before the board says so: the chairman's limit (A11-279). */
-export const TMP_ENTRY_LIMIT = 1_000;
+export const TMP_ENTRY_LIMIT = 1000;
 
 /**
  * The janitor that clears `/tmp`, named in the alert so a person reads which job to look at (A11-348): the units `host/tmp-prune.*.in` ship, under the project's unit prefix, so the name is one the
@@ -41,10 +42,10 @@ export const TMP_WRITERS_EXAMINED = 10_000;
 const TMP_WRITERS_BATCH = 64;
 
 /** The longest `journalctl` is given: the read runs inside the tick, which waits for it. */
-const JOURNAL_CALL_MS = 5_000;
+const JOURNAL_CALL_MS = 5000;
 
 /** The longest any one read of the host is waited for (`deps.hostReadMs` when a test gives another). A `readdir` cannot be cancelled, and the stall of 2026-10-25 was a listing of `/tmp` that did not return: the tick, which waits for the reads, must not wait for ever. */
-export const HOST_READ_MS = 5_000;
+export const HOST_READ_MS = 5000;
 export const newHostAlertState = (): HostAlertState => ({ at: null, reading: { tmpEntries: null, tmpWriters: null, softLockupAt: null, hangSettings: null, projectCheckouts: null }, alerts: [], since: new Map(), misses: new Map(), pending: null, tmpHistory: new TemporaryHistory() });
 
 /** The machine's reads, `hostPath` being the host file that names the project: `/tmp`'s entries (one `readdir`, as `prune-tmp.ts` counts them) and, while it is over its limit, the prefixes of the entries of the last hour; this boot's kernel log, and the hang settings against the text hang-settings.ts holds. */

@@ -1,11 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { test } from "node:test";
+
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { engineerBriefSentence, briefRoleSentence } from "../../sessions/spawn-role-brief.ts";
+import { briefRoleSentence, engineerBriefSentence } from "../../sessions/spawn-role-brief.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 
 /**
  * The path a brief sentence names: the one backtick-quoted span after "read".

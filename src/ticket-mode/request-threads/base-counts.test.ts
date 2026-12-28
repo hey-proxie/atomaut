@@ -1,14 +1,15 @@
 /**
  * The board's counts of synchronous calls against a base (HEY-490): what a branch took over from its merge base fails nothing, and what it brings itself does. Each case is a repository in memory with a branch off `origin/main`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
+import { test } from "node:test";
+
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
-import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";
+import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";
 import { boardCounts, countsAtBase } from "./base-counts.test.support.ts";
 import { judgeCounts } from "./synchronous-calls.test.support.ts";
 import type { MainCounts } from "./synchronous-calls.types.ts";

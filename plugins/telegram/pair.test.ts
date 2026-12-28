@@ -4,16 +4,16 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { EXIT, USAGE, main } from "../../src/messaging/providers/pair-program.ts";
+import { EXIT, main, USAGE } from "../../src/messaging/providers/pair-program.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
-import { PAIRING_TTL_MS, REFUSAL, createPairingSession, generateCode, runPairing as run, writeChairmanFile } from "./pair.ts";
-import type { ChairmanFile, HarnessOptions, MainRunner, MessageOptions } from "./pair.types.ts";
 import type { FakeFetchInit } from "./index.types.ts";
+import { createPairingSession, generateCode, PAIRING_TTL_MS, REFUSAL, runPairing as run, writeChairmanFile } from "./pair.ts";
+import type { ChairmanFile, HarnessOptions, MainRunner, MessageOptions } from "./pair.types.ts";
 import type { AsyncAction, ThrownBy } from "./send.types.ts";
 
 /**

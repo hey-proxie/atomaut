@@ -2,19 +2,21 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { after, test } from "node:test";
+import "../host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import "../host-units-project.ts";
-import { shippedText, hostWithOneUnit, UNIT_BODY, staleWithIdentity } from "../host-units/host-units-fixture.ts";
-import { shippedUnits, SHIPPED_DIR } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { unitState, unitDrift, identityDrift, unitsSpendingGh, humanLoginOnHost, HUMAN_LOGIN_ON_HOST, HUMAN_ACCOUNT_ALLOWED } from "../../host-units/host-drift-findings-and-notes.ts";
-import { hostUnitDrift } from "../../host-units.ts";
+import { after, test } from "node:test";
+
 import { homeHostConfig } from "../../host/host-config.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { hostUnitDrift } from "../../host-units.ts";
+import { HUMAN_ACCOUNT_ALLOWED, HUMAN_LOGIN_ON_HOST, humanLoginOnHost, identityDrift, unitDrift, unitsSpendingGh, unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+import { SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { identityStandIn } from "../host-units/git-config.test.support.ts";
+import { hostWithOneUnit, shippedText, staleWithIdentity, UNIT_BODY } from "../host-units/host-units-fixture.ts";
 import type { GhHostFiles } from "./gh-account-declarations.types.ts";
 
 after(standInForFile(identityStandIn));

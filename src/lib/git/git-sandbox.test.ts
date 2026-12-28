@@ -11,16 +11,18 @@
  *
  * The `git` a sandbox is made with is answered here, so this file starts no program. (3) asks a real sandbox repository and is in `git-sandbox.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
+
 import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
-import { describeSurvivor, removeUntilSettled, withGitSandbox } from "./git-sandbox.ts";
+import { parse } from "yaml";
+
 import { answeringProgramsSync } from "../stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn, SyncCodeUnderTest } from "../stand-ins/stand-in-programs.test.support.types.ts";
+import { describeSurvivor, removeUntilSettled, withGitSandbox } from "./git-sandbox.ts";
 import type { LateWriter, SandboxWorkflow } from "./git-sandbox.types.ts";
 
 /** How many removals a late writer undoes, in `lateWriter`. */

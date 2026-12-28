@@ -2,11 +2,12 @@
  * HEY-139: the dangerous-rm prompt as Claude Code 2.1.348 draws it, from two captured panes. A background subagent's heading carries a key hint, which hid its box from the reader; a command
  * with a blank line in it lost its warning; and a dialog the reader cannot parse is still read by the warning's fixed text.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
-import { declineMessage, readSafetyPrompt } from "./safety-prompt.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
+import { declineMessage, readSafetyPrompt } from "./safety-prompt.ts";
 import { ASK_USER } from "./safety-prompt-fixture.ts";
 
 const MAIN = paneFixture("safety-rm-2-1-348");

@@ -1,8 +1,8 @@
+import type { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import type { recordRemoval } from "../worktree/worktree-removal.ts";
+import type { declineRow } from "./claim-release-and-decline.ts";
 import type { defaultExec, defaultRun } from "./claim-runners-and-vocabulary.ts";
 import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
-import type { declineRow } from "./claim-release-and-decline.ts";
-import type { recordRemoval } from "../worktree/worktree-removal.ts";
-import type { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
 
 /** The worktree flags of a claim: its branch and its worktree path, each when given. */
 export type TreeFlagPaths = { branch?: string; worktree?: string; };

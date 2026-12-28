@@ -13,11 +13,12 @@
  *   2. a read refused for a limit is asked ONCE in a tick, and the line it leaves names WHICH resource;
  *   3. (#5050) every list the gate reads answers through such a `run`, and a read the limit refused is NOT asked again by ANY other list read of the tick, whichever kind.
  */
-import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+import { closedAnswerConnection, connectionOf, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
-import { closedAnswerConnection, connectionOf, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { createRows } from "../index.ts";
 import type { CommandRunner } from "../index.types.ts";
 import type { Cleanup, NamedReadStub } from "./rows-by-label.types.ts";

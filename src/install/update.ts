@@ -1,27 +1,28 @@
 // @ts-check
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
-import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/versions/release-tag.ts";
-import { TOOL_SERVICES } from "./service.ts";
-import type { ServiceName } from "./service.ts";
-import { hostFilePath, readOrNull } from "./paths.ts";
-import { hostSettings } from "./instance-queue.ts";
-import { HOUR_MS } from "./update/update-safety.ts";
-import { breakingLines } from "./update/breaking-release.ts";
-import { toolVersionAt, toolDirectory } from "./tool-copy/tool-versions.ts";
-import { mainVersionName, mirrorTags, withUpdateLock } from "./tool-copy/tool-install.ts";
-import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
-import { fetchHerdrNewest, runHerdr } from "./herdr-upkeep.ts";
+
 import { attempt } from "../lib/attempt.ts";
-import type { UpdateDependencies, Channel, UpdateLock } from "./update/index.types.ts";
-import { defaultUpdateDependencies } from "./update/wiring.ts";
-import { keepHostCheck, keepRepaired, runUpkeep } from "./update/upkeep.ts";
-import type { ApplyFacts, MoveStep, BreakingFacts, Choice, DrainCheck, DrainFacts, DrainStart, DrainWrite, LandedFacts, MoveFacts, NewestRelease, StatusFacts, StayFacts, Target, UpdateRequest } from "./update.types.ts";
-import { doesDeclareUiBuildIn } from "./update/ui-asset.ts";
+import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/versions/release-tag.ts";
+import { fetchHerdrNewest, runHerdr } from "./herdr-upkeep.ts";
+import { hostSettings } from "./instance-queue.ts";
+import { hostFilePath, readOrNull } from "./paths.ts";
+import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
+import type { ServiceName } from "./service.ts";
+import { TOOL_SERVICES } from "./service.ts";
+import { mainVersionName, mirrorTags, withUpdateLock } from "./tool-copy/tool-install.ts";
+import { toolDirectory, toolVersionAt } from "./tool-copy/tool-versions.ts";
+import type { ApplyFacts, BreakingFacts, Choice, DrainCheck, DrainFacts, DrainStart, DrainWrite, LandedFacts, MoveFacts, MoveStep, NewestRelease, StatusFacts, StayFacts, Target, UpdateRequest } from "./update.types.ts";
+import { breakingLines } from "./update/breaking-release.ts";
 import { UpdateRefusal } from "./update/dependencies.ts";
-export { conventionsWiring, herdrPluginWiring, herdrWiring, pinnedVersion, runsSliceWiring, versionsInUse, watchdogWiring } from "./update/wiring.ts";
+import type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
+import { doesDeclareUiBuildIn } from "./update/ui-asset.ts";
+import { HOUR_MS } from "./update/update-safety.ts";
+import { keepHostCheck, keepRepaired, runUpkeep } from "./update/upkeep.ts";
+import { defaultUpdateDependencies } from "./update/wiring.ts";
 export { UpdateRefusal } from "./update/dependencies.ts";
 export type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
+export { conventionsWiring, herdrPluginWiring, herdrWiring, pinnedVersion, runsSliceWiring, versionsInUse, watchdogWiring } from "./update/wiring.ts";
 
 export async function updateFromArgv(arguments_: string[]): Promise<number> {
   const asked = updateOptions(arguments_);
@@ -308,7 +309,7 @@ function drainStart(dependencies: UpdateDependencies): DrainStart {
 function writeDrainRecord(dependencies: UpdateDependencies, { target, since, startedAt }: DrainWrite): void {
   dependencies.drain.write({
     target: target.name, since: new Date(startedAt).toISOString(), deadline: new Date(startedAt + dependencies.maxDeferHours * HOUR_MS).toISOString(),
-    stopped: since?.stopped ?? [], ...(since?.forcedAt === undefined ? {} : { forcedAt: since.forcedAt }),
+    stopped: since?.stopped ?? [], ...(since?.forcedAt !== undefined && { forcedAt: since.forcedAt }),
   });
 }
 
@@ -362,7 +363,7 @@ function sayMigrated(dependencies: UpdateDependencies, migrated: readonly string
 }
 
 /** How often the runs that are starting are counted again while the restart waits for them (A11-294). */
-export const STARTING_POLL_MS = 5_000;
+export const STARTING_POLL_MS = 5000;
 /** The longest the restart of the instance waits for the runs that are starting (A11-294): two minutes, after which it restarts and the board puts those runs back on its queue. */
 export const STARTING_WAIT_MS = 120_000;
 const MS_PER_SECOND = 1000;

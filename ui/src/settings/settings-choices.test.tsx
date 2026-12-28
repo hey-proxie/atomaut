@@ -1,5 +1,5 @@
-import { fireEvent, instanceOf, pageOn, PERSONAL, posts, reads, screen, section, standOf, waitFor, within } from "./settings-harness.tsx";
 import { standOf as settingsOf } from "../../test/settings/settings-stand.ts";
+import { fireEvent, instanceOf, pageOn, PERSONAL, posts, reads, screen, section, standOf, waitFor, within } from "./settings-harness.tsx";
 
 const selectIn = (group: string, name: "Model" | "Effort"): HTMLSelectElement => within(section(group)).getByLabelText(name) as HTMLSelectElement;
 const stateIn = (group: string): string[] => [...section(group).querySelectorAll(".save-state")].map((element) => element.textContent ?? "");

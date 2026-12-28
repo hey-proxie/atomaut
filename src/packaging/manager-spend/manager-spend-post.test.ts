@@ -6,10 +6,10 @@
  * declares no `stateDir`), one JSON event per line with `at` in
  * milliseconds, which is the shape the trace store keeps. The day is yesterday in UTC, as the script computes it (TZ is pinned to UTC for both).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const SHIPPED_DIR = fileURLToPath(new URL("../../../host/", import.meta.url));

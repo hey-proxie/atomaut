@@ -1,11 +1,12 @@
 /** The one case that runs the package's shim. The tool reads `$ATOMAUT_HOST` at import, so this file sets it before it is imported. */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { keyedTree, pnpmClone } from "./keyed-tree-pnpm-store.test.support.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "keyed-tree-pnpm-store-"));

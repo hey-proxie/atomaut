@@ -1,47 +1,48 @@
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
 import { levelLine } from "../lib/text/level-line.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
-import { loadState, saveState, stateFileFor } from "./ingest/ingest-state.ts";
 import { measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";
-import { appendThroughIndex, compactStore, costBy, duplicateIds, eventsForRow, openStore, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "./store.ts";
-import { storedFormOf } from "./store/stored-form.ts";
+import { aggregate, claimsOf, renderAggregate, weekStart } from "./aggregate.ts";
+import { freshnessLine, storeFreshness, transcriptRoots } from "./freshness/freshness-program.ts";
+import { countingGh, readGithubEvents } from "./github-reads/github-events.ts";
+import { readGithubOf } from "./github-reads/trace-github-reading.ts";
+import { loadState, saveState, stateFileFor } from "./ingest/ingest-state.ts";
+import { ghLedgerFiles, promptLogFiles } from "./ingest/trace-host-files.ts";
+import { readMergePaths } from "./ingest/trace-merged-paths.ts";
+import { isManagerSpend, mainManagerSpend } from "./reports/manager-spend.ts";
+import { buildMap } from "./reports/map.ts";
 import { recordPeak, traceMemoryFile } from "./reports/memory-share.ts";
 import type { TraceJob } from "./reports/memory-share.types.ts";
-import { aggregate, claimsOf, renderAggregate, weekStart } from "./aggregate.ts";
-import { buildMap } from "./reports/map.ts";
-import { countingGh, readGithubEvents } from "./github-reads/github-events.ts";
-import { join } from "node:path";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { freshnessLine, storeFreshness, transcriptRoots } from "./freshness/freshness-program.ts";
-import { homedir } from "node:os";
-import { ingestGhCalls } from "./shell-commands/gh-calls.ts";
-import { isManagerSpend, mainManagerSpend } from "./reports/manager-spend.ts";
 import { renderWakeCache, wakeCache } from "./reports/wake-cache.ts";
-import { ghLedgerFiles, promptLogFiles } from "./ingest/trace-host-files.ts";
-import { readGithubOf } from "./github-reads/trace-github-reading.ts";
-import { readMergePaths } from "./ingest/trace-merged-paths.ts";
-export { parseMergePaths, readMergePaths } from "./ingest/trace-merged-paths.ts";
+import { ingestGhCalls } from "./shell-commands/gh-calls.ts";
+import { appendThroughIndex, compactStore, costBy, duplicateIds, eventsForRow, openStore, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "./store.ts";
+import { storedFormOf } from "./store/stored-form.ts";
 export { PROMPT_LOG_FILES } from "./ingest/trace-host-files.ts";
+export { parseMergePaths, readMergePaths } from "./ingest/trace-merged-paths.ts";
 import { stateEntryPath } from "../host/host-config.ts";
-import { swimlane } from "./reports/swimlane.ts";
 import { budgetLine, ghApi, githubSummary, isSpent } from "./github-reads/github-budget.ts";
 import { LIST_MAX_PAGES, pagedList } from "./github-reads/github-merged-reads.ts";
 import { ingest, ingestDeferrals } from "./ingest/store-ingest.ts";
 import type { IngestReport } from "./ingest/store-ingest.types.ts";
+import { SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
+import { swimlane } from "./reports/swimlane.ts";
+import { ingestLines, NOT_HELD, render, subjectsOf, waterfallsOf } from "./reports/trace-row-report.ts";
+import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit } from "./reports/trace-tables.ts";
 import type { GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, IngestBound, IngestTranscriptsRun, LedgerReadRun, PullsClosingRead, ReportSourcesRead, RowGithubRead, RowIngestRead, RowSubjects, StoreEventsReader, SubjectEvents, SwimlaneFile, SwimlanesWrite, TraceCommand, WeeklyReadRun, WindowIngestRead } from "./trace.types.ts";
 import { parseArguments } from "./trace-arguments.ts";
 import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments, parseCompactStoreArguments, parseCostArguments, parseDuplicatesArguments, parseIngestArguments, parseMapArguments, parseWakeCacheArguments, parseWakeOutcomesArguments } from "./trace-arguments.ts";
-import { NOT_HELD, ingestLines, render, subjectsOf, waterfallsOf } from "./reports/trace-row-report.ts";
-import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit } from "./reports/trace-tables.ts";
 import { MS_PER_DAY, MS_PER_HOUR, WEEK_DAYS } from "./trace-time.ts";
-import { SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
-export { budgetLine, budgetedGh, githubSummary, httpStatusOf, meteredGhApi, splitHttp } from "./github-reads/github-budget.ts";
+export { budgetedGh, budgetLine, githubSummary, httpStatusOf, meteredGhApi, splitHttp } from "./github-reads/github-budget.ts";
 export { githubEventsOfMerged, githubEventsOfNamed, listMergedPulls, listOpenRows, readListings, readMoves } from "./github-reads/github-merged-reads.ts";
 export { ingestDeferrals } from "./ingest/store-ingest.ts";
-export { parseArguments } from "./trace-arguments.ts";
-export { isAggregate, isMap, isWakeCache, parseAggregateArguments as parseAggregateArgs, parseMapArguments as parseMapArgs, parseWakeCacheArguments as parseWakeCacheArgs, parseWeek } from "./trace-arguments.ts";
+export { servedWakeEvents, SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
 export { NOT_HELD, render, waterfallsOf } from "./reports/trace-row-report.ts";
 export { renderOutcomeSplit } from "./reports/trace-tables.ts";
-export { SETTLE_AFTER_MS, servedWakeEvents, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
+export { parseArguments } from "./trace-arguments.ts";
+export { isAggregate, isMap, isWakeCache, parseAggregateArguments as parseAggregateArgs, parseMapArguments as parseMapArgs, parseWakeCacheArguments as parseWakeCacheArgs, parseWeek } from "./trace-arguments.ts";
 
 const BYTES_PER_KB = 1024;
 
@@ -275,7 +276,7 @@ function ingestRun(bound: IngestBound) {
   const { calls, deferrals, outcomes } = ledgerReports({ bound, hourly: isHourly, afterTranscripts, lightRun });
   saveState(statePath, { ...(deferrals?.state ?? calls?.state ?? afterTranscripts), storeBytes: existsSync(bound.storePath) ? statSync(bound.storePath).size : 0 });
   const rebuilt = bound.index.rebuilt();
-  return { ...report, hourly: isHourly, light: lightRun, ...(rebuilt ? { indexRebuilt: rebuilt } : {}), ...(calls ? { ghCalls: calls.report } : {}), ...(deferrals ? { deferrals: deferrals.report } : {}), ...(outcomes ? { outcomes } : {}) };
+  return { ...report, hourly: isHourly, light: lightRun, ...(rebuilt && { indexRebuilt: rebuilt }), ...(calls && { ghCalls: calls.report }), ...(deferrals && { deferrals: deferrals.report }), ...(outcomes && { outcomes }) };
 }
 
 /**

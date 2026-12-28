@@ -1,12 +1,13 @@
 /**
  * The wide-search rule (HEY-482) over a made-up host: each program and guarded folder refused, however the command reaches it, and every narrow form allowed.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judgeSearch, wideSearchRefusal } from "./wide-search.ts";
-import { defaultSearchRoots, searchRootsOf } from "./search-roots.ts";
-import type { SearchHost } from "./wide-search.types.ts";
+import { test } from "node:test";
+
 import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
+import { defaultSearchRoots, searchRootsOf } from "./search-roots.ts";
+import { judgeSearch, wideSearchRefusal } from "./wide-search.ts";
+import type { SearchHost } from "./wide-search.types.ts";
 
 const HOME = "/u/kim";
 const settings = { clones: { web: "/u/kim/code/web", api: "/u/kim/code/api" }, worktreeRoot: "/srv/trees", stateDir: "/u/kim/state/board" };

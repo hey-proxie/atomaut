@@ -14,7 +14,7 @@ import type { Clock, Counted, DuePredicate, NamedCgroup, TallyLine } from "./tal
 export const JOURNAL_FIELDS = ["MESSAGE", "MESSAGE_ID", "PRIORITY", "_HOSTNAME", ...UNIT_FIELDS] as const;
 
 /** The most of one line that is kept, so that the answer stays small whatever a unit writes. */
-const KEPT_CHARS = 2_000;
+const KEPT_CHARS = 2000;
 
 /** How long a terminal's failed episode has to recover before it counts as an error, as Vector's `terminal_episodes` waits. */
 const RECOVERY_MS = 60_000;

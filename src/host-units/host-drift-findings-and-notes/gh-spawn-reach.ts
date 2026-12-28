@@ -2,9 +2,10 @@
  * Which shipped units reach a `gh` spawn, and through which files: the walk from a unit's entry points, through local imports, package scripts and shell scripts, that ends at the spawn.
  */
 import { existsSync, readFileSync } from "node:fs";
+
+import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { localImports } from "../../lib/local-import-closure.ts";
-import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { entriesFromCommand, identityDeclarations, opaqueCommands, packageScripts, REPO_ROOT, RUNS_PACKAGE_SCRIPT, shellSpawnsGh, shippedUnitNames, shippedUnitText, unitEntryPoints } from "../shipped-unit-texts-and-declarations.ts";
 import type { GhSpawnReachOptions, SpawnWalk, SpendingOfInput, UnitSpending, UnitsSpendingGhDependencies, Visit } from "./gh-spawn-reach.types.ts";
 

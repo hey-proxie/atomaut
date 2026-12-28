@@ -1,17 +1,18 @@
 /** HEY-250: a head rebased with an equal patch, whose first reviewer is still `not convinced` and refused by the door, is recorded as a stand-off of the earlier commit's block, and its verdict is not retried */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { STALE_BLOCK_MINUTES, isStaleBlockNote } from "../../board-view/stale-block.ts";
-import { herdrName } from "../pool-herdr.ts";
+import { isStaleBlockNote, STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
 import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
-import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool-herdr.ts";
+import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import type { RebaseRunOptions, RefusalWord } from "./pool-standoff-rebase.types.ts";
 
 const REPLY = "Rebased onto main; the finding is answered in the description.";

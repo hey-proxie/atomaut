@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+
 import { HERE, PERSONAL, queueingConfig, queueOf, standFetch } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { boardRuns, queueWith } from "../../test/runs/runs-stand.ts";
@@ -61,7 +62,7 @@ async function cameBack(update: UpdateInfo) {
  */
 async function comeBackOn(link: Link, update: UpdateInfo) {
   link.startOn(update);
-  await advance(5_000);
+  await advance(5000);
 }
 
 /** The page left open on an instance that says `update`, and whose service goes down: the card shows. */
@@ -102,7 +103,7 @@ type Link = ReturnType<typeof linkOf>;
  */
 async function goDown(link: Link) {
   link.stop();
-  await advance(5_000);
+  await advance(5000);
 }
 
 /**
@@ -203,11 +204,11 @@ describe("Slow", () => {
     const { link, stand } = instance(NORMAL);
     await pageLeftOpen(stand);
     link.stop();
-    await advance(5_000);
+    await advance(5000);
     await advance(59_000);
     expect(titleOf()).toBe("Updating Atomaut");
     expect(cardText()).not.toContain("Taking longer than usual.");
-    await advance(1_000);
+    await advance(1000);
     expect(titleOf()).toBe("Still updating");
     expect(cardText()).toContain("Taking longer than usual. This page keeps trying every few seconds. If it does not come back, run atomaut doctor on the host.");
     expect(document.querySelector(".updating-code")?.textContent).toBe("atomaut doctor");
@@ -243,7 +244,7 @@ describe("Back", () => {
 
   it("reloads the page 5 s later onto the new version's code, and not before", async () => {
     const { reload } = await cameBack(NORMAL);
-    await advance(4_999);
+    await advance(4999);
     expect(reload).not.toHaveBeenCalled();
     await advance(1);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -294,7 +295,7 @@ describe("what is not an update", () => {
     const { link } = await leftOpenAndDown(NORMAL);
     expect(document.querySelector(".updating-card")).toBeTruthy();
     link.failWith({ status: 500, error: "boom" });
-    await advance(5_000);
+    await advance(5000);
     expect(document.querySelector(".updating-card")).toBeNull();
     expect(isPageHidden()).toBe(false);
   });
@@ -308,7 +309,7 @@ describe("what is not an update", () => {
     };
     await pageLeftOpen({ connections: [PERSONAL], instances: { personal: answers } });
     link.down = true;
-    await advance(5_000);
+    await advance(5000);
     expect(document.querySelector(".updating-card")).toBeNull();
     expect(pill().textContent).toBe("Unreachable · retrying");
   });
@@ -327,7 +328,7 @@ describe("the page keeps trying by itself", () => {
     const { link, stand } = instance(NORMAL);
     const { fetchWith } = await pageLeftOpen(stand);
     link.stop();
-    await advance(5_000);
+    await advance(5000);
     const reads = () => fetchWith.paths.filter((path) => path.endsWith("/api/queue")).length;
     const before = reads();
     await advance(60_000);
@@ -351,7 +352,7 @@ async function runsLeftOpen(update: UpdateInfo) {
   await advance(0);
   await advance(0);
   link.down = true;
-  await advance(5_000);
+  await advance(5000);
 }
 
 describe("on the Runs page, which has its own Reconnecting line (A11-211)", () => {

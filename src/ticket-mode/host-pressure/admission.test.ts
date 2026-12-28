@@ -1,13 +1,14 @@
 /** HEY-143: a start is admitted when its kind's expected peak fits the live free memory and CPU tokens, and else waits with why */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { admit } from "./admission.ts";
-import type { Candidate, HostView, UnderWay } from "./admission.types.ts";
-import type { Peaks } from "./peaks.types.ts";
+
 import { asked, madeUpDesk } from "../jobserver/desk.test.support.ts";
 import type { Lease } from "../jobserver/index.types.ts";
-import { FLOOR, GB, hostSample, scopeSample } from "./samples.test.support.ts";
+import { admit } from "./admission.ts";
+import type { Candidate, HostView, UnderWay } from "./admission.types.ts";
 import type { ViewOverrides } from "./admission.types.ts";
+import type { Peaks } from "./peaks.types.ts";
+import { FLOOR, GB, hostSample, scopeSample } from "./samples.test.support.ts";
 
 const WORKER: Candidate = { role: "worker", keys: ["run:worker:a/"] };
 const BUSY: UnderWay = { runs: 1, claims: [] };

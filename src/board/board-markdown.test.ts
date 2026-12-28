@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { toHtml } from "./board-markdown.ts";
 
 test("a fenced block is code up to its closing fence, and the text after it is a paragraph", () => {

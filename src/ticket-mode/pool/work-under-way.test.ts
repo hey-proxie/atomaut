@@ -1,27 +1,28 @@
 /** HEY-537: the register of the work a pool starts and does not wait for. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { contextWorkNames, contextWorkSettled, underWay, underWayStillReported, workNames, workSettled } from "./work-under-way.ts";
-import { newPoolContext } from "./pool-context.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { herdrName } from "./pool.ts";
-import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
-import { claimTicket } from "../pool-start/tracker-start-writes.ts";
-import { readoptCrashed } from "../pool-start/pool-readopt.ts";
-import { refreshStartReads } from "../pool-start/pool-start-reads.ts";
-import { lookAtReviewers } from "../pool-resume/owed-look.ts";
-import { fleetHeld } from "../filled-tickets/fleet-held.ts";
-import { watchCiSpend } from "../ci-spend/watch.ts";
+
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { hintedReadsOf } from "../change-hints/pool-reads.ts";
 import { takeTurn } from "../change-hints/watch-turns.ts";
+import { watchCiSpend } from "../ci-spend/watch.ts";
+import { fleetHeld } from "../filled-tickets/fleet-held.ts";
+import { lookAtReviewers } from "../pool-resume/owed-look.ts";
+import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
+import { readoptCrashed } from "../pool-start/pool-readopt.ts";
+import { refreshStartReads } from "../pool-start/pool-start-reads.ts";
+import { claimTicket } from "../pool-start/tracker-start-writes.ts";
 import { finishCheckRun } from "../pool-tracker/pool-check-runs.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PoolDependencies } from "./pool-seams.types.ts";
-import type { PoolContext } from "./pool-context.types.ts";
-import type { StartCase } from "./work-under-way.types.ts";
 import type { WatchAction } from "../wait-on/wait-watch.types.ts";
+import { herdrName } from "./pool.ts";
+import { newPoolContext } from "./pool-context.ts";
+import type { PoolContext } from "./pool-context.types.ts";
+import { poolFixture } from "./pool-fixture.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
+import { contextWorkNames, contextWorkSettled, underWay, underWayStillReported, workNames, workSettled } from "./work-under-way.ts";
+import type { StartCase } from "./work-under-way.types.ts";
 
 function held() {
   const { promise: work, resolve: end }: PromiseWithResolvers<void> = Promise.withResolvers();

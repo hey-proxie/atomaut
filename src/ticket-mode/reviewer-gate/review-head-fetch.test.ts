@@ -1,15 +1,16 @@
 /**
  * HEY-262: a pull request whose `refs/pull/<n>/head` GitHub never made is reviewed from its branch, only while the branch is at the head the code host reported.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { INSIDE } from "../../review/review-trust.ts";
-import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
-import type { GitAsync } from "./reviewer-start-async.types.ts";
 import { commitIn, memoryReview } from "./review-git-memory.test.support.ts";
 import type { ExpectedHead } from "./review-head-fetch.types.ts";
+import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
+import type { GitAsync } from "./reviewer-start-async.types.ts";
 
 const SESSION = "reviewer-7";
 /** The pull request's branch in the origin. */
@@ -73,7 +74,7 @@ test("HEY-262: a branch name git would not take is not fetched, and the refusal 
 /** The git calls a checkout makes, with `expected` when given: the pull reference is tried first, and the branch is fetched only when it cannot be. */
 const callsFor = async (expected?: ExpectedHead) => {
   const calls: string[][] = [];
-  await prepareReviewCheckoutAsync({ pr: 7, session: SESSION, repoRoot: "/repo", root: "/reviews", link: () => null, exists: () => true, ...(expected === undefined ? {} : { expected }),
+  await prepareReviewCheckoutAsync({ pr: 7, session: SESSION, repoRoot: "/repo", root: "/reviews", link: () => null, exists: () => true, ...(expected !== undefined && { expected }),
     git: async (_command, arguments_) => { calls.push(arguments_); return "abc12345\n"; } });
   return calls;
 };

@@ -2,11 +2,12 @@
  * HEY-247: the board runs a project's declared `beforeTick` itself when its checkout has been behind for 10 minutes, and records what came of it.
  * Over the in-memory git (`claim-git-history.e2e.test.ts` holds it to real git); `mover.e2e.test.ts` moves a real checkout.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { argvOf, projectCheckoutPass } from "./mover.ts";
 import type { MoverFixture, MoverOverrides, ScriptedRun } from "./mover.types.ts";
@@ -75,11 +76,11 @@ test("a checkout that is current, or behind for less than 10 minutes, runs nothi
   await projectCheckoutPass(current.dependencies)();
   assert.deepEqual(current.runs, []);
   const at = pushCommit("second");
-  const young = dependenciesFor(checkout, { now: at + TEN_MINUTES - 1_000 });
+  const young = dependenciesFor(checkout, { now: at + TEN_MINUTES - 1000 });
   await projectCheckoutPass(young.dependencies)();
   assert.deepEqual(young.runs, [], "9 min 59 s behind is within the grace");
   const record = await readRecord(checkout);
-  assert.equal(record.fetchedAt, at + TEN_MINUTES - 1_000, "the fetch was recorded");
+  assert.equal(record.fetchedAt, at + TEN_MINUTES - 1000, "the fetch was recorded");
   assert.notEqual(headOf(checkout), originMainOf(checkout), "the fetch moved origin/main, not HEAD");
 });
 
@@ -110,12 +111,12 @@ test("a failed run is recorded with its first error line, and is tried again on 
   const failed = record.run;
   assert.deepEqual({ ok: failed?.ok, line: failed?.line }, { ok: false, line: "exited 1: error: could not resolve host" });
   ask(checkout, "checkout", "--quiet", "--detach", "origin/main");
-  const second = dependenciesFor(checkout, { now: at + 1_000 });
+  const second = dependenciesFor(checkout, { now: at + 1000 });
   await projectCheckoutPass(second.dependencies)();
   assert.equal(second.runs.length, 1, "current, but the last run failed");
   const recordAfter = await readRecord(checkout);
   assert.equal(recordAfter.run?.ok, true);
-  const third = dependenciesFor(checkout, { now: at + 2_000 });
+  const third = dependenciesFor(checkout, { now: at + 2000 });
   await projectCheckoutPass(third.dependencies)();
   assert.deepEqual(third.runs, [], "the run that worked ended the retries");
 });

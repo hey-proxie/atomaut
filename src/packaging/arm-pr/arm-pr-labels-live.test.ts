@@ -4,11 +4,12 @@
  * It is apart because it asks GitHub for real, and nothing else in `arm-pr.test.ts` does.
  * The coverage test is opt-in, since a test that spawns gh whenever a token is present asks GitHub on every local run.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { LIVE_SESSIONS, RETIRED_SESSIONS, isLiveSession } from "../../pulls/arm-pr-program.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { isLiveSession, LIVE_SESSIONS, RETIRED_SESSIONS } from "../../pulls/arm-pr-program.ts";
 import type { GitHubLabel } from "./arm-pr-labels-live.types.ts";
 
 /**

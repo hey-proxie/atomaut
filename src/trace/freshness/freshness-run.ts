@@ -7,11 +7,12 @@
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
-import { checkAndRaise, freshnessLine, ingestThenCheck } from "./freshness-program.ts";
 import type { Held } from "../reports/memory-share.types.ts";
+import { checkAndRaise, freshnessLine, ingestThenCheck } from "./freshness-program.ts";
 import type { Freshness } from "./freshness-reading.types.ts";
-import type { Ingested, IngestCall, Run, Said } from "./freshness-run.types.ts";
+import type { IngestCall, Ingested, Run, Said } from "./freshness-run.types.ts";
 
 /** How long an ingest is put off before the store is checked again. Shorter would raise an incident during every long reading. */
 export const PUT_OFF_GRACE_MS = 2 * 60 * 60 * 1000;

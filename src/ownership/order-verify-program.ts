@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+
 import { stateEntryPath } from "../host/host-config.ts";
 import type { Delivery, PathReader, Verdict } from "./order-verify.types.ts";
 

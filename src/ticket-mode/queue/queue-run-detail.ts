@@ -2,7 +2,7 @@
 
 import { currentStepOf } from "../board-view/plan-steps.ts";
 import type { PlannedStep } from "../plan-claims/plan-step-sections.types.ts";
-import { find, isLive, replace, type Queue } from "./queue-entries-and-outcomes.ts";
+import { find, isLive, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 
 /**
  * Record the numbered steps of the plan a run starts with, and the step it begins on: the board's own for a multi-pull-request plan (`currentStepOf`), else none until the worker writes one. A run with no
@@ -15,7 +15,7 @@ export function recordPlannedSteps(queue: Queue, key: string, plannedSteps: read
   if (plannedSteps.length === 0) return queue;
   return replace(queue, key, (entry) => {
     const begins = currentStepOf(entry);
-    return { ...entry, plannedSteps, ...(begins === null ? {} : { currentStep: begins }) };
+    return { ...entry, plannedSteps, ...(begins !== null && { currentStep: begins }) };
   });
 }
 

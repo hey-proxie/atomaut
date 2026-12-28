@@ -4,8 +4,9 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendOutcome, outcomeRecordOf, outcomesPath } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
+
 import type { OutcomeRecord, OutcomeReview, OutcomeRound } from "../../../src/ticket-mode/outcomes/index.types.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
 import type { PriceRow } from "../../../src/trace/pricing/prices.ts";
 import { HERE, standFetch } from "../fixtures.ts";
@@ -24,7 +25,7 @@ const round = (at: number, outcome: string, tokens: ReturnType<typeof spent>): O
 const review = (pr: string, verdict: string, at: number): OutcomeReview => ({ pr, head: `h${at}`, verdict, posted: at, at, tokens: spent(OPUS, 0, 0) });
 
 const record = ({ ticket, model, effort, labels, prs, rounds, reviews }: Run): OutcomeRecord =>
-  outcomeRecordOf({ ticket, model, effort, repos: ["agent-org"], labels, prs }, { since: rounds[0].endedAt - 1, rounds, ...(reviews === undefined ? {} : { reviews }) });
+  outcomeRecordOf({ ticket, model, effort, repos: ["agent-org"], labels, prs }, { since: rounds[0].endedAt - 1, rounds, ...(reviews !== undefined && { reviews }) });
 
 const PR = "https://github.com/a11ign/agent-org/pull/";
 

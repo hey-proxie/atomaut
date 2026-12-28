@@ -12,10 +12,10 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { type ReadableStream, TransformStream } from "node:stream/web";
 
+import type { HelperClient } from "../helper-link/helper-client.ts";
 import { REPLY_FILE, TEMPORARY_PREFIX } from "../queue/reply-file.ts";
 import { exitOf, killOnAbort } from "../seams.ts";
 import type { Child } from "../seams.types.ts";
-import type { HelperClient } from "../helper-link/helper-client.ts";
 import type { FilePlayback, FileReply, Playback, Reply, Synthesis } from "./tts.types.ts";
 
 const TTS_TIMEOUT_MS = 60_000;

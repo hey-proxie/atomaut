@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { atomicReviewerPort as portOver } from "../port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
-import { PR_URL, refusalOf, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixture.ts";
+import { atomicReviewerPort, claiming, ghFor, herdr, PR_URL, refusalOf } from "./port-fixture.ts";
 import type { StepCheck } from "./seat-holds.types.ts";
 
 /** Lets the event loop run until `done` holds, so a test waits for a start to reach the step it is held at without a timer. */
 async function until(done: StepCheck): Promise<void> {
-  for (let turn = 0; turn < 1_000 && !done(); turn += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+  for (let turn = 0; turn < 1000 && !done(); turn += 1) await new Promise<void>((resolve) => setImmediate(resolve));
   assert.ok(done(), "the start reached the step it is held at");
 }
 

@@ -1,9 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ciClosesReport, closesDeclarationReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
-import { closingMentionsIn, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-source/source.ts";
+import { closingMentionsIn, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 import { briefText } from "../worker-files/worker-files.ts";
 
 const KEY = "NBF-1";

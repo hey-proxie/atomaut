@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closePull, closePullAsync, commentOnPull } from "./close-pull.ts";
+import { test } from "node:test";
+
 import { GhFailure } from "../gh.ts";
+import { closePull, closePullAsync, commentOnPull } from "./close-pull.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1851";
 const COMMENT = "Closed by atomaut: everything #1851 held merged with #1850, so it has no changes of its own left.";

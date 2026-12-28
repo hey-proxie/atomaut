@@ -14,23 +14,19 @@
  * whenever the project does (a11ign#2990 landed between one pull request's green run and its queue run). The ratchet on the non-test files that
  * carry the repository's name is `project-config.e2e.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  HOME_CHECKOUT,
-  PROJECT_DECLARATION_PATH,
-  ProjectDeclarationRefusal,
-  SUPPORTED_SCHEMA,
-  parseProjectDeclaration,
-  readProjectDeclaration,
-} from "../../project/project-config.ts";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { A11IGN_LITERAL, SECOND_PROJECT, filesCarryingTheLiteral, withFixtureProject } from "./project-config.test.support.ts";
-import type { ThrownByReader } from "./project-config.types.ts";
+import {
+  HOME_CHECKOUT, parseProjectDeclaration, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusal, readProjectDeclaration, SUPPORTED_SCHEMA,
+} from "../../project/project-config.ts";
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "../fixtures/document-edits.ts";
+import { A11IGN_LITERAL, filesCarryingTheLiteral, SECOND_PROJECT, withFixtureProject } from "./project-config.test.support.ts";
+import type { ThrownByReader } from "./project-config.types.ts";
 
 /** The valid declaration's text without the field at `path`: the ONE change that makes it invalid. */
 const withoutField = (path: string) => JSON.stringify(withoutFieldAt(SECOND_PROJECT, path));

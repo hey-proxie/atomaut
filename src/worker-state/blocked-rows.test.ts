@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+
+import type { Declaration, RowFact } from "../agents/worker-state.ts";
+import { applyBlocked, DEFAULT_ANSWERER, parseDeclaration, resolveBlockedRow } from "../agents/worker-state.ts";
+import { forgetActivation } from "../plugins/active.ts";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
-import { DEFAULT_ANSWERER, applyBlocked, parseDeclaration, resolveBlockedRow } from "../agents/worker-state.ts";
-import type { Declaration, RowFact } from "../agents/worker-state.ts";
-import { forgetActivation } from "../plugins/active.ts";
-import { CLAIM_LABEL, NO_RUN, T0, TRACKERS, blockedOn, byNumber, fakeWriter, opsOf, refusalNamed, resolve, writableHost } from "./worker-state.test.support.ts";
-import type { EdgeAttempt } from "./index.types.ts";
 import type { BlockerWriter } from "../ticket-port/port.types.ts";
+import type { EdgeAttempt } from "./index.types.ts";
+import { blockedOn, byNumber, CLAIM_LABEL, fakeWriter, NO_RUN, opsOf, refusalNamed, resolve, T0, TRACKERS, writableHost } from "./worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());
 

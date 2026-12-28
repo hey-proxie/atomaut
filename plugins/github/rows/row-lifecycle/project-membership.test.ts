@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { boardItemOf } from "./project-membership.ts";
 import type { ProjectItemsPageInfo } from "./project-membership.types.ts";
 

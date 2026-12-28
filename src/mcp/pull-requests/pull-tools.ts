@@ -1,19 +1,19 @@
 // @ts-check
 import { namingUnreadable } from "../../lib/received.ts";
 import { isUnreadable } from "../../lib/unreadable.ts";
-import { missList } from "../../ticket-mode/paperwork/list.ts";
-import { actionTool } from "../action-tools.ts";
-import { isPending, isRed } from "../check-state.ts";
-import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
-import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
-import type { BoardClient } from "../board/board-client.types.ts";
-import type { TrimmableList } from "../cap.types.ts";
-import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import type { BoardPullRecord, ClosedPull, PullToolDependencies, ReviewAnswer } from "./pull-tools.types.ts";
 import type { PullRecordCheck, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { CheckFailure } from "../../ticket-mode/check-failures/read-failures.types.ts";
+import { missList } from "../../ticket-mode/paperwork/list.ts";
+import { actionTool } from "../action-tools.ts";
+import type { BoardClient } from "../board/board-client.types.ts";
+import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
+import type { TrimmableList } from "../cap.types.ts";
+import { isPending, isRed } from "../check-state.ts";
+import type { Tool, ToolAnswer } from "../protocol.types.ts";
+import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, isDetailWanted, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { BoardPullRecord, ClosedPull, PullToolDependencies, ReviewAnswer } from "./pull-tools.types.ts";
 
 const READS_HOST = { readOnlyHint: true, openWorldHint: true } as const;
 const DESTROYS_ON_HOST = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
@@ -92,7 +92,7 @@ async function closePull(dependencies: PullToolDependencies, commandArguments: A
   const who = optionalText(commandArguments, "who");
   const unconfirmed = confirmRefusal(commandArguments, `closing ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const closed = (await dependencies.board.send("/api/pulls/close", { pull, key, ...(successor === undefined ? {} : { successor }), ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as ClosedPull;
+  const closed = (await dependencies.board.send("/api/pulls/close", { pull, key, ...(successor !== undefined && { successor }), ...(who !== undefined && { who }), confirm: true }, { accepts: true })) as ClosedPull;
   const part = closed.filesComplete ? "" : ", the host listed part of the files";
   return { text: `closed ${closed.url}; carry-over (${closed.commits} commits, ${closed.files} files${part}) recorded in ${closed.key}'s Decisions under "${closed.heading}"; branch ${closed.branch} left in place` };
 }
@@ -108,7 +108,7 @@ async function startReview(dependencies: PullToolDependencies, commandArguments:
   const isRestart = optionalFlag(commandArguments, "restart") === true;
   const unconfirmed = confirmRefusal(commandArguments, `${isRestart ? "restarting the reviewer of" : "starting a review of"} ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const { said } = (await dependencies.board.send("/api/pulls/review", { pull, ...(isRestart ? { restart: isRestart } : {}), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as ReviewAnswer;
+  const { said } = (await dependencies.board.send("/api/pulls/review", { pull, ...(isRestart && { restart: isRestart }), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as ReviewAnswer;
   return { text: said };
 }
 

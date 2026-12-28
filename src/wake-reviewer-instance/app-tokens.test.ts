@@ -2,16 +2,17 @@
  * #1348: the reviewer's GitHub App token, minted into its checkout before the pane opens and refreshed on every tick.
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { REVIEWER_TOKEN_REFRESH_SECONDS, reviewerAppOf } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
-import { ensureReviewerToken, reviewerTokenMinter } from "../reviewer/reviewer-gate-sync.ts";
+import { test } from "node:test";
+
 import type { homeHostConfig } from "../host/host-config.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import type { StubMinterOptions } from "./app-tokens.types.ts";
+import { ensureReviewerToken, reviewerTokenMinter } from "../reviewer/reviewer-gate-sync.ts";
 import type { MintSpawn } from "../reviewer/reviewer-gate-sync.types.ts";
+import { REVIEWER_TOKEN_REFRESH_SECONDS, reviewerAppOf } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
 import { APP, NOW_MS } from "./app-tokens.test.support.ts";
+import type { StubMinterOptions } from "./app-tokens.types.ts";
 
 const EXPIRES_IN = (seconds: number) => `${NOW_MS / 1000 + seconds} old-token\n`;
 

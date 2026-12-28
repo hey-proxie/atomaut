@@ -10,8 +10,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { parseEmergencyPriorityOption, readEmergencyPriorityOption, EMERGENCY_PRIORITY_OFF } from "../../work-gate/causes/rows-offer.ts";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { EMERGENCY_PRIORITY_OFF, parseEmergencyPriorityOption, readEmergencyPriorityOption } from "../../work-gate/causes/rows-offer.ts";
 import type { StderrRestorer, TemporaryDirectoryBody } from "./work-gate-emergency-priority.types.ts";
 
 afterEach(() => forgetActivation());

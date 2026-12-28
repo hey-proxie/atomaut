@@ -10,7 +10,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { Setup, CheckoutSpoiler } from "./gate-declarations.types.ts";
+import type { CheckoutSpoiler, Setup } from "./gate-declarations.types.ts";
 
 const PROJECT = fileURLToPath(new URL("../../packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
 const PORT = new URL("../reviewer-port/reviewer-port.ts", import.meta.url).href;
@@ -32,7 +32,7 @@ function refusalOf(spoil: CheckoutSpoiler, { host = primaryHost, ticket }: Setup
   spoil(checkout);
   const hostPath = join(root, "host.json");
   writeFileSync(hostPath, JSON.stringify(host(root, checkout)));
-  const environment = { PATH: process.env.PATH, HOME: root, ATOMAUT_HOST: hostPath, ...(ticket === undefined ? {} : { ATOMAUT_TICKET: ticket }) };
+  const environment = { PATH: process.env.PATH, HOME: root, ATOMAUT_HOST: hostPath, ...(ticket !== undefined && { ATOMAUT_TICKET: ticket }) };
   const child = spawnSync(process.execPath, ["--input-type=module", "-e", LOAD], { env: environment, cwd: root, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
   assert.equal(child.status, 0, child.stderr);
   return child.stdout.trim();

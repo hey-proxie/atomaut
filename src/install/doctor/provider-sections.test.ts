@@ -1,11 +1,12 @@
-import { test } from "node:test";
-import { byName, dependencies, execOf, assertRow, hostWithProviders, linesOf } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
-import { pluginHealthOf } from "./provider-sections.ts";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import type { CatalogPlugin, Catalog } from "../../plugins/manifest.ts";
+import type { Catalog, CatalogPlugin } from "../../plugins/manifest.ts";
+import { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
+import { assertRow, byName, dependencies, execOf, hostWithProviders, linesOf } from "./fake-machine-fixture.ts";
+import { pluginHealthOf } from "./provider-sections.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 

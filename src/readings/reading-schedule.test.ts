@@ -1,8 +1,9 @@
 /** Fixtures only: rows, comments and the clock are literals, so nothing here reaches the network or `corpus`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextNotBefore, readingsDeclared, readingsPosted } from "./reading-schedule.ts";
+import { test } from "node:test";
+
 import { waitingOn } from "../holds/waiting-condition.ts";
+import { nextNotBefore, readingsDeclared, readingsPosted } from "./reading-schedule.ts";
 
 const R1 = "2026-10-09T19:03:00Z";
 const R2 = "2026-10-10T19:00:00Z";

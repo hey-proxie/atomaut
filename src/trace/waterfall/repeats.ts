@@ -5,10 +5,10 @@ import type { TraceEvent } from "../store.ts";
 import { wavesByHead } from "./ci-waves.ts";
 import type { ShaWaves } from "./ci-waves.types.ts";
 import { primaryAt } from "./exclusive-time.ts";
+import type { Context, Pull, Repeat, Resolved } from "./index.types.ts";
 import { BETWEEN } from "./phase-names.ts";
 import { headAt, reviewIdOf } from "./pulls.ts";
 import { duration, short, stamp } from "./time-text.ts";
-import type { Context, Pull, Repeat, Resolved } from "./index.types.ts";
 
 /** The phase each kind of repeat belongs to by its nature; one that happens whenever (a wake, a compaction) is in whichever phase was running. */
 const OWN_PHASE = { "second review at the same head": "review", "re-queue at the same head": "queue", "CI re-run at the same head": "CI" };

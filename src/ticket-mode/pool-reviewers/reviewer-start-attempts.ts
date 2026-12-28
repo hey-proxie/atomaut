@@ -1,38 +1,38 @@
 /**
  * The first start of a reviewer for a pull request's head, and the start attempts that follow it: what a start is given as its brief, how a refusal or a claim is answered, and the pool's memory of the reviewers it started.
  */
-import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { readReviewerMemory, writeReviewerMemory, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
-import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../outside-calls/claim-retry.ts";
-import { recordStart } from "../reviewer-port/reviewer-restarts.ts";
+import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
+import { attempt } from "../../lib/attempt.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { ReviewBodyLine, ReviewBrief, StartHow } from "../../plugins/contracts/reviewer.types.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { diffLines } from "../board-view/ticket-change.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import { withoutAutomaticAnswers } from "../auto-answers/entry.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { parsePull } from "../board-view/pull-url.ts";
+import { diffLines } from "../board-view/ticket-change.ts";
+import { isSummonedByPerson } from "../decisions/answered-question.ts";
+import { withoutBoardRecords } from "../decisions/board-records.ts";
+import { isLinksOnly } from "../decisions/decisions-change.ts";
+import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decisions/ticket-decisions.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
 import { holdingClaim, waitKept } from "../host-pressure/pool-fit.ts";
 import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import { ticketRunKeys } from "../host-pressure/run-keys.ts";
-import { runUnitName } from "../run-scope/scope.ts";
-import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
-import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decisions/ticket-decisions.ts";
-import { withoutAutomaticAnswers } from "../auto-answers/entry.ts";
-import { isLinksOnly } from "../decisions/decisions-change.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { isSummonedByPerson } from "../decisions/answered-question.ts";
-import type { StartHow, ReviewBodyLine, ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
-import { attempt } from "../../lib/attempt.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { errorLine } from "../failure-alerts/error-line.ts";
+import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../outside-calls/claim-retry.ts";
 import { isStaleHold, paperworkHold } from "../paperwork/gate.ts";
-import { bodyOf, briefOf } from "./review-brief.ts";
-import type { StartAnswer, NoRestart, StartKind, ReviewedHead, Answers, FreshLook, StartWithRequest, UnclaimedPart, StartAgainRequest, StartAction, NoRestartQuery, StartAnswerRequest, RecordStartRequest, RecordedStart, CleanStartRequest, KeptStart, RefusedStartRequest, NextTry, GreenGapRequest } from "./reviewer-start-attempts.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Look, ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
-import { isAskingNothingOfReviewer } from "../round-limits/standoff-words.ts";
+import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { isReviewPostedAt, readReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { recordStart } from "../reviewer-port/reviewer-restarts.ts";
 import { isStartingOnFallback } from "../reviewer-stall/record.ts";
-import { withoutBoardRecords } from "../decisions/board-records.ts";
+import { isAskingNothingOfReviewer } from "../round-limits/standoff-words.ts";
+import { runUnitName } from "../run-scope/scope.ts";
+import { bodyOf, briefOf } from "./review-brief.ts";
+import type { Answers, CleanStartRequest, FreshLook, GreenGapRequest, KeptStart, NextTry, NoRestart, NoRestartQuery, RecordedStart, RecordStartRequest, RefusedStartRequest, ReviewedHead, StartAction, StartAgainRequest, StartAnswer, StartAnswerRequest, StartKind, StartWithRequest, UnclaimedPart } from "./reviewer-start-attempts.types.ts";
 export { bodyOf, briefOf } from "./review-brief.ts";
 
 
@@ -192,7 +192,7 @@ function answerOfStart(context: PoolContext, { url, head, kind, started, recorde
 /** How the reviewer of the head `key` of `url`, in the pool `context`, is started (contract 2.4 and 2.6), as the arguments after its brief: none when it starts as usual and no sweep listens for its claim's wait (HEY-337). */
 function howOf(context: PoolContext, url: string, key: string): [] | [StartHow] {
   const claimWaits = claimWaitsHeardBy(context, url);
-  const how: StartHow = { ...(isStartingOnFallback(context.settings.stateDir, key) ? { fallback: true as const } : {}), ...(claimWaits === undefined ? {} : { claimWaits }) };
+  const how: StartHow = { ...(isStartingOnFallback(context.settings.stateDir, key) && { fallback: true as const }), ...(claimWaits !== undefined && { claimWaits }) };
   return Object.keys(how).length === 0 ? [] : [how];
 }
 
@@ -267,7 +267,7 @@ const nextTryOf = ({ unclaimed, restarts }: NextTry): string => (unclaimed === u
 function freshLook(at: number, kind: StartKind, decisions: Pick<Look, "decisions" | "plan">): Look {
   const { rereview } = kind.brief;
   const decided = (rereview?.decisions ?? []).filter(({ kind: change }) => change === "added").map(({ text }) => text).join("\n");
-  return { at, body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(rereview === undefined ? {} : { rereview }) };
+  return { at, body: kind.body, ...decisions, ...(decided !== "" && { decided }), ...(rereview !== undefined && { rereview }) };
 }
 
 /** `look`, keeping the ask `earlier` held, or had kept, when a person's answer summons this start, so a start that ends with no verdict leaves the question standing (HEY-466). PURE. */
@@ -344,7 +344,7 @@ export function rereviewBrief(brief: ReviewBrief, held: Entry | undefined, { rep
   const quoted = [...replies, ...session].slice(-MAX_REPLIES_QUOTED);
   const claimed = [...quoted.filter((reply) => !session.includes(reply)).map(({ text }) => text), ...changed.filter(({ kind }) => kind === "added").map(({ text }) => text)];
   const unsupported = unsupportedClaims(claimed, ticketUrl);
-  return { ...brief, rereview: { replies: quoted, ...(changed.length === 0 ? {} : { body: changed }), ...(decided.length === 0 ? {} : { decisions: decided }), ...(amended.length === 0 ? {} : { planDecisions: amended }), ...(unsupported.length === 0 ? {} : { unsupported }), ...(askedDecision ? { askedDecision } : {}) } };
+  return { ...brief, rereview: { replies: quoted, ...(changed.length > 0 && { body: changed }), ...(decided.length > 0 && { decisions: decided }), ...(amended.length > 0 && { planDecisions: amended }), ...(unsupported.length > 0 && { unsupported }), ...(askedDecision && { askedDecision }) } };
 }
 
 /**

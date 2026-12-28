@@ -1,22 +1,23 @@
-import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { declaredIdentities, reviewTrustOf } from "../../review/review-trust.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { syncTicketlessPulls } from "./sweep.ts";
 import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
-import { declaredIdentities, reviewTrustOf } from "../../review/review-trust.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
-import type { World, TestBoard, AsyncRun, LineTake, RerunRunsStub, OpenPullUrlsStub, Restore, BlockedOptions } from "./sweep.types.ts";
-import assert from "node:assert/strict";
+import { syncTicketlessPulls } from "./sweep.ts";
+import type { AsyncRun, BlockedOptions, LineTake, OpenPullUrlsStub, RerunRunsStub, Restore, TestBoard, World } from "./sweep.types.ts";
 
 const MIN = 60_000;
 const NOW = 1_764_950_000_000;
@@ -45,10 +46,10 @@ function boardOf(world: World): TestBoard {
     openPullUrlsOf: async (repository: string) => (repository === REPOSITORY ? world.urls : []),
     readReviewState: async (url: string) => world.states[url] ?? null,
     readPullFeedback: async (url: string) => world.feedback[url] ?? null,
-    ...(world.rerunnable ? {
+    ...(world.rerunnable && {
       rerunRuns: async (runs: readonly string[]) => { world.reruns.push([...runs]); return world.refusal; },
       runsInProgress: async () => world.busy,
-    } : {}),
+    }),
   };
   const context = { settings: { stateDir: stateDirectory, filing: { dailyCap: 10 } }, source: {}, deps: {}, get reviewer() { return world.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: world.entries }) }, now: () => world.now } as unknown as PoolContext;
   return { context, stateDir: stateDirectory };
@@ -284,7 +285,7 @@ const NOT_THE_CASE: readonly (readonly [string, PullFeedback, ReviewState?])[] =
 
 for (const [what, feedback, state] of NOT_THE_CASE) {
   test(`A11-618: ${what}: no rerun`, async () => {
-    const github = dependabotWorld({ feedback: { [DEPENDABOT]: feedback }, ...(state === undefined ? {} : { states: { [DEPENDABOT]: state } }) });
+    const github = dependabotWorld({ feedback: { [DEPENDABOT]: feedback }, ...(state !== undefined && { states: { [DEPENDABOT]: state } }) });
     const { context, stateDir: stateDirectory } = boardOf(github);
     await sync(context);
     assert.deepEqual(github.reruns, []);

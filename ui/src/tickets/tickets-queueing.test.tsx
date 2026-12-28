@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
 import { standFetch, ticket } from "../../test/fixtures.ts";
 import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import type { QueueView } from "../api/types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
-import { answers, BACKLOG, bar, openPage, posts, standOf, textOf, tick, rowOf } from "./tickets-harness.tsx";
+import { answers, BACKLOG, bar, openPage, posts, rowOf, standOf, textOf, tick } from "./tickets-harness.tsx";
 import type { Release } from "./tickets-queueing.types.ts";
 import { TicketsPage } from "./TicketsPage.tsx";
 

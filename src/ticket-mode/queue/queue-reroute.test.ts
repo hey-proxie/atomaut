@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { enqueue, retry, type Entry, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
+import { test } from "node:test";
+
+import { emptyQueue } from "../queue-store/queue.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { enqueue, type Entry, type Outcome, type Queue, retry } from "./queue-entries-and-outcomes.ts";
 import { reroute } from "./queue-reroute.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { finish, markRunning, markStarting, park, resumeQueue } from "./queue-transitions.ts";
 import { logOf } from "./run-log.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 const ticket = () => ({ key: "A", title: "A", description: "", url: "", branch: "a", status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const choice = { model: "opus", effort: "high" };

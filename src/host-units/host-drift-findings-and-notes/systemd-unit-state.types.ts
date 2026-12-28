@@ -1,4 +1,5 @@
 import type { existsSync, readFileSync } from "node:fs";
+
 import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 
 /** Runs `systemctl --user` with an argument list, and gives its output. */

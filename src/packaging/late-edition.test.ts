@@ -2,12 +2,10 @@
  * The refusal reported is the first one the reader must fix: a later one would send them to widen a window when nobody wrote the paragraph.
  * An edition lookup that fails refuses rather than rendering.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  lateEditionRefusal, minutesOfDay, document,
-  LATE_EDITION_EARLIEST, LATE_EDITION_CUTOFF,
-} from "../board/board-document.ts";
+import { test } from "node:test";
+
+import { document, LATE_EDITION_CUTOFF, LATE_EDITION_EARLIEST, lateEditionRefusal, minutesOfDay } from "../board/board-document.ts";
 import { foundByChairman } from "../decisions/found-by-chairman.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 

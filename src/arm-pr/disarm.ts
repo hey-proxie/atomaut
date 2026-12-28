@@ -1,5 +1,5 @@
-import { dequeuePullRequestOf } from "../ticket-port/queue-entry-reads.ts";
 import { disableAutoMergeOf, readDisarmSeat } from "../ticket-port/auto-merge-disarm.ts";
+import { dequeuePullRequestOf } from "../ticket-port/queue-entry-reads.ts";
 import { reads } from "./code-host-reads.ts";
 import type { DisarmOutcome, DisarmPort, QueuedDisarm } from "./disarm.types.ts";
 

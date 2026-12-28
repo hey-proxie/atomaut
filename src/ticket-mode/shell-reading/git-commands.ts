@@ -10,15 +10,16 @@
  */
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
-import { fedScripts, GIT, gitScripts, handedScripts, pipedReaderAt } from "./shell-handoffs.ts";
+
+import type { Budget, Call, Follower, Place, Push, ReadyCall, Scope } from "./git-commands.types.ts";
+import { ScopedMap } from "./scoped-map.ts";
 import { move, settle, UNREADABLE_MOVE } from "./shell-directory.ts";
+import { fedScripts, GIT, gitScripts, handedScripts, pipedReaderAt } from "./shell-handoffs.ts";
+import type { Given } from "./shell-handoffs.types.ts";
 import { closeScope, enterSpans, leaveSpans, openScope } from "./shell-scope-stack.ts";
 import { CLOSERS, GROUP_OPENERS, scopesOf } from "./shell-scopes.ts";
-import { ScopedMap } from "./scoped-map.ts";
-import { parseShell } from "./shell-syntax.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
-import type { Given } from "./shell-handoffs.types.ts";
-import type { Call, Follower, Place, Push, ReadyCall, Scope, Budget } from "./git-commands.types.ts";
+import { parseShell } from "./shell-syntax.ts";
 
 /** The git subcommands that make a commit, or bring one in: a push after one of them would send what no review and no check has seen. */
 export const COMMIT_SUBCOMMANDS: ReadonlySet<string> = new Set(["commit", "merge", "rebase", "cherry-pick", "am", "revert", "pull"]);

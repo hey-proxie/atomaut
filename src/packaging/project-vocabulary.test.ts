@@ -24,32 +24,30 @@
  *
  * This file imports `labelsOutOfRelease` and `saysOutOfRelease` from `row-file.ts`, whose closure also defines `openMilestones`, a `gh api` read: every call here is pure, and nothing in this file calls or spawns `openMilestones`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { test } from "node:test";
+
+import { resourcePatternsFrom } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { blankComments } from "../lib/blank-comments.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { judgePin, type Declaration } from "../lib/test-runs/pin-ratchet.ts";
-import { TOOL_ROOT } from "./tool-copy/copied-tool-fixture.ts";
-import type { ParseOutcome } from "./project-vocabulary.types.ts";
-import {
-  ACCEPTANCE_FIELD, ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, CLAIM_LABEL, CLOSES_FIELD, FLEET_FIELD,
-  FLEET_QUESTION, LANES_FILE_PATH, LANE_ANY_LABEL, LANE_PREFIX, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL,
-  OUT_OF_RELEASE_MILESTONE, READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
-  STARTED_LABEL, DECLINED_FROM_READY_LABEL, parseVocabulary,
-} from "../project/project-vocabulary.ts";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
-import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals.ts";
-import { laneReason } from "../row-claim/runner-rule.ts";
-import { resourcePatternsFrom } from "../acceptance-commands/command-classes-and-declarations.ts";
+import { type Declaration, judgePin } from "../lib/test-runs/pin-ratchet.ts";
 import { NEEDS_CHAIRMAN } from "../messaging/sources/requests.ts";
-import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY } from "../messaging/sources/summary.ts";
+import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
 import {
-  IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY,
-} from "../messaging/sources/summary.ts";
+  ACCEPTANCE_FIELD, ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, CLAIM_LABEL, CLOSES_FIELD, DECLINED_FROM_READY_LABEL, FLEET_FIELD, FLEET_QUESTION, LANE_ANY_LABEL, LANE_PREFIX,
+  LANES_FILE_PATH, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL, OUT_OF_RELEASE_MILESTONE, parseVocabulary, READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
+  STARTED_LABEL,
+} from "../project/project-vocabulary.ts";
+import { laneReason } from "../row-claim/runner-rule.ts";
+import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
+import type { ParseOutcome } from "./project-vocabulary.types.ts";
+import { TOOL_ROOT } from "./tool-copy/copied-tool-fixture.ts";
 
 /** #1650: these subtests assert a11ign's shared-resource vocabulary (docs/project-tree-dependency.md, row 1650). The fixture's project.json declares `vocabulary.resources: []`, so the list is empty there, and a11ign's 15 patterns are read from its own declaration. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false

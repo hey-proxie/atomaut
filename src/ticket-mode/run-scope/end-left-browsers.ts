@@ -13,10 +13,10 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import type { BrowserWorld, LeftBrowser, LineSink, OwnedBrowser } from "./end-left-browsers.types.ts";
 import type { ProcInfo } from "./end-left-processes.types.ts";
 import { stopScope } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
-import type { BrowserWorld, LeftBrowser, LineSink, OwnedBrowser } from "./end-left-browsers.types.ts";
 
 const BROWSER_SCOPE = /^app-(?:org\.chromium\.Chromium|com\.google\.Chrome)-(\d+)\.scope$/;
 

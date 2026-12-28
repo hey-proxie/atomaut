@@ -3,17 +3,19 @@
  * Test 9 does not assert that its run reaches the filing path, because `launchGate` refuses from a plain clone such as CI's checkout.
  */
 import "./declared-project.test.support.ts";
-import { afterEach, test } from "node:test";
+
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { main } from "../../row-file.ts";
 import { appendFiledBy, titleFromArgv } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue, promoteRow } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { duplicateTitleRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "../../row-file.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import type { ExitCodeRun, FilingResult, StderrCapture, TrackerRow } from "./row-file-refuses-duplicate-title.types.ts";
 
 afterEach(() => forgetActivation());

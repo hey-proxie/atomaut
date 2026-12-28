@@ -8,36 +8,37 @@
  * This file reports label debris and never strips it: the tracker's labels are `product-manager`'s to change, by hand.
  */
 import { execFileSync } from "node:child_process";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { homeProjectDeclaration } from "../project/project-config.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+
 import {   CLAIM_LABEL } from "../claims/claim-labels.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 export {DECLINED_FROM_READY_LABEL} from "../claims/claim-labels.ts";
 export {READY_LABEL} from "../claims/claim-labels.ts";
-import { inScope, fetchOpenIssuesChecked,   } from "../ready-label-audit/tracker-walk.ts";
+import { fetchOpenIssuesChecked, inScope,    } from "../ready-label-audit/tracker-walk.ts";
 export {fetchOpenIssuesChecked} from "../ready-label-audit/tracker-walk.ts";
 export {fetchReportedOpenIssueNumbers} from "../ready-label-audit/tracker-walk.ts";
 export {fetchReadyRowsWithBodies} from "../ready-label-audit/tracker-walk.ts";
-import type { AuditScope } from "../ready-label-audit/tracker-walk.types.ts";
 import { claimsNobodyIsWorking, fetchClaimActivity, formatDeadClaimLine } from "../ready-label-audit/dead-claims.ts";
 import type { StaleClaim } from "../ready-label-audit/dead-claims.types.ts";
+import {  reportBothBoardLabels, reportHandClaims, reportMutexViolations, reportStateLabels, reportStrandedByIncompleteDecline } from "../ready-label-audit/label-contradictions.ts";
+import type { AuditScope } from "../ready-label-audit/tracker-walk.types.ts";
 import type {
-  AuditCheck, AuditCheckInput, AuditResult, AuditTrackerInput, BranchAgeLine, CommandRunner, CredentialGapInput, FailedCheck,
-  AuditOptions, PartialAudit, RefusalInput, RunCheckInput, SkippedCheckInput, TrackerDeclaration, CheckGaps,
+  AuditCheck, AuditCheckInput, AuditOptions, AuditResult, AuditTrackerInput, BranchAgeLine, CheckGaps, CommandRunner, CredentialGapInput, FailedCheck, PartialAudit, RefusalInput,
+  RunCheckInput, SkippedCheckInput, TrackerDeclaration,
 } from "./ready-label-audit.types.ts";
-import {  reportMutexViolations, reportHandClaims, reportBothBoardLabels, reportStrandedByIncompleteDecline, reportStateLabels } from "../ready-label-audit/label-contradictions.ts";
 export {reportStateLabels} from "../ready-label-audit/label-contradictions.ts";
 export {MUTEX_LABELS} from "../ready-label-audit/label-contradictions.ts";
-import { reportStatusLabelDisagreements, reportUnclaimableReadyRows, reportAbsentFromBoard,  } from "../ready-label-audit/board-and-template-checks.ts";
+import { reportAbsentFromBoard, reportStatusLabelDisagreements, reportUnclaimableReadyRows,   } from "../ready-label-audit/board-and-template-checks.ts";
 export {openRowsAbsentFromBoard} from "../ready-label-audit/board-and-template-checks.ts";
-import { reportInvisibleRows, reportLabelless, reportClosedDebris } from "../ready-label-audit/reachability-and-debris.ts";
+import { reportClosedDebris, reportInvisibleRows, reportLabelless } from "../ready-label-audit/reachability-and-debris.ts";
 export {labellessRows} from "../ready-label-audit/reachability-and-debris.ts";
 export {invisibleRows} from "../ready-label-audit/reachability-and-debris.ts";
+import { reportCoverageTrackerDisagreement, reportGuidanceDrift, reportReleaseDrift } from "../ready-label-audit/coverage-and-filing-checks.ts";
 import { reportAlreadyMerged, reportSoleUnmergedCloser } from "../ready-label-audit/merged-closer-checks.ts";
 import { reportUnattributableClosedRows } from "../ready-label-audit/provenance-checks.ts";
-import { reportCoverageTrackerDisagreement, reportReleaseDrift, reportGuidanceDrift } from "../ready-label-audit/coverage-and-filing-checks.ts";
 export {readRowFilingDocument} from "../ready-label-audit/coverage-and-filing-checks.ts";
-import { reportProseBlockers, reportNewUmbrellaEdges } from "../ready-label-audit/waits-and-umbrella-edges.ts";
+import { reportNewUmbrellaEdges, reportProseBlockers } from "../ready-label-audit/waits-and-umbrella-edges.ts";
 export {newUmbrellaEdges} from "../ready-label-audit/waits-and-umbrella-edges.ts";
 export {UMBRELLA_EDGE_REFUSED_FROM} from "../ready-label-audit/waits-and-umbrella-edges.ts";
 

@@ -17,25 +17,25 @@
  * IT LIVES UNDER `/api/tracker/`, WHICH THE TICKET HOOK REFUSES TO EVERY RUN (`BOARD_ROUTE_REFUSAL`): no run moves a ticket.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { Answer } from "../board-routes/index.types.ts";
+import { commonRefusal, TITLE_CHARS, whoOf } from "../board-routes/tracker-write-route.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { nameOf } from "../pool/pool-answer.ts";
-import { clearMove, find, isLive } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { PRIORITIES } from "../ticket-source/source.ts";
-import type { Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
-import { commonRefusal, TITLE_CHARS, whoOf } from "../board-routes/tracker-write-route.ts";
-import type { Answer } from "../board-routes/index.types.ts";
-import { dropMoveRecord, moveRecordOf, saveMoveRecord } from "./move-record.ts";
-import { dropUnconfirmed, noteUnconfirmed } from "./unconfirmed-moves.ts";
-import { fileOnOwningBoard, ownerWanted, owningConnection, startedWorkOf, hasMaybeFiled, movedRepositoryOf } from "./owning-board.ts";
-import { hasMoved, namedRepositories, repositoryOwner } from "./repository-owner.ts";
+import { clearMove, find, isLive } from "../queue/queue-entries-and-outcomes.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
+import type { Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
+import { PRIORITIES } from "../ticket-source/source.ts";
+import { dropMoveRecord, moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import type { Refiled } from "./move-record.types.ts";
 import type { Asked, Copy, Move, MoveAction, MoveRequest, MoveRouteDependencies, OwnerSend, Ran, Refused, Step, Told } from "./move-route.types.ts";
+import { fileOnOwningBoard, hasMaybeFiled, movedRepositoryOf, ownerWanted, owningConnection, startedWorkOf } from "./owning-board.ts";
 import type { OwnerAnswer } from "./owning-board.types.ts";
+import { hasMoved, namedRepositories, repositoryOwner } from "./repository-owner.ts";
 import type { Elsewhere } from "./repository-owner.types.ts";
+import { dropUnconfirmed, noteUnconfirmed } from "./unconfirmed-moves.ts";
 
 /** Who the board signs its own move as. */
 const BOARD = "the board";
@@ -283,7 +283,7 @@ async function sendCopy(asked: Asked, copy: Copy): Promise<Refiled | Refused> {
   const answer = await fileNoted(deps, key, { movedTo, filing });
   if ("refused" in answer) return { status: 502, error: `${answer.refused}; nothing was changed on ${key}` };
   if ("covered" in answer) return { status: 502, error: `${answer.covered.board} answered that ${answer.covered.key} already covers it, so nothing was filed; nothing was changed on ${key}` };
-  const refiled: Refiled = { ...answer.filed, repo, movedTo, ...(body.who === BOARD ? { byBoard: true as const } : {}) };
+  const refiled: Refiled = { ...answer.filed, repo, movedTo, ...(body.who === BOARD && { byBoard: true as const }) };
   keepRecord(deps, key, refiled);
   return refiled;
 }
@@ -472,7 +472,7 @@ function noteDone(move: Move, step: Step): void {
  */
 function withStep(refiled: Refiled, step: Step): Refiled {
   const done = [...(refiled.progress?.done ?? []), step.name];
-  return { ...refiled, progress: { ...refiled.progress, done, ...(step.state === undefined ? {} : { state: step.state }) } };
+  return { ...refiled, progress: { ...refiled.progress, done, ...(step.state !== undefined && { state: step.state }) } };
 }
 
 /**

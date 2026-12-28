@@ -1,9 +1,10 @@
 // @ts-check
 /** The release noted at a fix is `null` in the file when it could not be read, and left out before a fix is seen: two facts, both kept. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { isUnreadable } from "../../lib/unreadable.ts";
 import { loadWatches, saveWatches } from "./store.ts";

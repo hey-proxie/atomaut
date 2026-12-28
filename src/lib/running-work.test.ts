@@ -1,6 +1,7 @@
 /** Work started and not waited for: what its end sets free, and in which order. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { endingWith, holdWhileRunning, onceEnded, startAfter } from "./running-work.ts";
 
 const FAILURE = new Error("the work failed");

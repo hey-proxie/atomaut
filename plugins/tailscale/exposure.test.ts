@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createExposure, tailnetPortsOf } from "./exposure.ts";
-import { createTailscale, freshState } from "./stub-program.ts";
 import type { TailscaleState } from "./stub.types.ts";
+import { createTailscale, freshState } from "./stub-program.ts";
 
 const NAME = "agents.tail1234.ts.net";
 

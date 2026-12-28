@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { DETAIL_BYTES, detailText } from "./cap.ts";
-import type { CapItem, ListKeysAnswer, NestedQueueAnswer, OnlyListAnswer, RootListAnswer, TrimmedListAnswer, TrimmableList, TwoListsAnswer } from "./cap.types.ts";
+import type { CapItem, ListKeysAnswer, NestedQueueAnswer, OnlyListAnswer, RootListAnswer, TrimmableList, TrimmedListAnswer, TwoListsAnswer } from "./cap.types.ts";
 
 /** `count` items of about 1000 bytes each, keyed A11-0 onwards, oldest first. */
 const itemsOf = (count: number): CapItem[] => Array.from({ length: count }, (_, n) => ({ key: `A11-${n}`, at: n, text: "x".repeat(1000) }));

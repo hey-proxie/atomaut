@@ -1,8 +1,8 @@
 /**
  * How `stash:whose` reads a stash's subject and prints it. The guard itself, the real `reference-transaction` hook over real worktrees, is `shared-stash-guard.e2e.test.ts`.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 
 import { ownerOf, stashLines } from "../../worktree/stash-whose.ts";
 

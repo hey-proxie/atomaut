@@ -1,6 +1,6 @@
+import type { Run } from "./code-host-reads.types.ts";
 import type { redStreak } from "./trunk-fix-policy.ts";
 import type { JumpResult } from "./trunk-fix-policy.types.ts";
-import type { Run } from "./code-host-reads.types.ts";
 
 /** A pull request whose queue seat is read: its number, its repository, and the runner it is read through. */
 export type PullSeatInput = { number: string; repo: string; run?: Run; };

@@ -1,5 +1,6 @@
 /** HEY-329: the words `review` and `pr` give for a pull request's checks. */
 import assert from "node:assert/strict";
+
 import { testEach } from "../../lib/test-each.ts";
 import { reviewGateWords } from "./check-verdict.ts";
 

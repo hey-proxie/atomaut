@@ -8,8 +8,9 @@
  * THE ENGINEER ORDER IS THE POSITIVE CONTROL: it must still carry the sentence, or the reviewer assertion
  * passes because the sentence was deleted for everyone.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 
 const CLAIM_SENTENCE = /cannot claim the row/;

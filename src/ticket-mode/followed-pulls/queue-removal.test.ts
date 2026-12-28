@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
-import { mergeHoldsPath, writeHolds } from "../merge-holds/store.ts";
 import { TEARDOWN_JOB_LOG } from "../check-failures/fixture.ts";
+import { mergeHoldsPath, writeHolds } from "../merge-holds/store.ts";
+import { CAUSE as ACTION_CAUSE, logOf, recordedFailure, RUN_URL as ATOMAUT_RUN, WORDS } from "../queue-returns/fixture.ts";
+import { changeQueueReturn } from "../queue-returns/store.ts";
 import { readReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-memory-file.ts";
 import { REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import { keepUnacquired } from "../unacquired-jobs/store.ts";
@@ -15,9 +19,6 @@ import type { FollowedRun } from "./fixture.types.ts";
 import type { KeptPull } from "./index.types.ts";
 import { RETRY_MS } from "./look.ts";
 import { addFollowed, FOLLOWED_FILE, JOBS_UNREAD, loadFollowed } from "./store.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { CAUSE as ACTION_CAUSE, logOf, recordedFailure, RUN_URL as ATOMAUT_RUN, WORDS } from "../queue-returns/fixture.ts";
-import { changeQueueReturn } from "../queue-returns/store.ts";
 
 
 const TEN_MINUTES = 10 * 60_000;

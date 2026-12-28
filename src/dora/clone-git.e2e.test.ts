@@ -1,17 +1,18 @@
 /**
  * THE CONTRACT of `CloneGit`: one list of cases, run against the real adapter in real repositories and against the in-memory stand-in, so the stand-in cannot drift from git.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
-import { buildHistory } from "./clone-history-fixture.ts";
-import type { FixtureCommit } from "./clone-history-fixture.types.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import type { CaseCheck, World, WorldMaker } from "./clone-git.types.ts";
 import { cloneGitCli } from "./clone-git-cli.ts";
 import { memoryClone } from "./clone-git-memory.ts";
 import type { MemoryCloneState, MemoryHistory } from "./clone-git-memory.types.ts";
-import type { CaseCheck, World, WorldMaker } from "./clone-git.types.ts";
+import { buildHistory } from "./clone-history-fixture.ts";
+import type { FixtureCommit } from "./clone-history-fixture.types.ts";
 
 /** c0 - c1 - c2 - c4(merge of c2 and the side c3, itself on c1), with a lightweight tag on c1 and an annotated one on c2. */
 const HISTORY: FixtureCommit[] = [{}, { tag: "lightweight" }, { tag: "annotated" }, { parents: [2] }, { parents: [3, 4] }];

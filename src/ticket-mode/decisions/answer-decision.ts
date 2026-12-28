@@ -1,9 +1,8 @@
 // @ts-check
 
+import type { AnsweredDecision, RecordedDecision, WithEntry } from "./answer-decision.types.ts";
 import { linesOf, sectionEnd } from "./ticket-decisions.ts";
 import type { Line } from "./ticket-decisions.types.ts";
-
-import type { AnsweredDecision, RecordedDecision, WithEntry } from "./answer-decision.types.ts";
 
 /** The most characters of the name an entry is headed with, and of who runs a line the planner moves to After merge: one line either way. */
 export const WHO_CHARS = 60;

@@ -1,6 +1,6 @@
 // @ts-check
-import type { Conditional, DeferredCall, Run } from "./suite.types.ts";
 import type { Subject, SubjectWithRows } from "./rows-support.types.ts";
+import type { Conditional, DeferredCall, Run } from "./suite.types.ts";
 
 
 /** A `run` the host refuses: every call throws, as `gh` does for a call it cannot make. */

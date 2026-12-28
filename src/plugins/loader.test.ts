@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { resolveProviders } from "../ticket-mode/providers/providers.ts";
-import type { ModuleImporter, Thrower } from "./loader.types.ts";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { dependenciesFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
 import { createCallLedger } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient } from "../ticket-mode/outside-calls/outside-client.ts";
-import type { PluginModule } from "./manifest.types.ts";
-import type { PluginDependencies } from "./manifest.types.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { isFinalRefusal } from "./final-refusal.ts";
+import { dependenciesFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
+import type { ModuleImporter, Thrower } from "./loader.types.ts";
+import type { PluginModule } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest.types.ts";
 import { buildCatalog, pluginNamed } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";
 
@@ -142,7 +143,7 @@ test("A11-160: importing an unsupported contract major is refused by name, and i
 });
 
 test("A11-436: the tracker and the code host are each given the outside client, whose calls count once each as their service's figure, and every other plugin is given its deps as they are", async () => {
-  const ledger = createCallLedger(() => 1_000);
+  const ledger = createCallLedger(() => 1000);
   const client = createOutsideClient({ ledger, sleep: async () => undefined });
   const dependencies = fakePluginDependencies();
   assert.equal(dependenciesFor("publisher", dependencies, client), dependencies, "a plugin that calls no service the figure counts is given its deps as they are");

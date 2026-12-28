@@ -3,9 +3,9 @@
  * service. The service is stopped, the socket started, and the service started again. The port is closed once, in that pass; every restart after it keeps the port open.
  */
 import { startAfresh } from "./forget-failures.ts";
+import { ask } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 import type { Handover, HandoverDependencies, TakenPortSeams } from "./socket-handover.types.ts";
 import type { SystemctlCall } from "./unit-startup-and-undo.types.ts";
-import { ask } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 
 /**
  * Enables `socket` and starts it, around a stop and start of its service. A socket that listens and is unchanged is left alone.

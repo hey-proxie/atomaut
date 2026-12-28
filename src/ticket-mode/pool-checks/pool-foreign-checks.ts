@@ -3,18 +3,18 @@
  * A check red on the head of the default branch, or on another open pull request whose files touch none of the run's plan paths, is red for a reason no diff of the run's changes can mend, so it gets no fix round.
  * "Fails identically" means the same check name fails: it is decided again on every watch from fresh reads, so a check main has since fixed goes back to the run, and one main reports passing brings its pull request up to date with main.
  */
-import { stackBlockersOf } from "../board-view/waits-on.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { MainAsked } from "./pool-foreign-checks.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { messageOf } from "../pool/pool-state.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { DefaultBranchRed } from "../../plugins/contracts/code-host.types.ts";
-import { repositorySlugOf } from "../board-view/pull-url.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { ForeignReds, ForeignRedsRead, MainRead, PassRead } from "./pool-foreign-checks.types.ts";
 import { doesPathsOverlap as pathsOverlap } from "../board-view/overlap-hold.ts";
+import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { stackBlockersOf } from "../board-view/waits-on.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { messageOf } from "../pool/pool-state.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import type { MainAsked } from "./pool-foreign-checks.types.ts";
+import type { ForeignReds, ForeignRedsRead, MainRead, PassRead } from "./pool-foreign-checks.types.ts";
 
 /**
  * What a pass knows of the checks that fail where the run cannot mend them, for the open pull request at a URL of an entry (A11-215): `names` are the checks failing on the default branch's head or on other runs' pull requests,

@@ -2,13 +2,13 @@
  * The code host reads of the hold command: the pull request a hold is about, how messages name it, the program that answers each
  * question, and the reads of a held pull request, its labels, its target row and its auto-merge state.
  */
+import type { RefFact } from "../holds/wait-condition.types.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { HoldTargetRead } from "../plugins/contracts/code-host-rows-pullwork.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import type { AimedRequest, AutoMergeReadout, HeldPr, RowTarget, TargetFacts } from "./host-reads.types.ts";
-import type { RefFact } from "../holds/wait-condition.types.ts";
 
 /** @param pr @returns {string} how a message names it: `#7`, or `agent-org#7` */
 export const mention = (pr: HeldPr): string => (pr.key === "" ? `#${pr.number}` : `${pr.key}#${pr.number}`);

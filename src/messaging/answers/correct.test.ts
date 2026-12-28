@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { PROVENANCE } from "../answers.ts";
-import { createCorrector, REROUTE_TO, VERBS, WITHDRAW_REASONS } from "./correct-program.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { latestBrief, requestEvent } from "../sources/requests.ts";
 import type { CorrectorOptions, FakeGithubOptions } from "./correct.types.ts";
+import { createCorrector, REROUTE_TO, VERBS, WITHDRAW_REASONS } from "./correct-program.ts";
 
 const NOW = Date.parse("2026-10-04T15:00:00Z");
 const REPO = "a11ign/a11ign";

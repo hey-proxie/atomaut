@@ -1,8 +1,8 @@
 import { isInScope } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
 import { recalledJson, rememberedJson } from "../shell/storage.ts";
-import type { Match, OpenTicket } from "./search-model.types.ts";
 import type { Handoff, HandoffRead, Recent } from "./search-memory.types.ts";
+import type { Match, OpenTicket } from "./search-model.types.ts";
 
 /** The names the palette keeps its values under. */
 export const HANDOFF_MEMORY = "atomaut.search.handoff";
@@ -78,7 +78,7 @@ const ticketAsRead = (kept: OpenTicket | null): OpenTicket | null => (kept !== n
  */
 const snapshotOf = (ticket: OpenTicket | null) => ticket === null ? null : {
   key: ticket.key, title: ticket.title, project: ticket.project, assignee: ticket.assignee ?? null, labels: ticket.labels ?? [], status: ticket.status, statusOrder: ticket.statusOrder, priority: ticket.priority,
-  ...(ticket.statusType === undefined ? {} : { statusType: ticket.statusType }),
+  ...(ticket.statusType !== undefined && { statusType: ticket.statusType }),
 };
 
 /**

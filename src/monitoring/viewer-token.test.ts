@@ -1,9 +1,10 @@
 /** HEY-289: the store's install leaves the board a working Viewer token in a private file, and keeps one that works */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 import type { AccountRequest, ClosableServer, ListeningAddress, StandInAccount } from "./viewer-token.types.ts";

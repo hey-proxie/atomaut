@@ -1,16 +1,16 @@
 // @ts-check
-import { isLogKind, LOG_KINDS } from "../../ticket-mode/board-log/board-log-kinds.ts";
+import type { BoardLogLine, BoardLogRead } from "../../ticket-mode/board-log/board-log.types.ts";
 import type { LogKind } from "../../ticket-mode/board-log/board-log-kinds.ts";
-import { DETAIL_SCHEMA, objectSchema, optionalText, timeArgument, timeSchema, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
+import { isLogKind, LOG_KINDS } from "../../ticket-mode/board-log/board-log-kinds.ts";
 import { readBoardLog } from "../board/board-reads.ts";
 import { CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
-import type { LogWindow, TimeWords } from "./log-tools.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { readTool } from "../read-tools.ts";
 import type { ReadDependencies } from "../read-tools.types.ts";
-import type { BoardLogLine, BoardLogRead } from "../../ticket-mode/board-log/board-log.types.ts";
+import { DETAIL_SCHEMA, isDetailWanted, objectSchema, optionalText, timeArgument, timeSchema } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { LogWindow, TimeWords } from "./log-tools.types.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;

@@ -6,13 +6,14 @@
  */
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
-import type { CheckoutRequest, HistoryActs, InstallLayout } from "./tool-copy-history.test.support.types.ts";
-import type { HistoryCommits } from "./index.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { memoryCopyGit } from "./tool-copy-git-memory.test.support.ts";
+import type { HistoryCommits } from "./index.types.ts";
 import type { CopyRepositories, CopySeams } from "./index.types.ts";
 import { realCopySeams } from "./tool-copy.ts";
+import { memoryCopyGit } from "./tool-copy-git-memory.test.support.ts";
+import type { CheckoutRequest, HistoryActs, InstallLayout } from "./tool-copy-history.test.support.types.ts";
 
 /** The machine's reads with git answered from `repositories`: paths and `package.json`s are the real ones. */
 export const memorySeams = (repositories: CopyRepositories): CopySeams => ({ ...realCopySeams, git: memoryCopyGit(repositories) });

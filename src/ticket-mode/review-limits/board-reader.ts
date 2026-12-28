@@ -3,8 +3,8 @@
  */
 import { isActive } from "../providers/providers.ts";
 import type { BlockReport } from "../providers/setting-reads.types.ts";
-import { keptForAMinute, readReviewLimits } from "./review-limits.ts";
 import type { ReviewLimitsReader } from "./board-reader.types.ts";
+import { keptForAMinute, readReviewLimits } from "./review-limits.ts";
 
 const readers = new Map<boolean, ReviewLimitsReader>();
 

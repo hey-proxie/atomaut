@@ -1,12 +1,13 @@
 /** HEY-203: a clone's install is refreshed from origin's lockfile when it moved, only from versions the release-age rule allows, and never over work or another mover. */
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PublishedAt } from "../../release-age/release-age.types.ts";
 import { refreshClone, stampPath } from "./refresh.ts";
 import type { CloneUnderTest, InCloneUse, RefreshDependencies, World } from "./refresh.types.ts";
-import assert from "node:assert/strict";
 
 const NOW = Date.parse("2026-12-18T06:00:00Z");
 const HOUR = 3_600_000;

@@ -6,15 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { createFakeProvider } from "../providers/fake-provider.ts";
 import { COMPLETION_FILE, writeCompletion } from "../../lib/state-files/tick-completion.ts";
-import { createLedger } from "../ledger/ledger.ts";
-import { parsePlaceholders, readPlaceholders } from "../placeholders.ts";
-import { defaultLedgerPath } from "../ledger/state.ts";
-import { WATCHED, runWatch } from "../watch-program.ts";
-import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { createLedger } from "../ledger/ledger.ts";
+import { defaultLedgerPath } from "../ledger/state.ts";
+import { parsePlaceholders, readPlaceholders } from "../placeholders.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
+import { runWatch, WATCHED } from "../watch-program.ts";
 import type { CliPlace, LedgerOptions, PlaceholderReading, RunOptions, RunStatus, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
+import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list-program.ts";
 
 const TRACKER = "a11ign/a11ign";
 /** The ref of a message the ledger took in from the chairman. */
@@ -388,7 +388,7 @@ function tickingOver(states: Record<string, string>) {
 
 async function run({ home, root }: CliPlace, argv: string[], { messaging = true, env: environment = { GH_CONFIG_DIR: "/home/agent/workers/gh" }, states = { "pr:3333": "open" } }: RunOptions = {}) {
   const messagingKey = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
-  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: TRACKER }], ...(messaging ? { messaging: messagingKey } : {}) }));
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: TRACKER }], ...(messaging && { messaging: messagingKey }) }));
   const [out, error] = [([]), ([])];
   const fixture = world(states);
   const code = await main(argv, { root, home, env: environment, now: clock, readers: fixture.readers, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });

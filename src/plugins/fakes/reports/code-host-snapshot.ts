@@ -16,7 +16,7 @@ const boardItemsPage = (world: FakeRowsWorld, cursor: string | null): string => 
   const next = from + PAGE;
   const statusOptions = world.reports.snapshot.project.statusOptions;
   const field = statusOptions === null ? undefined : { options: statusOptions.map((name) => ({ name })) };
-  return JSON.stringify({ data: { organization: { projectV2: { ...(field === undefined ? {} : { field }), items: { pageInfo: { hasNextPage: next < items.length, endCursor: next < items.length ? String(next) : null }, nodes: items.slice(from, next) } } } } });
+  return JSON.stringify({ data: { organization: { projectV2: { ...(field !== undefined && { field }), items: { pageInfo: { hasNextPage: next < items.length, endCursor: next < items.length ? String(next) : null }, nodes: items.slice(from, next) } } } } });
 };
 
 const touchedItemText = (world: FakeRowsWorld, number: number, issue: number): string => {

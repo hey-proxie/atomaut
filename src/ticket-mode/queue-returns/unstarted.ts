@@ -2,10 +2,10 @@
 /**
  * The merge queue's removals for jobs GitHub could not start (HEY-545): which removal is one, what is said of it, and what stops the pull request being put back. PURE: it reads no file, network or clock.
  */
-import type { PullFeedback, QueueFailure, QueueRemoval, PullQueue } from "../../plugins/contracts/code-host.ts";
+import { timeOf } from "../../lib/values/time-of.ts";
+import type { PullFeedback, PullQueue, QueueFailure, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
-import { timeOf } from "../../lib/values/time-of.ts";
 import { isApprovedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
 import { withoutRollUp } from "../pull-routes/queue-jobs.ts";
 import type { QueueReturn, UnstartedCause } from "./queue-returns.types.ts";

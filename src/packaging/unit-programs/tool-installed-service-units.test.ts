@@ -2,18 +2,20 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { readFileSync, mkdirSync, existsSync, copyFileSync } from "node:fs";
-import { join } from "node:path";
 import { TOOL_ROOT } from "../host-units-project.ts";
-import { plainHost3443, installedAsTool, renderedUnit } from "../host-units/host-units-fixture.ts";
-import { testEach } from "../../lib/test-each.ts";
-import { shippedUnits, SHIPPED_DIR, TOOL_ENTRIES, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { unclassifiedEntries, hostVariableAsRun } from "../../host-units.ts";
+
+import assert from "node:assert/strict";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
 import { readUnitsDeclaration, renderTemplate, templateValues } from "../../host/host-config.ts";
+import { hostVariableAsRun, unclassifiedEntries } from "../../host-units.ts";
+import { SHIPPED_DIR, shippedUnits, TOOL_ENTRIES, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { installedAsTool, plainHost3443, renderedUnit } from "../host-units/host-units-fixture.ts";
 
 testEach("HEY-249: a trace unit is the kernel's first choice and weighs less than the board", [
   { name: "trace-ingest.service.in" }, { name: "trace-publish.service.in" }, { name: "trace-weekly.service.in" },

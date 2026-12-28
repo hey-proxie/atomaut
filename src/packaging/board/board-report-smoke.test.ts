@@ -1,12 +1,13 @@
 /**
  * board-schedule-liveness reads the day from the report's heading, so the heading must name London's day. A table that skips a 23-hour day reads as a day with nothing filed.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { render, flowReadings, filedAndClosedPerDay, mergeFlowRows } from "../../board/board-report.ts";
-import type { FixtureRow, IssueLabelEvent, LabelEventAt } from "./board-report-smoke.types.ts";
+import { after, test } from "node:test";
+
+import { filedAndClosedPerDay, flowReadings, mergeFlowRows, render } from "../../board/board-report.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import type { FixtureRow, IssueLabelEvent, LabelEventAt } from "./board-report-smoke.types.ts";
 
 /** The report asks which tag it runs: the program `file` that is `git` answers none, so no case starts it. */
 const standIn: StandIn = ({ file }) => (file === "git" ? { stdout: "" } : undefined);

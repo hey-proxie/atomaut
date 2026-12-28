@@ -1,8 +1,9 @@
 /** HEY-321: the reader's child and its journalctl, as real processes: what it answers, refuses and kills. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { journalReader } from "./reader.ts";
 
@@ -20,7 +21,7 @@ const sharedRead = () => (shared.read ??= readOfOneRun());
 
 function readOfOneRun() {
   const separated = record({ UNIT: "a.service", PRIORITY: "3", MESSAGE: `made${LINE_SEPARATOR}up${PARAGRAPH_SEPARATOR}here` });
-  return readerOver(String.raw`printf '%s\n' '${printed}' '${separated}'`, 1_000).journal.read({ sinceMs: SINCE });
+  return readerOver(String.raw`printf '%s\n' '${printed}' '${separated}'`, 1000).journal.read({ sinceMs: SINCE });
 }
 
 /** A reader whose `journalctl` is the shell `script`, first on `PATH`, with the time limit `readMs` when given. */
@@ -36,7 +37,7 @@ function readerOver(script: string, readMs?: number) {
  * @param path the file that holds the process's id
  */
 async function hasEnded(path: string): Promise<boolean> {
-  const until = Date.now() + 5_000;
+  const until = Date.now() + 5000;
   while (isRunning(path) && Date.now() < until) await new Promise((done) => setTimeout(done, 20));
   return !isRunning(path);
 }
@@ -74,7 +75,7 @@ test("a journalctl that fails is refused with its first line", async () => {
 });
 
 test("a read past its limit is killed with its journalctl, and only two run at once", async () => {
-  const { directory, journal } = readerOver("echo $$ >> pids\nexec sleep 60", 2_000);
+  const { directory, journal } = readerOver("echo $$ >> pids\nexec sleep 60", 2000);
   const late = { status: 502, message: "this host's journal was not read in 2 s: ask for a shorter time (--since)" };
   const first = [journal.read({ sinceMs: SINCE }), journal.read({ sinceMs: SINCE })].map((read) => assert.rejects(read, late));
   await assert.rejects(journal.read({ sinceMs: SINCE }), { status: 503 });
@@ -90,7 +91,7 @@ test("a read past its limit is killed with its journalctl, and only two run at o
 
 test("a finished read leaves nothing that acts at its time limit", async () => {
   const read = await sharedRead();
-  await new Promise((done) => setTimeout(done, 1_200));
+  await new Promise((done) => setTimeout(done, 1200));
   assert.equal(read.failedUnits.length, 1, "and the process is still here");
 });
 

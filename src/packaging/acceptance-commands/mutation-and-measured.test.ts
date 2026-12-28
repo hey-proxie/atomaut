@@ -2,13 +2,14 @@
  * The Mutation record for a diff, the check of a merge commit, and the Measured section. The command itself, and git's side of the merge check, are in `mutation-and-measured.e2e.test.ts`.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { WhyReading } from "./mutation-and-measured.types.ts";
-import { testFilesAmong, mutationRecordReport, measuredSectionReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { test } from "node:test";
+
+import { measuredSectionReport, mutationRecordReport, testFilesAmong } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { changedFilesOfThisPullRequest } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files.ts";
 import { memoryPullRequestGit } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.ts";
 import type { MemoryCheckout } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.types.ts";
+import type { WhyReading } from "./mutation-and-measured.types.ts";
 
 const FENCE = "```";
 const EM_DASH = "\u{2014}";

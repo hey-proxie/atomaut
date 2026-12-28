@@ -3,41 +3,42 @@
  * Every read and every act is a dependency, so no test reboots anything: `run` is the one way a process is started, and the privileged command is a constant that `runPrivileged` compares by value before it spawns. The sudoers grant is `/usr/bin/systemctl reboot` and nothing else, and this file must not ask for more. The run has no root, so the chairman applies the hang settings with `HANG_APPLY`. Nothing here writes under `/etc`, so no check can put `softlockup_panic=1` back.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inspect } from "node:util";
+
 import { readAgents } from "./agents/herdr-agents.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { HOME_CHECKOUT } from "./project/project-config.ts";
-import { persistentRoles } from "./project/project-roles.ts";
+import { asRoot, codeOf, describe, HANG_CONF, hangConfigFindings, pathOf, realHostReads, standing } from "./host/hang-settings.ts";
+import type { Finding, HostReads } from "./host/hang-settings.types.ts";
 import { stateEntryPath } from "./host/host-config.ts";
-import { hostSettings } from "./install/instance-queue.ts";
-import { readBootId, rebootHoldStore } from "./install/update/reboot-hold.ts";
-import { LIVE_TICKET_READS, ticketHolds } from "./install/ticket-drain.ts";
-import { readBack } from "./install/update/reboot-read-back.ts";
-import { kernelReading } from "./host-kernel/kernel-release-reading.ts";
-import { recordStore } from "./host-kernel/reboot-record.ts";
+import type { BootTimeRead, Clock, CommandRunner, CommandSpawner, HostFactsRead, KernelFindingsOptions, KernelNotesOptions, LastRecordRead, PendingReboot, PstoreWalk, RebootDependencies, RebootLine, RebootResult, RecordStoreSource, TextRead, TraceWriter, UnreadCrashRecord, WalkDeeperArguments } from "./host-kernel.types.ts";
 import { followStreak, rebootExitCode } from "./host-kernel/deferral-streak.ts";
+import type { Streak, StreakSeams } from "./host-kernel/deferral-streak.types.ts";
+import { kernelReading } from "./host-kernel/kernel-release-reading.ts";
+import type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
+import { recordStore } from "./host-kernel/reboot-record.ts";
+import type { RebootRecord } from "./host-kernel/reboot-record.types.ts";
+import { hostSettings } from "./install/instance-queue.ts";
+import { LIVE_TICKET_READS, ticketHolds } from "./install/ticket-drain.ts";
+import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, untilBoot, waitUntilDrained } from "./install/update/reboot-drain.ts";
+import { readBootId, rebootHoldStore } from "./install/update/reboot-hold.ts";
+import { readBack } from "./install/update/reboot-read-back.ts";
+import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
-import { asRoot, codeOf, describe, HANG_CONF, pathOf, realHostReads, standing, hangConfigFindings } from "./host/hang-settings.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
-import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, untilBoot, waitUntilDrained } from "./install/update/reboot-drain.ts";
-import type { BootTimeRead, Clock, CommandRunner, CommandSpawner, HostFactsRead, KernelFindingsOptions, KernelNotesOptions, LastRecordRead, PendingReboot, PstoreWalk, RebootDependencies, RebootLine, RebootResult, RecordStoreSource, TextRead, TraceWriter, UnreadCrashRecord, WalkDeeperArguments } from "./host-kernel.types.ts";
-import type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
-import type { RebootRecord } from "./host-kernel/reboot-record.types.ts";
-import type { Streak, StreakSeams } from "./host-kernel/deferral-streak.types.ts";
-import type { HostReads, Finding } from "./host/hang-settings.types.ts";
-export { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, hangConfigFindings as hangConfigFindings } from "./host/hang-settings.ts";
+import { HOME_CHECKOUT } from "./project/project-config.ts";
+import { persistentRoles } from "./project/project-roles.ts";
+export { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings as hangConfigFindings, realHostReads } from "./host/hang-settings.ts";
+export type { Finding, HostReads } from "./host/hang-settings.types.ts";
+export { kernelReading, parseRelease } from "./host-kernel/kernel-release-reading.ts";
+export type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
+export { recordStore } from "./host-kernel/reboot-record.ts";
+export type { RebootRecord, RecordStore } from "./host-kernel/reboot-record.types.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits } from "./install/update/reboot-drain.ts";
 export type { RebootHost } from "./install/update/reboot-drain.types.ts";
 export { readBack } from "./install/update/reboot-read-back.ts";
 export type { ReadBackDependencies as ReadBackDeps } from "./install/update/reboot-read-back.types.ts";
-export { kernelReading, parseRelease } from "./host-kernel/kernel-release-reading.ts";
-export { recordStore } from "./host-kernel/reboot-record.ts";
-export type { HostReads, Finding } from "./host/hang-settings.types.ts";
-export type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
-export type { RebootRecord, RecordStore } from "./host-kernel/reboot-record.types.ts";
 
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */
 export const REBOOT_ARGV = Object.freeze(["sudo", "systemctl", "reboot"]);
@@ -220,7 +221,7 @@ export function isReadBackOwed(record: RebootRecord | null, bootedAt: number): b
 }
 
 export async function main() {
-  refuseUnknownFlags(["--reboot", "--read-back", "--hang-conf", "--row", "--self"], { entry: new URL("./host-kernel.ts", import.meta.url).href, command: "node src/host-kernel.ts" });
+  refuseUnknownFlags(["--reboot", "--read-back", "--hang-conf", "--row", "--self"], { entry: new URL("host-kernel.ts", import.meta.url).href, command: "node src/host-kernel.ts" });
   const flags = process.argv.slice(2);
   if (flags.includes("--hang-conf")) return printHangConfig(flags);
   if (flags.includes("--read-back")) return readBackMain();
@@ -250,7 +251,7 @@ async function rebootMain(flags: string[]) {
     now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), ignoreSeats: self === undefined ? [] : [self],
     host: liveRebootHost, ticketHolds: (ignored) => ticketHolds(LIVE_TICKET_READS, ignored),
     hold: rebootHoldStore({ stateDir: () => hostSettings()?.stateDir ?? null, bootId: readBootId }),
-    ...(row === undefined ? {} : { row: Number(row) }) },
+    ...(row !== undefined && { row: Number(row) }) },
     liveDeferrals());
   process.stdout.write(`${line}\n`);
   if (exitCode !== 0) process.exitCode = exitCode;
@@ -318,13 +319,13 @@ export function rebootReport(result: RebootResult, streak: Streak = {}): string 
 
 function outcomeWords(result: RebootResult, streak: Streak): string {
   switch (result.outcome) {
-    case "not-needed": return `kernel: ${result.reading?.running} is the newest installed; no reboot.`;
-    case "not-read": return `kernel: NOT READ -- ${result.reading?.why ?? result.error}; no reboot.`;
-    case "refused-loop": return `kernel: reboot REFUSED. ${result.finding?.detail}`;
-    case "starts-not-held": return `kernel: no reboot; the board's starts could not be held (${result.error}), so nothing was drained.${notPutBack(result)}`;
-    case "deferred": return deferredReport(result, streak);
-    case "reboot-failed": return `kernel: \`${REBOOT_ARGV.join(" ")}\` failed (${result.error}); the record is put back${putBackWords(result)}.${notPutBack(result)}`;
-    default: return `kernel: rebooting from ${result.reading?.running} to ${result.reading?.installed}${untilBoot(result.host)}.`;
+    case "not-needed": { return `kernel: ${result.reading?.running} is the newest installed; no reboot.`; }
+    case "not-read": { return `kernel: NOT READ -- ${result.reading?.why ?? result.error}; no reboot.`; }
+    case "refused-loop": { return `kernel: reboot REFUSED. ${result.finding?.detail}`; }
+    case "starts-not-held": { return `kernel: no reboot; the board's starts could not be held (${result.error}), so nothing was drained.${notPutBack(result)}`; }
+    case "deferred": { return deferredReport(result, streak); }
+    case "reboot-failed": { return `kernel: \`${REBOOT_ARGV.join(" ")}\` failed (${result.error}); the record is put back${putBackWords(result)}.${notPutBack(result)}`; }
+    default: { return `kernel: rebooting from ${result.reading?.running} to ${result.reading?.installed}${untilBoot(result.host)}.`; }
   }
 }
 
@@ -410,7 +411,7 @@ function withWarnings(cause: unknown, warnings: string): unknown {
 async function rebootWhenDrained(dependencies: RebootDependencies, { host, reading, previous }: PendingReboot): Promise<RebootResult> {
   const held = await waitUntilDrained(dependencies, host);
   if (held.length > 0) return { outcome: "deferred", reading, host, held };
-  dependencies.store.write({ at: dependencies.now(), from: String(reading.running), to: String(reading.installed), ...(dependencies.row === undefined ? {} : { row: dependencies.row }) });
+  dependencies.store.write({ at: dependencies.now(), from: String(reading.running), to: String(reading.installed), ...(dependencies.row !== undefined && { row: dependencies.row }) });
   const failed = failureOf(() => runPrivileged([...REBOOT_ARGV], dependencies.run));
   if (failed === undefined) return { outcome: "rebooted", reading, host };
   dependencies.store.write(previous);

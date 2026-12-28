@@ -10,23 +10,24 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { waitNote } from "../../board-view/pull-status-and-notes.ts";
-import { parseOutcome, ticketDirectory } from "../pool.ts";
+import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
+import { enqueue, type Queue, retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { approve, completableRuns, finish } from "../../queue/queue-transitions.ts";
-import { enqueue, retry, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { completing, MERGED_PR, ticket, setup, source, blocks } from "../fixtures/run-setup-fixture.test.support.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
+import { blocks, completing, MERGED_PR, setup, source, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
+import { parseOutcome, ticketDirectory } from "../pool.ts";
 
 test("A11-92: a worker's outcome keeps its partial declaration when it wrote a non-empty one, and a blank one is none", () => {
   const pr = { repo: "r", url: "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/801" };

@@ -1,18 +1,19 @@
 /**
  * The four label creates may go out in one batch, because each one create-or-updates a label to the same colour and description, so none depends on another and each is idempotent.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { claimRow, claimWithWorktree, moveProjectStatus } from "../../row-claim-program.ts";
-import { REPO } from "../../project/project-identity.ts";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import type { GhAnswer, GhCall, Act, SaidAloud } from "../../row-claim.types.ts";
+import { REPO } from "../../project/project-identity.ts";
+import type { Act, GhAnswer, GhCall, SaidAloud } from "../../row-claim.types.ts";
+import { claimRow, claimWithWorktree, moveProjectStatus } from "../../row-claim-program.ts";
 import type { LabelCreateRequest, ProjectStatusMove, StatusReasonOutcome, ThrownOrReturned, UnknownAct } from "./row-claim-writes.types.ts";
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), "../..");

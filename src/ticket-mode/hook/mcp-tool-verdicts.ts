@@ -2,14 +2,14 @@
  * The verdicts on the `mcp__` tools a worker may call: a filing tool a new-ticket run alone may use, and the reads and connectors this machine allows.
  */
 import { isUnreadable } from "../../lib/unreadable.ts";
-import { inputValues } from "../../plugins/renamed-tools.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import { inputValues } from "../../plugins/renamed-tools.ts";
 import { CREATED_FILE, MAX_CREATED } from "../run-filing/writer.ts";
+import { trackerWritings } from "./created-tickets.ts";
+import type { AttachmentFilingCall, CreationFilingCall, IdHolder, McpToolCall, WriterFilingCall } from "./mcp-tool-verdicts.types.ts";
 import { ALLOW, refuse } from "./refusal.ts";
 import type { HookResult } from "./refusal.types.ts";
-import { trackerWritings } from "./created-tickets.ts";
 import type { ToolVerdictOptions } from "./tool-verdicts.types.ts";
-import type { McpToolCall, WriterFilingCall, CreationFilingCall, AttachmentFilingCall, IdHolder } from "./mcp-tool-verdicts.types.ts";
 
 /**
  * The connector tools a new-ticket run may call: the reads only, by name (`get`, `list`, `search`, `extract`, `read`, `find`, `fetch`). A run that

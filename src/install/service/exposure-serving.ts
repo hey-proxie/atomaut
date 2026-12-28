@@ -1,21 +1,22 @@
 // @ts-check
 /** The exposure's serves of the page and the terminal: whether each is served, put back when its port is free, and removed when its service stops. */
 import { join } from "node:path";
+
 import { loadActive, realPluginDependencies } from "../../plugins/active.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
+import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
 import { uiPortOf } from "../../ticket-mode/settings/settings.ts";
 import { hostFilePath } from "../paths.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
 import { terminalTarget } from "../terminal.ts";
+import type { ServeCheck, Served } from "./exposure-serving.types.ts";
 import { hostObject } from "./host-file-reads.ts";
+import type { ServiceDependencies } from "./index.types.ts";
+import { ServiceRefusal } from "./service-refusal.ts";
 import { serviceState } from "./service-state.ts";
 import type { ServiceName } from "./service-types.ts";
-import type { ServiceDependencies } from "./index.types.ts";
-import type { ServeCheck, Served } from "./exposure-serving.types.ts";
-import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
-import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
 
 /** The services the exposure serves, in the order they are checked. */
 const SERVED_SERVICES = ["ui", "terminal"] as const;

@@ -1,17 +1,18 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createOutsideClient, ServiceUnavailable } from "../outside-calls/outside-client.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import type { NotYetBody, ErrorBody } from "./keeper.types.ts";
 import { deferred } from "./deferred.ts";
-import type { Accepted, AnswerOf, FaultState, FailureMaker, FiledTicket, PostedComment, QueueAnswerBody, RemoteMethod, SearchOptions } from "./server.types.ts";
+import type { ErrorBody, NotYetBody } from "./keeper.types.ts";
+import type { Accepted, AnswerOf, FailureMaker, FaultState, FiledTicket, PostedComment, QueueAnswerBody, RemoteMethod, SearchOptions } from "./server.types.ts";
 import { until } from "./until.test.support.ts";
 
 const WITHIN_MS = 25;
@@ -73,7 +74,7 @@ async function begin(each: Case, waitMs?: number) {
 function flakyTracker() {
   const fake = createFakeTracker([fakeTicket("HEY-1", { description: "Intro.\n" }), fakeTicket("HEY-2")]);
   fake.setFiling({ teams: ["FAKE"] });
-  const client = createOutsideClient({ retryWaitsMs: [], breakerFailures: 1_000, attemptMs: { linear: 3_000, github: 3_000, herdr: 3_000 } });
+  const client = createOutsideClient({ retryWaitsMs: [], breakerFailures: 1000, attemptMs: { linear: 3000, github: 3000, herdr: 3000 } });
   const state: FaultState = { fault: "none", lose: null };
   let gate = deferred();
   const posted: PostedComment[] = [];
@@ -208,7 +209,7 @@ test("HEY-272: a queued parent's quick answer keeps the whole queue, so its sub-
   const tracker = flakyTracker();
   tracker.fake.seed(fakeTicket("HEY-1", { children: ["HEY-2"] }));
   const { post } = boardOver(tracker);
-  const queue = () => post("/api/queue", { keys: ["HEY-1"], model: "sonnet", effort: "high" }, 1_000);
+  const queue = () => post("/api/queue", { keys: ["HEY-1"], model: "sonnet", effort: "high" }, 1000);
   assert.deepEqual(keysOf(await bodyOf(queue)), ["HEY-2"]);
   tracker.state.fault = "held";
   tracker.fake.seed(fakeTicket("HEY-3", { children: ["HEY-4"] }));

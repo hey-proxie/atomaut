@@ -1,11 +1,12 @@
 /**
  * Tests of the lists read on demand (people, scopes, projects and search) and of the tracker write routes.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { test } from "node:test";
+
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { ticket, board } from "./board-fixture.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { board, ticket } from "./board-fixture.ts";
 
 const HOLDS = { people: [{ id: "dan", name: "Dan Beck", count: 1 }, { id: "ana", name: "Ana Ruiz", count: 2 }], unassigned: 3, total: 6 };
 /**

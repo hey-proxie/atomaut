@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { afterAll, test } from "@rstest/core";
+
 import { continueFlags, conversationsOf, keepStyleNote, STYLE_NOTE_FILE, styleSkillOf } from "./seat-memory.ts";
 
 const made: string[] = [];

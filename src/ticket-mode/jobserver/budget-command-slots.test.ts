@@ -1,10 +1,11 @@
 /** `atomaut budget` names a suite slot's holder that has no lease (HEY-546), from what the machine reads, not the board. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { UnleasedHolder } from "../../suite-slots/unleased-holders.types.ts";
-import { main } from "./budget-command.ts";
 import { command } from "./budget-command.test.support.ts";
 import type { Host } from "./budget-command.test.support.types.ts";
+import { main } from "./budget-command.ts";
 
 const HOLDERS: readonly UnleasedHolder[] = [
   { slot: 1, label: "ticket HEY-542 · check:changed (/work)", heldMs: 902_000 },

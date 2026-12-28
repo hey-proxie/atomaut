@@ -2,17 +2,17 @@
 import { defaultServiceDependencies, restartService, serviceState } from "../../install/service.ts";
 import { actionTool } from "../action-tools.ts";
 import { failureText } from "../board/board-client.ts";
-import { readHealth, readQueue } from "../board/board-reads.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
+import { readHealth, readQueue } from "../board/board-reads.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import type { ServiceControl, RestartDependencies } from "./restart-tool.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
+import type { RestartDependencies, ServiceControl } from "./restart-tool.types.ts";
 
 /** How long the board is waited for after the restart, and how often it is asked. */
 export const HEALTH_WAIT_MS = 90_000;
-export const HEALTH_EVERY_MS = 3_000;
+export const HEALTH_EVERY_MS = 3000;
 
 /**
  * This host's services, as the watchdog restarts them.

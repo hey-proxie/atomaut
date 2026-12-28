@@ -1,13 +1,14 @@
 /**
  * A refused claim write stays a refusal while another instance is in sight (`claimHead`'s `otherSeen`), and is `alone` only once none has been seen within the lease. A verdict that lands on the read after a refused write settles the claim as finished, and a read that fails there leaves the refusal standing, since nobody then knows who holds the head.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { answeringProgramsSync } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { READBACK_LIMIT_MS, READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf } from "./review-claim.ts";
-import type { ClaimEntry } from "./review-claim.types.ts";
 import { ghWith } from "../lib/versions/tool-version-agreement-program.ts";
+import { claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, READBACK_LIMIT_MS, READBACK_WAITS_MS, reasonOf, releasedDescriptionOf, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES } from "./review-claim.ts";
+import type { ClaimEntry } from "./review-claim.types.ts";
 
 const LEASE = REVIEW_LEASE_MINUTES * 60_000;
 const NOW = Date.UTC(2026, 9, 20, 12);
@@ -243,9 +244,9 @@ test("A11-172: another instance's live claim on this head is `held`, whatever th
 test("A11-172: a claim another instance wrote while this one's write was refused is seen by the read that follows, and holds the head", async () => {
   const head = headOf();
   let reads = 0;
-  const read = async () => (reads++ === 0 ? [] : [claimOf("laptop", NOW - 1_000, 1)]);
+  const read = async () => (reads++ === 0 ? [] : [claimOf("laptop", NOW - 1000, 1)]);
   const answer = await claimHead({ ...claimAs("work", NOW), read, otherSeen: () => null, write: async () => { throw refusedByGithub(); } });
-  assert.deepEqual(answer, { outcome: "held", instance: "laptop", since: NOW - 1_000 });
+  assert.deepEqual(answer, { outcome: "held", instance: "laptop", since: NOW - 1000 });
   assert.equal(head.store.length, 0);
   const posted = { id: 2, description: finishedDescriptionOf({ verdict: "convinced", instance: "laptop", now: NOW }), created: NOW };
   let again = 0;
@@ -258,7 +259,7 @@ test("A11-172: a claim another instance wrote while this one's write was refused
 test("A11-172: whether another instance is seen is asked after the second read, so what that read shows counts", async () => {
   let seen: number | null = null;
   let reads = 0;
-  const read = async () => { if (reads++ > 0) seen = NOW - 5_000; return []; };
+  const read = async () => { if (reads++ > 0) seen = NOW - 5000; return []; };
   const answer = await claimHead({ ...claimAs("work", NOW), read, otherSeen: () => seen, write: async () => { throw refusedByGithub(); } });
   assert.equal(answer.outcome, "unclaimed", "the instance the second read showed keeps the refusal");
 });
@@ -287,7 +288,7 @@ test("A11-172: a re-review whose claim cannot be written is alone under the same
 
 test("A11-172: the other instances among the entries are found by their claim, verdict or release, each at its latest time; this instance and other statuses are none", () => {
   const entries: ClaimEntry[] = [claimOf("laptop", NOW - 50_000, 1), { id: 2, description: releasedDescriptionOf({ instance: "laptop", now: NOW - 10_000 }), created: NOW - 10_000 },
-    { id: 3, description: finishedDescriptionOf({ verdict: "convinced", instance: "tablet", now: NOW - 90_000 }), created: NOW - 90_000 }, claimOf("work", NOW - 5_000, 4),
+    { id: 3, description: finishedDescriptionOf({ verdict: "convinced", instance: "tablet", now: NOW - 90_000 }), created: NOW - 90_000 }, claimOf("work", NOW - 5000, 4),
     { id: 5, description: "success for review/reviewer-7", created: NOW }];
   assert.deepEqual([...othersSeenIn({ entries, instance: "work" })], [["laptop", NOW - 10_000], ["tablet", NOW - 90_000]]);
   assert.deepEqual([...othersSeenIn({ entries: [], instance: "work" })], []);
@@ -321,9 +322,9 @@ test("HEY-337: a claim the first read-back misses and a later one shows is won, 
 });
 
 test("HEY-337: another instance's claim on the read-back holds the head at once, although ours is not showing", async () => {
-  const head = laggingHead([], [claimOf("laptop", NOW - 1_000)]);
+  const head = laggingHead([], [claimOf("laptop", NOW - 1000)]);
   const { wait, waited } = instantWait();
-  assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write, wait }), { outcome: "held", instance: "laptop", since: NOW - 1_000 });
+  assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write, wait }), { outcome: "held", instance: "laptop", since: NOW - 1000 });
   assert.deepEqual(waited, []);
 });
 
@@ -333,7 +334,7 @@ test("HEY-337: a claim that never shows is unclaimed after exactly the scheduled
   const { wait, waited } = instantWait();
   const answer = await claimHead({ ...claimAs("work", NOW), read: async () => { reads++; return []; }, write: async () => { writes++; }, wait });
   assert.deepEqual(answer, { outcome: "unclaimed", reason: "the claim was not on the head after it was written, read back 5 times", step: "readback" });
-  assert.deepEqual(waited, [500, 1_000, 2_000, 2_000]);
+  assert.deepEqual(waited, [500, 1000, 2000, 2000]);
   assert.deepEqual(READBACK_WAITS_MS, waited);
   assert.deepEqual([reads, writes], [6, 1], "the read before the write, then five after it");
 });

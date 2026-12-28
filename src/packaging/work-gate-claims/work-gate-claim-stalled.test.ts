@@ -8,19 +8,14 @@
  * A state directory that cannot be read is the "could not ask" case, where the older rules stay.
  * A VOIDED line takes back one delivery and only the one it names.
  */
+import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import assert from "node:assert/strict";
-
-import { claimRecordComment } from "../../row-claim-program.ts";
-
 import { claimRecordOf } from "../../claims/claim-record.ts";
-
 import { decidedBy } from "../../decisions/decided-by.ts";
-
 import { forgetActivation } from "../../plugins/active.ts";
-
-import { BRANCH, WORKTREE, ago, claim, iso, said } from "../../work-gate/claim-stalled/claim-stalled-fixture.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
+import { ago, BRANCH, claim, iso, said, WORKTREE } from "../../work-gate/claim-stalled/claim-stalled-fixture.ts";
 
 afterEach(() => forgetActivation());
 

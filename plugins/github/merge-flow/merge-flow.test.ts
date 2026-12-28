@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { GhFailure } from "../gh.ts";
-import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, hasHeadMergeBot, readMergeFlow, readMergeFlows, readOrganisationFlows, readRepositoryFlows, isMergeBotFlow } from "./merge-flow.ts";
+import { ARM_WORKFLOW_PATH, hasHeadMergeBot, isMergeBotFlow, MERGE_BOT_WORKFLOW_PATH, readMergeFlow, readMergeFlows, readOrganisationFlows, readRepositoryFlows } from "./merge-flow.ts";
 import type { AnsweringOptions, ListedOptions } from "./merge-flow.types.ts";
 
 /**
@@ -33,7 +34,7 @@ function answering(data: Record<string, unknown>, { failing = false }: Answering
   const calls: string[][] = [];
   const run = (arguments_: string[]): string => {
     calls.push(arguments_);
-    const text = JSON.stringify({ data, ...(failing ? { errors: [{ type: "NOT_FOUND" }] } : {}) });
+    const text = JSON.stringify({ data, ...(failing && { errors: [{ type: "NOT_FOUND" }] }) });
     if (failing) throw new GhFailure(arguments_, { status: 1, stdout: text, stderr: "gh: Could not resolve to a Repository" });
     return text;
   };

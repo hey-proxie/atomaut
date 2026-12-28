@@ -1,18 +1,19 @@
 /**
  * The findings for an installed unit whose program, or the node it starts, is not there: each state of the installed copy has its own wording, because the remedy for each is not the same.
  */
-import type { UnitReadDependencies } from "./unit-install-types.types.ts";
-import { installedOrgUnits, installedUnitTexts, workingDirectoryOf } from "./unit-host-variable.ts";
-import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+
 import { homeHostConfig } from "../host/host-config.ts";
-import { INSTALLED_DIR, execCommands, packageScripts, programCandidates, shippedUnitText, textOf, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
-import { isRunnable, unitNodePaths } from "./unit-node.ts";
 import { unitNodeBinaries } from "../host/node-strips-types.ts";
-import { type Finding, type InstalledCopyState } from "./host-drift-findings-and-notes.ts";
 import { moduleOwnerOf } from "./command-modules.ts";
+import { type Finding, type InstalledCopyState } from "./host-drift-findings-and-notes.ts";
 import type { IdleProgramFact, IdleProgramSite, MissingForUnitSeams, MissingProgramDetail, MissingProgramFact, MissingProgramUnitsSeams, ProgramSeams } from "./missing-program-findings.types.ts";
+import { execCommands, INSTALLED_DIR, packageScripts, programCandidates, shippedUnitText, textOf, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { installedOrgUnits, installedUnitTexts, workingDirectoryOf } from "./unit-host-variable.ts";
+import type { UnitReadDependencies } from "./unit-install-types.types.ts";
+import { isRunnable, unitNodePaths } from "./unit-node.ts";
 
 /**
  * Where `ExecStart` resolved, said the same way in all three sentences.

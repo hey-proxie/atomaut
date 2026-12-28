@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
+import { test } from "node:test";
+
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { releaseWait } from "../../queue/queue-blocker-wait.ts";
+import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { releaseWait } from "../../queue/queue-blocker-wait.ts";
+import type { TicketSource } from "../../ticket-source/source.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const WAITER = "NBF-1";
 const BLOCKER = "NBF-2";

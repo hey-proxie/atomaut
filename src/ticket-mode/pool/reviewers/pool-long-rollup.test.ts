@@ -2,16 +2,17 @@
  * HEY-329: a pull request with more checks than one page holds gets its reviewer from the newest `gate`, wherever in the list it is. The pool reads the review state through the real GitHub plugin over a scripted `gh`.
  */
 import assert from "node:assert/strict";
-import { testEach } from "../../../lib/test-each.ts";
+
 import { createCodeHost as createGithubCodeHost } from "../../../../plugins/github/code-host/code-host.ts";
+import { testEach } from "../../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { fakePluginDependencies } from "../../../plugins/fakes/dependencies.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import { corePolicy } from "../../../plugins/policy.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { isSettledGreenOf, unrequiredRedOf } from "../../reviewer-gate/verdict-orders.ts";
 import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
-import { unrequiredRedOf, isSettledGreenOf } from "../../reviewer-gate/verdict-orders.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const run = (name: string, conclusion: string, minute: number) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, startedAt: `2026-12-23T05:${minute}:00Z`, completedAt: `2026-12-23T05:${minute}:30Z`, detailsUrl: null });
 

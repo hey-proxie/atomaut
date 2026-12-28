@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
-import { judgeWaits, lineOf } from "./wait-verdict.ts";
 import type { JobFacts, Reading, Settled } from "./index.types.ts";
+import { judgeWaits, lineOf } from "./wait-verdict.ts";
 import type { PullOverrides } from "./wait-verdict.types.ts";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1872";

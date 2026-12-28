@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { PRICES } from "./prices.ts";
-import { appendOutcome, outcomeRecordOf, outcomesPath } from "./outcome-record.ts";
+import { isPassedOn } from "../remote-access/remote-proxy.ts";
 import type { OutcomeRecord, OutcomeReview, OutcomeRound } from "./index.types.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "./outcome-record.ts";
+import { PRICES } from "./prices.ts";
 import { PRICED_AT, pricesOf } from "./prices-config.ts";
 import { rollupOf } from "./rollup.ts";
 import type { ErrorAnswer, Run } from "./rollup.types.ts";
 import { outcomesAnswer, windowOf } from "./route.ts";
-import { isPassedOn } from "../remote-access/remote-proxy.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-11-14T12:00:00Z");
@@ -29,7 +30,7 @@ const round = (at: number, outcome: string, tokens?: ReturnType<typeof spent>): 
 const review = (pr: string, verdict: string, { at, tokens }: { at: number; tokens?: ReturnType<typeof spent> }): OutcomeReview => ({ pr, head: `h${at}`, verdict, posted: at, at, ...(tokens === undefined ? { unread: "missing" } : { tokens }) });
 
 const record = ({ ticket, model, effort, labels, prs, rounds, reviews }: Run): OutcomeRecord =>
-  outcomeRecordOf({ ticket, model, effort, repos: ["agent-org"], labels, prs }, { since: rounds[0].endedAt - 1, rounds, ...(reviews === undefined ? {} : { reviews }) });
+  outcomeRecordOf({ ticket, model, effort, repos: ["agent-org"], labels, prs }, { since: rounds[0].endedAt - 1, rounds, ...(reviews !== undefined && { reviews }) });
 
 /** Three runs on opus/high and one on sonnet/medium in atomaut this week, and one opus run of three weeks ago. */
 const WEEK: readonly OutcomeRecord[] = [

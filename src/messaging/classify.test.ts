@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { classifyText, REASON, REPLIES, VERDICT } from "./classify.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { classifyText, REASON, REPLIES, VERDICT } from "./classify.ts";
 
 const charOf = (codePoint: number) => String.fromCodePoint(codePoint);
 
@@ -79,7 +79,7 @@ const FAKE_VALUE = "zq-fake-value-0";
 const ZERO_WIDTH = charOf(0x20_0B);
 
 /** @param text @returns {string} the same text in full-width letters, which NFKC folds back */
-const fullWidth = (text: string): string => [...text].map((char) => (char > " " && char <= "~" ? String.fromCodePoint((char.codePointAt(0)) + 0xFEE0) : char)).join("");
+const fullWidth = (text: string): string => [...text].map((char) => (char > " " && char <= "~" ? String.fromCodePoint((char.codePointAt(0)) + 0xFE_E0) : char)).join("");
 /** @param text @returns {string} the text with a zero-width space in the middle of its first word */
 const splitFirstWord = (text: string): string => `${text.slice(0, 3)}${ZERO_WIDTH}${text.slice(3)}`;
 /** @param text @returns {string[]} the plain spelling and the two dressed-up ones */
@@ -231,7 +231,7 @@ describe("deletions and force-pushes are refused (done-when 3)", () => {
   });
 
   test("a hyphen that is not U+002D is still a hyphen: NFKC does not fold the Unicode dashes, so they are folded here (review of 4113f67, 3)", () => {
-    const dashes = { hyphen: charOf(0x2010), nonBreaking: charOf(0x2011), figure: charOf(0x2012), en: charOf(0x2013), em: charOf(0x2014), bar: charOf(0x2015), minus: charOf(0x2212), twoEm: charOf(0x2E3A), smallEm: charOf(0xFE58) };
+    const dashes = { hyphen: charOf(0x20_10), nonBreaking: charOf(0x20_11), figure: charOf(0x20_12), en: charOf(0x20_13), em: charOf(0x20_14), bar: charOf(0x20_15), minus: charOf(0x22_12), twoEm: charOf(0x2E_3A), smallEm: charOf(0xFE_58) };
     assert.equal(verdictOf("force-push main"), VERDICT.refuse, "control: the ASCII hyphen is refused");
     for (const [name, dash] of Object.entries(dashes)) assertRefusedWithDash(name, dash);
     assert.equal(verdictOf(`a well${charOf(0x20_10)}known ${charOf(0x20_14)} and ordinary ${charOf(0x20_13)} sentence`), VERDICT.forward, "control: a dash in prose is not a refusal");

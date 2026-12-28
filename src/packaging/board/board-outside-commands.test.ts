@@ -2,15 +2,16 @@
  * agent-org#1574: the second actor through the real commands (`board-outside.test.ts` holds the flag, the reads and the workflow). Each command's `main` runs here over a project of this file's own,
  * whose `decisions.json` each case writes, with a `gh` that answers only the three reads and logs every call.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+
+import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { CommandSwitches, TodaysPosting } from "./board-outside-commands.types.ts";
 
 const SCRATCH = temporaryDirectoryForFile("board-outside-commands-");

@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+
 import type { CiRun } from "../../../plugins/contracts/code-host.ts";
-import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { slotsHeld } from "../../queue/queue-transitions.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { slotsHeld } from "../../queue/queue-transitions.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 26, 18, 0, 0);

@@ -1,14 +1,15 @@
 /** THE CONTRACT of the check gate's git: one list of cases, run on real git and on the stand-in the unit tests use. Then the hook over real git, once. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gitOutput, writeStamp } from "../../lib/test-runs/check-stamp.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { gitOutput, writeStamp } from "../../lib/test-runs/check-stamp.ts";
 import { main } from "../hook.ts";
 import { cliCheckGit } from "./check-gate.ts";
+import type { World, WorldCase, WorldMaker } from "./check-git.e2e.types.ts";
 import { memoryCheckGit } from "./check-git-memory.test.support.ts";
-import type { World, WorldMaker, WorldCase } from "./check-git.e2e.types.ts";
 
 /** A folder whose name starts with `prefix`, by its real path, which is what git answers with. */
 const folder = (prefix: string): string => realpathSync(temporaryDirectory(prefix));

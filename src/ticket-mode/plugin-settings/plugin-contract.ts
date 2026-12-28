@@ -5,10 +5,11 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { liveToolVersion } from "../../lib/versions/tool-version.ts";
-import { CONTRACT_VERSION, majorOf, doesReadMajor } from "../../plugins/version.ts";
-import type { Comparator, Contract, ContractRead, ContractRow, ContractRowsGiven, HostFacts, ManifestReader, ManifestReaders, ParsedManifest, Point, PluginEntryName, ProvidedSkill, SignHolds, SkillRef, RowKind } from "./plugin-contract.types.ts";
+import { CONTRACT_VERSION, doesReadMajor, majorOf } from "../../plugins/version.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
+import type { Comparator, Contract, ContractRead, ContractRow, ContractRowsGiven, HostFacts, ManifestReader, ManifestReaders, ParsedManifest, PluginEntryName, Point, ProvidedSkill, RowKind, SignHolds, SkillRef } from "./plugin-contract.types.ts";
 export type { ContractRow } from "./plugin-contract.types.ts";
 
 /** The contract majors this atomaut reads. A plugin declaring any other major gets one row, and nothing else is checked. */
@@ -151,7 +152,7 @@ function providePoint(name: string, key: Point, point: unknown): ProvidedSkill |
   if (!isObject(point) || typeof point.skill !== "string") return `metadata.agentOrg.provides.${key}.skill must be a skill's name, namespaced \`${name}:<skill>\``;
   if (!point.skill.startsWith(`${name}:`) || !/^[\w.-]+$/.test(skillPart(point.skill))) return `metadata.agentOrg.provides.${key}.skill must be \`${name}:<skill>\`, not ${JSON.stringify(point.skill)}`;
   if (key === "planner" && point.planFile !== undefined && typeof point.planFile !== "string") return "metadata.agentOrg.provides.planner.planFile must be the plan file's name, such as \"<issue-id>-0001-plan-<slug>.md\"";
-  return { skill: point.skill, ...(typeof point.planFile === "string" ? { planFile: point.planFile } : {}) };
+  return { skill: point.skill, ...(typeof point.planFile === "string" && { planFile: point.planFile }) };
 }
 
 function needsOrReason(needs: unknown): Contract["needs"] | string {

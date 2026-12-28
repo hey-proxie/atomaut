@@ -10,21 +10,22 @@
  * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
  * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import { runStatus, waitNote } from "../../board-view/pull-status-and-notes.ts";
 import { checkNote, reasonOf } from "../../board-view/run-reason.ts";
-import { herdrName, ticketDirectory } from "../pool.ts";
 import { finish, recordPullStates } from "../../queue/queue-transitions.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
-import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
-import { feedbackPull, ghFor, watchRound, draftRun, finishRound, fakeReviewer, REVIEWING, rerunThenRound, briefWithoutAdvice } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { FIRST_HEAD, draftOfNbf1, withBlockerOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
-import { redCheck, withCi, TEST_FAILED, needsHumanRun, SECOND_HEAD, asked, RUNNER_LOST, parkedOnQuestion, talkLeftover, jobPage } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { setup, approvedPr, closes, captureStderr, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
+import { asked, jobPage, needsHumanRun, parkedOnQuestion, redCheck, RUNNER_LOST, SECOND_HEAD, talkLeftover, TEST_FAILED, withCi } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { briefWithoutAdvice, draftRun, fakeReviewer, feedbackPull, finishRound, ghFor, rerunThenRound, REVIEWING, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { approvedPr, captureStderr, closes, setup, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
+import { draftOfNbf1, FIRST_HEAD, withBlockerOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { herdrName, ticketDirectory } from "../pool.ts";
 
 const PR_2 = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/2" };
 const MAIN = "x/nbl-ui-netbox";
@@ -302,7 +303,7 @@ test("A11-154 Done-when: a stacked pull request whose checks fail after its base
   await rerunThenRound(context.pool);
   assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").rounds], ["running", 1]);
   assert.equal(briefWithoutAdvice(context.entry("NBF-1").feedback), [`test failed on the head commit of ${approvedPr.url}:`, "  not ok 3 - git spawn classification", "  AssertionError: expected 1 to equal 2"].join("\n"));
-  assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /^>   AssertionError: expected 1 to equal 2$/m);
+  assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /^> {3}AssertionError: expected 1 to equal 2$/m);
   assert.equal(context.fakeHerdr.calls.filter((commandArguments) => commandArguments.includes("start")).length, 2, "the first run and the round");
 
   pulls[1] = feedbackPull({ head: SECOND_HEAD, base: "main" });

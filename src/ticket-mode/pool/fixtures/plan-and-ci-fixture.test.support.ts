@@ -2,19 +2,20 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";
-import { pauseQueue } from "../../queue/queue-transitions.ts";
+
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
+import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
 import { OUTCOME_SENT_BACK_FILE } from "../../pool-settle/pool-outcome-send-back.ts";
+import { pauseQueue } from "../../queue/queue-transitions.ts";
 import type { Blocker, Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
-import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
-import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { at, settled, endedOn, ticket, source, setup, PLANNER, blocks, BATCH_PLANNER, BATCH, put } from "./run-setup-fixture.test.support.ts";
-import type { World } from "./run-setup-fixture.types.ts";
-import { approvedRun } from "./pull-and-reviewer-fixture.test.support.ts";
-import { endWith } from "./tracker-and-writer-fixture.test.support.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";
 import type { AttachedDescription, BatchSessionMade, BranchUpdatesAsked, FollowedState, PullLink, TalkLeftoverFields, WhileWorking, WithCi } from "./plan-and-ci-fixture.test.support.types.ts";
+import { approvedRun } from "./pull-and-reviewer-fixture.test.support.ts";
+import { at, BATCH, BATCH_PLANNER, blocks, endedOn, PLANNER, put, settled, setup, source, ticket } from "./run-setup-fixture.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
+import { endWith } from "./tracker-and-writer-fixture.test.support.ts";
 
 export const SECOND_HEAD = `5e6f7a8b${"0".repeat(32)}`;
 export const jobPage = (id: number) => `https://github.com/x/nbl-ui-netbox/actions/runs/${id * 10}/job/${id}`;

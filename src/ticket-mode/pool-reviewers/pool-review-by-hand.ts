@@ -20,19 +20,19 @@
  * A HEAD THE SWEEPS WOULD NOT START IS NOT ASKED FOR, one whose required checks have not settled green, unless they wait only for that review (`isWaitingOnlyForReview`): the reviewer refuses it, a refused head drops out of the early sweep until the board
  * restarts, and a restart would retire a reviewer with none to follow it.
  */
-import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
-import { checkVerdict } from "../pull-reading/check-verdict.ts";
-import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor, isBodyChangedSinceReview } from "./pool-reviewers.ts";
-import { paperworkHoldOf } from "./reviewer-start-attempts.ts";
-import { log } from "../pool/pool-state.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { isStalled, writeStall } from "../reviewer-stall/record.ts";
-import { answerableReview, earlierBlock, reviewVerdict, reviewWordAt, standingBlock, startOfLook, startedWords, isReviewPostedAt, isReviewPostedSince } from "../reviewer-port/reviewer-port.ts";
-import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log } from "../pool/pool-state.ts";
+import { checkVerdict } from "../pull-reading/check-verdict.ts";
+import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, isReviewPostedAt, isReviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startedWords, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { isStalled, writeStall } from "../reviewer-stall/record.ts";
 import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
-import type { HandReview, Ask, Asked, RestartOption, RestartableOption, DecisionsSince } from "./pool-review-by-hand.types.ts";
+import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
+import type { Ask, Asked, DecisionsSince, HandReview, RestartableOption, RestartOption } from "./pool-review-by-hand.types.ts";
+import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isBodyChangedSinceReview, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
+import { paperworkHoldOf } from "./reviewer-start-attempts.ts";
 
 
 /** Nothing was started: `status` is the route's (409 the pull request or its reviewer does not allow it, 503 the code host did not answer). */

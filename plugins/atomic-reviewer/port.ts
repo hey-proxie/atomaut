@@ -11,24 +11,24 @@
  * the gate, with its trust rules (`review-trust.ts`) and its verdict door, in the tickets' herdr session. Nothing here copies that code: THE GATE STAYS CORE'S, shared with the org's own
  * reviewer, and reaches this plugin through `deps.reviewing` (a plugin imports core's types only, ADR 0001). The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none).
  */
-import { blockedFileIn } from "./blocked-file.ts";
-import { boardOf, checkoutPathOf } from "./port/port-context.ts";
-import type { Context, QueuedWork, ReviewerSettings, Seams } from "./port/port-context.types.ts";
-import type { GateRefusal, HoldingSeatOptions, LoadGate, StartOnceOptions } from "./port.types.ts";
-import { closeHeld, retireHeld } from "./port/seat-teardown.ts";
-import { listedPullUrls, seatOf } from "./port/seats.ts";
-import { forgetIdle, isLiveReviewer, progressOfReviewer, settledReviewer } from "./port/reviewer-status.ts";
-import { continueHeld, unblockReviewer } from "./port/reviewer-unstick.ts";
-import { repromptReviewer, startReviewer } from "./port/review-start.ts";
-import { repostReviewerVerdict } from "./port/verdict-posting.ts";
-import { verdictFileIn } from "./port/verdict-files.ts";
-import { verdictReader } from "./port/verdict-reader.ts";
-import { readyAt } from "./port/checkout-ready.ts";
 import type { CloseAnswer, PromptAnswer, RetireAnswer, RetireHow, ReviewerPort, ReviewerRef } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
+import { blockedFileIn } from "./blocked-file.ts";
+import type { GateRefusal, HoldingSeatOptions, LoadGate, StartOnceOptions } from "./port.types.ts";
+import { readyAt } from "./port/checkout-ready.ts";
+import { boardOf, checkoutPathOf } from "./port/port-context.ts";
+import type { Context, QueuedWork, ReviewerSettings, Seams } from "./port/port-context.types.ts";
+import { repromptReviewer, startReviewer } from "./port/review-start.ts";
+import { forgetIdle, isLiveReviewer, progressOfReviewer, settledReviewer } from "./port/reviewer-status.ts";
+import { continueHeld, unblockReviewer } from "./port/reviewer-unstick.ts";
+import { closeHeld, retireHeld } from "./port/seat-teardown.ts";
+import { listedPullUrls, seatOf } from "./port/seats.ts";
+import { verdictFileIn } from "./port/verdict-files.ts";
+import { repostReviewerVerdict } from "./port/verdict-posting.ts";
+import { verdictReader } from "./port/verdict-reader.ts";
 export { REVIEW_CAUSE } from "./port/review-start.ts";
-export { CONTINUE_WORDS } from "./port/reviewer-unstick.ts";
 export { REVIEWER_ENDED_CONFIRM_MS } from "./port/reviewer-status.ts";
+export { CONTINUE_WORDS } from "./port/reviewer-unstick.ts";
 export { clonedSeatOf } from "./port/seats.ts";
 export { verdictFileIn } from "./port/verdict-files.ts";
 export { verdictReader } from "./port/verdict-reader.ts";

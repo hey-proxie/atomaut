@@ -1,5 +1,5 @@
-import type { PressureRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import type { CompileCacheStatus } from "../../compile-cache/status.types.ts";
+import type { PressureRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 
 /** When the host lines are said: the time (ms) the ages in them are told from. */
 export type HostLinesOptions = Readonly<{ now: number }>;

@@ -12,15 +12,16 @@
  * control, the exemption's trip, the end-to-end tick, the truth table and the per-kind cases that need a true condition -- and `the SAME fixture ... OPEN` stays green; ALWAYS TRUE turns
  * 10 red, the "unresolved is excused" ones among them. Each direction breaks the tests that assert its own half and no wiring test that does not read a condition.
  */
-import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { WAIT_FIELDS, WAIT_STATES, WAIT_MARKER, MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, parseWaits, conditionHolds, waitItemOf, waitFieldsOf, staleWaits, bareWaits, manualWaits, setterOf } from "../../holds/wait-condition.ts";
-import { refFactOf } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
-import { forgetActivation } from "../../plugins/active.ts";
+import { after, afterEach, test } from "node:test";
+
+import { bareWaits, conditionHolds, MANUAL_WAIT_HOURS, manualWaits, parseWaits, setterOf, STALE_WAIT_GRACE_MINUTES, staleWaits, WAIT_FIELDS, WAIT_MARKER, WAIT_STATES, waitFieldsOf, waitItemOf } from "../../holds/wait-condition.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { Facts, RepositoryWait } from "./wait-condition.test.types.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { refFactOf } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
+import type { Facts, RepositoryWait } from "./wait-condition.test.types.ts";
 
 const NO_LAB_JOBS: StandIn = ({ file }) => (file === "ps" ? { stdout: "" } : undefined);
 after(standInForFile(NO_LAB_JOBS));

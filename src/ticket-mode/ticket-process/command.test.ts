@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { testEach } from "../../lib/test-each.ts";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { main } from "./command.ts";
-import { KILLED } from "./end-others.ts";
 import type { ListedProcess, RunOptions } from "./command.types.ts";
+import { KILLED } from "./end-others.ts";
 import type { ProcessMachine } from "./machine.types.ts";
 import { fakeMachine, HOUR, MINUTE, recorded, specWith, START, stateWith } from "./process.test.support.ts";
-import { writeKill, processDirectory, readSpec, readState, ticketFilesDirectory, writeState } from "./record.ts";
+import { processDirectory, readSpec, readState, ticketFilesDirectory, writeKill, writeState } from "./record.ts";
 
 const WEB = "atomaut-ticket-HEY_1-web.service";
 const START_WEB = ["start", "--name=web", "--limit=6h", "--port=8080", "--", "node", "server.mjs", "--name=inner"];

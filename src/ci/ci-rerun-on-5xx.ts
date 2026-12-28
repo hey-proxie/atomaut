@@ -3,7 +3,7 @@
  * The import of ci-log-lines.ts is a leaf that reads no project declaration, because ticket mode's pool imports this file.
  */
 import { ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE } from "./ci-log-lines.ts";
-import type { RerunJob, Rerun5xxDecision } from "./ci-rerun-on-5xx.types.ts";
+import type { Rerun5xxDecision, RerunJob } from "./ci-rerun-on-5xx.types.ts";
 
 /** A GitHub server error as the last error line names it: `HTTP 5xx`, or the `Server Error` text `gh` prints. A 4xx is the caller's own mistake and stays `owner`. */
 const SERVER_ERROR = /\bHTTP 5\d\d\b|\bServer Error\b/;

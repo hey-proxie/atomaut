@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { claudeArguments } from "./retro-job.ts";
 
 test("HEY-481: the retro job never resumes a session", () => {

@@ -2,14 +2,15 @@
 import { closeSync, openSync, readSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
-import { fixShellCommand } from "./shell-command/shell-command-fix.ts";
-import type { FixDependencies } from "./shell-command/shell-command-fix.types.ts";
-import { judgeShellCommand, readShellCommand, shellContext, isSyntaxOk } from "./shell-command/shell-command.ts";
+
+import { hostFilePath, readOrNull } from "./paths.ts";
+import type { Environment } from "./paths.types.ts";
+import { isSyntaxOk, judgeShellCommand, readShellCommand, shellContext } from "./shell-command/shell-command.ts";
 import { realShellDependencies } from "./shell-command/shell-command.ts";
 import type { CommandCheck, ShellContext } from "./shell-command/shell-command.types.ts";
-import { hostFilePath, readOrNull } from "./paths.ts";
+import { fixShellCommand } from "./shell-command/shell-command-fix.ts";
+import type { FixDependencies } from "./shell-command/shell-command-fix.types.ts";
 import type { CheckIo, CheckOptions, CheckOutcome, Clock, FixProgress } from "./shell-command-cli.types.ts";
-import type { Environment } from "./paths.types.ts";
 
 const OK = 0;
 const NOT_OK = 1;

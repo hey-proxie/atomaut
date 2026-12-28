@@ -3,15 +3,16 @@
  * is one entry of {@link HOST_MIGRATIONS}, run once at update by the new release's code. An entry that changes the file waits while a run holds a version that cannot read the new form, since that run reads the file at once.
  */
 import { lstatSync, readFileSync } from "node:fs";
+
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { versionNameOf } from "../../lib/versions/version-folder-name.ts";
 import { knownHostFile } from "../../ticket-mode/settings/unknown-settings.ts";
 import { hostFileRefusal } from "../host/host-file-paths.ts";
 import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
+import type { Applied, EntryRun, FormatChange, HostFormatMove, HostMigration, HostWithFormat, Pending } from "./host-format.types.ts";
 import { moveToolToLink } from "./host-tool-migration.ts";
 import { migrateHost, planHostFix } from "./migrate-host.ts";
-import type { Applied, EntryRun, FormatChange, HostFormatMove, HostMigration, HostWithFormat, Pending } from "./host-format.types.ts";
 
 /** Migration 2: the old keys of a host file's `text` that `tickets.providers` replaced (A11-144) move into their blocks. They are still read, so it removes none. With nothing to move, `planHostFix` is not asked, since it also refuses a shape for its own reasons. Whether anything moves is judged on the settings this version knows, so an unknown one holds back no file that has nothing to move. */
 async function moveIntoProviderBlocks(text: string): Promise<FormatChange> {

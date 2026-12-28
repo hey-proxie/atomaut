@@ -3,9 +3,10 @@
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+
+import type { NameFilter } from "./candidate-paths.types.ts";
 import { agedFamilyOf, DOOMED_PREFIX, familyOf, relativeUnder, SCRATCHPAD_ROOT, UUID } from "./family-names.ts";
 import type { Family, PruneDependencies } from "./index.types.ts";
-import type { NameFilter } from "./candidate-paths.types.ts";
 
 /**
  * Orders two strings by their code units, as the plain sort does.

@@ -1,6 +1,7 @@
 /** HEY-439: a run that hit its time while break-check was stopped is not a catch */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { PauseWatch, unfrozen } from "./pause.ts";
 
 test("HEY-439: a gap in the beat is a pause, and a time limit hit during one is `paused`", () => {

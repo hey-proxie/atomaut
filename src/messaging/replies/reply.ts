@@ -1,8 +1,8 @@
 import { attemptAsync } from "../../lib/attempt.ts";
-import { describeError } from "../ledger/ledger.ts";
-import type { Readers } from "../placeholders.types.ts";
-import { MASK, parsePlaceholders, readPlaceholders, renderSegments } from "../placeholders.ts";
 import { spokenForm } from "../answers/spoken.ts";
+import { describeError } from "../ledger/ledger.ts";
+import { MASK, parsePlaceholders, readPlaceholders, renderSegments } from "../placeholders.ts";
+import type { Readers } from "../placeholders.types.ts";
 import type { CheckedReplyInput, CorrectionField, DeliveredMessage, DeliveryResult, FreeTextChecks, FreeTextRule, KindedRowReading, OpinionSplit, Prepared, PrepareOptions, Problem, ReplyInput, ReplyMessage, ReplyOptions, ReplyPlan, RowIdentity, RowReading, SendOutcome, UnsendableCheck } from "./reply.types.ts";
 
 const DEFAULT_MAX_TEXT = 4096;
@@ -110,13 +110,13 @@ export function createReply(input: ReplyInput) {
 async function sendReply(plan: ReplyPlan, text: string, { replyTo }: ReplyOptions): Promise<SendOutcome> {
   const prepared = await prepareReply(text, { readers: plan.readers, now: plan.now, maxText: plan.maxText, spoken: plan.spoken });
   if (prepared.outcome === "refused") return prepared;
-  const line = { direction: "reply", replyTo: replyTo ?? null, asOf: new Date(prepared.at).toISOString(), values: prepared.values, text: prepared.text, ...(plan.spoken ? { spoken: plan.spoken } : {}) };
+  const line = { direction: "reply", replyTo: replyTo ?? null, asOf: new Date(prepared.at).toISOString(), values: prepared.values, text: prepared.text, ...(plan.spoken && { spoken: plan.spoken }) };
   const delivery = await deliver(plan.send, { text: prepared.text, replyTo });
   if ("error" in delivery) {
     plan.ledger.append({ ...line, status: "failed", providerMessageId: null, error: delivery.error });
     return { outcome: "failed", error: delivery.error };
   }
-  plan.ledger.append({ ...line, status: "replied", providerMessageId: delivery.messageRef, error: null, ...(delivery.interrupted ? { interrupted: true } : {}) });
+  plan.ledger.append({ ...line, status: "replied", providerMessageId: delivery.messageRef, error: null, ...(delivery.interrupted && { interrupted: true }) });
   return { outcome: "sent", messageRef: delivery.messageRef, text: prepared.text, values: prepared.values };
 }
 

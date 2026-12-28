@@ -4,9 +4,9 @@
  * @module
  */
 import { oneLine } from "../../lib/text/level-line.ts";
-import { quietRefusedRead } from "../outside-calls/outage-lines.ts";
 import { secretPatterns } from "../../monitoring/journal.ts";
 import { compiledPatterns } from "../../monitoring/scan-program.ts";
+import { quietRefusedRead } from "../outside-calls/outage-lines.ts";
 import { STATED_LEVEL, stopLine } from "./board-stop.ts";
 
 const SECRET_PATTERNS = compiledPatterns(secretPatterns()).map(([, pattern]) => pattern);

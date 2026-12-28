@@ -2,7 +2,7 @@
  * When a limit of the ChatGPT plan counts as spent, and when the last hours' pace runs one out (HEY-397). PURE.
  */
 import type { CodexLimits, LimitReading, LimitWindow } from "./codex-limits.types.ts";
-import type { PaceGiven, Pace, SpentWindow, TimedWindow, WindowKey } from "./limit-rules.types.ts";
+import type { Pace, PaceGiven, SpentWindow, TimedWindow, WindowKey } from "./limit-rules.types.ts";
 
 /** A window used above this has under 3% left, and counts as spent. */
 const SPENT_ABOVE_PERCENT = 97;

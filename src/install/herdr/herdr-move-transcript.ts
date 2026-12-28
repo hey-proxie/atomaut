@@ -17,11 +17,12 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
+import { main as serviceMain } from "../service.ts";
 import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
+import { MS_PER_SECOND, TimeLimitError, withinTime } from "../time-limit.ts";
 import { macStandIn } from "./herdr-move-mac.ts";
 import type { Case, Transcript, Written, WrittenTranscripts } from "./herdr-move-transcript.types.ts";
-import { main as serviceMain } from "../service.ts";
-import { MS_PER_SECOND, TimeLimitError, withinTime } from "../time-limit.ts";
 
 const OK = 0;
 const NOT_ENDED = 1;

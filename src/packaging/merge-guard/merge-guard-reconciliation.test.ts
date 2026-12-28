@@ -3,15 +3,14 @@
  * A verdict recorded after the PR resolved is not a disagreement, because main keeps moving and a merged head can read "behind" a tip it never needed to be tested against.
  * The write fails on a directory, not on permission bits, which differ across CI and a laptop.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { testEach } from "../../lib/test-each.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  recordVerdict, latestVerdictFor, realOutcomeFor, reconcile,
-} from "../../merge-guard/reconciliation.ts";
+import { test } from "node:test";
+
+import { testEach } from "../../lib/test-each.ts";
+import { latestVerdictFor, realOutcomeFor, reconcile, recordVerdict } from "../../merge-guard/reconciliation.ts";
 import type { UseLogDirectory } from "./merge-guard-reconciliation.types.ts";
 
 function withTemporaryLogDirectory(useLogDirectory: UseLogDirectory): void {

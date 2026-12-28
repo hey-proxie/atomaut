@@ -1,14 +1,15 @@
 /** HEY-291: an elastic lease grows on a calm host and gives cores back, what it grew by is lent, and a restarted desk takes it back on */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { FLOOR, GB } from "../host-pressure/samples.test.support.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
-import type { Desk } from "./desk.ts";
-import type { ShareAsk } from "./index.types.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { World } from "./desk.test.support.types.ts";
-import { freeMemory, freeTokens } from "./ledger.ts";
+import type { Desk } from "./desk.ts";
+import type { ShareAsk } from "./index.types.ts";
 import type { Lease } from "./index.types.ts";
+import { freeMemory, freeTokens } from "./ledger.ts";
 
 const BUSY = { state: "busy", why: "load", quiet: 0 } as const;
 const CALM = { state: "calm", why: "nothing is stalling", quiet: 0 } as const;

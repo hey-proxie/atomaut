@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { hostInstallHostFile } from "./host-file/host-install-units.ts";
 import type { DeclaredGhSettings, Environment, ReadOrNull } from "./paths.types.ts";
-import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 
 /**
  * The checkout this module runs from: `update` moves it, and the services run its `src/bin.ts`.

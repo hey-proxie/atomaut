@@ -1,7 +1,7 @@
 import type { TicketView } from "../api/types.ts";
+import type { ElsewhereSectionProps, SearchResultsProps } from "./SearchResults.types.ts";
 import { Sections } from "./Sections.tsx";
 import { sectionsOf } from "./tickets-model.ts";
-import type { ElsewhereSectionProps, SearchResultsProps } from "./SearchResults.types.ts";
 
 /**
  * "3 open tickets elsewhere in the tracker": how many matches the list does not hold.

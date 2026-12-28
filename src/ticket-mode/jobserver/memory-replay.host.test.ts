@@ -4,13 +4,14 @@
  *
  * THE JOBSERVER UNDER TEST IS THIS BRANCH'S, on a socket in a state directory of its own, over a slice of its own: it holds and touches no real run. Each stand-in is the first thing the kernel would kill, and ends by itself.
  */
-import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { join } from "node:path";
+import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { leaseTrace, recordPeak } from "../../trace/reports/memory-share.ts";
@@ -18,7 +19,7 @@ import type { TraceShareDependencies } from "../../trace/reports/memory-share.ty
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { gigabytes, BYTES_PER_GB } from "./budget.ts";
+import { BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { connectJobserver } from "./client.ts";
 import type { Ending, ReadingOn, Seen, Stand, Stopper, Test } from "./memory-replay.host.types.ts";
 import { Jobserver } from "./service.ts";
@@ -26,7 +27,7 @@ import { jobserverSocket } from "./socket.ts";
 
 const PARENT_SLICE = "agent-org-hosttest.slice";
 const BOARD_URL = "http://127.0.0.1:4747/";
-const BOARD_ANSWER_MS = 2_000;
+const BOARD_ANSWER_MS = 2000;
 const BOARD_EVERY_S = 5;
 const LEAST_AVAILABLE = 3 * BYTES_PER_GB;
 const UNSAFE_AVAILABLE = 2.5 * BYTES_PER_GB;

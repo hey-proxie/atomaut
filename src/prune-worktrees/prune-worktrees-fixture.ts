@@ -6,8 +6,9 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { memoryRepository } from "./worktree-git-memory.ts";
+
 import type { Primary } from "./prune-worktrees-fixture.types.ts";
+import { memoryRepository } from "./worktree-git-memory.ts";
 
 const base = mkdtempSync(join(tmpdir(), "prune-commits-only-"));
 export const BASE = realpathSync(base);

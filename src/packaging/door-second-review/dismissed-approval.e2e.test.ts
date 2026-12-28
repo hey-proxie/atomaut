@@ -1,11 +1,10 @@
-
 /**
  * a11ign#4029: a door-posted approval is lifted by a dismissal of the same account's hand duplicate, and the lift lifts only itself.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 
-import { NEEDS_JQ, EXIT_SECOND_REVIEW, FIRST, AFTER_MERGE_OF_MAIN, reviewAt, posted, runDoor } from "./second-review-fixture.ts";
+import { AFTER_MERGE_OF_MAIN, EXIT_SECOND_REVIEW, FIRST, NEEDS_JQ, posted, reviewAt, runDoor } from "./second-review-fixture.ts";
 
 const DOOR_APPROVAL_AT_358 = reviewAt({ commit: FIRST, state: "APPROVED", when: "2026-10-07T19:47:46Z" });
 /**

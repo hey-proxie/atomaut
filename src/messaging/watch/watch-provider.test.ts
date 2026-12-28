@@ -14,7 +14,7 @@ import type { FetchInit, HostOptions, LabelQuery, WorldPaths } from "./watch-pro
 const REPO = "a11ign/a11ign";
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 const CHAT_ID = 4242;
-const CHANNEL_CHAT_ID = -1001234567890;
+const CHANNEL_CHAT_ID = -1_001_234_567_890;
 const OWNER_ONLY = 0o600;
 const GROUP_READABLE = 0o644;
 const EXIT = { ok: 0, failed: 1 };
@@ -87,8 +87,8 @@ function host({ tokenMode = OWNER_ONLY, paired = true, summary = undefined, anno
   mkdirSync(join(root, ".agent-org"));
   const messaging = {
     provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman",
-    ...(announcements === undefined ? {} : { announcementsFile: "~/.config/agent-org/telegram-announcements" }),
-    ...(summary === undefined ? {} : { summary }),
+    ...(announcements !== undefined && { announcementsFile: "~/.config/agent-org/telegram-announcements" }),
+    ...(summary !== undefined && { summary }),
   };
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: REPO }], messaging }));
   const secrets = join(home, ".config", "agent-org");

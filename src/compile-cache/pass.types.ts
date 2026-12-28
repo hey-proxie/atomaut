@@ -1,8 +1,9 @@
 import type { Dirent } from "node:fs";
+
 import type { BatchLister } from "./inode-order.types.ts";
+import type { NodesInUse } from "./nodes-in-use.types.ts";
 import type { Pace } from "./pace.ts";
 import type { Pacing } from "./pace.types.ts";
-import type { NodesInUse } from "./nodes-in-use.types.ts";
 import type { Tally } from "./tally.ts";
 
 /** One entry of a folder of the cache, as the directory stream reads it */

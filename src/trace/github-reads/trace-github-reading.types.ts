@@ -3,8 +3,8 @@
  */
 import type { ProjectDeclaration } from "../../project/project-config.types.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
-import type { budgetedGh } from "./github-budget.ts";
 import type { openStore } from "../store.ts";
+import type { budgetedGh } from "./github-budget.ts";
 
 /** The kept validators as the reader reads them: whether a path is unchanged, and forgetting one. */
 export type KeptValidators = { unchanged: (path: string) => boolean; forget: (path: string) => void; };

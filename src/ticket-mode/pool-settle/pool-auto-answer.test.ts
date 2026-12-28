@@ -1,14 +1,15 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import assert from "node:assert/strict";
-import { herdrName } from "../pool/pool.ts";
+import { test } from "node:test";
+
+import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
+import { ESCALATION_IDS } from "../decisions/escalation.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { answerFixture } from "../pool/fixtures/pool-answer-fixture.ts";
+import { herdrName } from "../pool/pool.ts";
 import { interventionsView } from "../queue/interventions.ts";
 import { logOf } from "../queue/run-log.ts";
-import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { ESCALATION_IDS } from "../decisions/escalation.ts";
-import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import type { AskedPrompt, FixtureBeforeSettle, SourcedEvent } from "./pool-auto-answer.types.ts";
 import { poolWorkSettled } from "./pool-settled-fixture.ts";
 

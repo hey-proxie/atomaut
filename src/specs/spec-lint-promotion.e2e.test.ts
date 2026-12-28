@@ -1,9 +1,10 @@
 /** The case of `spec-lint-promotion.test.ts` that asks git which files `origin/main` holds. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { specLintDependencies } from "../row-file/roadmap-and-milestone-checks.ts";

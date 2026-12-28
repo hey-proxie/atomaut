@@ -1,49 +1,50 @@
-import { factOf } from "../lib/unreadable.ts";
 // @ts-check
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { factOf } from "../lib/unreadable.ts";
+import { isBoardMcpTool } from "../mcp/tool-names.ts";
+import { trackerRenamedTools } from "../plugins/registry.ts";
+import { judgedName, standsFor } from "../plugins/renamed-tools.ts";
+import type { CreatedRecord, FolderSettings, PullNowReply, RecordCreatedCall, RecordOpenedCall, StopFields, StopPayload, ToolPayload } from "./hook.types.ts";
+import { BASH_REFUSALS, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_KEY_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, boardFileWriteRefusal, HOST_INSTALL_REFUSAL, isKeyFile, KEY_READERS, protectedWriteRefusal } from "./hook/bash-refusals.ts";
 import { checkGate } from "./hook/check-gate.ts";
 import { ciWaitRefusal } from "./hook/ci-wait.ts";
-import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";
-import { createdPullOf, readOpenedRecord, recordOpenedPull, doesCreatePull } from "./pull-reading/opened-record.ts";
-import { readCreated, createdTicketOf } from "./run-filing/writer.ts";
-import { canRun, readCommand } from "./shell-reading/unread-commands.ts";
-import { zshSyntaxRefusal } from "./shell-reading/zsh-syntax.ts";
-import { isBoardMcpTool } from "../mcp/tool-names.ts";
-import { judgedName, standsFor } from "../plugins/renamed-tools.ts";
-import { trackerRenamedTools } from "../plugins/registry.ts";
-import { OPENED_FILE, OUTCOME_FILE, READY_FILE, STOP_ACTIVE_FILE, STOP_COUNT_FILE, WRITER_FILE } from "./worker-files/worker-files.ts";
-import { BASH_REFUSALS, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_KEY_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, HOST_INSTALL_REFUSAL, KEY_READERS, boardFileWriteRefusal, protectedWriteRefusal, isKeyFile } from "./hook/bash-refusals.ts";
+import { appendCreated, trackerWritings, unreadCreation, writerGrants } from "./hook/created-tickets.ts";
+import { mcpToolCallVerdict } from "./hook/mcp-tool-verdicts.ts";
+import { planFileNames } from "./hook/plan-retry-stops.ts";
 import { GH_OPEN, reviewedVerdict } from "./hook/pre-pr-review.ts";
 import { ownReadyRefusal, readyRefusal } from "./hook/ready-refusals.ts";
-import { FILE_TOOLS, fileVerdict, skillVerdict } from "./hook/tool-verdicts.ts";
-import { mcpToolCallVerdict } from "./hook/mcp-tool-verdicts.ts";
-import { appendCreated, trackerWritings, unreadCreation, writerGrants } from "./hook/created-tickets.ts";
+import { ALLOW, errorLine, firstLine, refuse, refuses } from "./hook/refusal.ts";
+import type { HookResult, Refusal } from "./hook/refusal.types.ts";
+import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
+import type { StopOptions } from "./hook/stop-types.types.ts";
 import { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publishConnectors, resolveWritePath } from "./hook/ticket-folder-settings.ts";
+import { FILE_TOOLS, fileVerdict, skillVerdict } from "./hook/tool-verdicts.ts";
+import type { ToolVerdictOptions } from "./hook/tool-verdicts.types.ts";
 import { PAPERWORK_COMMAND, paperworkAnswerOf, unreadOf } from "./paperwork/command-read.ts";
+import type { PaperworkAnswer } from "./paperwork/command-read.types.ts";
+import type { PullNow } from "./pull-now-command.types.ts";
+import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";
+import { createdPullOf, doesCreatePull, readOpenedRecord, recordOpenedPull } from "./pull-reading/opened-record.ts";
+import type { OpenedPull } from "./pull-reading/opened-record.types.ts";
+import { createdTicketOf, readCreated } from "./run-filing/writer.ts";
+import { canRun, readCommand } from "./shell-reading/unread-commands.ts";
+import { zshSyntaxRefusal } from "./shell-reading/zsh-syntax.ts";
 import { searchRootsIn } from "./wide-search/search-roots.ts";
 import { wideSearchRefusal } from "./wide-search/wide-search.ts";
-import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
-import { planFileNames } from "./hook/plan-retry-stops.ts";
-import { ALLOW, errorLine, firstLine, refuse, refuses } from "./hook/refusal.ts";
-import type { CreatedRecord, FolderSettings, PullNowReply, RecordCreatedCall, RecordOpenedCall, StopFields, StopPayload, ToolPayload } from "./hook.types.ts";
-import type { PullNow } from "./pull-now-command.types.ts";
-import type { ToolVerdictOptions } from "./hook/tool-verdicts.types.ts";
-import type { HookResult, Refusal } from "./hook/refusal.types.ts";
-import type { StopOptions } from "./hook/stop-types.types.ts";
-import type { PaperworkAnswer } from "./paperwork/command-read.types.ts";
-import type { OpenedPull } from "./pull-reading/opened-record.types.ts";
-export { MAX_STOP_REFUSALS } from "./hook/stop-types.ts";
-export { prReviewEvent, prReviewRefusal, prReviewSetting, isHeldCommand } from "./hook/pre-pr-review.ts";
-export { publisherSkills } from "./hook/tool-verdicts.ts";
+import { OPENED_FILE, OUTCOME_FILE, READY_FILE, STOP_ACTIVE_FILE, STOP_COUNT_FILE, WRITER_FILE } from "./worker-files/worker-files.ts";
 export { trackerWritings, writerGrants } from "./hook/created-tickets.ts";
-export { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publishConnectors, resolveWritePath } from "./hook/ticket-folder-settings.ts";
-export { readOutcomeFile } from "./hook/stop-run.ts";
+export { isHeldCommand, prReviewEvent, prReviewRefusal, prReviewSetting } from "./hook/pre-pr-review.ts";
 export type { HookResult } from "./hook/refusal.types.ts";
+export { readOutcomeFile } from "./hook/stop-run.ts";
+export { MAX_STOP_REFUSALS } from "./hook/stop-types.ts";
 export type { OutcomeRead } from "./hook/stop-types.types.ts";
+export { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publishConnectors, resolveWritePath } from "./hook/ticket-folder-settings.ts";
+export { publisherSkills } from "./hook/tool-verdicts.ts";
 
 /**
  * `atomaut mcp` (A11-467) is the person's: it drives the board with their key. A run may not START it: the launcher (`atomaut mcp` or `agent-org mcp`, also behind `env`, a bare `NAME=value`, `exec`, `npx`, `pnpm exec`, `timeout` or `ssh <host>`),
@@ -213,8 +214,8 @@ function stopFields(payload: StopPayload | null): StopFields {
   const path = payload?.transcript_path;
   const message = payload?.last_assistant_message;
   return {
-    ...(typeof path === "string" && path !== "" ? { transcriptPath: path } : {}),
-    ...(typeof message === "string" ? { lastMessage: message } : {}),
+    ...(typeof path === "string" && path !== "" && { transcriptPath: path }),
+    ...(typeof message === "string" && { lastMessage: message }),
   };
 }
 

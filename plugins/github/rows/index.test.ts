@@ -1,9 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import ts from "typescript";
+
 import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.types.ts";
 import { GhFailure, ghRunner } from "../gh.ts";
 import { createRows } from "./index.ts";

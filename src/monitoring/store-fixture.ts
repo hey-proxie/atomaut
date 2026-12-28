@@ -2,17 +2,18 @@
  * A throwaway monitoring store for the tests of the alert rules: started from the installed files, loaded with made-up lines and asked which alerts fire. It needs Docker.
  * @module
  */
-import { after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { defaultPlace, PROJECT, writeStoreFiles } from "./install-program.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { refreshAlertRules } from "./alert-rules/refresh-alert-rules.ts";
+import { defaultPlace, PROJECT, writeStoreFiles } from "./install-program.ts";
 import { expectedRuns, missedRunRules } from "./render.ts";
 import type { Line } from "./replay-fixture.types.ts";
 import type { Alert, AlertsAnswer, Holds, ListeningPort, Store } from "./store-fixture.types.ts";
@@ -21,7 +22,7 @@ export const skip = process.env.ATOMAUT_HOST_TESTS === "1" ? false : "set ATOMAU
 
 const project = `atomaut-monitoring-replay-${process.pid}`;
 export const WAIT_MS = 6 * 60_000;
-const POLL_MS = 5_000;
+const POLL_MS = 5000;
 /** Longer than the rules' interval, so that a second reading follows another evaluation. */
 export const EVALUATION_MS = 70_000;
 

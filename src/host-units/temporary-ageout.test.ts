@@ -1,16 +1,18 @@
 /**
  * HEY-478: the pair that runs the private temporary folder's age-out rule. Every directory is a temp one this file builds, and `systemctl` is a function that remembers what it was told.
  */
-import { test } from "node:test";
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { hostUnitsInstall, hostUnitsUpkeep } from "../host-units.ts";
+import { test } from "node:test";
+
 import { parseHostConfig } from "../host/host-config.ts";
+import { hostUnitsInstall, hostUnitsUpkeep } from "../host-units.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { unitDrift, unitState } from "./host-drift-findings-and-notes.ts";
-import { shippedUnitText, SHIPPED_DIR } from "./shipped-unit-texts-and-declarations.ts";
+import { SHIPPED_DIR, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
 import { installTmpfiles, USER_TMPFILES_DIR } from "./unit-writes.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };

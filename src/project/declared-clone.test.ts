@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { repositoryOfClone, repositoryOfRemoteUrl } from "./declared-clone.ts";
 import type { DeclaredRepository } from "./declared-clone.types.ts";
 

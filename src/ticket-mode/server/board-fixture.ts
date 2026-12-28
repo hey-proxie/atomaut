@@ -3,16 +3,17 @@
  */
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import { respond as respondQueued } from "../queue/queue-transitions.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { remove as removeQueued, retry as retryQueued } from "../queue/queue-entries-and-outcomes.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
+import { respond as respondQueued } from "../queue/queue-transitions.ts";
 import { createBoard } from "../server.ts";
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { AsyncStep, BoardFixtureOptions, HttpCheck, ListeningAddress, PoolHold, PoolState, SyncStep } from "./board-fixture.types.ts";
 
 export const ticket = (key: string, title = key) => ({ key, title, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -87,7 +88,7 @@ export function planningBoard(attachPlan: TicketSource["attachPlan"] | null = as
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory,
     tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run, state: "Planned" } } });
   const planned = { ...ticket("NBF-1"), uploads: ["NBF-1-0001-plan-x.md"] };
-  const source: TicketSource = { assigned: async () => [planned, ticket("NBF-2"), ticket("NBF-3")], read: async () => null, download: async () => [], ...(attachPlan ? { attachPlan } : {}) };
+  const source: TicketSource = { assigned: async () => [planned, ticket("NBF-2"), ticket("NBF-3")], read: async () => null, download: async () => [], ...(attachPlan && { attachPlan }) };
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
   return createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, now: () => 7 });
 }
@@ -163,7 +164,7 @@ function epicSource(tickets: Map<string, Ticket>, reads: string[], blockers: Tic
     assigned: async () => [tickets.get("A11-24")!, tickets.get("A11-25")!, tickets.get("A11-30")!],
     read: async (key) => { reads.push(key); return tickets.get(key) ?? null; },
     download: async () => [],
-    ...(blockers ? { blockers } : {}),
+    ...(blockers && { blockers }),
   };
 }
 

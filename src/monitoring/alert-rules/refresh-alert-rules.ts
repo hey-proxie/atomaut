@@ -7,11 +7,12 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+
 import { composeArguments, defaultPlace, missedRulesText } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { isStore } from "../project-dashboards/refresh-dashboards.ts";
-import { containersOf, refuseDown, refuseRestarted } from "../store-settings/store-settings.ts";
 import type { ProcessFailure } from "../refresh.types.ts";
+import { containersOf, refuseDown, refuseRestarted } from "../store-settings/store-settings.ts";
 import type { ContainerState } from "../store-settings/store-settings.types.ts";
 import type { AlertRulesSeams, AlertStore, PreviousFile, RefreshAlertRulesOptions, RuleFile } from "./refresh-alert-rules.types.ts";
 

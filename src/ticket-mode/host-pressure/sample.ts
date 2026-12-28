@@ -9,23 +9,24 @@
 import { readFile } from "node:fs/promises";
 import { cpus, freemem, loadavg } from "node:os";
 import { basename, join } from "node:path";
+
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { liveMemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
 import type { MemorySeams } from "../host-memory/reading.types.ts";
-import { parseProcessorStat } from "./processor-use.ts";
-import { parsePsi } from "./psi.ts";
 import { CPU_SOME_MARK } from "./cpu-some-mark.ts";
-import { isHeldToShare, quotaCores, readRunnable } from "./runnable.ts";
-import { liveProcSeams } from "./run-processes.ts";
-import type { Psi } from "./psi.types.ts";
-import type { Resource, ScopeSample, ServiceSample, HostSample, Sample, SampleSeams } from "./sample.types.ts";
-import type { ServiceWalk, UnitUsage } from "./sample.types.ts";
+import { parseProcessorStat } from "./processor-use.ts";
 import type { ProcessorStat } from "./processor-use.types.ts";
+import { parsePsi } from "./psi.ts";
+import type { Psi } from "./psi.types.ts";
+import { liveProcSeams } from "./run-processes.ts";
+import { isHeldToShare, quotaCores, readRunnable } from "./runnable.ts";
+import type { HostSample, Resource, Sample, SampleSeams, ScopeSample, ServiceSample } from "./sample.types.ts";
+import type { ServiceWalk, UnitUsage } from "./sample.types.ts";
 import type { Judged } from "./sample.types.ts";
 
 /** How often the board looks at the host. PSI's `avg10` moves on this scale. */
-export const SAMPLE_MS = 5_000;
+export const SAMPLE_MS = 5000;
 
 
 
@@ -70,7 +71,7 @@ async function processorsOf(seams: SampleSeams): Promise<ProcessorStat | null> {
 
 /** The fields a sample takes from `stat`. PURE. */
 const processorFigures = (stat: ProcessorStat | null): Pick<HostSample, "processors" | "runnable"> =>
-  stat === null ? {} : { processors: stat.ticks, ...(stat.runnable === null ? {} : { runnable: stat.runnable }) };
+  stat === null ? {} : { processors: stat.ticks, ...(stat.runnable !== null && { runnable: stat.runnable }) };
 
 /** The pressure figures of `resource` as `seams` read them. THROWS when they cannot be read or parsed. */
 async function psiOf(seams: SampleSeams, resource: Resource): Promise<Psi> {
@@ -113,7 +114,7 @@ async function shareOf(seams: SampleSeams, directory: string, judged: Judged): P
   const counted = isAsked && seams.children !== undefined ? await readRunnable({ read: seams.read, children: seams.children, procRoot: "/proc" }, directory, cores) : null;
   const quota = quotaCores(max!);
   const isHeld = isHeldToShare({ quota, counted, cores });
-  return { ...cpuSomeOf(pressure!), ...(quota === null ? {} : { quota }), ...(counted === null ? {} : { runnable: counted.runnable }), ...(isHeld ? { isHeld } : {}) };
+  return { ...cpuSomeOf(pressure!), ...(quota !== null && { quota }), ...(counted !== null && { runnable: counted.runnable }), ...(isHeld && { isHeld }) };
 }
 
 /** The `cpu some` figure the pressure file text `text` gives, when it gives one. PURE. */
@@ -166,7 +167,7 @@ async function serviceAt(walk: Readonly<ServiceWalk>, path: string): Promise<Ser
 /** What a service keeps of its `share`: its runnable processes are no run's, so they are not counted. PURE. */
 function ofService(share: Pick<ScopeSample, "cpuSome" | "isHeld">): Pick<ServiceSample, "cpuSome" | "isHeld"> {
   const { cpuSome, isHeld } = share;
-  return { ...(cpuSome === undefined ? {} : { cpuSome }), ...(isHeld === undefined ? {} : { isHeld }) };
+  return { ...(cpuSome !== undefined && { cpuSome }), ...(isHeld !== undefined && { isHeld }) };
 }
 
 /** What a cgroup charged `charged` bytes, with the `memory.stat` text `stat`, holds that the kernel cannot take back. PURE. */

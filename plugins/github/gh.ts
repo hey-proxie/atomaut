@@ -1,9 +1,9 @@
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.types.ts";
-import type { RunnerOptions } from "./gh.types.ts";
-import type { Gh, AsyncGh } from "./index.types.ts";
-import type { ExecResult, ExecOptions } from "../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.types.ts";
 import type { ProgramExit } from "../../src/ticket-mode/outside-calls/outside-client.types.ts";
+import type { RunnerOptions } from "./gh.types.ts";
+import type { AsyncGh, Gh } from "./index.types.ts";
+import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.types.ts";
 
 /** How long one `gh` call may run before it is cut: the same cut the instance has always given one. */
 export const GH_TIMEOUT_MS = 30_000;
@@ -43,7 +43,7 @@ export function ghRunner(dependencies: Pick<PluginDependencies, "exec">, options
   const environment = options.environment ?? {};
   return (arguments_) => {
     const withoutEnvironment = options.withoutEnv?.() ?? [];
-    const result = dependencies.exec("gh", arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length === 0 ? {} : { withoutEnv: withoutEnvironment }) });
+    const result = dependencies.exec("gh", arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length > 0 && { withoutEnv: withoutEnvironment }) });
     if (options.echo !== undefined && result.stderr !== "") options.echo(result.stderr.replace(/\n$/, ""));
     if (result.status !== 0) throw new GhFailure(arguments_, result);
     return result.stdout;
@@ -54,7 +54,7 @@ export function ghRunner(dependencies: Pick<PluginDependencies, "exec">, options
  * How much later than `gh`'s own cut the client cuts an attempt, in ms: a `gh` that runs past its time is stopped by `exec` and answers no status, a {@link GhFailure} as it always was, and the client's cut
  * only ends an attempt whose `exec` never answers.
  */
-const CLIENT_CUT_GRACE_MS = 1_000;
+const CLIENT_CUT_GRACE_MS = 1000;
 
 /** The `gh` commands that only read: trying one again cannot repeat anything. */
 const READ_COMMANDS = new Set(["pr view", "pr list", "pr checks", "pr diff", "pr status", "run view", "run list", "repo view", "extension list", "auth status", "issue view", "issue list", "workflow list", "workflow view",
@@ -73,7 +73,7 @@ export function asyncGhRunner(dependencies: Pick<PluginDependencies, "execAsync"
   const environment = options.environment ?? {};
   return async (arguments_) => {
     const withoutEnvironment = options.withoutEnv?.() ?? [];
-    const result = await runGh(dependencies, arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length === 0 ? {} : { withoutEnv: withoutEnvironment }) });
+    const result = await runGh(dependencies, arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length > 0 && { withoutEnv: withoutEnvironment }) });
     if (options.echo !== undefined && result.stderr !== "") options.echo(result.stderr.replace(/\n$/, ""));
     if (result.status !== 0) throw new GhFailure(arguments_, result);
     return result.stdout;

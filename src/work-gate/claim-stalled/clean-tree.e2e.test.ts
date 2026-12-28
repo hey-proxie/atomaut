@@ -1,14 +1,15 @@
 /**
  * Whether a worktree is clean, read four ways over a real scratch tree: a one-way check is exactly what a fake `run` cannot catch.
  */
-import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import assert from "node:assert/strict";
-import { worktreeCleanliness } from "../../row-claim-program.ts";
+import { afterEach, test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
+import { worktreeCleanliness } from "../../row-claim-program.ts";
 import type { WorktreeWhy } from "./clean-tree.types.ts";
 
 afterEach(() => forgetActivation());

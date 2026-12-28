@@ -3,12 +3,13 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { canWriteBoardFile } from "./board-file-writes.ts";
 import { pushesOf } from "./git-commands.ts";
 import { handedScripts, programAt } from "./shell-handoffs.ts";
-import { readCommand, writtenBy } from "./unread-commands.ts";
 import type { CommandShape, WordReader } from "./shell-handoffs.types.ts";
+import { readCommand, writtenBy } from "./unread-commands.ts";
 
 const program = (command: string): string | undefined => {
   const words = command.split(" ");

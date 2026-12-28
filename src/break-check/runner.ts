@@ -1,12 +1,13 @@
 /** One run of the tests in a job's copy, with a fault written into it or without one, inside its limits. */
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { attemptAsync } from "../lib/attempt.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { noteScope } from "./copies.ts";
 import { withFault } from "./faults.ts";
-import type { LimitedEnd, LimitedRun, Ran, Made, Rewritten, RunInCopy, Run, RunEnd, RunnerSetup, RunRequest, Placed, Seeing, TestReport, Watched } from "./index.types.ts";
+import type { LimitedEnd, LimitedRun, Made, Placed, Ran, Rewritten, Run, RunEnd, RunInCopy, RunnerSetup, RunRequest, Seeing, TestReport, Watched } from "./index.types.ts";
 import { limitedRun } from "./limited-run.ts";
 import { hasRanLine, reportOfExit } from "./output-verdict.ts";
 import { PauseWatch, unfrozen } from "./pause.ts";
@@ -82,7 +83,7 @@ async function timedRun(setup: Seeing, request: RunRequest, made: Made): Promise
   const { end, isCrowded } = await watchedRun(setup, request, made);
   const stopped = unfrozen(end.stopped, pause);
   pause.end();
-  return { stopped, wallMs: Date.now() - since, ...(stopped === "time" && isCrowded ? { isCrowded } : {}), ...(await saidBy(setup, request, { end, made })) };
+  return { stopped, wallMs: Date.now() - since, ...(stopped === "time" && isCrowded && { isCrowded }), ...(await saidBy(setup, request, { end, made })) };
 }
 
 /** The command of `request` run by `setup` in the scope of `made`, which the watch over the copies is told of, and whether it says that the host was too busy for its time limit. */
@@ -101,7 +102,7 @@ function limitedOf(setup: Seeing, request: RunRequest, { scope, report }: Made):
   const tests = isWholeCommand ? [] : request.files;
   return {
     command: [...setup.isolations[request.job]!, ...command, ...(request.bail ? bailArguments : []), ...tests], cwd: join(setup.copies[request.job]!, setup.folder), environment: environmentOf(setup, report), isCaptured: isWholeCommand,
-    memoryBytes: setup.memoryBytes, timeLimitMs: request.timeLimitMs, quotaPercent: setup.part.quotaPercent, scope, ...(setup.scopeOptions === undefined ? {} : { scopeOptions: setup.scopeOptions }), control: setup.control, signal: setup.signal,
+    memoryBytes: setup.memoryBytes, timeLimitMs: request.timeLimitMs, quotaPercent: setup.part.quotaPercent, scope, ...(setup.scopeOptions !== undefined && { scopeOptions: setup.scopeOptions }), control: setup.control, signal: setup.signal,
   };
 }
 
@@ -116,7 +117,7 @@ async function saidBy(setup: Seeing, request: RunRequest, { end, made }: Ran): P
 function judgedByExit(seen: Seeing["seen"], { fault }: RunRequest, { code, output }: LimitedEnd): Pick<RunEnd, "report" | "exit" | "isUnknownRunner"> {
   if (fault === null && hasRanLine(output)) seen.add("unittest");
   const isUnittest = seen.has("unittest");
-  return { report: reportOfExit({ code, output, hasRanLine: isUnittest }), ...(code === null ? {} : { exit: code }), isUnknownRunner: !isUnittest };
+  return { report: reportOfExit({ code, output, hasRanLine: isUnittest }), ...(code !== null && { exit: code }), isUnknownRunner: !isUnittest };
 }
 
 const tailOf = (output: string): string => output.trimEnd().split("\n").slice(-TAIL_LINES).join("\n");
@@ -124,7 +125,7 @@ const tailOf = (output: string): string => output.trimEnd().split("\n").slice(-T
 /** The environment of a run that writes its report to `report`, as `selection` names it. Python trusts a `.pyc` whose source has its size and second, so two faults of one length would run each other's bytecode: none is written. `part` tells a command that sizes itself by the share the share of its copy. */
 function environmentOf({ selection, part }: Seeing, report: string): NodeJS.ProcessEnv {
   const inherited = Object.entries(sandboxGitEnvironment()).filter(([key]) => !NOT_PASSED.has(key));
-  return { ...Object.fromEntries(inherited), PYTHONDONTWRITEBYTECODE: "1", ...part.told, ...(selection.reportName === "" ? {} : { [selection.reportName]: report }) };
+  return { ...Object.fromEntries(inherited), PYTHONDONTWRITEBYTECODE: "1", ...part.told, ...(selection.reportName !== "" && { [selection.reportName]: report }) };
 }
 
 /** The report at `path`, or null when the run wrote none that can be read. A test's path loses the `copy` it ran in, so that the runs of two copies name it alike. */

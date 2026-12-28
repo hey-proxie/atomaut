@@ -1,55 +1,18 @@
 /**
  * The decline that ends a claim: a clean tree kept with its commits, a dirty tree refused, the release record, and the respawn's adoption of a kept tree.
  */
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
-
-
-
-
-import { mkdtempSync, rmSync } from "node:fs";
-
-
-
-
-
-import { tmpdir } from "node:os";
-
-
-
-
-
-import { join } from "node:path";
-
-
-
-
-
-import assert from "node:assert/strict";
-import {
-  claimRecordComment,
-  declineRow,
-  claimWithWorktree,
-  worktreeTargetReason,
-  worktreeFlagsReason,
-  implicitAdoptSession,
-  predecessorLivenessUnknown,
-  predecessorGoneReading,
-  recordPredecessorGone,
-  adoptFor,
-} from "../../row-claim-program.ts";
-
-
-
-
-
 import { forgetActivation } from "../../plugins/active.ts";
-
-
-
-
-
-import { BRANCH, NOOP_RECORD_GONE, NO_STATUS, RECORD, WT, releaseBoard } from "./claim-stalled-fixture.ts";
+import {
+  adoptFor, claimRecordComment, claimWithWorktree, declineRow, implicitAdoptSession, predecessorGoneReading, predecessorLivenessUnknown, recordPredecessorGone,
+  worktreeFlagsReason, worktreeTargetReason,
+} from "../../row-claim-program.ts";
+import { BRANCH, NO_STATUS, NOOP_RECORD_GONE, RECORD, releaseBoard, WT } from "./claim-stalled-fixture.ts";
 import type { AdoptOver, ClaimDependencies, ReasonOf, ReasonOver, RuleOver } from "./release-decline.types.ts";
 
 

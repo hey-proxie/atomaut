@@ -1,13 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { productRegionsOf } from "../../work-gate/causes/rows-offer.ts";
-import { adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";
-import { primaryMilestoneRefusal } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { test } from "node:test";
+
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { measureRepository } from "../../readings/dora.ts";
+import { primaryMilestoneRefusal } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { isShipped } from "../../trunk/release-behind-main.ts";
+import { productRegionsOf } from "../../work-gate/causes/rows-offer.ts";
+import { adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";
 import type { ReleaseCase, ReleaseCounter, Untyped } from "./adopter-documentation.types.ts";
 
 const PRIMARY = "v3 — Ready for a first outside adopter";
@@ -92,7 +93,7 @@ test("primaryMilestoneRefusal refuses the docs-only Region without the key and r
 });
 
 const NOW = Date.parse("2026-10-09T09:00:00Z");
-const repository = (adopterDocumentation?: string[]) => ({ repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], ...(adopterDocumentation === undefined ? {} : { adopterDocs: adopterDocumentation }) }) as Untyped;
+const repository = (adopterDocumentation?: string[]) => ({ repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], ...(adopterDocumentation !== undefined && { adopterDocs: adopterDocumentation }) }) as Untyped;
 const countedFor: ReleaseCounter = (repositoryConfig, paths) => {
   const readers = {
     releases: () => [], regressions: () => [], range: () => ({ status: "ahead", commits: [] }),

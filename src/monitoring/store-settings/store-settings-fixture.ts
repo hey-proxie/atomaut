@@ -3,6 +3,7 @@
  * @module
  */
 import { execFileSync } from "node:child_process";
+
 import { PROJECT } from "../install-program.ts";
 import type { StoreSettingsSeams } from "./store-settings.types.ts";
 

@@ -11,14 +11,15 @@
  * `## Measured` section that holds no command with its output, and that is what is pinned below: the same line, from
  * `checkBody`. Refusing prose claims would be a new CI rule and not a shift-left of an existing one.
  */
-import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { CI_BODY_REPORTS, runCiBodyReports, mutationRecordReport, measuredSectionReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { checkBody, main, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
-import { COMMANDS, FIXED_ARGS } from "../../commands.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
+import { CI_BODY_REPORTS, measuredSectionReport, mutationRecordReport, runCiBodyReports } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { planInvocation } from "../../bin-program.ts";
+import { COMMANDS, FIXED_ARGS } from "../../commands.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { checkBody, EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
 import type { MainRun, ReportScene } from "./pr-open-runs-every-ci-body-report.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

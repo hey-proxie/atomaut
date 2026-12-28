@@ -1,16 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
-import { ticketDirectory, ticketFolder } from "../../ticket-source/ticket-paths.ts";
-import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
-import { repositoriesOfTicket, sameCheckouts, splitOpened } from "./pool-opened-repos.ts";
-import type { LoggedBody } from "./index.types.ts";
-import { OPENED_FILE } from "../../worker-files/worker-files.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
+import { ticketDirectory, ticketFolder } from "../../ticket-source/ticket-paths.ts";
+import { OPENED_FILE } from "../../worker-files/worker-files.ts";
+import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { LoggedBody } from "./index.types.ts";
+import { repositoriesOfTicket, sameCheckouts, splitOpened } from "./pool-opened-repos.ts";
 
 const NAME = herdrName("NBF-1");
 const FIXTURE = { repo: "x/nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };

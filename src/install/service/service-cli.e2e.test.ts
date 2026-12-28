@@ -1,8 +1,9 @@
 /** `start herdr` through the real bin: an await that nothing settles is seen only in a process of its own. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const BIN = new URL("../../bin.ts", import.meta.url).pathname;

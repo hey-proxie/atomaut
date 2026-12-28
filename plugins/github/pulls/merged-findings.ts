@@ -3,8 +3,8 @@ import { parseReply } from "../calls/conditional-reads.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { pullOf } from "../reviews/reviews.ts";
-import type { PullSnapshots } from "./pull-snapshot.types.ts";
 import type { Address, MergedPull, MergedPullRead, MergedReads, OpenSection, PullFields, PullFile, PullFileListing, RefusalBody, Sections } from "./merged-findings.types.ts";
+import type { PullSnapshots } from "./pull-snapshot.types.ts";
 
 /** The most characters one section's text keeps: a write-up's section is a few paragraphs, and a section past this is cut, with the cut said. */
 export const SECTION_CHARS = 20_000;
@@ -123,7 +123,7 @@ async function sectionsOfFiles(pull: string, gh: AsyncGh): Promise<Sections> {
   const writeUps = files.filter(({ filename, status }) => status !== "removed" && isWriteUp(filename));
   const diff = writeUps.flatMap(({ filename, patch }) => (patch === undefined ? [] : [`diff --git a/${filename} b/${filename}`, patch])).join("\n");
   const unread = [...writeUps.filter(({ patch }) => patch === undefined).map(({ filename }) => filename), ...(complete ? [] : [PAST_THE_CAP])];
-  return { sections: addedSections(diff), ...(unread.length === 0 ? {} : { unread }) };
+  return { sections: addedSections(diff), ...(unread.length > 0 && { unread }) };
 }
 
 /** Every file GitHub lists of `pull` from page `page` on, read with `gh`, and whether that is all of them. A plain GET a page, which is conditional. A refused page rejects the whole read: part of the list is never answered. */

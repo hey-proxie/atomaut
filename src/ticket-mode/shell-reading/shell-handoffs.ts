@@ -3,8 +3,8 @@
  *
  * @module
  */
-import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 import type { Given, OptionFinder, RunnerScript } from "./shell-handoffs.types.ts";
+import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 
 /** A shell that runs its next argument, and the option that hands it one (`-c`, `-lc`, `-ce`). */
 export const SHELL = /^(?:(?:\S*\/)?(?:ba|z|da|k|fi)?sh|\$\{?SHELL\}?)$/;

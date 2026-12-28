@@ -1,14 +1,14 @@
 // @ts-check
 import type { PullFeedback } from "../contracts/code-host.ts";
 import type { CodeHost } from "../contracts/code-host.types.ts";
+import { OPTIONAL_OPERATION_CHECKS } from "./code-host/optional-operation-checks.ts";
+import type { CodeHostProbe } from "./code-host/probe.types.ts";
+import { ROWS_CHECKS, ROWS_RULE_CHECKS } from "./code-host/rows-checks.ts";
+import type { Subject } from "./rows-support.types.ts";
+import { TAIL_CHECKS } from "./rows-tail.ts";
 import { expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
 import type { ConformanceResult, Run } from "./suite.types.ts";
 import type { Conditional } from "./suite.types.ts";
-import type { Subject } from "./rows-support.types.ts";
-import { TAIL_CHECKS } from "./rows-tail.ts";
-import { ROWS_CHECKS, ROWS_RULE_CHECKS } from "./code-host/rows-checks.ts";
-import { OPTIONAL_OPERATION_CHECKS } from "./code-host/optional-operation-checks.ts";
-import type { CodeHostProbe } from "./code-host/probe.types.ts";
 
 export type { CodeHostProbe } from "./code-host/probe.types.ts";
 

@@ -1,13 +1,13 @@
 // @ts-check
 import { withinTime } from "../../install/time-limit.ts";
-import { READ_RETRY_MS } from "../queue/start-reads.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { repositoryOf } from "../board-view/waits-on.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { GENERATED_DECLARATION, parseGenerated, prefixedGenerated } from "./declared.ts";
-import { repositoryOf } from "../board-view/waits-on.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
 import type { Generated } from "./declared.types.ts";
 import type { Kept } from "./read.types.ts";
 

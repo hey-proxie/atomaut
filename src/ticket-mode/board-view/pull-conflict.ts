@@ -1,7 +1,7 @@
 // @ts-check
+import type { ConflictingPull } from "./pull-conflict.types.ts";
 import { pullLabel } from "./pull-label.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
-import type { ConflictingPull } from "./pull-conflict.types.ts";
 
 /**
  * The line the card shows for a finished run with a pull request that conflicts with its base, one clause for each, or null when none does: `a11ign/agent-org #1933 conflicts with main`. A pull request the run's `handedBack` text already names as a

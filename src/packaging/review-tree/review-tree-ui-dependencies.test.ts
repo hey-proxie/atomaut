@@ -2,10 +2,11 @@
  * `linkReviewTreeAsync` makes the install and the browser step itself, since the reviewer's sandbox cannot write `~/.cache` to fetch the browser.
  * It does so only in the async start, because the synchronous one runs on the board's thread and must stay spawn-free.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { uiSteps } from "../../ticket-mode/reviewer-gate/review-install.ts";
 import { linkReviewTreeAsync } from "../../ticket-mode/reviewer-gate/reviewer-start-async.ts";

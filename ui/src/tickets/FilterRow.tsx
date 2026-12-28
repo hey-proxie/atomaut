@@ -1,7 +1,7 @@
 import { useShell } from "../shell/ShellProvider.tsx";
 import { AssigneeGroup, FilterMenu, SearchBox } from "./FilterBar.tsx";
-import { segmentsOf } from "./tickets-model.ts";
 import type { FilterRowProps } from "./FilterRow.types.ts";
+import { segmentsOf } from "./tickets-model.ts";
 
 /**
  * The filter row: the search box, the Assignee group where the instance names assignees, and the dashed Priority, Plan and label buttons.

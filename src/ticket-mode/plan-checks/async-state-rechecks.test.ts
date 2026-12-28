@@ -3,12 +3,13 @@
  * The checks that make that code recheck the run are stillResumable (pool-resume.ts), stillRunning (pool-watch.ts), the parked set read again for each run (pool-sessions.ts) and isSameRun (pool-settle.ts).
  * A Talk session must not start beside the agent that holds its name, so that idle agent's workspace is a leftover that is closed.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
+import { test } from "node:test";
+
 import { herdrName } from "../pool/pool.ts";
-import { logOf } from "../queue/run-log.ts";
+import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../queue/run-log.ts";
 import type { EndsItOption, HerdrHook, ParksItOption, StopsItOption } from "./async-state-rechecks.types.ts";
 
 /**

@@ -3,8 +3,9 @@
  * change to them. Moved from `tests-first.test.ts`'s "THE LOOKUP" section, whose scripted `gh api` answered these reads for the guard's own lookup. What the guard DECIDES from the facts, and what it hands the code
  * host to read them with (the flag, the rows a body closes, how a row names its tests, what an approving review says), is core's and its test runs on the fake code host.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testsFirstReadsOf } from "./tests-first-reads.ts";
 
 const TEST_PATH = "src/packaging/row-specification/tests-first.test.ts";

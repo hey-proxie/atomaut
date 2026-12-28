@@ -1,18 +1,19 @@
 /** HEY-439: a made-up repository for `break-check`, whose faults never end, and what its tests check of a run */
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { isProcessRunning } from "../lib/processes/process-running.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import type { Files } from "./break-check.e2e.test.types.ts";
-import type { CanScope } from "./index.types.ts";
 import { breakCheck } from "./command.ts";
+import type { CanScope } from "./index.types.ts";
 import { canSandbox } from "./isolation.ts";
 
 /** The selector of the made-up repository: every file is reached by the one check, which its runner imports. */

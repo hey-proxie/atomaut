@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { refFloorSkipped, refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";
 
 test("#1064: the ref floor SKIPS where the checkout cannot hold a population, and HOLDS where it can", () => {

@@ -1,12 +1,13 @@
 /**
  * A failed App-token mint must not author (`pr create`, `pr merge`, `pr review`) as the shared account.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { authorFallbackRefusalOn, REFUSE_AUTHOR_FALLBACK_FLAG } from "../../../plugins/github/author-flag-program.ts";
 import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
 import { STANDARD_MACHINERY_SIGNALS } from "../../org-health/fleet-build-readings.ts";
 import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
-import { authorFallbackRefusalOn, REFUSE_AUTHOR_FALLBACK_FLAG } from "../../../plugins/github/author-flag-program.ts";
 import { parse, renderedFor } from "./gh-author-fallback.test.support.ts";
 
 test("#1666: the switch is the flag `machinery:flag` names, and it reads ON only when the record says `on: true`", () => {

@@ -1,10 +1,11 @@
 /** HEY-499: for each kind of stop, each call a `needs_attention` item's `act` names is one the board takes. */
 import assert from "node:assert/strict";
+
 import { testEach } from "../../lib/test-each.ts";
-import { KEY, PLAN, stoppedBoard } from "./stopped-board.test.support.ts";
-import type { StoppedBoardOptions } from "./stopped-board.test.support.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Holds, Listed, Named, Stop } from "./act-is-accepted.test.types.ts";
+import { KEY, PLAN, stoppedBoard } from "./stopped-board.test.support.ts";
+import type { StoppedBoardOptions } from "./stopped-board.test.support.types.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/7";
 const FINISHED: Partial<Entry> = { phase: "finished", finishedAt: 1 };

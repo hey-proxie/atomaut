@@ -1,14 +1,15 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { afterEach, test } from "node:test";
+
+import { forgetActivation } from "../../plugins/active.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { spawnInvocation } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { engineerRoles } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import { refusalText } from "./stand-ins-fixture.ts";
 import type { LiveSessionsFile, SpawnedInvocation } from "./engineer-spawn.types.ts";
+import { refusalText } from "./stand-ins-fixture.ts";
 
 function spawned(got: unknown): SpawnedInvocation {
   assert.ok(got && typeof got === "object" && "args" in got, `expected a spawn, got ${JSON.stringify(got)}`);

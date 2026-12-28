@@ -1,6 +1,7 @@
 /** How a start line of ours is read from a unit, a workflow, a launcher or a package script. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { startedFiles } from "./started-files.test.support.ts";
 
 test("a start line is read past node's options and the folder before our path, and a comment is not one", () => {

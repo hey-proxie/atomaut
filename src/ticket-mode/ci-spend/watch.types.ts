@@ -1,10 +1,10 @@
-import type { BudgetStepRecord } from "./store.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { board } from "./watch.test.support.ts";
-import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
+import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { poolFixture } from "../pool/pool-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { BudgetStepRecord } from "./store.types.ts";
+import type { board } from "./watch.test.support.ts";
 
 /**
  * What a test asks of the board: the `budget` in weighted minutes, the `runs` the code host holds for the branch, a code host without `readBranchCi` (`readsBranches: false`, as a plugin of contract 1.21 is), a run already `finished`, `others`

@@ -1,20 +1,19 @@
 /** The open rows are read over REST, the core pool, never `gh issue list`, which spends the GraphQL pool. */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  BLAST_MAX_FILES, BLAST_MAX_OVERLAP, blastRadiusGate, blastRadiusVerdict, doesDeclareSweep, ghBlastReads, measureBlastRadius, sweepVerdict,
-} from "./blast-radius.ts";
-import type { BlastReads, CodeRun, OpenPr, OpenRow, ReadsInput, RowInput } from "./blast-radius.types.ts";
-import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
+import { afterEach, test } from "node:test";
+
+import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test.support.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test.support.ts";
+import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
+import { BLAST_MAX_FILES, BLAST_MAX_OVERLAP, blastRadiusGate, blastRadiusVerdict, doesDeclareSweep, ghBlastReads, measureBlastRadius, sweepVerdict } from "./blast-radius.ts";
+import type { BlastReads, CodeRun, OpenPr, OpenRow, ReadsInput, RowInput } from "./blast-radius.types.ts";
 
 const regionOf = (...entries: string[]) => `## What it is\nx\n\n## Region\n\n\`\`\`\n${entries.join("\n")}\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnpx rstest run src/x.test.ts\n\`\`\`\n\n## Open-check\n\nn/a\n`;
 const treeOf = (count: number) => Array.from({ length: count }, (_, i) => `src/file-${i}.ts`);
 const row = ({ number, region, labels = ["ready"], repo }: RowInput): OpenRow =>
-  ({ number, labels: labels.map((name) => ({ name })), body: regionOf(region), ...(repo === undefined ? {} : { repo }) });
+  ({ number, labels: labels.map((name) => ({ name })), body: regionOf(region), ...(repo !== undefined && { repo }) });
 const pr = (number: number, files: string[], extra: Partial<OpenPr> = {}): OpenPr => ({ number, files, ...extra });
 
 /**

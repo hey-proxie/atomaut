@@ -4,14 +4,16 @@
  * `runInstall` wrote the units first and asked which copy runs only at the `gh` wrapper, so an old checkout left its units on the host. Each test runs the real install entry in this process, on a temporary
  * host whose home is a temporary directory, with every program answered here. `host-units-project.ts` is imported first: it makes a fixture project the tool's before anything resolves one (#3233).
  */
-import { after, test } from "node:test";
-import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
 import { PROJECT_ROOT, TOOL_ROOT } from "../packaging/host-units-project.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+
+import assert from "node:assert/strict";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { after, test } from "node:test";
+
 import { asProgram, crashingAsNode, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 const HOST_FILE = join(PROJECT_ROOT, ".agent-org/host.json");
 const DECLARED = JSON.parse(readFileSync(HOST_FILE, "utf8")) as Record<string, unknown>;

@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { afterGlobString, tree } from "./blank-comments-fixtures.ts";
+
 import { importedNamesFor, localImports, stripComments } from "../local-import-closure.ts";
+import { afterGlobString, tree } from "./blank-comments-fixtures.ts";
 import type { EntryAndReached } from "./local-import-closure-strings.types.ts";
 
 /** Spelled in two halves, so no scan of this file reads it as its own import. */

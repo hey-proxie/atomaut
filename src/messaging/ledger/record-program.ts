@@ -3,13 +3,13 @@ import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 
 import { hostFilePath } from "../../install/paths.ts";
+import type { GithubWriter, RowRef } from "../answers.types.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { createGithubWriter } from "../replies/github-writer.ts";
-import type { GithubWriter, RowRef } from "../answers.types.ts";
-import { createLedger, describeError } from "./ledger.ts";
 import { requestKey } from "../sources/requests.ts";
+import { createLedger, describeError } from "./ledger.ts";
+import type { AlreadyDoneOptions, CarryOutOptions, ChairmanMessage, FailureSink, FinishedOptions, Job, MessageCheck, MessageCheckInput, Outcome, PerformJob, RecordCommentOptions, RecorderOptions, RowRead, StepFields } from "./record.types.ts";
 import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "./state.ts";
-import type { AlreadyDoneOptions, CarryOutOptions, ChairmanMessage, FailureSink, FinishedOptions, Job, MessageCheck, MessageCheckInput, Outcome, PerformJob, RecorderOptions, RecordCommentOptions, RowRead, StepFields } from "./record.types.ts";
 
 /**
  * Exit 0 is recorded or already recorded, 2 is refused with nothing written, and 1 is a GitHub write that failed: calling again resumes.

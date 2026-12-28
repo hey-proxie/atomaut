@@ -1,8 +1,9 @@
 /** `ticket:serve` on the two other ways a host is described: one with a primary, and one read from HOME. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { gateLoads, hostFile, loadRecorder, primaryHost, runServe, STACK } from "./serve-ticket-only-host.test.support.ts";
 

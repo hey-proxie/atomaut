@@ -1,12 +1,13 @@
-import { test } from "node:test";
-import { readFileSync } from "node:fs";
-import type { OutcomeRecord } from "../outcomes/index.types.ts";
-import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET_SIZE, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf } from "./readiness-check.ts";
-import { SCHEMA } from "../config-schema/config-schema.ts";
-import { parseTicketSettings, IS_READINESS_ON_BY_DEFAULT } from "../settings/settings.ts";
-import type { RunEvent } from "../queue/run-log.types.ts";
-import type { CheckedTicket, CheckResult, PublicResult, RecordOptions, TicketOptions } from "./readiness-check.types.ts";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { SCHEMA } from "../config-schema/config-schema.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import { IS_READINESS_ON_BY_DEFAULT, parseTicketSettings } from "../settings/settings.ts";
+import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET_SIZE, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf } from "./readiness-check.ts";
+import type { CheckedTicket, CheckResult, PublicResult, RecordOptions, TicketOptions } from "./readiness-check.types.ts";
 
 /**
  * A run's latest record, its run started at `since`: `rounds` rounds, `needsYou` of them handed to a person, written at `at`.

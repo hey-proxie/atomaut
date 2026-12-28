@@ -9,17 +9,18 @@
  * The host is named before `../../prune-worktrees.ts` is imported, because the tool resolves its project at import, and only when the caller named none.
  * Removals write a log line, and this file points that log under its own base, never at the host's.
  */
-import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import { memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
 import type { HoldOpenPrOption, OpenPull, OpenPullsReader, PendingWork, Primary, PullListRead, StderrCapture, StderrRestore, WriteHolder } from "./prune-worktrees-open-pr.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prune-open-pr-"));
@@ -94,7 +95,7 @@ function pruneOfPushedTree(name: string, pulls: OpenPullsReader, { holdOpenPr }:
   const primary = buildPrimary();
   const { path, branch } = pushedTree(primary, name);
   const { listed } = openPullsOf(pulls(branch));
-  const report = pruneWorktrees(primary, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, ...(holdOpenPr === undefined ? {} : { holdOpenPr }) });
+  const report = pruneWorktrees(primary, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, ...(holdOpenPr !== undefined && { holdOpenPr }) });
   return { path, branch, report, listed };
 }
 

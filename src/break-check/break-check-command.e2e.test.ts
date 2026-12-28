@@ -1,6 +1,7 @@
 /** HEY-489: `break-check` given the test command, in a repository that has no selector */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { assertLines, bareRepository, checked } from "./own-forms.e2e.test.support.ts";
 
 const BASE = { "app/check.mjs": `import { isSmall } from "./size.ts";\nif (!isSmall(1) || isSmall(9) || process.env.ATOMAUT_BUDGET_JOBS !== "1") process.exit(1);\n`, "app/size.ts": "export const isSmall = (n: number): boolean => true;\n" };

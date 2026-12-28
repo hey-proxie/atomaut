@@ -1,6 +1,6 @@
 /** The reads and writes of the claim's rules read nothing of core's: each takes the `run` its caller hands it. */
-import { blockedByOf, bodyAndLabelsOf, commitsOfPull, openPullReviewsOf, openPullsWithFilesOf, pullFilePathsOf, hasRowLabel, rowShapeFactsOf } from "./rules-reads.ts";
 import { changedPathsOfPull, closingPullsOf, crossReferencingPullsOf } from "./rules-delivery.ts";
+import { blockedByOf, bodyAndLabelsOf, commitsOfPull, hasRowLabel, openPullReviewsOf, openPullsWithFilesOf, pullFilePathsOf, rowShapeFactsOf } from "./rules-reads.ts";
 import { addLabelToRowIn, compareShaWithMain, ensureLabelIn } from "./rules-writes.ts";
 
 export const rulesRows = {

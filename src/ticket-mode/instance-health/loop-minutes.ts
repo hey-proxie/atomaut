@@ -20,7 +20,7 @@ import type { Callback } from "./index.types.ts";
 
 export type { LoopMinute, ReadDurations } from "./loop-minute.types.ts";
 import type { LoopMinute, ReadDurations } from "./loop-minute.types.ts";
-import type { CauseSink, FailureSays, LineSink, MinuteAppend, ReadTally, Writer, LoopRecorder, LoopRecorderDependencies, SplitTally } from "./loop-minutes.types.ts";
+import type { CauseSink, FailureSays, LineSink, LoopRecorder, LoopRecorderDependencies, MinuteAppend, ReadTally, SplitTally, Writer } from "./loop-minutes.types.ts";
 
 /** The most durations a minute keeps of one path: past it the longest are kept, so a percentile over them is never lower than over all. */
 export const READS_A_ROUTE = 2000;

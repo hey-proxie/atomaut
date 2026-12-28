@@ -1,7 +1,7 @@
 import { CodeWords } from "../lifecycle/CodeWords.tsx";
 import { AlertIcon } from "../lifecycle/icons.tsx";
-import { CONFLICT_SENTENCE, refusedHeading, sentenceOf } from "./settings-model.ts";
 import type { FailedOutcome, NotesProps, OutcomeActions, OutcomeBannerProps, ReadRefusalsProps, RefusedOutcome, SavedOutcome, SuccessBannerProps } from "./Banners.types.ts";
+import { CONFLICT_SENTENCE, refusedHeading, sentenceOf } from "./settings-model.ts";
 
 /**
  * The files the readers refused when the page read them, each with the reader's own sentence, in the boards' alert.
@@ -46,11 +46,11 @@ export function Notes({ notes }: NotesProps) {
 export function OutcomeBanner({ outcome, actions }: OutcomeBannerProps) {
   if (outcome === null) return null;
   switch (outcome.kind) {
-    case "saved": return savedOutcomeBanner(outcome, actions);
-    case "restored": return <SavedBanner>{outcome.text}</SavedBanner>;
-    case "refused": return refusedOutcomeBanner(outcome);
-    case "conflict": return conflictOutcomeBanner(actions);
-    case "failed": return failedOutcomeBanner(outcome);
+    case "saved": { return savedOutcomeBanner(outcome, actions); }
+    case "restored": { return <SavedBanner>{outcome.text}</SavedBanner>; }
+    case "refused": { return refusedOutcomeBanner(outcome); }
+    case "conflict": { return conflictOutcomeBanner(actions); }
+    case "failed": { return failedOutcomeBanner(outcome); }
   }
 }
 

@@ -1,5 +1,5 @@
-import type { PageAction } from "./page-actions.ts";
 import type { GivenSettings, Plan, PlanContext } from "./manage.types.ts";
+import type { PageAction } from "./page-actions.ts";
 /** What a request did: the sentence that says it, when it is in force, and the file the save kept (null when nothing was changed, so nothing was saved). */
 export type ActionDone = Readonly<{ said: string; changed: boolean; inForce: readonly string[]; backup: string | null }>;
 

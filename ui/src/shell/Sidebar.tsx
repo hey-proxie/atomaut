@@ -2,14 +2,14 @@ import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.
 import { NotificationCentre } from "../notifications/NotificationCentre.tsx";
 import { TicketSearch } from "../search/TicketSearch.tsx";
 import { LessonsIcon, Mark, OutcomesIcon, RunsIcon, SettingsIcon, TicketsIcon } from "./icons.tsx";
-import { isSettingsPage, lessonsHref, outcomesHref, runsHref, settingsHref, ticketsHref } from "./routes.ts";
+import type { PageProps } from "./index.types.ts";
 import { loopLine } from "./loop-line.ts";
+import { isSettingsPage, lessonsHref, outcomesHref, runsHref, settingsHref, ticketsHref } from "./routes.ts";
 import { pillOf } from "./shell-model.ts";
 import { useShell } from "./ShellProvider.tsx";
+import type { ConnectionSelectProps, LoopReadingsProps, NavLinkProps, SidebarProps } from "./Sidebar.types.ts";
 import { TopBarStart } from "./TopBar.tsx";
 import { useLoopHealth } from "./use-loop-health.ts";
-import type { PageProps } from "./index.types.ts";
-import type { ConnectionSelectProps, LoopReadingsProps, NavLinkProps, SidebarProps } from "./Sidebar.types.ts";
 
 /**
  * The sidebar of every main page: the mark, the instance switcher and the connection pill, the Search tickets button where the tracker can search (A11-387), Tickets and Runs, the page's own middle section (`children`), and Settings at the

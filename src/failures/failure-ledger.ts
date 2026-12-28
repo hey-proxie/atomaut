@@ -4,6 +4,7 @@
  */
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+
 import type { FailureEntry, FailureRef, LedgerIo, RecordFailureOptions, RecordFailuresOptions, RecordResult } from "./failure-ledger.types.ts";
 
 /** The log's file name, beside `wake-deferral-log`. */

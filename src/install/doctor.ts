@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 // @ts-check
 
-import { parseArgs } from "node:util";
-import { defaultDoctorDependencies } from "./doctor/machine-dependencies.ts";
-import { diagnose } from "./doctor/diagnose.ts";
-import { report } from "./doctor/report.ts";
-import type { DoctorDependencies } from "./doctor/doctor-dependencies.types.ts";
-import type { RepairFailingRowsOptions } from "./doctor.types.ts";
-import { repairAll } from "./doctor/doctor-repair.ts";
-import { readLiveRuns } from "./instance-queue.ts";
-import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+import type { RepairFailingRowsOptions } from "./doctor.types.ts";
+import { diagnose } from "./doctor/diagnose.ts";
+import type { DoctorDependencies } from "./doctor/doctor-dependencies.types.ts";
+import { repairAll } from "./doctor/doctor-repair.ts";
+import { defaultDoctorDependencies } from "./doctor/machine-dependencies.ts";
+import { report } from "./doctor/report.ts";
+import { readLiveRuns } from "./instance-queue.ts";
 
 /** `atomaut doctor`: the report, after the repairs when `--fix` asks for them. */
 async function doctorCommand(): Promise<void> {

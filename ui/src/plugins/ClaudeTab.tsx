@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
+
+import {
+  addPluginChange, chosenSkill, claudeSaid, claudeStatusOf, healthLinesOf, heldText, isPluginEntry, listedPlugins, needsOf, removePluginChange, SKILL_JOBS, skillChange,
+  skillOptions,
+} from "./claude-model.ts";
+import type { AddDraftArguments, AddPluginFormProps, ClaudeActionsProps, ClaudeBodyProps, ClaudeCardProps, ClaudeHeadProps, HealthCheckProps, HealthProps, NeedRowProps, NeedsProps, PlanFileRowProps, SkillControlProps, SkillPickerProps, SkillRowsProps, SkillSelectProps, SkillsProps } from "./ClaudeTab.types.ts";
 import { CommandLine } from "./CopyButton.tsx";
 import { usePage } from "./PageContext.ts";
 import { Dot } from "./StatusDot.tsx";
-import {
-  addPluginChange, chosenSkill, claudeSaid, claudeStatusOf, healthLinesOf, heldText, isPluginEntry, listedPlugins, needsOf, removePluginChange, skillChange, skillOptions, SKILL_JOBS,
-} from "./claude-model.ts";
-import type { AddDraftArguments, AddPluginFormProps, ClaudeActionsProps, ClaudeBodyProps, ClaudeCardProps, ClaudeHeadProps, HealthCheckProps, HealthProps, NeedRowProps, NeedsProps, PlanFileRowProps, SkillControlProps, SkillPickerProps, SkillRowsProps, SkillSelectProps, SkillsProps } from "./ClaudeTab.types.ts";
 
 /**
  * The Claude plugins tab: the plugins `tickets.plugins` lists and loads into every worker's session, kept apart from the atomaut plugins by its own intro and its own cards. A change is a key

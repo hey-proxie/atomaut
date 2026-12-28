@@ -1,7 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
+
 import type { Client } from "../api/client.ts";
-import type { PollState } from "../api/use-poll.types.ts";
 import type { Change, EditFile, PluginsAnswer, SecretDone, SettingsPreview } from "../api/types.ts";
+import type { PollState } from "../api/use-poll.types.ts";
 import type { Concern, Plugin } from "./plugins-model.types.ts";
 /** What a stored secret's own check found (A11-445): the plugin and its rows, or null rows when the plugin is not enabled, so none ran. */
 export type SecretChecks = Readonly<{ plugin: string; rows: SecretDone["checks"]; unread: SecretDone["unread"] }>;

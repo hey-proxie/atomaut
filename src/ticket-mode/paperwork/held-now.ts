@@ -13,7 +13,7 @@ export function paperworkHoldsNow(stateDirectory: string): readonly PaperworkHol
   const { memory, unreadable } = readReviewerMemory(reviewerMemoryPath(stateDirectory));
   if (unreadable) return null;
   const holds = memory.reposts.entries().flatMap(([key, { blocked }]): PaperworkHold[] => (blocked?.misses === undefined ? []
-    : [{ ...splitHeadKey(key), misses: blocked.misses, since: blocked.at, ...(blocked.body === undefined ? {} : { body: blocked.body }) }])).toArray();
+    : [{ ...splitHeadKey(key), misses: blocked.misses, since: blocked.at, ...(blocked.body !== undefined && { body: blocked.body }) }])).toArray();
   const newest = new Map(holds.toSorted((one, two) => one.since - two.since).map((hold) => [hold.url, hold]));
   return newest.values().toArray().toSorted((one, two) => one.since - two.since);
 }

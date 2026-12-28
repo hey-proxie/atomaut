@@ -8,19 +8,20 @@
  * THE COMMAND (`runCommand`, in this process): an injected seam is exactly what a deleted call goes around. The same
  * command as a child process is in `row-claim-command.e2e.test.ts`.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { oneRowReason } from "../../row-claim/runner-rule.ts";
-import { claimRow } from "../../row-claim-program.ts";
-import { openClaimHome, runRowClaim, type ClaimHome } from "../../row-claim/command-in-process.test.support.ts";
-import { REPO } from "../../project/project-identity.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { standInProjectTree } from "../../region-paths/project-tree.test.support.ts";
+import { type ClaimHome, openClaimHome, runRowClaim } from "../../row-claim/command-in-process.test.support.ts";
+import { oneRowReason } from "../../row-claim/runner-rule.ts";
+import { claimRow } from "../../row-claim-program.ts";
 import type { RefusedClaim } from "../index.types.ts";
 import type { ClaimCommandOptions, ClaimFakeOptions, ClaimInstance } from "./row-claim-one-row.types.ts";
 

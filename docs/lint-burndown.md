@@ -8,16 +8,12 @@ The rules that are off are named in `lint-rules-to-adopt.json`. A pull request t
 
 | Rule | Reports | What it waits for |
 |---|---|---|
-| `simple-import-sort/imports`, `simple-import-sort/exports` | 6,118 | ESLint fixes them. |
-| `unicorn/numeric-separators-style`, `consistent-conditional-object-spread`, `switch-case-braces`, `relative-url-style`, `prefer-type-literal-last`, `no-leading-empty-lines`, `escape-case`, `no-zero-fractions`, `consistent-json-file-read` | 3,404 | ESLint fixes all but 3. |
-| `package-json-order/order-properties`, `package-json/sort-collections` | 19 | ESLint fixes them. |
 | `@typescript-eslint/no-non-null-assertion` | 4,328 | Each `!` becomes a check, or a type that is never empty. 3,651 are in tests. |
 | `unicorn/import-style` | 2,191 | `node:path` and its like are imported whole. |
 | `@typescript-eslint/no-explicit-any` | 1,732 | Each `any` gets its real type. |
 | `no-duplicate-imports`, `@typescript-eslint/consistent-type-imports` | 488 | Imports of one module are joined, and types are imported as types. |
 | `unicorn/no-barrel-files` | 28 files | Each importer names the file that defines what it takes. |
 | `@typescript-eslint/no-require-imports` | 4 | All in `src/ticket-mode/memory-folder/preload.ts`, which is installed as CommonJS and so needs `require`. |
-| `no-regex-spaces` | 34 | ESLint fixes them. |
 | `clean-code/max-files-per-directory` | 29 folders | The files of each folder are grouped into folders of their own. |
 | `clean-code/filename-matches-module` | 21 files | Done with the folders, since both move files. |
 

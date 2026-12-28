@@ -13,7 +13,7 @@ const LOCKUP = { id: "soft-lockup", sentence: "The kernel logged a soft lockup t
 
 /** A stand whose queue lists `hostAlerts` (none at all for an instance older than the alerts) over `runs`. */
 function standWith(hostAlerts: QueueView["hostAlerts"] | undefined, runs: RunFields[] = RUNS): Stand {
-  const queue = { ...queueWith(runs), ...(hostAlerts === undefined ? {} : { hostAlerts }) } as QueueView;
+  const queue = { ...queueWith(runs), ...(hostAlerts !== undefined && { hostAlerts }) } as QueueView;
   return { connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue } } };
 }
 

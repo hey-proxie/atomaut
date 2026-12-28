@@ -1,7 +1,7 @@
+import type { Json } from "../board-routes/local-http.types.ts";
 import type { QueuedWritten } from "../pool/pool-seams.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { Json } from "../board-routes/local-http.types.ts";
 import type { Board, BoardDependencies } from "./board-types.types.ts";
 
 /** Queues the tickets of one request, once they are checked: the board's queued write, which the pool is given. */

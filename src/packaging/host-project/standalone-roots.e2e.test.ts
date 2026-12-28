@@ -2,14 +2,15 @@
  * The tool's `src` copied as the standalone repository lays it out, imported by a child that real git answers: the layout in which counting
  * directories up from a module lands outside the project. One scratch repository and one child serve every module.
  */
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT, HOST_ENV } from "../../project/project-config.ts";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { HOME_CHECKOUT, HOST_ENV } from "../../project/project-config.ts";
 import { linkToolchain } from "../tool-copy/copied-tool-fixture.ts";
 import { fixtureProject, MODULES, removeScratch, scratch, writeHost } from "./standalone-roots.test.support.ts";
 import type { StandaloneTree } from "./standalone-roots.types.ts";

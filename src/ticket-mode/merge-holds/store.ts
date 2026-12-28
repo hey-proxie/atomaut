@@ -5,8 +5,9 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { log, messageOf } from "../pool/pool-state.ts";
+
 import type { Unreadable } from "../../lib/unreadable.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import type { Holds } from "./decide.types.ts";
 import type { HoldsChange } from "./store.types.ts";
 

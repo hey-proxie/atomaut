@@ -3,21 +3,22 @@
  * The ticket's acceptance, on the plugin's side and with no microphone: with `capture: "helper"` every sound the plugin makes goes to the voice helper, nothing is played or recorded by ffplay, afplay or
  * ffmpeg, a reply is stopped by telling the helper, and a person who talks over it, or says a stop phrase, stops it. The helper is a fake over a real Unix socket (`fake-helper.ts`).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { ACKNOWLEDGEMENT } from "../../../src/messaging/converse.ts";
 import { FAKE_APP, helperWorld } from "../fakes/fake-helper.ts";
 import { fakeServers } from "../fakes/fake-servers.ts";
-import { HelperClient } from "./helper-client.ts";
-import type { Condition, TextCarrier } from "../index.types.ts";
 import { createVoiceProvider } from "../index.ts";
+import type { Condition, TextCarrier } from "../index.types.ts";
 import { FRAME_MS, VAD } from "../listening/levels.ts";
 import { BARGE_IN_MS } from "../listening/listen.ts";
 import { realSleep } from "../seams.ts";
-import { LEAD_IN_MS } from "../speech/tts.ts";
 import { voiceSettings } from "../settings.ts";
+import { LEAD_IN_MS } from "../speech/tts.ts";
+import { HelperClient } from "./helper-client.ts";
 import type { Heard, VoiceSetup } from "./helper-send.types.ts";
 
 const until = async (isMet: Condition) => {

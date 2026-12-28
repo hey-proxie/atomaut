@@ -4,8 +4,8 @@
  *
  * @module
  */
-import { go, UNREADABLE_MOVE } from "./shell-directory.ts";
 import type { Scope } from "./git-commands.types.ts";
+import { go, UNREADABLE_MOVE } from "./shell-directory.ts";
 import type { Scopes, Span } from "./shell-scopes.types.ts";
 
 /** The most directories of a function's body that a call of it follows: calls of calls double them. */

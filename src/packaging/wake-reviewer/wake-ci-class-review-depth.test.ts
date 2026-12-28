@@ -2,10 +2,11 @@
  * #4635: the effort a reviewer is started with, for the depth its order carries.
  */
 import assert from "node:assert/strict";
-import { after, afterEach, test } from "node:test";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";

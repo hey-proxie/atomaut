@@ -4,8 +4,8 @@
 import { agoWords } from "../../lib/text/ago-words.ts";
 import type { ReadWindows } from "../claude-limits/reading.types.ts";
 import type { LimitReading } from "./codex-limits.types.ts";
-import type { SpentWindow } from "./limit-rules.types.ts";
 import { isOldReading, spentOf, spentWindows, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
+import type { SpentWindow } from "./limit-rules.types.ts";
 import type { Following, LimitsSaid, ReviewLimits, SaidAt, Windows } from "./limit-words.types.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -1,8 +1,8 @@
 // @ts-check
 import type { Check } from "../../install/doctor/rows/check-row.types.ts";
-import type { DoctorLine } from "./observe.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import type { DoctorFailure, DoctorLines, ExecAsync } from "./host-doctor.types.ts";
+import type { DoctorLine } from "./observe.ts";
 
 /**
  * A check as the child prints it: its name, whether it is ok and what it says, with whether it is only a warning and the command that fixes it: `name`, `ok`, `detail`, `warning`, `fix` and, of a row that looks back over time, `at`. PURE.
@@ -14,7 +14,7 @@ import type { DoctorFailure, DoctorLines, ExecAsync } from "./host-doctor.types.
  * @param given.fix the command that fixes the check, when it has one
  * @param given.at when a row that looks back over time was read, when it has one
  */
-export const doctorLineOf = ({ name, ok, detail, warning, fix, at }: Check): DoctorLine => ({ name, ok, detail, ...(warning === true ? { warning } : {}), fix, ...(at === undefined ? {} : { at }) });
+export const doctorLineOf = ({ name, ok, detail, warning, fix, at }: Check): DoctorLine => ({ name, ok, detail, ...(warning === true && { warning }), fix, ...(at !== undefined && { at }) });
 
 /**
  * The program the child runs: `diagnose` with its real deps, as `atomaut doctor` runs it, each check made a line by {@link doctorLineOf}, printed as one line of JSON. The checks spawn synchronously, which on the board's own thread would hold its loop for seconds at a time, so they run in a child.

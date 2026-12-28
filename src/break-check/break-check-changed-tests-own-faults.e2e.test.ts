@@ -1,8 +1,9 @@
 /** HEY-515: the same order with the worker's own faults, which ask for no merge base */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assertFirstAndCaught, CATCHING, FAR, NEARER, NO_SANDBOX, ON, OWN, recorded } from "./break-check-changed-tests.e2e.test.support.ts";
+
 import { written } from "./break-check.e2e.test.support.ts";
+import { assertFirstAndCaught, CATCHING, FAR, NEARER, NO_SANDBOX, ON, OWN, recorded } from "./break-check-changed-tests.e2e.test.support.ts";
 import { assertLines, checked } from "./own-forms.e2e.test.support.ts";
 
 test("HEY-515: with --faults, a test of the change runs first", async () => {

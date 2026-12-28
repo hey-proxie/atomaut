@@ -3,14 +3,14 @@
  * CHECK THE PROGRAMS AN INSTALL NEEDS: Node, pnpm, the launcher and Chromium.
  */
 
-import { TOOL_PNPM_VERSION, COREPACK_FIXES } from "../../programs/pnpm.ts";
+import { BUILD_LABELS, isBuildStarting, PLAYWRIGHT_CLI } from "../../programs/chromium.ts";
+import { COREPACK_FIXES, TOOL_PNPM_VERSION } from "../../programs/pnpm.ts";
 import type { PnpmRunner } from "../../programs/pnpm.types.ts";
+import { updateRepair } from "../atomaut-repairs.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { programRepair } from "../doctor-repair.ts";
 import { failed, ok, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { updateRepair } from "../atomaut-repairs.ts";
-import { BUILD_LABELS, isBuildStarting, PLAYWRIGHT_CLI } from "../../programs/chromium.ts";
-import { programRepair } from "../doctor-repair.ts";
 
 export const MIN_NODE_MAJOR = 24;
 

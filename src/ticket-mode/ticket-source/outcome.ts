@@ -1,10 +1,10 @@
 // @ts-check
-import { parseUntil, parseWaits } from "../wait-on/wait-parse.ts";
-import { longAskRefusal } from "../wait-on/long-ask.ts";
-import { declaredRemains } from "./declared-remains.ts";
-import type { ProposedEdit, PullRequest, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
-import type { Checked, CheckedOutcome, EditField, EscalationField, FinishedFields, OutcomeOfReason, ParsedFile, PartialField, ProposedText } from "./outcome.types.ts";
 import { numberIn } from "../../lib/values/number-in.ts";
+import type { ProposedEdit, PullRequest, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
+import { longAskRefusal } from "../wait-on/long-ask.ts";
+import { parseUntil, parseWaits } from "../wait-on/wait-parse.ts";
+import { declaredRemains } from "./declared-remains.ts";
+import type { Checked, CheckedOutcome, EditField, EscalationField, FinishedFields, OutcomeOfReason, ParsedFile, PartialField, ProposedText } from "./outcome.types.ts";
 
 /** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. `worker-files.ts` re-exports it, so its importers are unchanged. */
 export const OUTCOME_FILE = "outcome.json";
@@ -226,14 +226,14 @@ function kindOutcome(value: unknown): Checked {
  */
 function kindOfOutcome(kind: OutcomeKind, value: Record<string, unknown>, edit: ProposedEdit | undefined): Checked {
   switch (kind) {
-    case "ready-pr": case "draft-pr": return pullRequests(kind, value);
-    case "done": return doneOutcome(value, edit);
-    case "checked": return checkedOutcome(value, edit);
-    case "needs-human": return needsHumanOutcome(kind, value, edit);
-    case "working": return workingOutcome(value);
-    case "wrong-repo": return isNonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`);
-    case "reviewed": return accept({ kind, prs: [] });
-    case "planned": case "published": case "drafted": return accept({ kind });
+    case "ready-pr": case "draft-pr": { return pullRequests(kind, value); }
+    case "done": { return doneOutcome(value, edit); }
+    case "checked": { return checkedOutcome(value, edit); }
+    case "needs-human": { return needsHumanOutcome(kind, value, edit); }
+    case "working": { return workingOutcome(value); }
+    case "wrong-repo": { return isNonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`); }
+    case "reviewed": { return accept({ kind, prs: [] }); }
+    case "planned": case "published": case "drafted": { return accept({ kind }); }
   }
 }
 
@@ -263,7 +263,7 @@ function finishedFields(value: Record<string, unknown>): FinishedFields | string
   if (finished) return { finished };
   if (!isNonEmpty(left)) return missing("left", "a string saying what is left to do");
   if (!isNonEmpty(who)) return missing("who", "a string saying who acts on it");
-  return { finished, left: left.trim(), who: who.trim(), ...(onlyAfterMerge ? { onlyAfterMerge } : {}) };
+  return { finished, left: left.trim(), who: who.trim(), ...(onlyAfterMerge && { onlyAfterMerge }) };
 }
 
 /**
@@ -277,7 +277,7 @@ function needsHumanOutcome(kind: "needs-human", value: Record<string, unknown>, 
   if (typeof escalation === "string") return refuse(escalation);
   const { holdsMerge } = value;
   if (holdsMerge !== undefined && typeof holdsMerge !== "boolean") return refuse(`${kind} holdsMerge needs true or false, you wrote ${wrote(holdsMerge)}`);
-  return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit), ...escalation, ...(holdsMerge === false ? { holdsMerge } : {}) }));
+  return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit), ...escalation, ...(holdsMerge === false && { holdsMerge }) }));
 }
 
 /**
@@ -337,7 +337,7 @@ function workingOutcome(object: Record<string, unknown>): Checked {
   const deadline = until === undefined ? undefined : parseUntil(until);
   if (typeof deadline === "string") return refuse(`working ${deadline}`);
   const named = waits === undefined && typeof waitingOn === "string" ? { waitingOn: waitingOn.trim() } : {};
-  return accept({ kind: "working", reason, ...named, ...(waits === undefined ? {} : { waits }), ...(deadline === undefined ? {} : { until: deadline }) });
+  return accept({ kind: "working", reason, ...named, ...(waits !== undefined && { waits }), ...(deadline !== undefined && { until: deadline }) });
 }
 
 /**

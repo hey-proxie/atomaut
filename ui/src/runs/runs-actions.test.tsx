@@ -1,10 +1,10 @@
-import type { PostHandler, TicketKeyField } from "./runs-actions.types.ts";
 import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { standInTab } from "../../test/fixtures.ts";
 import { completed, queuedRun, queueWith, ready, runsStand, working } from "../../test/runs/runs-stand.ts";
 import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 import { ACTION_NAME, TALK_TITLE } from "./run-actions.ts";
+import type { PostHandler, TicketKeyField } from "./runs-actions.types.ts";
 import { buttonsOf, fireEvent, pageOn, posts, rowOf, screen, textOf, waitFor, within } from "./runs-harness.tsx";
-import { standInTab } from "../../test/fixtures.ts";
 
 const MINUTE = 60_000;
 const key = (fields: RunFields) => (fields.ticket as TicketKeyField).key;
@@ -20,7 +20,7 @@ const proposed = { ...completed({ key: "A11-16", title: "proposes an edit", ...b
 const finished = completed({ key: "A11-17", title: "finished", ...base });
 
 const RUNS: readonly RunFields[] = [holder, queued, overlapped, talking, parked, awaiting, proposed, finished];
-const stand = (post?: PostHandler) => runsStand({ runs: RUNS, ...(post === undefined ? {} : { post }) });
+const stand = (post?: PostHandler) => runsStand({ runs: RUNS, ...(post !== undefined && { post }) });
 
 /**
  * The title a button of the row carries, read from the row of the run.

@@ -2,9 +2,10 @@
  * Where the shipped units and the interactive shell keep the Node compile cache: the drift finding for each unit, and the notes on `~/.zshenv`.
  */
 import { readFileSync } from "node:fs";
+
 import { environmentDeclarations, shippedUnitNames, shippedUnitText } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding } from "./index.types.ts";
 import type { CompileCacheDriftDependencies, CompileCacheNotesDependencies, ZshenvReading } from "./compile-cache-checks.types.ts";
+import type { Finding } from "./index.types.ts";
 
 /**
  * WHERE A UNIT'S NODE PROCESSES KEEP V8'S COMPILE CACHE (#2458). `tsc`, `eslint`, `rstest` and `changeset`

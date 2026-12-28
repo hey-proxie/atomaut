@@ -1,6 +1,7 @@
 // @ts-check
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
 import type { CopyWrite, CopyWriteSeams, KeepPreviousSeams, TextChange } from "./keep-previous.types.ts";
 
 /** The longest diff said in full: a launcher or a unit is a few lines, and a runaway one must not flood the update's log. */

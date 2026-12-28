@@ -1,11 +1,12 @@
 /** usePoll with the answer the tab kept for the next page. */
 import { renderHook } from "@testing-library/react";
-import type { PollRead } from "./use-poll.types.ts";
+
 import { createClient } from "./client.ts";
 import { readCached, writeCached } from "./session-cache.ts";
-import { usePoll } from "./use-poll.ts";
 import { type ViewConnection } from "./types.ts";
-import { ok, failUnreachable, advance, setVisibility, LOCAL, scripted } from "./use-poll-fixture.ts";
+import { usePoll } from "./use-poll.ts";
+import type { PollRead } from "./use-poll.types.ts";
+import { advance, failUnreachable, LOCAL, ok, scripted, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();
@@ -23,7 +24,7 @@ describe("usePoll from the answer the tab kept", () => {
   it("draws the kept answer at once, as cached, and the read made at mount replaces it in place", async () => {
     writeCached(LOCAL, "/api/queue", [1]);
     const keptAt = Date.now();
-    await advance(1_000);
+    await advance(1000);
     const { read } = scripted([ok([2])]);
     const { result } = renderHook(() => usePoll(named(read), { connection: LOCAL }));
     expect(result.current).toMatchObject({ state: "ready", data: [1], cached: true, readAt: keptAt });

@@ -1,23 +1,24 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import type { CodeHostPolicy } from "../../src/plugins/manifest.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./checks/check-runs.ts";
-import { readCiRun, readCiRunAsync } from "./workflow-runs/ci-run.ts";
-import { closePull, closePullAsync, commentOnPull, commentOnPullAsync } from "./pulls/close-pull.ts";
-import { readClosedWork, readClosedWorkAsync } from "./closed-work.ts";
 import { readDefaultBranchRed, readDefaultBranchRedAsync } from "./checks/default-branch-checks.ts";
-import { GhFailure } from "./gh.ts";
+import { readClosedWork, readClosedWorkAsync } from "./closed-work.ts";
 import type { AsyncOperation, FailedSay, FailingReport, FileList, JobCounts, JobNames, RepositoryNames, SettledOnly, SettledRefusal, StatusOnly, SyncOperation } from "./event-operations-async.types.ts";
+import type { Run, SameOverForms, Say, Script } from "./event-operations-async.types.ts";
+import { GhFailure } from "./gh.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
 import { readOrganisationFlows, readOrganisationFlowsAsync, readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow/merge-flow.ts";
-import { isPullRequestHeld, isPullRequestHeldAsync, readQueueFailure, readQueueFailureAsync, isPullRequestReleased, isPullRequestReleasedAsync } from "./merge-flow/merge-queue.ts";
-import { pullsNaming, pullsNamingAsync } from "./pulls/ticket-pulls.ts";
-import { rerunRuns, rerunRunsAsync } from "./workflow-runs/rerun-runs.ts";
+import { isPullRequestHeld, isPullRequestHeldAsync, isPullRequestReleased, isPullRequestReleasedAsync, readQueueFailure, readQueueFailureAsync } from "./merge-flow/merge-queue.ts";
 import { updateBranch, updateBranchAsync } from "./merge-flow/update-branch.ts";
+import { closePull, closePullAsync, commentOnPull, commentOnPullAsync } from "./pulls/close-pull.ts";
+import { pullsNaming, pullsNamingAsync } from "./pulls/ticket-pulls.ts";
 import { requestStackMerge, requestStackMergeAsync, stackMergeFactsOf, stackMergeFactsOfAsync } from "./stack/stack-merge.ts";
-import type { Say, Script, Run, SameOverForms } from "./event-operations-async.types.ts";
+import { readCiRun, readCiRunAsync } from "./workflow-runs/ci-run.ts";
+import { rerunRuns, rerunRunsAsync } from "./workflow-runs/rerun-runs.ts";
 
 const failureOf = (arguments_: readonly string[], say: FailedSay): GhFailure => new GhFailure(arguments_, { status: 1, stdout: "", stderr: say.fail });
 

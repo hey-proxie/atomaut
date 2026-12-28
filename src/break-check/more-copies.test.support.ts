@@ -3,6 +3,7 @@
  * are what each copy is said to do of its quota.
  */
 import assert from "node:assert/strict";
+
 import { CopyUse } from "./copy-use.ts";
 import type { Reading } from "./copy-use.types.ts";
 import { CopyWatch } from "./copy-watch.ts";
@@ -25,7 +26,7 @@ export async function madeUpTrial({ copy, isLooked, faults = 40 }: MadeUpTrial) 
   const { watch, run } = madeUpCheck(host, copy);
   const helpers: Helpers = { join: (team: Team) => watch.join(team), isWanted: () => watch.isWanted(), prepare: async () => true };
   const fault: Fault = { file: "src/a.ts", line: 1, words: "w", start: 0, end: 1, text: "b" };
-  const trials = runTrials({ faults: Array.from({ length: faults }, () => fault), tests: { "src/a.ts": [{ test: "src/a.test.ts", distance: 1 }] }, jobs: LEASE, deadline: Infinity, now: () => host.now, run, ...(isLooked ? { helpers } : {}) });
+  const trials = runTrials({ faults: Array.from({ length: faults }, () => fault), tests: { "src/a.ts": [{ test: "src/a.test.ts", distance: 1 }] }, jobs: LEASE, deadline: Infinity, now: () => host.now, run, ...(isLooked && { helpers }) });
   const { tried } = await drivenTo(host, trials);
   return { tookMs: host.now, most: host.most, tried: tried.length, said: host.said, waits: watch.waits() };
 }

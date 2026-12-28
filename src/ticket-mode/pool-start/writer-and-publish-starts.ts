@@ -1,28 +1,29 @@
 /**
  * Starting the board's own runs that file no ticket of a plan: the new-ticket writer and After-merge check runs, and the publish run that opens pull requests.
  */
-import type { PublishRun, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { markPublishRunning, markPublishStarting } from "../queue/queue-transitions.ts";
-import { recordPublishPin } from "../queue/queue-pins.ts";
-import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, writerOf } from "../queue-store/queue.ts";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { trackerWritingOf } from "../../plugins/registry.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
-import { checkRunBrief } from "../pool-tracker/pool-check-runs.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { clearRunDirectory, writeBoardRunFiles } from "../pool-prepare/pool-prepare.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { messageOf, publishPlace, update, writerPlace } from "../pool/pool-state.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
+import { clearRunDirectory, writeBoardRunFiles } from "../pool-prepare/pool-prepare.ts";
 import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
-import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, WRITER_FILE, workerFlags, writerBriefText, writerPrompt, writerTools } from "../worker-files/worker-files.ts";
-import { trackerWritingOf } from "../../plugins/registry.ts";
-import { pickTeamOf } from "../ticket-picking/pick-scope.ts";
-import { TICKET_ENV } from "../worktree-command.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { join } from "node:path";
-import { rmSync, writeFileSync } from "node:fs";
-import { settleStart } from "./start-dialogs.ts";
-import { startAgent } from "./agent-pane-start.ts";
+import { checkRunBrief } from "../pool-tracker/pool-check-runs.ts";
+import type { PublishRun, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { recordPublishPin } from "../queue/queue-pins.ts";
+import { markPublishRunning, markPublishStarting } from "../queue/queue-transitions.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
+import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, writerOf } from "../queue-store/queue.ts";
+import { pickTeamOf } from "../ticket-picking/pick-scope.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, workerFlags, WRITER_FILE, writerBriefText, writerPrompt, writerTools } from "../worker-files/worker-files.ts";
+import { TICKET_ENV } from "../worktree-command.ts";
+import { startAgent } from "./agent-pane-start.ts";
+import { settleStart } from "./start-dialogs.ts";
 import type { MarkWriterOpened, PublishLaunch, WriterFilesOptions, WriterLaunch, WriterTexts } from "./writer-and-publish-starts.types.ts";
 
 /**
@@ -87,7 +88,7 @@ async function writeWriterFiles(context: PoolContext, { queued, writer, checkRun
 function writeWriterTexts({ ctx: context, queued, writer, checkRun, place, writing, boardFiles, grilled }: WriterTexts): void {
   clearRunDirectory(context, place.folder, place.dir);
   const brief = checkRun ? checkRunBrief(context, queued, place.dir) : writerBriefText({ run: writer!.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: context.settings.clones,
-    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: writing!, boardFiles, ...(grilled === undefined ? {} : { ticket: grilled }) });
+    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: writing!, boardFiles, ...(grilled !== undefined && { ticket: grilled }) });
   writeFileSync(join(place.dir, BRIEF_FILE), brief);
   writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && !boardFiles && writing !== null ? writerTools(writing) : [] })}\n`);
 }

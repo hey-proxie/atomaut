@@ -2,22 +2,23 @@
  * The sweep finds the pull requests that are gone only among the repositories it can list, so the test seeds every reviewed repository.
  * `ticket:review` records its start in the reviewer memory file too.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { logOf } from "../queue/run-log.ts";
-import { loadReviewerGate, noReviewerMemory, REVIEWER_LOGIN, readReviewerMemory, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory, realOriginRun } from "../reviewer-port/reviewer-port.ts";
-import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
-import { isWatched, isPublishable, runActions, runStatus, workStatus } from "../board-view/pull-status-and-notes.ts";
+import { isPublishable, isWatched, runActions, runStatus, workStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
+import { logOf } from "../queue/run-log.ts";
+import { loadReviewerGate, noReviewerMemory, readReviewerMemory, realOriginRun, reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const NAME = "reviewer-nbl-ui-netbox-11";

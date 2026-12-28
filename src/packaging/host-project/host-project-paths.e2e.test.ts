@@ -1,10 +1,11 @@
 /** (#2620) The board-report dispatcher is a shell script: it runs under a stub `gh` first on its PATH, so nothing reaches GitHub. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { PLUGIN_HOST_DIR } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 
 const DISPATCH = join(PLUGIN_HOST_DIR, "board-report-dispatch.sh");

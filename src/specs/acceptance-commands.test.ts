@@ -3,19 +3,19 @@
  *
  * This file starts no program: the CLI entry and the run in a real checkout are in `acceptance-commands.e2e.test.ts`.
  */
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 
 import { acceptanceSourceOf, acceptanceSourceOfThisPullRequest, ciInputOf, pullRequestAuthorFromEnvironment, runCiBodyReports, thisPullRequestInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { checkoutPullRequestMerge, installPullRequestCheckout, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, OUTSIDE_ACCEPTANCE_FLAG, isOutsideAcceptanceOn, shadowAcceptanceVerdict } from "./acceptance-commands.ts";
-import type { OkOnly, ReasonOnly, RowLabelsInput } from "./acceptance-commands.types.ts";
-import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
-import { resolveAcceptanceSource } from "./acceptance-file.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
+import { checkoutPullRequestMerge, installPullRequestCheckout, isOutsideAcceptanceOn, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, OUTSIDE_ACCEPTANCE_FLAG, shadowAcceptanceVerdict } from "./acceptance-commands.ts";
+import type { OkOnly, ReasonOnly, RowLabelsInput } from "./acceptance-commands.types.ts";
+import { resolveAcceptanceSource } from "./acceptance-file.ts";
 
 /** The folders these tests name are no checkout: where the program `file` is `git`, it says so of each; the runs that need a real one are in `acceptance-commands.e2e.test.ts`. */
 const noCheckout: StandIn = ({ file }) => (file === "git" ? { status: 128, stderr: "fatal: not a git repository\n" } : undefined);

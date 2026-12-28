@@ -2,11 +2,12 @@
  * A11-160 (step 9): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE TOOL-VERSION AGREEMENT, THE HOST CHECK AND THE REVIEW EVAL ASK, which core's tests of those callers used to assert over a stubbed `gh` and which are
  * the plugin's now (core's tests run on the fake code host's rows). The argument lists are copied from the callers they were moved from. The GraphQL pool's probe and the runner that never throws are held here too.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { ciRunLogOf, gatingCiRunOf, plumbingRowsOf, pullForReviewEvalOf, releasePublishedAtOf, restLabelNamesOf, rowForReviewEvalOf } from "./plumbing-rows.ts";
-import { GRAPHQL_POOL_PROBE } from "./pool-probes/graphql-pool-probe.ts";
 import type { RunFixtureOptions, WorkflowRunFixture } from "./plumbing-rows.types.ts";
+import { GRAPHQL_POOL_PROBE } from "./pool-probes/graphql-pool-probe.ts";
 
 /** A `run` that records the argument list it was given and answers `answer`. */
 const recording = (answer: string) => {
@@ -25,10 +26,10 @@ const NO_HELPERS = () => ({}) as never;
 
 /** The shape that stranded the reader (#3746): the newest run on `main` itself is a `push` from long ago, and every newer run is a `merge_group` (on `gh-readonly-queue/main/...`) or a `pull_request`. */
 const STRANDED: WorkflowRunFixture[] = [
-  run(35362067115, "push", { created_at: "2026-09-18T15:22:56Z" }),
-  run(37389463315, "merge_group", { created_at: "2026-10-05T23:36:36Z", head_branch: "gh-readonly-queue/main/pr-3732-d8952882" }),
-  run(37380000001, "merge_group", { created_at: "2026-10-05T22:10:00Z", head_branch: "gh-readonly-queue/main/pr-3727-98af2706" }),
-  run(37380000002, "pull_request", { created_at: "2026-10-05T23:30:00Z", head_branch: "agent/some-branch-3732" }),
+  run(35_362_067_115, "push", { created_at: "2026-09-18T15:22:56Z" }),
+  run(37_389_463_315, "merge_group", { created_at: "2026-10-05T23:36:36Z", head_branch: "gh-readonly-queue/main/pr-3732-d8952882" }),
+  run(37_380_000_001, "merge_group", { created_at: "2026-10-05T22:10:00Z", head_branch: "gh-readonly-queue/main/pr-3727-98af2706" }),
+  run(37_380_000_002, "pull_request", { created_at: "2026-10-05T23:30:00Z", head_branch: "agent/some-branch-3732" }),
 ];
 
 /**
@@ -58,12 +59,12 @@ test("#3746 CONTROL FIRST: the fixture's population has the stranded shape, and 
   assert.ok(new Set(STRANDED.map((r) => r.event)).size >= 2, "across at least two events");
   assert.ok(STRANDED.some((r) => r.event === "merge_group" && r.created_at > "2026-10-01"), "a merge_group run newer than every push run");
   const oldQuestion = JSON.parse(answer(STRANDED, "actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=1")).workflow_runs;
-  assert.deepEqual(oldQuestion.map((r: WorkflowRunFixture) => [r.id, r.event]), [[35362067115, "push"]], "the old query can only ever return the push run");
+  assert.deepEqual(oldQuestion.map((r: WorkflowRunFixture) => [r.id, r.event]), [[35_362_067_115, "push"]], "the old query can only ever return the push run");
 });
 
 test("#3746: the run that gates `main` is the newest completed merge_group run, asked first, and mapped to the vocabulary core reads", () => {
   const { seen, run: ask } = runsOver(STRANDED);
-  assert.deepEqual(gatingCiRunOf({ repo: "a11ign/a11ign", run: ask }), { id: 37389463315, sha: "37389463315".padStart(40, "0"), createdAt: "2026-10-05T23:36:36Z", event: "merge_group" });
+  assert.deepEqual(gatingCiRunOf({ repo: "a11ign/a11ign", run: ask }), { id: 37_389_463_315, sha: "37389463315".padStart(40, "0"), createdAt: "2026-10-05T23:36:36Z", event: "merge_group" });
   assert.deepEqual(seen, [["api", "repos/a11ign/a11ign/actions/workflows/ci.yml/runs?event=merge_group&status=completed&per_page=1"]], "one question, and the second is not asked when the first answers");
 });
 

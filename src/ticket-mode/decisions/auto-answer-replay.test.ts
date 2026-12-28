@@ -1,10 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AGREEMENT_BAR, judgementOf, kindScoresOf, judgePrompt, isAtBar, MIN_ANSWERED, publicResultOf, replay, replayCase, scoreOf, verdictOf } from "./auto-answer-replay.ts";
-import type { CaseResult, Judge, PublicResult, ReplayLimits, ReviewCase, RunCase } from "./auto-answer-replay.types.ts";
+import { test } from "node:test";
+
 import { SCHEMA } from "../config-schema/config-schema.ts";
 import { IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, parseTicketSettings } from "../settings/settings.ts";
+import { AGREEMENT_BAR, isAtBar, judgementOf, judgePrompt, kindScoresOf, MIN_ANSWERED, publicResultOf, replay, replayCase, scoreOf, verdictOf } from "./auto-answer-replay.ts";
+import type { CaseResult, Judge, PublicResult, ReplayLimits, ReviewCase, RunCase } from "./auto-answer-replay.types.ts";
 
 const sources = [{ label: "the parent ticket A11-429", url: "https://linear.app/x/A11-429", text: "**Repository:** agent-org" }];
 const asked = (over: Partial<RunCase> = {}): RunCase => ({ kind: "run", ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", question: "Which repository?", escalation: "", personAnswer: "agent-org", sources, ...over });

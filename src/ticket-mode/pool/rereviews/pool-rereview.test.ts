@@ -1,17 +1,18 @@
 /**
  * A run's log begins with the fixture's own queueing event, which the test that reads its events skips. Nothing here pushes a commit.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
+import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
+import { MAX_FEEDBACK_ROUNDS } from "../../queue/queue-transitions.ts";
+import { logOf } from "../../queue/run-log.ts";
+import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { doorRefusedCopy } from "../standoff/pool-standoff-fixture.ts";
-import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
-import { logOf } from "../../queue/run-log.ts";
-import { MAX_FEEDBACK_ROUNDS } from "../../queue/queue-transitions.ts";
 import type { BlockedRunOptions } from "./pool-rereview.types.ts";
-import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -40,7 +41,7 @@ async function blockedRun({ held = true, rounds = 0, roundEnded = true }: Blocke
   await reviewer.load();
   const queue = fixture.store.get();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
-  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds, ...(held ? { outcome } : {}) }] });
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds, ...(held && { outcome }) }] });
   const pool = fixture.restart({ codeHost: host, reviewer });
   const pull = host.pullAt(url)!;
   const ref = { pr: url, head: HEAD };

@@ -3,14 +3,14 @@
  * module: the board's side of following a ticket's priority (HEY-312): the read of the runs' tickets, and the write and the log of a change
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { AskedTickets } from "./follow-priority.types.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import type { AskedTickets } from "./follow-priority.types.ts";
+import type { TextsRead, TextsReading } from "./follow-priority.types.ts";
 import { levelName, priorityRank } from "./order.ts";
 import { withTicketPriorities } from "./ticket-priority.ts";
-import type { TextsRead, TextsReading } from "./follow-priority.types.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 
 /**

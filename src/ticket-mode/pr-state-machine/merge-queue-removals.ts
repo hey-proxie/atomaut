@@ -3,13 +3,13 @@
  * The answers to a pull request's removals from the merge queue: the record a head keeps, the round, the hold and the arm bot's asks. PURE: it reads no file, network or clock.
  */
 import { levelLine } from "../../lib/text/level-line.ts";
-import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { NOT_MERGING_MINUTES } from "../board-view/not-merging.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { AfterHold, QueuePull, QueueRound, QueueStep, Step } from "./merge-queue-types.types.ts";
+import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import { NOT_MERGING_MINUTES } from "../board-view/not-merging.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { HoldStepOptions, OtherAnswer, RearmedWithoutRound } from "./merge-queue-removals.types.ts";
 import { ARM_CONFIRM_MS, HOLD_AFTER, MAX_REARMS } from "./merge-queue-types.ts";
+import type { AfterHold, QueuePull, QueueRound, QueueStep, Step } from "./merge-queue-types.types.ts";
 
 /** The reason the queue gives for a removal after a failed `merge_group` run. */
 const FAILED_CHECKS = /^failed_checks$/i;
@@ -49,7 +49,7 @@ const queueOf = (pull: QueuePull): PullQueue => pull.read.queue!;
  * @param say the lines the log says first
  * @param round the round to brief, if one is due
  */
-export const answer = (record: QueueHead | undefined, say: readonly string[] = [], round?: QueueRound): Step<"answer"> => ({ do: "answer", record, ...(say.length === 0 ? {} : { say }), ...(round === undefined ? {} : { round }) });
+export const answer = (record: QueueHead | undefined, say: readonly string[] = [], round?: QueueRound): Step<"answer"> => ({ do: "answer", record, ...(say.length > 0 && { say }), ...(round !== undefined && { round }) });
 
 /**
  * `step` with `lines` said before it. PURE.
@@ -97,7 +97,7 @@ const isNamedOnly = (record: QueueHead): boolean => record.step === "named" && r
  */
 export const carriedFrom = (prior: QueueHead | undefined): Pick<QueueHead, "rearms" | "retried"> => {
   const rearms = prior?.rearms ?? 0;
-  return { ...(rearms === 0 ? {} : { rearms }), ...(prior?.retried === true ? { retried: true } : {}) };
+  return { ...(rearms !== 0 && { rearms }), ...(prior?.retried === true && { retried: true }) };
 };
 
 /**
@@ -171,7 +171,7 @@ export function rearmStep(pull: QueuePull, record: QueueHead, because: string): 
   const rest = withoutKeys(record, "refused");
   const note = `removed from the merge queue: ${because}; not armed again: ${blocked}`;
   const kept = record.step === "held" && record.note !== undefined ? record.note : note;
-  return answer({ ...rest, step: record.step === "held" ? "held" : "named", ...(hasStartedRound(record) ? { roundEnded: true } : {}), note: kept }, [levelLine(`${pull.url} was ${note}`, "error")]);
+  return answer({ ...rest, step: record.step === "held" ? "held" : "named", ...(hasStartedRound(record) && { roundEnded: true }), note: kept }, [levelLine(`${pull.url} was ${note}`, "error")]);
 }
 
 /**

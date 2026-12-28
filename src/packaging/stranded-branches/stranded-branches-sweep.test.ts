@@ -1,12 +1,13 @@
 /**
  * The sweep that closes stale open pull requests, and the decisions behind it: the lifetime line, drafts, the `blocked` label, the train, the closure comment, the recorded fixture, and the exit codes of `--close`.
  */
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { decideForPR, staleClosureComment, sweepPullRequests, prForDecision, EXIT, main as strandedMain } from "../../worktree/stranded-branches.ts";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { decideForPR, EXIT, main as strandedMain, prForDecision, staleClosureComment, sweepPullRequests } from "../../worktree/stranded-branches.ts";
 import { resetHost, seedStale, SWEEP_NOW, world } from "./stranded-branches-fixture.ts";
 import type { ClassifiableRow, CloseAttempt, FixturePullRow, SourcedRow } from "./stranded-branches-sweep.types.ts";
 

@@ -3,8 +3,8 @@
  */
 import type { TicketMissing } from "../../src/plugins/contracts/tracker.ts";
 import { answered, post } from "./call-send.ts";
+import type { BatchRead, CreateAttempt, GraphQLAnswer, IssueMove, IssuesNodes, IssueStateChange, IssueUpdateAnswer, Nodes } from "./graphql-requests.types.ts";
 import type { Client, Operation } from "./index.types.ts";
-import type { BatchRead, CreateAttempt, GraphQLAnswer, IssuesNodes, IssueMove, IssueStateChange, IssueUpdateAnswer, Nodes } from "./graphql-requests.types.ts";
 import type { Create } from "./tracker-writes.types.ts";
 
 /** A tracker key, split into its team and number. */

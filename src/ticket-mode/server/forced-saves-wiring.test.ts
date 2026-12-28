@@ -1,13 +1,14 @@
 /** HEY-487: the board's 5 s look reaches the scan of the forced saves, and `/api/host` reads what the scan saw */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PressureFigures } from "../board-routes/host-route.types.ts";
+import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { ForcedSaves } from "../host-pressure/forced-saves.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
-import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
-import { MemoryLimits } from "../memory-folder/limits.ts";
 import { closedAfter, socketStateDirectory } from "../jobserver/desk.test.support.ts";
+import { MemoryLimits } from "../memory-folder/limits.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { pressureReaderOf } from "./instance.ts";
 import { afterLook, pressureGuardOf } from "./pressure-guard.ts";

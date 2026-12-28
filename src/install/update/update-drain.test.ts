@@ -1,13 +1,14 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pinnedVersion, didUpdate, UpdateRefusal } from "../update.ts";
-import { breakingLines } from "./breaking-release.ts";
+import { test } from "node:test";
+
 import { currentVersionName } from "../tool-copy/tool-install.ts";
+import { didUpdate, pinnedVersion, UpdateRefusal } from "../update.ts";
+import { breakingLines } from "./breaking-release.ts";
 import { readDrain, writeDrain } from "./update-drain.ts";
-import { HOUR, NOW, updateFixture } from "./update-fixture.ts";
 import type { InstalledOptions } from "./update-drain.types.ts";
-import assert from "node:assert/strict";
+import { HOUR, NOW, updateFixture } from "./update-fixture.ts";
 
 const CHANGELOG = [
   "# agent-org", "",

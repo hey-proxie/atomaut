@@ -1,6 +1,7 @@
 /** HEY-533: a made-up repository whose tests only wait, and a `break-check` of it */
 import { chmodSync } from "node:fs";
 import { delimiter, join } from "node:path";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { listening, written } from "./break-check.e2e.test.support.ts";
 import { breakCheck } from "./command.ts";

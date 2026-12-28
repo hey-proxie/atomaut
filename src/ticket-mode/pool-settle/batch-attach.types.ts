@@ -1,9 +1,9 @@
 import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import type { RoundEnd } from "../outcomes/round-end.types.ts";
 import type { Order } from "../plan-claims/batch-order.types.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunRecord } from "../queue/queue-transitions/run-endings.types.ts";
-import type { RoundEnd } from "../outcomes/round-end.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { GivenUp, HandBack, HandedBackOutcome } from "./plan-attach.types.ts";
 
 /** The members and the pass of a batch run, as the pass ends them. */

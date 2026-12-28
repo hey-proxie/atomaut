@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 
+import { forgetActivation } from "../../plugins/active.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
-import type { SpokenCapabilities } from "./reply-spoken.types.ts";
 import { createReply } from "./reply.ts";
 import { fixtureReaders, freshLedger, NOW, STAMP } from "./reply-fixture.ts";
-import { forgetActivation } from "../../plugins/active.ts";
+import type { SpokenCapabilities } from "./reply-spoken.types.ts";
 
 afterEach(() => forgetActivation());
 

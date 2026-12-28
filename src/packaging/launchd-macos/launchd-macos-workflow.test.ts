@@ -4,11 +4,13 @@
  * macOS minutes cost about ten times Linux's (A11-260, A11-261), so the workflow's triggers are the contract: a `push` or an unfiltered `pull_request` would put every change on a Mac. Each assertion
  * below has a control that shows it can fail, as `changeset-sweep-workflow.test.ts` does for its workflow.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
+
 import type { JobRunner, WorkflowStep, WorkflowTriggers } from "./launchd-macos-workflow.test.types.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));

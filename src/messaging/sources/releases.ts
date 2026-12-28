@@ -1,6 +1,6 @@
-import type { Observation } from "./stall.types.ts";
-import { instant, observe } from "./stall.ts";
 import type { ReleaseNote, ReleaseReading, ReleasesObservation, ReleasesOptions, RepositoryReadingQuery } from "./releases.types.ts";
+import { instant, observe } from "./stall.ts";
+import type { Observation } from "./stall.types.ts";
 
 export const RELEASE_KIND = "release";
 const KEY_PREFIX = "release:";

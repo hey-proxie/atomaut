@@ -1,9 +1,9 @@
 /**
  * Nothing here reads a row, a ticket or a git tree: the callers hand over every fact.
  */
-import { splitRegionEntry } from "../specs/region-paths.ts";
-import { ACCEPTANCE_DIR } from "../specs/acceptance-file.ts";
 import { CHANGESET_SCAFFOLD } from "../host/scaffold-directories.ts";
+import { ACCEPTANCE_DIR } from "../specs/acceptance-file.ts";
+import { splitRegionEntry } from "../specs/region-paths.ts";
 import { regionCovers, regionCoversIn } from "../specs/region-paths.ts";
 import type { OutsideRegionDeclaration, OutsideRegionDeclarations, RegionPassInput, RegionRefusalInput, RegionStandingInput } from "./pr-open-region.types.ts";
 

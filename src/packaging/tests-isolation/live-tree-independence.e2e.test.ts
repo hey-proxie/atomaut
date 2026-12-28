@@ -3,23 +3,24 @@
  *
  * The tracked files are read from the run's one record, as a unit test file reads them: no case here is about the listing.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createRequire } from "node:module";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { ChildOutput } from "./live-tree-independence.types.ts";
-import { differences, scratchDirectories, parseTap } from "./live-tree-independence.test.support.ts";
 import { answerListingsFrom } from "../../region-paths/recorded-listings.ts";
-import { recordIn } from "../../test-host/tree-listing.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
+import { recordIn } from "../../test-host/tree-listing.ts";
+import { differences, parseTap, scratchDirectories } from "./live-tree-independence.test.support.ts";
+import type { ChildOutput } from "./live-tree-independence.types.ts";
 
 answerListingsFrom(recordIn(process.env[RUN_ROOT_ENV]));
 

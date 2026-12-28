@@ -8,32 +8,32 @@
  */
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalPositive, optionalText, textArgument, timeArgument, timeSchema, isDetailWanted } from "./tool-arguments.ts";
-import type { Arguments } from "./tool-arguments.types.ts";
+import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
+import { ATTENTION_LANES, countsOf } from "./attention/lanes.ts";
+import type { AttentionLane } from "./attention/lanes.types.ts";
 import { failureText } from "./board/board-client.ts";
 import type { BoardClient } from "./board/board-client.types.ts";
-import { entryOf, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch, runOrNone } from "./board/board-reads.ts";
+import { entryOf, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, readSearch, requestText, runOrNone } from "./board/board-reads.ts";
 import type { EntryRead, FoundTicket, QueueRead } from "./board/board-reads.types.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine } from "./cap.ts";
 import type { TrimmableList } from "./cap.types.ts";
 import { attentionItems } from "./needs-attention.ts";
 import type { LanedItem } from "./needs-attention.types.ts";
-import { ATTENTION_LANES, countsOf } from "./attention/lanes.ts";
-import type { AttentionLane } from "./attention/lanes.types.ts";
 import { answerOrRefusal } from "./protocol.ts";
-import type { FinishedAsk, QueueDetail, ReadDependencies, ReadRun, Settled, StepLike, TicketFilters } from "./read-tools.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
-import { isForMany, KEYS_SCHEMA, manyTickets } from "./tickets/ticket-keys.ts";
-import { conciseTicketText, detailTicketText, noRunLines, readTicketText } from "./tickets/ticket-text.ts";
+import type { FinishedAsk, QueueDetail, ReadDependencies, ReadRun, Settled, StepLike, TicketFilters } from "./read-tools.types.ts";
 import { runLines } from "./read-tools/run-lines.ts";
 import { statusText } from "./read-tools/status-text.ts";
-import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
+import { isForMany, KEYS_SCHEMA, manyTickets } from "./tickets/ticket-keys.ts";
+import { conciseTicketText, detailTicketText, noRunLines, readTicketText } from "./tickets/ticket-text.ts";
+import { DETAIL_SCHEMA, isDetailWanted, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalPositive, optionalText, textArgument, timeArgument, timeSchema } from "./tool-arguments.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 
 export const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 const LOG_TAIL = 10;
 
 /** The longest `board_status` waits for the host's health (A11-478): the board thread answers `/api/host`, and a status must not wait on a busy board thread for the queue it already has. */
-export const HOST_READ_MS = 5_000;
+export const HOST_READ_MS = 5000;
 
 const isFinished = (entry: ViewEntry): boolean => entry.phase === "finished";
 

@@ -4,14 +4,16 @@
  * FIRST: the import of `host-units-project.ts` below makes the tool a project, which `update-tool.ts` resolves at import.
  */
 import { PROJECT_ROOT, TOOL_ROOT } from "../packaging/host-units-project.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { realWorld } from "../install/update/release-world-real.ts";
+
 import { FORMAT_VERSION } from "../install/migration/host-format.ts";
 import { WORK_HOST } from "../install/migration/host-shapes.test.support.ts";
+import { realWorld } from "../install/update/release-world-real.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { moveAndRestart } from "../update-tool-program.ts";

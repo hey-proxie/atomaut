@@ -3,14 +3,14 @@
  * The rerun of a merge group's failed jobs (A11-371), and the answers to a removal that waits for it or starts a round. PURE: it reads no file, network or clock.
  */
 import { levelLine } from "../../lib/text/level-line.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CiRun, QueueFailure } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { failedTestOf } from "./failure-words.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { RERUN_SETTLE_MS } from "./red-check-transitions.ts";
-import type { FailedRead, On, QueuePull, QueueStep, ReadJob } from "./merge-queue-types.types.ts";
-import { HOLD_AFTER, MAX_REARMS, RETRY_WAIT_MS } from "./merge-queue-types.ts";
 import { answer, carriedFrom, headOf, holdStep, noArmBecause, rearmStep, sayingFirst, toTheRun } from "./merge-queue-removals.ts";
+import { HOLD_AFTER, MAX_REARMS, RETRY_WAIT_MS } from "./merge-queue-types.ts";
+import type { FailedRead, On, QueuePull, QueueStep, ReadJob } from "./merge-queue-types.types.ts";
+import { RERUN_SETTLE_MS } from "./red-check-transitions.ts";
 
 /**
  * The start of the card's line for a pull request the queue removed for the jobs `names` (A11-371). PURE.

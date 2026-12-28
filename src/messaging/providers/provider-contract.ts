@@ -1,8 +1,8 @@
 // @ts-check
 
 import { TimeLimitError, withinTime } from "../../install/time-limit.ts";
-import { ProviderConformanceError } from "./provider-conformance-error.ts";
 import { spokenForm } from "../answers/spoken.ts";
+import { ProviderConformanceError } from "./provider-conformance-error.ts";
 import type { CheckAction, CheckAttempt, ConditionalCheck, ConformanceCondition, ConformanceFailure, ConformanceReport, ConformanceSkip, ConformanceTally, ConformanceTallyWithSkips, PollOutcome, PollReply, ProviderCheck, Settlement } from "./provider-contract.types.ts";
 export { ConformanceError } from "./conformance-error.ts";
 export type { ListenOptions } from "./provider-contract.types.ts";

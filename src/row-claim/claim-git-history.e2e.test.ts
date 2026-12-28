@@ -2,14 +2,15 @@
  * THE CONTRACT OF THE IN-MEMORY GIT for the commands of a merge, a carry and a worktree's history: one list, asked in order of a real clone and of the
  * in-memory one, and answered alike. `claim-git.e2e.test.ts` holds the commands of a claim.
  */
-import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, test } from "node:test";
+
 import { fixtureGit } from "../lib/git/git-fixture.ts";
+import type { Asked, Git, GitFailure, Step } from "./claim-git-history.e2e.types.ts";
 import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
-import type { Asked, GitFailure, Git, Step } from "./claim-git-history.e2e.types.ts";
 
 const TEMP = tmpdir();
 const SCRATCH = realpathSync(mkdtempSync(join(TEMP, "claim-git-history-")));

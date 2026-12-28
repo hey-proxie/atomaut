@@ -1,21 +1,22 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
-import { testEach } from "../../lib/test-each.ts";
-import { closureOf } from "../../lib/source-reading/import-closure-fixture.ts";
-import rstestConfig from "../../../scripts/rstest/rstest.config.ts";
-import { buildImporterMap, loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
-import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, SUITE_TEST_FILES, selectTests, suiteTestFiles, type TestSelection } from "../../../scripts/rstest/select-tests.ts";
+import { test } from "node:test";
+
 import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEnvironment } from "../../../scripts/check-changed-program.ts";
 import { changedSince, mergeBaseOf } from "../../../scripts/check-plan-program.ts";
 import type { PlanGit } from "../../../scripts/plan-git.ts";
-import type { RunnerSetupConfig, SuiteIncludeConfig } from "./check-changed-selection.types.ts";
+import { buildImporterMap, loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
+import rstestConfig from "../../../scripts/rstest/rstest.config.ts";
+import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, selectTests, SUITE_TEST_FILES, suiteTestFiles, type TestSelection } from "../../../scripts/rstest/select-tests.ts";
+import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+import { closureOf } from "../../lib/source-reading/import-closure-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
 import { memoryPlanGit } from "../plan-git/plan-git-memory.test.support.ts";
 import { planSinceMain, repository, writeTree } from "./check-changed-checkout.test.support.ts";
 import type { Checkout, Tree } from "./check-changed-checkout.test.support.types.ts";
+import type { RunnerSetupConfig, SuiteIncludeConfig } from "./check-changed-selection.types.ts";
 
 function assertSelectsNoTest(path: string): void {
   const selection = select(CHAIN, [path]);
@@ -164,6 +165,16 @@ test("a test that runs or reads a file by a relative path literal, without impor
   };
   assert.deepEqual(selectedFiles(select(files, ["src/entry.ts"])), ["src/runs-entry.test.ts"]);
   assert.deepEqual(selectedFiles(select(files, ["src/data/table.json"])), ["src/reads-table.test.ts"]);
+});
+
+test("a file URL whose path has no `./` before it is an edge, and an address is not", () => {
+  const files: Tree = {
+    "src/entry.ts": "export const entry = 1;\n",
+    "src/runs-entry.test.ts": 'const url = new URL("entry.ts", import.meta.url);\nurl;\n',
+    "src/address.test.ts": 'const at = new URL("https://example.invalid/entry.ts", import.meta.url);\nat;\n',
+    "src/word.test.ts": 'const word = "entry.ts";\nword;\n',
+  };
+  assert.deepEqual(selectedFiles(select(files, ["src/entry.ts"])), ["src/runs-entry.test.ts"]);
 });
 
 const TREE_READERS: Tree = {

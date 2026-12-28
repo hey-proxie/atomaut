@@ -1,9 +1,9 @@
 /** Everything sections 2 to 5 count, each with when it happened and the run behind it. PURE. */
 import type { SendBack } from "../paperwork/send-backs.types.ts";
 import type { SpanRecord } from "../span-record/record.types.ts";
-import { pullName, recordedWaits } from "./samples.ts";
 import type { Mark, QueueRemoval, Sources } from "./figures.types.ts";
 import type { RetroEvent } from "./record.types.ts";
+import { pullName, recordedWaits } from "./samples.ts";
 
 export const NOT_SAID = "not said";
 export const TEST_NOT_READ = "test not read";

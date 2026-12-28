@@ -1,5 +1,5 @@
-import type { ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { PublishWhen } from "../../../src/ticket-mode/board-view/publish-when.ts";
+import type { ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { InstanceAnswers } from "../fixtures.types.ts";
 import type { RunFields } from "../run-detail/run-detail-stand.types.ts";
 

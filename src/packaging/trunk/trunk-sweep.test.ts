@@ -1,8 +1,9 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { needsGateSweep, sweepTrunk, EXIT } from "../../trunk/trunk-sweep.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { EXIT, needsGateSweep, sweepTrunk } from "../../trunk/trunk-sweep.ts";
 import type { SweepWorldOptions } from "./trunk-sweep.types.ts";
 
 afterEach(() => forgetActivation());

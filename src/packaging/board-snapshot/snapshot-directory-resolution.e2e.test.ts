@@ -1,8 +1,9 @@
 /** #1352: the snapshot directory against git's own answer. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { dirname as directoryOf, join as joinPath } from "node:path";
+import { test } from "node:test";
+
 import { SNAPSHOT_DIR } from "../../board/board-snapshot.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";

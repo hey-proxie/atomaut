@@ -7,16 +7,16 @@
  * released at its next tracker refresh, so nothing is filed twice. A refusal is the route's own sentence, unchanged. They are the person's, so the ticket hook refuses them to every run under any server name (`tool-names.ts`).
  */
 import { foundByWords, moreLikeIt, whyWords } from "../../ticket-mode/board-filing/held-words.ts";
-import type { FilingActionView, FilingGroupView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { FilingState } from "../../ticket-mode/board-filing/route.ts";
+import type { FilingActionView, FilingGroupView } from "../../ticket-mode/board-filing/route.types.ts";
 import { actionTool, CHANGES } from "../action-tools.ts";
-import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
 import { readFilings } from "../board/board-reads.ts";
-import { readTool } from "../read-tools.ts";
-import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted } from "../tool-arguments.ts";
-import type { Arguments } from "../tool-arguments.types.ts";
+import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
+import { readTool } from "../read-tools.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, isDetailWanted, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
 import type { Clock, FilingDependencies, FilingReference } from "./filing-tools.types.ts";
 
 const ID_SCHEMA = { type: "string", description: "a held filing's id as `filings` lists it (found:<run>:<64 hex>), or a prefix of it of at least 12 characters that names only one" } as const;

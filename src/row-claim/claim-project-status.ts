@@ -1,11 +1,11 @@
 /**
  * Moves a row to a Status on its tracker's board. It is a leaf module, so the claim module can load it before any module that loops back to the claim.
  */
-import { REPO } from "../project/project-identity.ts";
-import { withBoardSnapshot, PROJECT_OWNER, PROJECT_NUMBER } from "../board/board-snapshot.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER, withBoardSnapshot } from "../board/board-snapshot.ts";
 import { rows } from "../plugins/rows.ts";
-import { claimGh } from "./claim-runners-and-vocabulary.ts";
+import { REPO } from "../project/project-identity.ts";
 import type { LineLogger, ProjectStatusDependencies, StatusEdit, StatusMove } from "./claim-project-status.types.ts";
+import { claimGh } from "./claim-runners-and-vocabulary.ts";
 
 /** The words a claim in a tracker that declares no board says instead of a move, and `runDispatchOrClaim` reads them back to print the line. */
 export const NO_BOARD_DECLARED = "no board declared for tracker";

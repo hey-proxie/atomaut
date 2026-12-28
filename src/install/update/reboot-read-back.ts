@@ -4,8 +4,8 @@
  */
 import { absentSeats } from "../../agents/herdr-agents.ts";
 import { describe } from "../../host/hang-settings.ts";
-import type { CommandFailure, ReadBackDependencies, Reading, RunCommand } from "./reboot-read-back.types.ts";
 import type { RebootHost } from "./reboot-drain.types.ts";
+import type { CommandFailure, ReadBackDependencies, Reading, RunCommand } from "./reboot-read-back.types.ts";
 
 /** The values the read-back posts. Read, never judged: `hung_task_panic=0` is intended, not a gap. */
 const SYSCTLS = Object.freeze(["softlockup_panic", "panic_on_rcu_stall", "panic_on_oops", "hung_task_panic", "panic"]);

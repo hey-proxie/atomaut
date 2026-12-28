@@ -3,9 +3,9 @@
  * One script serves both cadences: the weekly table and the hourly watch ask the same four questions of the same API, and a second script would copy those queries.
  */
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
-import { mainColour, redWindows, RUNS_PAGE_SIZE } from "./org-watch/main-colour-reading.ts";
 import type { BoardDeadlineClock, CheckOutcomeFields, EngineerLoad, Figure, FigureFields, MainColourReading, MetricRow, NamedCheck, PassRate, PassRateRun, QueueFailing, QueuePr, QueueReport, RedHoursFigure, Utilisation, WatchArguments, WatchReading } from "./org-watch.types.ts";
+import { mainColour, redWindows, RUNS_PAGE_SIZE } from "./org-watch/main-colour-reading.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 
 export { firstFailingAssertion, mainColour, redWindows, RUNS_PAGE_SIZE, runsHaveStopped } from "./org-watch/main-colour-reading.ts";
 
@@ -241,7 +241,7 @@ function redLine(colour: MainColourReading): string {
 }
 
 function parseArguments(): WatchArguments {
-  refuseUnknownFlags(["--weekly"], { entry: new URL("./commands/org-watch-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/org-watch-cli.ts" });
+  refuseUnknownFlags(["--weekly"], { entry: new URL("commands/org-watch-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/org-watch-cli.ts" });
   return { weekly: process.argv.includes("--weekly") };
 }
 

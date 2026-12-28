@@ -6,17 +6,17 @@
  * a pull request no ticket holds has no run to do it, so it sat BLOCKED and out of the merge queue. THE CASE, THE QUIET-HEAD TEST AND THE BOUNDS ARE THE TICKET PATH'S, NOT A SECOND RULE: {@link cancelledGateRuns}, {@link isHeadBusy} and
  * {@link cancelledStep}. Only where the tries are kept differs (`rerun-tries.ts`).
  */
-import { messageOf, log } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { checksOf, cancelledGateRuns, isHeadBusy } from "../pool-checks/pool-cancelled-gate.ts";
-import { cancelledStep } from "../pr-state-machine/pr-state-machine.ts";
-import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
 import type { CancelledRerun } from "../board-view/cancelled-rerun-words.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { cancelledGateRuns, checksOf, isHeadBusy } from "../pool-checks/pool-cancelled-gate.ts";
+import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
+import { cancelledStep } from "../pr-state-machine/pr-state-machine.ts";
+import type { Case, OpenPull, RerunRuns } from "./cancelled-gate.types.ts";
+import type { GateAnswer, GateStop, PullTries, RerunTries } from "./index.types.ts";
 import { entryAt, NO_TRIES } from "./rerun-tries.ts";
-import type { PullTries, RerunTries, GateStop, GateAnswer } from "./index.types.ts";
-import type { OpenPull, RerunRuns, Case } from "./cancelled-gate.types.ts";
 /**
  * What the board does about the cancelled runs that block `pull`, given the `kept` tries: it reruns the first one, on a head where no run of the workflow is in progress, and logs it, on the board `context`. At most `MAX_CANCELLED_RERUNS` reruns
  * are taken at a head and the third cancelled run is the stop, which is logged once and listed; a refusal is logged and asked again up to `MAX_REFUSALS`. A pull request that is not the case, a head the board cannot read (its tries are kept), and a host that
@@ -55,7 +55,7 @@ function stopped(target: Case, tries: CancelledTries, at: number): PullTries {
 async function rerun(target: Case, tries: CancelledTries): Promise<PullTries> {
   const { url, read, head, runs, rerunRuns } = target;
   const refusal = await refusalOf(rerunRuns, runs[0]);
-  say({ url, head, checks: checksOf(read), ...(refusal === null ? {} : { refused: refusal }) });
+  say({ url, head, checks: checksOf(read), ...(refusal !== null && { refused: refusal }) });
   return refusal === null ? { ...tries, head, taken: tries.taken + 1 } : { ...tries, head, refused: tries.refused + 1 };
 }
 

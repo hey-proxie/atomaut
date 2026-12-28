@@ -5,9 +5,11 @@
  */
 import { writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
+
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
-import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
+import { isInsideBudget } from "../suite-slots/leased-start.ts";
 import type { SlotRelease } from "../suite-slots/suite-slot-hold.types.ts";
+import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { removeStale } from "./copies.ts";
 import { foundOf } from "./found.ts";
@@ -17,7 +19,6 @@ import type { Asked, BreakCheckDependencies, Changed, Checkout, Found, Options, 
 import { canSandbox } from "./isolation.ts";
 import { mergeBaseOf } from "./listing.ts";
 import { isOwnForm, optionsOf } from "./options.ts";
-import { isInsideBudget } from "../suite-slots/leased-start.ts";
 import { jobsFor, MARKER_ENV, underBudget } from "./share.ts";
 import { reportOf } from "./table.ts";
 

@@ -3,10 +3,12 @@
  * FIRST: the import of `host-units-project.ts` below makes the tool a project, which `update-tool.ts` resolves at import.
  */
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { moveAndRestart } from "../update-tool-program.ts";
 import { restoringHostName } from "./host-file-migration.test.support.ts";

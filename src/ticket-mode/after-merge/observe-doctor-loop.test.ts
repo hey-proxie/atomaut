@@ -1,11 +1,12 @@
 /** HEY-28: the board's windows over the doctor's "event loop" and "page reads" rows, as `loopRows` prints them. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
-import { doctorLineOf } from "./host-doctor.ts";
-import { parseObserve, watchWindows, type ObserveFacts } from "./observe.ts";
-import type { Minutes, RowPair, TimedRow } from "./observe-doctor-loop.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { doctorLineOf } from "./host-doctor.ts";
+import { type ObserveFacts, parseObserve, watchWindows } from "./observe.ts";
+import type { Minutes, RowPair, TimedRow } from "./observe-doctor-loop.types.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -35,7 +36,7 @@ function factsAt(now: number, { p99Ms = () => 5, live = 1, readAt }: Minutes = {
   const minuteAt = (index: number) => `${JSON.stringify({ at: BEGAN + index * MINUTE, p99Ms: p99Ms(index), live, reads: { "/api/config": [30] } })}\n`;
   const text = Array.from({ length: Math.floor((now - BEGAN) / MINUTE) }, (_, index) => minuteAt(index + 1)).join("");
   const lines = loopRows(text, readAt ?? now, "/state/loop-minutes.jsonl").map(doctorLineOf);
-  return { dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, doctor: (host) => (host === "here" ? lines : null), ...(readAt === undefined ? {} : { doctorReadAt: readAt }) };
+  return { dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, doctor: (host) => (host === "here" ? lines : null), ...(readAt !== undefined && { doctorReadAt: readAt }) };
 }
 
 test("the board closes the check with no key, citing the worst p99 and the hour", () => {

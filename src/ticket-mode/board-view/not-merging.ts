@@ -1,13 +1,13 @@
 // @ts-check
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { escalationReason } from "../decisions/escalation.ts";
+import type { HeadMark, MarkWatchFlow } from "./not-merging.types.ts";
 import { pullLabel } from "./pull-label.ts";
-import { notMergingPulls, isSpeakingOfMerge } from "./pull-readiness.ts";
+import { isSpeakingOfMerge, notMergingPulls } from "./pull-readiness.ts";
 import { isParked } from "./pull-status-and-notes.ts";
 import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { HeadMark, MarkWatchFlow } from "./not-merging.types.ts";
 
 /** How long a pull request may be approved and green, mergeable and out of the merge queue before the card says it is not merging. */
 export const NOT_MERGING_MINUTES = 15;
@@ -115,12 +115,12 @@ async function marksOf(mark: HeadMark): Promise<Pick<PullHead, "unmergedSince" |
   const { url, head, read, now, flowOf } = mark;
   const repository = repositoryOf(url);
   const isFirstFlow = repository !== null && read.state === "open" && head.review === "approved" && isTouchingFlowFile(read) && hasNoFlowFile(await flowOf(repository));
-  const first = { ...(isFirstFlow ? { firstFlow: true as const } : {}), ...(await outOfQueueMarkOf(mark)) };
+  const first = { ...(isFirstFlow && { firstFlow: true as const }), ...(await outOfQueueMarkOf(mark)) };
   const since = isApprovedUnqueued(head, read) ? sinceOf(mark) : undefined;
   if (since === undefined) return first;
   if (repository === null || !isPastNotMergingMinutes(since, now)) return { unmergedSince: since, ...first };
   const flow = await flowOf(repository);
-  return { unmergedSince: since, ...(isIntoDefaultBranch(read, flow) ? { notMerging: whyNotMerging(repository, read, flow) } : {}), ...first };
+  return { unmergedSince: since, ...(isIntoDefaultBranch(read, flow) && { notMerging: whyNotMerging(repository, read, flow) }), ...first };
 }
 
 /**

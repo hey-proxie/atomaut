@@ -1,41 +1,21 @@
 /**
  * How one run reads the new lines of the transcripts and the deferral logs into the store, each file from the byte its ingest state says.
  */
-import { HEAD_BYTES, fingerprint, planRead } from "./ingest-state.ts";
-import type { Carry, FileState } from "./ingest-state.types.ts";
-import { type Dirent, closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
-import { type TraceEvent, eventsOfDeferrals, eventsOfTranscript, withCompactionUsage } from "../store.ts";
-import type { TraceIndex } from "../store/trace-index.types.ts";
-import { compactionEvidence } from "../store/index-queries.ts";
-import { eventsOfCodexSession } from "../pricing/codex-turns.ts";
+import { closeSync, type Dirent, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { parseDeferralLog } from "../../queue/deferral-log.ts";
+
 import { attempt } from "../../lib/attempt.ts";
+import { parseDeferralLog } from "../../queue/deferral-log.ts";
+import { eventsOfCodexSession } from "../pricing/codex-turns.ts";
+import { eventsOfDeferrals, eventsOfTranscript, type TraceEvent, withCompactionUsage } from "../store.ts";
+import { compactionEvidence } from "../store/index-queries.ts";
+import type { TraceIndex } from "../store/trace-index.types.ts";
+import { fingerprint, HEAD_BYTES, planRead } from "./ingest-state.ts";
+import type { Carry, FileState } from "./ingest-state.types.ts";
 import type {
-  DeferralFileResult,
-  DeferralFileRun,
-  DeferralLogRead,
-  DeferralSink,
-  DeferralStateReading,
-  DeferralsOutcome,
-  DeferralsReport,
-  DeferralsRun,
-  FoundTranscript,
-  IngestResult,
-  IngestRun,
-  RangeRead,
-  TranscriptCounts,
-  TranscriptPass,
-  TranscriptPassPlan,
-  TranscriptPassResult,
-  TranscriptRead,
-  TranscriptReadFrom,
-  TranscriptReader,
-  TranscriptReading,
-  TranscriptRoots,
-  TranscriptSink,
-  TranscriptStateReading,
-  TranscriptWalk,
+  DeferralFileResult, DeferralFileRun, DeferralLogRead, DeferralSink, DeferralsOutcome, DeferralsReport, DeferralsRun, DeferralStateReading, FoundTranscript, IngestResult,
+  IngestRun, RangeRead, TranscriptCounts, TranscriptPass, TranscriptPassPlan, TranscriptPassResult, TranscriptRead, TranscriptReader, TranscriptReadFrom, TranscriptReading,
+  TranscriptRoots, TranscriptSink, TranscriptStateReading, TranscriptWalk,
 } from "./store-ingest.types.ts";
 
 const NEWLINE = 0x0a;

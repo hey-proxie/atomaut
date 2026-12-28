@@ -5,17 +5,18 @@
  * single-package main repository failed every review with `ENOENT ... scandir '<tree>/packages'`. Every case here goes through the whole checkout,
  * in both of its forms, on real directories and real symlinks, so "resolves to" is `realpathSync`.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, relative } from "node:path";
+import { afterEach, test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { prepareReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
+import type { CheckoutPair, DeclaredPackages, Form, FormBody, FormSessionBody, Registry, Restore, WorkspaceManifest } from "./review-dependency-shape.types.ts";
 import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
-import type { DeclaredPackages, Form, CheckoutPair, FormBody, FormSessionBody, Registry, Restore, WorkspaceManifest } from "./review-dependency-shape.types.ts";
 
 const restores: Restore[] = [];
 afterEach(() => { while (restores.length > 0) restores.pop()?.(); });

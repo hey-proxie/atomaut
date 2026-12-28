@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { allocate, COST, drawTriageSample, MANAGERS, NO_CAUSE, parseArguments, renderProvenance, renderSheet, SHOWN, BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR, main } from "./triage-sample-program.ts";
-import type { LabelRow, SampleLike, ScoreLike } from "./triage-sample.types.ts";
+
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import type { LabelRow, SampleLike, ScoreLike } from "./triage-sample.types.ts";
+import { allocate, BAR, COST, drawTriageSample, loadLabels, main, MANAGERS, NO_CAUSE, parseArguments, renderPrompt, renderProvenance, renderScore, renderSheet, scoreTriage, SHOWN, WEEK2_BAR } from "./triage-sample-program.ts";
 
 /**
  * The marker count alone would pass on an empty sheet, so the facts on the rows are pinned too. The CLI reads the last seven days from now when given no `--from` or `--to`, which holds none of the fixture's events once the clock has moved past them.
@@ -145,7 +146,7 @@ test("the printed row carries no order text and none of the fields a labeller co
   assert.ok(!sheet.includes("wake:"), "the sheet does not print the wake id, which carries the time");
   assert.ok(!/\b(bytes|lag|of \d+)\b/.test(sheet), "no size, lag or stratum size on the sheet");
   assert.ok(renderProvenance(sample, { seed: "4074", from: FROM, to: TO }).includes("answer-owed: 9 of 120"), "positive control: the stratum sizes ARE in the provenance, which the labeller is not given");
-  assert.equal(sheet.split("\n").filter((line) => /^\s*\d+\. \[   \]/.test(line)).length, 20);
+  assert.equal(sheet.split("\n").filter((line) => /^\s*\d+\. \[ {3}\]/.test(line)).length, 20);
   assert.ok(sheet.includes("cost $"));
 });
 
@@ -333,7 +334,7 @@ test("--score reads the frozen labels and the predictions file, and never the st
   assert.equal(noFile.status, 1, "--score without a file is refused");
   const prompt = await run("--prompt");
   assert.equal(prompt.stdout, renderPrompt(loadLabels()));
-  assert.equal(readFileSync(new URL("./triage-labels-4074.json", import.meta.url), "utf8").includes('"label":"wake"'), true);
+  assert.equal(readFileSync(new URL("triage-labels-4074.json", import.meta.url), "utf8").includes('"label":"wake"'), true);
 });
 
 /**

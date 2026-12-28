@@ -10,11 +10,11 @@
  *
  * A FAILING ROW SAYS WHEN ITS LATEST BREACH WAS READ (`at`), so a window that began after it does not fail on it.
  */
+import { counted } from "../../lib/text/reading-words.ts";
 import { parseHistory } from "../host/host-check-history.ts";
 import type { HistoryEntry, HistoryFinding } from "../host/host-check-history.types.ts";
-import { counted } from "../../lib/text/reading-words.ts";
-import type { Check } from "./rows/check-row.types.ts";
 import type { Breach, SuccessfulRead } from "./doctor-host-history.types.ts";
+import type { Check } from "./rows/check-row.types.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 const WINDOW_DAYS = 7;

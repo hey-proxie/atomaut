@@ -4,9 +4,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { runNode } from "./canary-run-fixture.ts";
 
-const HELPER = new URL("./in-process-command.test.support.ts", import.meta.url).href;
+const HELPER = new URL("in-process-command.test.support.ts", import.meta.url).href;
 
 /** node runs no tests in a `--test` child of a test process, which this variable marks. */
 const NESTED_RUN_MARK = "NODE_TEST_CONTEXT";

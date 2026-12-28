@@ -1,13 +1,14 @@
 /** HEY-19: what `atomaut onboard:herdr-check <dir>` refuses, and the rows it prints (`herdr-scratch.e2e.test.ts` installs and runs the stub binary). */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { handInstallCommand, TOOL_HERDR_VERSION } from "./herdr-install.ts";
-import { main } from "./herdr-scratch.ts";
+import { test } from "node:test";
+
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { serving, hostMachine, onHost, scratchHerdr, lines, readRows, refusedDownload } from "./herdr-scratch.test.support.ts";
+import { handInstallCommand, TOOL_HERDR_VERSION } from "./herdr-install.ts";
+import { hostMachine, lines, onHost, readRows, refusedDownload, scratchHerdr, serving } from "./herdr-scratch.test.support.ts";
+import { main } from "./herdr-scratch.ts";
 
 test("HEY-19: herdrRows is the herdr row and the version row, and a herdr that is not there is the failing herdr row alone", () => {
   assert.deepEqual(readRows("/s/herdr", "herdr 0.9.3\n").map(({ name, ok, warning }) => [name, ok, warning]), [["herdr", true, undefined], ["herdr version", true, undefined]]);

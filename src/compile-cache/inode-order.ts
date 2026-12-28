@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, join } from "node:path";
+
 import { cacheFolderOf, statOrNull } from "./cache-root.ts";
 import type { BatchLister, FolderIdentity, ListedEntry } from "./inode-order.types.ts";
 import { doesGoOn } from "./pass.ts";

@@ -1,14 +1,15 @@
 /**
  * END TO END: a release's UI build fetched with the real `curl` and `tar` from the release's own packing. The decisions are in `ui-asset.test.ts`, which starts no program.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import { byText } from "../../lib/text/by-text.ts";
+import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import { ensureUiBuild, uiBuildAttached } from "./ui-asset.ts";
 import type { UiSource } from "./ui-asset.types.ts";
 

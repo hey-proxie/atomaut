@@ -1,15 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
+import { test } from "node:test";
+
 import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
-import { INSIDE } from "../../src/review/review-trust.ts";
-import { reviewerInstance } from "../../src/review/review-attribution.ts";
+import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
+import { reviewerInstance } from "../../src/review/review-attribution.ts";
+import { INSIDE } from "../../src/review/review-trust.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
+import type { PortOverOptions, StatusEntry } from "./dotted-repository.types.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
-import type { PortOverOptions, StatusEntry } from "./dotted-repository.types.ts";
 
 const OWNER = REPO.split("/", 1)[0];
 

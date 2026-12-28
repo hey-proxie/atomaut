@@ -1,6 +1,7 @@
-import type { LineSink } from "./unit-node.types.ts";
-import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 import type { rmSync, writeFileSync } from "node:fs";
+
+import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
+import type { LineSink } from "./unit-node.types.ts";
 
 /** The seams a pass starts its units with: the shipped and installed directories, the manager's command, and where lines are said. */
 export type StartupSeams = ShippedDependencies & { installedDir: string; systemctl: (commandArguments: string[]) => string; out?: LineSink; };

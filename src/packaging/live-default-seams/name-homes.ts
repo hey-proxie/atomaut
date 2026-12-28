@@ -1,8 +1,10 @@
 /**
  * Where a name used in one of the tool's modules is declared: followed through relative named imports and re-exports, so that a function split into a module of its own is still seen from the module that uses it.
  */
-import ts from "typescript";
 import { dirname, join, normalize } from "node:path";
+
+import ts from "typescript";
+
 import type { Home, Linked, Links } from "./name-homes.types.ts";
 
 /**

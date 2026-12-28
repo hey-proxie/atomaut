@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import type { ParsedHost } from "./index.types.ts";
 import type { TicketsWithStyle } from "./seat-memory.types.ts";
 

@@ -7,15 +7,15 @@
  */
 import { readAutoAnswers } from "../auto-answers/record.ts";
 import type { KeptAnswer, Window } from "../auto-answers/record.types.ts";
-import { isOverruling } from "../pool/pool-answer.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { ListedAnswers, RecordRead, RunChange, RunChangesDependencies, RunChangesRequest, RunChangesServed, StateReads } from "./run-changes-route.types.ts";
-import { runLastEvent } from "../stalls/detect.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { countSendBacks, loadSendBacks } from "../paperwork/send-backs.ts";
 import type { SendBackCounts } from "../paperwork/send-backs.types.ts";
+import { isOverruling } from "../pool/pool-answer.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEventKind } from "../queue/run-log.types.ts";
+import { runLastEvent } from "../stalls/detect.ts";
 import type { LastEvent } from "../stalls/detect.types.ts";
+import type { ListedAnswers, RecordRead, RunChange, RunChangesDependencies, RunChangesRequest, RunChangesServed, StateReads } from "./run-changes-route.types.ts";
 
 /** The kinds of event that are news at a check-in: a run started or ended, a pull request merged, a run handed to a person. */
 const NEWS: ReadonlySet<RunEventKind> = new Set<RunEventKind>(["started", "finished", "merged", "needs-you"]);
@@ -90,7 +90,7 @@ function changesAfter(queue: Queue, since: number): RunChange[] {
  * @param dependencies.transcriptAt when a run's transcripts last grew
  */
 function latestOf(queue: Queue, { now, transcriptAt }: RunChangesDependencies): Record<string, LastEvent> {
-  const reads = { queue, pulls: new Map(), now: now(), timeouts: { run: 0, pull: 0 }, ...(transcriptAt === undefined ? {} : { transcriptAt }) };
+  const reads = { queue, pulls: new Map(), now: now(), timeouts: { run: 0, pull: 0 }, ...(transcriptAt !== undefined && { transcriptAt }) };
   const live = queue.entries.filter(({ phase }) => phase === "starting" || phase === "running");
   return Object.fromEntries(live.flatMap((entry) => {
     const last = runLastEvent(entry, reads);

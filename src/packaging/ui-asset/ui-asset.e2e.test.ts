@@ -1,16 +1,17 @@
 /**
  * END TO END: `scripts/ui-asset.ts` run as the workflows run it (A11-191): `released-tag` over a real repository, and `pack` with the real `tar`, whose bytes are the thing under test.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { assetName, checksumLine, pack } from "../../../scripts/ui-asset-program.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { assetName, checksumLine, pack } from "../../../scripts/ui-asset-program.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";
 import { gitHistory, releaseOnTopOf } from "./ui-asset-releases.test.support.ts";
 

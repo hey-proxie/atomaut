@@ -1,5 +1,5 @@
-import type { Connection } from "../remote-access/connections.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Connection } from "../remote-access/connections.ts";
 import type { ForwardAnswer } from "../remote-access/remote-proxy.ts";
 
 /** What a test changes of its board: the connections, what the owning board answers, the holds, the daily cap, and whether the board is full. */

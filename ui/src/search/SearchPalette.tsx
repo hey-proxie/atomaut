@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { MINE } from "../tickets/tickets-model.ts";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+
 import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
 import { runHref, ticketsHref } from "../shell/routes.ts";
@@ -7,14 +7,15 @@ import type { Page } from "../shell/routes.types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import type { ShellValue } from "../shell/ShellProvider.types.ts";
 import { browserStorage } from "../shell/storage.ts";
+import { MINE } from "../tickets/tickets-model.ts";
 import { SEARCH_MIN_CHARS, useWorkspaceSearch } from "../tickets/use-workspace-search.ts";
-import { SearchIcon } from "./SearchIcon.tsx";
 import { HANDOFF_EVENT, HANDOFF_TTL_MS, handOver, recentOf, rememberOpened } from "./search-memory.ts";
 import { countText, matchesOf, metaOf, noMatchText, partsOf, SEARCH_HINT, statusOf, withRun } from "./search-model.ts";
 import type { Match } from "./search-model.types.ts";
+import { SearchIcon } from "./SearchIcon.tsx";
 import type {
-  ChoiceMove, CloseButtonProps, HighlightedProps, NoteProps, Openers, OpenDependencies, PaletteAction, PaletteState, PaletteStateProps, PaletteStateViewProps, RecentNotesProps, RefusalProps,
-  ResultRowProps, RowActionsProps, RowContext, RowLineProps, RowMainProps, ScopeProps, SearchPaletteProps, SkeletonRowProps, TrapKey,
+  ChoiceMove, CloseButtonProps, HighlightedProps, NoteProps, OpenDependencies, Openers, PaletteAction, PaletteState, PaletteStateProps, PaletteStateViewProps, RecentNotesProps,
+  RefusalProps, ResultRowProps, RowActionsProps, RowContext, RowLineProps, RowMainProps, ScopeProps, SearchPaletteProps, SkeletonRowProps, TrapKey,
 } from "./SearchPalette.types.ts";
 
 /** How many skeleton rows the palette draws while it searches, and how wide each one's title is, as the board draws them. */

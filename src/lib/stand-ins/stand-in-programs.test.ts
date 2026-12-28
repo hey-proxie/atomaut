@@ -1,7 +1,8 @@
 /** The stand-in in front of `node:child_process` itself. That it answers as a real program does is `stand-in-programs.e2e.test.ts`'s. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { promisify } from "node:util";
+
 import { answeringPrograms, answeringProgramsSync, childProcessNow as childProcess } from "./stand-in-programs.test.support.ts";
 import type { StandIn } from "./stand-in-programs.test.support.types.ts";
 

@@ -1,10 +1,10 @@
 /** Every stretch of section 1 the sources hold, each with when it ended. PURE. */
-import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import type { MergedPull } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import { parsePull, repositorySlugOf } from "../board-view/pull-url.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import type { RecordedWait, WaitDays } from "../wait-days/record.types.ts";
+import type { Coverage, Sample, Sources, Stretch, UnnamedStretch } from "./figures.types.ts";
 import type { RetroEvent } from "./record.types.ts";
-import type { Sample, Sources, Stretch, UnnamedStretch, Coverage } from "./figures.types.ts";
 
 /** The figures of section 1, in the order the answer lists them, each with the source its records come from. */
 export const FIGURES = [

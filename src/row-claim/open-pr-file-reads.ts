@@ -2,15 +2,15 @@
  * The open pull requests of each declared code repository, read the way the row-claim overlap rule compares them: their changed files, the rows
  * they declare they close, and whether a hold keeps them from merging. One call per repository, with a short file list paged and a held one's blocker read lazily.
  */
-import { REPO } from "../project/project-identity.ts";
-import { homeProjectDeclaration } from "../project/project-config.ts";
-import { extractClosesDeclaration, closesReferences } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { gh, lookup } from "../merge-guard/lookups.ts";
-import { rows } from "../plugins/rows.ts";
-import { holdersOf } from "../pulls/pr-hold-state.ts";
-import type { OpenPullFiles } from "../plugins/contracts/code-host-rows-facts.types.ts";
-import { lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
+import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { attempt } from "../lib/attempt.ts";
+import { gh, lookup } from "../merge-guard/lookups.ts";
+import type { OpenPullFiles } from "../plugins/contracts/code-host-rows-facts.types.ts";
+import { rows } from "../plugins/rows.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { REPO } from "../project/project-identity.ts";
+import { holdersOf } from "../pulls/pr-hold-state.ts";
+import { lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import type { BlockersLookupOptions, BlockersOf, ClosedRowsOptions, KeyedRepository, OpenPrEntryInputs, OpenPrFileEntry, OpenPrFileLookupOptions, OpenPrsReaders, PagedFilesReaders } from "./open-pr-file-reads.types.ts";
 
 /** The tracker the project's own rows live in: the first entry, which the empty key names (ADR 0040, decision 2). */
@@ -95,7 +95,7 @@ function openPrEntryOf(pr: OpenPullFiles, { key, repo, run, log, trackerRepo }: 
   const isHeld = holdersOf((pr.labels ?? []).map((label) => label.name)).length > 0;
   const entry = { number: pr.number, files, changedFiles: pr.changedFiles,
     closes: declaredClosedRows(pr.body, { prRepo: repo, trackerRepo }), held: isHeld,
-    ...(pr.headRefName ? { branch: pr.headRefName } : {}) };
+    ...(pr.headRefName && { branch: pr.headRefName }) };
   const located = key === "" ? entry : { ...entry, repo, repoKey: key };
   return isHeld ? { ...located, blockersOf: lookupBlockersOf({ run, repo: trackerRepo }) } : located;
 }

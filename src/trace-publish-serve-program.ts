@@ -5,6 +5,7 @@ import { createReadStream, realpathSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, sep } from "node:path";
 import { pipeline } from "node:stream";
+
 import { defaultOut } from "./trace/publish-program.ts";
 import type { TracePagesHandler, TracePagesOptions } from "./trace-publish-serve.types.ts";
 

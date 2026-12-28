@@ -1,7 +1,7 @@
 // @ts-check
-import { replace, retry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { finish } from "./queue-transitions.ts";
+import { type Queue, replace, retry } from "./queue-entries-and-outcomes.ts";
 import type { RerouteOptions } from "./queue-reroute.types.ts";
+import { finish } from "./queue-transitions.ts";
 
 /**
  * A run that ended `wrong-repo` naming `repo`, a repository of the organisation, is moved there and queued again at once: the outcome is logged as the run's ending, as any other would be, the repository becomes the one it is planned

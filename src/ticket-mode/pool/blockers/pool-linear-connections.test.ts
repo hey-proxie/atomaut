@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
-import { freshFetch } from "../../../checkout/fresh-fetch.ts";
+import { test } from "node:test";
+
 import { LINEAR_API, linearSource } from "../../../../plugins/linear/linear.ts";
+import { freshFetch } from "../../../checkout/fresh-fetch.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import { createCallLedger } from "../../outside-calls/call-outcomes.ts";
 import { ATTEMPT_MS, createOutsideClient } from "../../outside-calls/outside-client.ts";
-import { poolFixture } from "../pool-fixture.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
+import { poolFixture } from "../pool-fixture.ts";
 import type { LinearAttempt, QueryBody } from "./pool-linear-connections.types.ts";
 
 const answerDown = (response: ServerResponse) => { response.writeHead(500); response.end("down"); };
@@ -27,7 +28,7 @@ async function assertEveryCallOwnSocket(linear: LinearStub): Promise<void> {
 
 async function assertPooledSocketIsReset(linear: LinearStub): Promise<void> {
   const pooled = (input: string | URL | Request, init?: RequestInit) => fetch(String(input).replace(LINEAR_API, () => linear.origin), init);
-  const source = linearSource({ key: "k", fetch: pooled as typeof fetch, ...boardClient(2_000) });
+  const source = linearSource({ key: "k", fetch: pooled as typeof fetch, ...boardClient(2000) });
   for (let call = 0; call < 3; call += 1) await source.blockers!(["NBF-1"]);
   assert.equal(linear.resets() > 0, true, "a socket that was used again was closed by Linear");
 }

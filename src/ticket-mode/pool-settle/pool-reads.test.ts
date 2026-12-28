@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { READS_AT_ONCE, readEach } from "./pool-reads.ts";
+import { test } from "node:test";
+
+import { readEach, READS_AT_ONCE } from "./pool-reads.ts";
 import type { Release } from "./pool-reads.types.ts";
 
 /**

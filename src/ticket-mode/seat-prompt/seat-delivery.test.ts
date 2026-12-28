@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+
 import { queueHandoff, readHandoffs } from "./handoff-queue.ts";
 import { deliverToSeat } from "./seat-delivery.ts";
 import type { Case } from "./seat-delivery.types.ts";

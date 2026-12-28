@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { calibrateFloors, COMPACTIONS_TOO_MANY, FIRST_PASS_MERGED, FLAT_FLOOR, MIN_SAMPLE, TURNS_TOO_MANY } from "./confidence-floors.ts";
 import type { RoutingSpec } from "./confidence-floors.types.ts";
 
@@ -17,7 +18,7 @@ const QUESTION = "mechanical";
  * @param at when the request was made
  */
 const request = (id: string | undefined, confidence: number, at = 1): Record<string, unknown> => ({
-  use: USE, ...(id === undefined ? {} : { id }), fields: ["title"], questions: [QUESTION],
+  use: USE, ...(id !== undefined && { id }), fields: ["title"], questions: [QUESTION],
   answers: { [QUESTION]: { value: "yes", confidence, fellBack: false } }, via: "jev", fellBack: false, outcome: "asked", at,
 });
 const outcome = (id: string, label: string): Record<string, unknown> => ({ use: USE, id, outcome: label, at: 2 });

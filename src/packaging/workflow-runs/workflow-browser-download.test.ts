@@ -4,10 +4,12 @@
  *
  * THE CHECK IS A FUNCTION OVER THE PARSED FILES, returning what is wrong, and is also run on copies with one thing broken, as `ci-ui-job.test.ts` does.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { parse } from "yaml";
+
 import type { Breaking, Step, Workflows } from "./workflow-browser-download.types.ts";
 
 const DIR = new URL("../../../.github/workflows/", import.meta.url);

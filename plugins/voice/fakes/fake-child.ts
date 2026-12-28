@@ -5,6 +5,7 @@
 import { EventEmitter } from "node:events";
 import { readFileSync, statSync } from "node:fs";
 import { PassThrough, Writable } from "node:stream";
+
 import type { ForgetPid, Played } from "./fake-child.types.ts";
 
 let nextPid = 5000;

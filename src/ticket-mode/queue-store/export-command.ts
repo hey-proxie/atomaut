@@ -6,14 +6,15 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { queueFileOf } from "../../install/instance-queue.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { queueFileOf } from "../../install/instance-queue.ts";
-import { queueAsRead, saveQueue } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { QueueDatabase } from "./database.ts";
-import { DATABASE_FILE, isInDatabase } from "./outside-file.ts";
 import type { ExportDependencies, ExportResult } from "./export-command.types.ts";
+import { DATABASE_FILE, isInDatabase } from "./outside-file.ts";
+import { queueAsRead, saveQueue } from "./queue.ts";
 
 /** Write the queue of the board `dependencies` names whole into its `queue.json`. */
 export function exportQueue(dependencies: ExportDependencies): ExportResult {

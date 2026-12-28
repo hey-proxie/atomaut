@@ -1,5 +1,5 @@
-import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import type { Desk } from "./desk.ts";

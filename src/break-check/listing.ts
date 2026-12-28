@@ -1,6 +1,7 @@
 /** The faults of what a checkout changed since it left `base`: committed, staged, unstaged and untracked. It reads only, and needs no copy, share or test. */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { changedFilesOf, wholeFileHunk } from "./diff.ts";
 import { emittedOf, faultsOf } from "./faults.ts";
 import { gitIn, pathsOf } from "./git.ts";

@@ -1,11 +1,11 @@
 // @ts-check
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { settledByPulls } from "../board-view/pull-settled.ts";
+import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
-import { afterMergeLines } from "../brief-text/done-when.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { afterMergeLines } from "../brief-text/done-when.ts";
 import type { AfterMergeDue } from "./queue-after-merge.types.ts";
+import { type Entry, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 
 /**
  * The finished runs whose After-merge lines the board lists and posts (A11-173), each with the lines: Completed, not declared partial, whose pull requests merged, whose

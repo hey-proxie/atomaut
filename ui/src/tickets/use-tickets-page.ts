@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { clearedRow } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
+
 import { planChoiceOf, prioritiesOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
-import type { TicketView } from "../api/types.ts";
-import { useShell } from "../shell/ShellProvider.tsx";
-import { ofPicked } from "../shell/shell-model.ts";
-import { ALL_ITEM, groupOfMenu, labelMenus, planMenu, planPatternOf, priorityMenu, sectionsOf, shownTickets } from "./tickets-model.ts";
-import { LABELS_MEMORY, PLAN_MEMORY, PRIORITIES_MEMORY, useRemembered } from "./use-remembered.ts";
 import { isShowingOwner } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { clearedRow } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
+import type { TicketView } from "../api/types.ts";
+import { ofPicked } from "../shell/shell-model.ts";
+import { useShell } from "../shell/ShellProvider.tsx";
+import { ALL_ITEM, groupOfMenu, labelMenus, planMenu, planPatternOf, priorityMenu, sectionsOf, shownTickets } from "./tickets-model.ts";
 import type { Filters, Menu, SegmentSource } from "./tickets-model.types.ts";
+import { LABELS_MEMORY, PLAN_MEMORY, PRIORITIES_MEMORY, useRemembered } from "./use-remembered.ts";
 import type { FilterMemories, FilterState, ListView } from "./use-tickets-page.types.ts";
 
 /** The search, and the Priority, Plan and label choices; `goal` is the sidebar's. */

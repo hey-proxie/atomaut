@@ -1,13 +1,14 @@
 /** HEY-260: what a reviewer's pane shows of its progress. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
 import { paneProgress } from "./progress.ts";
 
 /**
  * NOT A CAPTURE: the incident's pane was closed and no raw capture exists (HEY-260). The error line is the text the ticket quotes, placed in the Codex frame `src/sessions/pane-dialog.test.ts` uses (status row, composer, footer).
  */
-const CAPACITY = readFileSync(new URL("./fixtures/capacity-pane.txt", import.meta.url), "utf8");
+const CAPACITY = readFileSync(new URL("fixtures/capacity-pane.txt", import.meta.url), "utf8");
 const LINE = "Reconnecting... 5/5 ... Selected model is at capacity. Please try a different model.";
 
 const working = (body: string, timer = "12s") => `${body}\n\n• Working (${timer} • esc to interrupt)\n\n› Ask Codex to do anything\n\n  gpt-5.6-luna low · 62% context left\n`;
@@ -55,7 +56,7 @@ test("HEY-397: each engine's usage limit line is marked limited, and capacity, r
   assert.equal(limitedOn("⚠ Rate limit reached for this model.", "codex"), undefined);
 });
 
-const CLAUDE_PANE = readFileSync(new URL("./fixtures/claude-pane.txt", import.meta.url), "utf8");
+const CLAUDE_PANE = readFileSync(new URL("fixtures/claude-pane.txt", import.meta.url), "utf8");
 
 test("HEY-397: a Claude pane's spinner, tip and footer change without new output", () => {
   const later = CLAUDE_PANE.replace("Zigzagging… (11s · ↓ 895 tokens", "Pondering… (48s · ↓ 2.1k tokens").replace("Try the fullscreen renderer", "Use /btw");

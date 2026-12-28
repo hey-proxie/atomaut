@@ -48,19 +48,19 @@
  * regex for the `chairman-options` HTML comment, so a reply is written as a blockquote with its HTML comment markers escaped.
  */
 
+import type { Answered, AnswerLedger, AnswerPress, AnswersSetup, CarryPress, Chairman, GatedPress, GatedReading, OptionChoice, OrderPress, Orders, OrderSend, Press, PressDependencies, PressTarget, ReplyFields, RequestProgress, RowComment, RowFacts, RowRef, StepLineFields, WalkPress, Walks, WriteStepsRequest, Writing } from "./answers.types.ts";
+import { answerComment, askOf, FORME_ALREADY, FORME_QUEUED, ORDER_LOST, quoted } from "./answers/answer-texts.ts";
+import { ACTION_LABELS, buttonsOf, RESOLVING, SIDE_ACTIONS } from "./answers/keyboards.ts";
 import { RECIPIENT } from "./converse.ts";
 import { isAccepted, parseButtonData } from "./inbound.ts";
 import { describeError, STATUS } from "./ledger/ledger.ts";
 import { FORME_STEP } from "./session-queue-program.ts";
 import { latestBrief, NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, readWalk } from "./sources/requests.ts";
 import { createWalk, stepMessageOf, stepOf, walkProgress } from "./watch/walk.ts";
-import { ACTION_LABELS, buttonsOf, RESOLVING, SIDE_ACTIONS } from "./answers/keyboards.ts";
-import { answerComment, askOf, FORME_ALREADY, FORME_QUEUED, ORDER_LOST, quoted } from "./answers/answer-texts.ts";
-import type { Answered, AnswerLedger, AnswersSetup, Chairman, GatedPress, OrderPress, Orders, Press, PressDependencies, ReplyFields, RowFacts, RowRef, WalkPress, Walks, Writing, CarryPress, GatedReading, OptionChoice, OrderSend, PressTarget, RequestProgress, RowComment, StepLineFields, WriteStepsRequest, AnswerPress } from "./answers.types.ts";
 import type { WalkReply } from "./watch/walk.types.ts";
-export { ACTION_LABELS, buttonData, requestActions, walkActions } from "./answers/keyboards.ts";
-export { answerComment } from "./answers/answer-texts.ts";
 export { PROVENANCE } from "./answers/answer-provenance.ts";
+export { answerComment } from "./answers/answer-texts.ts";
+export { ACTION_LABELS, buttonData, requestActions, walkActions } from "./answers/keyboards.ts";
 
 
 /** The three writes, in the order they are made. Pinned by the test: the label steps are last. */
@@ -317,7 +317,7 @@ async function orderLiaison(dependencies: PressDependencies, press: OrderPress):
   const lead = orderLead(press);
   const result = await sendOrder(orders, { lead, sent, ref });
   if (!result.queued) return refusedOrder(ledger, press, result.say);
-  ledger.append({ direction: ANSWER_DIRECTION, request, messageRef: ref, step, via: "button", handoff: result.handoff, taker: result.taker ?? RECIPIENT, ...(walkStep === undefined ? {} : { walkStep }) });
+  ledger.append({ direction: ANSWER_DIRECTION, request, messageRef: ref, step, via: "button", handoff: result.handoff, taker: result.taker ?? RECIPIENT, ...(walkStep !== undefined && { walkStep }) });
   if (result.told) return reply({ accepted, reason: "asked-fallback", request, text: result.told });
   return reply({ accepted, reason: "asked", request, text: step === "explain" ? `Asked the liaison for more on ${name}.` : `Told the liaison you are stuck at ${name}.` });
 }
@@ -406,7 +406,7 @@ async function walkDone(dependencies: PressDependencies, walks: Walks, press: Wa
  */
 function walkReply(accepted: Readonly<Record<string, any>>, request: string, walked: WalkReply): Answered {
   const { reason, text, buttons, recordSent, clearKeyboard } = walked;
-  return { ...reply({ accepted, reason, request, text, clearKeyboard }), ...(buttons === undefined ? {} : { actions: buttonsOf(buttons) }), ...(recordSent === undefined ? {} : { recordSent }) };
+  return { ...reply({ accepted, reason, request, text, clearKeyboard }), ...(buttons !== undefined && { actions: buttonsOf(buttons) }), ...(recordSent !== undefined && { recordSent }) };
 }
 
 /**

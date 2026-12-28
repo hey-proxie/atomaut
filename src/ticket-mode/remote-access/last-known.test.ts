@@ -1,9 +1,10 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createLastKnown, lastKnownDirectory, MOST_PATHS, REWRITE_AFTER_MS, WRITE_GAP_MS } from "./last-known.ts";
-import assert from "node:assert/strict";
 
 const TICKETS = [{ key: "A11-1", title: "one" }];
 const AGENTS = "agents";
@@ -67,11 +68,11 @@ test("an answer that did not change is written again only after a minute, and on
   const file = join(directory, "personal.json");
   store.remember("personal", AGENTS, { path: "/api/queue", value: { entries: [] } });
   const first = readFileSync(file, "utf8");
-  now += 5_000;
+  now += 5000;
   store.remember("personal", AGENTS, { path: "/api/queue", value: { entries: [] } });
   assert.equal(readFileSync(file, "utf8"), first, "the same answer five seconds on leaves the file alone");
   assert.equal(store.recall("personal", AGENTS, "/api/queue")?.readAt, "2026-10-24T10:00:05.000Z", "memory holds the latest time");
-  now += 5_000;
+  now += 5000;
   store.remember("personal", AGENTS, { path: "/api/queue", value: { entries: [{ key: "A11-1" }] } });
   assert.match(readFileSync(file, "utf8"), /A11-1/, "a changed answer is written at once");
   now += REWRITE_AFTER_MS;

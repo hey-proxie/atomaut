@@ -3,7 +3,8 @@
  */
 
 import { setTimeout as delay } from "node:timers/promises";
-import type { ClaimEntry, ClaimDescription, ClaimStep, ClaimAnswer, Claim, Listing, Looking, HeadEntriesOfInstance, InstanceAndTime, ClaimEntriesRead, ErrorWithStderr, AloneOrRefusedOptions, ListingAndReads, EndedByAnswer, ClaimWinner, HeadEntriesAtTime, ClaimOverFreeHeadOptions, ClaimHeadOptions, FinishedDescriptionOptions, AttemptAction, AttemptResult } from "./review-claim.types.ts";
+
+import type { AloneOrRefusedOptions, AttemptAction, AttemptResult, Claim, ClaimAnswer, ClaimDescription, ClaimEntriesRead, ClaimEntry, ClaimHeadOptions, ClaimOverFreeHeadOptions, ClaimStep, ClaimWinner, EndedByAnswer, ErrorWithStderr, FinishedDescriptionOptions, HeadEntriesAtTime, HeadEntriesOfInstance, InstanceAndTime, Listing, ListingAndReads, Looking } from "./review-claim.types.ts";
 
 /** The commit status context a claim is written under, and the one the door writes the verdict to. ONE SPELLING WITH `pr-review-verdict.sh`. */
 export const REVIEW_CLAIM_CONTEXT = "agent-org/review";
@@ -20,7 +21,7 @@ export const REVIEW_LEASE_MS = REVIEW_LEASE_MINUTES * MINUTE_MS;
  * The waits between the reads that look for a claim just written (HEY-337): GitHub accepts the write and can answer a read made within about a second from before it. The first read is at once, and one more
  * follows each wait.
  */
-export const READBACK_WAITS_MS: readonly number[] = [500, 1_000, 2_000, 2_000];
+export const READBACK_WAITS_MS: readonly number[] = [500, 1000, 2000, 2000];
 
 /** How long after the first read-back another one may still begin (HEY-337). A read that hangs is cut only after many seconds, and the sweep waits on it, so slow reads are not made five times. */
 export const READBACK_LIMIT_MS = 10_000;

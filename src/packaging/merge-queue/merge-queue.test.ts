@@ -1,13 +1,13 @@
 /**
  * `refusalFor` is the whole of the judgement, kept pure so it can be driven here. Nothing here calls or spawns the real command.
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-
 import { readFileSync } from "node:fs";
-import { refusalFor, wantedPrNumber, orphanedCommitsFrom, runMergeQueue, EXIT } from "../../pulls/merge-queue.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { EXIT, orphanedCommitsFrom, refusalFor, runMergeQueue, wantedPrNumber } from "../../pulls/merge-queue.ts";
 import type { PullTitleAndBranch, QueueWorldSeed } from "./merge-queue.types.ts";
 
 const pr = (over: object) => ({

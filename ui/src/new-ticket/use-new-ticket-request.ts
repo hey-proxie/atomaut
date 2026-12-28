@@ -1,10 +1,11 @@
 import { useState } from "react";
+
 import { writerStart } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady } from "../tickets/terminal.ts";
 import { bodyOf, EMPTY_FORM } from "./new-ticket-model.ts";
 import type { NewTicketForm } from "./new-ticket-model.types.ts";
-import type { AcceptedRuns, NewTicketRequest, PointRunTabArguments, RefuseArguments, SendInputs, Sending } from "./use-new-ticket-request.types.ts";
+import type { AcceptedRuns, NewTicketRequest, PointRunTabArguments, RefuseArguments, Sending, SendInputs } from "./use-new-ticket-request.types.ts";
 
 /** Where the request is: not sent, being sent, or refused with the server's sentence. An accepted request is a run in the strip, so the form is empty again. */
 const IDLE: Sending = { phase: "idle" };

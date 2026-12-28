@@ -3,15 +3,15 @@
  * IT IMPORTS CORE'S TYPES ONLY (ADR 0001). THE GATE STAYS CORE'S, shared with the org's own reviewer, and reaches the plugin through `dependencies.reviewing`, with the board's collaborators.
  * The plugin is named `atomic` though its folder is `atomic-reviewer`: live host files name it `atomic`, so its manifest's `agentOrg.name` keeps the name and no host file is migrated.
  */
+import type { Reviewer } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { atomicChecks } from "./checks.ts";
 import { codexTrustSeam } from "./codex-trust.ts";
+import { namesClaude } from "./engine/engine-choice.ts";
+import type { FallbackEngineOption, FallbackModelOption } from "./index.types.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import { atomicReviewerPort, portWhereGateLoads } from "./port.ts";
-import type { FallbackEngineOption, FallbackModelOption } from "./index.types.ts";
-import type { Reviewer } from "../../src/plugins/contracts/reviewer.types.ts";
-import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
-import { namesClaude } from "./engine/engine-choice.ts";
 
 /** The words of a first review, which the replay of recorded pull requests asks its reviewer with (`scripts/review-eval.ts`). */
 export { reviewWords } from "./prompt.ts";

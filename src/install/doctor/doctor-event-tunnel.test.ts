@@ -1,10 +1,12 @@
 /** HEY-340: `doctor` says in one row why a tunnel the host asks for is off, and what setting turns it on */
-import { test } from "node:test";
+import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { parseHostConfig } from "../../host/host-config.ts";
-import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
 import { eventTunnelRows, readEventTunnel } from "./doctor-event-tunnel.ts";
 import type { TunnelCase } from "./doctor-event-tunnel.types.ts";
 

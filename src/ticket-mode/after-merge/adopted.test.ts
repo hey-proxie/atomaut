@@ -1,7 +1,8 @@
 /** HEY-42: the board takes A11-282's check on by the release's own data. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADOPTED_CHECKS, adoptChecks } from "./adopted.ts";
+import { test } from "node:test";
+
+import { adoptChecks, ADOPTED_CHECKS } from "./adopted.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 
 const NOW = Date.parse("2026-12-16T09:00:00Z");

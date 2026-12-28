@@ -7,10 +7,11 @@
  */
 import { statSync } from "node:fs";
 import { join } from "node:path";
+
 import { stateEntryPath } from "../host/host-config.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
 import { herdrConfigDirectory } from "../install/terminal.ts";
 import { ORG_SESSION } from "../seat/seat-session.ts";
-import type { HostConfig } from "../host/host-config.types.ts";
 import type { HostModeReading, HostModeSeams, PathStat } from "./host-mode.types.ts";
 
 /**

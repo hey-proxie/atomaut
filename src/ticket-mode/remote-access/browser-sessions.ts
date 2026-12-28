@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { BrowserSessions, SavedJson, SessionClock } from "./browser-sessions.types.ts";
 
 /** How long a paired browser stays paired: a year, within the 400 days browsers allow a cookie. */

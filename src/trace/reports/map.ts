@@ -10,12 +10,12 @@
  * REST only), so it is drawn marked `not held` with no edge and no figure. A row whose GitHub events were not read has only its merge, and is counted apart.
  * NEVER ZERO FOR UNKNOWN. A phase with no priced turn prints `n/a`, a figure with an unpriced turn in it is a FLOOR (`>=`), and a row with no turn in the store has no dollars.
  */
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { mergedRows, rowsClosedBy } from "../../readings/wakes-per-row.ts";
 import { nearestRank, weekStart } from "../aggregate.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { costOf } from "../store.ts";
 import type { TraceEvent } from "../store.ts";
-import type { PullRequest } from "../../readings/wakes-per-row.ts";
+import { costOf } from "../store.ts";
 import type { ClosedMaps, CloseRowsInput, CommitTimes, Edge, EdgeOpening, EntryTimesInput, EventIndex, Keys, Loop, LoopFigures, LoopInput, MapFilter, MapInput, MapModel, MapPageInput, MergedEntry, ModelParts, MoneyOptions, NeighbourEdge, NodeBox, Phase, Point, Positions, RenderOptions, RowPath, RowPathInput, RowRef, Spend, Step, Tally, TimeOf, ValueLabel } from "./map.types.ts";
 
 export const MAP_DEFINITIONS = [

@@ -1,12 +1,13 @@
 // @ts-check
 import { availableParallelism, loadavg } from "node:os";
+
 import { fillFiguresOf, runFiguresOf, sinceOrNull } from "../instance-health/health-figures.ts";
 import type { HeldRun, PoolFigures, RunFigures } from "../instance-health/health-figures.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { nextStarts } from "../queue-store/queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { repositoryHoldReason } from "../repo-holds/holds.ts";
 import { startReadHold } from "../queue/start-reads.ts";
+import { nextStarts } from "../queue-store/queue.ts";
+import { repositoryHoldReason } from "../repo-holds/holds.ts";
 import { reviewerRestartFigures } from "../reviewer-port/reviewer-restarts.ts";
 
 /**

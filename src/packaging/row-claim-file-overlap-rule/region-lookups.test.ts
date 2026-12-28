@@ -1,7 +1,9 @@
 /** Region lookups of the claim: a row's Region section, the `no-code-left` label that clears it, and the failed reads that must read as null (#710, #727, #732). */
-import { test } from "node:test";
+import { fakeRow, fakeWorld, fileOverlapReason, lookupIssueBody, lookupMyRegionFiles, pr, unreached } from "./row-claim-file-overlap-fixture.ts";
+
 import assert from "node:assert/strict";
-import { fileOverlapReason, lookupMyRegionFiles, lookupIssueBody, fakeRow, unreached, pr, fakeWorld } from "./row-claim-file-overlap-fixture.ts";
+import { test } from "node:test";
+
 import type { OpenRowOptions } from "./region-lookups.types.ts";
 
 /** A world holding row `number` with `body` and `labels`, and the options a lookup of it is given. */

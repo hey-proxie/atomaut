@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { readPullRecord } from "./pull-record.ts";
 import type { PullNode } from "./pull-snapshot.types.ts";

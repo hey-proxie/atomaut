@@ -1,22 +1,22 @@
 // @ts-check
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { talkSession } from "../pool-prepare/pool-prepare.ts";
+import { end } from "../pool-settle/pool-settle.ts";
+import { settleStart, start } from "../pool-start/pool-start.ts";
+import type { Entry, Queue, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { retryClosedRun } from "./pool-crash-retry.ts";
+import type { FinishRestartGiven, KeepMissingGiven, RestartRun } from "./pool-reseat.types.ts";
 import { resumeRun } from "./pool-resume.ts";
-import { resumePrompt } from "./resume-prompt.ts";
 import { settleResumed } from "./restart-reading.ts";
 import { recordWake } from "./restart-wake.ts";
-import { end } from "../pool-settle/pool-settle.ts";
-import { retryClosedRun } from "./pool-crash-retry.ts";
-import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
-import { settleStart, start } from "../pool-start/pool-start.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry, Queue, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
-import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import type { FinishRestartGiven, KeepMissingGiven, RestartRun } from "./pool-reseat.types.ts";
+import { resumePrompt } from "./resume-prompt.ts";
 
 /**
  * Record the board's resume of a run, from the pane it is now in. PURE.

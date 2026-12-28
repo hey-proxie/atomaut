@@ -1,8 +1,8 @@
 import type { PluginsAnswer } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
+import type { BadgeProps } from "./AttentionBadge.types.ts";
 import { usePluginsRead, useProvidedPluginsRead } from "./PluginsRead.tsx";
 import type { PluginsReadValue } from "./PluginsRead.types.ts";
-import type { BadgeProps } from "./AttentionBadge.types.ts";
 
 /**
  * What the badge says of the number of plugins that need attention, as the boards draw it: "1 needs attention", "2 need attention".

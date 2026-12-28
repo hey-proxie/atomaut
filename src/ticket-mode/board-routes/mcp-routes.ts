@@ -1,23 +1,23 @@
 // @ts-check
 import { boardLogRoute } from "../board-log/board-log-route.ts";
-import { defaultDoctor, doctorRoute } from "./doctor-route.ts";
-import { errorsRoute } from "./errors-route.ts";
 import { followRoute } from "../followed-pulls/route.ts";
-import { hostRoute } from "./host-route.ts";
-import { pageAddressRoute } from "./page-address-route.ts";
 import { paneRoute } from "../pane-screen/pane-route.ts";
 import { pullArmRoute } from "../pull-routes/pull-arm-route.ts";
 import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
 import { pullRerunRoute } from "../pull-routes/pull-rerun-route.ts";
 import { pullRoute } from "../pull-routes/pull-route.ts";
 import { retroRoute } from "../retro-figures/route.ts";
-import { runChangesRoute } from "./run-changes-route.ts";
 import { settingsKeyRoute } from "../settings-view/settings-key-route.ts";
-import { trackerReadRoute } from "./tracker-read-route.ts";
-import { trackerWriteRoute } from "./tracker-write-route.ts";
-import { repositoryFileRoute } from "./repository-file-route.ts";
+import { defaultDoctor, doctorRoute } from "./doctor-route.ts";
+import { errorsRoute } from "./errors-route.ts";
+import { hostRoute } from "./host-route.ts";
 import type { Answer } from "./index.types.ts";
 import type { McpCall, McpRoute, McpRouteDependencies } from "./mcp-routes.types.ts";
+import { pageAddressRoute } from "./page-address-route.ts";
+import { repositoryFileRoute } from "./repository-file-route.ts";
+import { runChangesRoute } from "./run-changes-route.ts";
+import { trackerReadRoute } from "./tracker-read-route.ts";
+import { trackerWriteRoute } from "./tracker-write-route.ts";
 
 /**
  * The routes, tried in order: the first that answers is the answer. Each route is added here, not to `server.ts`, so each child ticket adds its route to this one list.

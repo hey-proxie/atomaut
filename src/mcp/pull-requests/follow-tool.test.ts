@@ -1,11 +1,12 @@
 /** follow_pr: hands the board a pull request no run opened, through the board's own routes */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
-import { followTools } from "./follow-tool.ts";
 import { OWN_TOOL_NAMES } from "../tool-names.ts";
+import { followTools } from "./follow-tool.ts";
 
 const PULL = "https://github.com/acme/lab/pull/7";
 

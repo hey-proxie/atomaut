@@ -4,6 +4,7 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import { workerData } from "node:worker_threads";
+
 import type { CheckpointData, CheckpointRow } from "./database.types.ts";
 
 const EVERY_MS = 1000;

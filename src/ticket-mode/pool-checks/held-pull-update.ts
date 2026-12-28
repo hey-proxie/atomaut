@@ -7,14 +7,14 @@ import { isRollUpCheck } from "../../ci/newest-check-run.ts";
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
+import type { FixOwner } from "../main-red/fix-owners.types.ts";
+import { updateRefusal } from "../merge-holds/person.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { updateRefusal } from "../merge-holds/person.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
-import type { FixOwner } from "../main-red/fix-owners.types.ts";
+import type { FixAnswerInput, FixesRecord, FixUpdate, FixUpdateAnswerInput, HeldAnswer, HeldMainInput, MainUpdateAnswer, MainUpdateInput, MergedFixesInput, RefusedMainInput, UpdateFromMainInput, UpdateHeldInput, UpdateOnFixInput, WaitingOnMain } from "./held-pull-update.types.ts";
 import type { ForeignRedsRead } from "./pool-foreign-checks.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { FixUpdate, WaitingOnMain, FixesRecord, UpdateOnFixInput, MergedFixesInput, FixUpdateAnswerInput, FixAnswerInput, UpdateHeldInput, HeldAnswer, HeldMainInput, UpdateFromMainInput, MainUpdateAnswer, MainUpdateInput, RefusedMainInput } from "./held-pull-update.types.ts";
 
 /**
  * The card's note for checks held as red on main, with the ticket that owns each when one is named, or the board's fix ticket for it (A11-428). PURE.

@@ -1,11 +1,12 @@
 /** The pull request a worker opens: draft or ready, its closing keyword, its pre-PR review and lint, the version of the ticket it was worked against, and the stack it builds on. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { outcomeExamples } from "../ticket-source/outcome.ts";
-import { briefText, reviewBriefText } from "./worker-files.ts";
 import type { Blocker } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { ticket, clones, reviewed, PR_REVIEW, briefWith, READ } from "./brief-fixture.ts";
+import { briefWith, clones, PR_REVIEW, READ, reviewed, ticket } from "./brief-fixture.ts";
+import { briefText, reviewBriefText } from "./worker-files.ts";
 
 test("a run stacked on its blockers is told to branch from one, to open no pull request until it merged, and say which, and they leave the waited-on list", () => {
   const draft = "https://github.com/o/nbl-ui-netbox/pull/12";

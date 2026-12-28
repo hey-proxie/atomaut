@@ -1,7 +1,7 @@
 import type { resolveAcceptanceSource } from "../specs/acceptance-file.ts";
 import type { AcceptanceSource } from "../specs/acceptance-file.types.ts";
-import type { JobCapabilities, Section } from "./command-classes-and-declarations/result-and-capability.types.ts";
 import type { DiffReading } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
+import type { JobCapabilities, Section } from "./command-classes-and-declarations/result-and-capability.types.ts";
 
 /** A command's verdict as a report prints it: whether it passes, and the lines it prints. */
 export type SectionReport = { ok: boolean; lines: string[]; };

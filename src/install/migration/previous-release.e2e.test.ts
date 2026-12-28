@@ -2,18 +2,18 @@
  * END TO END: the release before this one can live beside the host file this one writes (HEY-399, ADR 0032), and one real migration goes from an old file through an update and back through a roll-back.
  * The previous release is read from its tag, so its readers are the ones live runs are on.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+
 import { pinGitCli } from "../../lib/git/pin-git.ts";
-import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { PreviousAnswer, PreviousReader } from "./previous-release.e2e.test.types.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
 import { EVERY_KEY_HOST } from "../../ticket-mode/config-schema/every-key-host-fixture.ts";
 import { KEYS as MONITORING_KEYS } from "../../ticket-mode/settings/monitoring-settings.ts";
@@ -23,6 +23,7 @@ import type { ServiceDependencies } from "../service.ts";
 import { main } from "../update-units-program.ts";
 import { FORMAT_VERSION, HOST_MIGRATIONS } from "./host-format.ts";
 import { AGENTS_HOST } from "./host-shapes.test.support.ts";
+import type { PreviousAnswer, PreviousReader } from "./previous-release.e2e.test.types.ts";
 import { releaseRuleFailures } from "./release-rule.ts";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url)).replace(/\/$/, "");

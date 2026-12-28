@@ -1,17 +1,17 @@
+import type { Misses } from "../../lib/text/misses-in-a-row.types.ts";
 import type { ClaudePlugins } from "../../plugins/attention.types.ts";
 import type { CheckScope } from "../../plugins/check-child.types.ts";
 import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
 import type { PluginHealth } from "../../plugins/health.types.ts";
 import type { Checked } from "../../plugins/health-read.types.ts";
-import type { Misses } from "../../lib/text/misses-in-a-row.types.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDependencies } from "../../plugins/manifest.ts";
 import type { PluginCheck } from "../../plugins/manifest.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
 import type { Providers } from "../providers/providers.types.ts";
-import type { EditFile } from "../settings-view/settings-edit.types.ts";
-import type { SecretDependencies, Stored } from "../settings-view/secrets.types.ts";
 import type { TicketSettings } from "../settings/settings.ts";
+import type { SecretDependencies, Stored } from "../settings-view/secrets.types.ts";
+import type { EditFile } from "../settings-view/settings-edit.types.ts";
 import type { ProblemOptions } from "./plugins.types.ts";
 
 /** What the section reads and runs through, each replaceable by a test so no plugin is imported and no program is run. */

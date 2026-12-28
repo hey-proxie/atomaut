@@ -1,8 +1,8 @@
 // @ts-check
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { doesBreach } from "./figures.ts";
 import type { FigureSpec } from "./figures.types.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { Reading, Watch, Facts } from "./watch.types.ts";
+import type { Facts, Reading, Watch } from "./watch.types.ts";
 
 /**
  * A new watch for a ticket the board has not watched. PURE.
@@ -11,7 +11,7 @@ import type { Reading, Watch, Facts } from "./watch.types.ts";
  * @param why what is wrong with the ticket's figure line, when there is a problem
  */
 export function newWatch(ticket: Pick<Watch, "key" | "title" | "url" | "origin">, spec: FigureSpec | null, why?: string): Watch {
-  return { ...ticket, spec, ...(why === undefined ? {} : { why }), state: "open", reads: 0, reopens: 0 };
+  return { ...ticket, spec, ...(why !== undefined && { why }), state: "open", reads: 0, reopens: 0 };
 }
 
 /**

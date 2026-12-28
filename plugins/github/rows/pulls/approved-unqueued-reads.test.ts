@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editComment, keyedCommentsOf, mergedWindowOf, openPullsOf, postRowComment, reviewsOf } from "./approved-unqueued-reads.ts";
+import { test } from "node:test";
+
 import { recording } from "../recording-run.test.support.ts";
+import { editComment, keyedCommentsOf, mergedWindowOf, openPullsOf, postRowComment, reviewsOf } from "./approved-unqueued-reads.ts";
 
 const MARKER = "<!-- approved-unqueued: ";
 
@@ -23,7 +24,7 @@ test("the day's comment is posted with `issue comment` on the row of the reposit
   editComment({ repo: "o/home", id: 5, body: "the day, edited", run: edit.run });
   assert.deepEqual(edit.asked, [["api", "-X", "PATCH", "repos/o/home/issues/comments/5", "-f", "body=the day, edited"]]);
   const heartbeat = recording("");
-  editComment({ repo: "a11ign/a11ign", id: 6026375754, body: "<!-- gate-heartbeat -->\n1 x\n", run: heartbeat.run });
+  editComment({ repo: "a11ign/a11ign", id: 6_026_375_754, body: "<!-- gate-heartbeat -->\n1 x\n", run: heartbeat.run });
   assert.deepEqual(heartbeat.asked, [["api", "-X", "PATCH", "repos/a11ign/a11ign/issues/comments/6026375754", "-f", "body=<!-- gate-heartbeat -->\n1 x\n"]]);
   const corrected = recording("");
   editComment({ repo: "a11ign/a11ign", id: 42, body: "the corrected text", run: corrected.run });

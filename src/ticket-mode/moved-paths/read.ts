@@ -3,21 +3,21 @@
  * The paths runs claim that a merged pull request moved (HEY-444): read from the board's clones beside a pass, as the generated files are (`generated-files/read.ts`), kept, and stamped on each run, which the overlap search
  * and the card read. A read that fails keeps the last answer, so a failure makes the board stricter and never looser.
  */
+import { withinTime } from "../../install/time-limit.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { moveKey } from "../board-view/moved-paths.ts";
+import type { MovedPath, ReplanMove } from "../board-view/moved-paths.types.ts";
 import { ENDED_TICKETS, namedRegionPaths, repositoryPath } from "../board-view/overlap-hold.ts";
 import { currentStepPaths } from "../board-view/plan-steps.ts";
-import { moveKey } from "../board-view/moved-paths.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { MovedPath, ReplanMove } from "../board-view/moved-paths.types.ts";
 import { defaultRef } from "../generated-files/read.ts";
-import { withinTime } from "../../install/time-limit.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { moveOf } from "./find.ts";
 import type { Clone, DiffRow, Found } from "./find.types.ts";
-import type { Claims, KeptMoves, PathsOf, RepositoryRead, RunRepository, DatedPath } from "./read.types.ts";
+import type { Claims, DatedPath, KeptMoves, PathsOf, RepositoryRead, RunRepository } from "./read.types.ts";
 
 /** How often a repository is read at most. */
 export const MOVED_TTL_MS = 60_000;

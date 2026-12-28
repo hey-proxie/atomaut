@@ -1,12 +1,13 @@
 /**
  * Nothing here reaches the network: the rows, the effects and the clock are fixtures.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { fileVerifyRowsFor, verifyOutcomeLine } from "./close-rows-for-merged-pr.ts";
 import { fileVerifyRow, liveReadingItems, notBeforeFor, verifyMarker } from "./verify-row.ts";
 import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
-import { fileVerifyRowsFor, verifyOutcomeLine } from "./close-rows-for-merged-pr.ts";
 
 const MERGED = "2026-10-09T21:00:00Z";
 const CTX = { pr: "#900", mergedAt: MERGED };
@@ -126,7 +127,7 @@ test("9. fileVerifyRowsFor: files per closed row, names a row it could not file,
 });
 
 test("10. the main flow calls it: the close path reads fileVerifyRowsFor and a lost verify row cannot exit DONE", () => {
-  const source = readFileSync(new URL("./close-rows-for-merged-pr.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("close-rows-for-merged-pr.ts", import.meta.url), "utf8");
   assert.match(source, /verifyRowsExit\(\{ closed: closedHere,/);
   assert.match(source, /fileVerifyRowsFor\(tail\.closed,/);
   assert.match(source, /tail\.code === EXIT\.DONE && lost\.length > 0 \? EXIT\.COULD_NOT_CLOSE : tail\.code/);

@@ -1,11 +1,11 @@
 /**
  * The appendix: every figure the body states, with its source, the evidence for each achievement, and the gate's own result.
  */
+import { MILESTONE, outOfRelease, realPageCaptureAge, unclassified, worstVerdict } from "../board/board-data.ts";
 import { foundByChairmanLine } from "../decisions/found-by-chairman.ts";
-import { MILESTONE, realPageCaptureAge, worstVerdict, outOfRelease, unclassified } from "../board/board-data.ts";
-import { inBody, longDate } from "./edition-body-sections.ts";
 import { throughputBackground } from "./appendix-background.ts";
 import type { GateHeadlineOptions } from "./appendix-sections.types.ts";
+import { inBody, longDate } from "./edition-body-sections.ts";
 
 /**
  * The appendix does not filter, because a retired achievement is still a thing the product can do, so the heading carries the total.

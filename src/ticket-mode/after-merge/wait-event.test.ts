@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { testEach } from "../../lib/test-each.ts";
-import { awaitedReleases, dueByEvent, mergeAmong, waitKey, waitsForOf, waitWords } from "./wait-event.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { awaitedReleases, dueByEvent, mergeAmong, waitKey, waitsForOf, waitWords } from "./wait-event.ts";
 import type { EventFacts, WaitsFor } from "./wait-event.types.ts";
 
 const NOW = 1_000_000;

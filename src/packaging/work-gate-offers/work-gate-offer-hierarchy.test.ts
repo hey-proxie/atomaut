@@ -4,15 +4,16 @@
  * EVERY "NOT OFFERED" ASSERTION HAS A SIBLING FIXTURE THAT DIFFERS IN THE ONE THING THAT OFFERS IT (the control), so a gate that offered everything, or nothing,
  * satisfies half of them and fails the other half. The declaration is the project's, trimmed to what the share reads (`product-share.test.ts`'s).
  */
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { seedLabelHistory } from "../../plugins/fakes/checks/code-host-gate.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { readChairmanPriority } from "../../work-gate/causes/rows-offer.ts";
 import { CHAIRMAN_PRIORITY_LABEL } from "../../work-gate/vocabulary.ts";
-import { parseProjectDeclaration } from "../../project/project-config.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { seedLabelHistory } from "../../plugins/fakes/checks/code-host-gate.ts";
-import type { ChairmanReader, StderrBody, Labellers, NumberedRow, ReadyOptions, Row, StderrWrite } from "./work-gate-offer-hierarchy.types.ts";
+import type { ChairmanReader, Labellers, NumberedRow, ReadyOptions, Row, StderrBody, StderrWrite } from "./work-gate-offer-hierarchy.types.ts";
 
 const CHAIRMAN = "DanBeckDev";
 const LABEL = CHAIRMAN_PRIORITY_LABEL;
@@ -48,7 +49,7 @@ function holdHistory(rows: NumberedRow[], who: Labellers): void {
  */
 function ready(number: number, { region = [`packages/guards/src/row-${number}.ts`], labels = [], milestone }: ReadyOptions = {}): Row {
   const body = `## Region\n\n\`\`\`\n${region.join("\n")}\n\`\`\`\n\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n`;
-  return { number, title: `row ${number}`, labels: ["ready", ...labels].map((name) => ({ name })), body, ...(milestone === undefined ? {} : { milestone }) };
+  return { number, title: `row ${number}`, labels: ["ready", ...labels].map((name) => ({ name })), body, ...(milestone !== undefined && { milestone }) };
 }
 
 const quiet = (function_: ChairmanReader) => withStderrWrite(() => true, function_);

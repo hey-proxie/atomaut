@@ -1,12 +1,13 @@
-import { test } from "node:test";
+import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readConnections } from "../remote-access/connections.ts";
-import { LABELS, PERSONAL, pairedCookie, REMOTE_KEY, ui, WORK } from "./ui-server-fixture.ts";
-import type { Served } from "./ui-server-fixture.ts";
 import type { Connection } from "../remote-access/connections.types.ts";
-import type { Closable, EntriesReply, TerminalReply, PausedReply, ErrorBody, RawReply, ValueReply, GoneBody, LabelsReply } from "./instance-calls.types.ts";
-import assert from "node:assert/strict";
+import type { Closable, EntriesReply, ErrorBody, GoneBody, LabelsReply, PausedReply, RawReply, TerminalReply, ValueReply } from "./instance-calls.types.ts";
+import type { Served } from "./ui-server-fixture.ts";
+import { LABELS, pairedCookie, PERSONAL, REMOTE_KEY, ui, WORK } from "./ui-server-fixture.ts";
 
 /**
  * A fixture that is closed when its scope ends: `await using` awaits its `close`.

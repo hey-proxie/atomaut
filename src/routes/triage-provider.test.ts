@@ -3,8 +3,9 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { parseHostConfig } from "../host/host-config.ts";
-import { QUESTIONS, type QuestionName } from "./triage-provider.ts";
+import { type QuestionName, QUESTIONS } from "./triage-provider.ts";
 const KEY_PATH = "/fake/typesafe/key";
 const HOST = JSON.stringify({
   schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }],

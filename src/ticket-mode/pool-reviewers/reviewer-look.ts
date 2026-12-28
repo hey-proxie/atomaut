@@ -1,34 +1,34 @@
 /**
  * One look at a pull request and its reviewer: reads the head, records what the pool saw, starts or closes the reviewer, and says what the pool still owes it.
  */
-import { earlierBlock, earlierReviewWord, newestReviewOn, reviewVerdict, reviewWordAt, canBeAnswered, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
-import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
-import { rerunCoveredRefusal, startedUnsettledWords, isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
+import type { ReviewerDialog, ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
+import type { Verdict } from "../../review/review-verdict.types.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { pullLabel } from "../board-view/pull-label.ts";
-import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { decisionAskedOf, heldBy, recordRefusedRereview } from "../pool/standoff/pool-standoff.ts";
-import { unpostedRereviewOf } from "./pool-rereview-unposted.ts";
-import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import type { ReviewerDialog, ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
+import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
 import { isHeld } from "../paperwork/holds.ts";
 import { missList } from "../paperwork/list.ts";
-import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
-import { restartRefusalsOf, reviewLabel, rememberReviewers, startWith, firstReviewKind, reviewerWait, startAgain, paperworkHoldOf, isStillBlockedAt } from "./reviewer-start-attempts.ts";
-import { repliesAfter, startedOf, sayOnce } from "./rereview-starts.ts";
-import { unpostedOf, keepRefusedAsk, closeEndedReviewer, isAwaitingAnswer } from "./unposted-verdicts.ts";
-import { recordReviewBeside } from "./review-token-record.ts";
-import { judgeQuestion, owedPartOf } from "./pool-answered-question.ts";
-import type { Verdict } from "../../review/review-verdict.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { decisionAskedOf, heldBy, recordRefusedRereview } from "../pool/standoff/pool-standoff.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
+import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
+import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { canBeAnswered, earlierBlock, earlierReviewWord, isReviewPostedAt, newestReviewOn, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
+import { judgeQuestion, owedPartOf } from "./pool-answered-question.ts";
+import { isWaitingOnlyForReview, rerunCoveredRefusal, startedUnsettledWords } from "./pool-approval-coverage.ts";
+import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
+import { unpostedRereviewOf } from "./pool-rereview-unposted.ts";
+import { repliesAfter, sayOnce, startedOf } from "./rereview-starts.ts";
+import { recordReviewBeside } from "./review-token-record.ts";
+import type { CarriedAndPosted, DecisionPart, EarlyGiven, FreshReviewerRequest, LookRequest, LookResult, LookStarts, PostedAndStartable, PostedPart, PullFound, ReadForLookRequest, ReviewingAndPosted, ReviewingAt, StartableAndEarly, StartForRequest, StuckDialog, UnreadDialogRequest } from "./reviewer-look.types.ts";
+import { firstReviewKind, isStillBlockedAt, paperworkHoldOf, rememberReviewers, restartRefusalsOf, reviewerWait, reviewLabel, startAgain, startWith } from "./reviewer-start-attempts.ts";
 import type { ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
-import type { StuckDialog, LookRequest, LookResult, EarlyGiven, LookStarts, PostedPart, CarriedAndPosted, PostedAndStartable, StartableAndEarly, ReviewingAndPosted, PullFound, ReviewingAt, DecisionPart, StartForRequest, UnreadDialogRequest, FreshReviewerRequest, ReadForLookRequest } from "./reviewer-look.types.ts";
+import { closeEndedReviewer, isAwaitingAnswer, keepRefusedAsk, unpostedOf } from "./unposted-verdicts.ts";
 export { recordReview, reviewsRecorded } from "./review-token-record.ts";
 
 
@@ -192,8 +192,8 @@ async function pullReadOf(on: ReviewedHead, found: PullFound): Promise<PullRead>
   const rereviewed = reviewing && context.reviewerRereviewed.has(key) && canBeAnswered(reviewVerdict(state.reviews, head));
   return {
     head, settled: state.settled, reviewing, verdict: reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null),
-    ...whyUnreviewed(on, started?.refusal ?? restartRefusalsOf(context).get(url) ?? null), unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
-    ...(dialog === null ? {} : { dialog }), ...(rereviewed ? { rereview: true } : {}), ...(await decisionOwed(context, { url, state, reviewing })),
+    ...whyUnreviewed(on, started?.refusal ?? restartRefusalsOf(context).get(url) ?? null), unposted, ...(tookOver !== undefined && { tookOver }), ...(unclaimed !== undefined && { unclaimed }),
+    ...(dialog !== null && { dialog }), ...(rereviewed && { rereview: true }), ...(await decisionOwed(context, { url, state, reviewing })),
   };
 }
 

@@ -2,15 +2,16 @@
  * This is its own file because the token-less acceptance job refuses the coverage of `pr-open.test.ts`.
  * Claim records come from the real writer, `claimRecordComment`, so a change to the record's format reaches this test rather than a hand-copied string.
  */
-import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { main, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
-import { claimRecordComment } from "../../row-claim-program.ts";
-import { REPO } from "../../project/project-identity.ts";
-import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { lookupClaimedRowsOfTrackers, type ClaimedRow, type ClaimedRows } from "../../closes-mismatch-check-program.ts";
+import { afterEach, beforeEach, test } from "node:test";
+
+import { type ClaimedRow, type ClaimedRows, lookupClaimedRowsOfTrackers } from "../../closes-mismatch-check-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import type { Drive, DriveOptions } from "./pr-open-closes-none.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
@@ -59,7 +60,7 @@ function drive(body: string, { trackers, branch = BRANCH, wired = true }: DriveO
     readFile: () => body,
     owner: () => "ceo",
     login: () => "a11ign-ai-workers",
-    ...(wired ? { claimedRows } : {}),
+    ...(wired && { claimedRows }),
     out: (line: string) => { out.push(line); },
     err: (line: string) => { error.push(line); },
   } });

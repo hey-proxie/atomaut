@@ -149,7 +149,7 @@ export function stackBlockersOf(entry: ViewEntry, entries: readonly ViewEntry[] 
   if (stack === undefined || listed.some(({ key }) => key === stack.key)) return listed;
   const below = entries.find((other) => other.ticket.key === stack.key);
   const pulls = below !== undefined && pullsOf(below).length > 0 ? Object.fromEntries(pullsOf(below).map(({ url }) => [url, below.pullStates?.[url] ?? "open"])) : (stack.url === null ? {} : { [stack.url]: "open" });
-  return [...listed, { key: stack.key, state: "started", status: "", branch: stack.branch, ...(stack.head === null ? {} : { head: stack.head }), pulls }];
+  return [...listed, { key: stack.key, state: "started", status: "", branch: stack.branch, ...(stack.head !== null && { head: stack.head }), pulls }];
 }
 
 /**

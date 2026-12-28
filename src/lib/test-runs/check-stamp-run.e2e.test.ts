@@ -1,8 +1,9 @@
 /** The whole of `check:changed` over a real repository: what it stamps (HEY-137). Its decisions about the stamp are in `check-stamp.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { main } from "../../../scripts/check-changed-program.ts";
 import { fixtureGit } from "../git/git-fixture.ts";
 import { gitOutput, readStamp, stampPathOf } from "./check-stamp.ts";

@@ -1,11 +1,12 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import type { ChromiumReport } from "../../programs/chromium.types.ts";
+import type { ShellReading } from "../../shell-command/shell-command.types.ts";
+import { diagnose } from "../diagnose.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { BROWSERS_READY, byName, HOST, OLD_ALIAS } from "../fake-machine-fixture.ts";
 import { dependencies } from "../fake-machine-fixture.ts";
-import { diagnose } from "../diagnose.ts";
-import assert from "node:assert/strict";
-import type { ShellReading } from "../../shell-command/shell-command.types.ts";
-import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 
 /**
  * The doctor's checks on the given readings, by name.

@@ -3,22 +3,23 @@
  * What a run's worktree holds, read by real git from real repositories: these start programs, because git's own answers are the subject. What the read does with an answer is unit tested in
  * `pool-committed-files.test.ts`.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
+import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
 import { holderClaimOf } from "../../board-view/overlap-hold.ts";
-import type { PoolContext } from "../pool-context.types.ts";
 import { readCommittedFiles, takeWorktreesToRead } from "../../pool-start/pool-overlap.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import type { Ticket } from "../../ticket-source/source.ts";
-import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
 import { defaultGit } from "../../worktree-ready/worktree.ts";
-import type { WorktreeCommit, TemporaryBody } from "./pool-committed-files.types.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import type { TemporaryBody, WorktreeCommit } from "./pool-committed-files.types.ts";
 
 const REPO = "agent-org";
 /**

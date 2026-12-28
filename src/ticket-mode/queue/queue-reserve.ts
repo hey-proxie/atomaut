@@ -1,9 +1,9 @@
 // @ts-check
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { waitedFiles } from "../board-view/overlap-reserve.ts";
 import { runActions } from "../board-view/pull-status-and-notes.ts";
 import { type Entry, type Queue, WAIT_FIELDS } from "./queue-entries-and-outcomes.ts";
 import { isSameList } from "./queue-overlap-stack.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Clock } from "./queue-reserve.types.ts";
 
 /**
@@ -37,7 +37,7 @@ function recordedAt(entry: Entry, entries: readonly Entry[], clock: Clock): Entr
   const reserved = entry.reservedSince ?? (clock.now - since >= clock.reserveAfterMs ? clock.now : undefined);
   const { files, unnamed } = waitedFiles(entry, entries);
   const waitedPaths = [...new Set([...(entry.waitedPaths ?? []), ...files])];
-  return { ...withoutKeys(entry, ...WAIT_FIELDS), overlapSince: since, ...(reserved === undefined ? {} : { reservedSince: reserved }), waitedPaths, ...(unnamed ? { waitedUnnamed: true as const } : {}) };
+  return { ...withoutKeys(entry, ...WAIT_FIELDS), overlapSince: since, ...(reserved !== undefined && { reservedSince: reserved }), waitedPaths, ...(unnamed && { waitedUnnamed: true as const }) };
 }
 
 /** Whether the queued run `entry` waits on files alone: Blocked on an overlap, or held by a reservation, and on no ticket that blocks it nor on its plan, which is what Start anyway can pass. `entries` is the queue. PURE. */

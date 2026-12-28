@@ -1,10 +1,11 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLEAR_SETTLE_MS, SETTLE_TEST_CLOCK_ENV, settleWaitMs } from "../../ticket-mode/seat-prompt/context-reset.ts";
+import { afterEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { forgetActivation } from "../../plugins/active.ts";
+import { CLEAR_SETTLE_MS, SETTLE_TEST_CLOCK_ENV, settleWaitMs } from "../../ticket-mode/seat-prompt/context-reset.ts";
 
 afterEach(() => forgetActivation());
 

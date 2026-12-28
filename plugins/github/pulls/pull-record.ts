@@ -1,13 +1,13 @@
 /** Reads pull requests from the snapshot, like every other reader. */
 import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullRecordComment, PullRecordReview } from "../../../src/plugins/contracts/code-host-pull-record.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
-import { changedFiles, pullOf, REVIEW_DECISIONS } from "./pull-feedback.ts";
-import { rollupOf } from "./pull-snapshot.ts";
 import { presentFields } from "../present-fields.ts";
+import { changedFiles, pullOf, REVIEW_DECISIONS } from "./pull-feedback.ts";
+import type { CheckWithTimes, CommitsConnection, LabelList, LabelsLike, NodesLike, PullReadRequest, QueueEntryLike, RecordLogin } from "./pull-record.types.ts";
+import { rollupOf } from "./pull-snapshot.ts";
+import type { PullNode, PullSnapshots, RepositorySnapshot } from "./pull-snapshot.types.ts";
 import { isApproved, uncheckedSinceOf } from "./unqueued/head-checks.ts";
 import { lastRemovalOf } from "./unqueued/removal.ts";
-import type { PullNode, PullSnapshots, RepositorySnapshot } from "./pull-snapshot.types.ts";
-import type { CheckWithTimes, CommitsConnection, LabelList, LabelsLike, NodesLike, PullReadRequest, QueueEntryLike, RecordLogin } from "./pull-record.types.ts";
 
 /** The contract's cap on `overlapping` (`MAX_OVERLAPPING` in `code-host-pull-record.ts`), held here because a plugin imports core's types only. */
 const MAX_OVERLAPPING = 10;

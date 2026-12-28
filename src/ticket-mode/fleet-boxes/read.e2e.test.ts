@@ -1,7 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { FleetClientAbsent, fleetStatusVia } from "./read.ts";
 import { boxRecordOf } from "./record.ts";
@@ -21,7 +22,7 @@ test("HEY-209: the client is run with status --json and no shell, rejects on a n
   await assert.rejects(fleetThat('echo "no control plane" >&2; exit 3')(), /^Error: fleet status failed: no control plane$/);
   const started = Date.now();
   await assert.rejects(fleetThat("exec sleep 30", 200)(), /^Error: fleet status did not answer in 0.2 s$/);
-  assert.ok(Date.now() - started < 5_000, "the program that outlives its timeout does not hold the read");
+  assert.ok(Date.now() - started < 5000, "the program that outlives its timeout does not hold the read");
   await assert.rejects(fleetStatusVia({ env: { PATH: "" } })(), FleetClientAbsent, "a host with no fleet program");
 });
 

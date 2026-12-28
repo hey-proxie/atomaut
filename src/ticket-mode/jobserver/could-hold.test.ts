@@ -1,6 +1,7 @@
 /** HEY-528: the figures of the free cores that leases could hold, and how long the oldest `could hold` line has stood */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { CouldHoldWatch, freeCoresCouldHold } from "./could-hold.ts";
 import type { Lease, Look, SmallLease } from "./index.types.ts";

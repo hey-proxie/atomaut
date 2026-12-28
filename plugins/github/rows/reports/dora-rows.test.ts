@@ -1,15 +1,16 @@
-import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readRepository, githubReaders } from "../../../../src/readings/dora.ts";
+import { afterEach, test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/active.ts";
 import { fakePluginDependencies } from "../../../../src/plugins/fakes/dependencies.ts";
 import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
 import type { ExecOptions } from "../../../../src/plugins/manifest.types.ts";
+import { githubReaders, readRepository } from "../../../../src/readings/dora.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
-import { compareRangeOf, commitAndParentsTextOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";
 import { recording } from "../recording-run.test.support.ts";
+import { EMPTY_MERGED_PAGE, NOW } from "./dora-rows.test.support.ts";
+import { commitAndParentsTextOf, compareRangeOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";
 import type { CallRecord, ReadWithArguments, UncheckedValue } from "./dora-rows.types.ts";
-import { NOW, EMPTY_MERGED_PAGE } from "./dora-rows.test.support.ts";
 
 test("the commit a tag names is ONE read that carries the parents: the tag is encoded in the path, and the text is handed back as printed", () => {
   const { run, asked } = recording("0123 9876,5555\n");
@@ -58,7 +59,7 @@ test("the merge of a pull request is `pr view <n> -R <repo> --json mergeCommit,m
 /**
  * What one `commits/<tag>` call costs of a fake clock (`Date.now` counts the calls made), so a budget is about the count of tags and not about how fast this machine spawns.
  */
-const COMMIT_MS = 1_000;
+const COMMIT_MS = 1000;
 
 const TAGS = 120;
 
@@ -110,13 +111,13 @@ function readWith({ tags, budgetMs, timeoutMs, prSleepMs = 0 }: ReadWithArgument
 const NOT_STARTED = /^its merged pull requests could not be read \(gh api graphql was not started: this repository's read budget is spent\)$/;
 
 test("the fixture is a repository that releases on every merge: with no clone every tag is a call of its own, and a roomy budget reads the repository", () => {
-  const { reading, commitCalls } = readWith({ tags: TAGS, budgetMs: 10 * TAGS * COMMIT_MS, timeoutMs: 5_000 });
+  const { reading, commitCalls } = readWith({ tags: TAGS, budgetMs: 10 * TAGS * COMMIT_MS, timeoutMs: 5000 });
   assert.equal(commitCalls, TAGS);
   assert.equal(reading.status, "read");
 });
 
 test("a budget spent by the tag reads says `was not started: ... budget is spent` for the pull request list, for every metric it ended, and the list was never asked", () => {
-  const { reading, calls, commitCalls } = readWith({ tags: TAGS, budgetMs: TAGS * COMMIT_MS, timeoutMs: 5_000 });
+  const { reading, calls, commitCalls } = readWith({ tags: TAGS, budgetMs: TAGS * COMMIT_MS, timeoutMs: 5000 });
   assert.equal(reading.status, "read");
   assert.match(reading.reasons.leadTime, NOT_STARTED);
   assert.ok(calls.every(({ line }) => !line.startsWith("api graphql")), "the control: the merged list (`gh api graphql`) really was not started");
@@ -125,26 +126,26 @@ test("a budget spent by the tag reads says `was not started: ... budget is spent
 });
 
 test("a merged-list read (`gh api graphql`) that runs past its OWN limit says `timed out after N s`, and not a word of the budget", () => {
-  const { reading, calls } = readWith({ tags: 3, budgetMs: 10 * TAGS * COMMIT_MS, timeoutMs: 1_000, prSleepMs: 5_000 });
+  const { reading, calls } = readWith({ tags: 3, budgetMs: 10 * TAGS * COMMIT_MS, timeoutMs: 1000, prSleepMs: 5000 });
   const asked = calls.find(({ line }) => line.startsWith("api graphql"));
   assert.ok(asked, "the control: the list was started");
-  assert.equal(asked.timeoutMs, 1_000, "and was given its own limit");
+  assert.equal(asked.timeoutMs, 1000, "and was given its own limit");
   assert.match(reading.reasons.leadTime, /^its merged pull requests could not be read \(gh api graphql timed out after 1 s\)$/);
   assert.doesNotMatch(reading.reasons.leadTime, /budget/);
 });
 
 test("a merged-list read given only what was left of the budget says so, with its own limit beside it: neither of the two words above", () => {
-  const { reading, calls } = readWith({ tags: 3, budgetMs: 3 * COMMIT_MS + 1_000, timeoutMs: 5_000, prSleepMs: 8_000 });
+  const { reading, calls } = readWith({ tags: 3, budgetMs: 3 * COMMIT_MS + 1000, timeoutMs: 5000, prSleepMs: 8000 });
   const reason: string = reading.reasons.leadTime;
-  assert.equal(calls.find(({ line }) => line.startsWith("api graphql"))?.timeoutMs, 1_000, "the call was given what was left of the budget, less than its own 5 s");
+  assert.equal(calls.find(({ line }) => line.startsWith("api graphql"))?.timeoutMs, 1000, "the call was given what was left of the budget, less than its own 5 s");
   assert.match(reason, /\(gh api graphql timed out after 1 s, all that was left of this repository's read budget \(a call's own limit is 5 s\)\)$/);
   assert.doesNotMatch(reason, NOT_STARTED);
 });
 
 test("the three are three different strings, and none says only `hit its time limit`", () => {
-  const spent = readWith({ tags: 3, budgetMs: 3 * COMMIT_MS, timeoutMs: 5_000 }).reading.reasons.leadTime;
-  const own = readWith({ tags: 3, budgetMs: 100 * COMMIT_MS, timeoutMs: 1_000, prSleepMs: 5_000 }).reading.reasons.leadTime;
-  const left = readWith({ tags: 3, budgetMs: 3 * COMMIT_MS + 1_000, timeoutMs: 5_000, prSleepMs: 8_000 }).reading.reasons.leadTime;
+  const spent = readWith({ tags: 3, budgetMs: 3 * COMMIT_MS, timeoutMs: 5000 }).reading.reasons.leadTime;
+  const own = readWith({ tags: 3, budgetMs: 100 * COMMIT_MS, timeoutMs: 1000, prSleepMs: 5000 }).reading.reasons.leadTime;
+  const left = readWith({ tags: 3, budgetMs: 3 * COMMIT_MS + 1000, timeoutMs: 5000, prSleepMs: 8000 }).reading.reasons.leadTime;
   assert.equal(new Set([spent, own, left]).size, 3);
   for (const reason of [spent, own, left]) assert.doesNotMatch(reason, /hit its time limit/);
 });

@@ -1,8 +1,9 @@
 /** HEY-171: how a pull request ended, as the code host reads it. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PULL_MERGE_FIELDS, pullMergeArguments, readPullMerge } from "./pull-merge.ts";
+import { test } from "node:test";
+
 import type { AsyncGh } from "../index.types.ts";
+import { PULL_MERGE_FIELDS, pullMergeArguments, readPullMerge } from "./pull-merge.ts";
 
 const URL = "https://github.com/o/r/pull/121";
 const SHA = "a".repeat(40);

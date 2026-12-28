@@ -1,27 +1,28 @@
 /**
  * HEY-420: the findings of one pass that are bound for another board are grouped by defect before they are sent, and the owning board keeps the ones of later passes as comments on the ticket it already filed.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testEach } from "../../lib/test-each.ts";
+import { test } from "node:test";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { loadSignals } from "../board-signals/store.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
-import type { Connection } from "../remote-access/connections.ts";
+import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { Connection } from "../remote-access/connections.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { FOUND_FILE, findingHash } from "./found.ts";
+import type { Options, Sent } from "./elsewhere.types.ts";
+import { findingHash, FOUND_FILE } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
 import { NO_MARKS, saveMarks, withReleased } from "./marks.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
-import type { Options, Sent } from "./elsewhere.types.ts";
 
 const NOW = Date.UTC(2026, 11, 26, 8);
 const THEIRS = "hey-proxie/atomaut";
@@ -68,7 +69,7 @@ function boardOf(options: Options = {}) {
     found: (key: string, title: string, repository: string | null = THEIRS) => {
       queue.entries.push({ ticket: { key }, phase: "finished", repos: ["agent-org"] } as unknown as Entry);
       mkdirSync(ticketDirectory(settings as never, key), { recursive: true });
-      writeFileSync(join(ticketDirectory(settings as never, key), FOUND_FILE), JSON.stringify([{ title, description: `What ${key} saw.`, ...(repository === null ? {} : { repository }) }]));
+      writeFileSync(join(ticketDirectory(settings as never, key), FOUND_FILE), JSON.stringify([{ title, description: `What ${key} saw.`, ...(repository !== null && { repository }) }]));
     },
     release: (id: string) => saveMarks(stateDirectory, withReleased(NO_MARKS, id, clock.ms)),
     pass: () => syncBoardFiling(context, () => {}, owning),

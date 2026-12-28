@@ -1,8 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PR_OPEN_ENV } from "./pr-open.ts";
+import { test } from "node:test";
+
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { PR_OPEN_ENV } from "./pr-open.ts";
 import type { Ask, HostCheck } from "./pr-open-only-creates.types.ts";
 
 test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one variable the wrapper reads, on the child alone", async () => {

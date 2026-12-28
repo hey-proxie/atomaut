@@ -1,7 +1,7 @@
-import type { ReadFailureProps, UnreachableWordsProps } from "./ReadFailure.types.ts";
 import { ErrorState } from "../lifecycle/ErrorState.tsx";
 import { ReconnectingNote } from "../lifecycle/ReconnectingNote.tsx";
 import { UnreachableFrame } from "../lifecycle/UnreachableFrame.tsx";
+import type { ReadFailureProps, UnreachableWordsProps } from "./ReadFailure.types.ts";
 
 /**
  * The failure of the settings read, above whatever was last read: the unreachable frame for an SSH instance that cannot be reached, the quiet Reconnecting line while the instance restarts (A11-211), else the

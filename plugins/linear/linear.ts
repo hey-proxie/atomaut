@@ -1,32 +1,32 @@
 // @ts-check
 import type { Keywords } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import { upkeepOf } from "./archive.ts";
+import { addBlockersTo, blockersOf, pullStatesOf } from "./blockers.ts";
 import { callLog } from "./call-log.ts";
 import { once } from "./call-send.ts";
+import { claimsOf, claimTicket, commentOn, commentsOn } from "./comments.ts";
+import { createOnce, issue, noSuchTicket, query, setState } from "./graphql-requests.ts";
 import type { Client } from "./index.types.ts";
 import type { LinearSourceOptions, RowCallsOptions } from "./linear.types.ts";
-import { createOnce, issue, noSuchTicket, query, setState } from "./graphql-requests.ts";
+import { me, peopleOf, projectPageOf, projectsOf, viewerName } from "./people-projects.ts";
+import { attachPlanTo, detachPlanOf } from "./plan-attachments.ts";
 import { linearRunFiling } from "./run-filing.ts";
 import { linearSetup } from "./setup.ts";
-import { trackerWritesOf } from "./tracker-writes.ts";
-import type { LinearCalls } from "./tracker-writes.types.ts";
-import { addBlockersTo, blockersOf, pullStatesOf } from "./blockers.ts";
-import { claimsOf, claimTicket, commentOn, commentsOn } from "./comments.ts";
-import { me, peopleOf, projectPageOf, projectsOf, viewerName } from "./people-projects.ts";
 import { changedSinceOf, projectSummariesOf, readTicket, stateTypesOf, textsOf, updateTicketTextOf } from "./ticket-fields.ts";
 import { assignedTickets, labelledOf, scopedPage, searchOf } from "./ticket-lists.ts";
 import { completeTicket, moveWorking, restoreStateOf, undoAutomaticCompletionOf } from "./ticket-states.ts";
-import { attachPlanTo, detachPlanOf } from "./plan-attachments.ts";
+import { trackerWritesOf } from "./tracker-writes.ts";
+import type { LinearCalls } from "./tracker-writes.types.ts";
 import { downloadTicket } from "./uploads.ts";
-import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
-import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
-export { pickQuery, labelledQuery, scopedQuery, searchQuery, SEARCH_RESULTS } from "./ticket-lists.ts";
+export { pullState } from "./blockers.ts";
+export { latestClaimant } from "./comments.ts";
+export { labelledQuery, pickQuery, scopedQuery, SEARCH_RESULTS, searchQuery } from "./ticket-lists.ts";
 export type { PickQuery } from "./ticket-lists.types.ts";
 export { completionOf } from "./ticket-states.ts";
 export type { HistoryMove } from "./ticket-states.types.ts";
 export { downloadName, uploadLinks } from "./uploads.ts";
-export { latestClaimant } from "./comments.ts";
-export { pullState } from "./blockers.ts";
 
 
 export const LINEAR_API = "https://api.linear.app/graphql";
@@ -55,7 +55,7 @@ const callsOf = (client: Client): LinearCalls => ({
 });
 
 /** How long a doctor row's call to Linear may take: the tracker's rows make a few, side by side, and the board's page gives a plugin's checks ten seconds in all (`CHECK_MS`, `health-read.ts`). */
-const ROW_CALL_MS = 4_000;
+const ROW_CALL_MS = 4000;
 
 /**
  * The calls to Linear a doctor row makes with `key` over `request`: each made once, cut at `cutMs` ({@link ROW_CALL_MS} unless a repair's write says longer), and written to no call log, since doctor's own reads

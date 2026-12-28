@@ -8,16 +8,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { lockedSlots, lockFileOf, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { locksAreListed } from "../../packaging/slot-ceiling/slot-lock.test.support.ts";
-import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
-import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { environment, freshIn, killAll, until } from "../../packaging/slot-ceiling/slot-ceiling.test.support.ts";
-import { asked, closedAfter, madeUpDesk, socketStateDirectory } from "./desk.test.support.ts";
-import { connectJobserver } from "./client.ts";
-import type { Desk } from "./desk.ts";
+import { locksAreListed } from "../../packaging/slot-ceiling/slot-lock.test.support.ts";
 import type { SlotRelease } from "../../suite-slots/suite-slot-hold.types.ts";
+import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
+import { lockedSlots, lockFileOf, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
+import { connectJobserver } from "./client.ts";
+import { asked, closedAfter, madeUpDesk, socketStateDirectory } from "./desk.test.support.ts";
+import type { Desk } from "./desk.ts";
 import type { EndLease, FullSlots, ParkedHost, Wanting } from "./parking.e2e.test.types.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
 

@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { Commit, Snapshot } from "./memory-repository.types.ts";
 
 const IGNORED = new Set(["node_modules", ".git"]);

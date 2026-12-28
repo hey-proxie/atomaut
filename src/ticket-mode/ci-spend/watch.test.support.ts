@@ -3,18 +3,19 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
+
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
+import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { herdrName } from "../pool/pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { BoardOptions, Clock, Prompting, Tick, World } from "./watch.types.ts";
-import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 export const KEY = "NBF-1";
 export const REPOSITORY = "a11ign/nbl-ui-netbox";
@@ -73,7 +74,7 @@ async function startedPool(world: World, options: BoardOptions) {
 function dependenciesOf({ made, fake, prompting }: World, { readsBranches, promptAsync, hostFile }: BoardOptions): Partial<PoolDependencies> {
   const codeHost: CodeHost = readsBranches ? fake : withoutKeys(fake, "readBranchCi");
   const herdrAsync: PoolDependencies["herdrAsync"] = async (arguments_) => (promptAsync !== undefined && arguments_.includes("prompt") ? promptAsync(arguments_) : made.herdr.run(arguments_));
-  return { codeHost, herdr: herdrRefusing(made, prompting), ...(hostFile === undefined ? {} : { hostFile }), ...(promptAsync === undefined ? {} : { herdrAsync }), git: async () => `https://github.com/${REPOSITORY}.git\n` };
+  return { codeHost, herdr: herdrRefusing(made, prompting), ...(hostFile !== undefined && { hostFile }), ...(promptAsync !== undefined && { herdrAsync }), git: async () => `https://github.com/${REPOSITORY}.git\n` };
 }
 
 /** The herdr of `made`, answering `args`, but refusing a prompt while `prompting` holds a refusal. */

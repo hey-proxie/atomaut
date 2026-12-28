@@ -1,18 +1,19 @@
 // @ts-check
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseCapDecision } from "../../round-limits/cap-decision.ts";
-import { CAP_DECISION_FILE } from "../../round-limits/cap-files.ts";
-import type { PoolContext } from "../pool-context.types.ts";
-import { log, messageOf, runPlace, update } from "../pool-state.ts";
+
+import { attemptAsync } from "../../../lib/attempt.ts";
 import { capDecided, MAX_CAP_PLANS, ticketWaitEnded, ticketWaits } from "../../queue/queue-cap.ts";
 import type { CapDecision } from "../../queue/queue-cap.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
+import { parseCapDecision } from "../../round-limits/cap-decision.ts";
+import { CAP_DECISION_FILE } from "../../round-limits/cap-files.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { PLAN_DIR } from "../../worker-files/worker-files.ts";
-import { attemptAsync } from "../../../lib/attempt.ts";
-import type { CapSettled, AttachAmended, TicketWaitRead, EndedRead } from "./pool-cap.types.ts";
-import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import { log, messageOf, runPlace, update } from "../pool-state.ts";
+import type { AttachAmended, CapSettled, EndedRead, TicketWaitRead } from "./pool-cap.types.ts";
 
 
 /**

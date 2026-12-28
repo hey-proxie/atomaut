@@ -1,12 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate-host.ts";
+import { test } from "node:test";
+
 import { parseHostConfig } from "../../host/host-config.ts";
-import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
-import { AGENTS_HOST, BASE, DESIGN, LINEAR, TICKET_ONLY_FILE, WORK_HOST } from "./host-shapes.test.support.ts";
 import { TicketSettingsRefusal } from "../../ticket-mode/settings/settings-refusal.ts";
+import { AGENTS_HOST, BASE, DESIGN, LINEAR, TICKET_ONLY_FILE, WORK_HOST } from "./host-shapes.test.support.ts";
+import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate-host.ts";
 
 const text = (host: unknown) => JSON.stringify(host, null, 2);
 

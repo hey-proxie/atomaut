@@ -5,7 +5,7 @@
 import type { QueueView } from "../../src/api/types.ts";
 import { PERSONAL, queueingConfig } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
-import { queueOf as detailQueue, RUNS_OF, runLogOf, TERMINAL } from "../run-detail/run-detail-stand.ts";
+import { queueOf as detailQueue, runLogOf, RUNS_OF, TERMINAL } from "../run-detail/run-detail-stand.ts";
 import type { RunFields } from "../run-detail/run-detail-stand.types.ts";
 import { completed, planning, queueWith, ready, working } from "../runs/runs-stand.ts";
 import type { DetailParts, Machine, PublishRun, ReadyRunFields } from "./publish-stand.types.ts";
@@ -49,7 +49,7 @@ const DETAIL: Readonly<Record<Exclude<Board, "select">, DetailParts>> = {
  * @param queue the queue the board reads
  * @param publish the publish run to add, or none
  */
-const withPublish = (queue: QueueView, publish: PublishRun | undefined): QueueView => ({ ...queue, ...(publish === undefined ? {} : { publish }) }) as unknown as QueueView;
+const withPublish = (queue: QueueView, publish: PublishRun | undefined): QueueView => ({ ...queue, ...(publish !== undefined && { publish }) }) as unknown as QueueView;
 
 /** The Run detail stand of `board`: the Ready run A11-180 as that board draws it, on a machine with a publisher unless `machine` says none. */
 export function detailOf(board: Exclude<Board, "select">, machine: Machine = {}): Stand {
@@ -68,7 +68,7 @@ export function detailOf(board: Exclude<Board, "select">, machine: Machine = {})
  */
 function standOf(queue: QueueView, { publisher = true, post, publishWhen }: Machine): Stand {
   const read = publishWhen === undefined ? queue : ({ ...queue, publishWhen } as QueueView);
-  return { connections: [PERSONAL], instances: { personal: { config: queueingConfig({ terminal: TERMINAL, publish: publisher } as never), queue: read, ...(post === undefined ? {} : { post }) } } };
+  return { connections: [PERSONAL], instances: { personal: { config: queueingConfig({ terminal: TERMINAL, publish: publisher } as never), queue: read, ...(post !== undefined && { post }) } } };
 }
 
 /**

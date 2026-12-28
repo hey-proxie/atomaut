@@ -1,17 +1,18 @@
 /**
  * A11-375: which names are branches is git's own behaviour, so it is asked of real git: `baseNameRefusal` reads git's rules without running git, and is held to `git check-ref-format` here.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { test } from "node:test";
+
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { defaultGitAsync, reviewDiffAsync } from "./reviewer-start-async.ts";
-import { REVIEW_GIT, baseNameRefusal } from "./reviewer-start-steps.ts";
 import { reviewRef } from "./review-checkout.ts";
+import { defaultGitAsync, reviewDiffAsync } from "./reviewer-start-async.ts";
+import { baseNameRefusal, REVIEW_GIT } from "./reviewer-start-steps.ts";
 
 const PR = 7;
 

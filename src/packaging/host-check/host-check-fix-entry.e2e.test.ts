@@ -1,11 +1,13 @@
 import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
-import { test } from "node:test";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { test } from "node:test";
+
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { Host, HostCheck } from "./host-check-fix-entry.e2e.types.ts";
 
 /**

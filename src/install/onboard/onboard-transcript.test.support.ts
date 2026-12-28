@@ -1,6 +1,7 @@
 /** What `onboard-transcript.test.ts` and `onboard-transcript.e2e.test.ts` both use. */
 import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 export const MACHINE_WIDE = ["tailscale", "systemctl", "launchctl", "herdr", "security"] as const;

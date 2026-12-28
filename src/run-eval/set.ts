@@ -64,5 +64,5 @@ function entryOf(value: unknown, at: number): EvalEntry {
   const isTestRefused = record.test !== undefined && (typeof record.test !== "string" || record.test.trim() === "");
   if (isTestRefused) throw new Error(`entry ${at + 1}'s test is not a command`);
   const { repo, ticket, baseSha, mergedPr, test } = record as EvalEntry;
-  return { repo, ticket, baseSha, mergedPr, ...(test === undefined ? {} : { test }) };
+  return { repo, ticket, baseSha, mergedPr, ...(test !== undefined && { test }) };
 }

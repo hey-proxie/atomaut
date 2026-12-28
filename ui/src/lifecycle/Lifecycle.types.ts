@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import type { PollView } from "../api/use-poll.types.ts";
 
 /** What `Lifecycle` needs of the polling hook's result: its state, the last good data, the last refusal, and how to read again. */

@@ -1,10 +1,11 @@
 /** A11-282: the start-up's child as a real process. What the check says of its answer is in `start-up-check.test.ts`. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+
 import { runNodeProgram } from "../server.ts";
 
 test("A11-282: the start-up child runs without holding this thread's loop, and its exit status is the check's", async () => {
@@ -48,6 +49,6 @@ function assertStartsSilently(home: string) {
 function startCheckOn(home: string, host: object) {
   const hostFile = join(home, "host.json");
   writeFileSync(hostFile, JSON.stringify(host));
-  const program = `const check = await import(${JSON.stringify(new URL("./start-up-check.ts", import.meta.url).href)}); await check.checkGhWrapperAtStart();`;
+  const program = `const check = await import(${JSON.stringify(new URL("start-up-check.ts", import.meta.url).href)}); await check.checkGhWrapperAtStart();`;
   return spawnSync(process.execPath, ["--input-type=module", "-e", program], { env: { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_HOST: hostFile }, encoding: "utf8", timeout: 120_000 });
 }

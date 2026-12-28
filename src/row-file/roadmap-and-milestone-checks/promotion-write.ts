@@ -1,19 +1,19 @@
 /**
  * The promote act: the argument checks, then the Status move and the one label write, then the read-back that is the only place a promotion may report success.
  */
-import { flagValue } from "../../lib/cli-flags.ts";
-import { attempt } from "../../lib/attempt.ts";
 import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
-import { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
+import { attempt } from "../../lib/attempt.ts";
+import { flagValue } from "../../lib/cli-flags.ts";
 import { BACKLOG_LABEL } from "../../project/project-vocabulary.ts";
+import { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import { defaultRun, sessionFromArgv } from "../issue-body-and-region-checks.ts";
-import { READY_STATUS, fetchIssueBoardStatus, isSameLabel } from "../title-kind-and-label-refusals.ts";
+import { fetchIssueBoardStatus, isSameLabel, READY_STATUS } from "../title-kind-and-label-refusals.ts";
 import { ensureLabelsOn, moveTrackerStatus, writeLabelSet } from "./board-writes.ts";
-import { printRefusal } from "./refusal-printing.ts";
 import { promoteGate } from "./promotion-gate.ts";
 import type { LabelReadSeams } from "./promotion-gate.types.ts";
 import type { ActOutcome, ActRefusal, FreshLabels, PromoteAndVerifyDependencies, PromoteDependencies, PromotedRowFacts, PromotionSeams } from "./promotion-write.types.ts";
+import { printRefusal } from "./refusal-printing.ts";
 
 /** #2111: the one flag that makes this invocation a PROMOTE rather than a FILE. */
 export const PROMOTE_FLAG = "--promote=";

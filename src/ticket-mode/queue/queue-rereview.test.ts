@@ -1,20 +1,21 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue, find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { bodyAnswersBlock, countRereview, rereviewAtCap, canRereview, canRereviewDecision } from "./queue-rereview.ts";
+import { enqueue, type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
+import { bodyAnswersBlock, canRereview, canRereviewDecision, countRereview, rereviewAtCap } from "./queue-rereview.ts";
 import { markRunning, markStarting, MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";
 
 const KEY = "A11-253";
 const URL = "https://github.com/a11ign/a11ign.github.io/pull/3";
 const PRS = [{ repo: "a11ign.github.io", url: URL }];
 /** When the run ended, when its agent went idle, when the block was posted, and the sweeps after it. */
-const ENDED = 1_000;
-const IDLE = 1_500;
-const BLOCK = { at: 2_000 };
-const NOW = 3_000;
-const LATER = 4_000;
+const ENDED = 1000;
+const IDLE = 1500;
+const BLOCK = { at: 2000 };
+const NOW = 3000;
+const LATER = 4000;
 const SLOTS = 3;
 const LINES = [{ kind: "added", text: "Closes A11-253" }] as const;
 

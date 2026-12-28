@@ -3,14 +3,15 @@
  * The ledger keeps the first 160 characters of a caller's command line, so the test calls its script by a short path.
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { callerScript } from "../../gh-ledger/top-callers.ts";
+import { test } from "node:test";
+
 import { parseLedger, parseLine } from "../../gh-ledger/parse-ledger.ts";
+import { callerScript } from "../../gh-ledger/top-callers.ts";
 import { renderedWrapper, runSh } from "../gh-wrapper/gh-wrapper-run.test.support.ts";
 import type { Host, HostScenario, LedgerFill } from "./gh-call-ledger.types.ts";
 
@@ -145,7 +146,7 @@ test("agent-org#1395: an `api graphql` call is asked with `-i`, its head is read
     assert.equal(result.stdout, 'args=api graphql -f query=x\n{"data":{"viewer":{"login":"x"}}}', "the caller reads the body alone, byte for byte what a call without -i printed");
     assert.equal(result.stderr, "stderr-line\n");
     const entry = parseLine(sandbox.lines()[0]);
-    assert.deepEqual({ used: entry?.used, reset: entry?.reset, cost: entry?.cost }, { used: 412, reset: 1791925000, cost: null }, "the pool's counter, and no cost: the query never asked");
+    assert.deepEqual({ used: entry?.used, reset: entry?.reset, cost: entry?.cost }, { used: 412, reset: 1_791_925_000, cost: null }, "the pool's counter, and no cost: the query never asked");
     assert.equal(sandbox.lines()[0].split("\t").length, 12);
   });
 });

@@ -1,28 +1,29 @@
 /**
  * The passes that install the units: the unattended run the org makes after an update, its upkeep steps, and the full install that `host:install` runs.
  */
-import { rowReviewSkillInstall } from "./row-review-skill.ts";
-import { projectUnitsLine } from "./host-check-report.ts";
-import { projectUnitsDirectoryOf, writeAllShippedUnits } from "./unit-writes.ts";
-import { reloadAndStart, startUnits } from "./unit-startup-and-undo.ts";
-import type { UnitWrites, UnitsInstallDependencies, UpkeepStep } from "./unit-install-types.types.ts";
-import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { refreshAlertRules } from "../monitoring/alert-rules/refresh-alert-rules.ts";
+import { refreshDashboards } from "../monitoring/project-dashboards/refresh-dashboards.ts";
+import { refreshReleaseScript, refreshRules } from "../monitoring/refresh.ts";
+import { refreshStoreSettings } from "../monitoring/store-settings/store-settings.ts";
+import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
+import { projectUnitsLine } from "./host-check-report.ts";
+import type { Finding } from "./host-drift-findings-and-notes.ts";
+import { defaultGit, defaultSystemctl, orphanedUnits } from "./host-drift-findings-and-notes.ts";
 import { textIfThere } from "./keep-previous.ts";
-import { INSTALLED_DIR, SHIPPED_DIR, shippedContext, startedByEnable, unitPrefix, removalRank } from "./shipped-unit-texts-and-declarations.ts";
 import { restartStaleLongRunning } from "./long-running-restart.ts";
 import type { RestartDependencies } from "./long-running-restart.types.ts";
-import { removeUnaskedUnits } from "./unit-removal.ts";
+import { rowReviewSkillInstall } from "./row-review-skill.ts";
+import { INSTALLED_DIR, removalRank, SHIPPED_DIR, shippedContext, startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import type { InstallStepsOptions, InstallWithNodeOptions, InstallWithNodeResult, OrphanPlace, RestartPassSeams } from "./unit-install-passes.types.ts";
+import type { UnitsInstallDependencies, UnitWrites, UpkeepStep } from "./unit-install-types.types.ts";
 import { installUnitNode } from "./unit-node.ts";
-import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
-import { refreshRules, refreshReleaseScript } from "../monitoring/refresh.ts";
-import { refreshStoreSettings } from "../monitoring/store-settings/store-settings.ts";
-import { refreshDashboards } from "../monitoring/project-dashboards/refresh-dashboards.ts";
-import { refreshAlertRules } from "../monitoring/alert-rules/refresh-alert-rules.ts";
-import { defaultGit, defaultSystemctl, orphanedUnits } from "./host-drift-findings-and-notes.ts";
-import type { Finding } from "./host-drift-findings-and-notes.ts";
-import type { InstallStepsOptions, InstallWithNodeOptions, InstallWithNodeResult, RestartPassSeams, OrphanPlace } from "./unit-install-passes.types.ts";
 import type { LineSink } from "./unit-node.types.ts";
+import { removeUnaskedUnits } from "./unit-removal.ts";
+import { reloadAndStart, startUnits } from "./unit-startup-and-undo.ts";
+import { projectUnitsDirectoryOf, writeAllShippedUnits } from "./unit-writes.ts";
 
 /**
  * THE INSTALL THE ORG RUNS ITSELF AFTER AN UPDATE (A11-354). `host:install` was refused inside a ticket run and nothing else ran it, so a unit a release shipped (A11-348's `tmp-prune` pair,
