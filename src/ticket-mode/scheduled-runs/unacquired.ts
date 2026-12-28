@@ -131,7 +131,7 @@ function newerRuns({ misses, runs }: WorkflowMisses): WorkflowRunBrief[] {
 }
 
 /**
- * Whether `run` got its machine. One that passed did; a failed or timed-out one did when a missed job ran in it, and it holds none that did not. A miss's own run is not asked about.
+ * Whether `run` got its machine. One that passed did; a failed or timed-out one did when a missed job ran in it, and it holds none that did not.
  * @param context the board
  * @param workflowMisses the misses and their repository
  * @param workflowMisses.repository the repository of the workflow
@@ -140,7 +140,6 @@ function newerRuns({ misses, runs }: WorkflowMisses): WorkflowRunBrief[] {
  */
 async function hasGotMachine(context: PoolContext, { repository, misses }: WorkflowMisses, run: WorkflowRunBrief): Promise<boolean> {
   if (run.conclusion === "success") return true;
-  if (misses.some(({ runId }) => runId === run.runId)) return false;
   const given = await machinesGiven(context, { repository, runId: run.runId });
   const missedJobs = new Set(misses.flatMap(({ jobs }) => jobs));
   return given?.some((name) => missedJobs.has(name)) === true;

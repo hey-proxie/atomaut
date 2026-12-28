@@ -323,3 +323,20 @@ test("HEY-556: a sentence whose counts by job are older than the run's tries, as
   const kept = board.record()!;
   assert.match(waitSentences([{ ...kept, tries: 8, view: { state: "spent", try: 8, at: end } }]) ?? "", /for bundles \/ bundle \(darwin-arm64\) in 8 tries/);
 });
+
+test("HEY-556: a rerun under way says its try, also while it shows no unacquired job", async () => {
+  const board = boardOver();
+  board.clock.ms = ENDED + 5 * MINUTE;
+  await board.look();
+  board.seed(ciRun([macJob(REPOSITORY, { status: "in_progress", conclusion: null, notAcquired: undefined })], { attempt: 2, status: "in_progress", conclusion: null }));
+  await board.look();
+  assert.deepEqual(board.record()?.view, { state: "running", try: 1, at: ENDED + 5 * MINUTE });
+  assert.equal(board.record()?.tries, 1);
+});
+
+test("HEY-556: a job first missed while its run is still going waits for try 1", async () => {
+  const board = boardOver(ciRun([macJob(REPOSITORY)], { status: "in_progress", conclusion: null }));
+  await board.look();
+  await board.look();
+  assert.deepEqual(board.record()?.view, { state: "waiting", try: 1, at: ENDED + 5 * MINUTE });
+});

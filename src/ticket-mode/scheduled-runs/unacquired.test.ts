@@ -174,6 +174,7 @@ test("HEY-556: two scheduled runs in a row with no machine need a person, in one
 
 const UNSETTLING: readonly Unsettling[] = [
   { name: "cancelled", conclusion: "cancelled", jobs: [ran({ conclusion: "cancelled" })], red: false },
+  { name: "cancelled after the missed job passed", conclusion: "cancelled", jobs: [ran({ conclusion: "success" })], red: false },
   { name: "skipped", conclusion: "skipped", jobs: [ran({ conclusion: "skipped" })], red: false },
   { name: "still going", conclusion: null, jobs: null, red: false },
   { name: "unreadable", conclusion: "failure", jobs: null, red: true },
@@ -293,3 +294,23 @@ test("HEY-556: the needs-you item of two misses is gone at the next refresh once
   await board.pass(1);
   assert.deepEqual(board.signals(), ["scheduled-run-no-machine"]);
 });
+
+test("HEY-556: another workflow's run that passed settles no miss", async () => {
+  const board = boardOver();
+  await exhaust(board);
+  board.list([{ ...listed(21, ENDED, "success"), workflow: ".github/workflows/nightly.yml" }, listed(11, ENDED - 30 * MINUTE)]);
+  await board.pass(10);
+  assert.deepEqual(board.signals(), ["scheduled-run-no-machine"]);
+});
+
+for (const [name, unsaid] of [["commit", { headSha: undefined }], ["jobs", { jobList: undefined }]] as const) {
+  test(`HEY-556: a run between two misses of which the host does not say the ${name} settles nothing`, async () => {
+    const board = boardOver();
+    await exhaust(board);
+    board.seed(12, { jobs: [ran()], over: unsaid });
+    board.seed(13);
+    board.list([listed(13, ENDED + 1), listed(12, ENDED), listed(11, ENDED - 30 * MINUTE)]);
+    await board.pass(10);
+    assert.deepEqual(Object.keys(loadUnacquired(board.dir)).toSorted(compareCodeUnits), [`${REPOSITORY}#11`, `${REPOSITORY}#13`]);
+  });
+}

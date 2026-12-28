@@ -84,3 +84,11 @@ test("HEY-556: the needs-you item of a pull request's run is gone at the next re
   await lookAtWaiting({ codeHost: made.host, settings: made.settings, now: () => made.clock.now, store: made.store } as unknown as PoolContext);
   assert.deepEqual(made.items(), []);
 });
+
+test("HEY-556: what is kept of a pull request nobody follows and no run holds is forgotten at a refresh", async () => {
+  const made = await redBoard();
+  await exhaust(made);
+  made.store.set({ ...made.store.get(), entries: [] });
+  await lookAtWaiting({ codeHost: made.host, settings: made.settings, now: () => made.clock.now, store: made.store } as unknown as PoolContext);
+  assert.deepEqual([made.items(), loadUnacquired(made.stateDir)], [[], {}]);
+});
