@@ -10,7 +10,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { haveHostReadsBegun } from "./host-reads.test.support.ts";
 import { startThrowawayInstance, waitFor } from "../../../scripts/loop-load-program.ts";
 import { memoryBaseIn } from "../../../scripts/loop-load-stand-ins.ts";
-import type { Stopper } from "../../../scripts/loop-load.types.ts";
+import type { Condition, Stopper } from "../../../scripts/loop-load.types.ts";
 
 const IDLE_MS = 72 * 60 * 60_000;
 
@@ -24,7 +24,7 @@ function endedFolder(path: string): string {
 }
 
 /** Waits until `isSettled` says the board has done what the test reads, then calls `stop`, which it also does when the wait fails. */
-async function stopOnceSettled(isSettled: () => boolean, stop: Stopper): Promise<void> {
+async function stopOnceSettled(isSettled: Condition, stop: Stopper): Promise<void> {
   try {
     await waitFor("the sweep of the throwaway's own folders, and the reads of the host its pass starts", isSettled);
   } finally {
