@@ -1,5 +1,4 @@
 // @ts-check
-import { present } from "../../src/lib/present.ts";
 import type { Answer, AnswerIssueInput, FakeIssue, FakeRepositoryState, FakeRequest, IssueRouteInput, Milestone, PullLinker, RecordedRequest, World } from "./fake-github.types.ts";
 
 const OWNER = "acme";
@@ -75,10 +74,17 @@ function fetchOf(world: World, requests: RecordedRequest[]): typeof globalThis.f
 
 function linkPullOf({ held, tick }: Pick<World, "held" | "tick">): PullLinker {
   return (number, url, state) => {
-    const issue = present(held.get(number), "the held issue with that number");
+    const issue = heldIssue(held, number);
     const pull = { html_url: url, title: `Pull request for #${number}`, state: state === "open" ? "open" : "closed", merged_at: state === "merged" ? tick() : null };
     issue.crossReferences = [...issue.crossReferences.filter(({ html_url }) => html_url !== url), pull];
   };
+}
+
+/** The issue with this `number` among those `held`, which a test asks for only when it made it. */
+function heldIssue(held: World["held"], number: number): FakeIssue {
+  const issue = held.get(number);
+  if (issue === undefined) throw new Error(`the fake repository holds no issue #${number}`);
+  return issue;
 }
 
 /**
@@ -214,7 +220,7 @@ function commentLabelAnswer({ world, issue, rest, method, body, query }: IssueRo
 function relatedAnswer({ world, issue, rest, method, body, query }: IssueRouteInput): Answer | null {
   const { held, json } = world;
   if (rest === "/sub_issues" && method === "GET") return { status: 200, body: paged(held.values().filter((child) => child.parent === issue.number).map(json).toArray(), query) };
-  if (rest === "/dependencies/blocked_by" && method === "GET") return { status: 200, body: paged(issue.blockedBy.map((number) => json(present(held.get(number), "the held issue with that number"))), query) };
+  if (rest === "/dependencies/blocked_by" && method === "GET") return { status: 200, body: paged(issue.blockedBy.map((number) => json(heldIssue(held, number))), query) };
   if (rest === "/dependencies/blocked_by" && method === "POST") return addBlocker(world, issue, body.issue_id);
   if (rest === "/timeline" && method === "GET") return { status: 200, body: paged(issue.crossReferences.map((pull) => ({ event: "cross-referenced", source: { issue: { ...pull, pull_request: { merged_at: pull.merged_at } } } })), query) };
   if (rest === "/events" && method === "GET") return { status: 200, body: paged(issue.events, query) };
