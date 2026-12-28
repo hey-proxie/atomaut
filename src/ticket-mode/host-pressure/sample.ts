@@ -130,12 +130,19 @@ async function textOf(seams: MemorySeams, path: string): Promise<string> {
 /** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
 const SERVICE_DEPTH = 4;
 
-/** Every service of the user manager outside the runs' slice, as `seams` read it now and `judged` by; none when the slice has no directory, or none under a user manager. */
+/**
+ * Every service of the user manager outside the runs' slice, and every one directly under `system.slice`, such as a model's server (HEY-552), as `seams` read it now and `judged` by; none when the slice has no
+ * directory, or none under a user manager.
+ */
 async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceSample[]> {
   const attemptedSlice = await attemptAsync(() => seams.sliceDir());
   const slice = attemptedSlice.ok ? attemptedSlice.value : null;
   const manager = /^.*\/user@\d+\.service(?=\/)/.exec(slice ?? "")?.[0];
-  return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice, judged }, manager, SERVICE_DEPTH);
+  if (slice === null || manager === undefined) return [];
+  const walk = { seams, runs: slice, judged };
+  const root = /^(.*)\/user\.slice\/user-\d+\.slice\/user@/.exec(slice)?.[1];
+  const found = await Promise.all([servicesUnder(walk, manager, SERVICE_DEPTH), ...(root === undefined ? [] : [servicesUnder(walk, join(root, "system.slice"), 0)])]);
+  return found.flat();
 }
 
 /** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */

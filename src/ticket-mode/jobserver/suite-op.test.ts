@@ -1,0 +1,124 @@
+/** HEY-552: a suite under a lease that was not asked for as one asks over the socket, and waits its turn with nothing booked */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { connectJobserver } from "./client.ts";
+import { closedAfter, madeUpDesk, socketPath, until } from "./desk.test.support.ts";
+import type { Answer, JobserverClient, Lease } from "./index.types.ts";
+import { serveJobserver } from "./socket.ts";
+
+async function served(settleMs: number = 0) {
+  const path = socketPath();
+  const made = madeUpDesk();
+  const server = await serveJobserver(path, made.desk, { settleMs });
+  closedAfter(() => server.close());
+  const connect = async (): Promise<JobserverClient> => {
+    const client = await connectJobserver(path);
+    closedAfter(() => client.close());
+    return client;
+  };
+  return { ...made, connect };
+}
+
+type Served = Awaited<ReturnType<typeof served>>;
+
+const press = ({ world }: Served): void => void (world.state = { state: "pressure", why: "memory stalls", quiet: 0 });
+const calm = ({ world, desk }: Served): void => {
+  world.state = { state: "calm", why: "nothing is stalling", quiet: 0 };
+  desk.sweep();
+};
+const leaseOf = (answer: Answer): Lease => {
+  assert.ok(answer.ok, JSON.stringify(answer));
+  return answer.lease;
+};
+
+/** A lease of 2 jobs for the process 1, not asked for as a suite's. */
+async function plainLease({ connect }: Served): Promise<void> {
+  const client = await connect();
+  leaseOf(await client.acquire({ pid: 1, name: "script", jobs: 2 }, () => {}));
+}
+
+test("HEY-552: a lease that was not asked for as a suite's is parked while the suite waits, then booked on 3 cores", async () => {
+  const made = await served();
+  await plainLease(made);
+  press(made);
+  const reasons: string[] = [];
+  const pending = (await made.connect()).suite(1, (reason) => { reasons.push(reason); });
+  await until(() => reasons.length === 1);
+  assert.match(reasons[0]!, /under pressure/);
+  assert.equal(made.desk.leases()[0]!.jobs, 0);
+  calm(made);
+  const lease = leaseOf(await pending);
+  assert.deepEqual([lease.jobs, lease.suite], [2, 2], "it named --jobs=2, which is not raised");
+});
+
+test("HEY-552: a lease that named no cores is booked again raised to the least", async () => {
+  const made = await served();
+  const client = await made.connect();
+  leaseOf(await client.acquire({ pid: 1, name: "script", memoryBytes: 1, single: false }, () => {}));
+  const before = made.desk.leases()[0]!;
+  press(made);
+  const pending = (await made.connect()).suite(1, () => {});
+  await until(() => made.desk.leases()[0]!.jobs === 0);
+  calm(made);
+  const lease = leaseOf(await pending);
+  assert.equal(lease.jobs, Math.max(3, before.jobs));
+  assert.equal(lease.suite, 3);
+});
+
+test("HEY-552: a second suite under a suite's lease starts at once, and one beside a running one waits for the host without parking", async () => {
+  const made = await served();
+  await plainLease(made);
+  leaseOf(await (await made.connect()).suite(1, () => assert.fail("there is room")));
+  leaseOf(await (await made.connect()).suite(1, () => assert.fail("the lease is a suite's")));
+  press(made);
+  const reasons: string[] = [];
+  const pending = (await made.connect()).suite(1, (reason) => { reasons.push(reason); });
+  await until(() => reasons.length === 1);
+  assert.equal(made.desk.leases()[0]!.jobs, 2);
+  calm(made);
+  leaseOf(await pending);
+});
+
+test("HEY-552: a suite's lease with no suite running under it is parked under pressure", async () => {
+  const made = await served();
+  await plainLease(made);
+  const first = await made.connect();
+  leaseOf(await first.suite(1, () => {}));
+  first.close();
+  await first.closed;
+  press(made);
+  const pending = (await made.connect()).suite(1, () => {});
+  await until(() => made.desk.leases()[0]!.jobs === 0);
+  calm(made);
+  leaseOf(await pending);
+});
+
+test("HEY-552: a suite that stops waiting is withdrawn, and its lease is booked as it was", async () => {
+  const made = await served();
+  await plainLease(made);
+  press(made);
+  const client = await made.connect();
+  const pending = client.suite(1, () => {}).catch(() => "closed");
+  await until(() => made.desk.leases()[0]!.jobs === 0);
+  client.close();
+  await until(() => made.desk.leases()[0]!.jobs === 2);
+  assert.equal(await pending, "closed");
+  assert.deepEqual(made.desk.waiting(), []);
+  assert.equal(made.desk.leases()[0]!.suite, undefined);
+});
+
+test("HEY-552: a suite of a process with no lease is told so", async () => {
+  const made = await served();
+  assert.deepEqual(await (await made.connect()).suite(1, () => {}), { ok: false, reason: "no lease of process 1" });
+});
+
+test("HEY-552: the asks kept while the board settles are served in the order they first asked", async () => {
+  const made = await served(200);
+  const later = (await made.connect()).acquire({ pid: 1, name: "later", jobs: 12, minJobs: 12, suite: true, askedAt: 900, wait: true }, () => {});
+  await new Promise((done) => setTimeout(done, 30));
+  const earlier = (await made.connect()).acquire({ pid: 2, name: "earlier", jobs: 12, minJobs: 12, suite: true, askedAt: 500, wait: true }, () => {});
+  assert.equal(leaseOf(await earlier).name, "earlier");
+  assert.deepEqual(made.desk.leases().map(({ name }) => name), ["earlier"]);
+  later.catch(() => {});
+});

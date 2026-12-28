@@ -11,11 +11,14 @@ export type Pending = Readonly<{ withdraw: () => void }>;
 /** When an ask that waits last began to be passed over (`from`), how long cores have been kept for it while it was short of memory (`shortMs`), and when it was last seen so (`shortAt`). */
 export type Patience = { from: number; shortMs: number; shortAt?: number };
 
-/** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. */
-export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience; resumes?: Resumption }>;
+/** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. `below` marks a suite that waits only for the host, beside one already running under its lease (HEY-552). */
+export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience; resumes?: Resumption; below?: true }>;
 
 /** What an ask that books a parked lease again asks for: the lease, what it wants of it, and the `least` cores it takes when it takes fewer than it wants. */
 export type Resumption = Readonly<{ id: string; wanted: Wanted; least?: number }>;
+
+/** What a `suite` op names: the process whose lease the suite runs under, who holds the ask open while it runs, and when it first asked. */
+export type SuiteCall = Readonly<{ pid: number; by: object; askedAt?: number }>;
 
 /** The fewest jobs an ask needs, and the cores it could take once leases end. */
 export type Bounds = Readonly<{ least: number; capacity: number }>;

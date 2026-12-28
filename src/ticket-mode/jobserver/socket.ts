@@ -1,10 +1,10 @@
 // @ts-check
 /**
- * The jobserver's Unix socket at `<stateDirectory>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `share`, `hold`, `stopped`, `release`, `heartbeat`, `park` and `resume`.
+ * The jobserver's Unix socket at `<stateDirectory>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `share`, `hold`, `stopped`, `release`, `heartbeat`, `park`, `resume` and `suite`.
  *
  * A SOCKET AND NOT THE HTTP API, because a run never holds the person's board key, and because a lease then ends when its holder's connection closes, as a token of `make`'s jobserver does.
  *
- * A SOCKET THAT HAS JUST STARTED TO LISTEN KEEPS EVERY `acquire` for a while (HEY-339), so the commands that run are back on the ledger, by `hold`, before any core is given out.
+ * A SOCKET THAT HAS JUST STARTED TO LISTEN KEEPS EVERY `acquire` AND `suite` for a while (HEY-339), so the commands that run are back on the ledger, by `hold`, before any core is given out. It then answers them in the order they say they first asked (HEY-552).
  */
 import { chmodSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
@@ -16,7 +16,7 @@ import { idleLeases } from "./idle-cores.ts";
 import type { Ask, HoldAsk, Message, ShareAsk, StoppedAsk } from "./index.types.ts";
 import { readLines, sendLine } from "./lines.ts";
 import { parkedIn } from "./parking.ts";
-import type { Call, CallHandler, Held, JobserverSocket, KeptAnswer, Serving, ValueTest } from "./socket.types.ts";
+import type { Call, CallHandler, Held, JobserverSocket, KeptAnswer, KeptRequest, Serving, ValueTest } from "./socket.types.ts";
 
 /** The socket of the instance whose state is at `stateDirectory`. */
 export const jobserverSocket = (stateDirectory: string): string => join(stateDirectory, "jobserver.sock");
@@ -24,7 +24,7 @@ export const jobserverSocket = (stateDirectory: string): string => join(stateDir
 /** The longest name of a command or of its scope. */
 const NAME_LIMIT = 200;
 
-const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, share, hold, stopped, release, heartbeat, park or resume";
+const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, share, hold, stopped, release, heartbeat, park, resume or suite";
 
 /**
  * Serve `desk` on the socket at `path`, over one a stopped instance left there, telling `onError` of an error of the listening socket, such as a connection it cannot accept. REJECTS when it cannot listen there, or when
@@ -54,7 +54,7 @@ function servedSocket(listener: Server, open: ReadonlySet<Socket>, gate: Gate): 
 /** The requests kept until the jobserver has settled, in the order they came. It keeps none when it takes no time to settle. */
 export class Gate {
   readonly #settleMs: number;
-  #kept: KeptAnswer[] | null;
+  #kept: KeptRequest[] | null;
   #timer: NodeJS.Timeout | null = null;
 
   constructor(settleMs: number) {
@@ -67,9 +67,9 @@ export class Gate {
     if (this.#kept !== null) this.#timer = setTimeout(() => this.#open(), this.#settleMs);
   }
 
-  /** Keep `answer` for when the jobserver has settled; false when it already has, and `answer` is not kept. */
-  keep(answer: KeptAnswer): boolean {
-    this.#kept?.push(answer);
+  /** Keep `answer`, of a request first made at `askedAt`, for when the jobserver has settled; false when it already has, and `answer` is not kept. */
+  keep(answer: KeptAnswer, askedAt: number = Infinity): boolean {
+    this.#kept?.push({ answer, askedAt });
     return this.#kept !== null;
   }
 
@@ -81,7 +81,7 @@ export class Gate {
   #open(): void {
     const kept = this.#kept ?? [];
     this.#kept = null;
-    for (const answer of kept) answer();
+    for (const { answer } of kept.toSorted((a, b) => Number(a.askedAt > b.askedAt) - Number(a.askedAt < b.askedAt))) answer();
   }
 }
 
@@ -128,7 +128,8 @@ function serveConnection({ desk, gate }: Pick<Call, "desk" | "gate">, socket: So
 function answerRequest(to: Omit<Call, "message">, message: Message | null): void {
   const op = message === null ? null : opOf(message.op);
   if (message === null || op === null) return sendLine(to.socket, { ok: false, reason: UNKNOWN_REQUEST });
-  if (message.op === "acquire" && to.gate.keep(() => answerKept(to, message))) return;
+  const isAdmission = message.op === "acquire" || message.op === "suite";
+  if (isAdmission && to.gate.keep(() => answerKept(to, message), typeof message.askedAt === "number" ? message.askedAt : undefined)) return;
   const done = attempt(() => op({ ...to, message }));
   if (!done.ok) sendLine(to.socket, { ok: false, reason: messageOf(done.error) });
 }
@@ -161,6 +162,7 @@ const OPS: Readonly<Record<string, CallHandler>> = {
   stopped: (call) => stopped(call),
   park: (call) => park(call),
   resume: (call) => resume(call),
+  suite: (call) => suite(call),
   release: ({ desk, socket, held, message }) => {
     const id = textOf(message.lease);
     held.leases.delete(id);
@@ -216,6 +218,14 @@ function resume({ desk, socket, held, message }: Call): void {
   held.pending.push(desk.resume(pid, (answer) => sendLine(socket, answer)));
 }
 
+/** Put the `suite` of the `message` to the `desk` and answer on `socket`; the request, and the lease it parks, are kept among what is `held`, so both end with this connection. */
+function suite({ desk, socket, held, message }: Call): void {
+  const { pid, askedAt } = message;
+  if (!isPid(pid)) return sendLine(socket, { ok: false, reason: "pid must be a process id" });
+  held.parked.add(pid);
+  held.pending.push(desk.suite({ pid, by: held, ...(typeof askedAt === "number" && { askedAt }) }, (answer) => sendLine(socket, answer)));
+}
+
 /** Put the `acquire` of the `message` to the `desk`, answer on `socket`, and keep among what is `held` the lease it gives. */
 function acquire({ desk, socket, held, message }: Call): void {
   const ask = askOf(message);
@@ -243,6 +253,8 @@ const OPTIONAL: Readonly<Record<string, ValueTest>> = {
   elastic: (value) => typeof value === "boolean",
   capsApart: (value) => typeof value === "boolean",
   wide: (value) => typeof value === "boolean",
+  suite: (value) => typeof value === "boolean",
+  askedAt: (value) => Number.isFinite(value),
 };
 
 const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1;
@@ -293,6 +305,7 @@ const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   elastic: optional(isElasticPart),
   baselineBytes: optional(isBytes),
   givesBack: optional((value) => typeof value === "boolean"),
+  suite: optional(isCount),
   estimated: optional((value) => typeof value === "string" && value.length <= REASON_LIMIT),
 };
 
