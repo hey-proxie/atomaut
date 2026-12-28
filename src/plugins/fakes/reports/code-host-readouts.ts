@@ -138,7 +138,7 @@ function rowOf(world: FakeRowsWorld, repository: string, number: number | string
 function workflowOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "workflowDefinitionOf" | "rawFileTextOf" | "scheduledRunsOf" | "reportCommentBodiesOf"> {
   return {
     workflowDefinitionOf: ({ repo: repository, workflow }) => noted(world, `workflowDefinitionOf ${repository} ${workflow}`, () => workflowDefinitionRead(world, repository, workflow)),
-    rawFileTextOf: ({ repo: repository, path }) => noted(world, `rawFileTextOf ${repository} ${path}`, () => (refusal(world, "rawFileTextOf", repository), seeded(world.tail.readouts.files.get(`${repository}:${path}`), `file ${path} of ${repository}`))),
+    rawFileTextOf: ({ repo: repository, path, ref }) => fileRead(world, repository, ref === undefined ? path : `${path}@${ref}`),
     scheduledRunsOf: ({ repo: repository, workflow, perPage }) => noted(world, `scheduledRunsOf ${repository} ${workflow}`, () => structuredClone(workflowOf(world, { operation: "scheduledRunsOf", repo: repository, workflow }).scheduledRuns.filter((run) => run.event === "schedule").slice(0, perPage)
       .map((run) => ({ ...run, conclusion: run.conclusion ?? null, status: run.status ?? null })))),
     reportCommentBodiesOf: ({ repo: repository, issue, since }) => noted(world, `reportCommentBodiesOf ${repository}#${issue}`, () => {
@@ -146,6 +146,16 @@ function workflowOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "wor
       return rowOf(world, repository, issue).comments.filter((comment) => since === null || Date.parse(comment.createdAt) >= Date.parse(since)).map((comment) => comment.body);
     }),
   };
+}
+
+/**
+ * A file the world holds, by its repository and `path`, which names its branch after `@` when one was asked for.
+ * @param world the seeded world the read answers from
+ * @param repository the repository, as owner and name
+ * @param path the file's path, with its branch
+ */
+function fileRead(world: FakeRowsWorld, repository: string, path: string): string {
+  return noted(world, `rawFileTextOf ${repository} ${path}`, () => (refusal(world, "rawFileTextOf", repository), seeded(world.tail.readouts.files.get(`${repository}:${path}`), `file ${path} of ${repository}`)));
 }
 
 /**

@@ -8,12 +8,12 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
+import { PROJECT } from "./place.ts";
 import { INGEST_PORTS, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
 import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { scanJournal } from "./scan-program.ts";
@@ -23,7 +23,8 @@ import type { ReadyTunnel } from "./tunnel.types.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 import type { Downloader, GivenKeys, Options, Place, PutFilesInput, Prepared, Seams, Spawner, VectorArchive } from "./install.types.ts";
 
-export const PROJECT = "atomaut-monitoring";
+export { defaultPlace, PROJECT } from "./place.ts";
+
 export const VECTOR_VERSION = "0.64.0";
 
 /** The release archives of Vector, with the SHA-256 its release lists for each. */
@@ -62,10 +63,6 @@ function keysOf({ role, tunnelTo, hostKey, tunnelKey }: GivenKeys): Pick<Options
     hostKey: hostKey === undefined ? null : publicKey(hostKey, "--host-key"),
     tunnelKey: tunnelKey === undefined ? null : publicKey(tunnelKey, "--tunnel-key"),
   };
-}
-
-export function defaultPlace(home: string = homedir()): Place {
-  return { dir: join(home, ".local/share", PROJECT), unitDir: join(home, ".config/systemd/user"), sshDir: join(home, ".ssh"), hostKeyFile: "/etc/ssh/ssh_host_ed25519_key.pub" };
 }
 
 export async function install(options: Options, place: Place, seams: Seams): Promise<void> {
@@ -168,7 +165,7 @@ function describe(options: Options, place: Place, seams: Seams): void {
   const configs = options.tunnelTo === null ? "vector.yaml" : "vector.yaml, receive.yaml (the write-only door for the shipper)";
   const tunnel = options.tunnelTo === null ? [] : [`make ${join(place.sshDir, KEY_NAME)} if it is missing, and put the tunnel's script, SSH settings and pinned host key in ${place.dir}`];
   const release = options.role === "shipper" ? [`put the tunnel's release script in ${place.dir}`] : [];
-  const dashboards = options.role === "store" ? ["take the dashboards of the repositories tickets.monitoring.dashboards names"] : [];
+  const dashboards = options.role === "store" ? ["take the dashboards tickets.monitoring.dashboards and dashboardFiles name"] : [];
   const lines = [`put Vector ${VECTOR_VERSION} and ${configs} in ${place.dir}`, ...tunnel, ...release, ...store, ...dashboards, ...unitsOf(options).map((unit) => `install and start ${join(place.unitDir, unit)}`)];
   seams.say(["--dry-run: nothing was changed. It would:", ...lines.map((line) => `  ${line}`)].join("\n"));
 }

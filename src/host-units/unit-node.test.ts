@@ -150,7 +150,7 @@ test("an update's upkeep step takes the projects' dashboards on a store (HEY-497
   writeFileSync(join(place.unitDir, "monitoring-vector.service"), "unit");
   writeFileSync(join(place.dir, "compose.yaml"), "compose");
   const rows = { treeFilesOf: () => ["grafana/a.json"], rawFileTextOf: () => JSON.stringify({ uid: "a", title: "A", panels: [] }) };
-  const dashboards = { repositories: () => ["example/shop"], code: () => ({ rows, run: () => "" }), say: () => {} };
+  const dashboards = { repositories: () => ["example/shop"], files: () => [], code: () => ({ rows, run: () => "" }), say: () => {} };
   const seams = { run: () => {}, say: () => {}, settle: () => {} };
   const steps = upkeepSteps({ monitoring: { place, seams, dashboards } }).filter(({ name }) => name === "the dashboards");
   assert.deepEqual(hostInstallUnattended({ steps }), []);

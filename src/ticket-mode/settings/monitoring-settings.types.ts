@@ -10,4 +10,9 @@ export type MonitoringSettings = Readonly<{
   metrics: string | null;
   /** The repositories whose `grafana/` dashboards the store host takes (HEY-497), in order; absent when the host file names none. */
   dashboards?: readonly string[];
+  /** The single dashboard files the store host takes (HEY-534), in order; absent when the host file names none. */
+  dashboardFiles?: readonly DashboardFile[];
 }>;
+
+/** One dashboard file of a repository: its path from the root, and its branch, the default one when absent. */
+export type DashboardFile = Readonly<{ repository: string; path: string; branch?: string }>;
