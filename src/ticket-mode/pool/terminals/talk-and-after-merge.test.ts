@@ -334,12 +334,25 @@ test("A11-173: the next step after an unnumbered Partial starts with no dismissa
 const LABELLED = "## Acceptance\n\n* After merge: the page draws.\n";
 const A_DAY_AFTER_IT_FINISHED = 5 + 24 * 60 * 60 * 1000;
 
+/**
+ * A pool whose one run, NBF-1 with a labelled After-merge line, finished at 5 on a pull request that merged, on a board whose clock is `now`.
+ * @param now the board's clock
+ * @param comments where the comments posted on the ticket are collected
+ */
+function finishedAtFive(now: () => number, comments: PostedComment[]) {
+  const tracker: TicketSource = { ...doneTracker().tracker, pullStates: async () => new Map([["NBF-1", { [MERGED_PR]: "merged" as const }]]), comment: async (key, body) => { comments.push({ key, body }); } };
+  const run = setup({ max: 1, keys: ["NBF-1"], source: tracker, now });
+  const queued = enqueue(emptyQueue(1), [{ ...ticket("NBF-1"), description: LABELLED }], { choice: { model: "sonnet", effort: "high" }, now: 0 });
+  run.store.set(finish(queued, "NBF-1", { outcome: { kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, now: 5 }));
+  return run;
+}
+
 test("HEY-549: the board's first pass lists nothing for a run that finished more than a day before it, and says which it passed over, once", async () => {
   const comments: PostedComment[] = [];
   let now = A_DAY_AFTER_IT_FINISHED + 1;
-  const { pool, entry, store } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: LABELLED, comments, now: () => now });
+  const { pool, entry, store } = finishedAtFive(() => now, comments);
   const logged = await captureStderr(() => pool.refreshTracker());
-  assert.deepEqual([comments, entry().afterMerge, entry().afterMergePassedOver, store.get().afterMergeReadFrom], [[], undefined, true, now]);
+  assert.deepEqual([comments, entry("NBF-1").afterMerge, entry("NBF-1").afterMergePassedOver, store.get().afterMergeReadFrom], [[], undefined, true, now]);
   assert.equal(logged.filter((line) => line.includes("are not listed by themselves: NBF-1")).length, 1, logged.join("\n"));
   now += 1;
   const again = await captureStderr(() => pool.refreshTracker());
@@ -349,7 +362,7 @@ test("HEY-549: the board's first pass lists nothing for a run that finished more
 
 test("HEY-549: a run that finished within a day of the first pass is listed", async () => {
   const comments: PostedComment[] = [];
-  const { pool, entry } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: LABELLED, comments, now: () => A_DAY_AFTER_IT_FINISHED });
+  const { pool, entry } = finishedAtFive(() => A_DAY_AFTER_IT_FINISHED, comments);
   await pool.refreshTracker();
-  assert.deepEqual([comments.length, entry().afterMerge, entry().afterMergePassedOver], [1, [{ line: "After merge: the page draws.", owner: null }], undefined]);
+  assert.deepEqual([comments.length, entry("NBF-1").afterMerge, entry("NBF-1").afterMergePassedOver], [1, [{ line: "After merge: the page draws.", owner: null }], undefined]);
 });

@@ -185,7 +185,7 @@ export const MERGED_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pul
  * @param given.refuseComments how many of the first comments the tracker refuses
  */
 export function completing(outcome: Outcome, given: CompletingOptions = {}) {
-  const { state = "started", pull = "merged", refuse = 0, keywords, note = null, without, pulls, description = "", comments, refuseComments = 0, now = () => 9 } = given;
+  const { state = "started", pull = "merged", refuse = 0, keywords, note = null, without, pulls, description = "", comments, refuseComments = 0 } = given;
   const root = temporaryDirectory("ticket-pool-complete-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
   const calls: [string, string][] = [];
@@ -193,7 +193,7 @@ export function completing(outcome: Outcome, given: CompletingOptions = {}) {
   const tracker = completingTracker({ state, pull, pulls, keywords, note, refuse, comments, refuseComments, without, reads, calls });
   const queued = enqueue(emptyQueue(2), [{ ...ticket("NBF-1"), description }], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const store = queueStoreOf(finish(queued, "NBF-1", { outcome, now: 5 }));
-  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
+  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   return { pool, calls, reads, entry: () => store.get().entries[0], checksPath: afterMergeChecksPath(settings.stateDir) };
 }
 

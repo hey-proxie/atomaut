@@ -34,7 +34,6 @@ export type CompletingOptions = {
   pulls?: Record<string, PullState>; description?: string;
   comments?: PostedComment[];
   refuseComments?: number;
-  now?: () => number;
 };
 
 /** The tracker a completing run is read through: the state, pull request and notes it answers with, and the calls it records. */
