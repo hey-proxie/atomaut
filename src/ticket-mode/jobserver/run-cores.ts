@@ -21,9 +21,9 @@ export function runCores(ledger: Ledger, sample: Sample, runs: number): number {
 
 /** What each unit of `scopes` that has a figure uses outside the leases of `ledger`. PURE. */
 function usedByUnit(ledger: Ledger, scopes: readonly ScopeSample[]): ReadonlyMap<string, number> {
-  const figured = scopes.filter((scope) => scope.cores !== undefined && ledger.every((lease) => !isOfLease(scope.scope, lease.scope)));
+  const figured = scopes.flatMap(({ scope, unit, cores }) => (cores === undefined || ledger.some((lease) => isOfLease(scope, lease.scope)) ? [] : { unit, cores }));
   return new Map(groupBy(figured, (scope) => scope.unit).entries().map(([unit, own]) => {
-    const total = own.reduce((sum, scope) => sum + scope.cores!, 0);
+    const total = own.reduce((sum, scope) => sum + scope.cores, 0);
     return [unit, Math.max(0, total - unscopedJobs(ledger, unit))];
   }));
 }

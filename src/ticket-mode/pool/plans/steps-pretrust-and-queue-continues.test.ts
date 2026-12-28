@@ -20,6 +20,7 @@ import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { hasFeatures } from "../../../plugins/has-features.ts";
 import { promptNote } from "../../board-view/run-reason.ts";
 import { ADD_DIR, ADD_DIR_TRUST } from "../../pane-screen/safety-prompt-fixture.ts";
 import { type Outcome, replace } from "../../queue/queue-entries-and-outcomes.ts";
@@ -311,8 +312,9 @@ test("HEY-225: a partial run that merges and says which steps remain is queued f
 
 test("HEY-225: Queue continues a run whose integration-completed ticket could not be put back, and the ticket leaves Done as the run starts", async () => {
   const { tracker, source } = stepsTracker();
+  assert.ok(hasFeatures(source, "undoAutomaticCompletion"));
   let isRefusing = true;
-  const flaky: TicketSource = { ...source, undoAutomaticCompletion: async (key, comment) => { if (isRefusing) throw new Error("the tracker refused"); return source.undoAutomaticCompletion!(key, comment); } };
+  const flaky: TicketSource = { ...source, undoAutomaticCompletion: async (key, comment) => { if (isRefusing) throw new Error("the tracker refused"); return source.undoAutomaticCompletion(key, comment); } };
   const made = await finishedOn({ ...PARTIAL_RUN, partial: "step 1 of 3" }, flaky);
   tracker.linkPull("NBF-1", STEP_1_PR, "merged");
   tracker.completeAs("NBF-1", "integration");

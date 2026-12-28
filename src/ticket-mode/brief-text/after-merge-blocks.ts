@@ -83,7 +83,7 @@ const isClosing = (closing: string, open: string): boolean => closing.startsWith
 
 /** The line `raw` of kind `kind`, with its indent and its words. PURE. */
 function rowOf(raw: string, kind: RowKind): Row {
-  const words = kind === "bullet" ? BULLET.exec(raw)![1] : raw;
+  const words = (kind === "bullet" ? BULLET.exec(raw)?.[1] : undefined) ?? raw;
   return { kind, raw, indent: raw.length - raw.trimStart().length, words: words.trim() };
 }
 
@@ -178,7 +178,7 @@ function readLabelled(rows: readonly Row[], at: number): Read {
   if (!isBlockStart(rows, at) || labelOf(rows[at].words) === null) return { lines: [], end: at + 1 };
   if (rows[at].kind === "bullet" && doesOpenList(rows, at)) return readList(rows, { from: at + 1, deeperThan: rows[at].indent });
   const { words, end } = blockAt(rows, at);
-  return labelOf(words)!.rest === "" ? readList(rows, { from: end, deeperThan: -1 }) : { lines: [words], end };
+  return labelOf(words)?.rest === "" ? readList(rows, { from: end, deeperThan: -1 }) : { lines: [words], end };
 }
 
 /** Whether a bullet or a paragraph begins at `at` of `rows`. A line under one with no blank line between carries it on, except under a `Before merge:` paragraph: tickets write the pair on two adjoining lines. PURE. */
@@ -199,7 +199,7 @@ function isUnderBeforeMerge(rows: readonly Row[], at: number): boolean {
 /** Whether the labelled bullet at `at` of `rows` is a label alone with a list nested under it. PURE. */
 function doesOpenList(rows: readonly Row[], at: number): boolean {
   const under = rows.slice(at + 1).find(({ kind }) => kind !== "blank" && kind !== "skip");
-  return labelOf(rows[at].words)!.rest === "" && under?.kind === "bullet" && under.indent > rows[at].indent;
+  return labelOf(rows[at].words)?.rest === "" && under?.kind === "bullet" && under.indent > rows[at].indent;
 }
 
 /**

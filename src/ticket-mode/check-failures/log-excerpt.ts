@@ -66,18 +66,18 @@ function failuresOf(lines: readonly string[]): Failure[] {
     const held = found.get(failure.name);
     if (held === undefined || held.length === 0) found.set(failure.name, failure.message);
   }
-  return distinctTests(found.keys().toArray()).map((name) => ({ name, message: found.get(name)! }));
+  const names = found.keys().toArray();
+  return found.entries().filter(([name]) => isDistinctTest(name, names)).map(([name, message]) => ({ name, message })).toArray();
 }
 
 /**
- * `names` without those that another of them says in full: a file's heading (`src/a.test.ts (2)`) or a test's own name beside its `file > group > test`, as a runner prints both for one failure. PURE.
- * @param names the failed tests' names, in the log's order
+ * Whether no other of `names` says `name` in full: a file's heading (`src/a.test.ts (2)`) or a test's own name beside its `file > group > test`, as a runner prints both for one failure. PURE.
+ * @param name the failed test's name
+ * @param names the failed tests' names
  */
-function distinctTests(names: readonly string[]): string[] {
-  return names.filter((name) => {
-    const file = FILE_HEADING.exec(name)?.[1];
-    return names.every((other) => !other.endsWith(` > ${name}`) && (file === undefined || !other.startsWith(`${file} > `)));
-  });
+function isDistinctTest(name: string, names: readonly string[]): boolean {
+  const file = FILE_HEADING.exec(name)?.[1];
+  return names.every((other) => !other.endsWith(` > ${name}`) && (file === undefined || !other.startsWith(`${file} > `)));
 }
 
 /**

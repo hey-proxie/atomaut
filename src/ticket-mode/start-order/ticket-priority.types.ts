@@ -1,4 +1,5 @@
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { FakeTicketSource } from "../../plugins/fakes/tracker.types.ts";
 import type { FixtureOptions } from "../pool/pool-fixture.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
@@ -9,7 +10,7 @@ export type PriorityChange = Readonly<{ key: string; from: number; to: number }>
 export type PriorityResult = Readonly<{ queue: Queue; changes: readonly PriorityChange[] }>;
 
 /** A test's pool: the fixture's `options`, and `wrap`, which changes the tracker the pool is given. */
-export type Setup = Readonly<{ options?: FixtureOptions; wrap?: (tracker: TicketSource) => TicketSource }>;
+export type Setup = Readonly<{ options?: FixtureOptions; wrap?: (tracker: FakeTicketSource) => TicketSource }>;
 
 /** A piece of work a test runs while the board's log is watched. */
 export type Act = () => Promise<void>;

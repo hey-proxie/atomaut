@@ -5,6 +5,7 @@ import { lstat, readdir, unlink, utimes } from "node:fs/promises";
 import { join } from "node:path";
 
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
+import { present } from "../../lib/present.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { requirePrivate } from "../../test-host/private-temporary.ts";
 import { makeMemoryFolder, makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-temporary.ts";
@@ -51,7 +52,7 @@ export function withRunTemporaryMade(context: PoolContext, environment: Record<s
   givenOut.get(context)?.add(runTemporaryName(runId));
   const directory = environment.TMPDIR;
   if (directory === undefined) return environment;
-  const refusal = makeRunTemporary(context.runTmpBase!, directory);
+  const refusal = makeRunTemporary(present(context.runTmpBase, "the base of the private temp directories"), directory);
   if (refusal === null) return withMemoryFolderMade(context, environment, runId);
   log(`${runId} was started without a private TMPDIR: ${refusal}`);
   return withoutKeys(environment, "TMPDIR", "NODE_COMPILE_CACHE", ...memoryKeysOf(environment));
@@ -59,7 +60,7 @@ export function withRunTemporaryMade(context: PoolContext, environment: Record<s
 
 function withMemoryFolderMade(context: PoolContext, environment: Record<string, string>, runId: string): Record<string, string> {
   if (environment[MEMORY_FOLDER_ENV] === undefined) return environment;
-  const refusal = makeMemoryFolder(context.memory!.base, runTemporaryName(runId));
+  const refusal = makeMemoryFolder(present(context.memory, "the place of the memory folders").base, runTemporaryName(runId));
   if (refusal === null) return environment;
   log(`${runId} was started without a memory folder: ${refusal}`);
   return withoutKeys(environment, ...memoryKeysOf(environment));

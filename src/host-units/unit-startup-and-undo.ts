@@ -56,8 +56,14 @@ function startAndPutSocketsBack(writes: UnitWrites, dependencies: ReloadSeams): 
 function abandonSockets(failed: readonly SocketFailure[], { before }: UnitWrites, dependencies: ReloadSeams): void {
   if (failed.length === 0) return;
   for (const { socket } of failed) if (before.get(socket) === null) disableQuietly(socket, dependencies.systemctl);
-  undoWrites({ before: new Map(failed.flatMap(({ socket }) => (before.has(socket) ? [[socket, before.get(socket)!]] : []))) }, dependencies);
+  undoWrites({ before: new Map(failed.flatMap(({ socket }) => writtenBefore(before, socket))) }, dependencies);
   dependencies.systemctl(["daemon-reload"]);
+}
+
+/** The entry of `unit` in `before`, none when the pass did not write it. */
+function writtenBefore(before: UnitWrites["before"], unit: string): [string, string | null][] {
+  const previous = before.get(unit);
+  return previous === undefined ? [] : [[unit, previous]];
 }
 
 /** Disables and stops `socket` through `systemctl`. Its failure is already being reported, so a second one is not. */

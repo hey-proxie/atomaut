@@ -92,9 +92,11 @@ function timelinesForUnclaimed(found: ReturnType<typeof rowsFor>) {
 }
 
 function factsOf(unmerged: ReturnType<typeof unmergedBranches>, found: ReturnType<typeof rowsFor>, timelines: ReturnType<typeof timelinesForUnclaimed>) {
-  return unmerged.map((b) => branchFacts({ ...b,
-    row: found.get(rowNumberFromBranch(b.branch)!) ?? null,
-    timeline: timelines.get(rowNumberFromBranch(b.branch)) ?? [] }));
+  return unmerged.map((unmergedBranch) => {
+    const rowNumber = rowNumberFromBranch(unmergedBranch.branch);
+    const row = rowNumber === null ? null : (found.get(rowNumber) ?? null);
+    return branchFacts({ ...unmergedBranch, row, timeline: timelines.get(rowNumber) ?? [] });
+  });
 }
 
 /**

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, STATE_FILE_MAX_BYTES, stateFileVerdict } from "../../ticket-mode/seat-prompt/context-window.ts";
 import { orderClockIn } from "../../ticket-mode/seat-prompt/order-clock.ts";
@@ -149,7 +150,8 @@ test("a clock that names no state directory (a caller with no record) compacts, 
 test("the default state directory is `state/` beside the record directory, one file per label", () => {
   const ledgerDirectory = fresh("ledger");
   const clock = orderClockIn(join(ledgerDirectory, "last-order"));
-  assert.equal(clock.stateFile!(LEAD), join(ledgerDirectory, "state", `${LEAD}.md`));
+  assert.ok(hasFeatures(clock, "stateFile"));
+  assert.equal(clock.stateFile(LEAD), join(ledgerDirectory, "state", `${LEAD}.md`));
 });
 
 test("a DIRECTORY at the state file's path is not a state: compacted, and it says it is not a regular file", () => {

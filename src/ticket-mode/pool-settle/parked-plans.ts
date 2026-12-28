@@ -23,7 +23,7 @@ import { entryOf } from "./plan-attach.ts";
 import type { HandedBackOutcome, MovedFiles } from "./plan-attach.types.ts";
 import { ATTACH_FAILED, NO_PLANS } from "./plan-attach-words.ts";
 import { checksFor, planFiles, sentBackRefusal } from "./plan-file-checks.ts";
-import { attachTaken } from "./plan-writes.ts";
+import { attachTaken, canTakePlans } from "./plan-writes.ts";
 import { parseOutcome } from "./pool-outcome.ts";
 import { copyRefusedPlan } from "./pool-replan-once.ts";
 import { settleFailed, whileHolding } from "./run-end.ts";
@@ -139,7 +139,7 @@ async function resettle(context: PoolContext, entry: Entry, release: string): Pr
  */
 async function attachParked(context: PoolContext, entry: Entry, found: MovedFiles): Promise<void> {
   const key = entry.ticket.key;
-  if (context.source.attachPlan === undefined) return log(`${key}'s parked plan passes the board's checks, but this tracker takes no plans: its card stays as it is`);
+  if (!canTakePlans(context)) return log(`${key}'s parked plan passes the board's checks, but this tracker takes no plans: its card stays as it is`);
   const attached = await attemptAsync(async () => {
     const stop = found.narrowings.length === 0 ? null : await narrowingStop(context, key, found.narrowings);
     if (stop !== null) return keepParked(context, entry, stop);

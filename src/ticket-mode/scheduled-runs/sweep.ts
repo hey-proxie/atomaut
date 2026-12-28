@@ -11,6 +11,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { firstErrorLine } from "../../lib/text/first-error-line.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
@@ -23,7 +24,7 @@ import { declaredBy, servedRepositories } from "../workflow-startups/sweep.ts";
 import { judged } from "./judge.ts";
 import { isRed, loadScheduledRuns, redWorkflows, runAddress, saveScheduledRuns, scheduledRunsPath } from "./state.ts";
 import type { RedWorkflow, RepositoryRecord, ScheduledRunsRecord, WorkflowRecord } from "./state.types.ts";
-import type { FailedStanding, ItemRead, RepositoryRead, ScheduledReads } from "./sweep.types.ts";
+import type { FailedStanding, ItemRead, RepositoryRead, RunLister, ScheduledReads } from "./sweep.types.ts";
 import { forgetUnserved, forgetWorkflows, keptWorkflows, lookAtWaiting, waitingRuns } from "./unacquired.ts";
 
 /** How often each repository's scheduled runs are listed. */
@@ -68,22 +69,24 @@ async function lookWhileRunning(context: PoolContext, reads: ScheduledReads): Pr
  * @param reads what the sweep reads beside the code host
  */
 async function look(context: PoolContext, reads: ScheduledReads): Promise<void> {
-  if (context.codeHost.recentWorkflowRuns !== undefined) await readDue(context, reads);
+  const { codeHost } = context;
+  if (hasFeatures(codeHost, "recentWorkflowRuns")) await readDue(context, codeHost, reads);
   if (!isBoardStopping()) await lookAtWaiting(context);
 }
 
 /**
  * List each repository of `context`'s board that is due, through `reads`, and keep the others as they were.
  * @param context the board
+ * @param codeHost the board's code host, which lists workflow runs
  * @param reads what the sweep reads beside the code host
  */
-async function readDue(context: PoolContext, reads: ScheduledReads): Promise<void> {
+async function readDue(context: PoolContext, codeHost: RunLister, reads: ScheduledReads): Promise<void> {
   const { settings: { stateDir }, now } = context;
   const path = scheduledRunsPath(stateDir);
   const before = loadScheduledRuns(path);
   const at = now();
   const after = Object.fromEntries(await inTurn(await reads.repositories(context), async (repository) =>
-    [repository, await recordOf({ ctx: context, codeHost: context.codeHost, repository }, before[repository], at)] as const));
+    [repository, await recordOf({ ctx: context, codeHost, repository }, before[repository], at)] as const));
   if (!isBoardStopping()) keepListed(context, before, after);
 }
 
@@ -130,7 +133,7 @@ async function inTurn<Item, Answer>(items: readonly Item[], read: ItemRead<Item,
  * @param checked the red workflows last checked against their file and standing
  */
 async function workflowsOf(read: RepositoryRead, known: Readonly<Record<string, WorkflowRecord>>, checked: Readonly<Record<string, WorkflowRecord>>): Promise<Readonly<Record<string, WorkflowRecord>>> {
-  const listed = await attemptAsync(() => read.codeHost.recentWorkflowRuns!(read.repository, RUNS_READ, "schedule"));
+  const listed = await attemptAsync(() => read.codeHost.recentWorkflowRuns(read.repository, RUNS_READ, "schedule"));
   noteListing(read, listed.ok ? listed.value : null);
   if (!listed.ok || listed.value === null) return known;
   const runs = listed.value;

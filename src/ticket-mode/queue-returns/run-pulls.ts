@@ -5,34 +5,35 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { timeOf } from "../../lib/values/time-of.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
 import { readRemovalFailure } from "./asks.ts";
-import type { QueueReturn, ReturnOutcome, RunAnswer, RunPull, RunRemoval } from "./queue-returns.types.ts";
+import type { ReturnOutcome, RunAnswer, RunPull, RunRemoval, UnstartedReturn } from "./queue-returns.types.ts";
 import { judgeRemoval, keptReturn, returnToQueue } from "./returns.ts";
 import { loadQueueReturns } from "./store.ts";
-import { againWords, ownEjection } from "./unstarted.ts";
+import { againWords, isForUnstartedJobs, ownEjection } from "./unstarted.ts";
 
 /** Look at the newest removal of `pull`, on the board `context`. A head held from the arm bot that the pull request has moved off is the machine's to release first. */
 export async function answerRunRemoval(context: PoolContext, pull: RunPull): Promise<RunAnswer> {
-  const removal = removalToJudge(pull);
-  if (removal === null) return {};
-  const found = { ...pull, head: pull.read.head!, removal };
+  const found = removalToJudge(pull);
+  if (found === null) return {};
   return await isLeftToMachine(context, found) ? {} : judged(context, found);
 }
 
-/** The removal that is looked at for the pull request read at `head` with `queue`, whose record is `known`, or null when there is none. PURE. */
-function removalToJudge({ read: { head, queue }, known }: RunPull): QueueRemoval | null {
+/** The `pull` with the removal of it that is looked at, by its head and queue as read and the record the run holds, or null when there is none. PURE. */
+function removalToJudge(pull: RunPull): RunRemoval | null {
+  const { read: { head, queue }, known } = pull;
   if (queue === undefined || head === null) return null;
   const isToRelease = known?.step === "held" && known.head !== head;
-  return isToRelease ? null : ownEjection(queue);
+  const removal = isToRelease ? null : ownEjection(queue);
+  return removal === null ? null : { ...pull, head, queue, removal };
 }
 
-/** Whether the pull request at `url`, as `read` at `head`, is queued again after a `removal` the board never looked at on `context`: the machine reads it as it did. */
-async function isLeftToMachine(context: PoolContext, { url, head, read, removal }: RunRemoval): Promise<boolean> {
-  if (read.queue!.queued !== true) return false;
+/** Whether the pull request at `url`, at `head` and with `queue` as read, is queued again after a `removal` the board never looked at on `context`: the machine reads it as it did. */
+async function isLeftToMachine(context: PoolContext, { url, head, queue, removal }: RunRemoval): Promise<boolean> {
+  if (queue.queued !== true) return false;
   const kept = await keptReturn(context, url, head);
   return kept?.entry?.at !== removal.at;
 }
@@ -41,12 +42,12 @@ async function isLeftToMachine(context: PoolContext, { url, head, read, removal 
 async function judged(context: PoolContext, found: RunRemoval): Promise<RunAnswer> {
   const { url, head, removal } = found;
   const judgement = await judgeRemoval(context, { url, head, removal }, () => readRemovalFailure(context, url, removal));
-  if (judgement.entry?.unstarted !== undefined) return { record: await returned(context, found, judgement.entry) };
+  if (isForUnstartedJobs(judgement.entry)) return { record: await returned(context, found, judgement.entry) };
   return judgement.read === undefined ? {} : { read: { at: removal.at, ...judgement.read } };
 }
 
 /** Put the pull request of `found` back, or not, by what is kept of its removal (`kept`), and give the record the run holds for it on `context`. A hold bars the ask. */
-async function returned(context: PoolContext, found: RunRemoval, kept: QueueReturn): Promise<QueueHead> {
+async function returned(context: PoolContext, found: RunRemoval, kept: UnstartedReturn): Promise<QueueHead> {
   const { url, read, head, known, note } = found;
   const atHead = known?.head === head ? known : undefined;
   const barred = note ?? (atHead?.step === "held" ? "it is held from the arm bot" : undefined);

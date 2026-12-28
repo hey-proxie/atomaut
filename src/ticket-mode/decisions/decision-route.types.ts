@@ -1,8 +1,12 @@
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 
 /** What the route reads and writes the ticket through, and the clock its entry is dated by: `landed` is told of the ticket as the tracker shows it with the decision, for a caller that keeps a copy (HEY-207); `wait` is the pause before a read-back that lacks the entry is made again. */
 export type DecisionDependencies = Readonly<{ source: TicketSource; now: () => number; landed?: (ticket: Ticket) => void; wait?: () => Promise<void>; recorded?: DecisionRecorder }>;
+
+/** {@link DecisionDependencies} whose tracker can edit a ticket's text. */
+export type EditingDependencies = DecisionDependencies & Readonly<{ source: Offering<TicketSource, "updateTicketText"> }>;
 
 /** Told of the text of an entry the board wrote for the record alone, and the key of its ticket (HEY-406). */
 export type DecisionRecorder = (key: string, text: string) => void;
@@ -26,7 +30,7 @@ export type FreshRead = { ticket: FreshTicket } | { error: string };
 export type DescriptionChange = Readonly<{ before: string; after: string }>;
 
 /** What is recorded for a ticket read fresh: the route's dependencies, the ticket's key, the decision and the fresh ticket. */
-export type RecordingInput = Readonly<{ dependencies: DecisionDependencies; key: string; given: GivenDecision; fresh: NonNullable<FreshTicket> }>;
+export type RecordingInput = Readonly<{ dependencies: EditingDependencies; key: string; given: GivenDecision; fresh: NonNullable<FreshTicket> }>;
 
 /** A test's gate on a read the test holds open until it opens it. */
 export type ViewerGate = { open?: () => void };

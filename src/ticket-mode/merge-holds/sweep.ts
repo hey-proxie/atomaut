@@ -6,6 +6,7 @@
 import type { PersonHold } from "../../holds/person-hold.types.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { joinRunning } from "../pool-settle/pool-reads.ts";
@@ -21,7 +22,7 @@ import { readPersonHold } from "./person-read.ts";
 import type { PersonHoldRead } from "./person-read.types.ts";
 import { didTellIfMergedSentBack } from "./review-told.ts";
 import { amendHolds, recordedHolds, without } from "./store.ts";
-import type { Ask, AskRead } from "./sweep.types.ts";
+import type { Ask, AskRead, HoldingContext } from "./sweep.types.ts";
 
 const HOLD: Ask = { on: true, what: "held from the merge queue" };
 const RELEASE: Ask = { on: false, what: "released" };
@@ -61,7 +62,7 @@ export async function sweepAfterRunning(context: PoolContext): Promise<void> {
 
 /** Place and lift what the queue of `context` and its people ask, or null when there is nothing to do, so a quiet pass takes no turn of the event loop. */
 export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
-  if (context.codeHost.holdFromQueue === undefined) return null;
+  if (!canHold(context)) return null;
   const held = recordedHolds(context.settings.stateDir);
   const answers = readAnswers(context.settings.stateDir);
   if (held === null || answers === null) return null;
@@ -71,6 +72,9 @@ export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
   const count = changes.place.length + changes.lift.length + changes.forget.length + changes.claim.length + changes.asks.length;
   return count === 0 ? null : joinRunning(SWEEPING, context, () => applyLogged(context, changes, answers));
 }
+
+/** Whether the code host of `context` can hold a pull request from its merge queue. */
+const canHold = (context: PoolContext): context is HoldingContext => hasFeatures(context.codeHost, "holdFromQueue");
 
 /** The session's answers of the board at `stateDirectory`, or null, said on the log, when they cannot be read: then no hold is placed or lifted. */
 function readAnswers(stateDirectory: string): AnswersFile | null {
@@ -102,7 +106,7 @@ function withAsk(holds: Holds, url: string, ask: AskHold | null): Holds {
  * @param changes what the pass changes
  * @param answers the session's answers, as the changes were worked out from them
  */
-async function applyLogged(context: PoolContext, changes: HoldChanges, answers: AnswersFile): Promise<void> {
+async function applyLogged(context: HoldingContext, changes: HoldChanges, answers: AnswersFile): Promise<void> {
   const written = await attemptAsync(() => apply(context, changes, answers));
   if (!written.ok) log(`the record of held pull requests could not be written: ${messageOf(written.error)}`);
 }
@@ -113,7 +117,7 @@ async function applyLogged(context: PoolContext, changes: HoldChanges, answers: 
  * @param changes what the pass changes
  * @param answers the session's answers
  */
-async function apply(context: PoolContext, changes: HoldChanges, answers: AnswersFile): Promise<void> {
+async function apply(context: HoldingContext, changes: HoldChanges, answers: AnswersFile): Promise<void> {
   const { place, lift, forget, claim, asks } = changes;
   if (asks.length > 0) amendHolds(context.settings.stateDir, (holds) => asksRecorded(holds, withAsks(holds, context.store.get(), answers), asks));
   if (forget.length + claim.length > 0) {
@@ -139,7 +143,7 @@ function withoutHolds(holds: Holds, forget: readonly string[], claim: readonly s
 }
 
 /** Place the hold on `url` for the ticket `key` through `context`, and record whether the host took it. A merged pull request gets none (HEY-365). */
-async function placed(context: PoolContext, { url, key }: Watched): Promise<void> {
+async function placed(context: HoldingContext, { url, key }: Watched): Promise<void> {
   if (await hasMerged(context, url)) return forgetMerged(context, url);
   if (await canHaveLetGo(context, url)) return lifted(context, url);
   const why = await refusalOfAsk(context, url, HOLD);
@@ -185,7 +189,7 @@ async function canHaveLetGo(context: PoolContext, url: string): Promise<boolean>
 /**
  * Lift the hold on `url` through `context`, unless a person holds the pull request now: that is read here, at the last moment, so a person who drafted it while a round ran keeps it held. One that cannot be read is left held, and asked again.
  */
-async function lifted(context: PoolContext, url: string): Promise<void> {
+async function lifted(context: HoldingContext, url: string): Promise<void> {
   const before = recordedPersonOf(context, url);
   context.codeHost.refreshPull?.(url);
   const read = await readPersonHold(context, url);
@@ -214,7 +218,7 @@ function leftToPerson(context: PoolContext, url: string, hold: PersonHold): void
 }
 
 /** Take the hold on `url` off the code host of `context`, and off the record once the host has. A person's hold recorded since `before` was read, while the host was asked, keeps the record, and the label is put back on the next pass. */
-async function released(context: PoolContext, url: string, before: string): Promise<void> {
+async function released(context: HoldingContext, url: string, before: string): Promise<void> {
   const key = recordedHolds(context.settings.stateDir)?.[url]?.key;
   if ((await refusalOfAsk(context, url, RELEASE)) !== null) return;
   log(`${key}: the hold on ${url} is lifted`);
@@ -225,16 +229,16 @@ async function released(context: PoolContext, url: string, before: string): Prom
 }
 
 /** Why the code host of `context` did not do the `ask` for the pull request at `url`, or null once it has. A refusal is said on the log. */
-async function refusalOfAsk(context: PoolContext, url: string, ask: Ask): Promise<string | null> {
+async function refusalOfAsk(context: HoldingContext, url: string, ask: Ask): Promise<string | null> {
   const refusal = await answerOf(context, url, ask);
   if (refusal !== null) log(`${url} could not be ${ask.what}: ${refusal}`);
   return refusal;
 }
 
 /** What the code host of `context` answers the `ask` for the pull request at `url`, which says whether it is to be `on`: null once it is so, else why not. */
-async function answerOf(context: PoolContext, url: string, { on }: Ask): Promise<string | null> {
+async function answerOf(context: HoldingContext, url: string, { on }: Ask): Promise<string | null> {
   try {
-    return (await context.codeHost.holdFromQueue!(url, on)) ? null : "it is not so on the read back";
+    return (await context.codeHost.holdFromQueue(url, on)) ? null : "it is not so on the read back";
   } catch (error) {
     return messageOf(error);
   }

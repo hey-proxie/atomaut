@@ -14,9 +14,10 @@ import type { HostSample, ScopeSample } from "../host-pressure/sample.types.ts";
 import { SCOPE_WINDOW_MS } from "../host-pressure/scope-use.ts";
 import { holderLabel } from "./called-back.ts";
 import { isHeld } from "./held-back.ts";
-import type { CoresUsed, IdleCores, LeaseSeen, UseSeen, Watched } from "./idle-cores.types.ts";
+import type { ClosedLease, ClosedWindow, CoresUsed, IdleCores, LeaseSeen, UseSeen, WatchableLease, Watched, WideRoom } from "./idle-cores.types.ts";
 import type { Elastic, Lease, Ledger } from "./index.types.ts";
 import { BREAK_CHECK_LEASE, isPartOfLease } from "./lease-parts.ts";
+import { isWide } from "./ledger.ts";
 
 /** How long a lease's use is watched before cores go back. */
 export const IDLE_WINDOW_MS = 180_000;
@@ -54,8 +55,8 @@ const standingIdle = ({ cores, inUse }: HostSample): number => (inUse === undefi
 /** The most cores a lease can use: the `jobs` it holds, unless its `elastic` record says less. PURE. */
 const usableOf = ({ jobs, elastic }: Lease): number => Math.min(jobs, elastic?.most ?? jobs);
 
-/** Whether a lease's use can be told from its own `scope` and is its own to size: not for a `single` process, one of a break check by its `name`, or an `elastic` one that is not wide. PURE. */
-const isWatchable = ({ single, scope, name, elastic }: Lease): boolean => single !== true && scope !== undefined && name !== BREAK_CHECK_LEASE && (elastic === undefined || elastic.workers !== undefined);
+/** Whether the use of `lease` can be told from its own scope and is its own to size: not for a `single` process, one of a break check by its name, or an elastic one that is not wide. PURE. */
+const isWatchable = (lease: Lease): lease is WatchableLease => lease.single !== true && lease.scope !== undefined && lease.name !== BREAK_CHECK_LEASE && (lease.elastic === undefined || isWide(lease));
 
 /** `lease` after this look, at what is `seen`. */
 function looked(lease: Lease, seen: LeaseSeen): Lease {
@@ -69,15 +70,15 @@ function looked(lease: Lease, seen: LeaseSeen): Lease {
 }
 
 /** Whether the command of the lease whose own scope is `scope` made a scope of its own among `scopes`. PURE. */
-const hasParts = ({ scope }: Lease, scopes: readonly ScopeSample[]): boolean => scopes.some((each) => isPartOfLease(each.scope, scope!));
+const hasParts = ({ scope }: WatchableLease, scopes: readonly ScopeSample[]): boolean => scopes.some((each) => isPartOfLease(each.scope, scope));
 
 /** `lease` once its command made scopes of its own, which hold their own quotas: what it gave back is booked to it again at once, since its command divides what it was told at the start, and it is not watched. One that is parked waits until it resumes. PURE. */
-function leftToParts(lease: Lease): Lease {
+function leftToParts(lease: WatchableLease): Lease {
   const { elastic, jobs, parked, coresUsed } = lease;
   if (parked !== undefined) return lease;
   const left = { ...lease, coresUsed: { jobs, hasParts: true as const, ...fixedMarkOf(coresUsed) } };
   if (elastic === undefined) return left;
-  return { ...left, jobs: Math.max(jobs, coresUsed?.gaveBack?.of ?? jobs), elastic: { ...elastic, most: elastic.workers! } };
+  return { ...left, jobs: Math.max(jobs, coresUsed?.gaveBack?.of ?? jobs), elastic: { ...elastic, most: elastic.workers } };
 }
 
 /** What says of a `record` that its lease was fixed. PURE. */
@@ -90,7 +91,7 @@ function unfigured(lease: Lease): Lease {
 }
 
 /** `lease` with the `cores` its scope uses at `now` noted in the window under way, which begins anew when the lease has changed size. PURE. */
-function noted(lease: Lease, cores: number, now: number): Watched {
+function noted(lease: WatchableLease, cores: number, now: number): Watched {
   const record = sized(lease, now);
   const { since = now, most = 0 } = record;
   return { lease, cores, record: { ...record, since, most: Math.max(most, cores) } };
@@ -108,24 +109,27 @@ function sized({ jobs, coresUsed }: Lease, now: number): CoresUsed {
 /** Whether the window that began `since` then is over at `now`. PURE. */
 const isOver = ({ since }: Watched["record"], now: number): boolean => now - since >= IDLE_WINDOW_MS;
 
-/** The `lease` with its `record`, the window closed and a new one begun, at the `cores` used now, when it is over at `now`. PURE. */
-function rolled({ lease, record, cores }: Watched, now: number): Lease {
-  return { ...lease, coresUsed: isOver(record, now) ? { ...record, since: now, most: cores, last: record.most } : record };
+/** The lease of `watched` with its record, the window closed and a new one begun when it is over at `now`. PURE. */
+function rolled(watched: Watched, now: number): Lease {
+  const { lease, record } = watched;
+  return { ...lease, coresUsed: isOver(record, now) ? closedWindow(watched, now) : record };
 }
+
+/** The `record` of a watched lease with its window closed and a new one begun at `now`, at the `cores` used now. PURE. */
+const closedWindow = ({ record, cores }: Watched, now: number): ClosedWindow => ({ ...record, since: now, most: cores, last: record.most });
 
 /** The lease of `watched` allowed twice as much, up to all its workers, when it has given cores back, holds all it may and would use more, as is `seen`; else null. */
 function grown(watched: Watched, seen: LeaseSeen): Lease | null {
   const { lease, record, cores } = watched;
   const { elastic, jobs, name } = lease;
-  if (elastic === undefined || !isWanting(watched, seen)) return null;
-  const most = Math.min(elastic.workers!, elastic.most! * 2);
+  if (elastic === undefined || elastic.most === undefined || !isWanting({ most: elastic.most, workers: elastic.workers }, watched, seen)) return null;
+  const most = Math.min(elastic.workers, elastic.most * 2);
   seen.log(`jobserver: ${name} (${holderLabel(lease)}) is busy on its ${jobs} core${jobs === 1 ? "" : "s"}: it may grow to ${most} again`);
   return { ...lease, elastic: { ...elastic, most }, coresUsed: { ...record, since: seen.now, most: cores } };
 }
 
-/** Whether a lease of `jobs`, by its `elastic` record, holds all it may, which is less than all its workers, and uses nearly all of that (`cores`) or is stopped by the quota of its `scope`, by the `sample`; only once its `record` says its size has stood, at `now`, as long as those figures cover. PURE. */
-function isWanting({ lease: { jobs, scope, elastic }, record, cores }: Watched, { sample, now }: LeaseSeen): boolean {
-  const { most = Infinity, workers = 0 } = elastic!;
+/** Whether a lease of `jobs`, by the `most` and the `workers` of its elastic record, holds all it may, which is less than all its workers, and uses nearly all of that (`cores`) or is stopped by the quota of its `scope`, by the `sample`; only once its `record` says its size has stood, at `now`, as long as those figures cover. PURE. */
+function isWanting({ most, workers }: WideRoom, { lease: { jobs, scope }, record, cores }: Watched, { sample, now }: LeaseSeen): boolean {
   if (most >= workers || jobs < most || now - (record.resizedAt ?? -Infinity) < SCOPE_WINDOW_MS) return false;
   return cores >= BUSY_SHARE * jobs || sample.scopes.some((each) => each.scope === scope && isHeld(each));
 }
@@ -133,17 +137,16 @@ function isWanting({ lease: { jobs, scope, elastic }, record, cores }: Watched, 
 /** The lease of `watched` when its window is over, by what is `seen`: it may use what it used and a margin, giving back no more than stands idle. */
 function givenBack(watched: Watched, seen: LeaseSeen): Lease {
   const { lease, record } = watched;
-  const next = rolled(watched, seen.now);
-  if (!isOver(record, seen.now)) return next;
+  if (!isOver(record, seen.now)) return rolled(watched, seen.now);
+  const next = { ...lease, coresUsed: closedWindow(watched, seen.now) };
   const released = Math.min(lease.jobs - keptCores(record.most), seen.idle);
   return released > 0 ? narrowed(next, released, seen) : next;
 }
 
 /** `lease`, whose window has just closed, able to use `released` cores fewer than it holds, which is said as `seen` says. */
-function narrowed(lease: Lease, released: number, seen: LeaseSeen): Lease {
-  const { jobs, name } = lease;
-  const record = lease.coresUsed!;
-  const used = record.last!;
+function narrowed(lease: ClosedLease, released: number, seen: LeaseSeen): Lease {
+  const { jobs, name, coresUsed: record } = lease;
+  const used = record.last;
   const elastic = { ...(lease.elastic ?? wideOf(lease)), most: jobs - released };
   const gaveBack = { of: record.gaveBack?.of ?? jobs, used };
   seen.log(`jobserver: ${name} (${holderLabel(lease)}) gave back ${released} of its ${jobs} cores: ${usedWords(used)} and named no --jobs`);

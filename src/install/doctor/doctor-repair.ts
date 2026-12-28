@@ -123,7 +123,7 @@ export async function repairAll(rows: readonly RepairableRow[], options: RepairO
 function repairLine(row: RepairableRow, decided: Map<string, string | null>, options: RepairOptions): string | Promise<string> | null {
   const { repair } = row;
   if (repair === undefined || !isFixNeeded(row)) return null;
-  const held = decided.has(repair.says) ? decided.get(repair.says)! : heldBack(repair, options);
+  const held = whyHeld(repair, decided, options);
   if (held !== null) {
     decided.set(repair.says, held);
     return `${held}: ${row.name}: ${repair.says}`;
@@ -131,6 +131,17 @@ function repairLine(row: RepairableRow, decided: Map<string, string | null>, opt
   if (repair.item !== undefined || decided.has(repair.says)) return null;
   decided.set(repair.says, null);
   return options.dryRun ? previewed(row.name, repair) : attempted(row.name, repair);
+}
+
+/**
+ * Why `repair` is held back, or null when it is not: what was decided of the same fix before, else what {@link heldBack} says.
+ * @param repair the repair to judge
+ * @param decided why each fix before it was held back, or null when it ran
+ * @param options who is running the repairs
+ */
+function whyHeld(repair: Repair, decided: ReadonlyMap<string, string | null>, options: RepairOptions): string | null {
+  const before = decided.get(repair.says);
+  return before === undefined ? heldBack(repair, options) : before;
 }
 
 /**

@@ -8,6 +8,7 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
 import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
@@ -102,7 +103,7 @@ async function isPaneBare(context: PoolContext, { place, workspace }: BareRun): 
 
 /** The pool `context` notes that the bare run `name` is at work, and says it in the log the first time. */
 function noteBareAtWork(context: PoolContext, name: string): false {
-  const note = mapOf(notes, context).get(name)!;
+  const note = present(mapOf(notes, context).get(name), "the note of the bare pane just read");
   if (note.seenAtWork) return false;
   log(`${name} is working but its pane was restored without its environment and flags; it is started again when it first stops with no outcome`);
   mapOf(notes, context).set(name, { ...note, seenAtWork: true });

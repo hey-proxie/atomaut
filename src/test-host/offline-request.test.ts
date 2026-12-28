@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { RequestOptions } from "node:http";
 import { test } from "node:test";
 
+import { hasFeatures } from "../plugins/has-features.ts";
 import { offlineRequest } from "./offline-request.ts";
 import type { AnyRequest, Request } from "./offline-request.types.ts";
 
@@ -19,7 +20,10 @@ function reachedBy(...call: unknown[]): unknown[] {
 }
 
 /** What the lookup in `options` says of a host. */
-const lookedUp = (options: RequestOptions): Promise<Error | null> => new Promise((done) => { options.lookup!("any", {}, (error) => done(error)); });
+function lookedUp(options: RequestOptions): Promise<Error | null> {
+  assert.ok(hasFeatures(options, "lookup"));
+  return new Promise((done) => { options.lookup("any", {}, (error) => done(error)); });
+}
 
 test("loopback, a socket path and a caller's own lookup reach the real request as given", () => {
   for (const call of [["http://127.0.0.1:4747/x"], ["http://[::1]:80/"], [new URL("http://localhost:9/")], [{ port: 9 }], [{ host: "127.0.0.1" }], [{ socketPath: "/s", host: "api.linear.app" }], ["http://linear.test/", { lookup: noop }]]) {

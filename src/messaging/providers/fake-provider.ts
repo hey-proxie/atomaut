@@ -1,3 +1,4 @@
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { writtenFormProblems } from "../answers/spoken.ts";
 import type { ChannelDeclared, Cut, DeclaredCapabilities, EditChange, FakeBooks, FakeOptions, FakeProfile, FakeWiring, Fields, Inbox, InterruptTarget, LimitDeclared, Listener, OutgoingMessage, PinTarget, Pollable, PollRequest, Position, RefusalContext, SelfProvider, Speech } from "./fake-provider.types.ts";
 import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
@@ -213,11 +214,22 @@ async function listenOver(inbox: Inbox, { inbound, offsets, onForward = () => {}
 async function takeNextBatch(listener: Listener, { cursor }: Position): Promise<Position | null> {
   const batch = await listener.provider.poll(cursor, listener.signal);
   for (const intent of listener.intents.splice(0)) await listener.onIntent(intent);
-  for (const event of listener.events.splice(0)) await actOn(listener, listener.inbound.accept!(event));
+  for (const event of listener.events.splice(0)) await actOn(listener, acceptedBy(listener, event));
   if (batch.updates.length === 0) return null;
   for (const update of batch.updates) await actOn(listener, listener.inbound.handle(update));
   if (batch.cursor !== undefined && batch.cursor !== cursor) listener.offsets.write(batch.cursor);
   return { cursor: batch.cursor };
+}
+
+/**
+ * What the core says of `event`, or an error when the core accepts none.
+ * @param listener the listener that was handed the event
+ * @param listener.inbound the core's inbound handler
+ * @param event the event a test queued
+ */
+function acceptedBy({ inbound }: Listener, event: InboundEvent): unknown {
+  if (!hasFeatures(inbound, "accept")) throw new TypeError("fake provider: the core's inbound accepts no events");
+  return inbound.accept(event);
 }
 
 async function actOn({ provider, deleted, onForward }: Listener, action: any): Promise<void> {

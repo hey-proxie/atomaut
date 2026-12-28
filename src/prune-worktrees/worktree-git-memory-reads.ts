@@ -2,6 +2,7 @@
  * TEST SUPPORT: the questions of `WorktreeGit`, answered from the in-memory data.
  */
 import type { MergeStatus } from "../lib/git/worktree-git.types.ts";
+import { present } from "../lib/present.ts";
 import type { LineChanges, MemoryState, MemoryTree, RepositoryReads, TreeReads } from "./index.types.ts";
 import type { TreeRead } from "./worktree-git-memory-reads.types.ts";
 import { ancestorsOf, filesAt, headOf, isIgnoredByRules, isUnlinked, MAIN, standingTree } from "./worktree-git-memory-state.ts";
@@ -58,11 +59,13 @@ function commitsBeyondMain(state: MemoryState, branch: string): string[] | "unkn
 }
 
 function equivalentOnMain(state: MemoryState, branch: string): boolean[] | "unknown" {
-  const ahead = commitsBeyondMain(state, branch);
-  if (ahead === "unknown") return "unknown";
-  const upstream = new Set([...ancestorsOf(state, state.refs.get(MAIN)!)].map((sha) => state.commits.get(sha)!.patch));
-  return ahead.map((sha) => upstream.has(state.commits.get(sha)!.patch));
+  const [ahead, main] = [commitsBeyondMain(state, branch), state.refs.get(MAIN)];
+  if (ahead === "unknown" || main === undefined) return "unknown";
+  const upstream = new Set([...ancestorsOf(state, main)].map((sha) => patchOf(state, sha)));
+  return ahead.map((sha) => upstream.has(patchOf(state, sha)));
 }
+
+const patchOf = (state: MemoryState, sha: string): string => present(state.commits.get(sha), "the commit reached from a ref").patch;
 
 function statusReads(state: MemoryState): Pick<TreeReads, "statusOf" | "changedFileCount" | "lineChanges"> {
   const asked = <T>(path: string, answer: TreeRead<T>): T | "unknown" => {
@@ -96,7 +99,9 @@ function headReads(state: MemoryState): Pick<TreeReads, "headMergeStatus" | "git
   return {
     headMergeStatus: (path) => mergedInto(state, headAt(path)),
     gitDirOf: (path) => standingTree(state, path)?.gitDir ?? "unknown",
-    branchState: (path) => (standingTree(state, path) === undefined ? "unknown" : standingTree(state, path)!.branch !== null),
+    branchState: (path) => branchStateOf(standingTree(state, path)),
     headSha: (path) => headAt(path) ?? "unknown",
   };
 }
+
+const branchStateOf = (tree: MemoryTree | undefined): boolean | "unknown" => (tree === undefined ? "unknown" : tree.branch !== null);

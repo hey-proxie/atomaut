@@ -12,7 +12,8 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, passOverOldAfterMerge, recordAfterMerge } from "../queue/queue-after-merge.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type ChecksFile, namedOwner, recordsOfListed, runnerPhrase } from "./checks.ts";
-import { seedListedChecks } from "./sweep.ts";
+import { canComment, seedListedChecks } from "./sweep.ts";
+import type { CommentingContext } from "./sweep.types.ts";
 
 /**
  * List the After-merge checks of each run of `context` that is due them ({@link afterMergeDue}: merged, or with nothing but them left, A11-173, HEY-385): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's
@@ -20,11 +21,11 @@ import { seedListedChecks } from "./sweep.ts";
  * @param context the pool's context
  */
 export async function noteAfterMerge(context: PoolContext): Promise<void> {
-  const { source, store } = context;
+  const { store } = context;
   passOverOldRuns(context);
   for (const { entry, lines } of afterMergeDue(store.get())) {
     update(context, (queue) => recordAfterMerge(queue, entry.ticket.key, lines));
-    if (source.comment === undefined) log(`${entry.ticket.key}: its After-merge checks are on the board; this tracker cannot post them as a comment`);
+    if (!canComment(context)) log(`${entry.ticket.key}: its After-merge checks are on the board; this tracker cannot post them as a comment`);
   }
   await postAfterMergeLists(context);
 }
@@ -46,8 +47,8 @@ function passOverOldRuns(context: PoolContext): void {
  * @param context the pool's context
  */
 async function postAfterMergeLists(context: PoolContext): Promise<void> {
-  const { source, store } = context;
-  if (source.comment === undefined || afterMergeUnposted(store.get()).length === 0) return;
+  const { store } = context;
+  if (!canComment(context) || afterMergeUnposted(store.get()).length === 0) return;
   const read = attempt(() => seedListedChecks(context));
   if (!read.ok) return log(`the After-merge comments are not posted, since who runs each line cannot be read: ${messageOf(read.error)}`);
   for (const entry of afterMergeUnposted(store.get())) await postList(context, entry, read.value);
@@ -56,7 +57,7 @@ async function postAfterMergeLists(context: PoolContext): Promise<void> {
 /** Post through `context` the After-merge list of the run `entry`, from `checks`, unless its ticket counts as gone (HEY-272) or a line has no check yet.
  * @param context the pool's context
  */
-async function postList(context: PoolContext, entry: Entry, checks: ChecksFile): Promise<void> {
+async function postList(context: CommentingContext, entry: Entry, checks: ChecksFile): Promise<void> {
   const key = entry.ticket.key;
   if (isGone(boardGuard(context.settings.stateDir, context.now), key)) return;
   const comment = afterMergeComment(entry, checks);
@@ -67,7 +68,7 @@ async function postList(context: PoolContext, entry: Entry, checks: ChecksFile):
 /** Post `comment`, the After-merge list of `key`'s run, through `context`'s tracker: marked posted before it is sent, and unmarked when it fails or the tracker does not have the ticket (HEY-272).
  * @param context the pool's context
  */
-async function sendList(context: PoolContext, key: string, comment: string): Promise<void> {
+async function sendList(context: CommentingContext, key: string, comment: string): Promise<void> {
   update(context, (queue) => markAfterMergePosted(queue, key));
   await releaseOnFailure(context, key, comment);
 }
@@ -75,9 +76,9 @@ async function sendList(context: PoolContext, key: string, comment: string): Pro
 /** Send the claimed `comment` on `key` through `context`'s tracker, and unmark the run when it was not posted.
  * @param context the pool's context
  */
-async function releaseOnFailure(context: PoolContext, key: string, comment: string): Promise<void> {
+async function releaseOnFailure(context: CommentingContext, key: string, comment: string): Promise<void> {
   try {
-    const post = () => context.source.comment!(key, comment);
+    const post = () => context.source.comment(key, comment);
     if ((await postOnTicket(boardGuard(context.settings.stateDir, context.now), key, post)) === GONE) update(context, (queue) => markAfterMergeUnposted(queue, key));
   } catch (error) {
     update(context, (queue) => markAfterMergeUnposted(queue, key));

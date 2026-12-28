@@ -5,7 +5,9 @@
  */
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost, UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { FixOwner } from "../main-red/fix-owners.types.ts";
 import { updateRefusal } from "../merge-holds/person.ts";
@@ -35,6 +37,9 @@ function ownerWords(named: string | null, fix: FixOwner | undefined): string {
   if (fix === undefined) return "";
   return "ticket" in fix ? `; owned by ${fix.ticket}` : "; a fix ticket is being filed";
 }
+
+/** Why no pull request is updated on a code host without the update. */
+const NO_UPDATE = "the code host cannot update a branch";
 
 /** What the board said on the card of a pull request it brought up to date with main (A11-215). */
 const UPDATED_NOTE = "main is green again: updated from main";
@@ -97,7 +102,7 @@ async function updateForMergedFixes({ ctx: context, entry, pull, head, known, me
 
 function answerOfFixUpdate({ entry, url, head, read, known, merged, tickets, applied, result }: FixUpdateAnswerInput): FixUpdate {
   if (result.kind === "updated") return updatedFixAnswer({ entry, url, head, merged, tickets, applied });
-  if (result.kind === "up-to-date") return { applied };
+  if (result.kind === "up-to-date") return { held: { ...known, applied } };
   if (result.kind === "refused") return { why: `${tickets.join(", ")} merged, but the board could not update from main (${result.reason}), asked again next watch` };
   log(`${entry.ticket.key}: ${url} could not be updated from main after ${tickets.join(", ")} merged: it conflicts with its base`);
   return { lines: [conflictLine(url, read.base)], answer: known };
@@ -116,12 +121,12 @@ function updatedFixAnswer({ entry, url, head, merged, tickets, applied }: FixAns
  * @param mainBranch the default branch's name
  */
 function cannotUpdate(context: PoolContext, read: PullFeedback, mainBranch: string): string | null {
-  if (context.codeHost.updateBranch === undefined) return "the code host cannot update a branch";
+  if (context.codeHost.updateBranch === undefined) return NO_UPDATE;
   return read.base === mainBranch ? null : `it is based on ${read.base ?? "another branch"}, not on ${mainBranch}`;
 }
 
 /**
- * The update of a branch, as the code host answers it, or a refusal when the host throws, which the contract says it does not.
+ * The update of a branch, as the code host answers it, or a refusal when the host throws, which the contract says it does not, or has no update, which the callers do not ask.
  * @param context the pool's context: the code host and the refusals of the repository
  * @param url the pull request's address
  * @param head the pull request's head commit that the update is read at
@@ -129,13 +134,14 @@ function cannotUpdate(context: PoolContext, read: PullFeedback, mainBranch: stri
 export async function askUpdate(context: PoolContext, url: string, head: string): Promise<UpdateBranchResult> {
   const held = await updateRefusal(context, url);
   if (held !== null) return { kind: "refused", reason: held };
-  return updateAnswerOf(context, url, head);
+  const { codeHost } = context;
+  return hasFeatures(codeHost, "updateBranch") ? updateAnswerOf(codeHost, url, head) : { kind: "refused", reason: NO_UPDATE };
 }
 
-/** What the code host of `context` answers the update of the pull request at `url`, read at `head`: its refusal when it throws. */
-async function updateAnswerOf(context: PoolContext, url: string, head: string): Promise<UpdateBranchResult> {
+/** What `codeHost` answers the update of the pull request at `url`, read at `head`: its refusal when it throws. */
+async function updateAnswerOf(codeHost: Offering<CodeHost, "updateBranch">, url: string, head: string): Promise<UpdateBranchResult> {
   try {
-    return await context.codeHost.updateBranch!(url, head);
+    return await codeHost.updateBranch(url, head);
   } catch (error) {
     return { kind: "refused", reason: messageOf(error) };
   }
@@ -157,19 +163,20 @@ async function updateAnswerOf(context: PoolContext, url: string, head: string): 
  */
 export async function updateHeld({ ctx: context, entry, pull, known, reds }: UpdateHeldInput): Promise<HeldAnswer | null> {
   const { read } = pull;
-  if (read.head === null || !isHeldOnMain(known, read.head) || context.codeHost.updateBranch === undefined) return null;
+  const { head } = read;
+  if (head === null || !isHeldOnMain(known, head) || context.codeHost.updateBranch === undefined) return null;
   const checks = checksToAnswer(read);
   if (checks.length === 0 || checks.some(({ name }) => !known.waitingOnMain.includes(name))) return null;
-  return heldMainAnswer({ ctx: context, entry, pull, known, checks, reds });
+  return heldMainAnswer({ ctx: context, entry, pull, head, known, checks, reds });
 }
 
-async function heldMainAnswer({ ctx: context, entry, pull, known, checks, reds }: HeldMainInput): Promise<HeldAnswer | null> {
+async function heldMainAnswer({ ctx: context, entry, pull, head, known, checks, reds }: HeldMainInput): Promise<HeldAnswer | null> {
   const says = mainSays(checks, reds);
   if (["failing", "unsaid", "absent"].includes(says)) return null;
   if (says === "unsettled" || pull.read.conflicting) return { lines: [], answer: known };
   if (pull.read.base !== reds.mainBranch) return null;
   if (entry.workspace !== undefined) return { lines: [], answer: known };
-  return updateFromMain({ ctx: context, entry, pull, known, checks });
+  return updateFromMain({ ctx: context, entry, pull, head, known, checks });
 }
 
 /**
@@ -189,12 +196,12 @@ export function checksToAnswer(read: PullFeedback): readonly FailingCheck[] {
  * @param given.ctx the pool's context: the code host, the clock and the log
  * @param given.entry the run of the pull request
  * @param given.pull the pull request's address, with what the board read of it
+ * @param given.head the pull request's head commit
  * @param given.known the record the board holds for the pull request, waiting on main
  * @param given.checks the checks the pull request has red, which main's checks must mend
  */
-async function updateFromMain({ ctx: context, entry, pull, known, checks }: UpdateFromMainInput): Promise<MainUpdateAnswer | null> {
+async function updateFromMain({ ctx: context, entry, pull, head, known, checks }: UpdateFromMainInput): Promise<MainUpdateAnswer | null> {
   const { url, read } = pull;
-  const head = read.head!;
   return answerOfMainUpdate({ entry, url, head, read, known, checks, result: await askUpdate(context, url, head) });
 }
 

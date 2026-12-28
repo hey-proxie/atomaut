@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import type { DayCi } from "../ci-spend/ledger.types.ts";
 import { type CheckRecord, type ChecksFile, closeCheck } from "./checks.ts";
 import { parseObserve } from "./observe/spec-parsing.ts";
@@ -116,14 +117,16 @@ test("the second week is not judged as it ends: its last runs have six hours to 
 
 test("a ledger begun after the first week started cannot say what that week cost: the check is handed to an agent, not failed", () => {
   const late = factsOf(1000, 3200);
-  const begun = (since: string) => theCheck(watchWindows(fileWith(), { ...late, ciLedger: () => ({ ...present(late.ciLedger!(), "the CI ledger begun late"), since }) }, END));
+  assert.ok(hasFeatures(late, "ciLedger"));
+  const begun = (since: string) => theCheck(watchWindows(fileWith(), { ...late, ciLedger: () => ({ ...present(late.ciLedger(), "the CI ledger begun late"), since }) }, END));
   assert.deepEqual([begun("2026-11-11").state, begun("2026-11-11").handedOff], ["open", "the ledger began on 2026-11-11, after the week of 2026-11-09 started"]);
   assert.equal(begun("2026-11-09").state, "failed", "begun on its Monday, the week is whole");
 });
 
 test("a second week whose jobs all ran self-hosted weighs nothing, and is a fall rather than an empty ledger", () => {
   const facts = factsOf(4000, 0);
-  const days = { ...present(facts.ciLedger!(), "the CI ledger of the facts").days, "2026-11-16": { ...day(0), jobs: 9 } };
+  assert.ok(hasFeatures(facts, "ciLedger"));
+  const days = { ...present(facts.ciLedger(), "the CI ledger of the facts").days, "2026-11-16": { ...day(0), jobs: 9 } };
   const check = theCheck(watchWindows(fileWith(), { ...facts, ciLedger: () => ({ since: "2026-11-03", days }) }, END));
   assert.deepEqual([check.state, check.result], ["passed", "week of 2026-11-09: 4000 weighted min; week of 2026-11-16: 0"]);
 });

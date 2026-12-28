@@ -19,8 +19,8 @@ export type AnnounceSeams = Readonly<{
   providerFor?: (config: MessagingOn, context: Readonly<{ log: (line: string) => void }>) => ReturnType<typeof messagingProvider>;
 }>;
 
-/** The project's messaging declaration when it is on, or why it is not. */
-export type Declaration = Readonly<{ config: MessagingOn; why?: undefined } | { config: null; why: string }>;
+/** The project's messaging declaration when it is on, with the modules it was read with, or why it is not. */
+export type Declaration = Readonly<{ config: MessagingOn; messaging: Messaging; why?: undefined } | { config: null; why: string }>;
 
 /** The messaging modules a reading is told with, as {@link loadMessaging} loads them. */
 export type Messaging = Awaited<ReturnType<typeof loadMessaging>>;

@@ -28,18 +28,19 @@ import { heldNote } from "./held-pull-update.ts";
  * @param given.ctx the pool's context: the code host, the clock and the log
  * @param given.entry the run of the pull request
  * @param given.pull the pull request, with what the board read of it
+ * @param given.head the pull request's head commit
  * @param given.outside the failing checks that fail where the run's files are not
  * @param given.known the record the board holds for the pull request at its head, if any
  * @param given.reds what the board read of the checks red where the run's files are not
  */
-export async function notOursAnswer({ ctx: context, entry, pull, outside, known, reds }: NotOursAnswerInput): Promise<CheckHead> {
+export async function notOursAnswer({ ctx: context, entry, pull, head, outside, known, reds }: NotOursAnswerInput): Promise<CheckHead> {
   const { url, read } = pull;
-  const isSameHead = known?.head === read.head && known.step === "not-ours";
+  const isSameHead = known?.head === head && known.step === "not-ours";
   const reads = context.fixes?.();
   const { owners, unowned } = await heldOwnersOf({ ctx: context, key: entry.ticket.key, body: read.body ?? "", outside, previous: isSameHead ? known : undefined, reads });
   const owner = Object.values(owners).find((name) => name !== null) ?? null;
   for (const name of read.failing) if (isRollUpCheck(name) && !Object.hasOwn(owners, name)) owners[name] = owner;
-  const answer = notOursHead({ url, read, outside, known, reds, owners, unowned, reads, sameHead: isSameHead });
+  const answer = notOursHead({ url, head, outside, known, reds, owners, unowned, reads, sameHead: isSameHead });
   const before = known === undefined ? undefined : withoutKeys(known, "rerun");
   if (JSON.stringify(before) !== JSON.stringify(answer)) log(`${entry.ticket.key}: ${answer.note}`);
   return answer;
@@ -71,17 +72,17 @@ async function heldReadsOf({ ctx: context, key, body, outside, previous }: HeldR
 /**
  * The record for a head whose red checks are all ones the run cannot mend: the owners the held checks read, the fixes the board filed for the checks no ticket owns,
  * the checks red on the default branch that an earlier record at this head did not forget, and the note the card reads. PURE.
- * @param pr the pull request, the outside checks, the record at this head, the readings of red on main, what the held checks read, and the board's fix tickets
+ * @param pr the pull request and its head, the outside checks, the record at this head, the readings of red on main, what the held checks read, and the board's fix tickets
  */
 function notOursHead(pr: NotOursHeadPr): CheckHead {
-  const { url, read, outside, known, reds, owners, unowned, reads, sameHead } = pr;
+  const { url, head, outside, known, reds, owners, unowned, reads, sameHead } = pr;
   const applied = known?.applied ?? [];
   const fixes = fixOwnersOf({ reads, url, unowned: Object.keys(unowned), applied });
   const filed = Object.fromEntries(Object.entries(fixes).flatMap(([name, fix]) => ("ticket" in fix ? [[name, fix.ticket]] : [])));
   const note = heldNote(outside.map(({ name }) => name), owners, fixes);
   const waiting = [...new Set([...(sameHead ? known?.waitingOnMain ?? [] : []), ...Object.keys(owners).filter((name) => reds.onMain.has(name))])].filter((name) => Object.hasOwn(owners, name));
   return {
-    head: read.head!, step: "not-ours", note, notOurs: owners, ...(waiting.length > 0 && { waitingOnMain: waiting }),
+    head, step: "not-ours", note, notOurs: owners, ...(waiting.length > 0 && { waitingOnMain: waiting }),
     ...(Object.keys(unowned).length > 0 && { unowned }), ...(Object.keys(filed).length > 0 && { fixes: filed }), ...(applied.length > 0 && { applied }),
   };
 }

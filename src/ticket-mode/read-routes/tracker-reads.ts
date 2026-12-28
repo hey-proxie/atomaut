@@ -4,6 +4,7 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Assignee } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { joinedReading } from "../outside-calls/tracker-wait.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { HasValue, PeopleCache, PeopleRead, TimedPeople, TrackerReads } from "./tracker-reads.types.ts";
@@ -27,8 +28,8 @@ function whoAmIReads(source: TicketSource): Pick<TrackerReads, "whoAmI"> {
   let viewer: Assignee | null = null;
   return {
     async whoAmI() {
-      if (viewer === null && source.me !== undefined) {
-        const read = await attemptAsync(() => source.me!());
+      if (viewer === null && hasFeatures(source, "me")) {
+        const read = await attemptAsync(() => source.me());
         viewer = read.ok ? read.value : null;
       }
       return viewer;
@@ -67,9 +68,10 @@ async function joinedValueOf<T extends HasValue>(reading: Promise<T>): Promise<T
   return value;
 }
 
-/** Reads who holds the open tickets from `source`, and when. */
+/** Reads who holds the open tickets from `source`, and when. THROWS for a tracker that cannot say, which the route never asks ({@link scopeCapabilitiesOf}). */
 async function readPeople(source: TicketSource): Promise<TimedPeople> {
-  const value = await source.people!();
+  if (!hasFeatures(source, "people")) throw new Error("this tracker does not say who holds the open tickets");
+  const value = await source.people();
   return { at: Date.now(), value };
 }
 
