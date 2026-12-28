@@ -38,6 +38,7 @@ import { heldBackWords } from "./held-back.ts";
 import { idleCoresWords } from "./idle-cores.ts";
 import { givingBackWords } from "./called-back.ts";
 import { parkedWords } from "./parking.ts";
+import { unleasedHolderWords } from "../../suite-slots/unleased-holders.ts";
 
 const USAGE = [
   "usage: atomaut budget [--json]",
@@ -98,7 +99,9 @@ function help(dependencies: CommandDependencies): number {
 /** `atomaut budget`, over `dependencies`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. Its jobs are no more than a gigabyte of its memory each (HEY-246). */
 async function show(dependencies: CommandDependencies, { json }: BudgetRequest): Promise<number> {
   const asked = withoutHeld(await currentBudget(dependencies));
-  const budget = { ...asked, jobs: asked.jobs === 0 ? 0 : Math.max(1, Math.min(asked.jobs, Math.floor(asked.memoryBytes / BYTES_PER_GB))) };
+  const jobs = asked.jobs === 0 ? 0 : Math.max(1, Math.min(asked.jobs, Math.floor(asked.memoryBytes / BYTES_PER_GB)));
+  const holders = dependencies.unleasedHolders?.() ?? [];
+  const budget = { ...asked, jobs, ...(holders.length === 0 ? {} : { unleasedHolders: holders }) };
   dependencies.out(json ? JSON.stringify(budget) : budgetWords(budget));
   return 0;
 }
@@ -115,11 +118,11 @@ async function currentBudget(dependencies: CommandDependencies): Promise<Answere
   return asked.ok ? asked.value : { ...(await dependencies.local()), note: NOT_ANSWERING };
 }
 
-/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota, of `idleCores`, `parked` or `givingBack` cores and each ask that is `waiting`, then its `note` when it has one. PURE. */
-function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [], idleCores = [], parked = [], givingBack = [] }: Answered): string {
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota, of `idleCores`, `parked` or `givingBack` cores, of `unleasedHolders` of a suite slot and each ask that is `waiting`, then its `note` when it has one. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [], idleCores = [], parked = [], givingBack = [], unleasedHolders = [] }: Answered): string {
   const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
   const held = small.map((lease) => `${lease.name} (${holderWords(lease)}) ${smallWords(lease)}`);
-  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...idleCores.map(idleCoresWords), ...givingBack.map(givingBackWords), ...parked.map(parkedWords), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
+  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...idleCores.map(idleCoresWords), ...givingBack.map(givingBackWords), ...parked.map(parkedWords), ...unleasedHolders.map(unleasedHolderWords), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
 }
 
 /** `budget acquire`, over `dependencies`: a lease that outlives this process, its id on stdout, for what `request` names. */
