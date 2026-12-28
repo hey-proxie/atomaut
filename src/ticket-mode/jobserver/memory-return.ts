@@ -8,7 +8,7 @@
  */
 import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "./budget.ts";
 import { MARGIN } from "./booking.ts";
-import { scopeBytes } from "./ledger.ts";
+import { scopeBytes, isWide } from "./ledger.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import type { Ask, Ledger, Lease, UnusedBooking, WaitingAsk } from "./index.types.ts";
 import type { Booking, Peaked, ReadSeen, Returning, ReturnSeen } from "./memory-return.types.ts";
@@ -64,10 +64,10 @@ function followed(lease: Returning, { look, now }: ReadSeen): Lease {
   return { ...bookedAs(lease, excess <= STEP_BYTES ? kept : booked - excess / 2, booking), stepAt: now };
 }
 
-/** The jobs the booking of `lease` is worked out over: an elastic one's is for the most it has held, of which it holds a share now. PURE. */
+/** The jobs the booking of `lease` is worked out over: an elastic one's is for the most it has held, of which it holds a share now; a wide one's is for all its workers, as a fixed one's (HEY-528). PURE. */
 function bookingOf(lease: Lease): Booking {
   const { elastic, jobs, memoryBytes, allowedBytes = memoryBytes, mostJobs = jobs } = lease;
-  if (elastic === undefined) return { most: 1, share: 1, allowed: allowedBytes };
+  if (elastic === undefined || isWide(lease)) return { most: 1, share: 1, allowed: allowedBytes };
   const { perJobBytes, allowedPerJobBytes = perJobBytes } = elastic;
   return { most: mostJobs, share: jobs / mostJobs, allowed: allowedPerJobBytes * mostJobs };
 }
@@ -81,7 +81,7 @@ function raisedTo(lease: Returning, wanted: number, look: ReadSeen["look"]): num
 /** `lease` booked at `full` bytes for the `most` jobs it has held, still `allowed` what it was. An elastic one keeps the figure for each job, which its next `share` is worked out from. PURE. */
 function bookedAs(lease: Lease, full: number, { most, allowed }: Booking): Lease {
   const { elastic } = lease;
-  if (elastic === undefined) return { ...lease, memoryBytes: Math.round(full), allowedBytes: Math.round(allowed) };
+  if (elastic === undefined || isWide(lease)) return { ...lease, memoryBytes: Math.round(full), allowedBytes: Math.round(allowed) };
   const perJobBytes = full / most;
   const allowedPerJobBytes = allowed / most;
   return { ...lease, memoryBytes: Math.round(perJobBytes * lease.jobs), allowedBytes: Math.round(allowedPerJobBytes * lease.jobs), elastic: { ...elastic, perJobBytes, allowedPerJobBytes } };

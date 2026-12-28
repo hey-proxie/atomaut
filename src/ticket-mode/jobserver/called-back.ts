@@ -10,13 +10,13 @@
 import { cutTo } from "./booking.ts";
 import { memoryRoom, reserveOf } from "./budget.ts";
 import type { Peaks } from "../host-pressure/peaks.types.ts";
-import type { CallContext, CalledBack, Caller, Callers, Claimed, GivingBack, NextShare } from "./called-back.types.ts";
+import type { CallContext, CalledBack, Caller, Callers, Claimed, GivingBack, NextShare, Spare } from "./called-back.types.ts";
 import type { Waiter } from "./desk.types.ts";
 import { holderWords, isElastic } from "./elastic.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import type { Lease, Ledger, ReadLook, Wanted } from "./index.types.ts";
 import { BREAK_CHECK_LEASE } from "./lease-parts.ts";
-import { tokensLeft } from "./ledger.ts";
+import { tokensLeft, isWide } from "./ledger.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 
 /** How long an ask waits before it calls cores back. */
@@ -42,14 +42,17 @@ const holderOf = (unit: string | null, service?: string): string => ticketKeyOf(
 export function calledBy(look: ReadLook, from: Callers): CalledBack {
   const { rounds, waiters, now, owedTo, peaks } = from;
   const long = waiters.filter((waiter) => now - waiter.since >= ASK_CALLS_AFTER_MS);
-  return calledBack(look, [...rounds.map(({ key, jobs }) => ({ label: key, jobs, memoryBytes: 0 })), ...long.map((waiter) => callerOf(waiter, leastWanted(waiter, peaks) ?? owedTo(waiter)))]);
+  const called = calledBack(look, [...rounds.map(({ key, jobs }) => ({ label: key, jobs, memoryBytes: 0 })), ...long.map((waiter) => callerOf(waiter, leastWanted(waiter, peaks) ?? owedTo(waiter)))]);
+  const served = rounds.map(({ key }) => key).filter((key) => called.waiting.includes(key));
+  return served.length === 0 ? called : { ...called, rounds: served };
 }
 
-/** The `--min-jobs` that the ask of `waiter` named, with their memory by `peaks`: it starts with no fewer, so that is what it calls for. Null for one that named none. PURE. */
+/** The `--min-jobs` that the ask of `waiter` named, with their memory by `peaks`: it starts with no fewer, so that is what it calls for. Null for one that named none, and for a wide one, whose memory does not follow its jobs. PURE. */
 function leastWanted(waiter: Waiter, peaks: Peaks): Wanted | null {
   const { ask, resumes } = waiter;
   const { minJobs, jobs } = ask;
-  if (resumes !== undefined || minJobs === undefined || jobs === undefined) return null;
+  const isUncut = ask.wide === true || resumes !== undefined;
+  if (isUncut || minJobs === undefined || jobs === undefined) return null;
   return cutTo(peaks, ask, { jobs: Math.min(minJobs, jobs), basis: jobs });
 }
 
@@ -68,20 +71,21 @@ export function calledBack(look: ReadLook, callers: readonly Caller[]): CalledBa
 /** What `claimed` becomes with `caller` on the host of `context`, or `claimed` again when the givers cannot satisfy it too. PURE. */
 function claimedWith(claimed: Claimed, caller: Caller, context: CallContext): Claimed {
   const { givers, free, spare } = context;
-  const floors = floorsOf(givers, claimed.waiting.length + 1, free);
   const memoryBytes = claimed.memoryBytes + caller.memoryBytes;
   const short = Math.max(0, memoryBytes - spare);
-  const freeing = short === 0 ? 0 : Math.max(0, free) + Math.ceil(short / Math.min(...givers.map((each) => each.elastic.perJobBytes)));
+  const floors = floorsOf(givers, claimed.waiting.length + 1, { free, isShort: short > 0 });
+  const paying = givers.filter((each) => !isWide(each));
+  const freeing = short === 0 ? 0 : Math.max(0, free) + Math.ceil(short / Math.min(...paying.map((each) => each.elastic.perJobBytes)));
   const jobs = Math.max(claimed.jobs + caller.jobs, freeing);
   const loose = givers.reduce((sum, each) => sum + each.jobs - floors.get(each.id)!, 0);
   return jobs - free <= loose ? { waiting: [...claimed.waiting, caller.label], jobs, memoryBytes, floors } : claimed;
 }
 
-/** The fewest jobs each of the `givers` keeps beside `callers` that wait, where `free` cores are free: its least, and for several callers an equal part of all the givers could hold. Never more than it holds. PURE. */
-function floorsOf(givers: readonly ElasticLease[], callers: number, free: number): ReadonlyMap<string, number> {
+/** The fewest jobs each of the `givers` keeps beside `callers` that wait, where `free` cores are free: its least, and for several callers an equal part of all the givers could hold. Never more than it holds. A wide one keeps all it holds for callers that `isShort` of memory, which its cores would not free (HEY-528). PURE. */
+function floorsOf(givers: readonly ElasticLease[], callers: number, { free, isShort }: Spare): ReadonlyMap<string, number> {
   const pool = free + givers.reduce((sum, each) => sum + each.jobs, 0);
   const part = callers > 1 ? Math.floor(pool / (callers + givers.length)) : 0;
-  return new Map(givers.map((each) => [each.id, Math.min(each.jobs, Math.max(each.elastic.least!, part))]));
+  return new Map(givers.map((each) => [each.id, isShort && isWide(each) ? each.jobs : Math.min(each.jobs, Math.max(each.elastic.least!, part))]));
 }
 
 /** The most each of the `givers` may hold for what is `claimed` where `free` cores are free: what is short is taken a core at a time from the largest, the youngest of equals; what is over may be grown into. PURE. */
@@ -105,13 +109,14 @@ function takeOne(most: Map<string, number>, givers: readonly ElasticLease[], flo
 export function givingBackOf(ledger: Ledger, called: CalledBack, next: NextShare): GivingBack[] {
   const over = ledger.filter(isGiver).filter((lease) => (called.most.get(lease.id) ?? Infinity) < lease.jobs);
   const given = over.map((lease) => ({ lease, cores: lease.jobs - next(lease) })).filter(({ cores }) => cores > 0);
-  return given.map(({ lease: { name, unit, service }, cores }) => ({ name, unit, ...(service === undefined ? {} : { service }), cores, caller: called.waiting[0]!, more: called.waiting.length - 1 }));
+  return given.map(({ lease, lease: { name, unit, service }, cores }) => ({ name, unit, ...(service === undefined ? {} : { service }), ...(isWide(lease) ? { wide: true as const } : {}), cores, caller: called.waiting[0]!, more: called.waiting.length - 1 }));
 }
 
 /** The line `atomaut budget` says of the lease `given`, which gives back. PURE. */
 export function givingBackWords(given: GivingBack): string {
-  const { name, cores, caller, more, unit, service } = given;
+  const { name, cores, caller, more, unit, service, wide } = given;
   const items = name === BREAK_CHECK_LEASE ? "copies" : "items";
   const waits = more === 0 ? `${caller} waits` : `${caller} and ${more} more wait`;
-  return `${name} (${holderOf(unit, service)}) gives back ${cores} core${cores === 1 ? "" : "s"} after its running ${items}: ${waits}`;
+  const when = wide === true ? "at the next look" : `after its running ${items}`;
+  return `${name} (${holderOf(unit, service)}) gives back ${cores} core${cores === 1 ? "" : "s"} ${when}: ${waits}`;
 }

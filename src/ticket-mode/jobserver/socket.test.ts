@@ -187,3 +187,17 @@ test("HEY-526: the least of an elastic lease goes with a hold and with a share, 
   await client.share({ ...share, least: 1 });
   assert.deepEqual(desk.leases().map((lease) => lease.elastic?.least), [2, 1]);
 });
+
+test("HEY-528: wide goes with an acquire and workers with a hold, so a restarted board has them", async () => {
+  const { desk, path } = await served();
+  const client = await connectJobserver(path);
+  closedAfter(() => client.close());
+  const given = await client.acquire({ pid: 1, name: "suite", jobs: 4, scope: "s.scope", wide: true }, () => {});
+  assert.ok(given.ok);
+  assert.equal(given.lease.elastic?.workers, 4);
+  const elastic = { startedJobs: 1, perJobBytes: 5, workers: 0 };
+  const hold = { pid: 2, name: "other", jobs: 1, memoryBytes: 10, at: 0 };
+  assert.deepEqual(await client.hold({ ...hold, elastic }), { ok: false, reason: "elastic is not of its kind" });
+  await client.hold({ ...hold, elastic: { ...elastic, workers: 6 } });
+  assert.equal(desk.leases()[1]!.elastic?.workers, 6);
+});

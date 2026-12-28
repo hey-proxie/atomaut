@@ -34,5 +34,11 @@ export type Made = Awaited<ReturnType<typeof command>>;
 /** Whether a command is held to a memory cap, and whether what it does not use goes back. */
 export type Capping = Readonly<{ isCapped: boolean; goesBack?: boolean }>;
 
+/** What the words of a granted share are worked out from: what was asked, and whether it is held to a cap. */
+export type Told = Readonly<{ ask: Ask; capping: Capping }>;
+
 /** What was asked, with the `oom` count of the parent slice from before the command started, null when it could not be read, and whether SIGTERM ended it after a memory kill. */
 export type Killed = Shared & Readonly<{ oomBefore: number | null; isTerminated: boolean }>;
+
+/** Under what `name` a run asks, and the `scope` it gets, if any. */
+export type Asking = Readonly<{ name: string; scope: Scope | null }>;

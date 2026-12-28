@@ -6,13 +6,15 @@
  */
 import type { Lease, Ledger, ShareAnswer } from "./index.types.ts";
 import type { Reply, Waiter } from "./desk.types.ts";
+import { isWide } from "./ledger.ts";
 import { PASSED_OVER_MS } from "./reservation.ts";
 import type { ParkedWords } from "./parking.types.ts";
 
-/** `lease` with nothing booked; one already parked is itself. PURE. */
+/** `lease` with nothing booked; one already parked is itself. A wide one that has grown remembers what it started with, so it does not wait for all it had (HEY-528). PURE. */
 export function parkedLease(lease: Lease): Lease {
   if (lease.parked !== undefined) return lease;
-  return { ...lease, jobs: 0, memoryBytes: 0, parked: { jobs: lease.jobs, memoryBytes: lease.memoryBytes } };
+  const kept = isWide(lease) ? Math.min(lease.jobs, lease.elastic!.startedJobs) : lease.jobs;
+  return { ...lease, jobs: 0, memoryBytes: 0, parked: { jobs: kept, memoryBytes: lease.memoryBytes } };
 }
 
 /** Each parked lease of `ledger`, by its name and the cores it gave back. PURE. */

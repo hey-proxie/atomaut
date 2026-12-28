@@ -18,7 +18,7 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
+import { CORES_ENV, JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
 import type { BudgetRequest } from "./index.types.ts";
 import type { CommandDependencies, LeaseAsk } from "./index.types.ts";
 import { liveDependencies } from "./budget-host.ts";
@@ -31,7 +31,7 @@ import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-shar
 import { capArguments, capOf, isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords, verbatimArguments } from "./command-cap.ts";
 import type { Ask, NextAllowed, StoppedAsk } from "./index.types.ts";
 import { holderWords, smallWords } from "./elastic.ts";
-import type { Answered, Capping, Killed, Scope, Shared, Verb } from "./budget-command.types.ts";
+import type { Answered, Asking, Capping, Killed, Scope, Shared, Told, Verb } from "./budget-command.types.ts";
 import { waitingLine } from "./waiting.ts";
 import { isBreakCheck, isYielding, YIELDING_PROPERTIES } from "./yielding.ts";
 import { heldBackWords } from "./held-back.ts";
@@ -42,16 +42,17 @@ const USAGE = [
   "usage: atomaut budget [--json]",
   "       atomaut budget acquire --name=<what> [--jobs=<n> [--min-jobs=<n>]] [--memory=<size>] [--wait]",
   "       atomaut budget release <lease>",
-  "       atomaut budget run --name=<what> [--jobs=<n> [--min-jobs=<n>]] [--memory=<size>] [--single | --elastic] -- <command>",
+  "       atomaut budget run --name=<what> [--jobs=<n> [--min-jobs=<n>]] [--memory=<size>] [--single | --elastic | --wide] -- <command>",
   "       atomaut budget share --running=<n> [--jobs=<n>]",
   "       atomaut budget [<verb>] --help",
   "--min-jobs with --elastic, or around a break check, which it makes elastic, is what the lease gives cores back down to while something waits.",
+  "--wide is for a test suite that a script or a shell starts: it starts all its workers, and its CPU quota follows the cores it holds. A test run named on the command line does so by itself.",
   "run gives one core to a command it knows runs one process at a time, when it is given no --jobs, --min-jobs, --single or --elastic.",
 ].join("\n");
 
 const HELP_FLAGS = new Set(["--help", "-h"]);
 
-const FLAGS = ["--json", "--wait", "--single", "--elastic", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running=", "--help", "-h"];
+const FLAGS = ["--json", "--wait", "--single", "--elastic", "--wide", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running=", "--help", "-h"];
 
 /** What Python 3.13 and later answers `os.cpu_count()` with, since it reads no quota. */
 const PYTHON_CPUS_ENV = "PYTHON_CPU_COUNT";
@@ -125,6 +126,7 @@ async function acquire(dependencies: CommandDependencies, request: BudgetRequest
   const { name, wait } = request;
   if (name === undefined || name === "") return usage(dependencies, "acquire needs --name=<what>");
   if (request.elastic) return usage(dependencies, "acquire takes no --elastic: no process of it stays to ask again");
+  if (request.wide === true) return usage(dependencies, "acquire takes no --wide: it has no scope whose quota could hold it");
   const share = await namedWait(dependencies, () => shareOf(dependencies, { ...askOf(dependencies, request, name), wait, detached: true }));
   if ("refused" in share) return refused(dependencies, share.refused);
   dependencies.err(shareWords(share, askOf(dependencies, request, name)));
@@ -162,7 +164,8 @@ const bookedWords = ({ memoryBytes, bookedBytes }: Share, ask: Ask, { isCapped, 
 
 /** What the `share` granted for what `ask` names, `capping` saying whether it is held to a cap: its `jobs` and `memoryBytes`, and when fewer jobs than it declared are granted, how many it asked and either, on a `coreCut`, the cores that were free (HEY-306) or what each job takes, so the command knows the number it may use (HEY-246). PURE. */
 function shareWords(share: Share, ask: Ask, capping: Capping = UNCAPPED): string {
-  const { jobs, coreCut } = share;
+  const { jobs, coreCut, workers } = share;
+  if (workers !== undefined) return wideWords(share, workers, { ask, capping });
   const booked = share.bookedBytes ?? share.memoryBytes;
   const granted = `budget: ${jobs} jobs, ${gigabytes(booked)} for ${ask.name}${bookedWords(share, ask, capping)}`;
   if (ask.elastic === true) return `${granted} (elastic: ask again with atomaut budget share --running=<n>)`;
@@ -170,6 +173,14 @@ function shareWords(share: Share, ask: Ask, capping: Capping = UNCAPPED): string
   if (coreCut === true) return `${granted} (${ask.jobs} asked; ${jobs} core${jobs === 1 ? "" : "s"} free: start at most $${JOBS_ENV})`;
   const each = (ask.memoryBytes === undefined ? share.memoryBytes : booked) / jobs;
   return `${granted} (${ask.jobs} asked; memory fits ${jobs} at ${gigabytes(each)} each: start at most $` + JOBS_ENV + ')';
+}
+
+/** What a wide `share` of `workers` granted for the `ask` says: the cores it has now and the jobs it starts, `capping` saying whether it is held to a cap (HEY-528). PURE. */
+function wideWords(share: Share, workers: number, { ask, capping }: Told): string {
+  const { jobs } = share;
+  const asked = ask.jobs === undefined || workers >= ask.jobs ? "" : ` of ${ask.jobs} asked, as many as memory fits`;
+  const granted = `budget: ${jobs} core${jobs === 1 ? "" : "s"} now of ${workers}, ${gigabytes(share.bookedBytes ?? share.memoryBytes)} for ${ask.name}${bookedWords(share, ask, capping)}`;
+  return `${granted} (starts ${workers} jobs${asked}; the board gives it more cores as they come free)`;
 }
 
 /** `budget release <lease>`, over `dependencies`, with the lease among `words`. A board that does not answer holds no lease any more. */
@@ -195,14 +206,35 @@ async function share(dependencies: CommandDependencies, request: BudgetRequest):
 async function run(dependencies: CommandDependencies, request: BudgetRequest): Promise<number> {
   const { name, command } = request;
   if (name === undefined || name === "" || command.length === 0) return usage(dependencies, "run needs --name=<what> and a command after --");
-  if (request.elastic && request.single) return usage(dependencies, "--elastic and --single do not go together: a single process has no items to ask between");
+  const clash = clashOf(request);
+  if (clash !== null) return usage(dependencies, clash);
   const outer = outerRun(dependencies.env);
   if (outer !== null) return nested(dependencies, outer);
+  return runShared(dependencies, await sharedOf(dependencies, request, name));
+}
+
+/** Why the flags of `request`, its `elastic`, `single` and `wide`, do not go together, or null. PURE. */
+function clashOf({ elastic, single, wide }: BudgetRequest): string | null {
+  if (elastic && single) return "--elastic and --single do not go together: a single process has no items to ask between";
+  const isResized = elastic || single;
+  return wide === true && isResized ? "--wide goes with neither --elastic nor --single" : null;
+}
+
+/** What `request` runs under `name` over `dependencies`: its ask, sized for its command, and the scope it gets. */
+async function sharedOf(dependencies: CommandDependencies, request: BudgetRequest, name: string): Promise<Shared> {
+  const { command, elastic } = request;
   const unit = runUnitOf(dependencies);
   const oneProcess = isNamingNoCores(request) ? oneProcessCommand(command) : null;
-  const key = await commandKeyOf(command, dependencies);
-  const ask = { ...askOf(dependencies, asSized(request, oneProcess), name), ...(key === undefined ? {} : { command: key }) };
-  return runShared(dependencies, { ask, command, inRun: unit !== null, scope: await scopeFor(dependencies, unit), ...(oneProcess === null ? {} : { oneProcess }), ...(request.elastic ? { askedElastic: true as const } : {}) });
+  const scope = await scopeFor(dependencies, unit);
+  const ask = await asked(dependencies, asSized(request, oneProcess), { name, scope });
+  return { ask, command, inRun: unit !== null, scope, ...(oneProcess === null ? {} : { oneProcess }), ...(elastic ? { askedElastic: true as const } : {}) };
+}
+
+/** What is asked for `sized`, over `dependencies`, under `name`: wide when it has a `scope` and may start so (HEY-528), with what its command is. */
+async function asked(dependencies: CommandDependencies, sized: BudgetRequest, { name, scope }: Asking): Promise<Ask> {
+  const key = await commandKeyOf(sized.command, dependencies);
+  const wide = scope !== null && isStartingWide(sized) ? { wide: true as const } : {};
+  return { ...askOf(dependencies, sized, name), ...wide, ...(key === undefined ? {} : { command: key }) };
 }
 
 /** `request` as its lease is sized: one core for a command read as `oneProcess`; else elastic when it asked for that, or when its `command` is a break check that names `minJobs`, so it can give the other cores back (HEY-526). PURE. */
@@ -211,6 +243,22 @@ const asSized = (request: BudgetRequest, oneProcess: string | null): BudgetReque
   const { elastic, minJobs, command } = request;
   return { ...request, elastic: elastic || (minJobs !== undefined && isBreakCheck(command)) };
 };
+
+/** Whether the command of `request`, which has a scope, may start more workers than it is given cores (HEY-528): a test run, or one that passed `--wide`, unless it is held to what it starts with. PURE. */
+function isStartingWide(request: BudgetRequest): boolean {
+  const { wide, command } = request;
+  if (isHeldToStart(request)) return false;
+  return wide === true || isTestRun(command);
+}
+
+/** Whether the lease of `request` is one `elastic` or `single` process's, or asks for all its `jobs` or none, its `minJobs` naming as many. PURE. */
+function isHeldToStart({ elastic, single, jobs, minJobs }: BudgetRequest): boolean {
+  if (elastic || single) return true;
+  return minJobs !== undefined && minJobs === jobs;
+}
+
+/** Whether `command` is a test run: one that yields a busy core and is no break check, which shares its cores out itself. PURE. */
+const isTestRun = (command: readonly string[]): boolean => isYielding(command) && !isBreakCheck(command);
 
 /** Whether a request names none of `jobs`, `minJobs`, `single` and `elastic`, so the command may be read for the cores it needs (HEY-434). PURE. */
 const isNamingNoCores = ({ jobs, minJobs, single, elastic }: BudgetRequest): boolean => jobs === undefined && minJobs === undefined && !single && !elastic;
@@ -283,7 +331,7 @@ async function runHeld(dependencies: CommandDependencies, share: Share, shared: 
   const { ask, command, scope } = shared;
   const environment = environmentUnder(dependencies, share, shared);
   const cap = scope?.isCapped === true ? capArguments(capOf(share.memoryBytes)) : [];
-  const argv = scope === null ? command : scoped(scope, [...cap, ...quotaArguments(ask, share.jobs), ...weightArguments(shared)], command);
+  const argv = scope === null ? command : scoped(scope, [...cap, ...quotaArguments(ask, share.workers ?? share.jobs), ...weightArguments(shared)], command);
   const oomBefore = sliceOomCount(dependencies);
   const ended = await dependencies.run(argv, environment);
   const code = (await isTerminatedForMemory(dependencies, scope, ended)) ? KILLED_EXIT : ended;
@@ -315,21 +363,27 @@ async function toldOfStop(dependencies: CommandDependencies, stop: StoppedAsk): 
   return told.ok && told.value.ok ? { nextBytes: told.value.nextBytes, isMost: told.value.isMost } : null;
 }
 
-/** What a command runs with over `dependencies`: the `jobs` and `memoryBytes` of its share (with `bookedBytes`, `perJobBytes` and `allowedPerJobBytes` when it has them), the marker of the run `ask` names, no session bus when it is `inRun` and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
-function environmentUnder(dependencies: CommandDependencies, { jobs, memoryBytes, bookedBytes = memoryBytes, perJobBytes, allowedPerJobBytes }: Share, { ask, inRun, scope }: Shared): NodeJS.ProcessEnv {
+/** What a command runs with over `dependencies`: the `workers` of a wide share, else the `jobs` and `memoryBytes` of its share (with `bookedBytes`, `perJobBytes` and `allowedPerJobBytes` when it has them), the marker of the run `ask` names, no session bus when it is `inRun` and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
+function environmentUnder(dependencies: CommandDependencies, { jobs, workers = jobs, memoryBytes, bookedBytes = memoryBytes, perJobBytes, allowedPerJobBytes }: Share, { ask, inRun, scope }: Shared): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(Object.entries(dependencies.env).filter(([key]) => key !== SHARE_ENV));
-  const environment = { ...inherited, [JOBS_ENV]: String(jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun ? { [SESSION_BUS_ENV]: NO_SESSION_BUS } : {}) };
-  if (ask.elastic !== true) return scope === null ? environment : { ...environment, [PYTHON_CPUS_ENV]: inherited[PYTHON_CPUS_ENV] ?? String(jobs) };
+  const environment = { ...inherited, [JOBS_ENV]: String(workers), ...coresOf(ask, jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun ? { [SESSION_BUS_ENV]: NO_SESSION_BUS } : {}) };
+  if (ask.elastic !== true) return scope === null ? environment : { ...environment, [PYTHON_CPUS_ENV]: inherited[PYTHON_CPUS_ENV] ?? String(workers) };
   const most = { ...(ask.jobs === undefined ? {} : { most: ask.jobs }), ...(ask.minJobs === undefined ? {} : { least: ask.minJobs }) };
   const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? bookedBytes / jobs, ...(allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes }), ...(scope === null ? {} : { scope: scope.name }), ...(ask.command === undefined ? {} : { command: ask.command }), ...most };
   return { ...environment, [SHARE_ENV]: JSON.stringify(told) };
 }
 
-/** The `systemd-run` properties that start the scope of what `ask` names held to `jobs` cores of CPU time; none for an elastic one. PURE. */
+/** The cores a wide run is told beside its workers: the `jobs` of the lease of its `ask`. PURE. */
+const coresOf = (ask: Ask, jobs: number): NodeJS.ProcessEnv => (ask.wide === true ? { [CORES_ENV]: String(jobs) } : {});
+
+/** The `systemd-run` properties that start the scope of what `ask` names held to `jobs` cores of CPU time, which for a wide one is a core a worker, so that its runner sees them all; none for an elastic one. PURE. */
 const quotaArguments = (ask: Ask, jobs: number): string[] => (ask.elastic === true ? [] : ["-p", `CPUQuota=${jobs * 100}%`]);
 
-/** The `systemd-run` properties that have the scope of the `command` yield a busy core when it is a check (HEY-501): none for one the caller `askedElastic`, which is how readings run, or one not read as a check. PURE. */
-const weightArguments = ({ askedElastic, command }: Shared): readonly string[] => (askedElastic !== true && isYielding(command) ? YIELDING_PROPERTIES : []);
+/** The `systemd-run` properties that have the scope of the `command` yield a busy core when it is a check (HEY-501): none for one the caller `askedElastic`, which is how readings run, or one that is neither read as a check nor started wide, as the `ask` says. PURE. */
+const weightArguments = ({ askedElastic, ask, command }: Shared): readonly string[] => (askedElastic !== true && isCheck(ask, command) ? YIELDING_PROPERTIES : []);
+
+/** Whether what `ask` names is a check: started wide, or a `command` read as one. PURE. */
+const isCheck = (ask: Ask, command: readonly string[]): boolean => ask.wide === true || isYielding(command);
 
 /** `command` as `systemd-run` starts it in the scope of `name`, beside the caller's own scope, with its words kept by `verbatim`, held as `held` says and ended with herdr, as its pane's processes are. PURE. */
 const scoped = ({ name, verbatim }: Scope, held: readonly string[], command: readonly string[]): string[] =>

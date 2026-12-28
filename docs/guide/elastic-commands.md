@@ -8,7 +8,9 @@ atomaut budget run --elastic --name=replay --jobs=14 --memory=10G -- <command>
 atomaut budget share --running=2 --jobs=40      # stdout: 9
 ```
 
-Use `--elastic` when the work is many items that can start at any time. A command that does not use it keeps the lease it was given.
+Use `--elastic` when the work is many items that can start at any time. A command that does not use it keeps the lease it was given, unless it starts wide.
+
+A test runner settles its worker count once, as it starts, so it cannot ask between items. `budget run` starts it wide: with all its workers, held to the free cores by its scope's CPU quota, and the board moves the lease ([how commands are held](services.md)). It does so on its own for the test commands it recognises; pass `--wide` for a suite that a script or a shell starts. `--wide` cannot be used with `--elastic`, `--single` or `budget acquire`.
 
 ## The rules
 

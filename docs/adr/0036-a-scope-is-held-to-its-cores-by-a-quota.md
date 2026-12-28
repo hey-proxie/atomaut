@@ -19,6 +19,8 @@ A command was told how many jobs it may run and nothing held it to them, so a pr
 - A command that makes scopes of its own is outside its scope's quota, so it must divide the quota among them, as break-check does among its copies, and name each after its own scope (HEY-501).
 - The quota holds a scope's share; the CPU weight only orders who yields while cores are fought for. Checks have a low one.
 
+- A recognised test run is started with more workers than cores, and this quota is what holds it to its lease ([ADR 0040](0040-a-test-run-starts-with-more-workers-than-cores.md)). Its quota is left alone for its first 10 seconds.
+
 ## Measured on agents
 
 2026-12-27, release v0.491.1, from the monitoring store on `ai-server` (HEY-504, for the After-merge line of HEY-501).

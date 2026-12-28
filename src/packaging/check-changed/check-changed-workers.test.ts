@@ -8,12 +8,19 @@ import { workerArguments } from "../../../scripts/test-workers.ts";
 const GIB = 1024 ** 3;
 
 test("a command under a memory limit starts as many workers as fit in it, and never more than the toolchain would", () => {
-  assert.deepEqual(workerArguments(4 * GIB, 16), ["--pool.maxWorkers=2"]);
-  assert.deepEqual(workerArguments(6_115_295_232, 16), ["--pool.maxWorkers=4"]);
-  assert.deepEqual(workerArguments(1 * GIB, 16), ["--pool.maxWorkers=1"]);
-  assert.deepEqual(workerArguments(32 * GIB, 16), []);
-  assert.deepEqual(workerArguments(4 * GIB, 4), []);
-  assert.deepEqual(workerArguments(null, 16), []);
+  assert.deepEqual(workerArguments(4 * GIB, 16, null), ["--pool.maxWorkers=2"]);
+  assert.deepEqual(workerArguments(6_115_295_232, 16, null), ["--pool.maxWorkers=4"]);
+  assert.deepEqual(workerArguments(1 * GIB, 16, null), ["--pool.maxWorkers=1"]);
+  assert.deepEqual(workerArguments(32 * GIB, 16, null), []);
+  assert.deepEqual(workerArguments(4 * GIB, 4, null), []);
+  assert.deepEqual(workerArguments(null, 16, null), []);
+});
+
+test("under budget run the workers are half the jobs of the share, and fewer where the memory holds fewer", () => {
+  assert.deepEqual(workerArguments(32 * GIB, 16, "6"), ["--pool.maxWorkers=3"]);
+  assert.deepEqual(workerArguments(null, 16, "16"), ["--pool.maxWorkers=8"]);
+  assert.deepEqual(workerArguments(4 * GIB, 16, "16"), ["--pool.maxWorkers=2"]);
+  assert.deepEqual(workerArguments(null, 16, "1"), ["--pool.maxWorkers=1"]);
 });
 
 test("the limit is the smallest memory.max of the command's control group and the groups above it", () => {
@@ -36,3 +43,19 @@ test("a command under a memory limit lints in one process, and one with no limit
   assert.equal(concurrencyUnder(4 * GIB), "off");
   assert.equal(concurrencyUnder(null), "auto");
 });
+
+test("HEY-528: inside a budget run the jobs are read from its environment", () => {
+  assert.deepEqual(underBudgetOf("6"), ["--pool.maxWorkers=3"]);
+});
+
+/** The arguments for 16 cores and no memory limit while the environment names `jobs`, and put back as it was. */
+function underBudgetOf(jobs: string): string[] {
+  const before = process.env.ATOMAUT_BUDGET_JOBS;
+  try {
+    process.env.ATOMAUT_BUDGET_JOBS = jobs;
+    return workerArguments(null, 16);
+  } finally {
+    if (before === undefined) delete process.env.ATOMAUT_BUDGET_JOBS;
+    else process.env.ATOMAUT_BUDGET_JOBS = before;
+  }
+}

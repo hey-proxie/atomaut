@@ -5,8 +5,8 @@ import type { Lease, Look, ReadLook } from "./index.types.ts";
 /** A lease whose holder asks again. */
 export type ElasticLease = Lease & Required<Pick<Lease, "elastic">>;
 
-/** The `lease`, which is on the ledger of `look`; the jobs `owed` to asks that wait; whether the host has been calm long enough to grow (`settled`); and whether cores are `kept` for an ask that waits (HEY-306). */
-export type ShareState = Readonly<{ lease: ElasticLease; look: Look; owed: number; settled: boolean; kept?: boolean; called?: CalledBack; isFilled?: IsFilled }>;
+/** The `lease`, which is on the ledger of `look`; the jobs `owed` to asks that wait; whether the host has been calm long enough to grow (`settled`); and whether cores are `kept` for an ask that waits (HEY-306). `isShortOfMemory` says an ask that is owed cores is short of memory too (HEY-528). */
+export type ShareState = Readonly<{ lease: ElasticLease; look: Look; owed: number; settled: boolean; kept?: boolean; called?: CalledBack; isFilled?: IsFilled; isShortOfMemory?: boolean }>;
 
 /** Whether `unit` is the run of a ticket the board queued itself (HEY-523), whose elastic leases share what a person's leave. */
 export type IsFilled = (unit: string | null) => boolean;

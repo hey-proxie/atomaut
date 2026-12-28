@@ -5,9 +5,13 @@
  * A SCOPE'S LIMIT IS ITS SHARE AND AN EQUAL PART OF WHAT IS FREE. A leased command's share is its lease's jobs. A run's own scope, where a bare command runs, has one core, or the jobs of that run's leases that have
  * no scope when that is more. Nothing is free while an ask waits for a lease, and a lease keeps its cores while its command is quiet.
  *
+ * A WIDE LEASE'S SCOPE GETS NO ANSWER FOR ITS FIRST {@link WIDE_START_MS} (HEY-528), so it keeps the quota of a core a worker that it started with while its runner sizes its pool.
+ *
  * A COMMAND'S SCOPE WITH NO LEASE GETS NO ANSWER, so its limit stays as it is: after a restart the holders need a few seconds to come back (ADR 0030).
  */
+import { isWide } from "../jobserver/ledger.ts";
 import { unscopedJobs } from "../jobserver/run-cores.ts";
+import { WIDE_START_MS } from "../jobserver/wide.ts";
 import type { ScopeSample } from "../host-pressure/sample.types.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
 import type { LimitsLook, ScopeLimit, SharedScope } from "./limits.types.ts";
@@ -18,13 +22,14 @@ const RUN_OWN_SCOPE = /^agent-org-run-[^-]+-\d+\.scope$/;
 /** A scope that uses this much of its share would use more, so what is free is divided among such scopes. */
 const GROWING_SHARE = 0.8;
 
-/** The limit of each scope of `sample` that has one to be held to, on the ledger `leases`, with `waiting` asks for a lease. */
-export function cpuLimits({ leases, waiting, sample }: LimitsLook): ScopeLimit[] {
+/** The limit of each scope of `sample` that has one to be held to, on the ledger `leases`, with `waiting` asks and rounds for cores, at the time `now`. */
+export function cpuLimits({ leases, waiting, sample, now }: LimitsLook): ScopeLimit[] {
   const shared = sample.scopes.flatMap((scope) => sharedScope(leases, scope));
   const free = waiting > 0 ? 0 : freeCores(leases, shared, sample.cores);
   const growers = shared.filter(({ scope, share }) => (scope.cores ?? 0) >= GROWING_SHARE * share).length;
   const part = Math.floor(free / Math.max(1, growers));
-  return shared.map(({ scope, share }) => ({ scope: scope.scope, cores: share + part >= sample.cores ? null : share + part }));
+  const starting = new Set(leases.filter((lease) => isWide(lease) && now - lease.at < WIDE_START_MS).map((lease) => lease.scope));
+  return shared.filter(({ scope }) => !starting.has(scope.scope)).map(({ scope, share }) => ({ scope: scope.scope, cores: share + part >= sample.cores ? null : share + part }));
 }
 
 /** `scope` with its share of the host on the ledger `leases`, as a list of one, or none for a command's scope that no lease names. PURE. */

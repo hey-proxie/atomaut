@@ -25,6 +25,8 @@ import { pressureState } from "../host-pressure/state.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { keysOfLease } from "./booking.ts";
+import { CouldHoldWatch } from "./could-hold.ts";
+import type { CouldHold } from "./could-hold.types.ts";
 import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";
 import { isFilledUnit } from "./gives-way.ts";
@@ -51,6 +53,8 @@ export class Jobserver {
   readonly #services = serviceWatch();
   readonly #scopes = scopeWatch();
   readonly #processors = processorWatch();
+  readonly #couldHold = new CouldHoldWatch();
+  #figures: CouldHold | undefined;
   #socket: JobserverSocket | null = null;
   #timer: NodeJS.Timeout | null = null;
   #unreadSaid = false;
@@ -118,7 +122,7 @@ export class Jobserver {
 
   /** The host as last looked at, with the leases, the learnt peaks and the live runs. */
   hostView(): HostView {
-    return { sample: this.#sample, state: this.#pressure, ledger: this.#desk.leases(), peaks: this.#peaks, runs: this.#runs() };
+    return { sample: this.#sample, state: this.#pressure, ledger: this.#desk.leases(), peaks: this.#peaks, runs: this.#runs(), ...(this.#figures === undefined ? {} : { couldHold: this.#figures }) };
   }
 
   async close(): Promise<void> {
@@ -131,15 +135,24 @@ export class Jobserver {
     this.#judge("unavailable" in sample ? sample : this.#watched(sample), await this.#options.own?.());
     if (!("unavailable" in this.#sample)) this.#learn(this.#sample);
     this.#desk.sweep();
+    this.#figures = this.#couldHoldNow();
     await this.#options.onSample?.(this.#sample, this.#pressure);
     await this.#limit();
+  }
+
+  /** What the leases could hold now; nothing for a host that cannot be read. */
+  #couldHoldNow(): CouldHold | undefined {
+    if ("unavailable" in this.#sample) return undefined;
+    const ledger = this.#desk.leases();
+    const look = { sample: this.#sample, state: this.#pressure, ledger, runCores: runCores(ledger, this.#sample, this.#runs()) };
+    return this.#couldHold.look({ look, small: this.#desk.small(), now: this.#seams.now() });
   }
 
   /** Hand on what the CPU limits are worked out from: nothing for a host that cannot be read, or before every live command has had time to tell of its lease. */
   async #limit(): Promise<void> {
     const sample = this.#sample;
     if ("unavailable" in sample || this.#settledAt === null || this.#seams.now() < this.#settledAt) return;
-    await this.#options.limits?.({ leases: this.#desk.leases(), waiting: this.#desk.waiting().length, sample });
+    await this.#options.limits?.({ leases: this.#desk.leases(), waiting: this.#desk.waiting().length + this.#desk.calledRounds(), sample, now: this.#seams.now() });
   }
 
   /** `sample` with what the watches over the looks know of it. */
