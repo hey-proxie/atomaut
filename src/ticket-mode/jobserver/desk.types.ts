@@ -19,6 +19,9 @@ export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: num
 /** What an ask that books a parked lease again asks for: the lease, and exactly what it had. */
 export type Resumption = Readonly<{ id: string; wanted: Wanted }>;
 
+/** The fewest jobs an ask needs, and the cores it could take once leases end. */
+export type Bounds = Readonly<{ least: number; capacity: number }>;
+
 /** The ask cores are kept for, and how many leases of one job may be held past it. */
 export type Reservation = Readonly<{ waiter: Waiter; room: number }>;
 

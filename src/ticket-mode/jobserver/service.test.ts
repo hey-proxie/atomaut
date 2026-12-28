@@ -387,7 +387,7 @@ test("HEY-523: the jobserver reads from the board's queue whose asks go last", a
     return client;
   };
   const [holder, person, filled] = [await connected(), await connected(), await connected()];
-  const wide = { jobs: 5, minJobs: 5, wait: true };
+  const wide = { jobs: 4, minJobs: 4, wait: true };
   const blocker = await holder.acquire({ pid: 3, name: "blocker", jobs: 4 }, () => {});
   assert.ok(blocker.ok);
   const asked: string[] = [];

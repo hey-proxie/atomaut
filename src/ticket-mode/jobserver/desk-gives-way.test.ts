@@ -1,15 +1,15 @@
 /** HEY-523: the commands of a ticket the board queued itself get their cores after the others' */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hostSample } from "../host-pressure/samples.test.support.ts";
+import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { asked, madeUpDesk, UNIT_A, UNIT_B } from "./desk.test.support.ts";
 import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
 import type { GrownLease, PersonsShare } from "./desk-gives-way.test.types.ts";
 import { isFilledUnit } from "./gives-way.ts";
-import { PASSED_OVER_MS } from "./reservation.ts";
-import type { Lease } from "./index.types.ts";
+import { MEMORY_KEPT_MS, PASSED_OVER_MS } from "./reservation.ts";
+import type { Answer, Lease } from "./index.types.ts";
 
 /** Process 1 is in the filled run, process 2 in a person's, and process 3 is a person's shell. */
 const FILLED = 1;
@@ -77,6 +77,45 @@ test("HEY-523: a person's elastic lease gives no core to a filled ask that waits
   assert.equal(filled.told, filled.had);
   const shell = personsShareBeside(SHELL);
   assert.ok(shell.told < shell.had, "it does give to another person's");
+});
+
+test("HEY-523: a person's ask that cannot start while the runs last holds no filled ask", () => {
+  const { desk, world } = withFilled();
+  Object.assign(world, { runs: 1 });
+  assert.ok(isWaiting(asked(desk, { pid: SHELL, name: "blocker", jobs: 14, minJobs: 14, wait: true })));
+  granted(asked(desk, { pid: FILLED, name: "filled", jobs: 1, wait: true }));
+});
+
+test("HEY-523: a person's ask short of memory for ten minutes holds no filled ask any more", () => {
+  const { desk, world } = withFilled();
+  granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 1 }));
+  assert.ok(isWaiting(asked(desk, { pid: PERSON, name: "person", jobs: 1, memoryBytes: 26 * GB, wait: true })));
+  const filled = asked(desk, { pid: FILLED, name: "filled", jobs: 1, wait: true });
+  assert.ok(isWaiting(filled));
+  world.now += MEMORY_KEPT_MS;
+  desk.serve();
+  granted(filled);
+});
+
+test("HEY-523: a filled run's parked lease is booked again before a person's ask", () => {
+  const { desk, world } = withFilled();
+  granted(asked(desk, { pid: FILLED, name: "check", jobs: 8 }));
+  desk.park(FILLED, {});
+  const blocker = granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 10 }));
+  assert.ok(isWaiting(asked(desk, { pid: PERSON, name: "person", jobs: 12, minJobs: 12, wait: true })));
+  world.now += PASSED_OVER_MS;
+  const answers: Answer[] = [];
+  desk.resume(FILLED, (answer) => void answers.push(answer));
+  desk.release(blocker.id);
+  assert.equal(granted({ answers, withdraw: () => {} }).jobs, 8);
+});
+
+test("HEY-523: what a filled run's lease gives back to the same run is listed", () => {
+  const { desk, world } = withFilled();
+  granted(asked(desk, { pid: FILLED, name: "check", jobs: 12, minJobs: 1, elastic: true }));
+  assert.ok(isWaiting(asked(desk, { pid: FILLED, name: "second", jobs: 8, minJobs: 8, wait: true })));
+  world.now += 61_000;
+  assert.deepEqual(desk.givingBack().map(({ name }) => name), ["check"]);
 });
 
 /** What a grown elastic lease of the person's run is told once an ask of the process `waiting` waits for the cores it was lent, and what it had. */
