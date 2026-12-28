@@ -15,6 +15,8 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { leaseTrace, recordPeak } from "../../trace/reports/memory-share.ts";
 import type { TraceShareDependencies } from "../../trace/reports/memory-share.types.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
+import { IO_FULL_MARK } from "../host-pressure/io-full-mark.ts";
+import { parsePsi } from "../host-pressure/psi.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { gigabytes, BYTES_PER_GB } from "./budget.ts";
@@ -115,6 +117,12 @@ async function until(what: string, isMet: Test): Promise<void> {
   for (const deadline = Date.now() + WAIT_MS; !isMet(); await sleep(500)) assert.ok(Date.now() < deadline, `${what}: not within ${WAIT_MS / 1000} s`);
 }
 
+/** Waits until the disk is quiet: the jobserver rightly lets nothing start while it is pressed, and here that is the machine's own doing, not the test's. */
+const diskQuiet = (): Promise<void> => until("the disk is quiet", () => {
+  const psi = parsePsi(readFileSync("/proc/pressure/io", "utf8"));
+  return psi !== null && psi.full.avg10 < IO_FULL_MARK / 2;
+});
+
 /** The estimate of a host whose board under test is silent. */
 const silentLocal = async () => ({ jobs: 0, memoryBytes: 0, state: null, reason: "the board under test is silent" });
 
@@ -146,6 +154,7 @@ test("HEY-249: a reading and a trace map leave the host above 3 GB with its boar
   });
   await jobserver.start();
   const client = await connectJobserver(jobserverSocket(stateDirectory));
+  await diskQuiet();
   const reading = await startReading(context, { client, slice, stamp });
   children.push(reading.child);
   await sleep(10_000);
@@ -159,6 +168,7 @@ test("HEY-249: a reading and a trace map leave the host above 3 GB with its boar
   await client.release(reading.lease);
   client.close();
   await sleep(10_000);
+  await diskQuiet();
   const late = await leaseTrace("trace-publish", dependencies);
   assert.ok("close" in late, "putOff" in late ? late.putOff : "");
   context.diagnostic(`map granted with ${gigabytes(available())} available`);
