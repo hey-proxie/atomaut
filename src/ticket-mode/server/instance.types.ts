@@ -8,7 +8,9 @@ import type { Relief } from "../host-pressure/relief.ts";
 import type { Jobserver } from "../jobserver/service.ts";
 import type { LimitSeams } from "../memory-folder/limits.types.ts";
 import type { MemoryFolderPlace, MemoryPlaceSeams } from "../memory-folder/place.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { servedFigures } from "../reliability/served.ts";
+import type { ScopeSeams } from "../run-scope/scope.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { BoardDependencies } from "./board-types.types.ts";
 import type { createBoard } from "./create-board.ts";
@@ -35,7 +37,7 @@ export type MemoryHost = Readonly<{ place: MemoryPlaceSeams; bytesUnder: LimitSe
 export type ReviewersSeen = Readonly<{ heads: Map<string, string>; seen: Map<string, number> }>;
 
 /** What activates the board's plugins and what its reviewers' memory place is read through, where a test gives them. */
-export type ActivationSeams = Readonly<{ activate?: typeof activatePlugins; memoryHost?: MemoryHost }>;
+export type ActivationSeams = Readonly<{ activate?: typeof activatePlugins; memoryHost?: MemoryHost; runScopes?: ScopeSeams; herdrCall?: PoolContext["herdrCall"] }>;
 
 /** What the board is made with besides its settings and plugins: its load, the figures `/api/health` serves, what is set later, the board once made, and a stand-in for the host's shared memory where a test gives one. */
 export type Around = Readonly<{ load: BoardLoad; served: Served; live: Live; board: () => Board; memoryHost?: MemoryHost }>;

@@ -76,8 +76,11 @@ export type ClaudeReadyCheck = (tree: string) => Promise<string | null>;
 /** The options a reviewer's spawn takes: its herdr runner, environment, folder, registry and readers. */
 export type SpawnReviewerOptions = {
   run?: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string; memoryFolders?: MemoryFolderPlace | undefined;
-  registry?: Record<string, ReviewerEntry>; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; claudeReady?: ClaudeReadyCheck; searchHook?: SearchHookFor;
+  registry?: Record<string, ReviewerEntry>; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; claudeReady?: ClaudeReadyCheck; searchHook?: SearchHookFor; scopePane?: ScopePane | undefined;
 };
+
+/** Puts the pane of the reviewer `label` in its scope (HEY-553). */
+export type ScopePane = (label: string, pane: string) => Promise<void>;
 
 /** The order a reviewer's pane is started for: its session, cause, depth, model and trust. */
 export type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; searchHook?: ReviewerSearchHook; };
@@ -86,7 +89,7 @@ export type SpawnOrder = { session: string; cause?: string; causeKey?: string; r
 export type SpawnAnswer = ReviewRefusal | { label: string; workspace: string; profile: InvocationProfile; };
 
 /** What opening a reviewer's pane needs: the order, the session, the herdr runner and the folder, and the readers the start takes. */
-export type PaneSpawn = { order: SpawnOrder; session: string; run: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string; memoryFolders?: MemoryFolderPlace | undefined; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; searchHook?: SearchHookFor; };
+export type PaneSpawn = { order: SpawnOrder; session: string; run: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string; memoryFolders?: MemoryFolderPlace | undefined; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; searchHook?: SearchHookFor; scopePane?: ScopePane | undefined; };
 
 /** What starting a reviewer's agent in its opened pane needs. */
 export type PaneAgent = { order: StartOrder; session: string; run: AsyncHerdrRun; codexConfig?: CodexConfigRead; pane: string; workspace: string; };

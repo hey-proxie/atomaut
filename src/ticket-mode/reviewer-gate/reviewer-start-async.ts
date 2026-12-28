@@ -32,7 +32,7 @@ import { APP_TOKEN_MINT_TIMEOUT_MS, APP_TOKEN_SCRIPT, REVIEW_CHECKOUT_ROOT, revi
 import type { ReviewerApp } from "./reviewer-environment.types.ts";
 import { paneEnvironment, reviewerToStart, startInvocation, startRefusal } from "./reviewer-invocation.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
-import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, InvocationRun, KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemovalFailure, RemoveCheckoutRequest, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun } from "./reviewer-start-async.types.ts";
+import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, InvocationRun, KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemovalFailure, RemoveCheckoutRequest, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, ScopePane, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun } from "./reviewer-start-async.types.ts";
 import { baseNameRefusal, changedPathsOf, checkoutMismatch, checkoutRefusal, checkoutRefusedBecause, GIT_TIMEOUT_MS, isTokenStale, linkedCheckout, mintedRefusal, mintEnvironment, mintRefusal, OUTSIDE_CHECKOUT_NOTE, removalLine, REVIEW_GIT, reviewDiffRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, UNCOMMITTED_STATUS, uncommittedPathsIn } from "./reviewer-start-steps.ts";
 import type { CheckoutAnswer } from "./reviewer-start-steps.types.ts";
 
@@ -346,25 +346,41 @@ export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defa
  * @param options.token mints the reviewer's token in a tree; answers why it could not be made, or null when it is in the tree
  * @param options.claudeReady checks, for a review on Claude Code (HEY-397), that its sandbox works and trusts the tree; answers why it cannot, or null
  * @param options.searchHook gives the reviewer its refusal of a wide search (HEY-482); none when absent
+ * @param options.scopePane puts the opened pane in its scope before the agent starts (HEY-553); none when absent
  */
 export async function spawnReviewerAsync(order: SpawnOrder, agents: WorkspaceAgent[],
-  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase, memoryFolders, claudeReady = prepareClaudeReviewer, searchHook }: SpawnReviewerOptions): Promise<SpawnAnswer> {
+  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase, memoryFolders, claudeReady = prepareClaudeReviewer, searchHook, scopePane }: SpawnReviewerOptions): Promise<SpawnAnswer> {
   const start = reviewerToStart(order, agents, registry);
   if ("refusal" in start) return start;
   const unready = order.engine === "claude" ? await claudeReady(cwd) : null;
   if (unready !== null) return { refusal: `no reviewer spawn for "${start.session}": ${unready}` };
-  return spawnPaneAsync({ order, session: start.session, run, env, cwd, tmpBase, memoryFolders, codexConfig, token, searchHook });
+  return spawnPaneAsync({ order, session: start.session, run, env, cwd, tmpBase, memoryFolders, codexConfig, token, searchHook, scopePane });
 }
 
-async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, memoryFolders, codexConfig, token, searchHook }: PaneSpawn): Promise<SpawnAnswer> {
+async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, memoryFolders, codexConfig, token, searchHook, scopePane }: PaneSpawn): Promise<SpawnAnswer> {
   const minted = token === undefined || order.trust === OUTSIDE ? null : await token(cwd);
   if (minted !== null) return mintedRefusal(session, minted);
   const claude = order.engine === "claude" ? claudeReviewerEnvironment({ checkout: cwd, hidden: order.hidden }) : {};
   const memory = writableMemory(order.trust, memoryFolders);
   const pane = await openPaneAsync(run, session, { env: { ...paneEnvironment(session, order.trust, { env, cwd, tmpBase }), ...claude }, cwd: cwd, tmpBase, ...(memory !== undefined && { memory }) });
   if ("refusal" in pane) return pane;
+  await scopeBeforeStart(scopePane, session, pane.pane);
   const hook = await searchHook?.({ engine: order.engine ?? "codex", checkout: cwd, session });
   return startPaneAgentAsync({ order: { ...order, searchHook: hook, memoryFolder: madeMemoryFolder(memory, session) }, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });
+}
+
+/**
+ * Put the opened pane in its scope before anything starts in it, so that all the agent starts is charged to the reviewer and not to herdr (HEY-553). A scope that cannot be made never stops a review: the sweep tries again.
+ * @param scopePane what scopes the pane, or undefined for a caller that scopes none
+ * @param session the reviewer's session, which names its scope
+ * @param pane the opened pane
+ */
+async function scopeBeforeStart(scopePane: ScopePane | undefined, session: string, pane: string): Promise<void> {
+  try {
+    await scopePane?.(session, pane);
+  } catch (error) {
+    process.stderr.write(`${session}: run scope not made (${firstLine(error)}); the run is not in a scope\n`);
+  }
 }
 
 /**

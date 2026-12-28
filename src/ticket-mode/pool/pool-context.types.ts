@@ -174,8 +174,6 @@ export type PoolContext = Readonly<{
   recordSaid: Set<string>;
   /** What the log has said of a pane's run scope, as `PANE LEVEL` (HEY-141): a pane is tried again every minute, and said once for each level. */
   capSaid: Set<string>;
-  /** The panes being put in a scope now, by pane id (HEY-141): a second caller waits for the first. */
-  capping: Map<string, Promise<void>>;
   /** What the pool keeps of admission by fit (HEY-143). */
   fit: FitState;
   /** The runs whose waited-on pull requests are being read now (A11-358): a read the host has not answered is not started again. */
