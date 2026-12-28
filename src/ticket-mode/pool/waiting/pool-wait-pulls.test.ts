@@ -392,10 +392,20 @@ test("HEY-530: no merge prompt while another of the run's pull requests is open,
   assert.deepEqual(awaited.merged(), []);
 });
 
+test("HEY-530: the merge prompt is sent when the run's other pull request was closed unmerged", async () => {
+  const closed = await openedAndMerged({}, [fakePullUrl(TOOLCHAIN, 61)]);
+  closed.host.seedPull(TOOLCHAIN, 61, { state: "closed" });
+  await closed.passes(3);
+  assert.equal(closed.merged().length, 1);
+});
+
 test("HEY-530: a hint that a running run's pull request closed has the watch read it in a pass asked for at once, inside its minute", async () => {
   const run = await openedAndMerged({ state: "open" });
   await run.passes(1);
   run.pull.state = "merged";
+  await run.pool.hintedReads().recordStanding(fakePullUrl(TOOLCHAIN, 61));
+  for (let turn = 0; turn < 50; turn += 1) await flush();
+  assert.deepEqual(run.merged(), [], "a hint of a pull request the run did not open reads nothing of it");
   await run.pool.hintedReads().recordStanding(run.url);
   for (let turn = 0; turn < 50; turn += 1) await flush();
   assert.equal(run.merged().length, 1, "no time has passed and no pass of the timer ran");
