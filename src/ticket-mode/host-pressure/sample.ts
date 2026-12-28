@@ -147,10 +147,10 @@ async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceSa
 
 /** `services` with one entry a name, what two of a name hold added up: the history and the leases know a service by its name, and a user and a system one can share it (HEY-552). PURE. */
 const mergedByName = (services: readonly ServiceSample[]): ServiceSample[] =>
-  [...groupBy(services, (each) => each.service).values()].map((named) => {
+  groupBy(services, (each) => each.service).values().map((named) => {
     const bytes = named.reduce((sum, each) => sum + each.bytes, 0);
     return { ...named[0]!, bytes, recentBytes: bytes };
-  });
+  }).toArray();
 
 /** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */
 async function servicesUnder(walk: Readonly<ServiceWalk>, directory: string, depth: number): Promise<ServiceSample[]> {

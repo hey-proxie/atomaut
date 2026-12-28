@@ -81,9 +81,13 @@ export class Gate {
   #open(): void {
     const kept = this.#kept ?? [];
     this.#kept = null;
-    for (const { answer } of kept.toSorted((a, b) => Number(a.askedAt > b.askedAt) - Number(a.askedAt < b.askedAt))) answer();
+    const inTurn = kept.toSorted(byAskedAt);
+    for (const { answer } of inTurn) answer();
   }
 }
+
+/** The order of the kept requests `a` and `b` by when each says it was first made, one that does not say last. PURE. */
+const byAskedAt = (a: KeptRequest, b: KeptRequest): number => Number(a.askedAt > b.askedAt) - Number(a.askedAt < b.askedAt);
 
 /** `socket`, kept among the `open` ones until it closes. */
 function tracked(socket: Socket, open: Set<Socket>): Socket {

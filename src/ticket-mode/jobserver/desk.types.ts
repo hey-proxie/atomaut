@@ -1,6 +1,7 @@
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
-import type { Answer, Ask, Asker, Budget, Lease, Look, Wanted } from "./index.types.ts";
+import type { Asks } from "./gives-way.types.ts";
+import type { Answer, Ask, Asker, Budget, Lease, Ledger, Look, Wanted } from "./index.types.ts";
 import type { WaitingStart } from "./waiting-starts.types.ts";
 
 export type Reply = (answer: Answer) => void;
@@ -16,6 +17,18 @@ export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: num
 
 /** What an ask that books a parked lease again asks for: the lease, what it wants of it, and the `least` cores it takes when it takes fewer than it wants. */
 export type Resumption = Readonly<{ id: string; wanted: Wanted; least?: number }>;
+
+/** What an ask is sized by: the host, the clock and the learnt peaks. */
+export type Sizer = Readonly<{ look: () => Look; now: () => number; peaks: () => Peaks }>;
+
+/** What the desk's turns are judged by: what an ask is sized by, the asks that wait and the leases. */
+export type Judging = Sizer & Readonly<{ waiters: () => readonly Waiter[]; ledger: () => Ledger; asks: (asking?: Waiter) => Asks }>;
+
+/** The asks that wait with those in serving order. */
+export type InTurn = Readonly<{ asks: Asks; inOrder: readonly Waiter[] }>;
+
+/** Who runs a suite under a lease. */
+export type SuiteRunning = Readonly<{ noting: (id: string, by: object, reply: Reply) => Reply; isRunning: (id: string) => boolean; ended: (id: string, by: object) => void; forget: (id: string) => void }>;
 
 /** What a `suite` op names: the process whose lease the suite runs under, who holds the ask open while it runs, and when it first asked. */
 export type SuiteCall = Readonly<{ pid: number; by: object; askedAt?: number }>;

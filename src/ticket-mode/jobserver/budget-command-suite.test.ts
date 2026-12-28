@@ -30,12 +30,15 @@ test("HEY-552: a run without --suite asks for no suite, a test run included", as
   assert.deepEqual([ask!.suite, ask!.askedAt], [undefined, undefined]);
 });
 
+/** Assert that `run --suite` with `flag` is a usage error. */
+async function refusesWithSuite(flag: string): Promise<void> {
+  const made = await command();
+  assert.equal(await main(["run", "--name=suite", "--suite", flag, "--", "make"], made.deps), 2);
+  assert.match(made.err.join("\n"), /--suite goes with neither --elastic nor --single/);
+}
+
 test("HEY-552: --suite with --single or --elastic, and acquire --suite, are usage errors", async () => {
-  for (const flag of ["--single", "--elastic"]) {
-    const made = await command();
-    assert.equal(await main(["run", "--name=suite", "--suite", flag, "--", "make"], made.deps), 2);
-    assert.match(made.err.join("\n"), /--suite goes with neither --elastic nor --single/);
-  }
+  await Promise.all(["--single", "--elastic"].map(refusesWithSuite));
   const made = await command();
   assert.equal(await main(["acquire", "--name=suite", "--suite"], made.deps), 2);
   assert.match(made.err.join("\n"), /acquire takes no --suite/);

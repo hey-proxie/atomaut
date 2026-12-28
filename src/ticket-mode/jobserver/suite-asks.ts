@@ -14,10 +14,10 @@ import { budgetFor, gigabytes, reserveOf } from "./budget.ts";
 import type { Reply, Waiter } from "./desk.types.ts";
 import { roomFor } from "./desk-whole.ts";
 import { holderWords } from "./elastic.ts";
-import type { Ask, Lease, Look, Wanted, WaitingAsk } from "./index.types.ts";
+import type { Ask, Lease, Look, WaitingAsk,Wanted } from "./index.types.ts";
 import { isWide } from "./ledger.ts";
 import { bookedAgain } from "./parking.ts";
-import type { LeaseNeeds, SuiteAsked, SuiteSizing } from "./suite-asks.types.ts";
+import type { LeaseNeeds, Rank, SuiteAsked, SuiteSizing, WaiterTest } from "./suite-asks.types.ts";
 import { minutesWords } from "./waiting.ts";
 
 /**
@@ -30,39 +30,42 @@ export const SUITE_LEAST_CORES = 3;
 /** How long later suites may start past one that asked before them, in all. */
 export const SUITE_PASSED_MS = 300_000;
 
-/** Whether the suite of `waiter` has been passed over for all the time it may be, at `now`. PURE. */
+/** Whether the suite whose `patience` this is has been passed over for all the time it may be, at `now`. PURE. */
 export const isPassedEnough = ({ patience }: Waiter, now: number): boolean => now - (patience.passedAt ?? now) >= SUITE_PASSED_MS;
 
 /** Note at `now` that the ask `granted` starts past each suite before it in `inOrder`, the asks in serving order. */
 export function notePassed(granted: Waiter, inOrder: readonly Waiter[], now: number): void {
-  for (const each of inOrder.slice(0, inOrder.indexOf(granted)).filter(isWaitingSuite)) each.patience.passedAt ??= now;
+  const before = inOrder.slice(0, inOrder.indexOf(granted));
+  const suites = before.filter(isWaitingSuite);
+  for (const each of suites) each.patience.passedAt ??= now;
 }
 
-/** The least cores of the suite that `ask` names on the host of `sample`: {@link SUITE_LEAST_CORES}, or a larger `--min-jobs`, but never over the most a run could be given there, nor over the `--jobs` it named, and 1 for one `single` process. PURE. */
+/** `ask` as the desk keeps a suite's: one that names jobs may start on its least of them on the host of `sample`, and on no fewer. Any other ask is itself. PURE. */
+export const asSuite = (ask: Ask, sample: Sample): Ask => (ask.suite !== true || ask.jobs === undefined ? ask : { ...ask, minJobs: suiteLeast(ask, sample) });
+
+/** The least cores of a suite on the host of `sample`: {@link SUITE_LEAST_CORES}, or a larger `minJobs`, but never over the most a run could be given there, nor over the `jobs` it named, and 1 for one `single` process. PURE. */
 export function suiteLeast({ jobs = Infinity, minJobs = 0, single }: LeaseNeeds, sample: Sample): number {
   if (single === true) return 1;
   const most = "unavailable" in sample ? sample.cores : sample.cores - 1 - reserveOf(sample).tokens;
-  return Math.min(jobs, Math.max(minJobs, Math.min(SUITE_LEAST_CORES, Math.max(1, most))));
+  const usual = Math.min(SUITE_LEAST_CORES, Math.max(1, most));
+  return Math.min(jobs, Math.max(minJobs, usual));
 }
 
-/** `ask` as the desk keeps a suite's: one that names jobs may start on its least of them, and on no fewer. Any other ask is itself. PURE. */
-export const asSuite = (ask: Ask, sample: Sample): Ask => (ask.suite !== true || ask.jobs === undefined ? ask : { ...ask, minJobs: suiteLeast(ask, sample) });
-
-/** When the ask `ask`, made at `now`, was first made: what a suite's says of itself, so a restart of the board costs it no turn, unless that is later than `now`. PURE. */
+/** When an ask made at `now` was first made: what a `suite` one says of itself in `askedAt`, so a restart of the board costs it no turn, unless that is later than `now`. PURE. */
 export const askedSince = ({ suite, askedAt = Infinity }: Pick<Ask, "suite" | "askedAt">, now: number): number => (suite === true && askedAt <= now ? askedAt : now);
 
-/** Whether `waiter` is a suite that waits to start: one that only waits for the host to be calm, beside a suite already running under its lease, is not. PURE. */
+/** Whether a waiter's `ask` is for a suite that waits to start: one that only waits for the host to be calm, `below` a suite already running under its lease, is not. PURE. */
 export const isWaitingSuite = ({ ask, below }: Waiter): boolean => ask.suite === true && below !== true;
 
 /** `waiters`, already in their groups by `rank`, with the suites among them in the order they asked, each group's together. PURE. */
-export function suitesInTurn(waiters: readonly Waiter[], rank: (waiter: Waiter) => number): Waiter[] {
+export function suitesInTurn(waiters: readonly Waiter[], rank: Rank): Waiter[] {
   const suites = waiters.filter(isWaitingSuite).toSorted((a, b) => rank(a) - rank(b) || a.since - b.since);
   let next = 0;
   return waiters.map((waiter) => (isWaitingSuite(waiter) ? suites[next++]! : waiter));
 }
 
 /** The first suite among `inOrder`, the asks in serving order, whose turn comes before that of `waiter` and that no later one may pass now (`isKeptFor`), when `waiter` is a suite. PURE. */
-export function suiteAhead(waiter: Waiter, inOrder: readonly Waiter[], isKeptFor: (each: Waiter) => boolean): Waiter | undefined {
+export function suiteAhead(waiter: Waiter, inOrder: readonly Waiter[], isKeptFor: WaiterTest): Waiter | undefined {
   if (!isWaitingSuite(waiter)) return undefined;
   const at = inOrder.indexOf(waiter);
   return inOrder.slice(0, at === -1 ? inOrder.length : at).find((each) => isWaitingSuite(each) && isKeptFor(each));
@@ -77,8 +80,13 @@ export function suiteSized(sized: Wanted, { ask, least, peaks }: SuiteSizing): W
   const { jobs, workers } = sized;
   const raised = { ...sized, jobs: Math.max(jobs, least), ...(workers !== undefined && { workers: Math.max(workers, least) }) };
   if ((workers ?? jobs) >= least || isTotal(peaks, ask)) return raised;
-  const { allowedBytes: _allowed, ...rest } = raised;
-  return { ...rest, ...cutTo(peaks, ask, { jobs: least, basis: least }) };
+  return { ...withoutAllowed(raised), ...cutTo(peaks, ask, { jobs: least, basis: least }) };
+}
+
+/** `wanted` with no word of what it is allowed beyond what is booked. PURE. */
+function withoutAllowed(wanted: Wanted): Wanted {
+  const { jobs, memoryBytes, coreCut, workers } = wanted;
+  return { jobs, memoryBytes, ...(coreCut !== undefined && { coreCut }), ...(workers !== undefined && { workers }) };
 }
 
 /** Whether the memory of `ask` is one total, whatever its jobs: one `single` process, a total it named with no jobs, or a learnt one, by the `peaks`. PURE. */
@@ -95,13 +103,7 @@ export function underSuiteLeast(waiter: Waiter, look: Look, { least, peaks }: Om
   return needed <= room ? null : `waits for memory: needs about ${gigabytes(needed)}, ${gigabytes(room)} free`;
 }
 
-/** `lease` as a suite's that starts on `least` cores: what it holds above them is lent. PURE. */
-export function lentAbove(lease: Lease, least: number): Lease {
-  const suite = { ...lease, suite: least };
-  return lease.elastic === undefined ? suite : { ...suite, elastic: { ...lease.elastic, startedJobs: least, least } };
-}
-
-/** The least cores the `lease` has as a suite on the host of `sample`, by what its command named. PURE. */
+/** The least cores a lease has as a suite on the host of `sample`, by the jobs its command `asked`, its `elastic` least and whether it is `single`. PURE. */
 export const leaseLeast = ({ asked, single, elastic }: Lease, sample: Sample): number => suiteLeast({ jobs: asked, minJobs: elastic?.least, single }, sample);
 
 /**
@@ -120,14 +122,20 @@ export function suiteWaiter(lease: Lease, reply: Reply, { since, sample, peaks }
   return { ask, asker: { unit, pid }, reply, since, service, patience: { from: since, shortMs: 0 }, resumes };
 }
 
-/** The ask of the process of `lease`, whose suite runs beside another under it, that waits only for the host: it books nothing. `since` is when it asked, and `reply` is told. PURE. */
+/** The ask of the process `pid` of a lease, named `name`, of `unit` or `service`, whose suite runs beside another under it, that waits only for the host: it books nothing. `since` is when it asked, and `reply` is told. PURE. */
 export function besideWaiter({ pid, name, unit, service }: Lease, reply: Reply, since: number): Waiter {
   return { ask: { pid, name, suite: true }, asker: { unit, pid }, reply, since, service: service ?? null, patience: { from: since, shortMs: 0 }, below: true };
 }
 
-/** The parked `lease` booked as a suite's with what is `wanted`, its `least` cores its own and the rest lent. PURE. */
+/** The parked `lease` booked as a suite's with the `jobs` and `memoryBytes` it is given, its `least` cores its own and the rest lent. PURE. */
 export function bookedAsSuite(lease: Lease, { jobs, memoryBytes }: Wanted, least: number): Lease {
   const booked = { ...bookedAgain(lease), jobs, memoryBytes };
   const allowed = booked.allowedBytes === undefined ? {} : { allowedBytes: Math.max(booked.allowedBytes, memoryBytes) };
   return lentAbove({ ...booked, ...allowed }, Math.min(least, jobs));
+}
+
+/** `lease` as a suite's that starts on `least` cores: what it holds above them is lent. PURE. */
+export function lentAbove(lease: Lease, least: number): Lease {
+  const suite = { ...lease, suite: least };
+  return lease.elastic === undefined ? suite : { ...suite, elastic: { ...lease.elastic, startedJobs: least, least } };
 }

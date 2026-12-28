@@ -5,11 +5,13 @@ import { test } from "node:test";
 import { FLOOR, GB, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
+import type { ShortFirst } from "./desk-suites.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
 
-/** A suite's ask of the process `pid`, which waits, with `over` for what else it names. */
+/** A suite's ask, at the desk of `made`, of the process `pid`, which waits, with `over` for what else it names. */
 const suite = (made: MadeDesk, pid: number, over: Partial<Ask> = {}): AskedDesk => {
-  made.world.units[pid] = made.world.units[pid] ?? `agent-org-run-HEY_${pid}`;
+  const { units } = made.world;
+  units[pid] ??= `agent-org-run-HEY_${pid}`;
   return asked(made.desk, { pid, name: `suite-${pid}`, suite: true, wide: true, wait: true, ...over });
 };
 
@@ -20,8 +22,8 @@ const reasonOf = ({ answers }: AskedDesk): string => {
   assert.ok(answer !== undefined && !answer.ok, JSON.stringify(answer));
   return answer.reason;
 };
-const press = (made: MadeDesk): void => void (made.world.state = { state: "pressure", why: "memory stalls", quiet: 0 });
-const calm = (made: MadeDesk): void => void (made.world.state = { state: "calm", why: "nothing is stalling", quiet: 0 });
+const press = ({ world }: MadeDesk): void => void Object.assign(world, { state: { state: "pressure", why: "memory stalls", quiet: 0 } });
+const calm = ({ world }: MadeDesk): void => void Object.assign(world, { state: { state: "calm", why: "nothing is stalling", quiet: 0 } });
 
 test("HEY-552: with room for three, three suites hold leases, each on at least 3 cores", () => {
   const made = madeUpDesk();
@@ -80,7 +82,7 @@ test("HEY-552: the first asked is asked first at every change", () => {
 });
 
 /** A host with 4.6 GB to lease beside a lease of 3 GB, of which a suite that needs 6.9 GB waits first. */
-function shortFirst(): MadeDesk & { first: AskedDesk; running: AskedDesk } {
+function shortFirst(): ShortFirst {
   const made = madeUpDesk();
   made.world.sample = { ...made.world.sample, availableBytes: FLOOR + 9.6 * GB } as typeof made.world.sample;
   const running = asked(made.desk, { pid: 2, jobs: 2, memoryBytes: 3 * GB });
@@ -220,17 +222,21 @@ test("HEY-552: neither pressure nor a call-back takes a suite under its least", 
   assert.equal(leaseOf(made, 1)!.jobs, 3);
 });
 
+/** The jobs of the lease of the process 1 after one more look of the desk of `made`, three minutes on. */
+function jobsAfterLook(made: MadeDesk): number {
+  made.desk.sweep();
+  const { jobs } = leaseOf(made, 1)!;
+  const { world } = made;
+  world.now += 180_000;
+  return jobs;
+}
+
 test("HEY-552: idle cores go back from a suite down to its least and no further", () => {
   const made = madeUpDesk();
   const scope = "agent-org-run-HEY_1-cmd-1.scope";
   suite(made, 1, { scope });
   made.world.sample = { ...made.world.sample, inUse: 0, scopes: [scopeSample({ unit: UNIT_A, scope, bytes: 1, cores: 0.1 })] } as typeof made.world.sample;
-  const seen: number[] = [];
-  for (let look = 0; look < 6; look++) {
-    made.desk.sweep();
-    seen.push(leaseOf(made, 1)!.jobs);
-    made.world.now += 180_000;
-  }
+  const seen = Array.from({ length: 6 }, () => jobsAfterLook(made));
   assert.equal(Math.min(...seen), 3, String(seen));
 });
 

@@ -126,15 +126,21 @@ function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiti
 async function acquire(dependencies: CommandDependencies, request: BudgetRequest): Promise<number> {
   const { name, wait } = request;
   if (name === undefined || name === "") return usage(dependencies, "acquire needs --name=<what>");
-  if (request.elastic) return usage(dependencies, "acquire takes no --elastic: no process of it stays to ask again");
-  if (request.suite === true) return usage(dependencies, "acquire takes no --suite: it is for a command that budget run runs");
-  if (request.wide === true) return usage(dependencies, "acquire takes no --wide: it has no scope whose quota could hold it");
+  const refusal = refusedFlag(request);
+  if (refusal !== null) return usage(dependencies, refusal);
   const share = await namedWait(dependencies, () => shareOf(dependencies, { ...askOf(dependencies, request, name), wait, detached: true }));
   if ("refused" in share) return refused(dependencies, share.refused);
   dependencies.err(shareWords(share, askOf(dependencies, request, name)));
   dependencies.out(share.lease);
   share.close();
   return 0;
+}
+
+/** Why `acquire` does not take one of the flags `elastic`, `suite` and `wide`, or null. PURE. */
+function refusedFlag({ elastic, wide, suite }: BudgetRequest): string | null {
+  if (elastic) return "acquire takes no --elastic: no process of it stays to ask again";
+  if (suite === true) return "acquire takes no --suite: it is for a command that budget run runs";
+  return wide === true ? "acquire takes no --wide: it has no scope whose quota could hold it" : null;
 }
 
 /** The request for `name` of the process `pid` of `dependencies`, with the `jobs`, `minJobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249), or `elastic` (HEY-291). PURE. */
@@ -215,7 +221,7 @@ async function run(dependencies: CommandDependencies, request: BudgetRequest): P
   return runShared(dependencies, await sharedOf(dependencies, request, name));
 }
 
-/** Why the flags of `request`, its `elastic`, `single` and `wide`, do not go together, or null. PURE. */
+/** Why the flags of `request`, its `elastic`, `single`, `wide` and `suite`, do not go together, or null. PURE. */
 function clashOf({ elastic, single, wide, suite }: BudgetRequest): string | null {
   if (elastic && single) return "--elastic and --single do not go together: a single process has no items to ask between";
   const isResized = elastic || single;
@@ -236,7 +242,8 @@ async function sharedOf(dependencies: CommandDependencies, request: BudgetReques
 /** What is asked for `sized`, over `dependencies`, under `name`: wide when it has a `scope` and may start so (HEY-528), or is a suite's, which lends what it holds above its least with a scope or without (HEY-552); with what its command is. */
 async function asked(dependencies: CommandDependencies, sized: BudgetRequest, { name, scope }: Asking): Promise<Ask> {
   const key = await commandKeyOf(sized.command, dependencies);
-  const wide = (scope !== null || sized.suite === true) && isStartingWide(sized) ? { wide: true as const } : {};
+  const canBeWide = scope !== null || sized.suite === true;
+  const wide = canBeWide && isStartingWide(sized) ? { wide: true as const } : {};
   const suite = sized.suite === true ? { suite: true as const, askedAt: dependencies.now() } : {};
   return { ...askOf(dependencies, sized, name), ...wide, ...suite, ...(key !== undefined && { command: key }) };
 }

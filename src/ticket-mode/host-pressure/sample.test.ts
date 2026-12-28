@@ -139,16 +139,20 @@ test("HEY-552: a service directly under system.slice is sampled, so the heavy-se
   assert.deepEqual(sample.services.map(({ service, bytes }) => [service, bytes]), [["qwen4.service", 2 * GB]]);
 });
 
+/** A service's cgroup at `directory` that holds `gigabytes`. */
+function writeService(directory: string, gigabytes: number): void {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "memory.current"), `${gigabytes * GB}\n`);
+  writeFileSync(join(directory, "memory.stat"), NO_CACHE);
+}
+
 test("HEY-552: a user and a system service of one name are one, with what both hold", async () => {
   const root = temporaryDirectory("host-pressure-");
   const manager = join(root, "user.slice", "user-1000.slice", "user@1000.service");
   const slice = join(manager, "agent-org-runs.slice");
   mkdirSync(slice, { recursive: true });
-  for (const [directory, bytes] of [[join(manager, "same.service"), 1], [join(root, "system.slice", "same.service"), 2]] as const) {
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, "memory.current"), `${bytes * GB}\n`);
-    writeFileSync(join(directory, "memory.stat"), NO_CACHE);
-  }
+  writeService(join(manager, "same.service"), 1);
+  writeService(join(root, "system.slice", "same.service"), 2);
   writeFileSync(join(root, "meminfo"), MEMINFO);
   const live = liveSampleSeams({ [MEMINFO_ENV]: join(root, "meminfo"), [RUNS_CGROUP_ENV]: slice });
   const sample = await takeSample({ ...live, pressure: async () => PSI });

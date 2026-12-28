@@ -154,7 +154,7 @@ function worstWithMargin(peaks: Peaks, ask: Ask, jobs: number): number | null {
 /** The worst memory the command of `ask` was measured to take at all, with the margin, when one of its `peaks` was made with `jobs` jobs or more, which fewer then take no more than; else null, and with too little history. A figure for each job of a run of few jobs is mostly what does not grow with them, so multiplying it books memory no run took (HEY-552). PURE. */
 function worstSeenWithAsMany(peaks: Peaks, ask: Ask, jobs: number): number | null {
   const kept = judged(peaks, ask);
-  if (!kept.some((peak) => peak.jobs >= jobs)) return null;
+  if (kept.every((peak) => peak.jobs < jobs)) return null;
   return Math.ceil(Math.max(...kept.map((peak) => peak.memoryBytes)) * MARGIN);
 }
 
