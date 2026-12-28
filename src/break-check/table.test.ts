@@ -13,7 +13,8 @@ test("HEY-439: each result has its words, and a catch by a failing test has none
   assert.equal(words({ kind: "limit", limit: "memory", limitMs: 9000 }), "caught (memory limit, 4.0 GB)");
   assert.equal(words({ kind: "limit", limit: "time", limitMs: 12_040 }), "caught (time limit, 12 s)");
   assert.equal(words({ kind: "not-caught", isSkipped: true }), "NOT CAUGHT (a test was skipped with it)");
-  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: false }), "NOT CAUGHT by 8 of 40 test files");
+  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: false, unverdicted: 0 }), "NOT CAUGHT by 8 of 40 test files");
+  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: true, unverdicted: 2 }), "NOT CAUGHT by 8 of 40 test files (a test was skipped with it) (2 of the test files this change adds or changes gave no verdict)");
   assert.equal(words({ kind: "no-test" }), "NO TEST");
   assert.equal(words({ kind: "not-run", why: "the host was busy" }), "NOT RUN: the host was busy");
 });
