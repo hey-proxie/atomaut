@@ -1,6 +1,4 @@
-import type { PluginDependencies } from "./manifest.types.ts";
-import type { CatalogPlugin } from "./manifest.types.ts";
-import type { Catalog } from "./manifest.types.ts";
+import type { Catalog, CatalogPlugin, PluginDependencies } from "./manifest.types.ts";
 
 /** A catalog plugin that is bundled with its own folder and entry module, so it has code to run on a host. */
 export type HostPlugin = CatalogPlugin & Readonly<{ dir: string; entry: string }>;

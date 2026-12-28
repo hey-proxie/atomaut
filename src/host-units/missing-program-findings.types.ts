@@ -1,7 +1,7 @@
 import type { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import type { ModuleOwner } from "./command-modules.types.ts";
-import type { InstalledCopyState } from "./host-drift-findings-and-notes.ts";
+import type { InstalledCopyState } from "./host-drift-findings-and-notes/index.types.ts";
 import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 
 /** How a missing program is described for one state of the installed copy: the program's path, and the working directory it resolves against. */

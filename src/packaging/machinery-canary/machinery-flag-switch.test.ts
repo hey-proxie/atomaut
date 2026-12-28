@@ -32,8 +32,8 @@ import { CHAIRMAN_REFUSAL_FLAG } from "../../work-gate/causes/rows-offer.ts";
 import { SESSION_PR_OUTSIDE_FLAG } from "../../work-gate/outside-session-pr.ts";
 import { OWNERLESS_ASK_FLAG } from "../../work-gate/ownerless-asks.ts";
 import { PACING_FLAG } from "../../work-gate/pacing.ts";
-import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG } from "../../work-gate/pr-orders/pr-gate-readings.ts";
-import { SAME_HEAD_REFAIL_FLAG } from "../../work-gate/pr-orders/pr-gate-readings.ts";
+import { SAME_HEAD_REFAIL_FLAG } from "../../work-gate/pr-orders/pr-gate-readings/checks-failing-order.ts";
+import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG } from "../../work-gate/pr-orders/pr-gate-readings/order-switches.ts";
 import { RECHECK_FLAG } from "../../work-gate/shared-file-orders.ts";
 import type { SwitchRecordedCanaryState } from "./machinery-flag-switch.types.ts";
 

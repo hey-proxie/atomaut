@@ -1,7 +1,7 @@
 /**
  * Who holds the open tickets, the projects a workspace has, and the key's own person.
  */
-import type { Assignee, People, ScopePage, TrackerProject } from "../../src/plugins/contracts/tracker.ts";
+import type { Assignee, People, ScopePage, TrackerProject } from "../../src/plugins/contracts/tracker-records.types.ts";
 import { query } from "./graphql-requests.ts";
 import type { Client } from "./index.types.ts";
 import type { HeldTickets, OpenTicketsPage, PersonCount, ProjectsPage, ViewerAnswer } from "./people-projects.types.ts";

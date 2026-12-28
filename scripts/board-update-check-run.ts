@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { delimiter, join } from "node:path";
 
 import { toolDirectory } from "../src/install/tool-copy/tool-versions.ts";
-import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
+import { HOST_FILE_ENV } from "../src/ticket-mode/jobserver/ticket-state-directory.ts";
 import type { QueueFile, ServicePorts } from "./board-update-check-run.types.ts";
 
 /**

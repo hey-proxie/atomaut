@@ -6,7 +6,7 @@ import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
+import { createIssue } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { BLAST_MAX_FILES, BLAST_MAX_OVERLAP, blastRadiusGate, blastRadiusVerdict, doesDeclareSweep, ghBlastReads, measureBlastRadius, sweepVerdict } from "./blast-radius.ts";
 import type { BlastReads, CodeRun, OpenPr, OpenRow, ReadsInput, RowInput } from "./blast-radius.types.ts";
 

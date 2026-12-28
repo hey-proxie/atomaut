@@ -16,9 +16,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { rebaseNote, runStatus, waitNote } from "../../board-view/pull-status-and-notes.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { PullState } from "../../../plugins/contracts/tracker-records.types.ts";
+import { rebaseNote } from "../../board-view/pull-status-and-notes/stack-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
-import type { PullState, TicketSource } from "../../ticket-source/source.ts";
 import { PLAN_BODY, PLAN_NAME } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { FINISHED_WATCHED, PULL, stackedRunOverStandIn } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { closes, PLANNER, settled, setup, source } from "../fixtures/run-setup-fixture.test.support.ts";

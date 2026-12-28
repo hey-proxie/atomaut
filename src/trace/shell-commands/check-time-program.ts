@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { nearestRank } from "../aggregate.ts";
+import { nearestRank } from "../aggregate/tallies.ts";
 import { defaultStore } from "../otel-receiver-program.ts";
 import type { TraceEvent } from "../store.ts";
 import { readStoreLight } from "../store.ts";

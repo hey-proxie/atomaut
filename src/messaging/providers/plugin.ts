@@ -4,11 +4,7 @@ import { join } from "node:path";
 
 import { realPluginDependencies } from "../../plugins/active.ts";
 import { importPlugin } from "../../plugins/loader.ts";
-import type { PluginSettings } from "../../plugins/manifest.types.ts";
-import type { PluginModule } from "../../plugins/manifest.types.ts";
-import type { PluginDependencies } from "../../plugins/manifest.types.ts";
-import type { CatalogPlugin } from "../../plugins/manifest.types.ts";
-import type { Catalog } from "../../plugins/manifest.types.ts";
+import type { Catalog, CatalogPlugin, PluginDependencies, PluginModule, PluginSettings } from "../../plugins/manifest.types.ts";
 import { defaultCatalog, pluginNamed } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { knownProviders } from "../config.ts";

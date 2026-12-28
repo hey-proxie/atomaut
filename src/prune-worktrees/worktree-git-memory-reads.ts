@@ -1,8 +1,8 @@
 /**
  * TEST SUPPORT: the questions of `WorktreeGit`, answered from the in-memory data.
  */
+import type { MergeStatus } from "../lib/git/worktree-git.types.ts";
 import type { LineChanges, MemoryState, MemoryTree, RepositoryReads, TreeReads } from "./index.types.ts";
-import type { MergeStatus } from "./worktree-git.ts";
 import type { TreeRead } from "./worktree-git-memory-reads.types.ts";
 import { ancestorsOf, filesAt, headOf, isIgnoredByRules, isUnlinked, MAIN, standingTree } from "./worktree-git-memory-state.ts";
 

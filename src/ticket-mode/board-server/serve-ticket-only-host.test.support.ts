@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { HOST_FILE_ENV } from "../settings/settings.ts";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import type { ListeningPort } from "../ui-server.types.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 import type { Heard, LoadRecorder, ModuleOutcome, ModuleRun, ReadyCheck, ServeOutcome, ServeRunOptions } from "./serve-ticket-only-host.types.ts";

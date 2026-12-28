@@ -7,7 +7,7 @@ import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move.
 import type { CheckRecord, ChecksFile, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
 import type { CheckAudit, CloseOptions, ListedRun, OrgCounts, PlannedCheck, PlannedSeeding, Seeding, Transition } from "./checks.types.ts";
 import { followUpOf, isFollowUpDecided } from "./follow-up.ts";
-import { windowEnd } from "./observe.ts";
+import { windowEnd } from "./observe/watch-model.ts";
 
 export { lineKey } from "../brief-text/line-key.ts";
 export type { CheckRecord, CheckResult, ChecksFile, CheckState, Closer, RecordedRunner, Runner } from "./check-record.types.ts";

@@ -1,7 +1,7 @@
 import { stripAnsi } from "../lib/text/strip-ansi.ts";
 import type { Dialog, DialogLines, GapSeams, Line, MenuTail, OptionRun, OptionRunContext, QuestionParagraph } from "./pane-dialog-read.types.ts";
 
-/** Imports only a leaf text module at run time, on purpose, so ticket mode can read a pane without loading `worker-state.ts` and the GitHub ticket adapter behind it. */
+/** Imports only a leaf text module at run time, on purpose, so ticket mode can read a pane without loading `worker-state/` and the GitHub ticket adapter behind it. */
 
 /** The pane lines read: the dialog is at the bottom of the screen, so the tail is enough and a long scrollback is not parsed. */
 const WINDOW = 60;

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";
 
 const ticket = { key: "A11-200", title: "Atomaut Settings", description: "The Settings page.", url: "https://linear.app/x/issue/A11-200",

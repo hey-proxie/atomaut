@@ -32,9 +32,9 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { attempt } from "../../lib/attempt.ts";
+import { rolloutId } from "../../ticket-mode/outcomes/codex-turns.ts";
 import type { CheckInput, CheckResult, Chunk, IncidentEffectsInput, IncidentEffectsResult, IngestThenCheckInput, IngestThenCheckResult, OwedTurnsInput, SessionsWorkingInput, SplitLines, StoredTurn, StoreFreshnessInput, TimedRecord, TranscriptRoot, Wanted } from "../freshness.types.ts";
 import type { LogLine } from "../index.types.ts";
-import { rolloutId } from "../pricing/codex-turns.ts";
 import { leaseTrace } from "../reports/memory-share.ts";
 import { QUIET_MS } from "../store.ts";
 import { episodeFileFor, isLanded, NO_EPISODE, readEpisode, writeEpisode } from "./episode-record.ts";
@@ -55,7 +55,7 @@ const TRANSCRIPT_TAIL_FIRST_BYTES = 256 * 1024;
 const TRANSCRIPT_TAIL_LAST_BYTES = 32 * 1024 * 1024;
 /** `type` of a record that is a message: Claude Code's two, and Codex's `response_item` (a Codex rollout has no bookkeeping line that rewrites itself after the last item). */
 const MESSAGE_TYPES = new Set(["assistant", "user", "response_item"]);
-/** The ingest timer's interval (host-units.ts runs this unit every five minutes): one run holds a message back, the next one turns it. */
+/** The ingest timer's interval (host-units/ runs this unit every five minutes): one run holds a message back, the next one turns it. */
 export const INGEST_EVERY_MS = 5 * MS_PER_MINUTE;
 /** A message is owed a turn once it was past the hold-back at the PREVIOUS run: the hold-back plus one interval before the check (ten minutes). */
 export const OWED_AFTER_MS = QUIET_MS + INGEST_EVERY_MS;

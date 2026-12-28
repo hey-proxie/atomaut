@@ -13,7 +13,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { PluginsAnswer } from "../../ticket-mode/plugin-settings/plugins-api.ts";
 import { programStandIns } from "../../ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
 import { type BoardDependencies, createBoard } from "../../ticket-mode/server.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings-parse.ts";
 import type { SavedPaths } from "./onboard-demo.types.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));

@@ -1,14 +1,13 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { type Herdr, herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import type { BeforeSettle, EndsOnParts, HeldTicket, ReaderParts, TrackerParts, WriterParts } from "./pool-answer-fixture.types.ts";
-import type { AnswerFixtureOptions } from "./pool-answer-fixture.types.ts";
-import type { Writes } from "./pool-answer-fixture.types.ts";
+import type { AnswerFixtureOptions, BeforeSettle, EndsOnParts, HeldTicket, ReaderParts, TrackerParts, WriterParts, Writes } from "./pool-answer-fixture.types.ts";
 
 const base = createFakeTracker();
 

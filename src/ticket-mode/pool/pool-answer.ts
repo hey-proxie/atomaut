@@ -1,7 +1,9 @@
 // @ts-check
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { AUTOMATIC_WHO } from "../auto-answers/entry.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import { RELAY_DECISION } from "../brief-text/brief-decisions.ts";
 import { isBadName, UNNAMED, WHO_CHARS, withAnswer } from "../decisions/answer-decision.ts";
 import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
@@ -12,7 +14,6 @@ import { logAnswered, moveBriefing, movePlannerRead, recordAnswer, recordPersonA
 import { isPlannersRound, planReadOf } from "../queue/queue-decisions.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { Answer, Answered, AnsweredEntry, AskedAnswer, AutomaticEntry, OverrulableEntry, SentAnswer, Told, WrittenAnswer } from "./pool-answer.types.ts";
 import type { PoolContext } from "./pool-context.types.ts";

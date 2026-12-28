@@ -1,7 +1,10 @@
 import type { readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { GhRun } from "./board-data.types.ts";
 import type { Mutation } from "./board-snapshot-scope.types.ts";
+
+/** A board item as the snapshot reads it, typed by the page reader that produces it. */
+export type { BoardItem } from "../board-snapshot/touched-item-reading.types.ts";
 
 /** The snapshot this process holds: the file it was written to, and when it was taken. */
 export type ProcessSnapshot = { path: string; takenAt: Date; };
@@ -76,9 +79,6 @@ export type MissingStatusCauses = {
 
 /** The ready rows the items connection did not carry, and the ready rows it carried with no Status. */
 export type ReadyRowsMissingStatus = { absentFromItems: number[]; boardedWithoutStatus: number[]; };
-
-/** A board item as the snapshot reads it, typed by the page reader that produces it. */
-export type BoardItem = import("../board-snapshot/touched-item-reading.types.ts").BoardItem;
 
 /** Says whether a path is on disk. */
 export type PathCheck = (path: string) => boolean;

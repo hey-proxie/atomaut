@@ -17,7 +17,7 @@ import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { QueueDatabase } from "../queue-store/database.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { DEFAULT_OPERATOR } from "../settings/settings.ts";
+import { DEFAULT_OPERATOR } from "../settings/setting-defaults.ts";
 import type { Entry, RunRecord } from "./index.types.ts";
 import { ledgerPath } from "./ledger.ts";
 import { operatorSweep } from "./sweep.ts";

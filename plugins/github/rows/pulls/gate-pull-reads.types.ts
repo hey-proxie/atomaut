@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** One `gh` read: what it answered, or the first line of why it was refused. Never both, never thrown. */
 export type Attempt = { answer: string; refusal?: undefined } | { refusal: string; answer?: undefined };

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { criticalPathNote, criticalPaths } from "./critical-path.ts";
-import { stackedOn, waitsOn } from "./pull-status-and-notes.ts";
+import { stackedOn, waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
 import { stackWaitNote } from "./stack-wait.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 

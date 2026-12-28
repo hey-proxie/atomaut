@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createCallLedger } from "../../outside-calls/call-outcomes.ts";
 import { RepeatedReads } from "../../repeated-reads/repeated-reads.ts";
-import { type Ticket } from "../../ticket-source/source.ts";
 import { dependencyUpdateSweep } from "../sweep.ts";
 import { board, DEPENDENCY_EPIC, REPO } from "./board-fixture.ts";
 

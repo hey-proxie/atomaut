@@ -1,10 +1,10 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, rangeCounting, recordedBefore, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed } from "../board-view/plan-steps.ts";
 import type { MergedStep, PlanStep } from "../board-view/plan-steps.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isCompletedEarly, settledByPulls } from "../board-view/pull-settled.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
 import type { Continues, Entry, Queue } from "./queue-entries-and-outcomes.ts";

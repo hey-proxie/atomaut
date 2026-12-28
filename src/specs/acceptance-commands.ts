@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { type BodyReportInput, ciInputOf, runCiBodyReports, thisPullRequestInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
+import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands/acceptance-command-runner.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";

@@ -6,10 +6,11 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Ticket } from "../../plugins/contracts/tracker.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { FleetClientAbsent } from "../fleet-boxes/read.ts";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 import type { Herdr, QueueStore } from "../pool/pool.ts";
@@ -20,7 +21,7 @@ import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { FEEDBACK_MS, TRACKER_MS } from "../server.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
+import { readTicketSettings } from "../settings/host-file-reading.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { captureHost } from "../ui-server/capture.ts";
 import type { FaultyHerdr } from "./fault-herdr.ts";

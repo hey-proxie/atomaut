@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { parsePaths } from "../plan-claims/overlap.ts";
 import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
@@ -13,7 +14,6 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { readCommittedFiles, readPushedHeads } from "./pool-overlap.ts";
 import type { TemporaryBody } from "./pool-overlap.types.ts";

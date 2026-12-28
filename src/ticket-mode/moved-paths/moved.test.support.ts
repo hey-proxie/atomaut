@@ -1,12 +1,12 @@
 /** A stand-in clone and a pool over it, shared by the tests of moved paths (HEY-444). No program is started. */
 import { readFileSync } from "node:fs";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { DiffRow } from "./find.types.ts";
 import type { Branch, Commit, Started } from "./moved.test.support.types.ts";

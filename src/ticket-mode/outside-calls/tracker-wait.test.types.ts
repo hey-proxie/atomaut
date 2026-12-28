@@ -1,4 +1,4 @@
-import type { People } from "../ticket-source/source.ts";
+import type { People } from "../../plugins/contracts/tracker-records.types.ts";
 
 /** A timer of the driven clock: what it runs, its period, and the clock time it is next due. */
 export type DrivenTimer = { run: () => void; ms: number; due: number };

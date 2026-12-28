@@ -1,7 +1,7 @@
 // @ts-check
 import { createHash } from "node:crypto";
 
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { TicketRead } from "./ticket-read.types.ts";
 
 /** The read of `ticket` at `readAt`. PURE. */

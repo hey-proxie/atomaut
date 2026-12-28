@@ -1,4 +1,4 @@
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { fileOverlapReason } from "./file-overlap-rule.ts";
 
 /** A `gh` run that takes its arguments and returns what it printed. */

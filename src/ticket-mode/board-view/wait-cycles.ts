@@ -4,7 +4,7 @@
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { overlapHolders } from "./overlap-hold.ts";
-import { waitsOn } from "./pull-status-and-notes.ts";
+import { waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import type { EdgeAdder, TarjanState, WaitCycle, WaitEdge, WaitEdgeKind } from "./wait-cycles.types.ts";
 import { declaredWaits } from "./waits-on.ts";

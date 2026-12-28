@@ -1,5 +1,5 @@
 // @ts-check
-/** Split from `pull-status-and-notes.ts`, whose public API is at the 50 members a module may export. The page loads this folder as one script, so a name is exported once, here. */
+/** The page loads this folder as one script, so a name is exported once, here. */
 import { canonicalPull } from "./pull-url.ts";
 import { openPulls, pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
 import type { RunStatus } from "./view-types-and-filters.types.ts";

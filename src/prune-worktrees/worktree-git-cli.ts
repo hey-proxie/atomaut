@@ -7,8 +7,7 @@ import { join, resolve } from "node:path";
 
 import { commitMergeStatus, defaultRun, detachedMergeStatus, ignoredByAuthority, mergeStatus, parseRegistrations, parseWorktreeList, statusEntries } from "../lib/git/worktree-git.ts";
 import type { LineChanges, PinnedRef, RepositoryReads, TreeActs, TreeReads, WorktreeGit } from "./index.types.ts";
-import type { IndexCommitRequest, Run } from "./worktree-git-cli.types.ts";
-import type { Ask } from "./worktree-git-cli.types.ts";
+import type { Ask, IndexCommitRequest, Run } from "./worktree-git-cli.types.ts";
 
 
 /** A salvage commit is authored by the tool, so a host with no git identity configured can still make one and the author names its origin. */

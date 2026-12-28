@@ -1,6 +1,5 @@
 // @ts-check
-import { readAgents } from "../agents/herdr-agents.ts";
-import { herdrRun } from "../agents/herdr-agents.ts";
+import { herdrRun, readAgents } from "../agents/herdr-agents.ts";
 import { gh, REPO } from "../board/board-data.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { rows } from "../plugins/rows.ts";

@@ -9,10 +9,10 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
-import { readUnitsDeclaration, renderTemplate, templateValues } from "../../host/host-config.ts";
-import { hostVariableAsRun, unclassifiedEntries } from "../../host-units.ts";
+import { LONG_RUNNING_TEMPLATES, readUnitsDeclaration, renderTemplate, templateValues } from "../../host/host-config.ts";
 import { SHIPPED_DIR, shippedUnits, TOOL_ENTRIES, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { hostVariableAsRun } from "../../host-units/unit-host-variable.ts";
+import { unclassifiedEntries } from "../../host-units/unit-writes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { installedAsTool, plainHost3443, renderedUnit } from "../host-units/host-units-fixture.ts";

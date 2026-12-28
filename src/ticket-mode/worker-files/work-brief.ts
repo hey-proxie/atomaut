@@ -4,6 +4,7 @@
  * The work brief: the brief of a run that builds a ticket in its worktrees, opens its pull requests and writes the outcome file the board reads.
  */
 
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { BREAK_CHECK_RULE } from "../brief-text/break-check-rule.ts";
 import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
@@ -18,7 +19,6 @@ import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { localReviewStep } from "../pull-opening/local-review-record.ts";
 import { lessonsText } from "../retro/lessons-brief.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsText } from "./brief-sections.ts";
 import type { PlanState, WorkBriefInputs } from "./work-brief.types.ts";
 import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";

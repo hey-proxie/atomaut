@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Ticket } from "../../ticket-source/source.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { board, DEPENDENCY_EPIC, JOB_URL, REPO } from "./board-fixture.ts";
 
 test("A11-267: a request carries the team of the epic, on the writer run and in its text, so the writer is never left to infer one", async () => {

@@ -13,7 +13,7 @@ import { isCheckRun } from "../after-merge/verify.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { overlapRecordOf, overlapStackOf } from "../board-view/overlap-stack.ts";
-import { waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { keysWithStackAbove } from "../board-view/stack-wait.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";

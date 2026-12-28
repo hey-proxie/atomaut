@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
@@ -9,8 +10,7 @@ import { recordPullHeads, recordStaleBlock } from "../queue/queue-pull-heads.ts"
 import { finish } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { runStatus } from "./pull-status-and-notes.ts";
+import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
 import { blockRoundLine, blocksToAnswer, isStaleBlockNote, STALE_BLOCK_MINUTES, staleBlockNote, stampedBlocks } from "./stale-block.ts";
 import type { BlockedPoolOptions, SettledState } from "./stale-block.types.ts";

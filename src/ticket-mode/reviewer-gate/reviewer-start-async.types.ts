@@ -9,8 +9,7 @@ import type { CheckoutDependencies, ReviewRefusal } from "./review-checkout.type
 import type { ReviewDiff } from "./review-diff.types.ts";
 import type { ExpectedHead } from "./review-head-fetch.types.ts";
 import type { TreeInstallAsync } from "./review-install.types.ts";
-import type { StartOrder } from "./reviewer-invocation.types.ts";
-import type { CodexConfigRead, InvocationProfile, ReviewerEntry } from "./reviewer-invocation.types.ts";
+import type { CodexConfigRead, InvocationProfile, ReviewerEntry, StartOrder } from "./reviewer-invocation.types.ts";
 import type { AsyncHerdrRun } from "./reviewer-workspaces.types.ts";
 import type { ReviewerSearchHook, SearchHookFor } from "./search-hook.types.ts";
 

@@ -1,6 +1,5 @@
+import type { Keywords, Ticket } from "../plugins/contracts/tracker-records.types.ts";
 import type { RepositoryLessons } from "../ticket-mode/retro/lessons-brief.types.ts";
-import type { Ticket } from "../ticket-mode/ticket-source/source.ts";
-import type { Keywords } from "../ticket-mode/ticket-source/source.ts";
 import type { ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
 
 /**

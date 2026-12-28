@@ -9,13 +9,11 @@ import type { PickScope } from "../ticket-mode/settings/index.types.ts";
 import type { Edit } from "../ticket-mode/settings-view/json-edit.types.ts";
 import type { Concern } from "./concerns.ts";
 import type { HostPlace } from "./contracts/code-host.ts";
-import type { ReviewTrust } from "./contracts/code-host.types.ts";
-import type { CodeHost } from "./contracts/code-host.types.ts";
-import type { RowsHelpers } from "./contracts/code-host-rows.ts";
+import type { CodeHost, ReviewTrust } from "./contracts/code-host.types.ts";
+import type { RowsHelpers } from "./contracts/code-host-rows/record-shapes.types.ts";
 import type { MessagingPair } from "./contracts/messaging.types.ts";
-import type { PublishResult } from "./contracts/publisher.types.ts";
-import type { PublishedPull } from "./contracts/publisher.types.ts";
-import type { TrackerWriting } from "./contracts/tracker.ts";
+import type { PublishedPull, PublishResult } from "./contracts/publisher.types.ts";
+import type { TrackerWriting } from "./contracts/tracker-records.types.ts";
 import type { RenamedTools } from "./renamed-tools.types.ts";
 /** Every plugin atomaut knows, and what it refused. */
 export type Catalog = Readonly<{ plugins: readonly CatalogPlugin[]; refusals: readonly CatalogRefusal[] }>;

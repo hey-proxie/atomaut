@@ -6,8 +6,7 @@ import { parse } from "yaml";
 
 import { COMMANDS } from "../commands.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { declaredReport, exitCodeOf, OUTSIDE_REPORTS_SWITCH, outsideReport, REPORTS } from "./outside-reports.ts";
-import { isOutsideReportsOn as outsideReportsOn, isScriptPathUsable as scriptPathUsable } from "./outside-reports.ts";
+import { declaredReport, exitCodeOf, isOutsideReportsOn as outsideReportsOn, isScriptPathUsable as scriptPathUsable, OUTSIDE_REPORTS_SWITCH, outsideReport, REPORTS } from "./outside-reports.ts";
 import type { OutsideReportsDependencies, RanRecord, WorkflowStep } from "./outside-reports.types.ts";
 
 const ON = { [OUTSIDE_REPORTS_SWITCH]: true };

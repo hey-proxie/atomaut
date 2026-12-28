@@ -6,8 +6,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { HOUR, MINUTE, specWith, START } from "./process.test.support.ts";
 import type { ProcessSpec } from "./record.types.ts";
 import { supervise } from "./supervisor.ts";
-import type { CommandStart } from "./supervisor.types.ts";
-import type { Exit, SupervisorSeams } from "./supervisor.types.ts";
+import type { CommandStart, Exit, SupervisorSeams } from "./supervisor.types.ts";
 
 const CRASH: Exit = { isClean: false, detail: "exit 1" };
 const HEALTH = "http://127.0.0.1:8080/health";

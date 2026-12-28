@@ -16,13 +16,15 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { PullState } from "../../../plugins/contracts/tracker-records.types.ts";
 import { saveChecks } from "../../after-merge/store.ts";
-import { isParked, runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { isParked } from "../../board-view/crashed-blockers.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import { enqueue, type Outcome, talkRound } from "../../queue/queue-entries-and-outcomes.ts";
 import { finish, markResumed, park } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
-import type { PullState, TicketSource } from "../../ticket-source/source.ts";
 import { answerNbf3, batchToTalkTo, batchWithQuestions, finishRunning, mergedWith, STEP_2_PR, stepsTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { agentIs, approvedPr, BATCH, BATCH_PLANNER, captureStderr, completing, endedOn, MERGED_PR, put, setup, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { PostedComment } from "../fixtures/run-setup-fixture.types.ts";

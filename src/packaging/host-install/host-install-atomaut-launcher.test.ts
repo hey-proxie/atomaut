@@ -13,7 +13,7 @@
  *  3. `host:check` (`hostUnitDrift`) reports it NOT INSTALLED when absent and DIVERGED when edited, by its path, and nothing when it is current.
  *  4. From a linked worktree the launcher and the project's own bin resolve the same project root, and this says WHICH rule each one answered by.
  *
- * The import of `../host-units-project.ts` comes first, since it makes a fixture project the tool's before `host-units.ts` resolves one.
+ * The import of `../host-units-project.ts` comes first, since it makes a fixture project the tool's before `host-units/` resolves one.
  */
 import { TOOL_ROOT } from "../host-units-project.ts";
 
@@ -29,8 +29,8 @@ import { matchedCodex } from "../host-units/host-units-fixture.ts";
 import { installInto, scratch, stubTool, where } from "./host-install-atomaut-launcher.test.support.ts";
 import type { UnitFinding } from "./host-install-atomaut-launcher.types.ts";
 
-const { hostIdentityDrift, ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes.ts");
-const { hostUnitDrift } = await import("../../host-units.ts");
+const { hostIdentityDrift, ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes/identity-files-findings.ts");
+const { hostUnitDrift } = await import("../../host-units/installed-unit-drift.ts");
 const { shippedScriptText } = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
 
 const NO_SYSTEMD_USER_LINES = "LANG=C\n";

@@ -2,7 +2,7 @@
  * The test files an acceptance command names that the head does not hold (HEY-433), since rstest runs the files it finds and skips a missing one without a word.
  * PURE: the commands, the head's files and its root folders are handed in, and nothing is run.
  */
-import { commandPathTokens } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { commandPathTokens } from "../../acceptance-commands/suite-and-checkout-commands/acceptance-path-tokens.ts";
 import type { HeadTree } from "./absent-tests.types.ts";
 
 const COMMENT = /(?:^|\s)#.*$/;

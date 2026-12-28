@@ -1,4 +1,4 @@
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** One label event of a row: the label was applied (`labeled`) or taken off (`unlabeled`), at this ISO time. */
 export type LabelEvent = { event: "labeled" | "unlabeled", label: string, at: string };

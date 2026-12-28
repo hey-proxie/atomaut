@@ -5,11 +5,9 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { UNIT_A } from "./desk.test.support.ts";
-import type { Look } from "./index.types.ts";
-import type { Ledger } from "./index.types.ts";
+import type { Ledger, Look } from "./index.types.ts";
 import { queueWords } from "./queue-words.ts";
-import type { QueuedAsk } from "./queue-words.types.ts";
-import type { LookOptions } from "./queue-words.types.ts";
+import type { LookOptions, QueuedAsk } from "./queue-words.types.ts";
 
 const ASKER = { unit: UNIT_A, pid: 1 };
 const HEAVY = [{ service: "a", bytes: 2 * GB, recentBytes: 2 * GB }, { service: "b", bytes: 2 * GB, recentBytes: 2 * GB }];

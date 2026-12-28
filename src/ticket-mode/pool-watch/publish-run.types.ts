@@ -9,3 +9,6 @@ export type PublishMissedRead = Readonly<{ seen: string | undefined; quick: bool
 
 /** The status of the publish run and whether it was seen working. */
 export type PublishSeams = { seen: string, sawWorking: boolean };
+
+/** What takes back a record made before a step that did not happen. */
+export type TakeBack = () => void;

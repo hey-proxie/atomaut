@@ -15,8 +15,7 @@ import { homedir, hostname } from "node:os";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
-import type { ClaudeLoginReads, LoginHold, LoginRead, LoginResume, PaneLoginState, Status } from "./claude-login.types.ts";
-import type { ClaudeRun, ExecErrorFields, LoggedInShape } from "./claude-login.types.ts";
+import type { ClaudeLoginReads, ClaudeRun, ExecErrorFields, LoggedInShape, LoginHold, LoginRead, LoginResume, PaneLoginState, Status } from "./claude-login.types.ts";
 
 /** How long a read of the login is reused: the board reads the status at most this often, whether it holds or not. */
 export const LOGIN_CHECK_EVERY_MS = 60_000;

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { unsettledKeys } from "../queue/queue-transitions.ts";

@@ -3,7 +3,7 @@
  */
 import type { Pool } from "../../../gh/api-pool.ts";
 import type { ApiBudget } from "../../../ticket-port/port.types.ts";
-import type { ClosingIssue, GuardCheckRun, HoldEvent, QueueEntry, QueuePull } from "../../contracts/code-host-rows.ts";
+import type { ClosingIssue, GuardCheckRun, HoldEvent, QueueEntry, QueuePull } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeCi } from "../checks/code-host-ci.types.ts";
 import type { FakeGate } from "../checks/code-host-gate.types.ts";
 import type { FakeRules } from "../checks/code-host-rules.types.ts";

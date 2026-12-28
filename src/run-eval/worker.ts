@@ -1,12 +1,12 @@
 // @ts-check
 import { attempt } from "../lib/attempt.ts";
+import type { Tokens } from "../ticket-mode/outcomes/index.types.ts";
+import { tokensOf } from "../ticket-mode/outcomes/tokens.ts";
 import { briefLessons } from "../ticket-mode/retro/lessons-brief.ts";
 import type { RepositoryLessons } from "../ticket-mode/retro/lessons-brief.types.ts";
 import { reposWithLessons } from "../ticket-mode/retro/lessons-store.ts";
 import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
 import { briefText, firstPrompt, protectedPaths, workerFlags, workerSettings } from "../ticket-mode/worker-files/worker-files.ts";
-import type { Tokens } from "../trace/pricing/tokens.ts";
-import { tokensOf } from "../trace/pricing/tokens.ts";
 import { STAND_INS } from "./sandbox.ts";
 import type { EvalBriefOptions, EvalSettingsOptions, HostLessonsOptions, ResultUsage, WorkerArgumentsOptions } from "./worker.types.ts";
 

@@ -8,10 +8,9 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { DELIVERY_FRESH_MS, eventSourceRow, eventSourcesLine } from "./event-source.ts";
-import type { BookedOptions, EventSourceRow, SourceFacts, SourceRowCase } from "./event-source.types.ts";
-import type { DeclaredRepositories, EventSourceRefusalCase } from "./event-source.types.ts";
+import type { BookedOptions, DeclaredRepositories, EventSourceRefusalCase, EventSourceRow, SourceFacts, SourceRowCase } from "./event-source.types.ts";
 import { line } from "./fixture.ts";
 import type { ChangeHint } from "./hint.types.ts";
 import { sourceBook } from "./source-book.ts";

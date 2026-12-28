@@ -1,5 +1,5 @@
 import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 
 /** What the organisation's listing of repositories answers: the repositories with no clone, or why the listing is unreadable. */

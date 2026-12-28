@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
+import { createIssue } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { doneWhenItems, liveCheckItems, unfinishableItems, unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
 import type { AttemptOutput, RefusedAttempt, RestoreStderr } from "./unsplit-done-when.types.ts";
 

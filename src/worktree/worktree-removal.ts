@@ -2,6 +2,7 @@
  * Every remover of a worktree directory answers both questions here, so the removers cannot drift apart.
  */
 
+import type { Dirent } from "node:fs";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
@@ -11,6 +12,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import type { Tracker } from "../project/project-config.types.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { ClaimRefusalDependencies, ClaimVerdict, Gh, GhFailure, RowCloseRequest, RowHolders, RowHoldersRequest, RowRefusal, RowRefusalRequest, RowsClosedDependencies, RowsClosedVerdict, TreePath, TreeRef, TreeRepository } from "./worktree-removal.types.ts";
+
 export { defaultRemovalLog, DETACHED_TREE, NO_OWNER, recordRemoval, REMOVAL_LOG_ENV, removalLogPath } from "./worktree-removal-log.ts";
 
 
@@ -195,7 +197,7 @@ export function nestedWorktrees(directory: string, depth: number = NESTED_DEPTH,
   return [...here, ...below];
 }
 
-function entriesOf(directory: string, beforeListing?: BeforeListing): import("node:fs").Dirent[] {
+function entriesOf(directory: string, beforeListing?: BeforeListing): Dirent[] {
   try {
     beforeListing?.(directory);
     return readdirSync(directory, { withFileTypes: true });

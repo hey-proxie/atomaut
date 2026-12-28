@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { extractRefutationSection } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 
 /**
  * Runs one fixture against both `Acceptance:` and `Refutation:`, since #438's rule is one shared parser.

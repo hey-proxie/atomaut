@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -16,7 +17,6 @@ import { logOf } from "../queue/run-log.ts";
 import { capPlanBriefText } from "../round-limits/cap-brief.ts";
 import { cycleBriefText } from "../round-limits/cycle-brief.ts";
 import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { BRIEF_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import type { CycleBriefFiles, PlanBriefFiles } from "./planner-round-briefs.types.ts";
 

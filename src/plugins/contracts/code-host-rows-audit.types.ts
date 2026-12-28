@@ -1,6 +1,6 @@
 /** Types of code-host-rows-audit. */
 
-import type { RowsRun } from "./code-host-rows.ts";
+import type { RowsRun } from "./code-host-rows/record-shapes.types.ts";
 
 /** The words a caller refuses in, for an answer that is not the shape the operation reads. */
 export type AuditUnreadable = { unreadable: string };

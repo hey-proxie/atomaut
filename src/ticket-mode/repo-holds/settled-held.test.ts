@@ -6,11 +6,11 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
 const ticketOf = (statusType: string) => ({ key: "NBF-1", title: "NBF-1", description: "", url: "https://linear.app/x/NBF-1", branch: "nbf-1", status: statusType, statusOrder: 0, team: "NBF", project: null, priority: 0, statusType }) as Ticket;

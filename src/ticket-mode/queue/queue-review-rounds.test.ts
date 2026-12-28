@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { emptyQueue, loadQueue, nextStarts, saveQueue } from "../queue-store/queue.ts";
 import { decisionsRound } from "./queue-decisions.ts";
 import { enqueue, type Outcome, type Queue, retry } from "./queue-entries-and-outcomes.ts";

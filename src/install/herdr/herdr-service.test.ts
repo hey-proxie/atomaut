@@ -11,7 +11,7 @@ import { programStandIns } from "../../ticket-mode/pool/fixtures/program-stand-i
 import { createPool } from "../../ticket-mode/pool/pool.ts";
 import { herdrServerCommand, herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings-parse.ts";
 import { main, runAutoUpdateNow, type RunResult, SERVICE_NAMES, type ServiceDependencies, ServiceRefusal, startService, TOOL_SERVICES, unitFor } from "../service.ts";
 import { startHerdr } from "./herdr-move.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";

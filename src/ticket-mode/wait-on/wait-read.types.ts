@@ -1,5 +1,4 @@
-import { type CiRun } from "../../plugins/contracts/code-host.ts";
-import { type CodeHost } from "../../plugins/contracts/code-host.ts";
+import { type CiRun, type CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 

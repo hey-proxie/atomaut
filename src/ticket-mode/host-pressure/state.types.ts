@@ -1,6 +1,5 @@
 import type { OwnResource } from "../board-load/share.types.ts";
-import type { Resource } from "./sample.types.ts";
-import type { HostSample, Sample } from "./sample.types.ts";
+import type { HostSample, Resource, Sample } from "./sample.types.ts";
 
 export type Pressure = "calm" | "busy" | "pressure";
 

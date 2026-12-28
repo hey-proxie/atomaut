@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { board, epicBoard, keyed, overHttp, ticket } from "./board-fixture.ts";
 import type { PickConfig, PickEmpty } from "./pick-and-children.types.ts";
 

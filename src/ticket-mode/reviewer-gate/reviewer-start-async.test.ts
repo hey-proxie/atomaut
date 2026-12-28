@@ -11,16 +11,14 @@ import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.su
 import type { Asked, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
-import { uncommittedPathsOf } from "../../reviewer/reviewer-gate-sync.ts";
-import { ensureReviewerToken, linkKeyedDependencies, prepareReviewCheckout, removeReviewCheckout, spawnReviewer } from "../../reviewer/reviewer-gate-sync.ts";
+import { ensureReviewerToken, linkKeyedDependencies, prepareReviewCheckout, removeReviewCheckout, spawnReviewer, uncommittedPathsOf } from "../../reviewer/reviewer-gate-sync.ts";
 import { runTemporaryName } from "../../test-host/session-temporary.ts";
 import type { TreeInstallAsync } from "./review-install.types.ts";
 import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
 import { ensureReviewerTokenAsync, linkKeyedDependenciesAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync, runDoorAsync, spawnReviewerAsync, uncommittedPathsOfAsync } from "./reviewer-start-async.ts";
 import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintRun, MintSettings, Outcome, RecordedAnswer, RecordedLine, SpawnCaseOptions } from "./reviewer-start-async.types.ts";
-import { closeReviewer } from "./reviewer-workspaces.ts";
-import { didCloseReviewerAsync } from "./reviewer-workspaces.ts";
+import { closeReviewer, didCloseReviewerAsync } from "./reviewer-workspaces.ts";
 import type { HerdrRun } from "./reviewer-workspaces.types.ts";
 
 const HEAD_SHA = "abc12345abc12345";

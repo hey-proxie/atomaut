@@ -1,10 +1,8 @@
 // @ts-check
 import type { Address, Exposure } from "../contracts/exposure.types.ts";
-import type { ExposureOptions } from "./exposure.types.ts";
-import type { Subject } from "./exposure.types.ts";
+import type { ExposureOptions, Subject } from "./exposure.types.ts";
 import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
-import type { ConformanceResult, DeferredCall, Run } from "./suite.types.ts";
-import type { Conditional } from "./suite.types.ts";
+import type { Conditional, ConformanceResult, DeferredCall, Run } from "./suite.types.ts";
 
 
 const OPERATIONS = ["machineName", "hosts", "origins", "terminal", "serve", "unserve", "portState", "ports", "readiness", "claim", "served"] as const;

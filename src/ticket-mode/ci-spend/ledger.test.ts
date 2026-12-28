@@ -9,8 +9,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { ciDaysPath, emptyLedger, isDoneWith, loadLedger, readCiWeeks, recordSettled, RUNS_KEPT_DAYS, saveLedger, weeksOf } from "./ledger.ts";
-import type { CiLedger } from "./ledger.types.ts";
-import type { InLedgerFile } from "./ledger.types.ts";
+import type { CiLedger, InLedgerFile } from "./ledger.types.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-10-29T12:00:00Z");

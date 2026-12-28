@@ -6,11 +6,9 @@ import { join } from "node:path";
 
 import { homeHostConfig } from "../host/host-config.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE, writeOwnedFile } from "./gh-wrapper-and-notes.ts";
-import { type Finding } from "./host-drift-findings-and-notes.ts";
+import type { Finding } from "./host-drift-findings-and-notes/index.types.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
-import type { RowReviewPathSeams, RowReviewSkillInstallOptions, RowReviewSkillText, RowReviewStateSeams } from "./row-review-skill.types.ts";
-import type { RowReviewSkillState } from "./row-review-skill.types.ts";
-import type { SkillFileSeams } from "./row-review-skill.types.ts";
+import type { RowReviewPathSeams, RowReviewSkillInstallOptions, RowReviewSkillState, RowReviewSkillText, RowReviewStateSeams, SkillFileSeams } from "./row-review-skill.types.ts";
 import { textOf } from "./shipped-unit-texts-and-declarations.ts";
 
 

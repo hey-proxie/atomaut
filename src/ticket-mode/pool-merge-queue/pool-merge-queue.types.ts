@@ -2,7 +2,7 @@
 import type { PullFeedback, QueueFailure, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { QueueStep, ReadJob } from "../pr-state-machine/pr-state-machine.ts";
+import type { QueueStep, ReadJob } from "../pr-state-machine/merge-queue-types.types.ts";
 import type { RunAnswer, RunRead } from "../queue-returns/queue-returns.types.ts";
 
 /** A pull request the watch read open. */

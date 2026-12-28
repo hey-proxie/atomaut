@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "../plan-claims/path-claims.ts";
@@ -14,8 +16,7 @@ import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-
 import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { AttachedPlan, GivenClaim, PlanningOptions } from "./plan-claims-settle.types.ts";
 

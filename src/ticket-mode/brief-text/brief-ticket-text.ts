@@ -2,12 +2,12 @@
 /**
  * Pure text, apart from `worker-files.ts`, so that module keeps to the public API a module may have.
  */
+import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import { diffLines } from "../board-view/ticket-change.ts";
 import type { DiffLine } from "../board-view/ticket-change.types.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
 import { FINDINGS_HEADING } from "../plan-claims/plan-stamp.ts";
-import type { Blocker } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { Finding, Listed, OpenedPull, Replan } from "./brief-ticket-text.types.ts";
 

@@ -1,6 +1,6 @@
 // @ts-check
 import { boardKeyPath, readBoardKey } from "../../ticket-mode/remote-access/board-key.ts";
-import { readTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import { readTicketSettings } from "../../ticket-mode/settings/host-file-reading.ts";
 import type { AcceptedMark, BoardClient, BoardClients, CallSpec, ClientOptions, ErrorBody, ErrorWithCause, NotYetAnswer, SendOnce, Service, Unanswered } from "./board-client.types.ts";
 import { BoardPending, footnote } from "./board-pending.ts";
 import { BoardUnreachable } from "./board-unreachable.ts";

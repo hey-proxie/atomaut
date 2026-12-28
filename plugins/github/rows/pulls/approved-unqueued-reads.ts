@@ -1,4 +1,4 @@
-import type { KeyedComment, RestReview } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { KeyedComment, RestReview } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { CreateRowArguments, EditCommentArguments, KeyedCommentsArguments, MergedWindowArguments, OpenPullsArguments, PostRowCommentArguments, PullReviewsArguments } from "./approved-unqueued-reads.types.ts";
 
 /**

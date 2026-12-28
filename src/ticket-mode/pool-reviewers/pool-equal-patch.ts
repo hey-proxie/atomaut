@@ -11,8 +11,7 @@ import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { isReviewerAuthor, isReviewPostedAt, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import { isHeldForReviewOnly } from "./pool-approval-coverage.ts";
-import type { EqualPatchRead, PatchHead } from "./pool-equal-patch.types.ts";
-import type { ArmedCarry, ArmRecord, Asked, CarryAsk, CarryRequest, StaleCarry, UrlHeadKey } from "./pool-equal-patch.types.ts";
+import type { ArmedCarry, ArmRecord, Asked, CarryAsk, CarryRequest, EqualPatchRead, PatchHead, StaleCarry, UrlHeadKey } from "./pool-equal-patch.types.ts";
 
 
 /** How long a head whose patch read could not answer (an empty diff, a compare that failed) waits before it is read again: the reads are a few calls, and the early pass looks every minute. */

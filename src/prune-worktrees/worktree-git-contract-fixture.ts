@@ -9,8 +9,7 @@ import { test } from "node:test";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
-import type { Scene } from "./worktree-git-contract-fixture.types.ts";
-import type { Arrangement, CaseCheck } from "./worktree-git-contract-fixture.types.ts";
+import type { Arrangement, CaseCheck, Scene } from "./worktree-git-contract-fixture.types.ts";
 import { memoryRepository } from "./worktree-git-memory.ts";
 import { BASE_FILES, MAIN } from "./worktree-git-memory-state.ts";
 

@@ -1,4 +1,4 @@
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 /** What the command reads: the board's settings, and whether its instance runs as a service. */
 export type ExportDependencies = Readonly<{ settings: () => Pick<TicketSettings, "stateDir" | "max">; isRunning: () => boolean }>;

@@ -1,7 +1,7 @@
 /** Types of code-host-rows-closing. */
 
 import type { RowComment } from "../../claims/claim-record.types.ts";
-import type { RowsRun } from "./code-host-rows.ts";
+import type { RowsRun } from "./code-host-rows/record-shapes.types.ts";
 
 /** A row a pull request declares it closes, as the closing decision weighs it: its state, the names of its labels, and when it was last reopened (`null` if never). */
 export type DeclaredRow = { number: number; state: string; labels: string[]; reopenedAt: string | null };
@@ -204,7 +204,7 @@ export interface RowsClosing {
   consumerFileTextOf(request: { repo: string; path: string; ref?: string; run?: RowsRun }): string;
   /**
    * A row as `worker:state` weighs it, in one call. `null` when GitHub says there is no such issue; THROWS on any other refusal, and when the answer carries no comments (no comments would read as no ruling). From
-   * `worker-state.ts`'s `ghRowLook`.
+   * `worker-state/`'s `ghRowLook`.
    * @param request the row to read
    * @param request.repo the repository, as `owner/name`
    * @param request.number the row's number

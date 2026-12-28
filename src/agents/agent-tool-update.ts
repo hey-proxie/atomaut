@@ -10,6 +10,7 @@ import { awaitIdleSeats } from "../agent-tool-update/seat-holds.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import type * as workerProfileModule from "../worker-profile.ts";
 import type { Dependencies, DialogOf, InstalledReading, InstallToolOptions, KeptBound, MoveErrorOptions, MoveOutcome, MovePhaseBound, Options, Outcome, PlainDialog, Plan, ProfileKinds, Result, RevertBound, RevertReadBack, RevertToolOptions, SmokeResult, StillAfterRevertOptions } from "./agent-tool-update.types.ts";
 
 /** The incident's kind, the epic's class. Not seeded in `FAILURE_KINDS`, which a test pins at the six first-move kinds; `repeatsIn` reads any key. */
@@ -83,7 +84,7 @@ async function liveDependencies(argv: string[]): Promise<Dependencies> {
  * @param argv the command's arguments, after the program name
  * @param worker the worker profile module, which names a seat's launch arguments
  */
-function seamsDependencies(seams: ReturnType<typeof hostSeams>, argv: string[], worker: typeof import("../worker-profile.ts")) {
+function seamsDependencies(seams: ReturnType<typeof hostSeams>, argv: string[], worker: typeof workerProfileModule) {
   return {
     installed: seams.installed,
     targets: () => seams.targets(flagValue(argv, "claude") ?? undefined),
@@ -102,7 +103,7 @@ function seamsDependencies(seams: ReturnType<typeof hostSeams>, argv: string[], 
  * @param kind the seat kind to smoke-start
  * @param worker the worker profile module, which names a seat's launch arguments
  */
-function smokeRaw(seams: ReturnType<typeof hostSeams>, kind: SmokeKind, worker: typeof import("../worker-profile.ts")): SmokeRaw {
+function smokeRaw(seams: ReturnType<typeof hostSeams>, kind: SmokeKind, worker: typeof workerProfileModule): SmokeRaw {
   try {
     return seams.smoke(kind, launchArgumentsOf(SMOKES.find((s) => s.kind === kind)!.product, worker));
   } catch (error) {
@@ -115,7 +116,7 @@ function smokeRaw(seams: ReturnType<typeof hostSeams>, kind: SmokeKind, worker: 
  * @param product the product whose seat is started
  * @param worker the worker profile module
  */
-function launchArgumentsOf(product: "codex" | "claude", worker: typeof import("../worker-profile.ts")): string[] {
+function launchArgumentsOf(product: "codex" | "claude", worker: typeof workerProfileModule): string[] {
   const profiles = worker.PROFILES as ProfileKinds;
   const cause = (product === "claude" && profiles["ready-row-unclaimed"]?.kind === "claude" ? "ready-row-unclaimed" : undefined)
     ?? Object.keys(profiles).find((name) => profiles[name].kind === product);

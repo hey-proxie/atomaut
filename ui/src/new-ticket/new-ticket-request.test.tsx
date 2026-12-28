@@ -1,9 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
+import type * as fixturesModule from "../../test/fixtures.ts";
 import { standInTab } from "../../test/fixtures.ts";
 import type { Fetch } from "../api/request.types.ts";
-import { STAGES, writerRun } from "./new-ticket-fixtures.ts";
-import { writerBoard } from "./new-ticket-fixtures.ts";
+import { STAGES, writerBoard, writerRun } from "./new-ticket-fixtures.ts";
 import type { WriterBoard } from "./new-ticket-fixtures.types.ts";
 import { dialog, inDialog, openDialog, pageOver, pageWith, sent, standOn, strips, textOf, typeRequest, writeButton } from "./new-ticket-harness.tsx";
 import type { AcceptedAnswer, AskedRequest, SendOptions } from "./new-ticket-request.types.ts";
@@ -42,7 +42,7 @@ async function overHeld(more: Parameters<typeof writerBoard>[1]) {
 /** Holds `POST /api/writer` until `release` is called, so the request can be looked at while it is out. */
 function held() {
   const { promise: gate, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
-  const wrap = (base: ReturnType<typeof import("../../test/fixtures.ts").standFetch>): Fetch => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" && String(input).endsWith("/api/writer") ? (async () => { await gate; return base(input, init); })() : base(input, init))) as Fetch, base);
+  const wrap = (base: ReturnType<typeof fixturesModule.standFetch>): Fetch => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" && String(input).endsWith("/api/writer") ? (async () => { await gate; return base(input, init); })() : base(input, init))) as Fetch, base);
   return { wrap, release };
 }
 

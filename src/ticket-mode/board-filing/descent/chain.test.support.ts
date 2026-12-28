@@ -6,10 +6,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import type { PoolContext } from "../../pool/pool-context.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { FOUND_FILE } from "../found.ts";
 import { loadLedger, saveLedger } from "../ledger.ts";

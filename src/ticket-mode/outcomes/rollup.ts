@@ -1,7 +1,6 @@
 // @ts-check
 
-import type { ModelTokens, PriceRow } from "./index.types.ts";
-import type { OutcomeRecord } from "./index.types.ts";
+import type { ModelTokens, OutcomeRecord, PriceRow } from "./index.types.ts";
 import { costAt } from "./prices.ts";
 import type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate, RollupPricing, RunKeys, RunTest, UnreadMark } from "./rollup.types.ts";
 

@@ -1,6 +1,6 @@
 /** Test support: what the two `conflict-metrics` test files share. */
 import { substituteCodeHost } from "../../plugins/active.ts";
-import type { SinceRead } from "../../plugins/contracts/code-host-rows.ts";
+import type { SinceRead } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";

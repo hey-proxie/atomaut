@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseHostConfig, parseUnitsDeclaration } from "../host/host-config.ts";
-import { unitsSpendingGh } from "../host-units/host-drift-findings-and-notes.ts";
+import { unitsSpendingGh } from "../host-units/host-drift-findings-and-notes/gh-spawn-reach.ts";
 
 const DEPS = {
   host: parseHostConfig(JSON.stringify({

@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { herdrName } from "../pool/pool.ts";
@@ -10,7 +11,6 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";
 import { doesNameLine, seedChecks } from "./checks.ts";

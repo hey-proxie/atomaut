@@ -112,7 +112,7 @@ function reportNoDecisions(unreadable: number): void {
 }
 
 async function criteriaFromEngineerRoute(): Promise<Criteria> {
-  const route = await import("./engineer-route-program.ts");
+  const route = await import("../engineer-route/route-criteria.ts");
   return criteriaOf({ score: route.SCORE_LEVEL_DATA, others: [route.MECHANICAL_DATA.yes, route.MECHANICAL_DATA.no, route.SUBSYSTEMS_DATA.yes, route.SUBSYSTEMS_DATA.no, route.DEBUGGING_DATA.yes, route.DEBUGGING_DATA.no] });
 }
 

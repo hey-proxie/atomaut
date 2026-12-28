@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of issuePageOf. */
 export type IssuePageArguments = { repo: string; after: string | null; run: RowsRun };

@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { aggregate, dearestPhase, DEFINITIONS, phaseShares, renderAggregate } from "../aggregate.ts";
 import { waterfall } from "../waterfall/waterfall.ts";
 import { assertNear, github, HELD_FROM, NOW, present, pull, ROW_REPO, turn, WEEK_B, weekOf } from "./aggregate-fixture.ts";
+import { DEFINITIONS } from "./definitions.ts";
 import type { DearestRow, DollarShareOf, NamedPhase, PhasedTimeline, WallShareOf } from "./phase-share.types.ts";
+import { dearestPhase, phaseShares } from "./phases.ts";
+import { renderAggregate } from "./render.ts";
+import { aggregate } from "./report.ts";
 
 const MIN = 60 * 1000;
 /**

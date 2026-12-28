@@ -8,8 +8,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { paneInputRoute } from "./pane-input-route.ts";
-import type { PaneType } from "./pane-input-route.types.ts";
-import type { AnswerWithError, WhileSettling } from "./pane-input-route.types.ts";
+import type { AnswerWithError, PaneType, WhileSettling } from "./pane-input-route.types.ts";
 import { pickChoice } from "./pool-pane-input.ts";
 import type { PaneTyped } from "./pool-pane-input.types.ts";
 

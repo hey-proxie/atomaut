@@ -11,8 +11,7 @@ import { test } from "node:test";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { oncePerInput } from "../lib/git/once-per-input.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { wrapperFor } from "./gh-identity.test.support.ts";
-import { WRAPPER } from "./gh-identity.test.support.ts";
+import { WRAPPER, wrapperFor } from "./gh-identity.test.support.ts";
 
 /**
  * A host: the two account directories, a stub `gh-real` that records its arguments and the token it was given, and a minter that fails when told to. The stub strips the `-i` the wrapper adds to an `api graphql` call to read the response head, so the call still reads as the caller's own argv; a call that reached the stub is told apart by what it printed and by the file it wrote.

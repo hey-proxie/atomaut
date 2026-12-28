@@ -1,4 +1,4 @@
-import { terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes/terminal-links.ts";
 import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { Client } from "../api/client.ts";
 import type { ViewConnection } from "../api/types.ts";

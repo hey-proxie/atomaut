@@ -9,7 +9,7 @@
  * The explicit identities below are the host's declaration as a test writes it: `declaredIdentities()` reads the machine's own `hosts.yml`,
  * and a test does not read that.
  *
- * The door test reads `host-units.ts` as text, because that module reads git history and this test does not import it (the history ratchet
+ * The door test reads `host-units/` as text, because that module reads git history and this test does not import it (the history ratchet
  * in `src/packaging/work-gate-orders/work-gate.test.ts`).
  */
 import assert from "node:assert/strict";
@@ -77,10 +77,11 @@ test("#1311: an outside reviewer's pane carries no account: no GH_CONFIG_DIR, no
   assert.deepEqual(outsideReviewerEnvironment("reviewer-7000", "a11ign/agent-org"), { A11Y_REVIEWER_SESSION: "reviewer-7000", GH_REPO: "a11ign/agent-org" });
 });
 
-test("#1311: the door the gate posts through is the door the host installs -- one reviewerDoorPath, re-exported by host-units", () => {
+test("#1311: the door the gate posts through is the door the host installs -- one reviewerDoorPath, which both import", () => {
   const hostUnits = moduleSource("host-units.ts");
-  assert.match(hostUnits, /export \{ reviewerDoorPath \} from "\.\/reviewer\/reviewer-door-path\.ts";/);
-  assert.doesNotMatch(hostUnits, /export function reviewerDoorPath/);
+  assert.match(hostUnits, /import \{ reviewerDoorPath \} from "\.\.\/reviewer\/reviewer-door-path\.ts";/, "what the host installs");
+  assert.match(moduleSource("ticket-mode/reviewer-port/reviewer-port.ts"), /reviewer\/reviewer-door-path\.ts"/, "what the gate posts through");
+  assert.doesNotMatch(hostUnits, /export (?:function|const) reviewerDoorPath/);
   assert.equal(reviewerDoorPath({ reviewerBin: "/x/bin" }), "/x/bin/pr-review-verdict");
 });
 

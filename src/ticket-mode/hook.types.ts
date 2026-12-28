@@ -1,5 +1,5 @@
 import type { Unreadable } from "../lib/unreadable.types.ts";
-import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
+import type { TrackerWriting } from "../plugins/contracts/tracker-records.types.ts";
 import type { Refusal } from "./hook/refusal.types.ts";
 import type { SearchRoots } from "./wide-search/wide-search.types.ts";
 

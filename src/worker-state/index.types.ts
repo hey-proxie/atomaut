@@ -1,7 +1,7 @@
 /**
  * The types of a worker's declaration, the reading the gate makes of it, and the rows it names: shared by the files of the worker-state folder.
  */
-import type { ItemRef } from "../ticket-port/port.ts";
+import type { ItemRef } from "../ticket-port/port.types.ts";
 import type { DECLARED_STATES } from "./declaration-shapes.ts";
 
 /** One of the declared states: the four in `DECLARED_STATES`. */

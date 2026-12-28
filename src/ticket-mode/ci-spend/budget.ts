@@ -1,6 +1,5 @@
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import type { BudgetRecord, BudgetState, BudgetStep } from "./budget.types.ts";
-import type { HoldClock, PromptOptions } from "./budget.types.ts";
+import type { BudgetRecord, BudgetState, BudgetStep, HoldClock, PromptOptions } from "./budget.types.ts";
 import { newerWeightedOf } from "./total.ts";
 import { totalsOf } from "./weigh.ts";
 

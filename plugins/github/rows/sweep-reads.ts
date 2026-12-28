@@ -1,4 +1,4 @@
-import type { OpenPullNode, SweepFacts } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { OpenPullNode, SweepFacts } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { RepositoryArguments, RepositoryLimitArguments } from "./index.types.ts";
 import { outsideArmListArguments } from "./outside-arm-calls.ts";
 import { armedFromApi, armedNodeOf } from "./pulls/armed-state.ts";

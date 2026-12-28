@@ -12,7 +12,7 @@ import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { readJson } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import type { AsyncWork, ChecksAnswer, ErrorAnswer, StderrCapture, StderrRestore } from "./secret-route.types.ts";
 
 const TOKEN = "lin_api_feedfacecafeROUTE";

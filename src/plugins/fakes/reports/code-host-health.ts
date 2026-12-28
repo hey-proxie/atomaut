@@ -1,8 +1,8 @@
 // @ts-check
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
-import type { SinceRead } from "../../contracts/code-host-rows.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
+import type { SinceRead } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import type { FakeForeignPull, FakeHealth, HealthOperations, HeldRepositoryContents, HostWithRowReads, NodeList, NodesConnection } from "./code-host-health.types.ts";
 

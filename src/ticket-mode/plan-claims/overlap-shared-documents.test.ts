@@ -2,13 +2,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { claimOf, heldClaims, holderClaimOf } from "../board-view/overlap-hold.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 const REPO = "atomaut";
 const PULL = "https://github.com/hey-proxie/atomaut/pull/2596";

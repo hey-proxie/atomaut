@@ -4,10 +4,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { earlyCompletionComment, nextPartRuns, nextStepRuns, queueToContinue } from "../queue/queue-next-step.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
 import { afterDeclaredMerge, currentStepOf, partOfStepOf, remainingStepOf } from "./plan-steps.ts";
 import type { PlanStep } from "./plan-steps.types.ts";

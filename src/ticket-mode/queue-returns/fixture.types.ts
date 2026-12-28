@@ -1,6 +1,6 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure, ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
+import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** What the tests of HEY-545 run while the board's log is taken. */
 export type Act = () => Promise<unknown>;

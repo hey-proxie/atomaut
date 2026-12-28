@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { attentionItems } from "../../mcp/needs-attention.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { holderMove } from "../board-view/long-waits.ts";
-import { verdictNote } from "../board-view/pull-status-and-notes.ts";
+import { verdictNote } from "../board-view/pull-status-and-notes/run-notes.ts";
 import { enqueue, type Entry, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { blockedLine } from "../review-blocks/block.ts";
 import { unansweredRuns } from "../session-asks/session-answers.ts";
 import { waitingRunAsks } from "../session-asks/session-asks.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { firingWaits, UNROUTED_WAIT_SIGNAL, unroutedWaits, WAIT_LIMIT_MS } from "./detect.ts";
 import type { WaitCase } from "./detect.types.ts";
 

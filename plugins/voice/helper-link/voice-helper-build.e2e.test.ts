@@ -8,8 +8,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { BuildWorld } from "../index.types.ts";
-import { helper, read, scratch } from "./voice-helper-files.test.support.ts";
-import { PATH_OF_PLAIN_TOOLS } from "./voice-helper-files.test.support.ts";
+import { helper, PATH_OF_PLAIN_TOOLS, read, scratch } from "./voice-helper-files.test.support.ts";
 
 /**
  * Runs `build.sh` with the stand-ins of `world` first on PATH.

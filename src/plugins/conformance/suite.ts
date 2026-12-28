@@ -1,9 +1,7 @@
 // @ts-check
 import { ConformanceError } from "../../messaging/providers/provider-contract.ts";
 import type { Concern } from "../concerns.ts";
-import type { CheckFailure, CheckRunInput, CheckTables, DeferredCall } from "./suite.types.ts";
-import type { ConformanceResult } from "./suite.types.ts";
-import type { Tally } from "./suite.types.ts";
+import type { CheckFailure, CheckRunInput, CheckTables, ConformanceResult, DeferredCall, Tally } from "./suite.types.ts";
 
 
 

@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import { type Ticket, type TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { READY_FILE } from "../worker-files/worker-files.ts";
 import { readTicketContext, ticketPaperworkOf } from "./pr-open-ticket.ts";
 import { BODY, BRANCH, gitFor, KEY, open, REGION, ticket, TREE } from "./pr-open-ticket-fixture.ts";

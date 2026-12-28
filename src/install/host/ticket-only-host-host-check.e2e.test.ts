@@ -9,7 +9,7 @@ import { assertSaysAndTouchesNothing, freshDirectory, hostFile, TICKET_ONLY, WHY
 const HOST_UNITS = fileURLToPath(new URL("../../commands/host-units-cli.ts", import.meta.url));
 const ROW_MODE_NO_PRIMARY = { schema: 1, home: "/home/agent", projects: [{ id: "app", checkout: "/home/agent/projects/app" }], clones: {}, tickets: { port: 4899 } };
 
-/** `host-units.ts` on `host`, in a new empty `HOME`, which the result names. */
+/** `host-units/` on `host`, in a new empty `HOME`, which the result names. */
 function hostCheck(host: object) {
   const home = freshDirectory();
   const run = spawnSync(process.execPath, [HOST_UNITS], {

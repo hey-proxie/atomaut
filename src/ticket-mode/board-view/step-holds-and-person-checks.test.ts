@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { runnerPhrase } from "../after-merge/checks.ts";
-import { type ChecksFile } from "../after-merge/checks.ts";
+import { type ChecksFile, runnerPhrase } from "../after-merge/checks.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { footprintOf, overlapWait } from "./overlap-hold.ts";
-import { releasedNote, runStatus, waitNote, waitsOn } from "./pull-status-and-notes.ts";
+import { runStatus, waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
+import { releasedNote, waitNote } from "./pull-status-and-notes/waits-text.ts";
 import { holderOf, pulled, waitingOn } from "./view-entries-fixture.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 
@@ -37,7 +37,7 @@ function assertFileOutsidePullHeld(run: ViewEntry, file: string) {
 test("A11-175: a finished step-3 run holds its step's paths and its pull request's files, not the plan's", () => {
   const run = stepThree({ stepPaths: { "2": ["agent-org:plugins/identity/"], "3": ["agent-org:plugins/github/", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"], "4": ["agent-org:src/ticket-port/"] } });
   assert.deepEqual(footprintOf(run), ["agent-org:plugins/github/", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts", "agent-org:plugins/github/reviews/reviews.ts", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"]);
-  for (const file of ["src/ticket-mode/pool-settle/pool-settle.ts", "src/ticket-mode/pane-screen/safety-prompt.ts", "plugins/identity/gh.ts", "src/ticket-port/port.ts"]) {
+  for (const file of ["src/ticket-mode/pool-settle/pool-settle.ts", "src/ticket-mode/pane-screen/safety-prompt.ts", "plugins/identity/gh.ts", "src/ticket-port/port.types.ts"]) {
     assertFileOutsideStepHeld(run, file);
   }
   const sharing = waitingOn(["agent-org:plugins/github/pulls/pull-feedback.ts", "agent-org:plugins/github/reviews/reviews.ts"], { ticket: { key: "A11-173" } });

@@ -1,4 +1,4 @@
-import type { QueuePull } from "../plugins/contracts/code-host-rows.ts";
+import type { QueuePull } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** Appends one line of data to the log file at a path. */
 export type LogAppend = (path: string, data: string) => void;

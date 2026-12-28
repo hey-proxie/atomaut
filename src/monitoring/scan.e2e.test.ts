@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { scanJournal, SecretScan } from "./scan-program.ts";
+import type { SecretScan } from "./scan-program.ts";
+import { scanJournal } from "./scan-program.ts";
 
 const LINE_SEPARATOR = "\u{2028}";
 

@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of a read of the repositories a team of an organisation reaches: the organisation, the team's slug, and the executor that asks. */
 export type TeamRepositoriesArguments = { org: string; team: string; run: RowsRun };

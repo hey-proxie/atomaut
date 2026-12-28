@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { ANSWERED_WAIT_MS } from "../../decisions/answered-question.ts";
 import { judgeQuestion } from "../../pool-reviewers/pool-answered-question.ts";
 import { recordAnswer } from "../../queue/queue-answer.ts";

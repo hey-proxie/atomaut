@@ -1,11 +1,11 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { BoardLogAsk, BoardLogRead } from "../board-log/board-log.types.ts";
 import type { FollowRouteDependencies } from "../followed-pulls/route.types.ts";
 import type { PaneTail } from "../pane-screen/pool-pane-read.types.ts";
 import type { PullRouteDependencies } from "../pull-routes/index.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { SettingsKeyDependencies } from "../settings-view/settings-key-route.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { DoctorRead } from "./doctor-route.types.ts";
 import type { HostRead } from "./host-route.types.ts";
 import type { Body } from "./index.types.ts";

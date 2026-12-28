@@ -1,4 +1,5 @@
 /** One ticket's entry on the queue: the fields a run keeps from its queueing to its outcome, and the phase and model choice it runs on. Types only. */
+import type { Blocker, PullState, StateMove, Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import type { CancelledStop } from "../../board-view/cancelled-rerun-words.types.ts";
 import type { MovedPath, ReplanMove } from "../../board-view/moved-paths.types.ts";
 import type { OverlapStackRecord } from "../../board-view/overlap-stack.types.ts";
@@ -12,7 +13,6 @@ import type { CrashRetry } from "../../outside-calls/crash-retry.types.ts";
 import type { FallbackSite, FreshAgent } from "../../outside-calls/fallback-once.types.ts";
 import type { PlannedStep } from "../../plan-claims/plan-step-sections.types.ts";
 import type { ReviewWait } from "../../review-waits/review-waits.types.ts";
-import type { Blocker, PullState, StateMove, Ticket } from "../../ticket-source/source.ts";
 import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
 import type { AutoAnswer } from "../auto-answer-record.types.ts";
 import type { StoppedForBlocker } from "../queue-blocker-wait.types.ts";

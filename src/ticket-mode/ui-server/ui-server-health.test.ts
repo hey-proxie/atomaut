@@ -15,7 +15,7 @@ import { createConnections } from "../remote-access/connections.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { createUi } from "../ui-server.ts";
 import type { ListeningPort } from "../ui-server.types.ts";
 import type { ListenHandler, LoopReader } from "./ui-server-health.types.ts";

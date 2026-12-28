@@ -9,7 +9,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { addedOnSomeRef, orphanOrigin, retiredHere } from "../../host-units/host-drift-findings-and-notes.ts";
+import { addedOnSomeRef, orphanOrigin, retiredHere } from "../../host-units/host-drift-findings-and-notes/orphan-origin-git.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import type { RetirementBody, RetirementWorldMaker } from "./orphaned-unit-retirements.e2e.types.ts";

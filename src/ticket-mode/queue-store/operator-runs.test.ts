@@ -12,8 +12,7 @@ import type { RunRecord } from "../operator/index.types.ts";
 import { KEEP_DAYS, ledgerPath } from "../operator/ledger.ts";
 import { QueueDatabase } from "./database.ts";
 import { recordRun, runsAfter } from "./operator-runs.ts";
-import type { RunsPlace } from "./operator-runs.types.ts";
-import type { RunsTestPlace } from "./operator-runs.types.ts";
+import type { RunsPlace, RunsTestPlace } from "./operator-runs.types.ts";
 import { emptyQueue } from "./queue.ts";
 
 const directories: string[] = [];

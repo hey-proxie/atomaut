@@ -6,8 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { PaperworkAnswer, PaperworkReader } from "./command-read.types.ts";
-import type { ErrorStderr } from "./command-read.types.ts";
+import type { ErrorStderr, PaperworkAnswer, PaperworkReader } from "./command-read.types.ts";
 import type { PaperworkRead } from "./read.types.ts";
 
 /** The hook gives the command this long, since Claude Code ends the whole hook at 30 s. */

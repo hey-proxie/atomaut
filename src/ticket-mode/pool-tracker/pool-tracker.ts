@@ -26,7 +26,7 @@ import { isHeadsToRead, readHeads, undoEarlyCompletion } from "../pool-start/poo
 import { readBlockersRecorded } from "../pool-start/pool-start-reads.ts";
 import { readPlanSteps } from "../pool-ticket-text/pool-plan-steps.ts";
 import { followTicketTexts, learnFromBlockers } from "../pool-ticket-text/pool-ticket-text.ts";
-import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
+import { startStackConflictRound } from "../pool-watch/feedback-rounds.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { earlyCompletions } from "../queue/queue-next-step.ts";
 import { releaseMergedSteps } from "../queue/queue-step-release.ts";

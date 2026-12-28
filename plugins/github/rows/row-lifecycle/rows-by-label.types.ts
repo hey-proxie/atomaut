@@ -1,4 +1,4 @@
-import type { LabelledRead as Ask, RowsHelpers, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { LabelledRead as Ask, RowsHelpers, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** A named read, with the `gh` runner it is handed, as the tests stub it. */
 export type NamedReadStub = { name: string; read: (run: (arguments_: string[]) => string) => unknown; };

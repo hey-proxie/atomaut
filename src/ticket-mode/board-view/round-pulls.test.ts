@@ -5,7 +5,8 @@ import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { enqueue, find, type Queue, replace, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { nextStarts } from "../queue-store/queue.ts";
-import { runStatus, waitNote, waitsOn } from "./pull-status-and-notes.ts";
+import { runStatus, waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "./pull-status-and-notes/waits-text.ts";
 
 const PULL = "https://github.com/a11ign/announcement-emulator/pull/20";
 const BLOCKER = { key: "A11-229", state: "started", status: "In Progress", pulls: {} };

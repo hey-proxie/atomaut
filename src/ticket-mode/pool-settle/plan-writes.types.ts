@@ -1,9 +1,9 @@
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Narrowing } from "../narrowed-lines/narrowed-lines.types.ts";
 import type { RoundEnd } from "../outcomes/round-end.types.ts";
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { MovedFiles } from "./plan-attach.types.ts";
 

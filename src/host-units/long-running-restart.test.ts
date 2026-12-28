@@ -3,7 +3,7 @@
  *
  * Rewriting a unit moves its next start and leaves the running process where it was, so `restartStaleLongRunning` reads where each installed long-running service's main process runs
  * (`/proc/<MainPID>/cwd`) and `try-restart`s the one that is not in `realpath(current)`. The seams are `systemctlRead` (`systemctl show`, a read), `systemctl` (the restart) and `cwdOf` (`/proc`).
- * `host-units-project.ts` is imported first: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
+ * `host-units-project.ts` is imported first: it makes a fixture project the tool's before `host-units/` resolves one (#3233).
  */
 import "../packaging/host-units-project.ts";
 

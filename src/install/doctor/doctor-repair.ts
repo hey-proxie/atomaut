@@ -16,6 +16,7 @@ import type { Environment } from "../paths.types.ts";
 import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { defaultServiceDependencies } from "../service.ts";
 import { fetchMissingUiBuild } from "../tool-copy/tool-install.ts";
+import type * as updateModule from "../update.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import type { HostFileEdits, HostFileLocation, RepairableRow, RepairAttempt, RepairMachine, RepairOptions, RepairProgram, RepairSeams, RepairWork, Runnable } from "./doctor-repair.types.ts";
 
@@ -265,7 +266,7 @@ function pluginSeams({ env, home, platform, arch }: RepairMachine): Pick<RepairS
 }
 
 /** `update.ts`, imported when a repair needs it: it runs `repairAll` from this module, so a static import would be a cycle. */
-const importUpdate = (): Promise<typeof import("../update.ts")> => import("../update.ts");
+const importUpdate = (): Promise<typeof updateModule> => import("../update.ts");
 
 const stampOf = (now: Date): string => now.toISOString().replaceAll(/[:.]/g, "-");
 /** The permission bits of a file's mode. */

@@ -1,4 +1,4 @@
-import type { TicketSource } from "../../ticket-source/source.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 
 /** The part of a run's local settings file that the stop hooks are read from. */
 export type SessionHooks = { hooks: { PostToolUse: { matcher: string }[] } };

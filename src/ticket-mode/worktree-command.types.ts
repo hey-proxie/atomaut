@@ -1,4 +1,4 @@
-import type { TicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 import type { Git } from "./worktree-ready/index.types.ts";
 
 /** What {@link main} reaches the machine through: the host's settings, how a worktree's dependencies are installed, and git. */

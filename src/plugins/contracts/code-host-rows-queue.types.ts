@@ -1,7 +1,7 @@
 /** Types of code-host-rows-queue. */
 
 import type { Pool } from "../../gh/api-pool.types.ts";
-import type { At, RowsRun } from "./code-host-rows.ts";
+import type { At, RowsRun } from "./code-host-rows/record-shapes.types.ts";
 
 /**
  * An open pull request as the table of the queue reads it off the pull request listing. `auto_merge` keeps REST's own name and is whatever the listing carried (an object when auto-merge is requested, `null` when it is not):

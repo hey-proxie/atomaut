@@ -1,7 +1,7 @@
 /**
  * Every operation here THROWS when `gh` refuses: what a caller does with a refusal stays in core.
  */
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ClaimedRowsPage, PullHeadRead, WorkerStateRow } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
 import type { LabelName, RepositoryRowArguments, RowsHelpersOf, RowsRunners, RunCarrying } from "../index.types.ts";
 import { buildRowOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber, mergedPullClosingOf } from "../pulls/closing-pull-reads.ts";

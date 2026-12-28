@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { SCHEMA } from "../config-schema/config-schema.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import { IS_READINESS_ON_BY_DEFAULT, parseTicketSettings } from "../settings/settings.ts";
+import { IS_READINESS_ON_BY_DEFAULT } from "../settings/setting-defaults.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET_SIZE, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf } from "./readiness-check.ts";
 import type { CheckedTicket, CheckResult, PublicResult, RecordOptions, TicketOptions } from "./readiness-check.types.ts";
 

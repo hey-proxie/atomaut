@@ -18,11 +18,12 @@ import { chromiumProblems, chromiumReport } from "../install/programs/chromium.t
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { stopChild } from "../lib/processes/stop-child.ts";
 import type { CaptureArguments, CaptureDependencies, CaptureRequest, DirectoryTest, PackageManifest, PortWait, ReadText, RemovesExitCleanup, Running, SessionCookie, Shot, StartedBoard, Throwaway, ThrowawayFacts } from "./capture-command.types.ts";
+import { HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
 import { pairingCode } from "./pair-command.ts";
 import { saveQueue } from "./queue-store/queue.ts";
 import { readQueueAt } from "./queue-store/read.ts";
+import { readTicketSettings } from "./settings/host-file-reading.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
 import { captureHost, captureName, CaptureRefusal, DEFAULT_SIZE, HERDR_STUB, parseRoute, parseSize, READY_SELECTOR, routeAddress } from "./ui-server/capture.ts";
 import { buildCandidates, findBuild } from "./ui-server/ui-build.ts";
 

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { SCHEMA } from "../config-schema/config-schema.ts";
-import { IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, parseTicketSettings } from "../settings/settings.ts";
+import { IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT } from "../settings/setting-defaults.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { AGREEMENT_BAR, isAtBar, judgementOf, judgePrompt, kindScoresOf, MIN_ANSWERED, publicResultOf, replay, replayCase, scoreOf, verdictOf } from "./auto-answer-replay.ts";
 import type { CaseResult, Judge, PublicResult, ReplayLimits, ReviewCase, RunCase } from "./auto-answer-replay.types.ts";
 

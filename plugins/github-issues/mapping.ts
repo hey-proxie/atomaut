@@ -2,7 +2,7 @@
 /**
  * Nothing here does I/O: every function is pure and reads only what it is given.
  */
-import type { TicketLabel } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketLabel } from "../../src/plugins/contracts/tracker-records.types.ts";
 import type { WorkflowState } from "./index.types.ts";
 import type { StateStatus } from "./mapping.types.ts";
 

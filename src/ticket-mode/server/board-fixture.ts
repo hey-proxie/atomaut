@@ -5,6 +5,8 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
@@ -12,8 +14,7 @@ import { remove as removeQueued, retry as retryQueued } from "../queue/queue-ent
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 import { respond as respondQueued } from "../queue/queue-transitions.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import type { AsyncStep, BoardFixtureOptions, HttpCheck, ListeningAddress, PoolHold, PoolState, SyncStep } from "./board-fixture.types.ts";
 
 export const ticket = (key: string, title = key) => ({ key, title, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

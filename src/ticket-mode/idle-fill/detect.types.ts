@@ -1,5 +1,5 @@
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 /** What the board knows of the host when it asks whether slots are idle: the queue, the load against the cores, and the time. */
 export type IdleReading = Readonly<{ queue: Queue; load: number; cores: number; now: number }>;

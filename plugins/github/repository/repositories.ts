@@ -3,8 +3,7 @@
  * A read answers `null` for "could not ask", never for "there is none".
  * THE DOCTOR'S LISTING IS THE EXCEPTION (HEY-75): `listRepositories` runs as the workers' account where the environment names none, guarded as the doctor's other calls are, and says why it could not list.
  */
-import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.types.ts";
-import type { RepositoryListing } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { CodeHostRepositories, HostRepository, RepositoryListing, RepositoryOwner } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { rateLimitedUntilIn } from "../app-token-program.ts";
 import { guardedExec } from "../checks/doctor-gh.ts";

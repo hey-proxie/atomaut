@@ -8,8 +8,7 @@
 import { mkdir, open, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import type { Cursor, Found, Opened, Paths, Tail } from "./queue-tail.types.ts";
-import type { FindFrom } from "./queue-tail.types.ts";
+import type { Cursor, FindFrom, Found, Opened, Paths, Tail } from "./queue-tail.types.ts";
 
 /** The most bytes one look reads, so a backlog is taken over several looks and never in one stall of the board thread. */
 export const MAX_READ_BYTES = 1024 * 1024;

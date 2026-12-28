@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { parseWaits, WAIT_STATES } from "../../holds/wait-condition.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
-import { promoteRefusalReason } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { promoteRefusalReason } from "../../row-file/roadmap-and-milestone-checks/promotion-gate.ts";
 
 const COMPLETE_BODY = "## Region\n\nscripts/foo.ts\n\n"
   + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"

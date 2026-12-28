@@ -28,7 +28,7 @@ import { callOutcomes } from "../outside-calls/call-outcomes.ts";
 import { PROVIDER_BLOCKS, providersOfText, resolveKnownProviders } from "../providers/providers.ts";
 import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { knownHostFile } from "../settings/unknown-settings.ts";
 import { SecretRefusal, secretRequestOf, storeSecret, withoutValue } from "../settings-view/secrets.ts";
 import type { SecretDependencies, SecretRequest, Stored } from "../settings-view/secrets.types.ts";

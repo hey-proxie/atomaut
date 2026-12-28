@@ -2,8 +2,7 @@
 /** The types that the modules under `service/` share: the machine they read, the programs and units they write, and the calls they make. */
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { Environment } from "../paths.types.ts";
-import type { PortHost } from "../terminal-holder/index.types.ts";
-import type { PluginRelease } from "../terminal-holder/index.types.ts";
+import type { PluginRelease, PortHost } from "../terminal-holder/index.types.ts";
 import type { ServiceName } from "./service-types.ts";
 
 /** Whether automatic updates run: `release` follows tagged releases, `main` follows the main branch. */

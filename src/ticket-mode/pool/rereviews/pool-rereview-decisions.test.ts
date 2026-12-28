@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
@@ -11,7 +12,6 @@ import { recordAnswer } from "../../queue/queue-answer.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../../queue/queue-transitions.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { doorRefusedCopy } from "../standoff/pool-standoff-fixture.ts";

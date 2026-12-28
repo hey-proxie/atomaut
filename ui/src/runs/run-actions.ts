@@ -1,5 +1,5 @@
 /** The verbs are board-view's: the Runs board draws the icons and names of Talk to it, Stop and Dismiss, and every other verb keeps the label and title `ui.html` gives it. "Send back for changes" and "Comment", which the board draws on a Ready to merge row, are not verbs `runActions` returns and are not drawn. */
-import { APPLY_EDIT_TITLE, APPROVE_TITLE, DISCARD_EDIT_TITLE, DISMISS_EDIT_TITLE, DISMISS_TITLE, hasEdit, RESPOND_TITLE, runActions, START_ANYWAY_TITLE } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { APPLY_EDIT_TITLE, APPROVE_TITLE, DISCARD_EDIT_TITLE, DISMISS_EDIT_TITLE, DISMISS_TITLE, hasEdit, RESPOND_TITLE, runActions, START_ANYWAY_TITLE } from "../../../src/ticket-mode/board-view/pull-status-and-notes/run-actions.ts";
 import type { QueueView, RunAction } from "../api/types.ts";
 import type { RunEntry } from "./index.types.ts";
 import type { RowAction } from "./run-actions.types.ts";

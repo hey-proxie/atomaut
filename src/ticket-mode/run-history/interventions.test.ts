@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { personsDecisionLanded } from "../auto-answers/person-decision.ts";
 import { decisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { countFix, countNeedsYou, dayOf, DAYS_KEPT, interventionsView } from "../queue/interventions.ts";
@@ -13,7 +14,6 @@ import { finish, markRunning, markStarting, observe } from "../queue/queue-trans
 import { logEvent } from "../queue/run-log.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 const DAY = 86_400_000;
 const NOON = Date.UTC(2026, 9, 26, 12);

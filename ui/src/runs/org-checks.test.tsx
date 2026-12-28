@@ -1,7 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 
-import { standFetch } from "../../test/fixtures.ts";
-import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig, standFetch } from "../../test/fixtures.ts";
 import { completed, queueWith } from "../../test/runs/runs-stand.ts";
 import type { OrgStand } from "./org-checks.types.ts";
 import { RunsApp } from "./RunsApp.tsx";

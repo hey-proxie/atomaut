@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { enqueue, find } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { recordAdvisory, recordRuns } from "./store.ts";
 import { ciSinceOf, ciViewOf } from "./view.ts";
 

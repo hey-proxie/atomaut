@@ -15,7 +15,7 @@ const TYPE_CLAUSE = /\{[^{}'";]*\}|\*(?:\s*as\s+[^\s;'"{}]+)?|[^\s;'"{}*<>=,]+/.
 /**
  * A statement that imports or re-exports types only (`import type { X } from "./x.ts"`, `export type { X } from "./x.ts"`). TypeScript erases it, so the file it names never runs because of it,
  * and no test's behaviour can change through it; a type the change breaks is the whole-program typecheck's to find, and it always runs (A11-512). Before this, one `import type` in
- * `worker-files.ts` put 638 tests behind every change to `board-view/pull-status-and-notes.ts`. `import type from "./x"` is a value import of a default named `type`, so `type` must be
+ * `worker-files.ts` put 638 tests behind every change to `board-view/pull-status-and-notes/`. `import type from "./x"` is a value import of a default named `type`, so `type` must be
  * followed by something other than `from`. A mixed `import { type A, b }` is a value import and stays an edge.
  */
 const TYPE_ONLY_STATEMENT = new RegExp(String.raw`\b(?:import|export)\s+type\s+(?!from\b)(?:${TYPE_CLAUSE})\s*\bfrom\s*['"][^'"]+['"]`, "g");
